@@ -38,6 +38,7 @@ the native or game function they use and where that knowledge comes from.
 ## Contents
 
 - [At a glance](#at-a-glance)
+- [Gallery](#gallery)
 - [Compatibility](#compatibility)
 - [Quick start](#quick-start)
 - [Controls](#controls)
@@ -71,6 +72,129 @@ the native or game function they use and where that knowledge comes from.
 | **Discovery** | NPC, animal and prop libraries, a prop editor, a discovery logger that records new models while you play (now with a prop sweep) |
 | **Tools** | entity explorer, signal recorder, native console with name table, Lua mods, plugin reload |
 | **System** | display options (freecam, field of view), panel colours, saved settings, second key bindings, Labs switch, changelog, About for bug reports |
+
+## Gallery
+
+Every page of the menu, rendered from the real `ViceMenu.asi` without the game (`tools/render_gallery.py`; the dark
+background stands in for the game image). Switches show their default state; the model libraries are filled the way
+the Discovery Logger fills them while you play. Click a picture for the full size.
+
+<!-- gallery:start -->
+<details open>
+<summary><b>HOME</b> – 1 picture</summary>
+
+<table>
+<tr><td align="center" width="100%"><a href="docs/gallery/01-01-home-home.webp"><img src="docs/gallery/01-01-home-home.webp" alt="HOME › Home"></a><br><sub>HOME › Home</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>PLAYER</b> – 4 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/02-01-player-player-vitals.webp"><img src="docs/gallery/02-01-player-player-vitals.webp" alt="PLAYER › Player & Vitals"></a><br><sub>PLAYER › Player & Vitals</sub></td><td align="center" width="50%"><a href="docs/gallery/02-02-player-wanted-police.webp"><img src="docs/gallery/02-02-player-wanted-police.webp" alt="PLAYER › Wanted & Police"></a><br><sub>PLAYER › Wanted & Police</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/02-03-player-cash-banking.webp"><img src="docs/gallery/02-03-player-cash-banking.webp" alt="PLAYER › Cash & Banking"></a><br><sub>PLAYER › Cash & Banking</sub></td><td align="center" width="50%"><a href="docs/gallery/02-04-player-weapons-loadouts.webp"><img src="docs/gallery/02-04-player-weapons-loadouts.webp" alt="PLAYER › Weapons & Loadouts"></a><br><sub>PLAYER › Weapons & Loadouts</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>ARSENAL</b> – 4 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/03-01-arsenal-give-weapon.webp"><img src="docs/gallery/03-01-arsenal-give-weapon.webp" alt="ARSENAL › Give Weapon"></a><br><sub>ARSENAL › Give Weapon</sub></td><td align="center" width="50%"><a href="docs/gallery/03-02-arsenal-weapon-library.webp"><img src="docs/gallery/03-02-arsenal-weapon-library.webp" alt="ARSENAL › Weapon Library"></a><br><sub>ARSENAL › Weapon Library</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/03-02-arsenal-weapon-library-workspace.webp"><img src="docs/gallery/03-02-arsenal-weapon-library-workspace.webp" alt="ARSENAL › Weapon Library – workspace"></a><br><sub>ARSENAL › Weapon Library – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/03-03-arsenal-weapon-workshop.webp"><img src="docs/gallery/03-03-arsenal-weapon-workshop.webp" alt="ARSENAL › Weapon Workshop"></a><br><sub>ARSENAL › Weapon Workshop</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>GARAGE</b> – 6 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/04-01-garage-vehicle-condition.webp"><img src="docs/gallery/04-01-garage-vehicle-condition.webp" alt="GARAGE › Vehicle Condition"></a><br><sub>GARAGE › Vehicle Condition</sub></td><td align="center" width="50%"><a href="docs/gallery/04-02-garage-driving.webp"><img src="docs/gallery/04-02-garage-driving.webp" alt="GARAGE › Driving"></a><br><sub>GARAGE › Driving</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/04-03-garage-saved-cars.webp"><img src="docs/gallery/04-03-garage-saved-cars.webp" alt="GARAGE › Saved Cars"></a><br><sub>GARAGE › Saved Cars</sub></td><td align="center" width="50%"><a href="docs/gallery/04-04-garage-vehicle-hangar.webp"><img src="docs/gallery/04-04-garage-vehicle-hangar.webp" alt="GARAGE › Vehicle Hangar"></a><br><sub>GARAGE › Vehicle Hangar</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/04-04-garage-vehicle-hangar-workspace.webp"><img src="docs/gallery/04-04-garage-vehicle-hangar-workspace.webp" alt="GARAGE › Vehicle Hangar – workspace"></a><br><sub>GARAGE › Vehicle Hangar – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/04-05-garage-vehicle-workshop.webp"><img src="docs/gallery/04-05-garage-vehicle-workshop.webp" alt="GARAGE › Vehicle Workshop"></a><br><sub>GARAGE › Vehicle Workshop</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>TRAVEL</b> – 3 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/05-01-travel-teleport-places.webp"><img src="docs/gallery/05-01-travel-teleport-places.webp" alt="TRAVEL › Teleport & Places"></a><br><sub>TRAVEL › Teleport & Places</sub></td><td align="center" width="50%"><a href="docs/gallery/05-02-travel-saved-positions.webp"><img src="docs/gallery/05-02-travel-saved-positions.webp" alt="TRAVEL › Saved Positions"></a><br><sub>TRAVEL › Saved Positions</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/05-03-travel-landmarks.webp"><img src="docs/gallery/05-03-travel-landmarks.webp" alt="TRAVEL › Landmarks"></a><br><sub>TRAVEL › Landmarks</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>WORLD</b> – 4 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/06-01-world-time.webp"><img src="docs/gallery/06-01-world-time.webp" alt="WORLD › Time"></a><br><sub>WORLD › Time</sub></td><td align="center" width="50%"><a href="docs/gallery/06-02-world-weather.webp"><img src="docs/gallery/06-02-world-weather.webp" alt="WORLD › Weather"></a><br><sub>WORLD › Weather</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/06-03-world-world-traffic.webp"><img src="docs/gallery/06-03-world-world-traffic.webp" alt="WORLD › World & Traffic"></a><br><sub>WORLD › World & Traffic</sub></td><td align="center" width="50%"><a href="docs/gallery/06-04-world-story.webp"><img src="docs/gallery/06-04-world-story.webp" alt="WORLD › Story"></a><br><sub>WORLD › Story</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>PEOPLE</b> – 4 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/07-01-people-people-nearby.webp"><img src="docs/gallery/07-01-people-people-nearby.webp" alt="PEOPLE › People Nearby"></a><br><sub>PEOPLE › People Nearby</sub></td><td align="center" width="50%"><a href="docs/gallery/07-02-people-bodyguards.webp"><img src="docs/gallery/07-02-people-bodyguards.webp" alt="PEOPLE › Bodyguards"></a><br><sub>PEOPLE › Bodyguards</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/07-03-people-clothing-library.webp"><img src="docs/gallery/07-03-people-clothing-library.webp" alt="PEOPLE › Clothing Library"></a><br><sub>PEOPLE › Clothing Library</sub></td><td align="center" width="50%"><a href="docs/gallery/07-03-people-clothing-library-workspace.webp"><img src="docs/gallery/07-03-people-clothing-library-workspace.webp" alt="PEOPLE › Clothing Library – workspace"></a><br><sub>PEOPLE › Clothing Library – workspace</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>DISCOVERY</b> – 9 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/08-01-discovery-npcs.webp"><img src="docs/gallery/08-01-discovery-npcs.webp" alt="DISCOVERY › NPCs"></a><br><sub>DISCOVERY › NPCs</sub></td><td align="center" width="50%"><a href="docs/gallery/08-01-discovery-npcs-workspace.webp"><img src="docs/gallery/08-01-discovery-npcs-workspace.webp" alt="DISCOVERY › NPCs – workspace"></a><br><sub>DISCOVERY › NPCs – workspace</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/08-02-discovery-animals.webp"><img src="docs/gallery/08-02-discovery-animals.webp" alt="DISCOVERY › Animals"></a><br><sub>DISCOVERY › Animals</sub></td><td align="center" width="50%"><a href="docs/gallery/08-02-discovery-animals-workspace.webp"><img src="docs/gallery/08-02-discovery-animals-workspace.webp" alt="DISCOVERY › Animals – workspace"></a><br><sub>DISCOVERY › Animals – workspace</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/08-03-discovery-props.webp"><img src="docs/gallery/08-03-discovery-props.webp" alt="DISCOVERY › Props"></a><br><sub>DISCOVERY › Props</sub></td><td align="center" width="50%"><a href="docs/gallery/08-03-discovery-props-workspace.webp"><img src="docs/gallery/08-03-discovery-props-workspace.webp" alt="DISCOVERY › Props – workspace"></a><br><sub>DISCOVERY › Props – workspace</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/08-04-discovery-prop-editor.webp"><img src="docs/gallery/08-04-discovery-prop-editor.webp" alt="DISCOVERY › Prop Editor"></a><br><sub>DISCOVERY › Prop Editor</sub></td><td align="center" width="50%"><a href="docs/gallery/08-05-discovery-candidates.webp"><img src="docs/gallery/08-05-discovery-candidates.webp" alt="DISCOVERY › Candidates"></a><br><sub>DISCOVERY › Candidates</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/08-05-discovery-candidates-workspace.webp"><img src="docs/gallery/08-05-discovery-candidates-workspace.webp" alt="DISCOVERY › Candidates – workspace"></a><br><sub>DISCOVERY › Candidates – workspace</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>TOOLS</b> – 7 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/09-01-tools-explorer.webp"><img src="docs/gallery/09-01-tools-explorer.webp" alt="TOOLS › Explorer"></a><br><sub>TOOLS › Explorer</sub></td><td align="center" width="50%"><a href="docs/gallery/09-02-tools-signal-recorder.webp"><img src="docs/gallery/09-02-tools-signal-recorder.webp" alt="TOOLS › Signal Recorder"></a><br><sub>TOOLS › Signal Recorder</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/09-02-tools-signal-recorder-workspace.webp"><img src="docs/gallery/09-02-tools-signal-recorder-workspace.webp" alt="TOOLS › Signal Recorder – workspace"></a><br><sub>TOOLS › Signal Recorder – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/09-03-tools-logger.webp"><img src="docs/gallery/09-03-tools-logger.webp" alt="TOOLS › Logger"></a><br><sub>TOOLS › Logger</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/09-03-tools-logger-workspace.webp"><img src="docs/gallery/09-03-tools-logger-workspace.webp" alt="TOOLS › Logger – workspace"></a><br><sub>TOOLS › Logger – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/09-04-tools-lua-mods.webp"><img src="docs/gallery/09-04-tools-lua-mods.webp" alt="TOOLS › Lua Mods"></a><br><sub>TOOLS › Lua Mods</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/09-05-tools-mod-page.webp"><img src="docs/gallery/09-05-tools-mod-page.webp" alt="TOOLS › Mod Page"></a><br><sub>TOOLS › Mod Page</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>SYSTEM</b> – 5 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/10-01-system-display.webp"><img src="docs/gallery/10-01-system-display.webp" alt="SYSTEM › Display"></a><br><sub>SYSTEM › Display</sub></td><td align="center" width="50%"><a href="docs/gallery/10-02-system-settings.webp"><img src="docs/gallery/10-02-system-settings.webp" alt="SYSTEM › Settings"></a><br><sub>SYSTEM › Settings</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/10-03-system-menu-keys.webp"><img src="docs/gallery/10-03-system-menu-keys.webp" alt="SYSTEM › Menu Keys"></a><br><sub>SYSTEM › Menu Keys</sub></td><td align="center" width="50%"><a href="docs/gallery/10-04-system-labs.webp"><img src="docs/gallery/10-04-system-labs.webp" alt="SYSTEM › Labs"></a><br><sub>SYSTEM › Labs</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/10-05-system-about.webp"><img src="docs/gallery/10-05-system-about.webp" alt="SYSTEM › About"></a><br><sub>SYSTEM › About</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>CREDITS</b> – 2 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/11-01-credits-credits-legal.webp"><img src="docs/gallery/11-01-credits-credits-legal.webp" alt="CREDITS › Credits & Legal"></a><br><sub>CREDITS › Credits & Legal</sub></td><td align="center" width="50%"><a href="docs/gallery/11-02-credits-special-thanks.webp"><img src="docs/gallery/11-02-credits-special-thanks.webp" alt="CREDITS › Special Thanks"></a><br><sub>CREDITS › Special Thanks</sub></td></tr>
+</table>
+
+</details>
+<!-- gallery:end -->
 
 ## Compatibility
 
@@ -810,6 +934,11 @@ python -I tests/source_sanity.py .
 python -I tests/model_names_test.py .
 python -I tests/thumb_atlas_files_test.py .
 ```
+
+Gallery: `python -P -E tools/render_gallery.py --library-data <your mods folder>` renders every page with
+`pagerender.exe` (built with the rest; a stand-in `ViceHook.dll` that runs the real `ViceMenu.asi` without the game)
+and rewrites the gallery above. It needs Pillow (`pip install --user pillow`) and copies only the libraries' model
+lists from the mods folder, never settings or saved positions.
 
 Plugin authors: the SDK is in `sdk/inc` (C++), the Lua API in [docs/lua-api.md](docs/lua-api.md), and two Lua
 examples in `examples/`. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
