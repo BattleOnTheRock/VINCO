@@ -52,6 +52,8 @@ the native or game function they use and where that knowledge comes from.
 - [Logs and troubleshooting](#logs-and-troubleshooting)
 - [Building by hand and tests](#building-by-hand-and-tests)
 - [Special thanks](#special-thanks)
+- [Forks and redistribution](#forks-and-redistribution)
+- [Security](#security)
 - [Licence and legal](#licence-and-legal)
 
 ## At a glance
@@ -650,6 +652,7 @@ save folder by itself before it writes.
 | Other compatibility layers | only CNF-Larp is tested |
 | Bug tracker | planned: a list of known bugs and their state, kept up to date in this repository |
 | Minimal second design | later goal: a compact menu style that does not cover the whole screen |
+| Online lock | planned (fair play): a module that blocks every menu function as soon as the game is in an online session |
 
 **Not yet confirmed in game** (rows that work in theory and need testers): Fast run with the speed multiplier, Run
 indoors, Prop sweep, the garage experiment, Freeze mission timers, Freeze world AI, Allow six stars, the character
@@ -820,6 +823,18 @@ examples in `examples/`. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **To all the keyboard pirates out there** – everyone who helped, tested, reported bugs and kept digging when
   things broke.
 - **No paywalls, no gatekeepers, no exclusives** – just people sharing what they know.
+
+## Forks and redistribution
+
+**For now, please do not fork VINCØ or publish copies or modified versions of it.** If you want to build on it,
+ship it elsewhere or contribute code, ask the publisher first by opening an [issue](https://github.com/BattleOnTheRock/VINCO/issues).
+
+This is the publisher's request. GitHub's terms let anyone fork a public repository, and the code's MIT licence
+(see below) allows copies, so it is not a technical or legal block on the MIT-licensed code.
+
+## Security
+
+Security problems are reported privately, never as a public issue: see [SECURITY.md](SECURITY.md).
 
 ## Licence and legal
 
