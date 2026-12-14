@@ -3,6 +3,7 @@
 Changes of VINCØ on top of its ViceHook base (see the README, *How VINCØ was made*), newest first. The same list is in the menu on
 *SYSTEM › Settings › Changelog*. [Lab] = experimental row, locked until Labs is ON.
 
+- **2026-12-14** – First public release (0.3.4): source, picture and name library, and a prebuilt download on GitHub Releases with SHA-256 checksums. Gallery of every menu page on the main page.
 - **2026-12-14** – Garage experiment [Lab, risky]: Driving › My vehicles: list garages and cars, copy a car into a spot beyond its garage's limit, and undo. Uses the game's own inventory transaction (method of worldsmith by worldsmithh); the save folder is backed up before every write.
 - **2026-12-14** – NativeDB v0.6.0, picture library in the repository: Native names from ScriptHook VI v0.6.0 (224 natives named: Bink movies, sprites, map entities, async spawns, UI bindings); the old `_0x` names stay as aliases, so older C++ and Lua mods still build. The picture and name library now ships with the repository; 32 new pictures (props, clothing, peds, an animal and a vehicle).
 - **2026-12-14** – Prop sweep [Lab]: props without aiming: The Discovery Logger only found props you aimed at (about 1 prop per 100 cars and people). Now 24 rays around you record every object they hit on each scan.

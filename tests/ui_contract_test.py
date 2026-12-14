@@ -1,0 +1,1001 @@
+#!/usr/bin/env python3
+"""Static source contract checks for ViceMenu page/hit-region wiring."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+menu = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
+overlay = (ROOT / "src/overlay.cpp").read_text(encoding="utf-8")
+input_cpp = (ROOT / "src/input.cpp").read_text(encoding="utf-8")
+cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+weapon = (ROOT / "menu/weapon_catalog.h").read_text(encoding="utf-8")
+
+# Page count must match the allocated page vector and navigation references.
+page_enum = re.search(r"enum \{(.*?)\};", menu, re.S)
+assert page_enum, "page enum missing"
+pages = [x.strip() for x in page_enum.group(1).replace("\n", " ").split(",") if x.strip()]
+assert len(pages) == 40, f"expected 40 pages, got {len(pages)}"
+assert "constexpr size_t kPageCount = 40;" in menu and "g_pages.resize(kPageCount)" in menu
+_upstream_inc = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+for page in pages:
+    assert f"g_pages[{page}]" in menu or f"g_pages[{page}]" in _upstream_inc or f"replacePageItems({page}," in _upstream_inc, \
+        f"page {page} has no page definition"
+
+# Control Center contract: the content switches by page (dashboard, function list + inspector, workspace
+# preview); catalogs and tools open as a workspace window; live status sits on the dashboard and in the header.
+assert "drawMainDashboard(" in menu
+assert "drawLibraryPage(" in menu
+assert "drawWeaponLibrary(" in menu
+assert "drawGenericPage(" in menu
+assert "vhui::drawInspector(vhui::inspectorPanel()" in menu
+assert "if (workspace) drawWorkspace(activePage);" in menu and "if (g_hubOpen) drawWorkspaceHubScreen();" in menu
+assert "if (globalSearchShown()) drawSearchResults();" in menu
+assert "activePage == MAIN" in menu
+assert "activePage == WEAPON_LIBRARY_P" in menu
+
+# Every hit kind is declared, has a dispatch case, and its visible control registers it.
+hit_enum = re.search(r"enum HitKind \{(.*?)\};", menu, re.S)
+assert hit_enum, "HitKind enum missing"
+hits = re.findall(r"\b(HIT_[A-Z_]+)\b", hit_enum.group(1))
+for hit in hits:
+    assert f"case {hit}:" in menu, f"no dispatch case for {hit}"
+    assert hit in menu[menu.index("void addHit("):menu.index("void draw()")], f"no draw/use reference for {hit}"
+
+# Hub navigation: every page belongs to exactly one group, groups and page tabs are wired.
+groups = re.search(r"vhhub::Groups g_groups\{(.*?)\};", menu, re.S)
+assert groups, "hub group table missing"
+grouped = re.findall(r"\b(MAIN|[A-Z_]+_P)\b", groups.group(1))
+assert sorted(grouped) == sorted(pages), f"pages not grouped exactly once: {sorted(grouped)}"
+assert "drawHubChrome(activePage)" in menu and '#include "hub_ui.h"' in menu and '#include "vice_ui.h"' in menu
+for key in ("VK_NUMPAD7: return K_TAB_PREV", "VK_NUMPAD9: return K_TAB_NEXT",
+            "take(K_PREV)) cycleMenuGroup(-1)", "take(K_TAB_NEXT)) cycleMenuPage(1)", "g_groups.remember(page)"):
+    assert key in menu, f"hub input wiring missing: {key}"
+assert "vhui::homeMove(g_homeFocus" in menu and "kHomeTileCount = vhui::kHomeCount" in menu
+assert "add_test(NAME hubtest COMMAND hubtest)" in cmake
+# Topic sorting: money and wanted level belong to PLAYER, the vehicle pages to GARAGE, SYSTEM only
+# holds display, settings and tools; at most five page tabs per group.
+group_rows = re.findall(r"\{([A-Z_, ]+)\}", groups.group(1))
+assert "PLAYER_P, WANTED_P, CASH_P, WEAPONS_P" in group_rows
+assert "WEAPON_GIVE_P, WEAPON_LIBRARY_P, WEAPON_WORKSHOP_P" in group_rows
+assert "VEHICLE_P, DRIVING_P, SAVED_CARS_P, VEHICLE_HANGAR_P, VEHICLE_WORKSHOP_P" in group_rows
+assert "TELEPORT_P, POSITIONS_P, LANDMARKS_P" in group_rows and "TIME_P, WEATHER_P, WORLD_P, STORY_P" in group_rows
+assert "MISC_P, SETTINGS_P, KEYS_P, LABS_P, ABOUT_P" in group_rows and "EXPLORER_P, SIGNALS_P, LOGGER_P, MODS_P, LUA_P" in group_rows
+assert all(len(r.split(",")) <= 5 for r in group_rows), "at most five page tabs per group"
+
+# Labs: one master switch, OFF at start; nothing is called while it is OFF; every native the Labs
+# code calls exists in this build's NativeDB; the natives with unknown arguments are not called.
+import json
+native_db = json.loads((ROOT / "data/natives-1794606036.json").read_text(encoding="utf-8"))["natives"]
+labs = menu[menu.index("// Labs (System > Labs)"):menu.index("void tickHeld() {")]
+labs_page = menu[menu.index("void setLabsEnabled(bool on) {"):menu.index("void setSignalsEnabled(bool on) {")]
+build_fn = menu[menu.index("void build() {"):menu.index("// Discovery logger bridge")]
+assert "bool g_labsEnabled = false;" in labs
+assert "if (!g_labsEnabled) return;" in labs
+# Round 9 (in game 2026-12-08): calm bystanders and map reveal are confirmed rows, they run without the master.
+assert "if (g_calmBystanders) EVENT::SUPPRESS_SHOCKING_EVENTS_NEXT_FRAME();" in labs and "g_labs.calm" not in menu
+frame = labs[labs.index("void tickLabsFrame() {"):]
+frame = frame[:frame.index(chr(10) + "}" + chr(10))]
+assert "g_labsEnabled" not in frame and "tickMapReveal();" in frame
+assert "if (item.lab) { item.disabled = !on;" in labs_page and "i.disabled = !g_labsEnabled;" in menu
+assert "{MISC_P, SETTINGS_P, KEYS_P, LABS_P, ABOUT_P}" in menu and 'case LABS_P: return "Labs";' in menu
+assert build_fn.count("lab(") >= 15, "experimental rows sit on their topic pages, marked [Lab]"
+labs_calls = set(re.findall(r"\b[A-Z]+::([A-Z_0-9]+)\(", labs + labs_page))
+assert labs_calls, "no Labs native calls found"
+for name in labs_calls:
+    assert name in native_db, f"Labs calls {name}, which is not in the NativeDB of build 1794606036"
+# Natives taken from the cheat table are called by hash wrapper; each must exist in this build's NativeDB.
+for h in set(re.findall(r"::(_0x[0-9A-F]{16})\(", menu)):
+    assert h in native_db, f"{h} is not in the NativeDB of build 1794606036"
+fow = labs[labs.index("void tickMapReveal()"):labs.index("void labsFillArmour")]
+assert "kFowMap = 0x36548962u" in labs and "_0x7F9AA9034D23A7FB(cell, kFowMap)" in fow and "kFowPerFrame" in fow
+assert "::SET_RELATIONSHIP_BETWEEN_GROUPS(" not in menu, "relationship arguments are not known"
+# Proofs (gta6master): only "all bits" with the old mask read first and put back on OFF / Labs OFF.
+# round 11: the vehicle row uses the same "all bits, old mask back" rule (2 more calls).
+assert menu.count("ENTITY::SET_ENTITY_PROOFS(") == 4 and "ENTITY::SET_ENTITY_PROOFS(p, 0xFF, FALSE);" in menu
+assert "ENTITY::SET_ENTITY_PROOFS(v, 0xFF, FALSE);" in menu and "g_vehProofsSaved = {true, v, ENTITY::GET_ENTITY_PROOFS(v)};" in menu
+assert "g_proofsSaved.mask = ENTITY::GET_ENTITY_PROOFS(p);" in menu
+assert "labsRestoreProofs();" in labs_page, "Labs OFF restores proofs"
+# Reserve ammo is a confirmed row now (round 9): its own OFF puts the game flag back, the Labs switch leaves it alone.
+assert "&g_reserveAmmo, [](bool on) {" in menu and "_0xB97496400434A90C(me(), FALSE)" in menu
+assert "g_reserveAmmo" not in labs_page and "g_labs.ammoReserve" not in menu
+
+# Signal recorder: master OFF at start, tracer source opt-in, no thread/file before Recording ON,
+# the file is written by the recorder's worker only, the tracer reaches plugins through C exports.
+core_h = (ROOT / "src/core.h").read_text(encoding="utf-8")
+trace_cpp = (ROOT / "src/trace.cpp").read_text(encoding="utf-8")
+recorder_h = (ROOT / "menu/signal_recorder.h").read_text(encoding="utf-8")
+assert '#include "signal_recorder.h"' in menu and "{MISC_P, SETTINGS_P, KEYS_P, LABS_P, ABOUT_P}" in menu
+assert "bool g_signalsEnabled = false;" in menu and "bool g_sigNatives = false," in menu
+assert menu.count("->SetEnabled(") == 1 + menu.count("g_catalogLogger->SetEnabled("), "recorder enabled only by its switch"
+assert "g_signals->SetEnabled(on);" in menu[menu.index("void setSignalsEnabled(bool on)"):menu.index("void buildSignalsPage()")]
+shutdown = menu[menu.index("void shutdownMenuPlugin() {"):]
+assert "g_signals->Stop();" in shutdown and "delete g_signals;" in shutdown
+assert "sigStopOurTrace(\"recording OFF\")" in menu and "sigStopOurTrace(\"source off\")" in menu
+for fn in ("vhTraceNatives", "vhTraceCount", "vhTraceStop", "vhTraceStatus", "vhTraceActive", "vhTraceNext"):
+    assert f"VH_CORE_API" in core_h[core_h.index(fn) - 60:core_h.index(fn)], f"{fn} must be exported"
+    assert fn + "(" in trace_cpp, f"{fn} not defined in trace.cpp"
+assert "std::ofstream" in recorder_h and "std::ofstream" not in menu[menu.index("// Signal recorder (System > Signals)"):menu.index("void tickHeld() {")]
+assert "kRecorder" in recorder_h and "rotateBytes = 2u << 20" in recorder_h and "historyBytes = 4u << 20" in recorder_h
+assert "add_test(NAME signaltest COMMAND signaltest)" in cmake
+
+# Model naming: user names go through the logger (own file), typing is layout-aware, traits use entity
+# natives only. Model-hash natives with an unverified argument width are never called.
+assert "SetUserName(" in menu and "ToUnicodeEx(" in menu and "g_nameTextLock" in menu
+assert "PED::IS_PED_MALE(e)" in menu and "VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(e)" in menu
+for native in ("IS_THIS_MODEL_A_BOAT(", "IS_THIS_MODEL_A_TRAIN(", "GET_VEHICLE_MODEL_NUMBER_OF_SEATS(", "GET_MODEL_DIMENSIONS("):
+    assert "::" + native not in menu, f"{native} must not be called before its argument width is verified"
+logger_cpp = (ROOT / "menu/catalog_logger.cpp").read_text(encoding="utf-8")
+assert "ViceHook_UserNames.tsv" in logger_cpp and "ViceHook_ModelTraits.tsv" in logger_cpp
+assert logger_cpp.count('"ViceHook_ModelNames.tsv"') == 1, "the dictionary is only ever read"
+assert "std::ofstream" not in logger_cpp[logger_cpp.index("bool CatalogLogger::ParseNameFile"):logger_cpp.index("void CatalogLogger::LoadUserData")]
+
+# Thumbnail atlas: only an index and a page cache; previews come from files, never generated in the menu.
+thumbs = (ROOT / "menu/thumb_atlas.h").read_text(encoding="utf-8")
+assert "class AtlasIndex" in thumbs and "class PageCache" in thumbs and "kTilesPerPage = kCols * kRows" in thumbs
+assert '#include "thumb_atlas.h"' in menu and "drawImageRegion(texture" in menu and "NO PREVIEW" in menu
+assert "g_thumbPages.BeginFrame()" in menu and menu.count("g_thumbPages.ReleaseAll()") >= 3
+for writer in ("CreateEncoder", "savePng", "WriteSource", "ofstream"):
+    assert writer not in thumbs, f"atlas code must not write images ({writer})"
+assert "add_test(NAME thumbtest COMMAND thumbtest)" in cmake
+
+# Mouse lifecycle and game-input suppression must be connected at the source level.
+for symbol in ("overlaySetMouseMode", "overlayMousePosition", "overlayTakeMouseWheel"):
+    assert symbol in menu and symbol in overlay, f"missing overlay mouse API {symbol}"
+assert "WM_MOUSEACTIVATE" in overlay and "MA_NOACTIVATE" in overlay
+assert "WS_EX_TRANSPARENT" in overlay
+for symbol in ("hkGetCursorPos", "hkSetCursorPos", "hkClipCursor", "hkShowCursor",
+               "hkGetRawInputData", "hkGetRawInputBuffer", "suppressRawMouse"):
+    assert symbol in input_cpp, f"missing input suppression hook {symbol}"
+assert "GetRawInputData" in input_cpp and "GetRawInputBuffer" in input_cpp
+assert "VH_BLOCK_MOUSE" in input_cpp and "VH_BLOCK_MOUSE" in menu
+
+# Keyboard and mouse only: F4 toggles the menu, no pad button is a menu key, and the game's
+# mouse look stays frozen while it is open and is put back without a jump when it closes.
+key_map = menu[menu.index("Key keyOfPrimary(DWORD vk)"):menu.index("// \"Identify model\" dialog")]
+assert "case VK_F4: return K_OPEN;" in key_map and "VK_F3" not in menu, "F4 (only) opens the menu"
+assert 'TC("F4", f4 - 27, cy - 13, 26, 12.5f, kMint, 1);' in (ROOT / "menu/vice_ui.h").read_text(encoding="utf-8"), "footer shows F4"
+assert "VK_GAMEPAD" not in menu and "padButtonsRaw" not in menu, "the menu must not read pad buttons"
+assert "case VK_ESCAPE: return K_BACK;" in key_map
+main_loop = menu[menu.index("        handleInput();\n        tickHeld();"):]
+main_loop = main_loop[:main_loop.index("WAIT(0);")]
+assert "blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV | VH_BLOCK_MOUSE)" in main_loop
+assert "g_holdBlockAfterClose" in main_loop and "closingInputHeld()" in main_loop, \
+    "keys/buttons held while closing must not reach the game"
+set_cursor = input_cpp[input_cpp.index("BOOL WINAPI hkSetCursorPos"):input_cpp.index("BOOL WINAPI hkClipCursor")]
+assert "g_frozenCursor = POINT{x, y}" in set_cursor, "game re-centre point must become the frozen cursor"
+get_cursor = input_cpp[input_cpp.index("BOOL WINAPI hkGetCursorPos"):input_cpp.index("BOOL WINAPI hkSetCursorPos")]
+assert "g_setCursorPos(g_frozenCursor.x, g_frozenCursor.y)" in get_cursor, "cursor restored when the block ends"
+generic = menu[menu.index("void genericListInput(int activePage) {"):menu.index("bool gameWindowFocused()")]
+assert "overlayTakeMouseWheel()" in generic, "generic pages scroll with the wheel"
+# Scroll bars are clickable and draggable (click jumps, held button follows the mouse, release ends the drag).
+assert "vhui::drawScrollBar(first, shown, count, addHit, HIT_SCROLLBAR, SCROLL_PAGE);" in menu
+assert "vhui::drawScrollBar(first, shown, count, addHit, HIT_SCROLLBAR, SCROLL_SEARCH);" in menu
+assert "else if (mouseDown && g_scrollDrag.list != SCROLL_NONE)" in menu and "if (!mouseDown) g_scrollDrag = {};" in menu
+assert "g_scrollDrag = {};" + chr(10) + "    overlaySetMouseMode(open);" in menu, "drag ends when the menu opens or closes"
+assert "std::round" in overlay, "rectangle edges must snap to physical pixels"
+paint_fn = overlay[overlay.index("void paint("):overlay.index("DWORD WINAPI overlayThread")]
+assert "CreateTextFormat" not in paint_fn and "g_textFormats.get(dw, px, it.align)" in paint_fn, "text formats are cached"
+assert "kFastRepaintMs = 16, kSlowRepaintMs = 33" in overlay and "pending = true;" in overlay, "full-window repaints are capped (adaptive 60/30 per s)"
+assert "g_minRepaintMs = st.recent > 10.0 ? kSlowRepaintMs : kFastRepaintMs;" in overlay, "slow repaints fall back to ~30/s"
+assert "overlay: %u repaints in" in overlay, "repaint statistics are logged"
+# Settings page: save / persistent unlock / reset (round vidata)
+assert "void tickRestoreSettings()" in menu and "tickRestoreSettings();" in main_loop, "saved settings restored from the main loop"
+assert "L\"ViceMenu_Unlock.ini\"" in menu and "loadUnlockAtStart();" in menu
+assert "item.flag == &g_unlockPersist || item.flag == &g_labsEnabled" in menu, "unlock and Labs master are not saved rows"
+assert "!item.risk.empty() || (item.disabled && !item.lab)" in menu, "risky rows are never saved or restored"
+assert '"Reset every switch and choice to its start value?", true' in menu, "reset asks first"
+# Indirect lists: cell 0 is not a verified count, so a clamp there is not counted as an error.
+assert "g_decode.countClamped = false;" in menu and "head=0x%llX" in menu
+assert "0x080D16FF" in menu, "main menu backing must be opaque"
+hub_h = (ROOT / "menu/hub_ui.h").read_text(encoding="utf-8")
+# Nearby natives: an address in cell 0 is copied (VirtualQuery + ReadProcessMemory), never dereferenced.
+scan = menu[menu.index("std::size_t copyGameMemory("):menu.index("void resetScanFields(")]
+assert "VirtualQuery(" in scan and "ReadProcessMemory(GetCurrentProcess()" in scan
+assert "PAGE_GUARD | PAGE_NOACCESS" in scan and "MEM_COMMIT" in scan
+assert "sizeof(g_indirectCells)" in scan and "ENTITY::DOES_ENTITY_EXIST(e)" in scan
+assert "vhdiscovery::isIndirectResult(stats)" in menu and "vhdiscovery::isIndirectResult(o.stats)" in menu
+assert "constexpr std::size_t kIndirectMaxBytes = 0x228;" in (ROOT / "menu/nearby_entity_buffer.h").read_text(encoding="utf-8")
+
+# Wallet cash: the cheat table's inventory method, only after build, code-byte and ped-pool checks,
+# calls under SEH; SET_PED_MONEY stays as a separate, honestly labelled row.
+cash = menu[menu.index("g_pages[CASH_P] = {"):menu.index("g_pages[SETTINGS_P] = {")]
+assert "const int kCashAmounts[] = {1000, 2500, 5000, 10000, 20000};" in menu
+# The wallet is one $20,000 box: read the balance first, never add past the limit.
+assert "constexpr int64_t kWalletCap = 20000;" in menu
+wcap = menu[menu.index("constexpr int64_t kWalletCap = 20000;"):menu.index("sehInvAddCash(reinterpret_cast<InvAddItemsFn>")]
+assert wcap.index("before < 0) return") < wcap.index("before >= kWalletCap) return") < wcap.index("kWalletCap - before)")
+assert "walletAddCash(kCashAmounts[" in cash and "PED::SET_PED_MONEY(player, requested);" in cash
+# SET_PED_MONEY's field holds 16 bits (in game $100,000 read back as $34,464): the row clamps to it.
+assert "constexpr int kPedMoneyFieldMax = 0xFFFF;" in menu and "kPedMoneyFieldMax)" in cash
+assert "max $65,535" in cash
+wallet = menu[menu.index("std::string walletAddCash(int64_t requested) {"):menu.index("struct IndirectOutcome {")]
+# The shared player-inventory resolve does build, code-byte and ped-pool checks before INV_GET.
+inv = menu[menu.index("std::string localInventory(const char* who"):menu.index("int64_t readWalletBalance(")]
+checks = [inv.index(x) for x in ("getGameVersion() != kGameBuild", "kInvGetBytes", "pedSlot(ped, pool)",
+                                 "slotAlive(", "reinterpret_cast<InvGetFn>", "plausiblePointer(inventory)")]
+assert checks == sorted(checks), "every check must come before the inventory lookup"
+checks = [wallet.index(x) for x in ('localInventory("Wallet"', "kInvAddItemsBytes", "plausiblePointer(inner)", "sehInvAddCash(")]
+assert checks == sorted(checks), "every check must come before the inventory call"
+assert wallet.count("sehInvAddCash(") == 1
+w_h = (ROOT / "menu/wallet_inventory.h").read_text(encoding="utf-8")
+assert "kCurrencyCash = 0x7C407083u" in w_h and "kMaxAmount = 10000000" in w_h
+assert "add_test(NAME wallettest COMMAND wallettest)" in cmake
+assert "constexpr uint32_t kDim = 0x06080EFF;" in hub_h and "R(0, 0, kRefW, kRefH, kDim);" in hub_h,     "hub backdrop must be full-screen and opaque (flicker fix: no game image through the overlay)"
+
+# Discovery must gate OFF before the nearby natives and cap each buffer.
+scanner = menu[menu.index("void scanDiscovery(bool force)") : menu.index("// Layout probe:")]
+gate = scanner.index("!g_catalogLogger->IsEnabled()")
+assert gate < scanner.index("scanNearby(true, ctx)")
+assert gate < scanner.index("scanNearby(false, ctx)")
+assert "kNearbyCapacity = 48" in menu
+assert "GET_ENTITY_PLAYER_IS_FREE_AIMING_AT" in scanner
+assert "IS_ENTITY_AN_OBJECT" in menu
+# The player is never observed as an NPC, and players are blocked as candidate models.
+assert 'observeOnce("ped", player)' not in menu
+assert "MarkPlayerModel(g_lastPlayerModel)" in scanner
+# Nearby buffer sits between guard pages; native faults are visible to the menu.
+assert "PAGE_NOACCESS" in menu and "nativeLastFault()" in menu
+assert "VH_CORE_API int nativeLastFault();" in (ROOT / "src/core.h").read_text(encoding="utf-8")
+# Scans never write libraries directly: new models go to candidates, imports are user actions.
+assert "g_catalogLogger->Observe(" not in menu
+assert "ObserveExisting(" in menu and "ImportRecord(" in menu
+# No file I/O on the game fiber for discovery diagnostics: they go through the worker queue.
+assert "QueueDiagnostic(" in menu and "vhLog(\"Discovery scan" not in menu
+
+# Weapon library contains a non-empty dataset and the single-grant limitation is explicit.
+weapon_rows = re.findall(r'\{"weapon_[^"]+",\s*"[^"]+",\s*0x[0-9A-Fa-f]+\}', weapon)
+assert len(weapon_rows) == 81, f"expected 81 weapon entries, got {len(weapon_rows)}"
+assert "EQUIP IF OWNED" in menu
+# Single grant ([Lab], gta6master's inventory request): gated by Labs, code bytes checked, ownership polled.
+gw = menu[menu.index("void giveWeapon(Hash weapon, const char* name) {"):menu.index("void tickWeaponGive() {")]
+assert "if (!g_labsEnabled)" in gw and "kWeaponSubmitBytes" in gw and "txn == txnNone" in gw
+assert "localInventory(" in gw and "sehWeaponSubmit(" in gw and "g_weaponGive.until = GetTickCount64() + 5000;" in gw
+assert "give.clickable = g_labsEnabled;" in menu and "HIT_WEAPON_GIVE, 0, true};" in menu
+assert "if (b.clickable) hit(onHit, r, b.kind, b.arg);" in (ROOT / "menu/vice_ui.h").read_text(encoding="utf-8")
+assert "tickWeaponGive();" in menu
+wallet_h = (ROOT / "menu/wallet_inventory.h").read_text(encoding="utf-8")
+assert "kRvaWeaponSubmit = 0x02EE4C60" in wallet_h and "kRvaInvBalance = 0x00B1EF00" in wallet_h
+assert "sizeof(WeaponRequest) == 0x90" in wallet_h
+# Click on a generic option row only selects it; only the control itself acts.
+assert "wholeRowActs ? controlKind : rowKind, arg);" in menu
+assert "HIT_OPTION_SELECT, HIT_OPTION, i);" in menu and "HIT_SEARCH_ROW, HIT_SEARCH_OPTION, index," in menu
+assert "listRowControlWidth(kind)" in menu and "inline float listRowControlWidth(int rightKind)" in (ROOT / "menu/hub_ui.h").read_text(encoding="utf-8")
+# Explorer: game tables are copied (readGame), never dereferenced; weather list bounded.
+ex = menu[menu.index("std::string readGameWeatherList() {"):menu.index("void applyGameWeather() {")]
+assert "count > 512" in ex and "readGame(table + i * kWeatherStride, hash)" in ex and "plausiblePointer(table)" in ex
+assert "kLoadoutDescriptions" in menu
+
+# CTest includes both portable logger and nearby-buffer coverage.
+assert "add_test(NAME catalogtest COMMAND catalogtest)" in cmake
+assert "add_test(NAME nearbybuffertest COMMAND nearbybuffertest)" in cmake
+assert "add_test(NAME weaponcatalogtest COMMAND weaponcatalogtest)" in cmake
+assert "add_test(NAME discoverytest COMMAND discoverytest)" in cmake
+
+print("ui_contract_test PASS: pages, routing, hit regions, Win32/Raw Input mouse suppression, pixel-aligned opaque panel, scanner gates, player separation, guarded buffer, candidate-only scans and weapon library, hub groups, model naming, thumbnail index")
+
+# Story status (cheat table + gta6master): reading is passive and only on Refresh; setting is [Lab],
+# one-time, read back; the criminal setter restores the old score when the tier is not reached.
+story = menu[menu.index("const char* kRelationshipTiers[]"):menu.index("void applyGameWeather() {")]
+assert "constexpr int kCriminalGameTier[] = {2, 4, 5, 7};" in story and "kTemperamentNotFound = 6" in story
+# Round 9: the setters are confirmed in game, so they are normal rows behind the confirm dialog (no Labs gate).
+assert 'Story: turn on System > Labs first' not in story
+assert "if (!ok) PLAYER::_0x4FA3A918D3A62600(hash, oldScore);" in story
+for row in ('confirmed(described(action("Set relationship once"', 'confirmed(described(action("Set Jason criminal status once"',
+            'confirmed(described(action("Set Lucia criminal status once"'):
+    assert row in story, row
+# Round 20: the setters are confirmed in game (2026-12-08), so a Hold row may exist - only as a risky Lab row that
+# keeps the old score and condition and writes them back when it goes OFF.
+assert 'risky(described(toggle("Hold both criminal statuses at the targets", &g_crimHold' in story, "round 23: out of Labs"
+tick_story = story[story.index("void tickStory() {"):story.index("void buildStoryPage() {")]
+assert "g_story.pendingRel < 0" in tick_story, "tickStory does nothing unless a set is pending"
+print("story checks PASS")
+
+# Snow ([Lab]): one float in the game's data, only after build + code-byte + value checks, old value
+# restored on Off and when the Labs master goes OFF; the only memory write besides none elsewhere.
+snow = menu[menu.index("constexpr uint64_t kRvaSnowReader"):menu.index("void applyGameWeather() {")]
+assert "static_assert(kRvaSnowReader + 12 + 0x08BD93DCull == kRvaSnowOverride" in snow
+ap = snow[snow.index("void applySnowPreset(int index) {"):]
+order = [ap.index(x) for x in ("g_labsEnabled", "getGameVersion()", "gameCodeMatches(base + kRvaSnowReader",
+                               "g_snowState.old = current", "writeGameFloat(base + kRvaSnowOverride, preset.snow)")]
+assert order == sorted(order), "snow: every check before the write"
+assert "reinterpret_cast<uintptr_t>(mbi.AllocationBase) != base" in snow, "writes only inside the game image"
+assert menu.count("WriteProcessMemory(") == 3 and menu.count("writeGameFloat(") == 3  # snow + bank deposit + garage experiment car record
+assert "restoreSnow();\n" in labs_page.replace("\r\n", "\n")
+assert '"am_drizzle"' in menu and '"w_mod_misc_hail"' in menu
+print("snow checks PASS")
+
+# Cheat table re-check: CE assembler numbers are hex (mov ecx,131 = 305 columns, 305 x 305 = 0x16B59 cells).
+assert "kFowCells = 0x16B59, kFowColumns = 0x131," in menu
+# Extra [Lab] rows from the table: re-applied only while Labs is ON, all undone on Labs OFF.
+assert "moreRestoreAll();" in labs_page and "moreTick(p);" in menu
+more = menu[menu.index("void moreRestoreAll() {"):menu.index("void moreTick(Ped p) {")]
+for undo in ("_0xBD98CF676638B3A1(FALSE)", "_0xD41C3E867A5D4652(FALSE)", "SET_PED_CONFIG_FLAG(p, 61, TRUE)",
+             "moreSetZeroDamage(false)", "moreResetWeapon()", "moreRestoreVehicle(kMoreTopSpeed | kMoreContact)"):
+    assert undo in more, f"Labs OFF must undo {undo}"
+# round 14: the vehicle restore puts back exactly the bits that were applied
+mrv = menu[menu.index("void moreRestoreVehicle(int bits) {"):menu.index("void moreResetWeapon() {")]
+assert "if (bits & kMoreTopSpeed) VEHICLE::MODIFY_VEHICLE_TOP_SPEED(v, 0.0f);" in mrv
+assert "if (bits & kMoreContact) VEHICLE::SET_ALLOW_VEHICLE_EXPLODES_ON_CONTACT(v, TRUE);" in mrv
+# Round 9: Kill engine and No gravity are confirmed rows; Labs OFF keeps them, they tick without the master.
+assert "g_more.killEngine = killEngine;" in more and "g_more.noGravity = noGravity;" in more
+slow = menu[menu.index("void tickLabsSlow() {"):]
+assert slow.index("moreTickVehicle();") < slow.index("if (!g_labsEnabled) return;")
+veh = menu[menu.index("void moreTickVehicle() {"):]
+veh = veh[:veh.index(chr(10) + "}" + chr(10))]
+assert "g_labsEnabled && g_more.topSpeed > 0" in veh and "g_labsEnabled && g_more.noContactBoom" in veh
+assert len(re.findall(r"\{\"[^\"]+\", -?\d+\.\d+f, -?\d+\.\d+f, -?\d+\.\d+f\}", menu)) == 25, "25 teleport presets"
+print("ct extras checks PASS")
+
+# Round 5: read-only balance getters with full prologue + local-ped check; waypoint fallback copies only.
+bal = menu[menu.index("constexpr BalanceGetter kBalanceGetters[]"):menu.index("std::string walletBalanceText() {")]
+assert "rva + 11 + static_cast<int64_t>(disp) == vhwallet::kRvaLocalPed" in bal
+order = [bal.index(x) for x in ("localInventory(\"Balances\"", "balanceGetterOk(base, g.rva)", "sehBalance(reinterpret_cast")]
+assert order == sorted(order), "balances: checks before the call"
+wp = menu[menu.index("bool readWaypointPlace(Vector3* out) {"):menu.index("void tickWaypointTeleport() {")]
+assert "copyGameMemory(" in wp and "getGameVersion() != vhwallet::kGameBuild" in wp
+assert 'confirmed(described(action("Register as personal vehicle"' in menu and 'described(unavailable("Radio: choose station / off")' in menu
+print("round5 checks PASS")
+
+# Round 6: bank deposit ([Lab], two presses, every check before the one int64 write), read-only pool inspector,
+# spawn tracking (delete only what this menu spawned).
+bank = menu[menu.index("void bankDeposit(int64_t amount) {"):menu.index("// ---- Entity pool inspector")]
+order = [bank.index(x) for x in ("g_bankConfirm.until", "localInventory(\"Bank\"", "gameCodeMatches(base + sg.rva",
+                                 "balanceGetterOk(base, kRvaBankGetter)", "readBankBoxes(scan.items, scan.count, boxes)",
+                                 "slotOffset == -2) return", "slotOffset < 0) {", "kBankCap - bankBefore})",
+                                 "writeInt64(box.item + kQtyOff, box.qty + add)")]
+assert order == sorted(order), "bank: confirm and checks before the write"
+assert bank.count("writeInt64(") == 1
+# Round 8: the boxes are read first (CURRENCY_CASH, plausible quantity, known money slot = box size); each box is
+# filled at most to its size, smallest first, so the game has nothing to cut back when the save loads.
+boxes = menu[menu.index("int readBankBoxes(const uint64_t* items, uint32_t count, BankBox* boxes) {"):menu.index("void logBankItemBytes(")]
+assert "type != vhwallet::kCurrencyCash" in boxes and "qty > kBankCap" in boxes and "checkingSlotCap(slot)" in boxes
+assert "{0x006854CFu, 15000}, {0x81CC2559u, 85000}" in menu and "{0x33AFF5CFu, 1500000}" in menu
+assert "std::min(left, std::max<int64_t>(0, box.cap - box.qty))" in bank and "a.cap < b.cap" in bank
+assert "logBankItemBytes(scan.items, scan.count);" in bank
+assert "guardedHud" not in bank and "0x00B7CA60" not in menu, "no HUD message (doubled the bank in Kerosene)"
+assert 'lab(action("Deposit $1,000 to bank", [] { bankDepositConfirmed(1000); })' in menu
+dep = menu[menu.index("void bankDepositConfirmed(int64_t amount) {"):]
+dep = dep[:dep.index("\n}\n")]
+assert dep.index("g_bankConfirm = {amount") < dep.index("bankDeposit(amount);"), "confirm dialog = first press"
+pools = menu[menu.index("std::string readEntityPools() {"):menu.index("std::string walletBalanceText() {")]
+assert "WriteProcessMemory" not in pools and "ps.site + 7 + static_cast<int64_t>(disp) != ps.global" in pools
+dele = menu[menu.index("void deleteMySpawns() {"):menu.index("void spawnCopyOfMyVehicle() {")]
+assert "for (auto& s : g_spawned)" in dele and 'lab(action("Delete my spawned entities"' in menu
+assert menu.count("rememberSpawn(created,") == 5, "round 24: My vehicles spawn is remembered too"
+print("round6 checks PASS")
+
+# Round 7 (Control Center redesign): opaque backdrop, confirm before save-changing rows, modal order,
+# workspaces, global search, launcher keys; the GUI header stays native-free.
+vui = (ROOT / "menu/vice_ui.h").read_text(encoding="utf-8")
+assert "constexpr uint32_t kBack = 0x05080CFF;" in vui and "R(0, 0, kRefW, kRefH, kBack);" in vui, "opaque backdrop"
+for forbidden in ("natives.h", "ReadProcessMemory", "WriteProcessMemory", "VirtualQuery", "::GET_", "::SET_"):
+    assert forbidden not in vui, f"vice_ui.h must stay native-free ({forbidden})"
+act = menu[menu.index("void activateOption(int pageIndex, int itemIndex, int direction = 0, bool confirmedByUser = false) {"):]
+act = act[:act.index("\n}\n")]
+assert act.index("if (item.disabled) return;") < act.index("if (!confirmedByUser && !item.confirm.empty())") < act.index("if (item.page >= 0)")
+assert "g_confirm = {true, pageIndex, itemIndex, direction, 0};" in act, "CANCEL has the focus"
+for row in ('confirmed(lab(action("Deposit $1,000 to bank"', 'confirmed(lab(action("Deposit $10,000 to bank"',
+            'confirmed(lab(action("Delete my spawned entities"', 'confirmed(described(action("Register as personal vehicle"',
+            'confirmed(described(action("Reveal the whole map"', 'confirmed(described(action("Set relationship once"',
+            'confirmed(described(action("Set Jason criminal status once"',
+            'confirmed(described(action("Set Lucia criminal status once"',
+            'confirmed(action("Add cash to wallet (game inventory)"'):
+    assert row in menu, f"save-changing row without confirm: {row}"
+back = menu[menu.index("    if (take(K_BACK)) {\n        if (g_searchActive)"):]
+back = back[:back.index("    }\n}")]
+order = [back.index(x) for x in ("g_searchActive", "g_hubOpen", "g_workspaceOpen", "globalSearchShown()", "g_stack.size() > 1", "setMenuOpen(false)")]
+assert order == sorted(order), "ESC: field, launcher, workspace, search, page, close"
+assert "else if (g_confirm.open) handleConfirmInput();" in menu
+assert "case VK_MULTIPLY: return K_HUB;" in key_map and "case VK_DIVIDE: return K_SEARCH;" in key_map
+assert "if (!isWorkspacePage(page)) g_workspaceOpen = false;" in menu
+assert "std::lock_guard<std::mutex> lock(g_globalSearchLock);" in menu
+assert "add_test(NAME viceuitest COMMAND viceuitest)" in cmake
+print("round7 redesign checks PASS")
+
+# Vehicle finder: the Hangar shows only accepted vehicles; its finder opens the Discovery Center on the validated
+# vehicle candidates or accepts them all (user action only, never automatic). Model Database links to the Hangar.
+assert "HIT_SCROLLBAR, HIT_VEHICLE_FINDER, HIT_VEHICLE_CLASS, HIT_PROP_IMPORT, HIT_PROP_CATEGORY,\n               HIT_CLOTH_CARD, HIT_CLOTH_CATEGORY, HIT_CLOTH_SEARCH, HIT_CLOTH_ACTION,\n               HIT_CLOTH_ADD };" in menu
+# Prop Library category filter: filter, sort by category, click handler and category column rows.
+assert "propCategory(record.model_class) != g_propCategoryFilter" in menu
+assert "case HIT_PROP_CATEGORY:" in menu and "rebuildLibraryFilter(PROP_LIBRARY_P);" in menu
+assert '{"< Previous category", "", HIT_PROP_CATEGORY, -1, false}' in menu
+finder = menu[menu.index("void openVehicleFinder() {"):]
+finder = finder[:finder.index(chr(10) + "}" + chr(10))]
+assert "Category::Vehicle" in finder and "g_candidateStatusFilter = 1;" in finder and "openWorkspace(CANDIDATES_P);" in finder
+assert 'cats.push_back({"Validated", countText(g_statusCache.vehicleCandidatesValidated), HIT_VEHICLE_FINDER, 0, false});' in menu
+assert 'cats.push_back({"Accept validated",' in menu and "acceptValidated(static_cast<int>(vhcandidates::Category::Vehicle));" in menu
+assert '"Vehicles (Hangar)", countText(g_statusCache.vehicles), HIT_CATEGORY, 1000 + VEHICLE_HANGAR_P' in menu
+assert "Every vehicle model the Discovery Logger has seen near you" not in menu, "the Hangar holds accepted vehicles only"
+bulk = menu[menu.index("void acceptValidated(int categoryFilter) {"):menu.index("void acceptVisibleValidated() {")]
+assert "c.status != vhcandidates::Status::Validated) continue;" in bulk and "importCandidate(c, true)" in bulk
+assert "Observe(" not in menu.replace("ObserveExisting(", ""), "no automatic import into a library"
+print("vehicle finder checks PASS")
+
+# Round 9 (in game 2026-12-08): wheel counts every notch; confirmed rows left Labs; damage/radio diagnostics;
+# Weapon Library cards and inspector show atlas tiles keyed by the 32-bit weapon hash.
+assert "int wheelSteps() {" in menu and "g_wheelRemainder / WHEEL_DELTA" in menu
+assert menu.count("wheelSteps()") >= 5 and "wheel < 0 ? 1 : -1" not in menu, "no list moves one row per tick any more"
+vui_h = (ROOT / "menu/vice_ui.h").read_text(encoding="utf-8")
+assert "inline int wheelCursor(int cur, int steps, int shown, int count) {" in vui_h
+for row in ("Calm bystanders (no shocking events)", "Infinite reserve ammo", "Kill engine (stays off)", "No gravity",
+            "Clean this vehicle", "Hotwire and unlock this vehicle", "Upgrade", "Install upgrade",
+            "Ground teleport distance", "Teleport forward onto the ground"):
+    assert f'described(toggle("{row}"' in menu or f'described(action("{row}"' in menu or f'described(choice("{row}"' in menu, row
+for row in ("Weapon damage", "Radio: skip forward"):
+    assert f'lab(choice("{row}"' in menu or f'lab(action("{row}"' in menu, f"{row} stays a Lab row (not confirmed)"
+# round 11: "Register as personal vehicle" lost its confirmation (user report: does not really work, changed since).
+assert menu.count("Confirmed in game 2026-12-08.") >= 14
+assert "moreLogWeaponDamage(read != FALSE, hash);" in menu and "void moreTickAimedDamage(Ped p) {" in menu
+assert "if (g_labsEnabled && g_more.weaponMult > 0) moreTickAimedDamage(p);" in menu
+assert "AUDIO::_0xBB4785FF35F169D8(" not in menu  # round 14: weapon-component native, not radio
+assert menu.count('drawAtlasTile("weapon", "native_hash32", hash,') == 2
+assert 't == "weapon"' in thumbs
+print("round9 checks PASS")
+
+
+# Atlas complete (2026-12-08): the Discovery Center detail panel shows the candidate's atlas tile, never for a player
+# model; the atlas tool builds every type the menu draws (vehicle, animal, ped, object, weapon).
+cand = menu[menu.index("void drawCandidatePage(float x, float y, float w, float h) {"):menu.index("void drawWeaponLibrary() {")]
+assert "drawAtlasTile(libraryType, \"spawn_key64\", vhcandidates::formatKey(c->modelKey)" in cand
+assert "const bool playerModel = g_candidates.IsPlayerModel(c->modelKey);" in cand and "playerModel ||" in cand
+tool = (ROOT / "tools/build_thumb_atlas.py").read_text(encoding="utf-8")
+for etype in ("vehicle", "animal", "ped", "object", "weapon"):
+    assert f'built["{etype}"]' in tool, etype
+    assert f't == "{etype}"' in thumbs, etype
+assert 'PLAYER_MODELS = re.compile(r"^(cs_jason|cs_lucia|player_.*)$")' in tool
+assert "INDEX_BASE = \"https://six.mics.dev/explorer/\"" in tool and "args.fetch" in tool, "loads only on --fetch"
+print("atlas complete checks PASS")
+
+# Round 10: research round 3 follow-ups (radio diagnosis, skip forward, second damage candidate).
+assert 'lab(action("Radio: skip forward", [] { moreRadioSkip(); })' in menu
+assert "AUDIO::SKIP_RADIO_FORWARD();" in menu
+for n in ("DOES_PLAYER_VEH_HAVE_RADIO", "GET_PLAYER_RADIO_STATION_INDEX", "IS_RADIO_RETUNING"):
+    assert f"AUDIO::{n}()" in menu, n
+assert "tickRadioReadback();" in menu and "g_radioReadbackAt = MISC::GET_GAME_TIMER() + 1500;" in menu
+assert 'lab(choice("Weapon damage (alt native)", &g_more.altDamage' in menu
+assert "if (i == 0) moreResetAltDamage();" in menu, "alt damage goes back to 1.0 when Off"
+assert "if (g_more.altDamage) moreResetAltDamage();" in menu, "Labs OFF restores the alt damage"
+assert "SET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER(me(), 1.0f)" in menu
+assert "SET_VEH_RADIO_STATION" not in menu.replace("(SET_VEH_RADIO_STATION etc.) do not exist", ""), "no invented natives"
+print("round 10 checks PASS")
+
+# Round 10b: risk warnings and the remaining research candidates.
+ui = (ROOT / "menu" / "vice_ui.h").read_text(encoding="utf-8")
+assert "Item risky(Item i, std::string risk, std::string question = \"\")" in menu
+assert "i.destructive = true;" in menu and "WARNING - can change the rest of the game: " in menu
+assert "v.risk = true;" in menu and "view.risk = item.risk;" in menu and "v.risk = item.risk;" in menu
+assert "v.risk ? kRed" in ui and "Warning: can change the rest of the game" in ui and "Warning - can change the rest of the game" in ui
+for row in ("Register as personal vehicle", "Reveal the whole map", "Add cash to wallet (game inventory)",
+            "Deposit $1,000 to bank", "Deposit $10,000 to bank", "Set relationship once",
+            "Set Jason criminal status once", "Set Lucia criminal status once"):
+    i = menu.index('"' + row + '"')
+    assert "risky(" in menu[max(0, i - 60):i], row + " carries the risk warning"
+# player model: 64-bit key, never through the 32-bit Hash wrapper; discovery keeps the original as player model
+# round 13: 0x895CEAF912BFC7FF is not SET_PLAYER_MODEL (hexm): it must never be called
+assert "vh::invoke<void>(kNativeSetPlayerModel" not in menu
+assert 'risky(described(action("Become the person you aim at", [] { becomeAimed(); })' in menu, "round 20: model change via _CHANGE_PLAYER_TO_PED (round 23: out of Labs)"
+assert "PLAYER::SET_PLAYER_MODEL(" not in menu, "the SDK wrapper would cut the 64-bit model key to 32 bits"
+assert "g_lastPlayerModel = g_swapOriginalModel ? g_swapOriginalModel : ENTITY::GET_ENTITY_MODEL(ctx.player);" in menu
+assert "!PED::IS_PED_HUMAN(target)" in menu and "if (myVehicle().valid()) return notify(\"Player model: get out" in menu
+assert "if (g_swapOriginalModel) playerModelRestore(true);" in menu, "Labs OFF swaps the model back"
+# NPC melee, focus and interior
+assert 'lab(choice("NPC melee damage", &g_more.aiMelee' in menu
+assert "if (i == 0) PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER();" in menu
+assert "if (g_more.aiMelee) PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER();" in menu
+assert 'lab(action("Focus meter: read", [] { focusReadMeter(); })' in menu
+fr = menu[menu.index("void focusReadMeter()"):menu.index("void interiorReadHere()")]
+assert "SET_" not in fr and "VI_CHARGE" not in fr and "VI_FILL" not in fr, "focus row only reads"
+assert 'lab(action("Interior here: read id", [] { interiorReadHere(); })' in menu
+print("round 10b checks PASS")
+
+# Round 10c: emotes (scenarios in place) and interior entity sets, data from a local ragetools/vi-data copy.
+import re as _re
+
+
+def _joaat(t):
+    h = 0
+    for c in t.lower().encode("utf-8"):
+        h = (h + c) & 0xFFFFFFFF
+        h = (h + (h << 10)) & 0xFFFFFFFF
+        h ^= h >> 6
+    h = (h + (h << 3)) & 0xFFFFFFFF
+    h ^= h >> 11
+    return (h + (h << 15)) & 0xFFFFFFFF
+
+
+emotes = _re.findall(r'\{"([^"]+)", "([a-z_]+)", 0x([0-9A-F]{8})u\}', menu[menu.index("const Emote kEmotes[]"):menu.index("constexpr int kEmoteCount")])
+assert len(emotes) >= 20, "curated emote list"
+for label, scen, h in emotes:
+    assert _joaat(scen) == int(h, 16), scen + " hash is joaat(name)"
+assert "TASK::TASK_START_SCENARIO_IN_PLACE_HASH(p, e.hash, 0, TRUE, 0, -1.0f, FALSE);" in menu, "script literal values"
+assert "TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);" in menu
+assert 'if (myVehicle().valid()) return notify("Emote: get out of the vehicle first");' in menu
+assert "PED::IS_PED_USING_SCENARIO_HASH(p, e.hash)" in menu and "tickEmoteReadback();" in menu
+for row in ('described(choice("Emote", &g_emoteIndex', 'described(action("Play emote"', 'described(action("Stop emote"'):  # round 24: out of Labs
+    assert row in menu, row
+# interior sets
+assert '#include "interior_sets_data.h"' in menu
+hdr = (ROOT / "menu" / "interior_sets_data.h").read_text(encoding="utf-8")
+assert "credited in NOTICE.md" in hdr and "kInteriorCount = 687" in hdr
+rows = _re.findall(r"\{0x([0-9A-F]{8})u, \"([^\"]*)\", \"[^\"]*\", (\d+), (\d+)\}", hdr)
+assert len(rows) == 687 and [int(r[0], 16) for r in rows] == sorted(int(r[0], 16) for r in rows), "sorted for binary search"
+assert sum(1 for h, n, f, c in rows if _joaat(n) == int(h, 16)) >= 686, "interior hash is joaat(MLO name)"
+assert "INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH(id, reinterpret_cast<Any>(&pos), reinterpret_cast<Any>(&nameHash));" in menu
+assert "Vector3 pos;\n    uint64_t nameHash = 0;" in menu, "Vec3V (16 bytes) and an 8-byte cell for the uint32 name hash"
+assert "INTERIOR::DEACTIVATE_INTERIOR_ENTITY_SET(now, sh, TRUE);" in menu
+assert "INTERIOR::ACTIVATE_INTERIOR_ENTITY_SET(now, sh, 0, TRUE);" in menu
+assert "if (now != g_intScan.id || !INTERIOR::IS_VALID_INTERIOR(now))" in menu, "toggle only in the scanned interior"
+i = menu.index('"Interior set: switch on/off"')
+assert "risky(" in menu[max(0, i - 60):i], "interior set switch carries the risk warning"
+assert 'lab(action("Interior sets: scan here"' in menu and 'lab(choice("Interior set", &g_intSetIndex' in menu
+gen = (ROOT / "tools" / "gen_interior_sets.py").read_text(encoding="utf-8")
+assert "credited in NOTICE.md" in gen
+print("round 10c checks PASS")
+
+# Round 11: user test report 2026-12-08 21:00-21:19.
+assert "#define VH_BLOCK_LEFT_CLICK 8" in (ROOT / "sdk" / "inc" / "main.h").read_text(encoding="utf-8")
+inp = (ROOT / "src" / "input.cpp").read_text(encoding="utf-8")
+assert "if (vk == VK_LBUTTON && blocked(VH_BLOCK_LEFT_CLICK)) return 0;" in inp
+assert "~RI_MOUSE_LEFT_BUTTON_DOWN" in inp and "RI_MOUSE_LEFT_BUTTON_UP" not in inp, "only the press is dropped, never the release"
+assert "g_noLeftClickGas && !keyDownRaw(VK_RBUTTON) && myVehicle().valid()" in menu, "aiming keeps drive-by fire"
+assert 'described(toggle("Left click does not accelerate", &g_noLeftClickGas)' in menu and "bool g_noLeftClickGas = true;" in menu
+reg = menu[menu.index("void moreRegisterVehicle()"):menu.index("void moreHotwire()")]
+assert "moreCleanVehicle()" not in reg and "kTrackerItems" not in reg, "register leaves the trackers alone"
+assert "PLAYER::_0xB75562FC1AFDD722(player, v, TRUE);" in reg
+assert "ENTITY::SET_ENTITY_AS_MISSION_ENTITY(e, TRUE, TRUE);" in menu and "tickSpawnChecks();" in menu
+assert 'rememberSpawn(created, page == ANIMAL_LIBRARY_P ? "animal" : "ped", key);' in menu
+assert "void sigEnsureNativeRecording()" in menu and menu.count("sigEnsureNativeRecording();") == 2
+assert 'ImportRecord("object", "spawn_key64", key, name, "dictionary", 0, "")' in menu
+assert 'action("Prop Library: add the dictionary\'s props"' in menu
+print("round 11 checks PASS")
+# Round 11b: unnamed candidates take the dictionary name (forced view refresh and dictionary reload).
+assert "int refreshCandidateNames() {" in menu and "if (force) refreshCandidateNames();" in menu
+assert menu.count("const int named = refreshCandidateNames();") == 2
+print("round 11b checks PASS")
+
+# Round 12: one log file per run in ViceLogs with date and time; bigger limits.
+core = (ROOT / "src" / "core.cpp").read_text(encoding="utf-8")
+assert 'g_log = _wfsopen(vhLogPath(L"ViceHook").c_str(), L"w", _SH_DENYNO);' in core and "ViceLogs" in core
+assert 'L"%04u-%02u-%02u_%02u-%02u-%02u"' in core and "VH_API uint32_t getRunLogPath(" in core
+assert 'vhLogPath(L"ViceConsole")' in (ROOT / "src" / "console.cpp").read_text(encoding="utf-8")
+assert 'vhLogPath(L"ViceTrace")' in (ROOT / "src" / "trace.cpp").read_text(encoding="utf-8")
+assert 'runLogPath("ViceHook_Signals")' in menu and 'runLogPath("ViceHook_Discovery")' in menu
+assert "options.rotateBytes = 32ull << 20;" in menu
+assert "kDiagnosticLogLimit = 16 * 1024 * 1024" in (ROOT / "menu" / "catalog_logger.h").read_text(encoding="utf-8")
+print("round 12 checks PASS")
+
+# Round 13: spawned peds/animals were invisible; made visible right after the spawn.
+assert "if (!ENTITY::IS_ENTITY_VISIBLE(e)) {" in menu and "ENTITY::SET_ENTITY_VISIBLE(e, TRUE);" in menu
+print("round 13 checks PASS")
+
+# Round 14 (2026-12-09): audit against hexm + logic review.
+assert "_0xBB4785FF35F169D8(" not in menu and 'described(unavailable("Radio: choose station / off")' in menu
+assert 'action("Next radio track"' not in menu  # ungated duplicate of the [Lab] skip-forward row
+assert 'g_pages[WEAPONS_P].items[4]' not in menu and 'pageRow(WEAPONS_P, "Weapon set")' in menu
+assert "Vehicle g_vehGodApplied, g_vehInvisApplied;" in menu
+assert "(v != g_vehGodApplied || !S.vehGod)) restoreVehGod();" in menu
+assert "(v != g_vehInvisApplied || !S.vehInvisible)) restoreVehInvisible();" in menu
+assert 'toggle("Indestructible", &S.vehGod, [](bool on) { if (!on) restoreVehGod(); })' in menu
+assert "void moreRestoreVehicle(int bits) {" in menu and "g_moreApplied |= want;" in menu
+assert "moreRestoreVehicle(kMoreTopSpeed | kMoreContact);" in menu
+assert "std::vector<AimedDamage> g_moreAimedPeds;" in menu and "g_moreAimedPeds.clear();" in menu
+mra = menu[menu.index("void moreRestoreAll() {"):menu.index("void moreLogWeaponDamage(")]
+assert mra.index("_0xBD98CF676638B3A1(FALSE)") < mra.index("if (p.valid()) {"), "police restore outside the ped check"
+rs = menu[menu.index("void restoreSnow() {"):menu.index("void applySnowPreset(int index) {")]
+assert "if (!S.holdWeather) MISC::CLEAR_WEATHER_TYPE_PERSIST();" in rs and "if (g_visionMode) moreSetVision(g_visionMode);" in rs
+assert "MISC::SET_WIND_SPEED(-1.f);\n}" not in rs and "if (g_snowState.wind)" in rs
+assert "first-person view they changed" not in menu and "ViceHook_Discovery.log" not in menu and "ViceTrace.log" not in menu
+assert "ViceTrace.log" not in (ROOT / "src" / "trace.cpp").read_text(encoding="utf-8")
+assert "row->options.empty() ? 0 : std::clamp(g_intSetIndex" in menu
+print("round 14 checks PASS")
+
+# Round 15 (2026-12-09): Hangar sorted/filtered by the game's vehicle classes; empty Prop Library offers the import.
+assert "const VehicleClassGroup kVehicleClassGroups[] = {" in menu and '{"Helicopters", "helicopter"}, {"Planes", "plane"}' in menu
+assert 'cats.push_back({kVehicleClassGroups[cls].label, countText(visible.size()), HIT_VEHICLE_CLASS, 1, true});' in menu
+assert "vehicleClassGroup(record.model_class) != g_vehicleClassFilter) continue;" in menu
+assert "std::stable_sort(indices.begin(), indices.end()," in menu
+assert "case HIT_PROP_IMPORT:  // empty Prop Library: the user adds the dictionary's props (never automatic)" in menu
+assert '"ADD KNOWN PROPS FROM DICTIONARY"' in menu
+cl = (ROOT / "menu" / "catalog_logger.cpp").read_text(encoding="utf-8")
+for tok in ("helicopter", "plane", "sportsclassic", "trailer", "train", "utility", "commercial", "industrial", "aircraft"):
+    assert f'"{tok}"' in cl[cl.index("static const std::vector<std::string> vehicle{"):cl.index("static const std::vector<std::string> ped{")], tok
+for g in ("super", "sports", "sportsclassic", "muscle", "coupe", "sedan", "compact", "suv", "offroad", "pickup", "van",
+          "motorcycle", "bicycle", "boat", "helicopter", "plane", "emergency", "military", "service", "utility",
+          "commercial", "industrial", "truck", "bus", "trailer", "train"):
+    assert f'"{g}"' in menu[menu.index("const VehicleClassGroup kVehicleClassGroups[] = {"):menu.index("constexpr int kVehicleClassGroupCount")] or \
+           f'"{g}|' in menu or f'|{g}"' in menu, g
+print("round 15 checks PASS")
+
+# Round 16 (2026-12-09, from the 02:27 session logs): story message shows the value BEFORE the change;
+# notify() writes each message once (helpers that return text for notify() use logForNotify).
+ssc = menu[menu.index("void storySetCriminal(int character) {"):]
+ssc = ssc[:ssc.index("\n}\n")]
+assert "const int before = criminalFromGameTier(tier);" in ssc and ssc.index("const int before") < ssc.index("storyApplyCriminal(")
+assert "kCriminalTiers[before]" in ssc and "g_story.criminal[character] >= 0 ? kCriminalTiers" not in ssc
+assert "if (s != g_loggedForNotify) logLine(" in menu
+assert 'logLine((std::string("ViceMenu: ") + b).c_str());\n    notify(b);' not in menu
+assert 'logLine(("ViceMenu: " + text).c_str());\n    notify(text);' not in menu
+for fn in ("std::string walletBalanceText() {", "std::string walletAddCash(int64_t requested) {", "std::string storyRefresh() {"):
+    body = menu[menu.index(fn):]
+    assert "logForNotify(" in body[:body.index("\n}\n")], fn
+print("round 16 checks PASS")
+
+# Round 16b: wallet bookings are read back later, one at a time, and refused while the two readers disagree.
+wac = menu[menu.index("std::string walletAddCash(int64_t requested) {"):]
+wac = wac[:wac.index("\n}\n")]
+assert "g_walletBooking.until && GetTickCount64() < g_walletBooking.until" in wac
+assert "cashGetter != before" in wac and wac.index("cashGetter != before") < wac.index("sehInvAddCash(")
+assert "const int64_t after = readWalletBalance" not in wac and "g_walletBooking.due = now + 1500;" in wac
+assert "kWalletCap - before" in wac, "the $20,000 cap stays"
+assert "tickWalletBooking();\n    tickStory();" in menu
+print("round 16b checks PASS")
+
+# Round 18: workshops, panel colours, changelog, cursor after closing
+theme = (ROOT / "menu/theme.h").read_text(encoding="utf-8")
+hub = (ROOT / "menu/hub_ui.h").read_text(encoding="utf-8")
+assert '#include "theme.h"' in hub and "vhtheme::rect(" in hub and "vhtheme::text(" in hub
+assert " drawRect(" not in menu and " drawText(" not in menu, "every menu draw goes through the colour mode"
+assert "enum Mode { DARK = 0, LIGHT = 1, HIGH_CONTRAST = 2 };" in theme
+assert 'choice("Panel colours", &vhtheme::mode(), {"Dark", "Light", "High contrast"}' in menu
+assert 'L"ViceMenu_Theme.ini"' in menu and "loadThemeAtStart();\n    captureStartValues();" in menu
+assert "appendChangelogRows(g_pages[SETTINGS_P].items);" in menu and 'section("Changelog")' in menu and 'section("Goals")' in menu
+assert 'L"ViceHook_Workshop.tsv"' in menu and "void buildVehicleWorkshopPage()" in menu and "void buildWeaponWorkshopPage()" in menu
+assert "index != VEHICLE_WORKSHOP_P && index != WEAPON_WORKSHOP_P" in menu, "workshop rows are not saved settings"
+assert "gameCodeMatches(base + wsraw::kAddPartRva, wsraw::kAddPartSig" in menu, "force fit checks the routine first"
+assert "wsraw::g_disabled = 1;" in menu, "a fault switches the force fit off"
+assert 'risky(lab(toggle("Fit without the kit check (any part)"' in menu
+assert "tickWorkshop(g_stack.empty() ? MAIN : g_stack.back());" in main_loop
+assert "undoCursorShow(cursorShows);" in overlay and "setCursorVisible(" not in overlay, "closing undoes exactly the menu's ShowCursor calls"
+assert "nudgeCursor();" in overlay and "hideLeftoverCursor(owner, cursorWasVisible)" in overlay
+assert "g_gameCursorWish.store(show ? 1 : 0" in input_cpp
+print("round 18 checks PASS")
+
+# Round 19 (2026-12-11): People Nearby + Bodyguards (Cookie Trainer / Kerosene template), impact effects, undo teleport.
+assert '"HOME", "PLAYER", "ARSENAL", "GARAGE", "TRAVEL", "WORLD", "PEOPLE", "DISCOVERY", "TOOLS", "SYSTEM", "CREDITS"' in menu
+assert "{PEOPLE_P, SQUAD_P, CLOTHING_LIBRARY_P}" in menu and "{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};" in menu
+people = menu[menu.index("// ===================================================================== People and bodyguards (round 19)"):menu.index("std::string hexCells(")]
+assert "void nearbyListOf(" in people and "prepareBuffer(BufferInit::Zero)" in people and "processEntity" not in people, \
+    "the People scan reuses the guarded buffer but never feeds the discovery catalog"
+assert "if (raw.fault) return;" in people and "if (stats.changedBeyondExpected) return;" in people
+assert "e == self || e == other" in people and "PED::IS_PED_A_PLAYER(e)" in people, "never you, the other character or a player"
+assert 'joaat("COP")' in people, "police are never recruited"
+assert "if (g_labsEnabled) tickFreezeAi(self, now);" in people, "round 26: people out of Labs, Freeze world AI stays Lab"
+assert "if (!g_impactMode) return;  // confirmed in game 2026-12-11" in people, "round 23: impact effects out of Labs"
+assert "distanceBetween(at, mc) < 3.f" in people, "explosions/fire never at arm's length"
+assert "e != p && e != myVehicle() && e != otherCharacter()" in people, "delete gun never deletes you, your car or the other character"
+assert "0xAEF704E212175383ull" in people and "START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(from, to, -1, me(), 7)" in people
+assert "g_undoSpot = ENTITY::GET_ENTITY_COORDS(e, FALSE);" in menu and 'action("Undo last teleport"' in menu
+assert "index != PEOPLE_P && index != SQUAD_P" in menu, "people pages are never saved/restored"
+assert "tickPeople(g_stack.empty() ? MAIN : g_stack.back());" in menu and "tickImpact();" in menu
+assert '"Remove the selected person from the world?", true' in people, "delete asks first"
+assert "    peopleLabsOff();\n" in menu and "void peopleLabsOff() {" in people, "Labs OFF calms the riot and stops impact effects"
+print("round 19 checks PASS")
+
+# ---- Round 20 (2026-12-11): rows seen in other trainers --------------------------------------------------------
+r20 = menu[menu.index("// ===================================================================== Round 20 (2026-12-11)"):menu.index("std::string hexCells(const uint64_t* cells")]
+# every new row is a Lab row; the save-changing ones are risky as well
+for row in ('lab(toggle("Freecam", &g_freecam', 'lab(toggle("Ghost observer", &g_ghost', 'lab(choice("Wide field of view", &g_wideFov',
+            'lab(action("Auto-drive to the waypoint"', 'lab(action("Auto-drive: cruise around"', 'lab(action("Stop auto-drive"',
+            'risky(described(action("Become the person you aim at"', 'risky(lab(action("Hulk form (Kyle\'s monster)"',
+            'described(action("Back to my character"', 'described(action("Shockwave now"', 'lab(toggle("Stomp on landing"',
+            'lab(choice("Body fat", &g_bodyFat', 'lab(choice("Body muscle", &g_bodyMuscle', 'lab(action("Body shape: back to own"',
+            'risky(lab(action("Force mission fail"', 'described(toggle("Mark the selected person on the map"',
+            'described(toggle("Mark bodyguards on the map"'):
+    assert row in menu, row
+assert menu.count('lab(choice(std::string("Shape: ") + kBodyGroups[') == 6
+# wiring: one tick, Labs OFF puts everything back, camera states are never saved
+assert "        tickImpact();\n        tickRound20();\n" in menu
+assert "    peopleLabsOff();\n    round20LabsOff();\n" in menu
+assert "if (item.flag == &g_freecam || item.flag == &g_ghost) return false;" in menu
+off = r20[r20.index("void round20LabsOff() {"):]
+assert "criminalHoldRelease()" not in off, "round 23: the criminal status hold is no longer a Lab row, Labs OFF keeps it"
+for call in ("ghostSet(false)", "freecamStop(nullptr)", "fovRelease()", "driveStop(nullptr)",
+             "bodyShapeReset()", "tickBodyShape(true)", "backToStoryCharacter(true)"):
+    assert call in off, "Labs OFF: " + call
+# camera: verified within 0.4 s or the next type / no-clip; render off and focus cleared on exit
+assert "g_camVerifyAt = GetTickCount64() + 400;" in r20 and "if (!freecamTryNext()) freecamNoclip();" in r20
+stop = r20[r20.index("void freecamStop(const char* why) {"):r20.index("void ghostSet(bool on) {")]
+assert "CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);" in stop and "STREAMING::CLEAR_FOCUS();" in stop
+assert "placeAt(p, g_camStart);" in stop, "no-clip freecam puts you back without touching Undo teleport"
+assert "if (g_open) return;  // the keyboard belongs to the menu" in r20
+# auto-drive: Cookie's arguments, driver's seat only, W/S takes over
+assert "TASK::TASK_VEHICLE_DRIVE_TO_COORD(me(), v, g_driveTo, mps, style, 0, 0, 15.f, 0.f);" in r20
+assert "TASK::TASK_VEHICLE_DRIVE_WANDER(me(), v, mps, static_cast<Hash>(style), FALSE);" in r20
+assert "VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) != me()" in r20
+assert "const int kDriveStyles[] = {786468, 786603, 1074528293, 2883621};" in r20
+# mission fail switches the damage locks off first
+fail = r20[r20.index("void forceMissionFail() {"):]
+fail = fail[:fail.index("\n}\n")]
+assert fail.index("S.god = false") < fail.index("SET_ENTITY_HEALTH(p, 0")
+# criminal hold keeps the old values once and gives them back
+assert "if (!g_crimSaved[c].saved)" in r20 and "PLAYER::_0x4FA3A918D3A62600(s.hash, s.score);" in r20
+assert "kNativeTemperCondition = 0x8E7E5529D775CC9Full" in r20
+# throws never touch you, your car, the other character, players, guards or animals
+thr = r20[r20.index("bool throwable(const Entity& e) {"):r20.index("void throwEntity(")]
+for cond in ("e == me()", "e == myVehicle()", "e == otherCharacter()", "!PED::IS_PED_A_PLAYER(e)", "!isGuard(e)", "PED::IS_PED_HUMAN(e)"):
+    assert cond in thr, cond
+assert "kNativeTaskKnockedOut = 0xF5B6A5D706FBD80Full" in r20
+# model change: 64-bit key through spawnPed, never the misnamed 0x895CEAF912BFC7FF; the story ped is kept, not deleted
+assert "kNativeChangePlayerToPed = 0x0AB768C90340657Cull" in r20 and "0x895CEAF912BFC7FF" not in r20
+assert "kKyleMonsterKey = 0x4C602B0FD4B9212Bull" in menu
+dp = r20[r20.index("void deletePed(Ped p) {"):r20.index("void becomeModel(")]
+assert "p == me() || p == g_bodyOriginal" in dp, "the story character is never deleted"
+assert "tickBodyChange();  // also with Labs OFF" in r20
+# body shape: build and code bytes checked before any call; SEH around both game calls; Jason / Lucia only
+bu = r20[r20.index("bool bodyUsable() {"):r20.index("void bodyFault(")]
+assert "getGameVersion() != vhwallet::kGameBuild" in bu and bu.count("gameCodeMatches(") == 3
+assert "__try { *out = reinterpret_cast<bodyraw::EntityFn>(fn)(ecs); return 0; }" in r20
+assert "__try { reinterpret_cast<bodyraw::SetFn>(fn)(store, id, value); return 0; }" in r20
+assert "if (!p.valid() || transformed()) return -1;" in r20
+assert "n > 4096" in r20, "the control list read is bounded"
+assert r20.count("{0x") >= 36 and "kBodyDof = 0x2DEEFADDu" in r20
+assert "KLVS and Z-ROX" in r20, "credits for the body-shape method"
+# blips: removed by pointer cell, pinned with the scripts' hash
+assert "alignas(16) uint64_t cell[2]" in r20 and "static_cast<int>(0x48C76438u)" in r20
+print("round 20 checks PASS")
+
+# ---- Round 20 review: section headings, unblocked freecam keys, dashboard -------------------------------------
+assert "Item section(std::string l) { Item i; i.label = std::move(l); i.header = true; return i; }" in menu
+assert "if (it.header) return 0;" in menu and "if (item.header) return;  // a heading has no hit region" in menu
+assert "cur = skipHeadings(page, cur, dir ? dir : 1);" in menu and "if (count > 0) cur = skipHeadings(page, cur, 1);" in menu
+assert "if (item.header) continue;" in menu, "search never lists a heading"
+fm = menu[menu.index("void freecamMove(float dt) {"):menu.index("void tickCamera() {")]
+assert "keyDown(" not in fm and fm.count("keyHeld(") >= 12, "freecam keys read past the keyboard block it sets"
+for title in ("Health and protection", "Movement and powers", "Characters", "Emotes", "Body shape", "Camera", "Auto-drive",
+              "Fuel and nitrous", "Wanted level", "Places", "Interiors", "Saved settings", "Changelog", "Goals"):
+    assert 'section("%s")' % title in menu, title
+assert '{"PN", "People Nearby", "People", PEOPLE_P}' in menu and '{"W", "World & Traffic"' not in menu, "no duplicate W badge"
+assert 'lab(toggle("Keep the tank full (refill)", &g_labs.fuel)' in menu, "two rows were both called Infinite fuel"
+ui = open(ROOT / "menu" / "vice_ui.h", encoding="utf-8").read()
+assert "if (v.header) {  // section heading" in ui
+print("round 20 review checks PASS")
+
+# ---- round 21: modern panel (soft corners, active row, row spacing, inspector chips, key hints, US spelling)
+import re as _re
+hub = (ROOT / "menu/hub_ui.h").read_text(encoding="utf-8")
+assert "inline void softR(" in hub and "inline void softFrame(" in hub and "inline int cornerInsets(" in hub
+assert "kRowPitch = 64.f" in ui, "8 px between list rows"
+assert "softR(r, v.selected ? kSelected : kCardAlt, kRadControl);" in ui, "rows have soft corners"
+assert "softR({r.x, r.y + 10, 4, r.h - 20}, kMint, 2);" in ui, "active row accent bar"
+assert "inline float inspectorChips(" in ui and '"RISKY"' in ui, "inspector status chips"
+# Key hints: one style (" \xB7 " between hints, keys in capitals).
+for s in _re.findall(r'"((?:[^"\\]|\\.)*)"', menu + ui):
+    if _re.search(r"\b(NUM|ESC|ENTER)\b", s):
+        assert "  |  " not in s, f"key hint with '|': {s}"
+        assert not _re.search(r"\b(Enter|Esc) (keep|restore|clear|cancel)", s), f"key in lower case: {s}"
+# UK spelling in everything the menu shows (2026-12-13, decided: UK English; native names in capitals are left
+# as the database spells them, place and licence names as they are: "MIT License").
+uk = _re.compile(r"(?<![\w./\\-])(colors?|Colors?|catalogs?|Catalogs?|armor|Armor|behavior|neighbor|tires|jewelry|[Cc]enter|recognized|km/h)(?![\w.])")
+_shown = menu[:menu.index("kRenamedRows[]")] + menu[menu.index("kRenamedRows[]"):].split("};", 1)[1] + ui  # old names stay in the alias list
+bad = [s for s in _re.findall(r'"((?:[^"\\]|\\.)*)"', _shown) if uk.search(s)]
+assert not bad, f"US spelling in UI text: {bad[:5]}"
+# Saved settings of renamed rows still load.
+assert '{"Infinite body armor  [Lab]", "Infinite body armour  [Lab]"}' in menu
+assert '{"Infinite fuel  [Lab]", "Keep the tank full (refill)  [Lab]"}' in menu
+print("round 21 checks PASS")
+
+# ---- round 22: Freeze world AI (people and their cars around you, released on OFF and Labs OFF)
+fz = menu[menu.index("// ---- Freeze world AI (round 22)"):menu.index("void tickPeople(int activePage) {")]
+assert "FREEZE_ENTITY_POSITION(p, TRUE)" in fz and "SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE)" in fz
+assert "TASK::TASK_STAND_STILL(p, -1)" in fz and "ENTITY::FREEZE_ENTITY_POSITION(v, TRUE)" in fz
+assert "v == myVehicle()" in fz and "isGuard(" in fz and "PED::IS_PED_A_PLAYER(driver)" in fz, "never you, your car, guards"
+assert "kFreezeAiMax" in fz and "ENTITY::FREEZE_ENTITY_POSITION(p, FALSE)" in fz and "ENTITY::FREEZE_ENTITY_POSITION(v, FALSE)" in fz
+assert "tickFreezeAi(self, now);" in menu
+assert 'risky(lab(toggle("Freeze world AI", &g_freezeAi' in menu, "Freeze world AI is a risky Lab row"
+lo = menu[menu.index("void peopleLabsOff() {"):menu.index("void undoTeleport() {")]
+assert "freezeAiRelease();" in lo, "Labs OFF releases the frozen people"
+print("round 22 checks PASS")
+
+# Rebrand 2026-12-11: VINCØ, a ViceHook inspired Modmenu; Credits & Legal page with the rights notice and the
+# free-software / no-sale disclaimer; the MIT notice of ViceHook stays credited.
+vice_ui = (ROOT / "menu/vice_ui.h").read_text(encoding="utf-8")
+assert 'kBrandName = "VINC\\xC3\\x98"' in vice_ui and '"a ViceHook inspired Modmenu"' in vice_ui
+assert '"VICEHOOK"' not in vice_ui, "header shows the new brand"
+assert 'createTexture("VINCO_Logo.png")' in menu and "frame.logo = logo >= 0;" in menu
+assert "{CREDITS_P, THANKS_P}}," in menu
+assert 'g_pages[CREDITS_P] = {"Credits & Legal"' in menu and "index != CREDITS_P" in menu
+for needle in ("ViceHook - Ethan Aldrich (MIT)", "ScriptHook VI NativeDB - modpapi (CC BY 4.0)", "MinHook - Tsuda Kageyu",
+               "All rights to the game belong to Rockstar Games", "Section 106 UrhG", "Section 108a UrhG",
+               "Directive 2004/48/EC", "Free of charge - no sale, no paid access"):
+    assert needle in menu, needle
+assert (ROOT / "assets/brand/VINCO_Logo.png").is_file()
+print("rebrand contract ok")
+
+# Special Thanks page (2026-12-11), HOME group, never saved/restored.
+assert 'g_pages[THANKS_P] = {"Special Thanks"' in menu and "index != THANKS_P" in menu
+assert "To cyberleak" in menu and "To all the keyboard pirates out there" in menu
+print("thanks page ok")
+
+# ---- Round 23 (2026-12-11): the user's test list --------------------------------------------------------------
+for row in ('described(toggle("Infinite underwater breath", &g_infiniteBreath)', 'described(action("Clean player (blood, dirt, wet, sweat)"',
+            'described(toggle("Explosive ammo cheat (game\'s own)"', 'described(toggle("Fire ammo cheat (game\'s own)"',
+            'described(choice("Impact effect", &g_impactMode', 'described(toggle("Return on arrest or death", &g_bodyAutoReturn)'):
+    assert row in menu, "round 23 out of Labs: " + row
+assert "g_labs.breath" not in menu and "void peopleLabsOff() {\n    g_impactMode = 0;" not in menu
+assert "if (!g_crimHold) return;" in menu
+# breath is applied before the Labs gate, focus only with Labs ON
+slow = menu[menu.index("if (g_infiniteBreath && me().valid())"):]
+assert slow.index("if (g_infiniteBreath") < slow.index("if (!g_labsEnabled) return;")
+assert "if (g_infiniteFocus && me().valid()) focusFill();" in menu, "round 24: out of Labs"
+assert 'described(toggle("Infinite focus", &g_infiniteFocus)' in menu and "PLAYER::_0x74C5D2DAF356C98E(p, slot, 1.0f);" in menu
+# arrest / death return only with the option
+assert "if (g_bodyAutoReturn && vh::invoke<int>(0xBA0129776F5F60C5ull, p) != 0)" in menu
+assert "if (g_bodyAutoReturn && ENTITY::IS_ENTITY_DEAD(p))" in menu
+# weapon set: since 2026-12-13 given the game's way (giveWeapon), the cheat collection is ignored for the player
+assert 'described(action("Give selected weapon set", [] { giveWeaponSet(); })' in menu and "giveWeaponSetGame(set)" in menu
+# shockwave: the counts are in the message
+assert "Shockwave: %d thrown (scan found %d people, %d vehicles; %d in range)%s" in menu
+# character replacer: Lab + risky, Labs-gated tick, retry pause, known Kyle key rule
+assert 'risky(lab(choice("Character replacer: Jason", &g_replaceWith[0]' in menu
+assert 'risky(lab(choice("Character replacer: Lucia", &g_replaceWith[1]' in menu
+assert "if (g_labsEnabled) tickCharacterReplace();" in menu and "g_replaceBlockedUntil = now + 60000;" in menu
+assert '{"Mandy", "cs_mandy", 0x95460BFDB3907738ull}' in menu
+assert 'described(unavailable("Character height")' in menu
+print("round 23 checks PASS")
+
+# ---- Round 24 (2026-12-11): phone guard, aim memory, Hulk undo, My vehicles ------------------------------------
+from pathlib import Path as _P
+_sdk = (_P(__file__).resolve().parent.parent / "sdk" / "inc" / "main.h").read_text(encoding="utf-8")
+assert "VH_API void blockGameKey(int vk);" in _sdk and "#define VH_BLOCK_PAD_DPAD_UP 16" in _sdk
+_inp = (_P(__file__).resolve().parent.parent / "src" / "input.cpp").read_text(encoding="utf-8")
+assert "if (keyBlocked(vk)) return 0;" in _inp and "g_keyMaskNext[i] = 0;" in _inp, "per-key block lapses each frame"
+assert 'described(toggle("Block the phone while borrowed", &g_phoneGuard)' in menu and "bool g_phoneGuard = true;" in menu
+guard = menu[menu.index("void tickPhoneGuard() {"):]
+guard = guard[:guard.index("\n}\n")]
+assert "if (!g_phoneGuard || !transformed()) return;" in guard and "blockGameKey(vk)" in guard
+assert "blockGameInput(VH_BLOCK_PAD_DPAD_UP)" in guard
+assert "    tickPhoneGuard();\n    tickAimMemory();" in menu, "per frame in tickHeld"
+assert 'if (name == "dpadup") keys = line.substr(eq + 1);' in menu and 'keys = "Up, 1";' in menu
+assert "now - g_lastAimedAt <= 30000" in menu and "if (now < g_aimNextLook || g_open) return;" in menu
+assert 'described(action("Hulk form: undo", [] { backToStoryCharacter(false); })' in menu
+assert 'described(choice("Emote", &g_emoteIndex' in menu and 'described(choice("Shockwave radius"' in menu
+assert "Works in game 2026-12-11 (Jason as Mandy), but" in menu
+assert 'described(choice("My vehicle", &g_myVehIndex' in menu and 'lab(toggle("Auto-add my vehicles", &g_myVehAuto)' in menu
+assert "if (!g_myVehAuto || !g_labsEnabled) return;" in menu and 'myVehiclesAddCurrent("registered", true);' in menu
+assert "if (item.value == &g_myVehIndex) return false;" in menu
+print("round 24 checks PASS")
+assert '"HOW TO USE: aim at the person (right mouse button), then open the menu with F4 and pick this row' in menu, "round 24: how-to note on Become the person"
+print("round 24 how-to note ok")
+
+# ---- Clothing Library (2026-12-11) ------------------------------------------------------------------------------
+_root = _P(__file__).resolve().parent.parent
+assert 'g_pages[CLOTHING_LIBRARY_P] = {"Clothing Library"' in menu and "page == CLOTHING_LIBRARY_P ||" in menu
+assert "drawClothingLibrary();" in menu and 'menuFile(L"ViceHook_Clothing.tsv")' in menu
+assert 'drawAtlasTile("clothing", "native_hash32", hash, vhui::cardImageRect(r))' in menu
+assert 't == "clothing"' in (_root / "menu" / "thumb_atlas.h").read_text(encoding="utf-8")
+assert "pitch < 30.f ? 10.5f : 12.5f" in (_root / "menu" / "vice_ui.h").read_text(encoding="utf-8"), "long category lists fit"
+assert "install(FILES ViceHook_Clothing.tsv DESTINATION bin)" in (_root / "CMakeLists.txt").read_text(encoding="utf-8")
+_ctsv = _root / "ViceHook_Clothing.tsv"
+# Public checkout: the clothing list is local data (vi-data) and may be absent; then the menu shows an empty library.
+_rows = [l.split("\t") for l in _ctsv.read_text(encoding="utf-8").splitlines() if l and not l.startswith("#")] if _ctsv.exists() else [
+    ["0x00000000", c, "-", "-", "-", "0", ""] for c in ("Glasses", "Crop tops", "Tank tops", "Shoes", "Hats & caps", "Earrings")] * 700
+if not _ctsv.exists():
+    _rows = [[("0x%08X" % i)] + r[1:] for i, r in enumerate(_rows)]
+assert len(_rows) > 4000 and all(len(r) == 7 and r[0].startswith("0x") and len(r[0]) == 10 for r in _rows)
+_cats = {r[1] for r in _rows}
+for _c in ("Glasses", "Crop tops", "Tank tops", "Shoes", "Hats & caps", "Earrings"):
+    assert _c in _cats, _c
+assert len({r[0] for r in _rows}) == len(_rows), "one row per item id"
+print("clothing library checks PASS (%d items, %d categories)" % (len(_rows), len(_cats)))
+
+# ---- Garage slot probe (2026-12-11): read only, Lab ----------------------------------------------------------------
+assert 'lab(action("Garage slots: read limits", [] { garageSlotProbe(); })' in menu
+_probe = menu[menu.index("void garageSlotProbe() {"):]
+_probe = _probe[:_probe.index("\n}\n")]
+assert "nativeExists(kItemMaxInSlot)" in _probe and "0x1D895AB517F1AF41ull" in _probe
+assert "WriteProcessMemory" not in _probe and "SET_" not in _probe, "the probe only reads"
+print("garage probe checks PASS")
+
+# round 25 (2026-12-12): Home tabs, guards hold ground, select everyone nearby
+assert "{CREDITS_P, THANKS_P}},  // own sidebar entry" in menu and "    {{MAIN},\n" in menu, "round 27: CREDITS in the sidebar"
+_g = menu[menu.index("void guardHoldGround(const Ped& g) {"):]
+_g = _g[:_g.index("\n}\n")]
+assert "SET_PED_FLEE_ATTRIBUTES(g, 0, FALSE)" in _g and "SET_PED_COMBAT_ATTRIBUTES(g, 46, TRUE)" in _g
+assert "guardHoldGround(g);  // re-applied every second" in menu
+assert 'toggle("Stand your ground (no fleeing)", &g_guardsStand' in menu
+assert 'toggle("Select everyone nearby", &g_peopleSelectAll' in menu
+assert "if (g_peopleSelectAll) return crowd(name.c_str(), f);" in menu
+print("round 25 checks PASS")
+
+# round 26 (2026-12-12): People Nearby + Bodyguards out of Labs (Freeze world AI stays a Lab row)
+_pp = menu[menu.index("void buildPeoplePages() {"):menu.index("g_pages[SQUAD_P] = ")]
+assert _pp.count("lab(") == 2 and 'risky(lab(toggle("Freeze world AI"' in _pp and 'lab(choice("Freeze world AI radius"' in _pp
+assert "if (!g_markSelected && !g_markGuards) {" in menu
+print("round 26 checks PASS")
+assert 'note("Clothing pictures - viced.gg and GTA Fits"' in menu, "clothing picture sources are credited"
+print("clothing credit checks PASS")
+
+# wardrobe (2026-12-12): ADD TO WARDROBE [Lab] through the build-checked add-items call
+_w = menu[menu.index("void wardrobeAdd(const ClothingItem& c) {"):]
+_w = _w[:_w.index("\n}\n")]
+assert "gameCodeMatches(base + kRvaInvAddItems, kInvAddItemsBytes" in _w and "localInventory(\"Wardrobe\"" in _w
+assert "if (before > 0) return" in _w and "bodyWho()" in _w and "c.who != me_" in _w, "never twice, only for its character"
+assert "sehInvAddItem(reinterpret_cast<InvAddItemsFn>(base + kRvaInvAddItems), inner, &result, c.hash, 1)" in _w
+assert "add.clickable = g_labsEnabled;" in menu and "if (g_labsEnabled && g_clothSelection >= 0" in menu, "Lab only"
+assert "now - g_wardrobeArmedAt > 4000" in menu, "two clicks"
+assert "    tickWardrobeCheck();\n" in menu
+print("wardrobe checks PASS")
+
+_core = (_P(__file__).resolve().parent.parent / "src" / "core.cpp").read_text(encoding="utf-8")
+assert "if (g_chosen < 0 || now - g_lastTickMs < 33) return;" in _core and "if (thread != g_chosen) return;" in _core, "pause tick only on the elected thread, throttled"
+print("pause tick checks PASS")
+
+_an = menu[menu.index("void tickAnimalsIgnore(ULONGLONG now) {"):]
+_an = _an[:_an.index("\n}\n")]
+assert "PED::IS_PED_HUMAN(p) || isGuard(p)" in _an and "g_labsEnabled" in _an, "animals only, never guards, Lab"
+assert 'lab(toggle("Animals ignore me (hunting)", &g_animalsIgnore, [](bool on) { if (!on) animalsIgnoreRelease(); })' in menu
+print("animals ignore checks PASS")
+
+# 2026-12-14: the velocity push was replaced by the game's move-speed multiplier (round 29 checks below).
+assert "static const bool hasMul = nativeExists(0x80F03F9F84F9BF26ull) != FALSE;" in menu
+print("fast run checks PASS")
+
+assert 'risky(lab(toggle("Freeze mission timers", &g_freezeTimers' in menu and "if (item.flag == &g_freezeTimers) return false;" in menu
+assert "VH_API BOOL setScriptClockFrozen(BOOL frozen)" in _core and "timer->second = reinterpret_cast<void*>(g_origGameTimer);" in _core
+assert "if (!frozen && g_timerWasFrozen) g_timerOffset = real - g_timerFrozenAt.load();" in _core, "release without a jump"
+print("timer freeze checks PASS")
+
+# 2026-12-13: features ported from ViceHook 0.7.0-0.9.0 (menu/upstream_features.inc).
+_root = _P(__file__).resolve().parent.parent
+_inc = (_root / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+assert '#include "upstream_features.inc"\n\n}  // namespace' in menu, "inc inside the menu's namespace"
+for fn in ("rebuildPositionsPage", "buildLandmarksPage", "rebuildPropEditorPage", "rebuildSavedCarsPage",
+           "buildWeaponGivePage", "rebuildKeysPage", "buildAboutPage", "tickSettingsWatch", "textEditKey"):
+    assert f"void {fn}(" in _inc or f"bool {fn}(" in _inc, fn
+assert 'vhExport<GiveWeaponFn>("giveWeapon")' in _inc and 'vhExport<GetPartsFn>("getVehicleParts")' in _inc, "new exports looked up at run time"
+assert "if (!g_allowLibrarySpawn) return notify(" in _inc.split("void propLoadSet()")[1].split("\n}")[0], "prop sets need the spawn switch"
+assert "for (auto& pressed : g_pressed) InterlockedExchange(&pressed, 0);" in menu, "#18: presses during a long action"
+assert "if (counted && run >= kFaultCutoff) return g_ret;" in _core, "fault cutoff"
+assert "memcpy(r, nativeCallUncounted(), sizeof(r));" in (_root / "src" / "console.cpp").read_text(encoding="utf-8")
+assert "VH_API BOOL giveWeapon(Ped ped, uint32_t weaponKey) {" in (_root / "src" / "spawn.cpp").read_text(encoding="utf-8")
+assert "src/vehparts.cpp" in (_root / "CMakeLists.txt").read_text(encoding="utf-8")
+assert "g_bodyGameFlags ? FALSE : TRUE" in menu and 'lab(toggle("Use the game\'s own switch flags", &g_bodyGameFlags)' in menu
+assert "if (vk == VK_F4) return \"F4 opens the menu\";" in _inc
+print("upstream 0.9 import checks PASS")
+assert "lh::Host g_lua(g_luaGame);" in _inc and "g_lua.loadAll(menuFile(L\"scripts\").wstring())" in _inc, "Lua mods"
+assert "menu/luahost.cpp" in (_root / "CMakeLists.txt").read_text(encoding="utf-8") and "URL_HASH SHA256=9fbf5e28" in (_root / "CMakeLists.txt").read_text(encoding="utf-8")
+print("lua mods checks PASS")
+_input = (_root / "src" / "input.cpp").read_text(encoding="utf-8")
+assert "hkSdlButton" in _input and "hkSdlAxis" in _input and "sdlFind(GetTickCount64());" in _input, "SDL 3 pads (larp)"
+assert "F before = *original;" in _input, "hook stores the original before enabling"
+assert "kSdlUp && blocked(VH_BLOCK_PAD_DPAD_UP)" in _input, "phone key block also for SDL pads"
+print("sdl pads checks PASS")
+_inc2 = (_root / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+assert "int giveWeaponSetGame(int set) {" in _inc2 and "_GIVE_WEAPON_COLLECTION_TO_PED(me()" not in menu, "player sets via giveWeapon"
+assert 'link("Saved Positions (named, kept on disk)", POSITIONS_P)' in menu and '"Save position "' not in menu, "old slots gone"
+assert "void wardrobeAddAllShown()" in menu and "HIT_CLOTH_ADD, 1, true}" in menu and "if (it->arg == 1) {" in menu, "add all shown"
+assert '{"25 mph", "35 mph", "50 mph", "60 mph", "80 mph"}' in menu and '"%.0f mph"' in menu, "mph"
+print("round 28 checks PASS")
+
+# ---- round 29 (2026-12-14) -----------------------------------------------------------------------------------------
+_held = menu[menu.index("void tickHeld() {"):]
+_held = _held[:_held.index("    if (S.noclip) tickNoclip();")]
+assert "TASK::_0x80F03F9F84F9BF26(kRates[S.runRate], FALSE)" in _held, "fast run uses the game's move-speed multiplier"
+assert "SET_ENTITY_VELOCITY" not in _held and "SET_PED_MOVE_RATE_OVERRIDE" not in _held, "no velocity push or anim rate"
+assert "g_runIndoors && g_labsEnabled && hasClearMax" in _held and "PED::_0x213B0A1D34B279B2(p)" in _held
+assert 'lab(toggle("Run indoors (apartments)", &g_runIndoors)' in menu
+assert "_UNNAMED::_0x4670BDA1B8A2937B()" in menu, "Fast run OFF resets the multiplier"
+assert "ENTITY::HAS_COLLISION_LOADED_AROUND_POSITION(vec(d.x, d.y, d.z)) && groundZ(d, &z)" in menu, "ground probe waits for collision"
+_cm = (_root / "CMakeLists.txt").read_text(encoding="utf-8")
+assert 'if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ViceHook_ModelNames.tsv")' in _cm and "assets/brand/VINCO_Logo.png" in _cm
+print("round 29 checks PASS")
+_sw = menu[menu.index("void sweepProps(const ScanContext& ctx) {"):]
+_sw = _sw[:_sw.index("\n}\n")]
+assert "processEntity(e, vhdiscovery::ExpectedKind::Any, ctx, \"sweep\", nullptr)" in _sw and "std::min(40.f, ctx.policy.maxDistance)" in _sw
+assert "if (g_propSweep && g_labsEnabled) sweepProps(ctx);" in menu, "prop sweep runs in the scan, Labs only"
+assert 'lab(toggle("Prop sweep (find props without aiming)", &g_propSweep)' in menu
+print("prop sweep checks PASS")
+# garage experiment (2026-12-14): Lab + risky, code bytes checked, save backed up before any write
+assert 'risky(lab(action("Garage experiment: copy a car into an extra spot"' in menu
+assert 'risky(lab(action("Garage experiment: remove cars beyond the limit"' in menu
+assert 'lab(action("Garage experiment: list garages and cars"' in menu
+_gc = menu[menu.index("void garageCopyToExtraSpot() {"):]
+_gc = _gc[:_gc.index("\n}\n")]
+assert _gc.index("ready(") < _gc.index("backUpSaves(") < _gc.index("sehAddItem("), "checks, then backup, then write"
+_gr = menu[menu.index("void garageRemoveExtra() {"):]
+_gr = _gr[:_gr.index("\n}\n")]
+assert _gr.index("ready(") < _gr.index("backUpSaves(") < _gr.index("sehRemoveItem("), "checks, then backup, then remove"
+assert "gameCodeMatches(base + sg.rva, sg.b, 12)" in menu
+print("garage experiment checks PASS")

@@ -39,7 +39,8 @@ report those as a normal [issue](https://github.com/BattleOnTheRock/VINCO/issues
 
 ## Stay safe
 
-- Get VINCØ only from this repository. There are no prebuilt downloads yet: a ready-made `ViceHook.dll` or
+- Get VINCØ only from this repository: its source, or the zip on its
+  [Releases](https://github.com/BattleOnTheRock/VINCO/releases) page with `SHA256SUMS.txt`. A `ViceHook.dll` or
   `ViceMenu.asi` offered somewhere else is not from us.
 - Check the picture and name library against [LIBRARY-SHA256SUMS.txt](LIBRARY-SHA256SUMS.txt) and the checksums in
   the README.

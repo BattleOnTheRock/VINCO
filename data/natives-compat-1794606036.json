@@ -1,0 +1,1125 @@
+{
+ "aliases": {
+  "_0x015459341C6A1F83": {
+   "id": "0x015459341C6A1F83",
+   "namespace": "_UNNAMED",
+   "now": "_REMOVE_OUTFIT_COLLECTION_ITEM"
+  },
+  "_0x0435B9DE747F9CE2": {
+   "id": "0x0435B9DE747F9CE2",
+   "namespace": "ENTITY",
+   "now": "VI_GET_BINK_MOVIE_STATE"
+  },
+  "_0x0565F19B487129C6": {
+   "id": "0x0565F19B487129C6",
+   "namespace": "PED",
+   "now": "VI_CREATE_PED_ASYNC_V2"
+  },
+  "_0x06270AD55E098FD2": {
+   "id": "0x06270AD55E098FD2",
+   "namespace": "PED",
+   "now": "_ENABLE_CHARACTER_BY_NAME"
+  },
+  "_0x06400395719392FD": {
+   "id": "0x06400395719392FD",
+   "namespace": "AUDIO",
+   "now": "VI_RELEASE_SOUND"
+  },
+  "_0x07956039D15A7F34": {
+   "id": "0x07956039D15A7F34",
+   "namespace": "PED",
+   "now": "_CLEAR_PED_COMBAT_TARGETS"
+  },
+  "_0x07DF407B3A0722FF": {
+   "id": "0x07DF407B3A0722FF",
+   "namespace": "_UNNAMED",
+   "now": "_GET_VOLUME_ID_BY_KEY"
+  },
+  "_0x07F708582FFBA237": {
+   "id": "0x07F708582FFBA237",
+   "namespace": "_UNNAMED",
+   "now": "_BAKE_VEHICLE_SETUP_FROM_DATA"
+  },
+  "_0x09E3FC0CC35714E5": {
+   "id": "0x09E3FC0CC35714E5",
+   "namespace": "_UNNAMED",
+   "now": "_REMOVE_VOLUME_KEY"
+  },
+  "_0x0AB768C90340657C": {
+   "id": "0x0AB768C90340657C",
+   "namespace": "_UNNAMED",
+   "now": "_CHANGE_PLAYER_TO_PED"
+  },
+  "_0x0AEFBBF666EBA88C": {
+   "id": "0x0AEFBBF666EBA88C",
+   "namespace": "_UNNAMED",
+   "now": "TEXT_BLOCK_REQUEST"
+  },
+  "_0x0B980F3A6C922340": {
+   "id": "0x0B980F3A6C922340",
+   "namespace": "_UNNAMED",
+   "now": "_SET_SCRIPT_CONTEXT_FLAG"
+  },
+  "_0x0C201D841C5F1050": {
+   "id": "0x0C201D841C5F1050",
+   "namespace": "_UNNAMED",
+   "now": "_GET_SCRIPT_NAMED_SCENARIO_POINT"
+  },
+  "_0x0D705C30D6E46F42": {
+   "id": "0x0D705C30D6E46F42",
+   "namespace": "PLAYER",
+   "now": "VI_REQUEST_PED_OUTFIT_ASYNC"
+  },
+  "_0x11826210DD9800F0": {
+   "id": "0x11826210DD9800F0",
+   "namespace": "PLAYER",
+   "now": "_IS_OTHER_PROTAGONIST_AVAILABLE"
+  },
+  "_0x14D76F7A8AFEFF04": {
+   "id": "0x14D76F7A8AFEFF04",
+   "namespace": "_UNNAMED",
+   "now": "_CLEAR_PED_CONTROLLER_FLAG"
+  },
+  "_0x152651B84D5E9BBB": {
+   "id": "0x152651B84D5E9BBB",
+   "namespace": "TASK",
+   "now": "_TASK_MOVE_WHILE_AIMING_AT_ENTITY"
+  },
+  "_0x169B4BAFDAB4FDBE": {
+   "id": "0x169B4BAFDAB4FDBE",
+   "namespace": "_UNNAMED",
+   "now": "_GET_ANIM_SCENE_ENTITY_BY_INDEX"
+  },
+  "_0x1739EA0648CE27FD": {
+   "id": "0x1739EA0648CE27FD",
+   "namespace": "_UNNAMED",
+   "now": "_SET_SCRIPT_PLACEMENT_KEY"
+  },
+  "_0x17FA81CF6B917402": {
+   "id": "0x17FA81CF6B917402",
+   "namespace": "_UNNAMED",
+   "now": "_GET_SCRIPT_AREA_NAME_HASH"
+  },
+  "_0x18C604751D80CE34": {
+   "id": "0x18C604751D80CE34",
+   "namespace": "_UNNAMED",
+   "now": "_ABSOLVE_PED_FROM_WITNESSES"
+  },
+  "_0x191BF9A5317725A0": {
+   "id": "0x191BF9A5317725A0",
+   "namespace": "_UNNAMED",
+   "now": "_GET_NAMED_CHARACTER_INDEXED_VALUE"
+  },
+  "_0x19A22EB794602C16": {
+   "id": "0x19A22EB794602C16",
+   "namespace": "CAM",
+   "now": "_CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH"
+  },
+  "_0x1AD3930C68CFA872": {
+   "id": "0x1AD3930C68CFA872",
+   "namespace": "_UNNAMED",
+   "now": "_SET_VEHICLE_INDEXED_COMPONENT_VALUE_230"
+  },
+  "_0x1D700EA3D8997483": {
+   "id": "0x1D700EA3D8997483",
+   "namespace": "_UNNAMED",
+   "now": "_INVENTORY_GET_CHARACTER_INVENTORY_ID"
+  },
+  "_0x1DB1E7D1420C2FDB": {
+   "id": "0x1DB1E7D1420C2FDB",
+   "namespace": "_UNNAMED",
+   "now": "VI_TEXT_LABEL_TO_STRING"
+  },
+  "_0x1E2183CFA8476A5B": {
+   "id": "0x1E2183CFA8476A5B",
+   "namespace": "PLAYER",
+   "now": "_CLEAR_INTERACTION_ACTION_FLAG_BIT_1"
+  },
+  "_0x1E9DC3DD4AF70C88": {
+   "id": "0x1E9DC3DD4AF70C88",
+   "namespace": "PED",
+   "now": "_SET_PED_COMPONENT_20_FLAG"
+  },
+  "_0x1EB7555E83290BD6": {
+   "id": "0x1EB7555E83290BD6",
+   "namespace": "ENTITY",
+   "now": "SET_BINK_MOVIE_VOLUME"
+  },
+  "_0x1F0EAFD4F24BE2A6": {
+   "id": "0x1F0EAFD4F24BE2A6",
+   "namespace": "_UNNAMED",
+   "now": "_DECREMENT_ENTITY_COUNTER"
+  },
+  "_0x1F33DC2C833FD48B": {
+   "id": "0x1F33DC2C833FD48B",
+   "namespace": "_UNNAMED",
+   "now": "RELEASE_BINK_MOVIE"
+  },
+  "_0x21657BA953693A3B": {
+   "id": "0x21657BA953693A3B",
+   "namespace": "MISC",
+   "now": "_GET_EQUIPPED_ITEM_KIT_DATA_FOR_PED"
+  },
+  "_0x22C463A247D0F0B6": {
+   "id": "0x22C463A247D0F0B6",
+   "namespace": "_UNNAMED",
+   "now": "_CLEAR_CHARACTER_STATE_FLAG_1A0_BY_NAME"
+  },
+  "_0x23E82748BCEE97B8": {
+   "id": "0x23E82748BCEE97B8",
+   "namespace": "VEHICLE",
+   "now": "_SET_EMERGENCY_VEHICLE_SIREN_STATE"
+  },
+  "_0x245E17293069B62F": {
+   "id": "0x245E17293069B62F",
+   "namespace": "_UNNAMED",
+   "now": "_RELEASE_STAGE_NAMED_HANDLES"
+  },
+  "_0x26DDBE5C164B6E62": {
+   "id": "0x26DDBE5C164B6E62",
+   "namespace": "ENTITY",
+   "now": "_SET_ENTITY_FLAG_34_BIT_20"
+  },
+  "_0x2871A7B6560A108E": {
+   "id": "0x2871A7B6560A108E",
+   "namespace": "PED",
+   "now": "VI_CREATE_PED_ASYNC_V3"
+  },
+  "_0x2A7CF556B27DD496": {
+   "id": "0x2A7CF556B27DD496",
+   "namespace": "_UNNAMED",
+   "now": "STOP_BINK_MOVIE"
+  },
+  "_0x2BE0C75F0255927C": {
+   "id": "0x2BE0C75F0255927C",
+   "namespace": "PLAYER",
+   "now": "_CLEAR_INTERACTION_PROMPT_FLAG_BIT_1"
+  },
+  "_0x2CD66CE71C0564AB": {
+   "id": "0x2CD66CE71C0564AB",
+   "namespace": "AUDIO",
+   "now": "_GET_ANIM_SCENE_AUXILIARY_STATE"
+  },
+  "_0x30A139CBBDC97C89": {
+   "id": "0x30A139CBBDC97C89",
+   "namespace": "_UNNAMED",
+   "now": "_CANCEL_STAGE_REQUEST"
+  },
+  "_0x329EE9EE5730DA8C": {
+   "id": "0x329EE9EE5730DA8C",
+   "namespace": "_UNNAMED",
+   "now": "_SUBMIT_KEYED_SCRIPT_FIELD_REFERENCE"
+  },
+  "_0x3354F168955D6D0C": {
+   "id": "0x3354F168955D6D0C",
+   "namespace": "_UNNAMED",
+   "now": "_REMOVE_SCOPED_KEY_REGISTRATION"
+  },
+  "_0x3416604EA3AAF407": {
+   "id": "0x3416604EA3AAF407",
+   "namespace": "_UNNAMED",
+   "now": "_REGISTER_SCOPED_ENTITY_KEY"
+  },
+  "_0x36F111084DF563F4": {
+   "id": "0x36F111084DF563F4",
+   "namespace": "GRAPHICS",
+   "now": "_SET_COMPOUND_FLAG_BY_INDEX"
+  },
+  "_0x375442F85CEAD890": {
+   "id": "0x375442F85CEAD890",
+   "namespace": "_UNNAMED",
+   "now": "_REMOVE_VOLUME_BY_ID"
+  },
+  "_0x38DF8677F06E106C": {
+   "id": "0x38DF8677F06E106C",
+   "namespace": "_UNNAMED",
+   "now": "VI_CREATE_PROP_ASYNC"
+  },
+  "_0x395269F19E3F424E": {
+   "id": "0x395269F19E3F424E",
+   "namespace": "CAM",
+   "now": "_APPLY_CONTROL_FLAG_UPDATE"
+  },
+  "_0x3980B5AE465105CB": {
+   "id": "0x3980B5AE465105CB",
+   "namespace": "ENTITY",
+   "now": "VI_PIN_MAP_ENTITY"
+  },
+  "_0x39D4C7A1A4BE6172": {
+   "id": "0x39D4C7A1A4BE6172",
+   "namespace": "_UNNAMED",
+   "now": "_RESET_PLAYER_PROFILE_SELECTION"
+  },
+  "_0x3ADEA79DDF95AD81": {
+   "id": "0x3ADEA79DDF95AD81",
+   "namespace": "_UNNAMED",
+   "now": "_IS_CONTROL_TARGET_FLAG_34_BIT_0_SET_WITH_FILTER"
+  },
+  "_0x3C83482294263CEA": {
+   "id": "0x3C83482294263CEA",
+   "namespace": "OBJECT",
+   "now": "_SET_ENTITY_COMPONENT_33_KEY"
+  },
+  "_0x3E81CFC1C0233E07": {
+   "id": "0x3E81CFC1C0233E07",
+   "namespace": "PED",
+   "now": "_SET_PED_INDEXED_COMPONENT_FLOAT"
+  },
+  "_0x3E87DBFD88373C07": {
+   "id": "0x3E87DBFD88373C07",
+   "namespace": "_UNNAMED",
+   "now": "_GET_SCRIPT_NAMED_ENTITY"
+  },
+  "_0x41A3B779106F0024": {
+   "id": "0x41A3B779106F0024",
+   "namespace": "ENTITY",
+   "now": "SET_BINK_MOVIE"
+  },
+  "_0x42C4796C12979D28": {
+   "id": "0x42C4796C12979D28",
+   "namespace": "_UNNAMED",
+   "now": "_SET_CHARACTER_STATE_FLAG_1A0_BY_NAME"
+  },
+  "_0x455AEFACDC8EA909": {
+   "id": "0x455AEFACDC8EA909",
+   "namespace": "_UNNAMED",
+   "now": "_GET_SCOPED_BYTE_SETTING"
+  },
+  "_0x46272AFABF3599A5": {
+   "id": "0x46272AFABF3599A5",
+   "namespace": "_UNNAMED",
+   "now": "_SET_ANIM_SCENE_OPTION_VALUE"
+  },
+  "_0x47AD80BB81FD40B6": {
+   "id": "0x47AD80BB81FD40B6",
+   "namespace": "_UNNAMED",
+   "now": "_REGISTER_ENTITY_CALLBACK_CHANNEL_2"
+  },
+  "_0x48226A6B6C29437C": {
+   "id": "0x48226A6B6C29437C",
+   "namespace": "_UNNAMED",
+   "now": "_ADD_INTERACTION_ACTION_FLAG"
+  },
+  "_0x484E801B01B4B2DF": {
+   "id": "0x484E801B01B4B2DF",
+   "namespace": "_UNNAMED",
+   "now": "_CONVERT_DATE_TIME_TO_EPOCH_SECONDS"
+  },
+  "_0x48A2E72C85A0662A": {
+   "id": "0x48A2E72C85A0662A",
+   "namespace": "ENTITY",
+   "now": "ATTACH_BINK_AUDIO_TO_ENTITY"
+  },
+  "_0x4ADBA08B32C26691": {
+   "id": "0x4ADBA08B32C26691",
+   "namespace": "AUDIO",
+   "now": "_SET_SCRIPT_PLAYBACK_PED_PARTICIPANT"
+  },
+  "_0x4AF6ED37F0E84EF1": {
+   "id": "0x4AF6ED37F0E84EF1",
+   "namespace": "VEHICLE",
+   "now": "_POP_VOLUME_COMPONENT_TYPE_C2"
+  },
+  "_0x4B82B05DFBDE3A99": {
+   "id": "0x4B82B05DFBDE3A99",
+   "namespace": "_UNNAMED",
+   "now": "_SET_PED_SIDE_FLAGS"
+  },
+  "_0x4C1CEDAD1A068D83": {
+   "id": "0x4C1CEDAD1A068D83",
+   "namespace": "_UNNAMED",
+   "now": "_INVENTORY_IS_RESERVED_INVENTORY_ID"
+  },
+  "_0x4CEEDCC24AA10604": {
+   "id": "0x4CEEDCC24AA10604",
+   "namespace": "CAM",
+   "now": "_REVOKE_SCREEN_FADE_OUT"
+  },
+  "_0x4EFAAA8B00E43911": {
+   "id": "0x4EFAAA8B00E43911",
+   "namespace": "_UNNAMED",
+   "now": "_PUSH_VOLUME_COMPONENT_TYPE_C2"
+  },
+  "_0x4FFB01E04EA762C6": {
+   "id": "0x4FFB01E04EA762C6",
+   "namespace": "AUDIO",
+   "now": "VI_RELEASE_AUDIO_OBJECT_SET"
+  },
+  "_0x5002B783FE5F3AED": {
+   "id": "0x5002B783FE5F3AED",
+   "namespace": "PED",
+   "now": "_ADD_PED_BEHAVIOR_TAG"
+  },
+  "_0x51ABEE187023A594": {
+   "id": "0x51ABEE187023A594",
+   "namespace": "_UNNAMED",
+   "now": "_REGISTER_ENTITY_CALLBACK"
+  },
+  "_0x530F84B8F3334ACC": {
+   "id": "0x530F84B8F3334ACC",
+   "namespace": "_UNNAMED",
+   "now": "_TRY_GET_CONTEXT_PLACEMENT_BY_KEYS"
+  },
+  "_0x5342057DE5A227FD": {
+   "id": "0x5342057DE5A227FD",
+   "namespace": "PED",
+   "now": "_IS_PED_USING_RESPONSE"
+  },
+  "_0x54C380911DBA2857": {
+   "id": "0x54C380911DBA2857",
+   "namespace": "_UNNAMED",
+   "now": "_SET_VEHICLE_COMPONENT_BYTE_3C00"
+  },
+  "_0x562C7EF61621054C": {
+   "id": "0x562C7EF61621054C",
+   "namespace": "_UNNAMED",
+   "now": "_IS_SCRIPT_NAMED_PED_VALID_WITH_FLAGS"
+  },
+  "_0x562E4C2A72A20A2F": {
+   "id": "0x562E4C2A72A20A2F",
+   "namespace": "ENTITY",
+   "now": "_GET_PED_RIGHT_HAND_ENTITY"
+  },
+  "_0x568293CB26F4DBBC": {
+   "id": "0x568293CB26F4DBBC",
+   "namespace": "_UNNAMED",
+   "now": "_GET_CONTROL_TARGET_RATIO_E4"
+  },
+  "_0x575318448FBD32EA": {
+   "id": "0x575318448FBD32EA",
+   "namespace": "PED",
+   "now": "_SET_PED_COMPONENT_3B_MODE"
+  },
+  "_0x584C4944E94361AA": {
+   "id": "0x584C4944E94361AA",
+   "namespace": "AUDIO",
+   "now": "_TRY_REGISTER_ANIM_SCENE"
+  },
+  "_0x5960D85E51D7D4E1": {
+   "id": "0x5960D85E51D7D4E1",
+   "namespace": "PLAYER",
+   "now": "_SET_INTERACTION_ACTION_FLAG_BIT_5"
+  },
+  "_0x5CFF2D77BF7C43F5": {
+   "id": "0x5CFF2D77BF7C43F5",
+   "namespace": "PLAYER",
+   "now": "_SET_INTERACTION_ACTION_FLAG_BIT_2"
+  },
+  "_0x5D62B2105F6B4819": {
+   "id": "0x5D62B2105F6B4819",
+   "namespace": "_UNNAMED",
+   "now": "INVENTORY_IS_PLAYER_INVENTORY_MIRRORING_TRANSACTIONS"
+  },
+  "_0x5EBF4ADCC6B66A5A": {
+   "id": "0x5EBF4ADCC6B66A5A",
+   "namespace": "PED",
+   "now": "_ADD_PED_TARGET_REFERENCE"
+  },
+  "_0x5F92584040AFFA8B": {
+   "id": "0x5F92584040AFFA8B",
+   "namespace": "_UNNAMED",
+   "now": "_GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY"
+  },
+  "_0x6123E19EF13A5583": {
+   "id": "0x6123E19EF13A5583",
+   "namespace": "PLAYER",
+   "now": "VI_HAS_PED_PROFILE_LOADED"
+  },
+  "_0x61728345F34C2E6E": {
+   "id": "0x61728345F34C2E6E",
+   "namespace": "_UNNAMED",
+   "now": "_GET_ANIM_SCENE_STATE"
+  },
+  "_0x62D7F2A8EC299D67": {
+   "id": "0x62D7F2A8EC299D67",
+   "namespace": "_UNNAMED",
+   "now": "VI_CREATE_OBJECT_ASYNC_V2"
+  },
+  "_0x635B9DBEC306DF1D": {
+   "id": "0x635B9DBEC306DF1D",
+   "namespace": "_UNNAMED",
+   "now": "VI_NOTIFY_SCRIPT_FIELD_CHANGED"
+  },
+  "_0x6377BDA09140EF83": {
+   "id": "0x6377BDA09140EF83",
+   "namespace": "PLAYER",
+   "now": "_SET_INTERACTION_ACTION_LABEL"
+  },
+  "_0x65906998C42CE8FF": {
+   "id": "0x65906998C42CE8FF",
+   "namespace": "PED",
+   "now": "_SET_PED_COMBAT_PROFILE"
+  },
+  "_0x6641A3E95C5A9BCF": {
+   "id": "0x6641A3E95C5A9BCF",
+   "namespace": "_UNNAMED",
+   "now": "_APPLY_VEHICLE_PRESET_BY_HASH"
+  },
+  "_0x68E60CFD8037E898": {
+   "id": "0x68E60CFD8037E898",
+   "namespace": "ENTITY",
+   "now": "SET_BINK_MOVIE_TIME"
+  },
+  "_0x6943D1B100141A55": {
+   "id": "0x6943D1B100141A55",
+   "namespace": "_UNNAMED",
+   "now": "_SET_PED_CRIME_LIST_MEMBERSHIP"
+  },
+  "_0x6B56EBD5447CE98C": {
+   "id": "0x6B56EBD5447CE98C",
+   "namespace": "MISC",
+   "now": "_GET_SCRIPT_PLACEMENT_KEY"
+  },
+  "_0x6E17E8E6D54EB2D2": {
+   "id": "0x6E17E8E6D54EB2D2",
+   "namespace": "_UNNAMED",
+   "now": "_CANCEL_SCRIPT_CALLBACK"
+  },
+  "_0x6FBAC3921B05138F": {
+   "id": "0x6FBAC3921B05138F",
+   "namespace": "_UNNAMED",
+   "now": "_GET_SCRIPT_INSTANCE_GUID"
+  },
+  "_0x700BCB9543335057": {
+   "id": "0x700BCB9543335057",
+   "namespace": "_UNNAMED",
+   "now": "_TRY_GET_PED_PAIR_MATCH_MASK"
+  },
+  "_0x7191C011FD1040FD": {
+   "id": "0x7191C011FD1040FD",
+   "namespace": "_UNNAMED",
+   "now": "_ENABLE_WORLD_LAYER"
+  },
+  "_0x726FFB7950D1EB82": {
+   "id": "0x726FFB7950D1EB82",
+   "namespace": "_UNNAMED",
+   "now": "_GET_LOCAL_PLAYER_RECORD_ID"
+  },
+  "_0x78887E27C51AC622": {
+   "id": "0x78887E27C51AC622",
+   "namespace": "CLOCK",
+   "now": "_ADD_DATE_TIME_OFFSET_TO_EPOCH_SECONDS"
+  },
+  "_0x78981250A8645F75": {
+   "id": "0x78981250A8645F75",
+   "namespace": "_UNNAMED",
+   "now": "_GET_INTERACTION_ACTION_TYPE_3_VALUE"
+  },
+  "_0x7B4746AD264EF619": {
+   "id": "0x7B4746AD264EF619",
+   "namespace": "PED",
+   "now": "_GET_PED_INDEXED_STATE_BYTE"
+  },
+  "_0x7B6D151AC33AA2EA": {
+   "id": "0x7B6D151AC33AA2EA",
+   "namespace": "ENTITY",
+   "now": "_SET_ENTITY_COMPONENT_22_FLAG"
+  },
+  "_0x7C6958A17E7DE0FA": {
+   "id": "0x7C6958A17E7DE0FA",
+   "namespace": "_UNNAMED",
+   "now": "VI_REQUEST_PTFX_ASSET_ASYNC"
+  },
+  "_0x7E61DEB7D20A1709": {
+   "id": "0x7E61DEB7D20A1709",
+   "namespace": "_UNNAMED",
+   "now": "_SET_PED_DISTRACTION_PROFILE"
+  },
+  "_0x7F60561B4C0BEB25": {
+   "id": "0x7F60561B4C0BEB25",
+   "namespace": "_UNNAMED",
+   "now": "_SCHEDULE_SCRIPT_CALLBACK"
+  },
+  "_0x8056C6514B649B62": {
+   "id": "0x8056C6514B649B62",
+   "namespace": "PED",
+   "now": "_IS_PED_IN_STATE_3"
+  },
+  "_0x8077C1877E7F2923": {
+   "id": "0x8077C1877E7F2923",
+   "namespace": "_UNNAMED",
+   "now": "_ADD_VOLUME_KEY"
+  },
+  "_0x812D762A67DFAAF8": {
+   "id": "0x812D762A67DFAAF8",
+   "namespace": "AUDIO",
+   "now": "_RELEASE_ANIM_SCENE_BY_SECONDARY_KEY"
+  },
+  "_0x82DF070BC4BF6B97": {
+   "id": "0x82DF070BC4BF6B97",
+   "namespace": "_UNNAMED",
+   "now": "_UNREGISTER_ENTITY_CALLBACK"
+  },
+  "_0x8355B9036B837360": {
+   "id": "0x8355B9036B837360",
+   "namespace": "_UNNAMED",
+   "now": "VI_SET_MODEL_BINK_MOVIE"
+  },
+  "_0x83B0DF0FFCBE9C28": {
+   "id": "0x83B0DF0FFCBE9C28",
+   "namespace": "_UNNAMED",
+   "now": "_QUEUE_STAGE_UPDATE_WITH_OPTIONS"
+  },
+  "_0x8A3BB2FCB3507760": {
+   "id": "0x8A3BB2FCB3507760",
+   "namespace": "_UNNAMED",
+   "now": "_SET_ENTITY_COORDS_NO_OFFSET_DEFERRED"
+  },
+  "_0x8B8397A4EF56FD70": {
+   "id": "0x8B8397A4EF56FD70",
+   "namespace": "AUDIO",
+   "now": "_GET_ANIM_SCENE_PLAYBACK_STATE"
+  },
+  "_0x8BA5CC8DCA89ED52": {
+   "id": "0x8BA5CC8DCA89ED52",
+   "namespace": "PLAYER",
+   "now": "_IS_INTERACTION_ACTION_IN_STATE_1"
+  },
+  "_0x8CEF1452C8BFAFA2": {
+   "id": "0x8CEF1452C8BFAFA2",
+   "namespace": "AUDIO",
+   "now": "VI_RELEASE_SOUND_SET"
+  },
+  "_0x8D3BF9249A7145EE": {
+   "id": "0x8D3BF9249A7145EE",
+   "namespace": "_UNNAMED",
+   "now": "VI_REQUEST_MODEL_ASYNC"
+  },
+  "_0x8D4DB9B0A2CE7065": {
+   "id": "0x8D4DB9B0A2CE7065",
+   "namespace": "GRAPHICS",
+   "now": "VI_DRAW_SPRITE_WITH_UV"
+  },
+  "_0x8D7FC24751107432": {
+   "id": "0x8D7FC24751107432",
+   "namespace": "_UNNAMED",
+   "now": "_RELEASE_OUTFIT_COLLECTION"
+  },
+  "_0x8F093A0F13461EC2": {
+   "id": "0x8F093A0F13461EC2",
+   "namespace": "_UNNAMED",
+   "now": "_GET_BOUNDING_RADIUS_OF_SCRIPT_AREA"
+  },
+  "_0x91076E7ED67819C1": {
+   "id": "0x91076E7ED67819C1",
+   "namespace": "PLAYER",
+   "now": "VI_RELEASE_PROP_SET"
+  },
+  "_0x920E2B0799F57078": {
+   "id": "0x920E2B0799F57078",
+   "namespace": "AUDIO",
+   "now": "_CLEAR_SCRIPT_SPEECH_OPTION"
+  },
+  "_0x9260B80BE1CB2C3A": {
+   "id": "0x9260B80BE1CB2C3A",
+   "namespace": "ENTITY",
+   "now": "VI_ATTACH_BINK_MOVIE_TO_ENTITY"
+  },
+  "_0x9329D1192BF3BB2D": {
+   "id": "0x9329D1192BF3BB2D",
+   "namespace": "_UNNAMED",
+   "now": "_SET_VEHICLE_SCRIPT_FLAG_BY_INDEX"
+  },
+  "_0x934298353F8068EE": {
+   "id": "0x934298353F8068EE",
+   "namespace": "PED",
+   "now": "_SET_PED_COMPONENT_2A_FLAG"
+  },
+  "_0x935E617EC43B0E02": {
+   "id": "0x935E617EC43B0E02",
+   "namespace": "ENTITY",
+   "now": "_DOES_ENTITY_OVERLAP_VOLUME_BOUNDS"
+  },
+  "_0x966C9177B27F5C85": {
+   "id": "0x966C9177B27F5C85",
+   "namespace": "INVENTORY",
+   "now": "_INVENTORY_GET_INVENTORY_IS_VALID"
+  },
+  "_0x9AD9ECF1F2C77EED": {
+   "id": "0x9AD9ECF1F2C77EED",
+   "namespace": "_UNNAMED",
+   "now": "_DOES_CHARACTER_SCRIPT_BINDING_MATCH"
+  },
+  "_0x9AFBCFD872BA77EC": {
+   "id": "0x9AFBCFD872BA77EC",
+   "namespace": "PLAYER",
+   "now": "_UNREGISTER_INTERACTION_ACTION_CALLBACK"
+  },
+  "_0x9D6986B2C94D16FD": {
+   "id": "0x9D6986B2C94D16FD",
+   "namespace": "PLAYER",
+   "now": "_CLEAR_INTERACTION_ACTION_FLAG_BIT_5"
+  },
+  "_0x9F47B86CD5A28148": {
+   "id": "0x9F47B86CD5A28148",
+   "namespace": "GRAPHICS",
+   "now": "VI_DRAW_SPRITE_BY_KEY"
+  },
+  "_0xA029C510F280295A": {
+   "id": "0xA029C510F280295A",
+   "namespace": "AUDIO",
+   "now": "_SET_SCRIPT_SPEECH_OPTION"
+  },
+  "_0xA0A1CFBB9A79C349": {
+   "id": "0xA0A1CFBB9A79C349",
+   "namespace": "_UNNAMED",
+   "now": "VI_SWITCH_PLAYER_CHARACTER_ASYNC"
+  },
+  "_0xA2BD4F18E965537B": {
+   "id": "0xA2BD4F18E965537B",
+   "namespace": "_UNNAMED",
+   "now": "_ACQUIRE_SCOPED_RESOURCE_KEY"
+  },
+  "_0xA484B343073ABC02": {
+   "id": "0xA484B343073ABC02",
+   "namespace": "_UNNAMED",
+   "now": "_GET_INTERACTION_ACTION_ID"
+  },
+  "_0xA5016779EEC949E3": {
+   "id": "0xA5016779EEC949E3",
+   "namespace": "_UNNAMED",
+   "now": "PLAY_BINK_MOVIE"
+  },
+  "_0xA57AD1B55EB4E1D8": {
+   "id": "0xA57AD1B55EB4E1D8",
+   "namespace": "PED",
+   "now": "_SET_PED_SCRIPT_FLAG_IN_BANK_628"
+  },
+  "_0xA69A47FF7FACE4E7": {
+   "id": "0xA69A47FF7FACE4E7",
+   "namespace": "_UNNAMED",
+   "now": "_CLEAR_PED_LAW_RECORDS_FOR_FACTION"
+  },
+  "_0xA6F162820AC173A1": {
+   "id": "0xA6F162820AC173A1",
+   "namespace": "_UNNAMED",
+   "now": "VI_REGISTER_UI_BINDING_ROOT"
+  },
+  "_0xA8EB713BC9EADFD5": {
+   "id": "0xA8EB713BC9EADFD5",
+   "namespace": "PLAYER",
+   "now": "_SET_INTERACTION_PROMPT_DISCOVERABLE_NAME"
+  },
+  "_0xADC134C21B0AB75D": {
+   "id": "0xADC134C21B0AB75D",
+   "namespace": "_UNNAMED",
+   "now": "_CLEAR_CONTROL_OVERRIDE"
+  },
+  "_0xAEB48D53CC973E22": {
+   "id": "0xAEB48D53CC973E22",
+   "namespace": "ENTITY",
+   "now": "_DOES_ENTITY_OVERLAP_VOLUME_BY_ID"
+  },
+  "_0xB02B860C01D73770": {
+   "id": "0xB02B860C01D73770",
+   "namespace": "PED",
+   "now": "_REMOVE_CONTROL_FLAG_REQUEST"
+  },
+  "_0xB0584804833510A0": {
+   "id": "0xB0584804833510A0",
+   "namespace": "_UNNAMED",
+   "now": "_DISABLE_WORLD_LAYER"
+  },
+  "_0xB08642659114809D": {
+   "id": "0xB08642659114809D",
+   "namespace": "_UNNAMED",
+   "now": "_REGISTER_SCOPED_RESOURCE_KEY_ALIAS"
+  },
+  "_0xB256518B77DAB261": {
+   "id": "0xB256518B77DAB261",
+   "namespace": "_UNNAMED",
+   "now": "TEXT_BLOCK_DELETE"
+  },
+  "_0xB296653CEE857CE8": {
+   "id": "0xB296653CEE857CE8",
+   "namespace": "PED",
+   "now": "_SET_PED_COMPONENT_FLAG_15D4_BIT_6"
+  },
+  "_0xB385BE27CFC70B7A": {
+   "id": "0xB385BE27CFC70B7A",
+   "namespace": "_UNNAMED",
+   "now": "VI_SET_ENTITY_BINK_MOVIE"
+  },
+  "_0xB3B3ABAD40F11A62": {
+   "id": "0xB3B3ABAD40F11A62",
+   "namespace": "_UNNAMED",
+   "now": "_ASSOCIATE_SCRIPT_CONTEXT_KEYS"
+  },
+  "_0xB50C7619AE6B8700": {
+   "id": "0xB50C7619AE6B8700",
+   "namespace": "_UNNAMED",
+   "now": "_COPY_PED_OUTFIT_TO_COLLECTION"
+  },
+  "_0xB565357909C05D62": {
+   "id": "0xB565357909C05D62",
+   "namespace": "_UNNAMED",
+   "now": "_SET_ENTITY_DISCOVERABLE_NAME"
+  },
+  "_0xB6B00B5C2A0CCECA": {
+   "id": "0xB6B00B5C2A0CCECA",
+   "namespace": "_UNNAMED",
+   "now": "_SET_PED_TASK_DE_FLAG_1C0"
+  },
+  "_0xB8F41C8FCC445A9F": {
+   "id": "0xB8F41C8FCC445A9F",
+   "namespace": "_UNNAMED",
+   "now": "_GET_CONTROL_TARGET_ID_BY_KEY"
+  },
+  "_0xB953E92F0DCD3D3A": {
+   "id": "0xB953E92F0DCD3D3A",
+   "namespace": "_UNNAMED",
+   "now": "_SET_ANIM_SCENE_MANAGER_SCENE_ID"
+  },
+  "_0xBB571B3FB0D89FC1": {
+   "id": "0xBB571B3FB0D89FC1",
+   "namespace": "PED",
+   "now": "_SET_PED_INDEXED_COMPONENT_FLAG_BIT_2"
+  },
+  "_0xBB8C275AF34A2E1E": {
+   "id": "0xBB8C275AF34A2E1E",
+   "namespace": "_UNNAMED",
+   "now": "_SHOW_OBJECTIVE_TEXT"
+  },
+  "_0xBBCAC00C33D6CC3C": {
+   "id": "0xBBCAC00C33D6CC3C",
+   "namespace": "_UNNAMED",
+   "now": "_IS_INTERACTION_ACTION_FLAG_BIT_20_SET"
+  },
+  "_0xBBCCC7479BF59946": {
+   "id": "0xBBCCC7479BF59946",
+   "namespace": "_UNNAMED",
+   "now": "_FIND_INTERACTION_ACTION_BY_NAME"
+  },
+  "_0xBD6EFF58FEBCBE8E": {
+   "id": "0xBD6EFF58FEBCBE8E",
+   "namespace": "AUDIO",
+   "now": "_RESET_SCRIPT_PLAYBACK_SLOT"
+  },
+  "_0xBF3452B158BC08F6": {
+   "id": "0xBF3452B158BC08F6",
+   "namespace": "_UNNAMED",
+   "now": "_GET_HOUR_FROM_EPOCH_SECONDS"
+  },
+  "_0xC16C62D9131B10A7": {
+   "id": "0xC16C62D9131B10A7",
+   "namespace": "_UNNAMED",
+   "now": "_GET_POSSIBLE_PRESETS_FOR_VEHICLE"
+  },
+  "_0xC1E644041A135A95": {
+   "id": "0xC1E644041A135A95",
+   "namespace": "_UNNAMED",
+   "now": "_DOES_ENTITY_REFERENCE_EXIST"
+  },
+  "_0xC3A8018F37C83A00": {
+   "id": "0xC3A8018F37C83A00",
+   "namespace": "PED",
+   "now": "VI_CREATE_PED_FROM_MODEL_ASYNC"
+  },
+  "_0xC422CF44DBFC497F": {
+   "id": "0xC422CF44DBFC497F",
+   "namespace": "ENTITY",
+   "now": "_HAS_ANY_ENTITY_COMPONENT_46_FLAG_IN_MASK_0A"
+  },
+  "_0xC50B713D7C403882": {
+   "id": "0xC50B713D7C403882",
+   "namespace": "PED",
+   "now": "_TRY_GET_CHARACTER_SCRIPT_BINDING"
+  },
+  "_0xC66E5C39D8F38065": {
+   "id": "0xC66E5C39D8F38065",
+   "namespace": "AUDIO",
+   "now": "VI_CREATE_PED_INSIDE_VEHICLE_ASYNC"
+  },
+  "_0xC70D608404473FE8": {
+   "id": "0xC70D608404473FE8",
+   "namespace": "PED",
+   "now": "_GET_PED_COMPONENT_2C_VALUE_14"
+  },
+  "_0xC8E7BC3D89BC19D4": {
+   "id": "0xC8E7BC3D89BC19D4",
+   "namespace": "_UNNAMED",
+   "now": "PAUSE_BINK_MOVIE"
+  },
+  "_0xCA41C9B9C49CCCF3": {
+   "id": "0xCA41C9B9C49CCCF3",
+   "namespace": "_UNNAMED",
+   "now": "_GET_INTERACTION_ACTION_BY_INDEX"
+  },
+  "_0xCACA84DF879BF2D4": {
+   "id": "0xCACA84DF879BF2D4",
+   "namespace": "ENTITY",
+   "now": "GET_BINK_MOVIE_TIME"
+  },
+  "_0xCB42F8FF25FC62F2": {
+   "id": "0xCB42F8FF25FC62F2",
+   "namespace": "_UNNAMED",
+   "now": "_INVENTORY_GET_MISSION_INVENTORY_ID"
+  },
+  "_0xCB47A028930DA6E8": {
+   "id": "0xCB47A028930DA6E8",
+   "namespace": "_UNNAMED",
+   "now": "_CLEANUP_BAKED_VEHICLE_SETUP"
+  },
+  "_0xCB938A84ADA7AA53": {
+   "id": "0xCB938A84ADA7AA53",
+   "namespace": "_UNNAMED",
+   "now": "_ADD_INVENTORY_ITEM_TO_PED"
+  },
+  "_0xCCFB5B184D9361EA": {
+   "id": "0xCCFB5B184D9361EA",
+   "namespace": "_UNNAMED",
+   "now": "_REMOVE_PLAYER_REASON_OVERRIDE"
+  },
+  "_0xCD4EDA6803090AFB": {
+   "id": "0xCD4EDA6803090AFB",
+   "namespace": "_UNNAMED",
+   "now": "_ADD_INTERACTION_PROMPT_FLAG"
+  },
+  "_0xCF5DB566FA7A2231": {
+   "id": "0xCF5DB566FA7A2231",
+   "namespace": "_UNNAMED",
+   "now": "_IS_COMPOUND_FLAG_BY_INDEX_SET"
+  },
+  "_0xCF71285B5BAF0D63": {
+   "id": "0xCF71285B5BAF0D63",
+   "namespace": "_UNNAMED",
+   "now": "VI_DOES_TEXT_BLOCK_EXIST"
+  },
+  "_0xCF902F3C2A90438D": {
+   "id": "0xCF902F3C2A90438D",
+   "namespace": "PED",
+   "now": "VI_CREATE_PED_ASYNC_V4"
+  },
+  "_0xD00BBC05BA38C563": {
+   "id": "0xD00BBC05BA38C563",
+   "namespace": "PLAYER",
+   "now": "_REMOVE_INTERACTION_PROMPT"
+  },
+  "_0xD061D7EC020433E7": {
+   "id": "0xD061D7EC020433E7",
+   "namespace": "_UNNAMED",
+   "now": "_APPLY_PENDING_STAGE_REQUESTS"
+  },
+  "_0xD0D3FDB70A5FEE95": {
+   "id": "0xD0D3FDB70A5FEE95",
+   "namespace": "_UNNAMED",
+   "now": "_HAS_FLOW_FLAG"
+  },
+  "_0xD164F9540BA81328": {
+   "id": "0xD164F9540BA81328",
+   "namespace": "_UNNAMED",
+   "now": "_INVENTORY_GRANT_AWARD"
+  },
+  "_0xD27A19DCD53DA5DB": {
+   "id": "0xD27A19DCD53DA5DB",
+   "namespace": "_UNNAMED",
+   "now": "_GET_ACTIVE_MAP_STATE"
+  },
+  "_0xD3CF049D2B06083D": {
+   "id": "0xD3CF049D2B06083D",
+   "namespace": "PLAYER",
+   "now": "_CREATE_INTERACTION_PROMPT_WITH_PARAMS"
+  },
+  "_0xD4284D0DB6C62766": {
+   "id": "0xD4284D0DB6C62766",
+   "namespace": "PED",
+   "now": "_SET_PED_COMPONENT_MODE_INDEX"
+  },
+  "_0xD502D51366AA74F3": {
+   "id": "0xD502D51366AA74F3",
+   "namespace": "_UNNAMED",
+   "now": "_FIND_SCRIPT_AREA_AT_COORDS"
+  },
+  "_0xD5CD19991353BE92": {
+   "id": "0xD5CD19991353BE92",
+   "namespace": "_UNNAMED",
+   "now": "_QUEUE_STAGE_UPDATE"
+  },
+  "_0xD7E6EB2F7F2ABEB3": {
+   "id": "0xD7E6EB2F7F2ABEB3",
+   "namespace": "AUDIO",
+   "now": "_SET_PED_VEHICLE_COMPONENT_FLAG_BIT_4"
+  },
+  "_0xD83ECC83805F6A82": {
+   "id": "0xD83ECC83805F6A82",
+   "namespace": "_UNNAMED",
+   "now": "_APPLY_PRESET_TO_SCRIPT_AREA"
+  },
+  "_0xDA932CAEE92F54FB": {
+   "id": "0xDA932CAEE92F54FB",
+   "namespace": "PLAYER",
+   "now": "_SET_INTERACTION_ACTION_TEXT"
+  },
+  "_0xDB9375109C264048": {
+   "id": "0xDB9375109C264048",
+   "namespace": "_UNNAMED",
+   "now": "_REGISTER_FLOW_FLAG"
+  },
+  "_0xDBA0C219686F9FE8": {
+   "id": "0xDBA0C219686F9FE8",
+   "namespace": "ENTITY",
+   "now": "_GET_ENTITY_COMPONENT_46_BYTE_134"
+  },
+  "_0xDBAB40D05DCF1C47": {
+   "id": "0xDBAB40D05DCF1C47",
+   "namespace": "_UNNAMED",
+   "now": "TEXT_BLOCK_IS_LOADED"
+  },
+  "_0xDD9CFCED8AC3AD81": {
+   "id": "0xDD9CFCED8AC3AD81",
+   "namespace": "AUDIO",
+   "now": "VI_RELEASE_MIXER_SCENE_SET"
+  },
+  "_0xDDBB343E2839E45E": {
+   "id": "0xDDBB343E2839E45E",
+   "namespace": "_UNNAMED",
+   "now": "_SET_BLIP_LABEL_KEY"
+  },
+  "_0xDF53BC95D788C9F5": {
+   "id": "0xDF53BC95D788C9F5",
+   "namespace": "PLAYER",
+   "now": "VI_REQUEST_PED_PROFILE"
+  },
+  "_0xE16D7CEF323886E4": {
+   "id": "0xE16D7CEF323886E4",
+   "namespace": "_UNNAMED",
+   "now": "_REPORT_SCRIPT_STATE"
+  },
+  "_0xE220C2324E227F3C": {
+   "id": "0xE220C2324E227F3C",
+   "namespace": "_UNNAMED",
+   "now": "_TRIGGER_NETWORK_SCRIPT_EVENT"
+  },
+  "_0xE269CCAD7058F5EE": {
+   "id": "0xE269CCAD7058F5EE",
+   "namespace": "PLAYER",
+   "now": "_SET_INTERACTION_ACTION_FLAG_BIT_1"
+  },
+  "_0xE309B60C1D5C5EFE": {
+   "id": "0xE309B60C1D5C5EFE",
+   "namespace": "_UNNAMED",
+   "now": "VI_SET_MAP_ENTITY_BINK_MOVIE"
+  },
+  "_0xE52EA7D1124F58AF": {
+   "id": "0xE52EA7D1124F58AF",
+   "namespace": "_UNNAMED",
+   "now": "_REMOVE_MAP_STATE_REQUEST"
+  },
+  "_0xE6BEECFBD2FD1986": {
+   "id": "0xE6BEECFBD2FD1986",
+   "namespace": "_UNNAMED",
+   "now": "_FIND_INTERACTION_ACTION_BY_INPUT"
+  },
+  "_0xE742272164C8B8F5": {
+   "id": "0xE742272164C8B8F5",
+   "namespace": "_UNNAMED",
+   "now": "_UNREGISTER_ENTITY_CALLBACK_CHANNEL_2"
+  },
+  "_0xE7B4FE10ADC1E3B8": {
+   "id": "0xE7B4FE10ADC1E3B8",
+   "namespace": "_UNNAMED",
+   "now": "_SET_SCRIPT_CONTROL_OVERRIDE_FLAG"
+  },
+  "_0xE938BD84E5FBA373": {
+   "id": "0xE938BD84E5FBA373",
+   "namespace": "PED",
+   "now": "_CLEAR_PED_COMPONENT_2A_FLAG_620_BY_INDEX"
+  },
+  "_0xEA1371159A8FA03D": {
+   "id": "0xEA1371159A8FA03D",
+   "namespace": "AUDIO",
+   "now": "VI_RELEASE_MIXER_SCENE"
+  },
+  "_0xEB259A73699446F5": {
+   "id": "0xEB259A73699446F5",
+   "namespace": "_UNNAMED",
+   "now": "_ADD_MAP_STATE_REQUEST"
+  },
+  "_0xEB6E2CA502645108": {
+   "id": "0xEB6E2CA502645108",
+   "namespace": "_UNNAMED",
+   "now": "_RELEASE_SCOPED_RESOURCE_KEY"
+  },
+  "_0xEB91589DF2AD15B8": {
+   "id": "0xEB91589DF2AD15B8",
+   "namespace": "_UNNAMED",
+   "now": "_SET_PED_CONTROLLER_FLAG"
+  },
+  "_0xEB9443B72FDDEC28": {
+   "id": "0xEB9443B72FDDEC28",
+   "namespace": "AUDIO",
+   "now": "_RELEASE_SCRIPT_PLAYBACK_HANDLE"
+  },
+  "_0xEC9C32E731043EA8": {
+   "id": "0xEC9C32E731043EA8",
+   "namespace": "AUDIO",
+   "now": "_QUEUE_SCRIPT_PLAYBACK_SLOT_DESCRIPTOR"
+  },
+  "_0xECDA45FE2912BC38": {
+   "id": "0xECDA45FE2912BC38",
+   "namespace": "ENTITY",
+   "now": "_GET_PED_LEFT_HAND_ENTITY"
+  },
+  "_0xED16F67F17EC96DA": {
+   "id": "0xED16F67F17EC96DA",
+   "namespace": "_UNNAMED",
+   "now": "_GET_RUNTIME_TYPE_KEY"
+  },
+  "_0xEE180F2C60D99935": {
+   "id": "0xEE180F2C60D99935",
+   "namespace": "PLAYER",
+   "now": "_SET_INTERACTION_PROMPT_FLAG_BIT_1"
+  },
+  "_0xEEA36FAE7FABEB0A": {
+   "id": "0xEEA36FAE7FABEB0A",
+   "namespace": "TASK",
+   "now": "_TASK_MOVE_TO_PED_WITH_PARAMS"
+  },
+  "_0xEF18DF7F60B7E66F": {
+   "id": "0xEF18DF7F60B7E66F",
+   "namespace": "AUDIO",
+   "now": "VI_RELEASE_AUDIO_OBJECT"
+  },
+  "_0xF19471FB56B0CACB": {
+   "id": "0xF19471FB56B0CACB",
+   "namespace": "_UNNAMED",
+   "now": "_SET_ANIM_SCENE_FLAG_21B_BIT_5"
+  },
+  "_0xF2E464A4CC623307": {
+   "id": "0xF2E464A4CC623307",
+   "namespace": "_UNNAMED",
+   "now": "_SET_BLIP_CATEGORY_FLAG_BY_KEY"
+  },
+  "_0xF3C87E2F9F2FF6B1": {
+   "id": "0xF3C87E2F9F2FF6B1",
+   "namespace": "PLAYER",
+   "now": "_REQUEST_OUTFIT_COLLECTION"
+  },
+  "_0xF6C8012824E056C7": {
+   "id": "0xF6C8012824E056C7",
+   "namespace": "_UNNAMED",
+   "now": "_FIND_SCRIPT_ENTITY_RECORD_ID"
+  },
+  "_0xF9D89F596FC8A650": {
+   "id": "0xF9D89F596FC8A650",
+   "namespace": "CAM",
+   "now": "_INITIATE_SCREEN_FADE_OUT"
+  },
+  "_0xFA3EA7E79BDE845D": {
+   "id": "0xFA3EA7E79BDE845D",
+   "namespace": "PLAYER",
+   "now": "VI_RELEASE_PED_PROFILE"
+  },
+  "_0xFCF521ABE199E7EF": {
+   "id": "0xFCF521ABE199E7EF",
+   "namespace": "_UNNAMED",
+   "now": "_REGISTER_CONTROL_FLAG_REQUEST_EX"
+  },
+  "_0xFDF92E7C584EED5A": {
+   "id": "0xFDF92E7C584EED5A",
+   "namespace": "_UNNAMED",
+   "now": "_HAS_PLAYER_GOT_MISSION_INVENTORY"
+  }
+ },
+ "note": "Old _0x names of natives that ScriptHook VI v0.6.0 (commit 013488c) named. tools/gen_natives.py keeps them as aliases so existing C++ and Lua mods still build."
+}

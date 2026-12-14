@@ -27,9 +27,6 @@ the native or game function they use and where that knowledge comes from.
 > should not be bothered with it.
 
 > [!NOTE]
-> **Release status:** this page comes first. The source code, the build script and the picture library follow in
-> the first release after a final review. Watch the repository to be notified.
-
 > **Single-player only. Use at your own risk. Back up your saves.**
 > VINCØ is a non-commercial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two
 > Interactive and contains no game code or game files. It is free: **please never pay for it**
@@ -222,7 +219,20 @@ If you run VINCØ on another layer, please [open an issue](https://github.com/Ba
 
 ## Quick start
 
-There is no prebuilt download yet: you build the mod yourself. One script does everything.
+### Option A: prebuilt download
+
+1. Open [Releases](https://github.com/BattleOnTheRock/VINCO/releases/latest) and download `VINCO-<version>-win64.zip`.
+2. Optional: check it against `SHA256SUMS.txt` from the same release
+   (PowerShell: `Get-FileHash .\VINCO-<version>-win64.zip`).
+3. Unzip it and copy everything in its `mods` folder into your layer's mods folder (see the table above).
+4. Start the game and press **F4**.
+
+The zip holds the same files the build script makes: `ViceHook.dll`, `ViceMenu.asi`, the picture and name library,
+the logo and the licence files. Get it only from this repository's Releases page.
+
+### Option B: build it yourself
+
+One script does everything.
 
 1. Download or clone this repository, for example to `C:\Mods\VINCO`.
 2. Double-click **`SETUP-AND-BUILD.bat`**. It
@@ -236,7 +246,8 @@ There is no prebuilt download yet: you build the mod yourself. One script does e
 4. Start the game and press **F4**.
 
 `SETUP-AND-BUILD.bat /check` only checks the PC and lists what is missing, without installing or building.
-To update later: pull the repository again and run `SETUP-AND-BUILD.bat` again.
+To update later: download the new release (option A), or pull the repository and run `SETUP-AND-BUILD.bat` again
+(option B). Your settings (`ViceMenu_*.ini`) and the libraries the Discovery Logger filled stay as they are.
 
 To uninstall, delete `ViceHook.dll`, `ViceMenu.asi`, `VINCO_Logo.png`, the `ViceHook_*.tsv` files, the `VINCO-*`
 licence files and the `thumbs` folder from the mods folder (and `ViceLogs` and the `ViceMenu_*.ini` settings if you
@@ -772,7 +783,7 @@ save folder by itself before it writes.
 | Garage expander (more cars than spots) | experiment rows in Labs: copy a car into a spot beyond the garage's limit, and undo ([docs/GARAGE-RESEARCH.md](docs/GARAGE-RESEARCH.md)); waiting for the in-game result |
 | Auto-rob and auto-sell vehicles | planned; needs a native trace of a robbery and a sale done by hand |
 | Bone aim | planned, not started |
-| Prebuilt releases and an update check | planned: a GitHub release with checksums, and an optional check for a new version once per game start |
+| Update check | planned: an optional check for a new release once per game start (prebuilt releases with checksums are available) |
 | Other compatibility layers | only CNF-Larp is tested |
 | Bug tracker | planned: a list of known bugs and their state, kept up to date in this repository |
 | Minimal second design | later goal: a compact menu style that does not cover the whole screen |
@@ -939,6 +950,9 @@ Gallery: `python -P -E tools/render_gallery.py --library-data <your mods folder>
 `pagerender.exe` (built with the rest; a stand-in `ViceHook.dll` that runs the real `ViceMenu.asi` without the game)
 and rewrites the gallery above. It needs Pillow (`pip install --user pillow`) and copies only the libraries' model
 lists from the mods folder, never settings or saved positions.
+
+Release zip: `python -I tools/make_release.py --version <x.y.z> --out <folder outside the repository>` packs
+`package\bin` and the licence files into `VINCO-<x.y.z>-win64.zip` with `SHA256SUMS.txt` and the release notes.
 
 Plugin authors: the SDK is in `sdk/inc` (C++), the Lua API in [docs/lua-api.md](docs/lua-api.md), and two Lua
 examples in `examples/`. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).

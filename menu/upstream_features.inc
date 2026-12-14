@@ -1,0 +1,1057 @@
+// Features ported from ViceHook 0.7.0 - 0.9.0 (github.com/0x000NULL/vicehook, MIT, Ethan Aldrich), rebuilt for
+// VINCØ's menu (2026-12-13): saved positions with names, landmarks, prop editor with sets, saved cars with their
+// whole part list, the game's own weapon give, a second key for each menu key, the live settings file and About.
+// Included at the end of menu.cpp, so every helper above is in scope. The comparison of the two is in local notes.
+
+// luahost.h is included at the top of menu.cpp (outside the anonymous namespace: luahost.cpp defines lh::Host)
+
+namespace vhup {
+#include "landmarks.h"
+#include "weaponlist.h"
+}  // namespace vhup
+
+// ViceHook exports newer than 0.3.4 are looked up at run time: a ViceMenu.asi reloaded (Insert) next to an older
+// ViceHook.dll that the running game keeps locked still loads, and the rows say what is missing.
+template <class F>
+F vhExport(const char* name) {
+    HMODULE m = GetModuleHandleW(L"ViceHook.dll");
+    return m ? reinterpret_cast<F>(GetProcAddress(m, name)) : nullptr;
+}
+using GiveWeaponFn = BOOL (*)(Ped, uint32_t);
+using GetPartsFn = int (*)(Vehicle, uint32_t*, int);
+using PartFn = BOOL (*)(Vehicle, uint32_t);
+
+void notifyNeedsHook(const char* what) {
+    notify(std::string(what) + ": needs the ViceHook.dll of 2026-12-13 (copy it while the game is closed)");
+}
+
+// ---------------------------------------------------------------------------
+// Typing a name into a row (Enter keeps, Esc cancels). Keys arrive on the keyboard thread (textEditKey, called from
+// onKey); the fiber shows the text in the row and runs the callback (tickTextEdit).
+// ---------------------------------------------------------------------------
+constexpr size_t kMaxTypedName = 40;
+std::mutex g_textEditLock;
+std::string g_textEditBuf;
+std::atomic<bool> g_textEditDone{false}, g_textEditCancel{false};
+std::function<void(std::string)> g_textEditThen;
+std::function<void()> g_textEditOnCancel;
+int g_textEditPage = -1, g_textEditRow = -1;
+std::string g_textEditLabel;
+
+bool textEditKey(DWORD vk, BYTE scanCode) {
+    if (vk == VK_RETURN) { g_textEditDone = true; g_textEdit = false; return true; }
+    if (vk == VK_ESCAPE) { g_textEditCancel = true; g_textEdit = false; return true; }
+    std::lock_guard<std::mutex> lock(g_textEditLock);
+    if (vk == VK_BACK) { popUtf8(g_textEditBuf); return true; }
+    const std::string typed = typedUtf8(vk, scanCode);
+    if (typed.empty()) return vk != VK_F4;  // other keys are swallowed while typing, F4 still closes the menu
+    if (g_textEditBuf.size() + typed.size() <= kMaxTypedName) g_textEditBuf += typed;
+    return true;
+}
+
+// A name as files keep it: printable, no tabs or line breaks, '|' replaced, trimmed, at most kMaxTypedName bytes.
+std::string cleanTypedName(std::string s) {
+    for (char& c : s)
+        if (static_cast<unsigned char>(c) < 0x20 || c == '|') c = ' ';
+    while (!s.empty() && s.front() == ' ') s.erase(s.begin());
+    while (!s.empty() && s.back() == ' ') s.pop_back();
+    if (s.size() > kMaxTypedName) s.resize(kMaxTypedName);
+    while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back();  // no cut UTF-8
+    return s;
+}
+
+void startTextEdit(int page, const std::string& rowLabel, std::function<void(std::string)> then,
+                   std::function<void()> onCancel = nullptr) {
+    Item* row = pageRow(page, rowLabel);
+    if (!row) return;
+    {
+        std::lock_guard<std::mutex> lock(g_textEditLock);
+        g_textEditBuf.clear();
+    }
+    g_textEditPage = page;
+    g_textEditRow = static_cast<int>(row - g_pages[static_cast<size_t>(page)].items.data());
+    g_textEditLabel = rowLabel;
+    g_textEditThen = std::move(then);
+    g_textEditOnCancel = std::move(onCancel);
+    g_textEditDone = g_textEditCancel = false;
+    g_textEdit = true;
+    notify("Type a name - Enter keeps it, Esc cancels");
+}
+
+void tickTextEdit() {
+    if (g_textEditPage < 0) return;
+    auto& items = g_pages[static_cast<size_t>(g_textEditPage)].items;
+    Item* row = g_textEditRow >= 0 && static_cast<size_t>(g_textEditRow) < items.size() ? &items[static_cast<size_t>(g_textEditRow)] : nullptr;
+    std::string text;
+    {
+        std::lock_guard<std::mutex> lock(g_textEditLock);
+        text = g_textEditBuf;
+    }
+    if (g_textEdit && row) {
+        row->label = "Name: " + text + "_";
+        return;
+    }
+    if (row) row->label = g_textEditLabel;
+    const int page = g_textEditPage;
+    g_textEditPage = g_textEditRow = -1;
+    auto then = std::move(g_textEditThen);
+    g_textEditThen = nullptr;
+    auto onCancel = std::move(g_textEditOnCancel);
+    g_textEditOnCancel = nullptr;
+    if (g_textEditCancel.exchange(false)) {
+        g_textEditDone = false;
+        if (onCancel) onCancel();
+        return notify("Cancelled");
+    }
+    if (g_textEditDone.exchange(false) && then) then(cleanTypedName(text));
+    (void)page;
+}
+
+// Rebuilding a page while it is shown: the cursor stays on the same row number if it still exists.
+void replacePageItems(int page, std::vector<Item> items) {
+    g_pages[static_cast<size_t>(page)].items = std::move(items);
+    const int last = std::max(0, static_cast<int>(g_pages[static_cast<size_t>(page)].items.size()) - 1);
+    if (static_cast<size_t>(page) < g_cursor.size()) g_cursor[static_cast<size_t>(page)] = std::clamp(g_cursor[static_cast<size_t>(page)], 0, last);
+}
+
+std::vector<std::string> splitTabs(const std::string& line, char sep = '\t') {
+    std::vector<std::string> f;
+    size_t start = 0;
+    for (size_t at; (at = line.find(sep, start)) != std::string::npos; start = at + 1) f.push_back(line.substr(start, at - start));
+    f.push_back(line.substr(start));
+    return f;
+}
+
+// Writes a whole file through a temporary one, so a crash mid-write never leaves half a file.
+bool writeFileAtomic(const std::filesystem::path& path, const std::string& text) {
+    if (path.empty()) return false;
+    auto tmp = path;
+    tmp += L".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out << text;
+        if (!out) return false;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    return !ec;
+}
+
+// ---------------------------------------------------------------------------
+// Teleport to a point: held high above it until its collision has loaded, then lowered (the waypoint's way, which
+// ViceHook 0.8.0 uses for its landmarks too). Saved positions are exact and go straight there.
+// ---------------------------------------------------------------------------
+void startTeleportTo(Vector3 dest, const std::string& what) {
+    g_tp.dest = dest;
+    g_tpWhat = what;
+    g_tp.phase = 1;
+    g_tp.until = GetTickCount64() + 4000;
+    teleport(mover(), vec(dest.x, dest.y, 800.f));
+}
+
+// ---------------------------------------------------------------------------
+// Saved positions (ViceHook 0.8.0): as many as you like, each with a name. ViceMenu_Positions.ini beside the menu,
+// one per line: x y z heading name.
+// ---------------------------------------------------------------------------
+struct SavedPosition { std::string name; Vector3 at; float heading; };
+std::vector<SavedPosition> g_positions;
+bool g_positionsRead = false;
+int g_positionForget = 0;
+void rebuildPositionsPage();
+
+void readPositions() {
+    g_positionsRead = true;
+    g_positions.clear();
+    std::ifstream in(menuFile(L"ViceMenu_Positions.ini"), std::ios::binary);
+    std::string line;
+    while (in && std::getline(in, line) && g_positions.size() < 1000) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        float x, y, z, h;
+        int used = 0;
+        if (sscanf(line.c_str(), "%f %f %f %f %n", &x, &y, &z, &h, &used) < 4) continue;
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || std::fabs(x) > 20000.f || std::fabs(y) > 20000.f) continue;
+        std::string name = cleanTypedName(line.substr(static_cast<size_t>(used)));
+        if (name.empty()) name = "Position " + std::to_string(g_positions.size() + 1);
+        g_positions.push_back({name, vec(x, y, z), h});
+    }
+}
+
+bool writePositions() {
+    std::string text = "# VINCO saved positions: x y z heading name (one per line)\n";
+    char b[96];
+    for (const auto& p : g_positions) {
+        snprintf(b, sizeof(b), "%.2f %.2f %.2f %.1f ", p.at.x, p.at.y, p.at.z, p.heading);
+        text += b + p.name + "\n";
+    }
+    return writeFileAtomic(menuFile(L"ViceMenu_Positions.ini"), text);
+}
+
+void savePositionHere(std::string name) {
+    if (!g_positionsRead) readPositions();
+    if (g_positions.size() >= 1000) return notify("1000 positions saved: forget some first");
+    if (name.empty()) name = "Position " + std::to_string(g_positions.size() + 1);
+    const Entity e = mover();
+    g_positions.push_back({name, ENTITY::GET_ENTITY_COORDS(e, FALSE), ENTITY::GET_ENTITY_HEADING(e)});
+    notify(writePositions() ? "Saved position: " + name : std::string("Positions: writing ViceMenu_Positions.ini failed"));
+    rebuildPositionsPage();
+}
+
+void goToPosition(size_t i) {
+    if (i >= g_positions.size()) return;
+    const auto& p = g_positions[i];
+    const Entity e = mover();
+    STREAMING::REQUEST_COLLISION_AT_COORD(p.at);
+    teleport(e, p.at);
+    ENTITY::SET_ENTITY_HEADING(e, p.heading);
+    notify("Teleported to " + p.name);
+}
+
+void rebuildPositionsPage() {
+    if (!g_positionsRead) readPositions();
+    std::vector<Item> items;
+    items.push_back(section("Save"));
+    items.push_back(described(action("Save here with a name", [] {
+        startTextEdit(POSITIONS_P, "Save here with a name", [](std::string name) { savePositionHere(std::move(name)); });
+    }), "Type the name on the keyboard, Enter saves (an empty name becomes Position N), Esc cancels. Kept in "
+        "ViceMenu_Positions.ini beside the menu: x y z heading name per line."));
+    items.push_back(described(action("Save here (Position N)", [] { savePositionHere(""); }),
+        "Saves where you (or the vehicle you drive) are at once, named Position N."));
+    items.push_back(section("Saved positions (" + std::to_string(g_positions.size()) + ")"));
+    if (g_positions.empty()) items.push_back(described(action("No saved positions yet", [] {}), "Save one above."));
+    for (size_t i = 0; i < g_positions.size(); ++i) {
+        char where[64];
+        snprintf(where, sizeof(where), "%.0f %.0f %.0f", g_positions[i].at.x, g_positions[i].at.y, g_positions[i].at.z);
+        items.push_back(described(action(g_positions[i].name, [i] { goToPosition(i); }),
+            std::string("Teleports straight there (") + where + ") and turns you the way you faced. Undo last teleport goes back."));
+    }
+    if (!g_positions.empty()) {
+        items.push_back(section("Forget"));
+        std::vector<std::string> names;
+        for (const auto& p : g_positions) names.push_back(p.name);
+        g_positionForget = std::clamp(g_positionForget, 0, static_cast<int>(names.size()) - 1);
+        items.push_back(described(choice("Position to forget", &g_positionForget, names), "Pick it, then Forget it."));
+        items.push_back(confirmed(action("Forget it", [] {
+            if (g_positionForget < 0 || static_cast<size_t>(g_positionForget) >= g_positions.size()) return;
+            const std::string name = g_positions[static_cast<size_t>(g_positionForget)].name;
+            g_positions.erase(g_positions.begin() + g_positionForget);
+            notify(writePositions() ? "Forgot " + name : std::string("Positions: writing ViceMenu_Positions.ini failed"));
+            rebuildPositionsPage();
+        }), "Forget the selected saved position?", true));
+    }
+    replacePageItems(POSITIONS_P, std::move(items));
+}
+
+// ---------------------------------------------------------------------------
+// Landmarks (ViceHook 0.8.0): the story's 149 mission start points from the game's script data (build 1.0.2.1).
+// ---------------------------------------------------------------------------
+void buildLandmarksPage() {
+    std::vector<Item> items;
+    items.push_back(section(std::to_string(std::size(vhup::kLandmarks)) + " mission start points, A-Z"));
+    for (size_t i = 0; i < std::size(vhup::kLandmarks); ++i) {
+        const auto& l = vhup::kLandmarks[i];
+        items.push_back(described(action(l.name, [i] {
+            const auto& m = vhup::kLandmarks[i];
+            startTeleportTo(vec(m.x, m.y, m.z), m.name);
+        }), "Mission start point from the game's script data (ViceHook 0.8.0's list). Held high above it until the "
+            "ground has loaded, then put down; Undo last teleport goes back."));
+    }
+    g_pages[LANDMARKS_P] = {"Landmarks", std::move(items)};
+}
+
+// ---------------------------------------------------------------------------
+// Prop editor (ViceHook 0.8.0): the props spawned through the menu, moved along the map's axes or turned in steps,
+// frozen where they are put. Sets: "ViceMenu props\<name>.txt", one prop per line: 0xMODEL x y z pitch roll yaw
+// (degrees; the rotation natives take radians, so the menu converts).
+// ---------------------------------------------------------------------------
+int g_propPick = 0, g_propStep = 1, g_propSetPick = 0;
+std::vector<size_t> g_propIndex;        // into g_spawned: the props that still exist
+std::vector<std::string> g_propSetNames;
+const float kPropMove[] = {0.05f, 0.25f, 1.0f, 5.0f};
+const float kPropTurn[] = {1.f, 5.f, 15.f, 45.f};
+constexpr float kDegToRad = 3.14159265f / 180.f;
+void rebuildPropEditorPage();
+
+std::filesystem::path propSetFolder() { return menuFile(L"ViceMenu props"); }
+
+void readPropSetNames() {
+    g_propSetNames.clear();
+    std::error_code ec;
+    for (const auto& f : std::filesystem::directory_iterator(propSetFolder(), ec))
+        if (f.path().extension() == L".txt") g_propSetNames.push_back(f.path().stem().u8string());
+    std::sort(g_propSetNames.begin(), g_propSetNames.end());
+}
+
+Entity pickedProp() {
+    if (g_propPick < 0 || static_cast<size_t>(g_propPick) >= g_propIndex.size()) return Entity{};
+    const size_t i = g_propIndex[static_cast<size_t>(g_propPick)];
+    if (i >= g_spawned.size() || !ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e)) return Entity{};
+    return g_spawned[i].e;
+}
+
+void propMove(float dx, float dy, float dz) {
+    const Entity e = pickedProp();
+    if (!e.valid()) return notify("Prop editor: pick a prop that still exists (Refresh)");
+    const float s = kPropMove[std::clamp(g_propStep, 0, 3)];
+    const Vector3 p = ENTITY::GET_ENTITY_COORDS(e, FALSE);
+    ENTITY::FREEZE_ENTITY_POSITION(e, TRUE);
+    placeAt(e, vec(p.x + dx * s, p.y + dy * s, p.z + dz * s));
+}
+
+// Rotation order 2 (as ViceHook's flip and prop editor use it): x pitch, y roll, z yaw; radians.
+void propTurn(float pitch, float roll, float yaw) {
+    const Entity e = pickedProp();
+    if (!e.valid()) return notify("Prop editor: pick a prop that still exists (Refresh)");
+    const float s = kPropTurn[std::clamp(g_propStep, 0, 3)] * kDegToRad;
+    Vector3 r = ENTITY::GET_ENTITY_ROTATION(e, 2);
+    r.x += pitch * s, r.y += roll * s, r.z += yaw * s;
+    ENTITY::FREEZE_ENTITY_POSITION(e, TRUE);
+    ENTITY::SET_ENTITY_ROTATION(e, r, 2, TRUE);
+}
+
+void propLevel() {
+    const Entity e = pickedProp();
+    if (!e.valid()) return notify("Prop editor: pick a prop that still exists (Refresh)");
+    const Vector3 r = ENTITY::GET_ENTITY_ROTATION(e, 2);
+    ENTITY::SET_ENTITY_ROTATION(e, vec(0.f, 0.f, r.z), 2, TRUE);
+}
+
+void propDelete(bool all) {
+    int gone = 0;
+    for (size_t k = 0; k < g_propIndex.size(); ++k) {
+        if (!all && static_cast<int>(k) != g_propPick) continue;
+        const size_t i = g_propIndex[k];
+        if (i >= g_spawned.size() || !ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e)) continue;
+        Entity copy = g_spawned[i].e;
+        ENTITY::DELETE_ENTITY(static_cast<Any>(reinterpret_cast<uintptr_t>(&copy)));
+        gone += ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e) ? 0 : 1;
+    }
+    notify("Prop editor: " + std::to_string(gone) + " prop(s) deleted");
+    rebuildPropEditorPage();
+}
+
+void propSaveSet(std::string name) {
+    if (name.empty()) return notify("Prop set: a name is needed");
+    for (char& c : name)
+        if (strchr("\\/:*?\"<>", c)) c = '_';
+    std::string text = "# VINCO prop set: 0xMODEL x y z pitch roll yaw (degrees)\n";
+    int n = 0;
+    char b[160];
+    for (size_t i : g_propIndex) {
+        if (i >= g_spawned.size() || !ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e)) continue;
+        const Entity e = g_spawned[i].e;
+        const Vector3 p = ENTITY::GET_ENTITY_COORDS(e, FALSE), r = ENTITY::GET_ENTITY_ROTATION(e, 2);
+        snprintf(b, sizeof(b), "0x%016llX %.3f %.3f %.3f %.2f %.2f %.2f\n",
+                 static_cast<unsigned long long>(ENTITY::GET_ENTITY_MODEL(e)), p.x, p.y, p.z, r.x / kDegToRad,
+                 r.y / kDegToRad, r.z / kDegToRad);
+        text += b;
+        ++n;
+    }
+    if (!n) return notify("Prop set: no spawned prop exists to save");
+    std::error_code ec;
+    std::filesystem::create_directories(propSetFolder(), ec);
+    const bool ok = writeFileAtomic(propSetFolder() / std::filesystem::u8path(name + ".txt"), text);
+    notify(ok ? "Prop set " + name + " saved (" + std::to_string(n) + " props)" : std::string("Prop set: writing failed"));
+    rebuildPropEditorPage();
+}
+
+void propLoadSet() {
+    if (!g_allowLibrarySpawn) return notify("Experimental spawning is OFF; enable it in Settings first");
+    if (g_propSetPick < 0 || static_cast<size_t>(g_propSetPick) >= g_propSetNames.size()) return notify("Prop set: none picked");
+    const std::string name = g_propSetNames[static_cast<size_t>(g_propSetPick)];
+    std::ifstream in(propSetFolder() / std::filesystem::u8path(name + ".txt"), std::ios::binary);
+    std::string line;
+    int made = 0, failed = 0;
+    while (in && std::getline(in, line) && made + failed < 500) {
+        if (line.empty() || line[0] == '#') continue;
+        unsigned long long key = 0;
+        float x, y, z, pitch, roll, yaw;
+        if (sscanf(line.c_str(), "%llx %f %f %f %f %f %f", &key, &x, &y, &z, &pitch, &roll, &yaw) != 7 || !key) continue;
+        Object o{};
+        if (!spawnObject(key, vec(x, y, z), &o) || !o.valid()) { ++failed; continue; }
+        rememberSpawn(o, "object", key);
+        ENTITY::SET_ENTITY_ROTATION(o, vec(pitch * kDegToRad, roll * kDegToRad, yaw * kDegToRad), 2, TRUE);
+        ENTITY::FREEZE_ENTITY_POSITION(o, TRUE);
+        ++made;
+    }
+    notify("Prop set " + name + ": " + std::to_string(made) + " placed" + (failed ? ", " + std::to_string(failed) + " refused (log)" : ""));
+    rebuildPropEditorPage();
+}
+
+void rebuildPropEditorPage() {
+    g_propIndex.clear();
+    std::vector<std::string> props;
+    for (size_t i = 0; i < g_spawned.size(); ++i) {
+        if (g_spawned[i].what != "object" || !ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e)) continue;
+        g_propIndex.push_back(i);
+        char b[64];
+        snprintf(b, sizeof(b), "Prop %zu (%016llX)", g_propIndex.size(),
+                 static_cast<unsigned long long>(ENTITY::GET_ENTITY_MODEL(g_spawned[i].e)));
+        props.push_back(b);
+    }
+    if (props.empty()) props.push_back("no spawned prop - spawn one in the Prop Library");
+    g_propPick = std::clamp(g_propPick, 0, static_cast<int>(props.size()) - 1);
+    readPropSetNames();
+    std::vector<std::string> sets = g_propSetNames;
+    if (sets.empty()) sets.push_back("no saved set yet");
+    g_propSetPick = std::clamp(g_propSetPick, 0, static_cast<int>(sets.size()) - 1);
+    std::vector<Item> items;
+    items.push_back(section("Prop"));
+    items.push_back(described(action("Refresh prop list", [] { rebuildPropEditorPage(); notify("Prop list refreshed"); }),
+        "Lists the props spawned through the menu this session that still exist (Prop Library, prop sets)."));
+    items.push_back(described(choice("Prop", &g_propPick, props), "The prop the rows below move, turn or delete."));
+    items.push_back(described(choice("Step", &g_propStep, {"0.05 m / 1 deg", "0.25 m / 5 deg", "1 m / 15 deg", "5 m / 45 deg"}),
+        "How far one press moves or turns."));
+    items.push_back(section("Move (map axes)"));
+    items.push_back(action("East +X", [] { propMove(1, 0, 0); }));
+    items.push_back(action("West -X", [] { propMove(-1, 0, 0); }));
+    items.push_back(action("North +Y", [] { propMove(0, 1, 0); }));
+    items.push_back(action("South -Y", [] { propMove(0, -1, 0); }));
+    items.push_back(action("Up", [] { propMove(0, 0, 1); }));
+    items.push_back(action("Down", [] { propMove(0, 0, -1); }));
+    items.push_back(section("Turn"));
+    items.push_back(action("Turn left", [] { propTurn(0, 0, 1); }));
+    items.push_back(action("Turn right", [] { propTurn(0, 0, -1); }));
+    items.push_back(action("Tilt forward", [] { propTurn(1, 0, 0); }));
+    items.push_back(action("Tilt back", [] { propTurn(-1, 0, 0); }));
+    items.push_back(action("Roll left", [] { propTurn(0, -1, 0); }));
+    items.push_back(action("Roll right", [] { propTurn(0, 1, 0); }));
+    items.push_back(described(action("Level it", [] { propLevel(); }), "Pitch and roll back to 0, the heading stays."));
+    items.push_back(section("Delete"));
+    items.push_back(confirmed(action("Delete this prop", [] { propDelete(false); }), "Delete the selected prop?", true));
+    items.push_back(confirmed(action("Delete all my props", [] { propDelete(true); }), "Delete every prop spawned through the menu?", true));
+    items.push_back(section("Prop sets"));
+    items.push_back(described(action("Save all props as a set", [] {
+        startTextEdit(PROP_EDITOR_P, "Save all props as a set", [](std::string name) { propSaveSet(std::move(name)); });
+    }), "Type the set's name, Enter saves every listed prop to \"ViceMenu props\\<name>.txt\" beside the menu."));
+    items.push_back(described(choice("Prop set", &g_propSetPick, sets), "Sets saved in the \"ViceMenu props\" folder."));
+    items.push_back(described(action("Load the set", [] { propLoadSet(); }),
+        "Spawns every prop of the set where it was saved, turned and frozen (needs Settings > experimental spawning)."));
+    replacePageItems(PROP_EDITOR_P, std::move(items));
+}
+
+// ---------------------------------------------------------------------------
+// Saved cars (ViceHook 0.9.0's Garage): the car you sit in, saved by name with its whole part list (paint, tint,
+// rims, neon, body parts and trim, performance parts). Spawned again exactly so: the model's own parts it didn't have
+// come off, each saved part goes on. ViceMenu_Cars.txt beside the menu: name|0xMODEL|id,id,...
+// ---------------------------------------------------------------------------
+struct SavedCar { std::string name; uint64_t model; std::vector<uint32_t> parts; };
+std::vector<SavedCar> g_cars;
+bool g_carsRead = false;
+int g_carForget = 0;
+void rebuildSavedCarsPage();
+
+void readCars() {
+    g_carsRead = true;
+    g_cars.clear();
+    std::ifstream in(menuFile(L"ViceMenu_Cars.txt"), std::ios::binary);
+    std::string line;
+    while (in && std::getline(in, line) && g_cars.size() < 500) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        const auto f = splitTabs(line, '|');
+        if (f.size() != 3) continue;
+        SavedCar c{cleanTypedName(f[0]), std::strtoull(f[1].c_str(), nullptr, 16), {}};
+        if (!c.model) continue;
+        for (const auto& id : splitTabs(f[2], ','))
+            if (!id.empty() && c.parts.size() < 4096) c.parts.push_back(static_cast<uint32_t>(std::strtoul(id.c_str(), nullptr, 16)));
+        g_cars.push_back(std::move(c));
+    }
+}
+
+bool writeCars() {
+    std::string text = "# VINCO saved cars: name|0xMODEL|part ids (hex, comma separated)\n";
+    char b[32];
+    for (const auto& c : g_cars) {
+        snprintf(b, sizeof(b), "0x%016llX", static_cast<unsigned long long>(c.model));
+        text += c.name + "|" + b + "|";
+        for (size_t i = 0; i < c.parts.size(); ++i) {
+            snprintf(b, sizeof(b), "%s%08X", i ? "," : "", c.parts[i]);
+            text += b;
+        }
+        text += "\n";
+    }
+    return writeFileAtomic(menuFile(L"ViceMenu_Cars.txt"), text);
+}
+
+void saveCarHere(std::string name) {
+    const auto getParts = vhExport<GetPartsFn>("getVehicleParts");
+    if (!getParts) return notifyNeedsHook("Saved cars");
+    const Vehicle v = myVehicle();
+    if (!v.valid()) return notify("Saved cars: sit in the car first");
+    std::vector<uint32_t> parts(4096);
+    const int n = getParts(v, parts.data(), static_cast<int>(parts.size()));
+    if (n < 0) return notify("Saved cars: the part list is not readable (ViceHook log says why)");
+    parts.resize(static_cast<size_t>(std::min(n, 4096)));
+    if (!g_carsRead) readCars();
+    if (name.empty()) name = "Car " + std::to_string(g_cars.size() + 1);
+    g_cars.push_back({name, ENTITY::GET_ENTITY_MODEL(v), std::move(parts)});
+    notify(writeCars() ? "Saved car " + name + " (" + std::to_string(n) + " parts)" : std::string("Saved cars: writing failed"));
+    rebuildSavedCarsPage();
+}
+
+void spawnSavedCar(size_t i) {
+    if (i >= g_cars.size()) return;
+    if (!g_allowLibrarySpawn) return notify("Experimental spawning is OFF; enable it in Settings first");
+    const auto getParts = vhExport<GetPartsFn>("getVehicleParts");
+    const auto addPart = vhExport<PartFn>("addVehiclePart");
+    const auto removePart = vhExport<PartFn>("removeVehiclePart");
+    if (!getParts || !addPart || !removePart) return notifyNeedsHook("Saved cars");
+    const SavedCar& c = g_cars[i];
+    const Vector3 at = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me(), vec(0.f, 5.f, 0.f));
+    Vehicle v{};
+    if (!spawnVehicle(c.model, at, ENTITY::GET_ENTITY_HEADING(me()), &v) || !v.valid())
+        return notify("Saved cars: the game refused " + c.name + " (model missing? ViceHook log says why)");
+    rememberSpawn(v, "vehicle", c.model);
+    std::vector<uint32_t> has(4096);
+    const int n = getParts(v, has.data(), static_cast<int>(has.size()));
+    int removed = 0, missing = 0;
+    for (int k = 0; k < std::min(n, 4096); ++k)
+        if (std::find(c.parts.begin(), c.parts.end(), has[static_cast<size_t>(k)]) == c.parts.end())
+            removed += removePart(v, has[static_cast<size_t>(k)]) ? 1 : 0;
+    for (uint32_t id : c.parts) missing += addPart(v, id) ? 0 : 1;
+    char b[160];
+    snprintf(b, sizeof(b), "ViceMenu: saved car %s: %zu parts, %d of the model's own removed, %d not taken", c.name.c_str(),
+             c.parts.size(), removed, missing);
+    logLine(b);
+    notify(c.name + " is here (" + std::to_string(c.parts.size()) + " parts" + (missing ? ", " + std::to_string(missing) + " not taken" : "") + ")");
+}
+
+void rebuildSavedCarsPage() {
+    if (!g_carsRead) readCars();
+    std::vector<Item> items;
+    items.push_back(section("Save"));
+    items.push_back(described(action("Save the car I'm in", [] {
+        if (!myVehicle().valid()) return notify("Saved cars: sit in the car first");
+        startTextEdit(SAVED_CARS_P, "Save the car I'm in", [](std::string name) { saveCarHere(std::move(name)); });
+    }), "Type a name, Enter saves the car's model and its whole part list (ViceHook 0.9.0's getVehicleParts: paint, "
+        "tint, rims, neon, body parts, trim, performance) to ViceMenu_Cars.txt beside the menu. Damage, dirt and fuel "
+        "are not saved."));
+    items.push_back(section("Saved cars (" + std::to_string(g_cars.size()) + ")"));
+    if (g_cars.empty()) items.push_back(described(action("No saved cars yet", [] {}), "Sit in a car and save it above."));
+    for (size_t i = 0; i < g_cars.size(); ++i)
+        items.push_back(described(action(g_cars[i].name + "  (" + std::to_string(g_cars[i].parts.size()) + " parts)", [i] { spawnSavedCar(i); }),
+            "Spawns the car 5 m in front of you and makes it exactly the saved one: parts it came with that the saved "
+            "car didn't have come off, every saved part goes on (needs Settings > experimental spawning)."));
+    if (!g_cars.empty()) {
+        items.push_back(section("Forget"));
+        std::vector<std::string> names;
+        for (const auto& c : g_cars) names.push_back(c.name);
+        g_carForget = std::clamp(g_carForget, 0, static_cast<int>(names.size()) - 1);
+        items.push_back(choice("Car to forget", &g_carForget, names));
+        items.push_back(confirmed(action("Forget the car", [] {
+            if (g_carForget < 0 || static_cast<size_t>(g_carForget) >= g_cars.size()) return;
+            const std::string name = g_cars[static_cast<size_t>(g_carForget)].name;
+            g_cars.erase(g_cars.begin() + g_carForget);
+            notify(writeCars() ? "Forgot " + name : std::string("Saved cars: writing failed"));
+            rebuildSavedCarsPage();
+        }), "Forget the selected saved car?", true));
+    }
+    replacePageItems(SAVED_CARS_P, std::move(items));
+}
+
+// ---------------------------------------------------------------------------
+// Give weapon, the game's way (ViceHook 0.6.0/0.6.1): VI_GIVE_ITEM_TO_PED_ASYNC as the game's own weapon cheats call
+// it, with the WEAPONSPEC_* keys of the story item catalogue (117 weapons). Run in game under larp upstream.
+// ---------------------------------------------------------------------------
+int giveWeaponsGame(const vhup::GiveWeapon* list, int count) {
+    const auto give = vhExport<GiveWeaponFn>("giveWeapon");
+    if (!give) return notifyNeedsHook("Give weapon"), -1;
+    int ok = 0;
+    for (int i = 0; i < count; ++i) ok += give(me(), list[i].key) ? 1 : 0;
+    return ok;
+}
+
+// The player's weapon sets (Weapons > Weapon set): groups of vhup::kWeapons by title.
+int giveWeaponSetGame(int set) {
+    static const std::vector<std::vector<std::string>> kSets = {
+        {"Pistols", "SMGs", "Shotguns"},
+        {"Pistols", "Revolvers"},
+        {"Assault rifles", "Machine guns", "Launchers", "Thrown"},
+        {"Sniper rifles", "Tactical rifles", "Pistols", "Melee"}};
+    if (set < 0 || set >= static_cast<int>(kSets.size())) return 0;
+    int total = 0;
+    for (const auto& title : kSets[static_cast<size_t>(set)])
+        for (const auto& g : vhup::kWeapons)
+            if (title == g.title) {
+                const int n = giveWeaponsGame(g.weapons, g.count);
+                if (n < 0) return -1;
+                total += n;
+            }
+    return total;
+}
+
+void buildWeaponGivePage() {
+    std::vector<Item> items;
+    int total = 0;
+    for (const auto& g : vhup::kWeapons) total += g.count;
+    items.push_back(described(action("Give every weapon (" + std::to_string(total) + ")", [] {
+        int ok = 0, all = 0;
+        for (const auto& g : vhup::kWeapons) {
+            const int n = giveWeaponsGame(g.weapons, g.count);
+            if (n < 0) return;
+            ok += n, all += g.count;
+        }
+        notify("Gave " + std::to_string(ok) + " of " + std::to_string(all) + " weapons (weapon wheel)");
+    }), "Every weapon of the game's item catalogue, one after the other (takes a few seconds; presses made meanwhile "
+        "are ignored). The game's own weapon-cheat call, run in game under larp by ViceHook 0.6.1."));
+    for (size_t gi = 0; gi < std::size(vhup::kWeapons); ++gi) {
+        const auto& g = vhup::kWeapons[gi];
+        items.push_back(section(std::string(g.title) + " (" + std::to_string(g.count) + ")"));
+        items.push_back(action(std::string("Give all ") + g.title, [gi] {
+            const auto& gg = vhup::kWeapons[gi];
+            const int n = giveWeaponsGame(gg.weapons, gg.count);
+            if (n >= 0) notify(std::string(gg.title) + ": gave " + std::to_string(n) + " of " + std::to_string(gg.count));
+        }));
+        for (int wi = 0; wi < g.count; ++wi)
+            items.push_back(described(action(g.weapons[wi].name, [gi, wi] {
+                const auto& w = vhup::kWeapons[gi].weapons[wi];
+                const int n = giveWeaponsGame(&w, 1);
+                if (n >= 0) notify(n ? std::string("Gave ") + w.name : std::string("The game refused ") + w.name + " (log)");
+            }), "VI_GIVE_ITEM_TO_PED_ASYNC with this weapon's WEAPONSPEC key, as the game's weapon cheats do."));
+    }
+    g_pages[WEAPON_GIVE_P] = {"Give Weapon (game method)", std::move(items)};
+}
+
+// ---------------------------------------------------------------------------
+// Second menu keys (ViceHook 0.7.0: no numpad needed). Each menu key can have a second key; defaults: the arrows,
+// Enter and Backspace. Keys page: pick a row, press the new key (Delete clears it, Esc keeps the old one).
+// ViceMenu_Keys.ini beside the menu: name=virtual key code.
+// ---------------------------------------------------------------------------
+struct MenuKeyInfo { Key key; const char* name; const char* primary; int def; };
+const MenuKeyInfo kMenuKeys[] = {
+    {K_UP, "Up", "Num 8", VK_UP},           {K_DOWN, "Down", "Num 2", VK_DOWN},
+    {K_LEFT, "Left", "Num 4", VK_LEFT},     {K_RIGHT, "Right", "Num 6", VK_RIGHT},
+    {K_SELECT, "Select", "Num 5", VK_RETURN}, {K_BACK, "Back", "Num 0 / Esc", VK_BACK},
+    {K_PREV, "Previous group", "Page Up", 0}, {K_NEXT, "Next group", "Page Down", 0},
+    {K_TAB_PREV, "Previous page", "Num 7", 0}, {K_TAB_NEXT, "Next page", "Num 9", 0},
+    {K_ALT, "Secondary action", "Num .", 0}, {K_HUB, "Workspaces", "Num *", 0}, {K_SEARCH, "Search", "Num /", 0},
+};
+void rebuildKeysPage();
+
+std::string vkName(int vk) {
+    if (!vk) return "none";
+    UINT sc = MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC);
+    switch (vk) {  // extended keys: GetKeyNameText needs the extended bit
+        case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT: case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT:
+        case VK_INSERT: case VK_DELETE: case VK_DIVIDE: sc |= 0x100; break;
+    }
+    wchar_t w[48] = {};
+    if (!GetKeyNameTextW(static_cast<LONG>(sc << 16), w, 48)) return "key " + std::to_string(vk);
+    char u[96] = {};
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, u, sizeof(u), nullptr, nullptr);
+    return u;
+}
+
+// The key a press is refused for, or "" when VK may be a second key.
+std::string secondKeyRefusal(Key k, int vk) {
+    if (vk == VK_F4) return "F4 opens the menu";
+    if (vk == VK_INSERT) return "Insert reloads the plugins";
+    if (vk >= VK_F5 && vk <= VK_F10) return "F5-F10 are larp's keys";
+    if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON) return "mouse buttons are the menu's mouse";
+    if (keyOfPrimary(static_cast<DWORD>(vk)) != K_NONE) return "it is already a menu key";
+    for (int i = 0; i < K_COUNT; ++i)
+        if (i != k && g_secondKey[i] == vk) return "it is already the second key of another menu key";
+    return "";
+}
+
+void writeSecondKeys() {
+    std::string text = "# VINCO second menu keys: name=virtual key code (0 = none)\n";
+    for (const auto& m : kMenuKeys) text += std::string(m.name) + "=" + std::to_string(g_secondKey[m.key]) + "\n";
+    writeFileAtomic(menuFile(L"ViceMenu_Keys.ini"), text);
+}
+
+void readSecondKeys() {
+    for (const auto& m : kMenuKeys) g_secondKey[m.key] = m.def;
+    std::ifstream in(menuFile(L"ViceMenu_Keys.ini"), std::ios::binary);
+    std::string line;
+    while (in && std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto eq = line.find('=');
+        if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
+        const int vk = std::atoi(line.c_str() + eq + 1);
+        for (const auto& m : kMenuKeys)
+            if (line.compare(0, eq, m.name) == 0 && vk >= 0 && vk < 256) g_secondKey[m.key] = vk;
+    }
+}
+
+void tickKeyCapture() {
+    const int got = g_keyCaptureGot.exchange(-1);
+    if (got < 0) return;
+    const int k = g_keyCaptureFor;
+    g_keyCaptureFor = -1;
+    if (k < 0) return;
+    if (got == VK_ESCAPE) return notify("Keys: unchanged"), rebuildKeysPage();
+    if (got == VK_DELETE) {
+        g_secondKey[k] = 0;
+    } else {
+        const std::string why = secondKeyRefusal(static_cast<Key>(k), got);
+        if (!why.empty()) return notify("Keys: " + vkName(got) + " refused - " + why), rebuildKeysPage();
+        g_secondKey[k] = got;
+    }
+    writeSecondKeys();
+    notify("Keys: second key is now " + vkName(g_secondKey[k]));
+    rebuildKeysPage();
+}
+
+void rebuildKeysPage() {
+    std::vector<Item> items;
+    items.push_back(section("Second key of each menu key"));
+    for (const auto& m : kMenuKeys) {
+        const Key k = m.key;
+        items.push_back(described(action(std::string(m.name) + ":  " + m.primary + "  /  " + vkName(g_secondKey[k]), [k] {
+            g_keyCaptureFor = k;
+            g_keyCaptureGot = -1;
+            notify("Press the new key (Delete: none, Esc: keep)");
+        }), "Select, then press the key that should do this too. F4, Insert, F5-F10 (larp), mouse buttons and keys "
+            "already in use are refused. Saved in ViceMenu_Keys.ini."));
+    }
+    items.push_back(confirmed(action("Reset second keys", [] {
+        for (const auto& m : kMenuKeys) g_secondKey[m.key] = m.def;
+        writeSecondKeys();
+        rebuildKeysPage();
+        notify("Keys: arrows, Enter and Backspace again");
+    }), "Put the second keys back to the arrows, Enter and Backspace?"));
+    replacePageItems(KEYS_P, std::move(items));
+}
+
+// ---------------------------------------------------------------------------
+// ViceMenu_Settings.ini read again when something else changed it (ViceHook 0.9.0, #17): checked once a second; read
+// once its write time has held for half a second; the menu's own writes are skipped.
+// ---------------------------------------------------------------------------
+std::filesystem::file_time_type g_settingsSeen{};
+ULONGLONG g_settingsNextLook = 0, g_settingsChangedAt = 0;
+
+void noteOwnSettingsWrite() {
+    std::error_code ec;
+    g_settingsSeen = std::filesystem::last_write_time(menuFile(L"ViceMenu_Settings.ini"), ec);
+    g_settingsChangedAt = 0;
+}
+
+void tickSettingsWatch() {
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_settingsNextLook) return;
+    g_settingsNextLook = now + 250;
+    std::error_code ec;
+    const auto t = std::filesystem::last_write_time(menuFile(L"ViceMenu_Settings.ini"), ec);
+    if (ec) return;
+    if (g_settingsSeen == std::filesystem::file_time_type{}) { g_settingsSeen = t; return; }
+    if (t == g_settingsSeen) { g_settingsChangedAt = 0; return; }
+    static std::filesystem::file_time_type pending{};
+    if (!g_settingsChangedAt || t != pending) { pending = t; g_settingsChangedAt = now; return; }
+    if (now - g_settingsChangedAt < 500) return;
+    g_settingsSeen = t;
+    g_settingsChangedAt = 0;
+    loadSettingsAtStart();
+    if (!g_restorePending) return;
+    g_restoreAt = now;  // put back on the next tick, not after the start's 5 s
+    logLine("ViceMenu: ViceMenu_Settings.ini changed on disk - read again");
+}
+
+// ---------------------------------------------------------------------------
+// About (ViceHook 0.7.0): versions, game build, layer, log path; Copy for bug report puts them on the clipboard.
+// ---------------------------------------------------------------------------
+std::string layerName() {
+    wchar_t exe[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::string name = std::filesystem::path(exe).filename().u8string();
+    if (GetModuleHandleW(L"SDL3.dll")) name += " (SDL 3: larp or a fork)";
+    return name;
+}
+
+// Privacy: only the log's file name goes into the text (no Windows user folder), because users paste it publicly.
+std::string aboutText() {
+    const uint32_t hook = getHookVersion();
+    char b[512];
+    snprintf(b, sizeof(b),
+             "VINCO (ViceMenu) build %s %s\nViceHook %u.%u.%u\nGame build %u%s\nLayer: %s\nLog: %s\n"
+             "ViceHook 0.9 exports: giveWeapon %s, vehicle parts %s, script clock %s",
+             __DATE__, __TIME__, (hook >> 16) & 0xFF, (hook >> 8) & 0xFF, hook & 0xFF, getGameVersion(),
+             getGameVersion() == 1794606036u ? " (Xbox Series 1.0.2.1)" : " (unknown)", layerName().c_str(),
+             ("<mods folder>\\ViceLogs\\" + runLogPath("ViceMenu").filename().u8string()).c_str(), vhExport<GiveWeaponFn>("giveWeapon") ? "yes" : "no",
+             vhExport<GetPartsFn>("getVehicleParts") ? "yes" : "no",
+             vhExport<BOOL (*)(BOOL)>("setScriptClockFrozen") ? "yes" : "no");
+    return b;
+}
+
+bool copyToClipboard(const std::string& utf8) {
+    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
+    if (n <= 0 || !OpenClipboard(nullptr)) return false;
+    EmptyClipboard();
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, static_cast<size_t>(n) * sizeof(wchar_t));
+    bool ok = false;
+    if (mem) {
+        MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, static_cast<wchar_t*>(GlobalLock(mem)), n);
+        GlobalUnlock(mem);
+        ok = SetClipboardData(CF_UNICODETEXT, mem) != nullptr;
+        if (!ok) GlobalFree(mem);
+    }
+    CloseClipboard();
+    return ok;
+}
+
+void buildAboutPage() {
+    std::vector<Item> items;
+    items.push_back(section("About this build"));
+    items.push_back(described(action("Bugs and wishes: github.com/BattleOnTheRock/VINCO/issues", [] {}),
+        "VINCO is an independent project. ViceHook and its author are not involved and cannot help with it: "
+        "please report VINCO bugs and wishes only in the VINCO repository."));
+    std::string text = aboutText();
+    size_t start = 0;
+    for (size_t nl; start < text.size(); start = nl + 1) {
+        nl = text.find('\n', start);
+        if (nl == std::string::npos) nl = text.size();
+        const std::string line = text.substr(start, nl - start);
+        items.push_back(described(action(line, [] {}), line));
+    }
+    items.push_back(described(action("Copy for bug report", [] {
+        notify(copyToClipboard(aboutText()) ? "Copied - paste it into an issue at github.com/BattleOnTheRock/VINCO"
+                                            : "The clipboard refused it");
+    }), "Puts the lines above on the clipboard as plain text. Report VINCO bugs only at "
+        "github.com/BattleOnTheRock/VINCO/issues - VINCO is independent of ViceHook, so please never send VINCO "
+        "reports to ViceHook or its author."));
+    items.push_back(described(action("Refresh", [] { buildAboutPage(); }), "Reads the values again."));
+    g_pages[ABOUT_P] = {"About", std::move(items)};
+}
+
+
+// ---------------------------------------------------------------------------
+// Lua mods (ViceHook 0.9.0, menu/luahost.*, docs/lua-api.md): each mods\scripts\<mod>\main.lua runs in its own Lua 5.4
+// state with a sandbox (no io, os.execute, package, require, debug; files only in its own folder; 50 million
+// instructions per call, 64 MB). A mod that fails is turned off alone, with file and line in the log.
+// ---------------------------------------------------------------------------
+std::map<uint64_t, std::pair<std::string, lh::ModelKind>> g_luaModelByKey;
+std::map<std::string, std::pair<uint64_t, lh::ModelKind>> g_luaModelByName;
+
+void luaReadModels() {
+    if (!g_luaModelByKey.empty() || !g_catalogLogger) return;
+    const std::pair<const char*, lh::ModelKind> kinds[] = {
+        {"vehicle", lh::VEHICLE}, {"ped", lh::PED}, {"animal", lh::PED}, {"object", lh::OBJECT}};
+    for (const auto& [type, kind] : kinds)
+        for (const auto& [key, name] : g_catalogLogger->DictionaryEntries(type, "spawn_key64")) {
+            g_luaModelByKey.emplace(key, std::make_pair(name, kind));
+            g_luaModelByName.emplace(name, std::make_pair(key, kind));
+        }
+}
+
+struct VincoLuaGame : lh::Game {
+    bool native(uint64_t id, const uint64_t* cells, int n, uint64_t* ret, std::string* why) override {
+        if (!nativeExists(id)) return *why = "not in this game", false;
+        nativeInit(id);
+        for (int i = 0; i < n; i++) nativePush64(cells[i]);
+        memcpy(ret, nativeCall(), 4 * sizeof(uint64_t));
+        return true;
+    }
+    void notify(const std::string& t) override { ::notify(t); }
+    void log(const std::string& t) override { logLine(("ViceMenu: lua: " + t).c_str()); }
+    bool spawn(lh::ModelKind k, uint64_t model, Vector3 at, float h, Entity* out) override {
+        if (!g_allowLibrarySpawn) return ::notify("Lua mod spawn refused: Settings > experimental spawning is OFF"), false;
+        const BOOL ok = k == lh::VEHICLE ? spawnVehicle(model, at, h, out)
+                        : k == lh::PED   ? spawnPed(model, at, h, out)
+                                         : spawnObject(model, at, out);
+        if (ok) rememberSpawn(*out, k == lh::VEHICLE ? "vehicle" : k == lh::PED ? "ped" : "object", model);
+        return ok != FALSE;
+    }
+    bool modelInfo(uint64_t key, std::string* name, lh::ModelKind* kind) override {
+        luaReadModels();
+        const auto it = g_luaModelByKey.find(key);
+        if (it == g_luaModelByKey.end()) return false;
+        *name = it->second.first, *kind = it->second.second;
+        return true;
+    }
+    bool findModel(const std::string& name, uint64_t* key, lh::ModelKind* kind) override {
+        luaReadModels();
+        const auto it = g_luaModelByName.find(name);
+        if (it == g_luaModelByName.end()) return false;
+        *key = it->second.first, *kind = it->second.second;
+        return true;
+    }
+    std::vector<uint32_t> parts(Entity v, bool* full) override {
+        *full = false;
+        std::vector<uint32_t> ids(4096);
+        const auto getParts = vhExport<GetPartsFn>("getVehicleParts");
+        const int n = getParts && v.valid() ? getParts(v, ids.data(), static_cast<int>(ids.size())) : -1;
+        if (n < 0) return {};
+        *full = true;
+        ids.resize(static_cast<size_t>(std::min(n, 4096)));
+        return ids;
+    }
+    bool addPart(Entity v, uint32_t id) override {
+        const auto add = vhExport<PartFn>("addVehiclePart");
+        if (add) return v.valid() && add(v, id);
+        if (!v.valid()) return false;
+        _UNNAMED::_0xF8D9720AB9633C40(v, static_cast<int>(id));  // the game's add-a-part native (Workshop's call)
+        return true;
+    }
+    bool removePart(Entity v, uint32_t id) override {
+        const auto remove = vhExport<PartFn>("removeVehiclePart");
+        return remove && v.valid() && remove(v, id);
+    }
+    uint64_t session() override {
+        FILETIME made, ended, kernel, user;
+        if (!GetProcessTimes(GetCurrentProcess(), &made, &ended, &kernel, &user)) return GetCurrentProcessId();
+        return (static_cast<uint64_t>(made.dwHighDateTime) << 32 | made.dwLowDateTime) ^ GetCurrentProcessId();
+    }
+    uint64_t ticks() override { return GetTickCount64(); }
+    uint32_t version() override { return 0x000900; }  // the Lua API of ViceHook 0.9.0 (mods' min_vicehook)
+} g_luaGame;
+lh::Host g_lua(g_luaGame);
+size_t g_luaMod = 0, g_luaPage = 0;
+bool g_luaLoaded = false, g_luaReload = false;
+std::mutex g_luaKeyLock;
+std::vector<DWORD> g_luaKeys;  // key presses while the menu is closed, for the mods' hotkeys (keyboard thread -> tick)
+
+void luaQueueKey(DWORD vk) {
+    std::lock_guard<std::mutex> lock(g_luaKeyLock);
+    if (g_luaKeys.size() < 16) g_luaKeys.push_back(vk);
+}
+
+void rebuildLuaModsPage();
+void rebuildLuaPage() {
+    std::vector<Item> items;
+    auto& mods = g_lua.mods();
+    const uint32_t gen = g_lua.generation();
+    if (g_luaMod >= mods.size() || !mods[g_luaMod]->on || g_luaPage >= mods[g_luaMod]->pages.size()) {
+        items.push_back(described(action("No mod page open", [] {}), "Open a mod in TOOLS > Lua Mods."));
+        g_pages[LUA_P].title = "Lua Mod";
+        return replacePageItems(LUA_P, std::move(items));
+    }
+    lh::Mod& m = *mods[g_luaMod];
+    lh::Page& page = m.pages[g_luaPage];
+    g_pages[LUA_P].title = m.name + ": " + page.title;
+    if (g_luaPage) items.push_back(action("< " + m.pages[0].title, [] { g_luaPage = 0; rebuildLuaPage(); }));
+    const size_t mi = g_luaMod, pi = g_luaPage;
+    for (size_t ii = 0; ii < page.items.size(); ++ii) {
+        const lh::Item& it = page.items[ii];
+        switch (it.kind) {
+            case lh::Item::ACTION:
+                items.push_back(action(it.label, [gen, mi, pi, ii] { g_lua.select(gen, mi, pi, ii); }));
+                break;
+            case lh::Item::TOGGLE:
+                items.push_back(action(std::string(it.on && *it.on ? "[ON]  " : "[OFF]  ") + it.label, [gen, mi, pi, ii] {
+                    auto& mm = g_lua.mods();
+                    if (gen != g_lua.generation() || mi >= mm.size() || pi >= mm[mi]->pages.size() || ii >= mm[mi]->pages[pi].items.size()) return;
+                    auto& t = mm[mi]->pages[pi].items[ii];
+                    if (t.on) *t.on = !*t.on;
+                    g_lua.select(gen, mi, pi, ii);
+                    rebuildLuaPage();
+                }));
+                break;
+            case lh::Item::CHOICE: {
+                std::string shown = it.value && *it.value >= 0 && static_cast<size_t>(*it.value) < it.options.size() ? it.options[static_cast<size_t>(*it.value)] : "?";
+                items.push_back(action(it.label + ":  " + shown, [gen, mi, pi, ii] {
+                    auto& mm = g_lua.mods();
+                    if (gen != g_lua.generation() || mi >= mm.size() || pi >= mm[mi]->pages.size() || ii >= mm[mi]->pages[pi].items.size()) return;
+                    auto& c = mm[mi]->pages[pi].items[ii];
+                    if (c.value && !c.options.empty()) *c.value = (*c.value + 1) % static_cast<int>(c.options.size());
+                    g_lua.select(gen, mi, pi, ii);
+                    rebuildLuaPage();
+                }));
+                break;
+            }
+            case lh::Item::LINK: {
+                const int to = it.page;
+                items.push_back(action(it.label + "  >", [to] { g_luaPage = static_cast<size_t>(std::max(0, to)); rebuildLuaPage(); }));
+                break;
+            }
+            default:
+                items.push_back(described(action(it.label, [] {}), it.label));
+        }
+    }
+    if (page.items.empty()) items.push_back(described(action("(empty page)", [] {}), "The mod added no items here."));
+    replacePageItems(LUA_P, std::move(items));
+}
+
+void rebuildLuaModsPage() {
+    std::vector<Item> items;
+    auto& mods = g_lua.mods();
+    items.push_back(section("Mods in mods\\scripts (" + std::to_string(mods.size()) + ")"));
+    if (mods.empty())
+        items.push_back(described(action("No Lua mods found", [] {}),
+            "Each mod goes in its own folder: mods\\scripts\\<name>\\main.lua beside ViceMenu.asi. The Lua API is in "
+            "lua-api.md (ViceHook 0.9.0's, ported). Then Reload Lua mods."));
+    for (size_t i = 0; i < mods.size(); ++i) {
+        const lh::Mod& m = *mods[i];
+        const std::string state = m.on ? "running" : "off: " + m.error;
+        items.push_back(described(action(m.name + (m.version.empty() ? "" : " " + m.version) + "  (" + shorten(state, 60) + ")", [i] {
+            auto& mm = g_lua.mods();
+            if (i >= mm.size() || !mm[i]->on) return notify("This mod is off - the log says why");
+            if (mm[i]->pages.empty()) return notify("This mod has no menu page");
+            g_luaMod = i, g_luaPage = 0;
+            rebuildLuaPage();
+            selectMenuPage(LUA_P);
+        }), (m.author.empty() ? "" : "By " + m.author + ". ") + (m.on ? "Opens the mod's first page." : "Off: " + m.error)));
+    }
+    items.push_back(section("Reload"));
+    items.push_back(described(action("Reload Lua mods", [] { g_luaReload = true; }),
+        "Loads every mod again without a restart (files the mods saved are kept)."));
+    replacePageItems(MODS_P, std::move(items));
+}
+
+void tickLua() {
+    if (!me().valid()) return;
+    if (!g_luaLoaded || g_luaReload) {
+        const bool first = !g_luaLoaded;
+        g_luaLoaded = true, g_luaReload = false;
+        const int running = g_lua.loadAll(menuFile(L"scripts").wstring());
+        if (!first || !g_lua.mods().empty())
+            notify("Lua mods: " + std::to_string(running) + " of " + std::to_string(g_lua.mods().size()) + " running");
+        g_luaMod = g_luaPage = 0;
+        rebuildLuaModsPage();
+        rebuildLuaPage();
+    }
+    std::vector<DWORD> keys;
+    {
+        std::lock_guard<std::mutex> lock(g_luaKeyLock);
+        keys.swap(g_luaKeys);
+    }
+    for (DWORD vk : keys) g_lua.hotkey(static_cast<int>(vk));
+    g_lua.frame();
+    if (g_lua.takeDirty()) { rebuildLuaModsPage(); rebuildLuaPage(); }
+    size_t mi = 0, pi = 0;
+    if (g_lua.takeOpen(&mi, &pi)) {
+        g_luaMod = mi, g_luaPage = pi;
+        rebuildLuaPage();
+        if (!g_open) notify("A Lua mod opened its page - press F4");
+        selectMenuPage(LUA_P);
+    }
+    if (g_lua.takeBack() && !g_stack.empty() && g_stack.back() == LUA_P && g_stack.size() > 1) g_stack.pop_back();
+    std::string title, start;
+    if (g_lua.takeAsk(&title, &start)) {
+        auto& items = g_pages[LUA_P].items;
+        items.insert(items.begin(), action(title, [] {}));
+        if (!g_open) notify("A Lua mod opened its page - press F4");
+        selectMenuPage(LUA_P);
+        startTextEdit(LUA_P, title, [](std::string text) { g_lua.answer(text); rebuildLuaPage(); },
+                      [] { g_lua.cancelAsk(); rebuildLuaPage(); });
+        std::lock_guard<std::mutex> lock(g_textEditLock);
+        g_textEditBuf = start.substr(0, kMaxTypedName);
+    }
+}
+
+// ---------------------------------------------------------------------------
+void buildUpstreamPages() {
+    readSecondKeys();
+    rebuildPositionsPage();
+    g_pages[POSITIONS_P].title = "Saved Positions";
+    buildLandmarksPage();
+    rebuildPropEditorPage();
+    g_pages[PROP_EDITOR_P].title = "Prop Editor";
+    rebuildSavedCarsPage();
+    g_pages[SAVED_CARS_P].title = "Saved Cars";
+    buildWeaponGivePage();
+    rebuildKeysPage();
+    g_pages[KEYS_P].title = "Menu Keys";
+    buildAboutPage();
+    rebuildLuaModsPage();
+    g_pages[MODS_P].title = "Lua Mods";
+    rebuildLuaPage();
+}
+
+void tickUpstream() {
+    tickTextEdit();
+    tickKeyCapture();
+    tickSettingsWatch();
+    tickLua();
+}

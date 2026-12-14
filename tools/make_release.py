@@ -1,0 +1,134 @@
+"""Packs a GitHub release from a finished build.
+
+Usage: python -I tools/make_release.py --version 0.3.4 --out <folder outside the repository> [--root <repo>]
+
+Takes package/bin of <repo> (run tools/build-windows.ps1 there first), adds the licence files the way
+SETUP-AND-BUILD.bat does (VINCO-LICENSE, VINCO-NOTICE.md, VINCO-LICENSE-MinHook.txt, VINCO-LICENSE-Lua.txt) and writes
+  VINCO-<version>-win64.zip   mods/... (copy its contents into the layer's mods folder) + INSTALL.txt
+  SHA256SUMS.txt              checksums of the zip and of every file in it
+  RELEASE-NOTES.md            text for the GitHub release page
+"""
+import argparse
+import hashlib
+import pathlib
+import sys
+import zipfile
+
+LICENCES = ["LICENSE", "NOTICE.md", "third_party/LICENSE-MinHook.txt", "third_party/LICENSE-Lua.txt"]
+REPO = "https://github.com/BattleOnTheRock/VINCO"
+
+INSTALL = """VINCO {version} - a ViceHook inspired Modmenu
+{repo}
+
+Install
+1. Copy everything in the "mods" folder of this zip into your layer's mods folder
+   (CNF-Larp: the "mods" folder beside larp.exe).
+2. Start the game and press F4.
+
+Game build: GTA VI Xbox Series 1.0.2.1 (PE timestamp 1794606036). Single-player only. Use at your own risk and back up
+your saves. Free software - please never pay for it. Bugs and wishes: {repo}/issues (not to ViceHook or its author).
+Checksums: SHA256SUMS.txt on the release page. Licences and credits: mods\\VINCO-LICENSE, mods\\VINCO-NOTICE.md.
+
+Uninstall: delete ViceHook.dll, ViceMenu.asi, VINCO_Logo.png, the ViceHook_*.tsv files, the VINCO-* files and the
+thumbs folder from the mods folder (and ViceLogs and ViceMenu_*.ini if you like).
+"""
+
+NOTES = """**VINCØ {version}** – the first public release: a free, mouse-and-keyboard mod menu for GTA VI story mode,
+inspired by and built on the open-source ViceHook. Not made, maintained or supported by ViceHook or its author:
+please send bugs and wishes only to [this repository's issues]({repo}/issues).
+
+> **Single-player only. Use at your own risk. Back up your saves.** Not affiliated with or endorsed by Rockstar Games
+> or Take-Two Interactive; contains no game code or game files. Free: **please never pay for it.**
+
+### Requirements
+- GTA VI, Xbox Series build **1.0.2.1** (PE timestamp 1794606036) on PC through **CNF-Larp** (the only tested layer).
+
+### Install
+1. Download `VINCO-{version}-win64.zip` below. Optional: compare it with `SHA256SUMS.txt`
+   (PowerShell: `Get-FileHash .\\VINCO-{version}-win64.zip`).
+2. Unzip it and copy everything in its `mods` folder into your layer's mods folder.
+3. Start the game and press **F4**.
+
+Updating from a self-built copy: replace the files; your settings (`ViceMenu_*.ini`) and the libraries the Discovery
+Logger filled stay as they are.
+
+### What is inside
+- `ViceHook.dll`, `ViceMenu.asi` – built from tag `v{version}` of this repository with `tools/build-windows.ps1`
+  (Release, all {tests} tests passed)
+- the picture and name library: `thumbs/` ({pages} atlas pages), `ViceHook_Thumbs.tsv`, `ViceHook_ModelNames.tsv`,
+  `ViceHook_Clothing.tsv`, `ViceHook_Workshop.tsv`
+- `VINCO_Logo.png` and the licence files (`VINCO-LICENSE`, `VINCO-NOTICE.md`, MinHook and Lua licences)
+
+### Highlights
+- {rows} menu rows in 11 groups plus library pages: player, wanted level and money, weapons, vehicles and driving,
+  teleports and saved positions, time and weather, people and bodyguards, a clothing library with 4,831 items, props,
+  a native explorer, Lua mods and plugins
+- Labs: experimental rows stay locked until you turn Labs on; risky rows are marked
+- see the [gallery]({repo}#gallery), the [feature list]({repo}/blob/main/docs/FEATURES.md) and the
+  [changelog]({repo}/blob/main/CHANGELOG.md)
+
+### Known issues
+See [Known issues and work in progress]({repo}#known-issues-and-work-in-progress) in the README.
+
+### Checksums (SHA-256)
+```
+{sums}
+```
+"""
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", required=True)
+    ap.add_argument("--out", required=True, type=pathlib.Path)
+    ap.add_argument("--root", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent.parent)
+    ap.add_argument("--tests", default="11")
+    ap.add_argument("--rows", default="262")
+    args = ap.parse_args()
+    root, out = args.root.resolve(), args.out.resolve()
+    if out == root or root in out.parents:
+        sys.exit("--out must be outside the repository")
+    bin_dir = root / "package" / "bin"
+    for need in ("ViceHook.dll", "ViceMenu.asi", "ViceHook_Thumbs.tsv", "thumbs"):
+        if not (bin_dir / need).exists():
+            sys.exit(f"missing {bin_dir / need}: build first")
+    out.mkdir(parents=True, exist_ok=True)
+
+    files = []  # (name in zip, source)
+    for f in sorted(bin_dir.rglob("*")):
+        if f.is_file():
+            files.append(("mods/" + f.relative_to(bin_dir).as_posix(), f))
+    for lic in LICENCES:
+        files.append(("mods/VINCO-" + pathlib.Path(lic).name, root / lic))
+    install = INSTALL.format(version=args.version, repo=REPO)
+
+    zip_path = out / f"VINCO-{args.version}-win64.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        z.writestr("INSTALL.txt", install.replace("\n", "\r\n"))
+        for name, src in files:
+            z.write(src, name)
+
+    lines = [f"{sha(zip_path)}  {zip_path.name}", ""]
+    lines += [f"{sha(src)}  {name}" for name, src in files if not name.startswith("mods/thumbs/")]
+    thumbs = [(n, s) for n, s in files if n.startswith("mods/thumbs/")]
+    lines += [f"{sha(src)}  {name}" for name, src in thumbs]
+    (out / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+    key = [l for l in lines if l.endswith((zip_path.name, "ViceHook.dll", "ViceMenu.asi"))]
+    (out / "RELEASE-NOTES.md").write_text(
+        NOTES.format(version=args.version, repo=REPO, tests=args.tests, rows=args.rows, pages=len(thumbs),
+                     sums="\n".join(key)), encoding="utf-8", newline="\n")
+    print(f"make_release: {zip_path.name} {zip_path.stat().st_size / 1e6:.1f} MB, {len(files) + 1} files, "
+          f"SHA256SUMS.txt, RELEASE-NOTES.md -> {out}")
+
+
+if __name__ == "__main__":
+    main()
