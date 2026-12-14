@@ -1,0 +1,9 @@
+# Files whose SHA-256 is published (README, LIBRARY-SHA256SUMS.txt) are kept byte for byte on every checkout.
+LICENSE -text
+data/** -text
+third_party/** -text
+menu/interior_sets_data.h -text
+*.tsv -text
+thumbs/** -text
+*.png binary
+*.webp binary
