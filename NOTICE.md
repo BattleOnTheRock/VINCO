@@ -13,8 +13,9 @@ uses or learned from, with the licence and what exactly was taken. Last checked:
 ### ViceHook (MIT)
 
 The base of the project: script hook, `.asi` loader, native invoker, overlay, console, tracer, SDK and the original
-ViceMenu, from [ViceHook](https://github.com/0x000NULL/vicehook) 0.3.4. Ported later from ViceHook 0.7–0.9
-(2026-12-13): the native fault cutoff, `giveWeapon` and the 117-weapon list, the vehicle part list
+ViceMenu, from [ViceHook](https://github.com/0x000NULL/vicehook): a working copy from the 0.3 line (closest tagged
+release `v0.3.2`, `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`; called 0.3.4 in this repository). Ported later: the
+native fault cutoff (0.4.0), and from 0.7.0 to 0.9.0 (2026-12-13) `giveWeapon` and the 117-weapon list, the vehicle part list
 (`src/vehparts.cpp`), landmarks (`menu/landmarks.h`), the Lua mod host (`menu/luahost.*`, `docs/lua-api.md`,
 `examples/`), SDL3 pad hooks, and the ideas of saved positions, prop editor, saved cars, second keys and About.
 Copyright (c) 2026 Ethan Aldrich, MIT licence ([LICENSE](LICENSE)).
@@ -55,22 +56,25 @@ the header holds names and hashes of the game's interiors only.
 | [oakboat/gta6master](https://github.com/oakboat/gta6master) | MIT | wallet and balance functions, ownership and story calls of the same build |
 | [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | weather names and force method, banking, six-star wanted level (PR #58) |
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | MIT | cash/bank/stash getters, the map's waypoint address |
-| sn7d/Cookie-Trainer | MIT | people and bodyguard commands, control ids and layout |
+| [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT | people and bodyguard commands, control ids and layout |
 | [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | research notes: ped spawn arguments, vehicle mods, inventory model |
 | [ragetools/vi-natives](https://github.com/ragetools/vi-natives) | none stated | native research, e.g. the player move-speed multiplier `0x80F03F9F84F9BF26` and the walk cap `0x213B0A1D34B279B2` used by Fast run and Run indoors |
-| a0yark/LeonidaX | MIT | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
-| ghstace/ghst-trainer | GPL-3.0 | in-game confirmation of the waypoint teleport and clean-vehicle methods (facts only) |
+| [a0yark/LeonidaX](https://github.com/a0yark/LeonidaX) | MIT | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
+| [ghstace/ghst-trainer](https://github.com/ghstace/ghst-trainer) | GPL-3.0 | in-game confirmation of the waypoint teleport and clean-vehicle methods (facts only) |
 | [NotHGM/save-garage](https://github.com/NotHGM/save-garage) | GPL-3.0 | data reference only: money box sizes and garage items seen in game-written saves |
 | **worldsmith by worldsmithh** and the worldsmith contributors (WorldSmithTrainerVI; its repository was not public on 2026-12-14), as used in [Raxu14/palmline](https://github.com/Raxu14/palmline) | GPL-3.0 | method of the garage experiment: the game's inventory transaction (addresses, argument order), the item map and item layout, garage size from the `garage_0N` item. Our own code (`menu/garage_items.h`, `garageCopyToExtraSpot` in `menu/menu.cpp`); credited as their notice asks |
-| mikakod/MKTrainerVI | GPL-3.0 | read for the garage research only; nothing taken |
-| FearLess "GTA VI (Victory)" cheat table | – | natives and values for many rows (`docs/CHEAT-TABLE-COMPARISON.md`, local) |
+| [mikakod/MKTrainerVI](https://github.com/mikakod/MKTrainerVI) | GPL-3.0 | read for the garage research only; nothing taken |
+| FearLess "GTA VI (Victory)" cheat table | – | natives and values compared for many rows |
 | hexm.net NativeDB | – | checks of native names, stack slots and script-literal arguments |
-| bizkut/OpenLeonidaLoader, Lechefdev/chiev-vi, DurtyFree/gta-vi-data-dumps, Modmee, Z-ROX | – | cross-references only |
+| [bizkut/OpenLeonidaLoader](https://github.com/bizkut/OpenLeonidaLoader) | none stated | cross-references only |
+| [Lechefdev/chiev-vi](https://github.com/Lechefdev/chiev-vi) | GPL-3.0 | cross-references only |
+| [DurtyFree/gta-vi-data-dumps](https://github.com/DurtyFree/gta-vi-data-dumps) | none stated | cross-references only |
+| KLVS and Z-ROX (Modmee) | – | the body-shape method (Player › Body shape) |
 
 ## Picture and name library
 
 These files make the libraries show names and pictures. They are included so the menu works out of the box; each
-source is credited here (see README, "Pictures and name lists"):
+source is credited here (see README, "Picture and name library"):
 
 | File | Sources |
 |---|---|

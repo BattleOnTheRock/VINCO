@@ -1,6 +1,6 @@
 # VINCØ – Legal notes
 
-VINCØ (a ViceHook inspired Modmenu) is a mod menu for GTA VI (build 1.0.2.1) built on ViceHook 0.3.4. The same
+VINCØ (a ViceHook inspired Modmenu) is a mod menu for GTA VI (build 1.0.2.1) that started from ViceHook (0.3 line). The same
 notes are in the menu on **CREDITS › Credits & Legal**.
 
 ## An independent project
@@ -14,7 +14,9 @@ Grand Theft Auto, GTA VI, Vice City and Leonida are the property of Rockstar Gam
 covers all game code, data, models, names, images and trademarks. All rights stay with these rights holders.
 
 VINCØ is a non-commercial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two. It
-contains no game code and no game assets; you need your own copy of the game.
+contains no game code and no game files; you need your own copy of the game. The picture and name library shows
+and names the game's models and items: these pictures and names depict Rockstar's content, and all rights to that
+content stay with Rockstar Games and Take-Two.
 
 ## Projects used
 
@@ -23,8 +25,8 @@ Every project VINCØ uses or learned from is listed with its licence, version an
 
 ## Free software – no sale
 
-VINCØ is given away free of charge. The VINCØ authors do not permit selling it, bundling it with paid products or
-charging money for access, keys or downloads.
+VINCØ is given away free of charge. Its authors do not want it sold, bundled with paid products or put behind paid
+access, keys or downloads. If you paid for VINCØ, you were deceived: report the seller.
 
 **Legal basis (Germany):**
 
@@ -44,12 +46,14 @@ charging money for access, keys or downloads.
 
 **Important limits:**
 
-- ViceHook is under the MIT licence, which expressly allows selling copies. The MIT-licensed parts stay MIT
-  licensed, and the licence text ([LICENSE](../LICENSE)) must come with every copy.
-- The no-sale notice therefore rests on two points:
-  - the rights of Rockstar Games and Take-Two in the game and its content;
-  - the will of the VINCØ authors for their own additions. There is no separate licence file for these additions
-    yet.
+- The code in this repository is under the MIT licence ([LICENSE](../LICENSE)), which expressly allows selling
+  copies. Every copy must keep the copyright notice and the licence text.
+- The no-sale notice therefore cannot forbid selling copies of the code. It rests on:
+  - the rights of Rockstar Games and Take-Two in the game and its content, which includes what the picture and
+    name library shows and names;
+  - the rights of the picture sources: the clothing picture sources allow free use with credit; the other picture
+    sources state no licence (see [NOTICE.md](../NOTICE.md));
+  - the wish of the VINCØ authors.
 - This notice is not legal advice.
 
 ## Warranty

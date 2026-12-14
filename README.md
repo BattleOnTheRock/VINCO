@@ -13,11 +13,12 @@
 
 </div>
 
-**VINCØ** is a free mouse-and-keyboard mod menu for GTA VI story mode. It is built on
+**VINCØ** is a free mouse-and-keyboard mod menu for GTA VI story mode. It started from the open-source
 [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich and brings together what is scattered across many
-menus and research projects: a Control Centre with 11 groups and 262 rows, model libraries with pictures, a
-clothing catalogue of 4,800 items, workshops for weapons and vehicles, a discovery logger, Lua mods and a native
-console. Every row says in its description what it calls in the game and where that knowledge comes from.
+menus and research projects: a Control Centre with 11 groups and 262 fixed rows (plus the library pages), model
+libraries with pictures, a clothing catalogue of 4,831 items, workshops for weapons and vehicles, a discovery
+logger, Lua mods and a native console. Each row's description says what the row does; experimental rows also name
+the native or game function they use and where that knowledge comes from.
 
 > [!IMPORTANT]
 > **VINCØ is an independent project.** It is inspired by and built on the open-source ViceHook, but it is **not
@@ -31,7 +32,7 @@ console. Every row says in its description what it calls in the game and where t
 
 > **Single-player only. Use at your own risk. Back up your saves.**
 > VINCØ is a non-commercial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two
-> Interactive and contains no game code, game data or game assets. It is free: **selling it is not permitted**
+> Interactive and contains no game code or game files. It is free: **please never pay for it**
 > (see [Licence and legal](#licence-and-legal)).
 
 ## Contents
@@ -40,12 +41,14 @@ console. Every row says in its description what it calls in the game and where t
 - [Compatibility](#compatibility)
 - [Quick start](#quick-start)
 - [Controls](#controls)
+- [Using the menu](#using-the-menu)
 - [All features](#all-features)
 - [Labs and risky rows](#labs-and-risky-rows)
 - [Known issues and work in progress](#known-issues-and-work-in-progress)
 - [How VINCØ was made](#how-vinc%C3%B8-was-made)
 - [Picture and name library](#picture-and-name-library)
 - [Sources, licences and checksums](#sources-licences-and-checksums)
+- [Privacy and safety](#privacy-and-safety)
 - [Logs and troubleshooting](#logs-and-troubleshooting)
 - [Building by hand and tests](#building-by-hand-and-tests)
 - [Special thanks](#special-thanks)
@@ -60,12 +63,12 @@ console. Every row says in its description what it calls in the game and where t
 | **Money** | cash into the wallet and the bank through the game's own inventory functions and box limits |
 | **Arsenal** | 117 weapons the game's own way, weapon sets, weapon library, weapon workshop with part fitting, impact effects (explosive, incendiary, teleport, delete and force gun) |
 | **Garage** | vehicle hangar with classes and pictures, saved cars with their full part list, vehicle workshop, auto-drive, condition and nitrous, My vehicles |
-| **Travel** | waypoint teleport that lands on the ground, unlimited named saved positions, 149 landmarks |
-| **World** | time, weather, traffic and population density, freeze world AI |
-| **People** | people nearby (commands for single peds or the whole crowd), bodyguards, clothing library with add to wardrobe |
+| **Travel** | waypoint teleport that lands on the ground, unlimited named saved positions, the 149 mission start points as landmarks |
+| **World** | time and game speed, weather, traffic and population density, story tools |
+| **People** | people nearby (commands for single peds or the whole crowd), freeze world AI, bodyguards, clothing library with add to wardrobe |
 | **Discovery** | NPC, animal and prop libraries, a prop editor, a discovery logger that records new models while you play (now with a prop sweep) |
 | **Tools** | entity explorer, signal recorder, native console with name table, Lua mods, plugin reload |
-| **System** | themes, saved settings, second key bindings, Labs switch, changelog, About for bug reports |
+| **System** | display options (freecam, field of view), panel colours, saved settings, second key bindings, Labs switch, changelog, About for bug reports |
 
 ## Compatibility
 
@@ -74,7 +77,7 @@ console. Every row says in its description what it calls in the game and where t
 | Game | GTA VI, Xbox Series ("Scarlett") build **1.0.2.1** (`game_scarlett_master.exe`, PE timestamp **1794606036**) |
 | Other builds | not supported: natives are bound by id, and rows that use game addresses check the code bytes first and refuse on any other build |
 | Mode | offline story mode only; nothing here touches online play |
-| Input | mouse and keyboard (the menu is not driven by a pad; the game itself gets SDL3 pad support) |
+| Input | mouse and keyboard; the menu cannot be driven with a game pad. On layers with SDL 3 (Larp), ViceHook hands the pads the layer reads on to plugins and Lua mods |
 
 ### Compatibility layers
 
@@ -83,13 +86,13 @@ by its debug record (`game_scarlett_master.pdb`), whatever the layer calls the m
 
 | Layer | Mods folder | Status |
 |---|---|---|
-| **CNF-Larp** (build of 2026-12-05) | `mods` beside `larp.exe` | **tested**: VINCØ is developed and tested on it |
+| **CNF-Larp** | `mods` beside `larp.exe` | **tested**: VINCØ is developed and tested on it |
 | [larpcity/larp](https://github.com/larpcity/larp) and other Larp forks | `mods` beside `larp.exe` | expected to work, not tested |
 | VIctory | `%LOCALAPPDATA%\victory\mods` | ViceHook itself is tested there by its author; VINCØ is not tested |
 | darner, foxhound, VODKA and other VIctory forks | the layer's own `mods` folder | not tested |
 
 If you run VINCØ on another layer, please [open an issue](https://github.com/BattleOnTheRock/VINCO/issues) with the result and the first lines of
-`ViceLogs\ViceHook_<date>.log`.
+`ViceLogs\ViceHook_<date>_<time>.log`.
 
 ## Quick start
 
@@ -109,8 +112,9 @@ There is no prebuilt download yet: you build the mod yourself. One script does e
 `SETUP-AND-BUILD.bat /check` only checks the PC and lists what is missing, without installing or building.
 To update later: pull the repository again and run `SETUP-AND-BUILD.bat` again.
 
-To uninstall, delete `ViceHook.dll`, `ViceMenu.asi`, `VINCO_Logo.png`, the `ViceHook_*.tsv` files and the `thumbs`
-folder from the mods folder (and `ViceLogs` and the `ViceMenu_*.ini` settings if you like). File names keep their
+To uninstall, delete `ViceHook.dll`, `ViceMenu.asi`, `VINCO_Logo.png`, the `ViceHook_*.tsv` files, the `VINCO-*`
+licence files and the `thumbs` folder from the mods folder (and `ViceLogs` and the `ViceMenu_*.ini` settings if you
+like). File names keep their
 ViceHook names, so existing guides and plugins keep working.
 
 ## Controls
@@ -125,13 +129,30 @@ ViceHook names, so existing guides and plugins keep working.
 | Num 5 | | select / run |
 | Num 0 / Esc | | back |
 | Page Up / Page Down | | previous / next group |
-| Num * | | launcher |
-| Num / | | search |
+| Num 7 / Num 9 | | previous / next page inside a group |
+| Num . | | secondary action of a row (where a row has one) |
+| Num * | | workspaces (launcher) |
+| Num / | | search all rows |
 | `` ` `` (left of 1) | | native console |
 | Insert | | reload all plugins |
 
-While the menu is open the game gets no mouse look and no keyboard input. Keep NumLock on. The menu also works in
-the pause menu. Keys can be changed on *SYSTEM › Menu Keys*.
+**No numpad?** Every menu key has a second key: by default the arrow keys move and change values, Enter selects
+and Backspace goes back. All of them can be changed on *SYSTEM › Menu Keys*. With the numpad keys, keep NumLock on.
+
+## Using the menu
+
+- **Where it works:** anywhere in story mode – on foot, in a vehicle, during missions and in the game's **pause
+  menu**. When the game's frame counter stops (pause menu), ViceHook keeps the menu running on the wall clock, so
+  you can change settings while the game is paused.
+- **The game keeps running** while the menu is open: opening it does not pause the game. The menu takes the mouse
+  and keyboard while it is open (no mouse look, no game keys); **F4** closes it and gives both back.
+- **Layout:** groups on the left, the page's rows in the middle, and on the right the inspector with the row's
+  description, its state and chips for LAB, RISKY and a confirm step.
+- **Labs:** experimental rows are locked until *SYSTEM › Labs › Experimental features* is ON
+  (see [Labs and risky rows](#labs-and-risky-rows)).
+- **Settings are kept:** *SYSTEM › Settings › Save current settings* stores every switch and choice; panel colours
+  and *Keep Labs and spawning unlocked* are saved at once. The files (`ViceMenu_*.ini`) sit beside the menu.
+- **Lua mods** can add their own pages and hotkeys; their hotkeys work while the menu is closed.
 
 ## All features
 
@@ -601,9 +622,10 @@ The menu's own changelog is on *SYSTEM › Settings › Changelog* and in [CHANG
 Rows marked **[Lab]** are experiments. They stay locked until *SYSTEM › Labs › Experimental features* is ON. Many of
 them have not been confirmed in game yet; the description says what each row calls and what is known.
 
-Rows that can change the rest of your playthrough (cash, bank, story status, map reveal, mission fail, interior
-sets, character swap, the garage experiment) are marked **risky**: a red line under the row, a red box in the
-inspector and a confirmation dialog. **Back up your save before you try them.** The garage experiment backs up the
+Rows that can change the rest of your playthrough are marked **risky**: money (wallet and bank), story status and
+relationships, mission timers and mission fail, map reveal, interior sets, becoming another ped and the character
+replacer, registering a personal vehicle, fitting parts without the kit check, Freeze world AI and the garage
+experiment. A risky row has a red line under it, a red box in the inspector and a confirmation dialog. **Back up your save before you try them.** The garage experiment backs up the
 save folder by itself before it writes.
 
 ## Known issues and work in progress
@@ -612,10 +634,9 @@ save folder by itself before it writes.
 
 | Row or idea | State |
 |---|---|
-| Weapon damage multiplier | no effect in game; an alternative native is known but untested |
-| Survives heavy explosions | no effect in game |
+| Weapon damage multiplier | no effect in game; a second Lab row tries another native, its effect is unknown |
 | Radio station select | removed: no working native found |
-| Snow | the game offers no snow weather; hail is the closest |
+| Snow [Lab] | the game's own snow switch is set, but build 1.0.2.1 draws hail instead of snow |
 | Character height | no native known; shown as unavailable |
 
 **Work in progress**
@@ -627,24 +648,28 @@ save folder by itself before it writes.
 | Bone aim | planned, not started |
 | Prebuilt releases and an update check | planned: a GitHub release with checksums, and an optional check for a new version once per game start |
 | Other compatibility layers | only CNF-Larp is tested |
+| Bug tracker | planned: a list of known bugs and their state, kept up to date in this repository |
+| Minimal second design | later goal: a compact menu style that does not cover the whole screen |
 
 **Not yet confirmed in game** (rows that work in theory and need testers): Fast run with the speed multiplier, Run
-indoors, Prop sweep, the garage experiment, Freeze mission timers, Freeze world AI, Allow six stars and the
-character replacer. Overall 66 rows are Lab rows and 26 rows record an in-game confirmation;
+indoors, Prop sweep, the garage experiment, Freeze mission timers, Freeze world AI, Allow six stars, the character
+replacer and Survives heavy explosions (the first version had no effect; reworked). Overall 66 rows are Lab rows and 26 rows record an in-game confirmation;
 [docs/FEATURES.md](docs/FEATURES.md) shows the state of each row. Reports with the log lines are very welcome.
 
 ## How VINCØ was made
 
-**The base.** [ViceHook](https://github.com/0x000NULL/vicehook) 0.3.4 by Ethan Aldrich is the foundation (VINCØ uses
-it under its MIT licence; it is a separate project, and its author has no part in VINCØ): a C++ DLL
-(`ViceHook.dll`) that hooks the game's script virtual machine, calls the game's natives by their 64-bit handler ids,
-loads `.asi` plugins, draws an overlay and offers a native console and tracer. VINCØ's menu is one of those plugins
-(`ViceMenu.asi`). Later parts of ViceHook 0.7–0.9 were ported in: the native fault cutoff, give weapon, the vehicle
-part list, landmarks, the Lua mod host and SDL3 pads.
+**The base.** VINCØ started from [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich, used under its
+MIT licence: a working copy from the 0.3 line (the closest tagged release is
+[`v0.3.2`](https://github.com/0x000NULL/vicehook/tree/v0.3.2), `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`; this
+repository calls its base 0.3.4). ViceHook is a separate project; its author has no part in VINCØ. ViceHook is a C++
+DLL (`ViceHook.dll`) that hooks the game's script virtual machine, calls the game's natives by their 64-bit handler
+ids, loads `.asi` plugins, draws an overlay and offers a native console and tracer. VINCØ's menu is one of those
+plugins (`ViceMenu.asi`). Later ViceHook parts were ported in: the native fault cutoff (0.4.0), and give weapon, the
+vehicle part list, landmarks, the Lua mod host and SDL3 pads (0.7.0 to 0.9.0).
 
 **Natives.** Names, ids and argument types come from the GTA VI NativeDB of ScriptHook VI (CC BY 4.0, included
-unchanged). Rows only use natives whose signature is documented; nothing is guessed. Where a native's meaning is
-disputed, the row says so and stays in Labs. If a native faults three times in a row, ViceHook stops calling it for
+unchanged). Rows call natives only with the argument types the NativeDB documents. Where a native's meaning is
+unclear or disputed, the row says so and stays in Labs. If a native faults three times in a row, ViceHook stops calling it for
 the rest of the session.
 
 **Game functions by address.** A few rows need the game's own functions that no native exposes (wallet and bank,
@@ -657,14 +682,13 @@ build, native research databases and game-written saves. Each source is credited
 Nothing was copied from projects whose licence does not allow it; where only a method or a fact was learned, that
 is said too.
 
-**Testing.** 11 C++ test suites (CTest) and 4 Python contract tests run on every build: menu structure, settings,
-spawn paths, the discovery pipeline, the picture atlas, the garage plan and more. A row only leaves Labs after it was
-confirmed in game, and that confirmation is written into its description. The code was written with the help of an
-AI coding assistant (Claude Code); every change was built and tested before it went in, and rows only leave Labs
-after a check in game.
+**Testing.** Every build runs 11 C++ test suites (CTest) and 4 Python contract tests: menu structure, settings,
+spawn paths, the discovery pipeline, the picture atlas, the garage plan and more. New rows that use unconfirmed
+natives or game functions start in Labs and leave it only after a check in game; that check is written into the
+row's description.
 
-**Privacy.** The public repository is produced by `tools/export_public_repo.py`: an allow-list of files, then a scan
-for user folders, mail addresses and personal names. Logs, saves and build output never leave the machine.
+**AI assistance.** The code was written with the help of an AI coding assistant (Claude Code). Every change was built
+and tested before it went in.
 
 ## Picture and name library
 
@@ -676,9 +700,13 @@ SHA-256 of every library file is in [LIBRARY-SHA256SUMS.txt](LIBRARY-SHA256SUMS.
 |---|---|---|
 | `ViceHook_ModelNames.tsv` | names and classes for vehicles, peds, animals and props | `tools/names_from_reference_docs.py` |
 | `ViceHook_Clothing.tsv` | the Clothing Library list | `tools/build_clothing_catalog.py` |
+| `ViceHook_Workshop.tsv` | the part lists of the Weapon and Vehicle Workshops | `tools/build_workshop_data.py` |
 | `ViceHook_Thumbs.tsv` + `thumbs\` | thumbnail atlas: 325 vehicles, 256 animals, 1,105 peds, 13,317 props, 69 weapons and 4,709 clothing items | `tools/build_thumb_atlas.py` (needs Pillow) |
 
-Where the names and pictures come from is listed in the next section and in [NOTICE.md](NOTICE.md).
+The menu works without these files, but then shows no names, pictures or workshop parts. Rebuilding the pictures
+needs the crawler caches they were taken from, which are not part of this repository
+([docs/DISCOVERY-LOGGER.md](docs/DISCOVERY-LOGGER.md)). Where the names and pictures come from is listed in the next
+section and in [NOTICE.md](NOTICE.md).
 
 ## Sources, licences and checksums
 
@@ -689,11 +717,11 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 | Source | Licence | Version / commit | What VINCØ includes | SHA-256 of the included file |
 |---|---|---|---|---|
-| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | 0.3.4 base; ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf` | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
+| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | base from the 0.3 line (closest tag `v0.3.2` `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`); ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf` | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
 | [ScriptHook VI](https://github.com/modpapi/scripthook-vi) NativeDB – modpapi | NativeDB: CC BY 4.0 (the rest of that repository is GPL-3.0; none of it is used) | release v0.6.0, `013488cf5df54dd37fa4eea86fb6bb32750ad223` | `nativedb/db/1794606036/native_table_full.json`, unchanged, as `data/natives-1794606036.json`; `natives.h`, `native_table.inc` and `luanatives.h` are generated from it | `data/natives-1794606036.json` `d39da56e9d8fc8e50b5799d1bf8130b9c81d79a2a9a03be53afb0f5cf0cbbd88` (identical to the upstream file); `data/LICENSE-nativedb` `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411`; `data/natives-compat-1794606036.json` (old `_0x` names, ours) `ab1ff637f008725db9b1e7cb6ebf7ae0b562886702745096195e1279f070f96e` |
 | [MinHook](https://github.com/TsudaKageyu/minhook) – Tsuda Kageyu | BSD 2-Clause | tag `v1.3.3`, `9fbd087432700d73fc571118d6a9697a36443d88` (fetched at build time) | the licence text | `third_party/LICENSE-MinHook.txt` `2bfff5fa29fc5d1cb2745acfaad9d930e983f5c8dd97e0ec5735d9199cf8f416` |
 | [Lua](https://www.lua.org) – PUC-Rio | MIT | 5.4.7, `lua-5.4.7.tar.gz` (downloaded at build time, checked) | the licence text | tarball `9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30`; `third_party/LICENSE-Lua.txt` `64fdf827d7df6666b900505ff5972c533b34b93c363cf718cbba7f4e985a42d1` |
-| [ragetools/vi-data](https://github.com/ragetools/vi-data) | none stated | `83e3ab27f58fd6afef54bd1ba0d0a09052468b33` | interior and entity-set names and hashes, generated into `menu/interior_sets_data.h`; item lists behind `ViceHook_Clothing.tsv` | `menu/interior_sets_data.h` `52a45b9836a1bedf1874636da44b2ca44854ced7c4cb96bdd699dbd68f11967d`; `ViceHook_Clothing.tsv` `7d94e09ba1cc29cadafb2a141784d96fafa3e6e825d010079aae8894fc9b2896` |
+| [ragetools/vi-data](https://github.com/ragetools/vi-data) | none stated | `83e3ab27f58fd6afef54bd1ba0d0a09052468b33` | interior and entity-set names and hashes, generated into `menu/interior_sets_data.h`; the item lists behind `ViceHook_Clothing.tsv` and `ViceHook_Workshop.tsv` | `menu/interior_sets_data.h` `52a45b9836a1bedf1874636da44b2ca44854ced7c4cb96bdd699dbd68f11967d`; `ViceHook_Clothing.tsv` `e9a867df3e6e375b1a828a7ef243aa1da089bc94c8a95c0a6cac49700d7414c9`; `ViceHook_Workshop.tsv` `11ad48b75192f49f2c8e65058dedb7665e64cd2c76194a23c150778e0434dd9f` |
 | [NotHGM/gta6-hash-database](https://github.com/NotHGM/gta6-hash-database) | MIT | `66a512b7943ac226c3d1a6764b65f2f2eeac1410` | model names, in `data/reference/nothgm/` and `ViceHook_ModelNames.tsv` | `data/reference/nothgm/game_data.tsv` `8c161671be5f908231b8d793d689f33f366aec8be292931cf97cfc717afacc16`; `vehicles.tsv` `f3cbfe65646c58228d9b2a3e10129a48bd917b20cc5f7498e67705a613820042`; `LICENSE` `43253d29d36476ef58db6e0d9fd41bc330fe60dda7a5fd8e9075a08cfe382853`; `ViceHook_ModelNames.tsv` `56503d5740e6153fbbe0b03730cc67a4e307a2325b42d930a82d899cace75b0a` |
 | six.mics.dev, gta6.house | none stated | crawled 2026-12-08 to 2026-12-14 | vehicle, ped, animal, prop and weapon preview pictures in `thumbs/`; model classes | `ViceHook_Thumbs.tsv` `f63837210aa493b0cd9c87d593b6bc97a5836ba83745ff4dfa346fab587069d7`; every picture page in `LIBRARY-SHA256SUMS.txt` |
 | viced.gg (WAN Interactive Network), gtafits.com (Akrew) | free use with credit (cleared 2026-12-12) | crawled 2026-12-12 to 2026-12-14 | clothing product pictures in `thumbs/` | see `LIBRARY-SHA256SUMS.txt` |
@@ -706,7 +734,7 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | [oakboat/gta6master](https://github.com/oakboat/gta6master) | MIT | `c003f0b8ef4bc71f987f0e8abea27a083e6603df` | wallet and balance functions, ownership and story calls of the same build |
 | [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | `9bdbe083cf141b024b1a0d1a8f1f73c627dfc84e` | weather names and force method, banking, six-star wanted level |
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | MIT | `f2386b29371d018e0b5a1eb479a899b830a5a404` | cash, bank and stash getters; the map's waypoint address |
-| [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT (stated in the project) | `9cd6ac6cf347831d121271c50e832581719cc9b7` | people and bodyguard commands, control ids and layout, impact-effect probe |
+| [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT | `9cd6ac6cf347831d121271c50e832581719cc9b7` | people and bodyguard commands, control ids and layout, impact-effect probe |
 | [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2` | research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit |
 | [ragetools/vi-natives](https://github.com/ragetools/vi-natives) | none stated | `a8b349159fd28da7a86da203204b39dc5d92173c` | native research: e.g. the player move-speed multiplier `0x80F03F9F84F9BF26`, the walk cap `0x213B0A1D34B279B2`, item-set and shape-test natives |
 | [a0yark/LeonidaX](https://github.com/a0yark/LeonidaX) | MIT | `38edc12c5ec020cab52e5e5ad68740b849c35814` | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
@@ -716,7 +744,10 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | [mikakod/MKTrainerVI](https://github.com/mikakod/MKTrainerVI) | GPL-3.0 | `ed568e7ba4f5536f6b1f2d1bb2f9c46d1233cc2a` | read for the garage research only; nothing taken |
 | FearLess "GTA VI (Victory)" cheat table | none stated | – | natives and values compared for many rows |
 | hexm.net NativeDB | none stated | – | checks of native names, stack slots and script-literal arguments |
-| bizkut/OpenLeonidaLoader, Lechefdev/chiev-vi, DurtyFree/gta-vi-data-dumps, Modmee, Z-ROX | various | – | cross-references only |
+| [bizkut/OpenLeonidaLoader](https://github.com/bizkut/OpenLeonidaLoader) | none stated | – | cross-references only |
+| [Lechefdev/chiev-vi](https://github.com/Lechefdev/chiev-vi) | GPL-3.0 | – | cross-references only |
+| [DurtyFree/gta-vi-data-dumps](https://github.com/DurtyFree/gta-vi-data-dumps) | none stated | – | cross-references only |
+| KLVS and Z-ROX (Modmee) | none stated | – | the body-shape method (Player › Body shape) |
 
 ### Runtime (not included)
 
@@ -725,6 +756,22 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | CNF-Larp / [larpcity/larp](https://github.com/larpcity/larp) | GPL-3.0 | the compatibility layer VINCØ is tested on (larpcity checked at `4009a7ec8669b5451444193997129c3048fe9286`) |
 | VIctory and its forks | – | other compatibility layers (not tested with VINCØ) |
 
+## Privacy and safety
+
+- **No internet.** The menu and ViceHook contain no network code: they connect to nothing, send no telemetry and
+  have no update check. Only the build goes online: it downloads its two libraries (MinHook from GitHub, Lua from
+  lua.org), the setup script checks that github.com can be reached, and it installs tools with `winget` only after
+  you type *Y*.
+- **No personal data.** VINCØ reads the game's memory and its own files beside the menu; it does not read your
+  documents, accounts or other programs. Logs record game and menu events, not your Windows user name or folders.
+  *Copy for bug report* gives only versions, the game build, the layer's file name and the log's file name.
+- **Everything stays on your PC.** Logs, settings, discovery lists and the save backups of the garage experiment
+  (`saves.before-vinco-garage-<time>` beside your save folder) are written locally and never sent anywhere. The
+  clipboard is only written when you click *Copy*.
+- **Plugins and Lua mods.** Lua mods run in a sandbox: no `io`, `os.execute`, `package`, `require` or `debug`, files
+  only in their own folder, and an instruction and memory limit. `.asi` plugins are native code with full access:
+  install only plugins you trust.
+
 ## Logs and troubleshooting
 
 Every game start writes a new set of logs to `<mods folder>\ViceLogs\`, named with the start time:
@@ -732,8 +779,8 @@ Every game start writes a new set of logs to `<mods folder>\ViceLogs\`, named wi
 and attach the newest `ViceHook_…log` to an issue **[here](https://github.com/BattleOnTheRock/VINCO/issues)** (not at ViceHook). *SYSTEM › About › Copy for bug
 report* puts the versions, game build and layer on the clipboard.
 
-- **The menu does not open:** check that `ViceHook.dll` and `ViceMenu.asi` are both in the mods folder, and that the
-  log says the game build is 1794606036.
+- **The menu does not open:** check that `ViceHook.dll` and `ViceMenu.asi` are both in the mods folder, and that
+  *SYSTEM › About* (or the log) shows game build 1794606036.
 - **A row does nothing:** many [Lab] rows are untested; the log line of the row says what the game answered.
 - **A native faulted:** ViceHook catches the fault and stops calling that native after three faults in a row for
   the rest of the session. The log names the native.
@@ -780,10 +827,11 @@ examples in `examples/`. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
   keep their own licences ([NOTICE.md](NOTICE.md)).
 - **All rights to the game belong to Rockstar Games and Take-Two Interactive**: Grand Theft Auto, GTA VI,
   Vice City, Leonida and all game code, data, models, names, images and trademarks.
-- **Free software – no sale.** VINCØ is given away free of charge. The VINCØ authors do not permit selling it,
-  bundling it with paid products or charging for access, keys or downloads. If you paid for VINCØ, you were
-  deceived: report the seller. Selling or commercially distributing works without the rights holder's consent is
-  copyright infringement (Germany: §§ 97, 106, 108a UrhG; EU: Directive 2004/48/EC). Details:
-  [docs/LEGAL.md](docs/LEGAL.md).
+- **Free software – no sale.** VINCØ is given away free of charge, and its authors do not want it sold, bundled with
+  paid products or put behind paid access, keys or downloads. If you paid for VINCØ, you were deceived: report the
+  seller. Note the limit: the MIT licence itself allows copies of the code to be sold, as long as the copyright and
+  licence notice stay with them. The game's content, names and pictures belong to their rights holders, and
+  selling them without consent can be copyright infringement (Germany: §§ 97, 106, 108a UrhG; EU: Directive
+  2004/48/EC). Details: [docs/LEGAL.md](docs/LEGAL.md).
 - Provided as is, without warranty of any kind. Modifying the game can break saves or violate the game's terms of
   service. This notice is not legal advice.

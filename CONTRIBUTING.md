@@ -4,7 +4,7 @@ Thanks for helping. A few rules keep the project safe and redistributable.
 
 **Bugs and wishes go to [this repository's issues](https://github.com/BattleOnTheRock/VINCO/issues).** VINCØ is independent of ViceHook: please never send
 VINCØ reports to ViceHook or its author. Add the lines of *SYSTEM › About › Copy for bug report* and the newest
-`ViceLogs\ViceHook_…log`.
+`ViceLogs\ViceHook_<date>_<time>.log`.
 
 1. **Build and test before a pull request.** Run
    `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-windows.ps1` (build, reload test,

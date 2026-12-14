@@ -1,6 +1,6 @@
 # Changelog
 
-Changes of VINCØ on top of ViceHook 0.3.4, newest first. The same list is in the menu on
+Changes of VINCØ on top of its ViceHook base (see the README, *How VINCØ was made*), newest first. The same list is in the menu on
 *SYSTEM › Settings › Changelog*. [Lab] = experimental row, locked until Labs is ON.
 
 - **2026-12-14** – Garage experiment [Lab, risky]: Driving › My vehicles: list garages and cars, copy a car into a spot beyond its garage's limit, and undo. Uses the game's own inventory transaction (method of worldsmith by worldsmithh); the save folder is backed up before every write.
@@ -33,10 +33,10 @@ Changes of VINCØ on top of ViceHook 0.3.4, newest first. The same list is in th
 - **2026-12-09** – Full review, Hangar classes, props: Every function re-checked; Hangar grouped by class; props addable from the dictionary; story read-outs and duplicate log lines fixed; bank deposit [Lab].
 - **2026-12-08** – Control Centre redesign, confirmed rows: New hub layout; confirmed in game and taken out of Labs: calm bystanders, infinite reserve ammo, kill engine, no gravity, clean / register / hotwire vehicle, install upgrade, ground teleport. Logs per run in ViceLogs, left-click guard, spawned NPCs/animals made visible, radio rows that called a weapon native switched off.
 
-## Earlier rounds (2026-12-07 to 2026-12-09)
+## Earlier changes (2026-12-07 to 2026-12-09)
 
 
-### Round 15: Hangar by class, props findable
+### Hangar by class, props findable
 - Vehicle Hangar: new "Class" filter block (next / previous / all classes); the list is sorted by the
   game's class order, then by name.
 - Vehicle classes come from the game's own class slots (321 of 324 vehicles); a class is only taken when
@@ -45,7 +45,7 @@ Changes of VINCØ on top of ViceHook 0.3.4, newest first. The same list is in th
 - An empty Prop Library now offers **ADD KNOWN PROPS FROM DICTIONARY** (click only, never automatic).
 - NPC and animal spawning confirmed working in game.
 
-### Round 14: full review of every function
+### Full review of every function
 - All 204 natives the menu calls cross-checked (name, stack slots, script-literal arguments).
 - Fixed: the radio "next station / off" rows called a weapon-component native; both rows are disabled.
 - Fixed: "Indestructible" / "Invisible vehicle" and engine [Lab] flags stayed on an abandoned vehicle;
@@ -57,17 +57,17 @@ Changes of VINCØ on top of ViceHook 0.3.4, newest first. The same list is in th
   `std::clamp` on an empty interior option list, and the selftest leaving god mode on.
 - Log file names in UI texts now point to `ViceLogs/…_<date>_<time>.log` (ViceHook.dll changed).
 
-### Round 13: invisible spawns, wrong player-model native
+### Invisible spawns, wrong player-model native
 - Spawned peds/animals that exist but are invisible get `SET_ENTITY_VISIBLE(e, TRUE)`; result logged.
 - "Player model: copy" disabled: 0x895CEAF912BFC7FF is not `SET_PLAYER_MODEL`; no native is called.
 
-### Round 12: per-run logs
+### Per-run logs
 - Every game start writes its own logs to `mods\ViceLogs\` (`ViceHook_`, `ViceConsole_`, `ViceTrace_`,
   `ViceHook_Signals_`, `ViceHook_Discovery_` + start date/time); new export `getRunLogPath`.
 - Per-run size limits: Signals 32 MB (then `.1.log`), Discovery 16 MB.
 - "Left click does not accelerate" is now a normal row, ON by default.
 
-### Round 11: test report and mod logs
+### Test report and mod logs
 - New ViceHook input flag `VH_BLOCK_LEFT_CLICK` (8) and the Driving row "Left click does not
   accelerate" (Larp maps the left mouse button to the right trigger).
 - "Survives heavy explosions" [Lab]: all eight proof bits (old mask restored on OFF), petrol tank
@@ -78,7 +78,7 @@ Changes of VINCØ on top of ViceHook 0.3.4, newest first. The same list is in th
 - Discovery Logger: "Prop Library: add the dictionary's props"; tracer buttons switch recording on.
 - Dictionary names are back-filled into candidates on reload and on every candidate action.
 
-### Round 10 (10, 10b, 10c): research round 3
+### Research update
 - Radio diagnostics and [Lab] "Radio: skip forward"; [Lab] "Weapon damage (alt native)".
 - New warning level for rows that can change the playthrough (red sub-line, inspector box, confirm
   dialog): register vehicle, map reveal, cash, bank deposits, relationship, criminal status, player model.
@@ -86,7 +86,7 @@ Changes of VINCØ on top of ViceHook 0.3.4, newest first. The same list is in th
 - [Lab] Emotes: 25 scenarios played in place, with read-back.
 - [Lab] Interior entity sets: scan the current interior, list and toggle its entity sets (table generated from ragetools/vi-data).
 
-### Round 9: feedback from the game
+### Feedback from the game
 - Rows confirmed in game moved out of Labs (calm bystanders, infinite reserve ammo, kill engine,
   no gravity, clean / register vehicle, hotwire, upgrades, ground teleport, map reveal, relationship,
   criminal status).
