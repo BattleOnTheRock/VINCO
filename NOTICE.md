@@ -1,6 +1,10 @@
 # Third-party material and sources
 
-VINCØ (a ViceHook inspired Modmenu) is built on ViceHook by Ethan Aldrich. This file lists everything else it
+VINCØ (a ViceHook inspired Modmenu) is built on ViceHook by Ethan Aldrich. **VINCØ is an independent project:
+ViceHook and its author have no part in it and do not support it. Report VINCØ bugs and wishes only at
+<https://github.com/BattleOnTheRock/VINCO/issues>, never to ViceHook.**
+
+This file lists everything else it
 uses or learned from, with the licence and what exactly was taken. Last checked: 2026-12-14. Commits and SHA-256 checksums of every source are in the README, section
 "Sources, licences and checksums".
 

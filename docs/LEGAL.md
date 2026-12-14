@@ -3,6 +3,11 @@
 VINCØ (a ViceHook inspired Modmenu) is a mod menu for GTA VI (build 1.0.2.1) built on ViceHook 0.3.4. The same
 notes are in the menu on **CREDITS › Credits & Legal**.
 
+## An independent project
+
+VINCØ is not made, maintained or supported by ViceHook or its author, Ethan Aldrich. It uses ViceHook's code under
+the MIT licence. Report VINCØ bugs and wishes only at <https://github.com/BattleOnTheRock/VINCO/issues>.
+
 ## Rights to the game
 
 Grand Theft Auto, GTA VI, Vice City and Leonida are the property of Rockstar Games and Take-Two Interactive. This

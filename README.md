@@ -1,6 +1,6 @@
 <div align="center">
 
-![VINCØ – a ViceHook inspired Modmenu](assets/social-preview.png)
+![VINCØ – a ViceHook inspired Modmenu](assets/brand/vinco_banner.webp)
 
 # VINCØ
 ### a ViceHook inspired Modmenu for GTA VI
@@ -18,6 +18,12 @@
 menus and research projects: a Control Centre with 11 groups and 262 rows, model libraries with pictures, a
 clothing catalogue of 4,800 items, workshops for weapons and vehicles, a discovery logger, Lua mods and a native
 console. Every row says in its description what it calls in the game and where that knowledge comes from.
+
+> [!IMPORTANT]
+> **VINCØ is an independent project.** It is inspired by and built on the open-source ViceHook, but it is **not
+> made, maintained or supported by ViceHook or its author**. Please send VINCØ bugs, questions and wishes **only to
+> [this repository's issues](https://github.com/BattleOnTheRock/VINCO/issues)** and never to ViceHook or Ethan Aldrich: they cannot help with VINCØ and
+> should not be bothered with it.
 
 > [!NOTE]
 > **Release status:** this page comes first. The source code, the build script and the picture library follow in
@@ -82,7 +88,7 @@ by its debug record (`game_scarlett_master.pdb`), whatever the layer calls the m
 | VIctory | `%LOCALAPPDATA%\victory\mods` | ViceHook itself is tested there by its author; VINCØ is not tested |
 | darner, foxhound, VODKA and other VIctory forks | the layer's own `mods` folder | not tested |
 
-If you run VINCØ on another layer, please open an issue with the result and the first lines of
+If you run VINCØ on another layer, please [open an issue](https://github.com/BattleOnTheRock/VINCO/issues) with the result and the first lines of
 `ViceLogs\ViceHook_<date>.log`.
 
 ## Quick start
@@ -629,7 +635,8 @@ character replacer. Overall 66 rows are Lab rows and 26 rows record an in-game c
 
 ## How VINCØ was made
 
-**The base.** [ViceHook](https://github.com/0x000NULL/vicehook) 0.3.4 by Ethan Aldrich is the foundation: a C++ DLL
+**The base.** [ViceHook](https://github.com/0x000NULL/vicehook) 0.3.4 by Ethan Aldrich is the foundation (VINCØ uses
+it under its MIT licence; it is a separate project, and its author has no part in VINCØ): a C++ DLL
 (`ViceHook.dll`) that hooks the game's script virtual machine, calls the game's natives by their 64-bit handler ids,
 loads `.asi` plugins, draws an overlay and offers a native console and tracer. VINCØ's menu is one of those plugins
 (`ViceMenu.asi`). Later parts of ViceHook 0.7–0.9 were ported in: the native fault cutoff, give weapon, the vehicle
@@ -682,7 +689,7 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 | Source | Licence | Version / commit | What VINCØ includes | SHA-256 of the included file |
 |---|---|---|---|---|
-| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich | MIT | 0.3.4 base; ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf` | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
+| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | 0.3.4 base; ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf` | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
 | [ScriptHook VI](https://github.com/modpapi/scripthook-vi) NativeDB – modpapi | NativeDB: CC BY 4.0 (the rest of that repository is GPL-3.0; none of it is used) | release v0.6.0, `013488cf5df54dd37fa4eea86fb6bb32750ad223` | `nativedb/db/1794606036/native_table_full.json`, unchanged, as `data/natives-1794606036.json`; `natives.h`, `native_table.inc` and `luanatives.h` are generated from it | `data/natives-1794606036.json` `d39da56e9d8fc8e50b5799d1bf8130b9c81d79a2a9a03be53afb0f5cf0cbbd88` (identical to the upstream file); `data/LICENSE-nativedb` `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411`; `data/natives-compat-1794606036.json` (old `_0x` names, ours) `ab1ff637f008725db9b1e7cb6ebf7ae0b562886702745096195e1279f070f96e` |
 | [MinHook](https://github.com/TsudaKageyu/minhook) – Tsuda Kageyu | BSD 2-Clause | tag `v1.3.3`, `9fbd087432700d73fc571118d6a9697a36443d88` (fetched at build time) | the licence text | `third_party/LICENSE-MinHook.txt` `2bfff5fa29fc5d1cb2745acfaad9d930e983f5c8dd97e0ec5735d9199cf8f416` |
 | [Lua](https://www.lua.org) – PUC-Rio | MIT | 5.4.7, `lua-5.4.7.tar.gz` (downloaded at build time, checked) | the licence text | tarball `9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30`; `third_party/LICENSE-Lua.txt` `64fdf827d7df6666b900505ff5972c533b34b93c363cf718cbba7f4e985a42d1` |
@@ -722,7 +729,8 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 Every game start writes a new set of logs to `<mods folder>\ViceLogs\`, named with the start time:
 `ViceHook_<date>_<time>.log`, `ViceConsole_…`, `ViceHook_Discovery_…`. Look there first if something does not work,
-and attach the newest `ViceHook_…log` to an issue.
+and attach the newest `ViceHook_…log` to an issue **[here](https://github.com/BattleOnTheRock/VINCO/issues)** (not at ViceHook). *SYSTEM › About › Copy for bug
+report* puts the versions, game build and layer on the clipboard.
 
 - **The menu does not open:** check that `ViceHook.dll` and `ViceMenu.asi` are both in the mods folder, and that the
   log says the game build is 1794606036.
