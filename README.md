@@ -65,7 +65,7 @@ the native or game function they use and where that knowledge comes from.
 | **Garage** | vehicle hangar with classes and pictures, saved cars with their full part list, vehicle workshop, auto-drive, condition and nitrous, My vehicles |
 | **Travel** | waypoint teleport that lands on the ground, unlimited named saved positions, the 149 mission start points as landmarks |
 | **World** | time and game speed, weather, traffic and population density, story tools |
-| **People** | people nearby (commands for single peds or the whole crowd), freeze world AI, bodyguards, clothing library with add to wardrobe |
+| **People** | people nearby (commands for single peds or the whole crowd), riot levels and civil war, freeze world AI, up to 20 bodyguards, clothing library with add to wardrobe |
 | **Discovery** | NPC, animal and prop libraries, a prop editor, a discovery logger that records new models while you play (now with a prop sweep) |
 | **Tools** | entity explorer, signal recorder, native console with name table, Lua mods, plugin reload |
 | **System** | display options (freecam, field of view), panel colours, saved settings, second key bindings, Labs switch, changelog, About for bug reports |
@@ -97,11 +97,12 @@ the Discovery Logger fills them while you play. Click a picture for the full siz
 </details>
 
 <details>
-<summary><b>ARSENAL</b> – 4 pictures</summary>
+<summary><b>ARSENAL</b> – 6 pictures</summary>
 
 <table>
 <tr><td align="center" width="50%"><a href="docs/gallery/03-01-arsenal-give-weapon.webp"><img src="docs/gallery/03-01-arsenal-give-weapon.webp" alt="ARSENAL › Give Weapon"></a><br><sub>ARSENAL › Give Weapon</sub></td><td align="center" width="50%"><a href="docs/gallery/03-02-arsenal-weapon-library.webp"><img src="docs/gallery/03-02-arsenal-weapon-library.webp" alt="ARSENAL › Weapon Library"></a><br><sub>ARSENAL › Weapon Library</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/03-02-arsenal-weapon-library-workspace.webp"><img src="docs/gallery/03-02-arsenal-weapon-library-workspace.webp" alt="ARSENAL › Weapon Library – workspace"></a><br><sub>ARSENAL › Weapon Library – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/03-03-arsenal-weapon-workshop.webp"><img src="docs/gallery/03-03-arsenal-weapon-workshop.webp" alt="ARSENAL › Weapon Workshop"></a><br><sub>ARSENAL › Weapon Workshop</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/03-02-arsenal-weapon-library-workspace.webp"><img src="docs/gallery/03-02-arsenal-weapon-library-workspace.webp" alt="ARSENAL › Weapon Library – workspace"></a><br><sub>ARSENAL › Weapon Library – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/03-03-arsenal-customize-weapon.webp"><img src="docs/gallery/03-03-arsenal-customize-weapon.webp" alt="ARSENAL › Customize Weapon"></a><br><sub>ARSENAL › Customize Weapon</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/03-04-arsenal-weapon-workshop.webp"><img src="docs/gallery/03-04-arsenal-weapon-workshop.webp" alt="ARSENAL › Weapon Workshop"></a><br><sub>ARSENAL › Weapon Workshop</sub></td><td align="center" width="50%"><a href="docs/gallery/03-05-arsenal-give-items.webp"><img src="docs/gallery/03-05-arsenal-give-items.webp" alt="ARSENAL › Give Items"></a><br><sub>ARSENAL › Give Items</sub></td></tr>
 </table>
 
 </details>
@@ -210,7 +211,7 @@ by its debug record (`game_scarlett_master.pdb`), whatever the layer calls the m
 | Layer | Mods folder | Status |
 |---|---|---|
 | **CNF-Larp** | `mods` beside `larp.exe` | **tested**: VINCØ is developed and tested on it |
-| [larpcity/larp](https://github.com/larpcity/larp) and other Larp forks | `mods` beside `larp.exe` | expected to work, not tested |
+| larpcity/larp and other Larp forks (repository blocked on GitHub since 2026-12-15) | `mods` beside `larp.exe` | expected to work, not tested |
 | VIctory | `%LOCALAPPDATA%\victory\mods` | ViceHook itself is tested there by its author; VINCØ is not tested |
 | darner, foxhound, VODKA and other VIctory forks | the layer's own `mods` folder | not tested |
 
@@ -308,7 +309,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>PLAYER</b> – 76 rows</summary>
+<summary><b>PLAYER</b> – 77 rows</summary>
 
 **Player & Vitals**
 
@@ -316,8 +317,8 @@ group to open it.
 - Heal and restore vitals
 - Revive from downed — *Lab*
 - Revive player (only when dead) — *Lab*
-- Fill body armour now — *Lab*
-- Infinite body armour — *Lab*
+- Fill body armour now — *confirmed*
+- Infinite body armour — *confirmed*
 - Zero damage (all 19 damage types) — *Lab*
 - Full damage proofs — *Lab*
 - No ragdoll
@@ -326,12 +327,13 @@ group to open it.
 - Clean player (blood, dirt, wet, sweat) — *confirmed*
 - Fast run
 - Run speed
-- Run indoors (apartments) — *Lab*
+- Run indoors (apartments) — *confirmed*
 - Super jump
 - Launch up
 - Shockwave now — *confirmed*
-- Stomp on landing — *Lab*
+- Stomp on landing — *confirmed*
 - Shockwave radius
+- Shockwave strength
 - Silent footsteps — *Lab*
 - Invisible
 - Freeze in place
@@ -352,10 +354,10 @@ group to open it.
 - Emote
 - Play emote — *confirmed*
 - Stop emote
-- Body shape: check — *Lab*
-- Body fat — *Lab*
-- Body muscle — *Lab*
-- Body shape: back to own — *Lab*
+- Body shape: check
+- Body fat — *confirmed*
+- Body muscle — *confirmed*
+- Body shape: back to own
 
 **Wanted & Police**
 
@@ -363,7 +365,7 @@ group to open it.
 - Clear wanted level
 - Wanted level to set
 - Set wanted level
-- Allow six stars — *Lab*
+- Allow six stars — *confirmed*
 - Lock wanted level — *Lab*
 - Police ignore you
 - No random police
@@ -380,8 +382,8 @@ group to open it.
 - Read cash, bank and stash
 - Read wallet balance
 - Set ped money field (max $65,535, not the wallet)
-- Deposit $1,000 to bank — *Lab*
-- Deposit $10,000 to bank — *Lab*
+- Bank amount
+- Deposit to bank — *confirmed*
 
 **Weapons & Loadouts**
 
@@ -411,14 +413,22 @@ group to open it.
 
 - Select a weapon to inspect or equip if already owned
 
+**Customize Weapon**
+
+- Built at run time (catalogue, list or text page): see the menu.
+
 **Weapon Workshop**
+
+- Built at run time (catalogue, list or text page): see the menu.
+
+**Give Items**
 
 - Built at run time (catalogue, list or text page): see the menu.
 
 </details>
 
 <details>
-<summary><b>GARAGE</b> – 56 rows</summary>
+<summary><b>GARAGE</b> – 58 rows, plus pages built at run time</summary>
 
 **Vehicle Condition**
 
@@ -430,7 +440,7 @@ group to open it.
 - Seatbelt (never fall off)
 - No explosion on contact — *Lab*
 - Reinforced vehicle — *Lab*
-- Survives heavy explosions — *Lab*
+- Survives heavy explosions — *Lab, known gap*
 - No homing-missile lock-on — *Lab*
 - Invisible vehicle
 - Show current vehicle model ID
@@ -449,14 +459,14 @@ group to open it.
 - No gravity — *confirmed*
 - Show fuel and nitrous
 - Infinite fuel (tank never drops) — *Lab, confirmed*
-- Keep the tank full (refill) — *Lab*
-- Nitrous capacity — *Lab*
-- Infinite nitro (needs a nitro kit) — *Lab*
-- Auto-drive to the waypoint — *Lab*
+- Keep the tank full (refill) — *confirmed*
+- Nitrous capacity — *confirmed*
+- Infinite nitro (needs a nitro kit) — *confirmed*
+- Auto-drive to the waypoint — *confirmed*
 - Auto-drive: cruise around — *Lab*
-- Auto-drive style — *Lab*
-- Auto-drive speed — *Lab*
-- Stop auto-drive — *Lab*
+- Auto-drive style — *confirmed*
+- Auto-drive speed — *confirmed*
+- Stop auto-drive
 - Clean this vehicle — *confirmed*
 - Register as personal vehicle
 - My vehicle
@@ -464,10 +474,12 @@ group to open it.
 - Add the vehicle I sit in
 - Remove selected from the list
 - Auto-add my vehicles — *Lab*
-- Garage slots: read limits — *Lab*
-- Garage experiment: list garages and cars — *Lab*
-- Garage experiment: copy a car into an extra spot — *risky, Lab*
-- Garage experiment: remove cars beyond the limit — *risky, Lab*
+- All garages: 10 spots — *risky, Lab*
+- Garage: car
+- Garage: garage
+- Garage: copy the car into a free spot — *risky, confirmed*
+- Garage: remove the copy — *risky, Lab*
+- Garage: list garages and cars — *confirmed*
 - Hotwire and unlock this vehicle — *confirmed*
 - Upgrade — *confirmed*
 - Install upgrade — *confirmed*
@@ -496,7 +508,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>TRAVEL</b> – 16 rows</summary>
+<summary><b>TRAVEL</b> – 16 rows, plus pages built at run time</summary>
 
 **Teleport & Places**
 
@@ -528,7 +540,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>WORLD</b> – 38 rows</summary>
+<summary><b>WORLD</b> – 45 rows</summary>
 
 **Time**
 
@@ -548,12 +560,18 @@ group to open it.
 - Apply
 - Keep this weather
 - Back to normal weather
+- Fix game weather — *Lab*
+- Season — *Lab*
+- Let go of stuck weather — *Lab*
+- Timed weather ends properly — *Lab*
+- Weather fix: show status — *Lab*
 - Rain
 - Wind speed
 - Snow — *Lab*
 - Game weather list
 - Apply listed weather
-- Lightning flash — *Lab*
+- Lightning flash
+- Lightning strike (where I look) — *confirmed*
 
 **World & Traffic**
 
@@ -565,6 +583,7 @@ group to open it.
 - Gravity
 - Clear the area (50 m)
 - Explosion ahead
+- Show the whole map (fog hidden)
 - Reveal the whole map — *confirmed*
 
 **Story & Relationships**
@@ -600,7 +619,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>DISCOVERY</b> – 4 rows</summary>
+<summary><b>DISCOVERY</b> – 4 rows, plus pages built at run time</summary>
 
 **NPC Library**
 
@@ -625,7 +644,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>TOOLS</b> – 43 rows</summary>
+<summary><b>TOOLS</b> – 43 rows, plus pages built at run time</summary>
 
 **Explorer**
 
@@ -690,7 +709,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>SYSTEM</b> – 27 rows</summary>
+<summary><b>SYSTEM</b> – 30 rows, plus pages built at run time</summary>
 
 **Display**
 
@@ -709,8 +728,11 @@ group to open it.
 **Settings**
 
 - Panel colours
+- Panel style
+- Mini bar: keep playing while it is open
 - Keep Labs and spawning unlocked
 - Save current settings
+- Load saved settings now
 - Forget saved settings
 - Reset all values
 - Enable experimental library spawning
@@ -780,19 +802,19 @@ save folder by itself before it writes.
 
 | Item | State |
 |---|---|
-| Garage expander (more cars than spots) | experiment rows in Labs: copy a car into a spot beyond the garage's limit, and undo ([docs/GARAGE-RESEARCH.md](docs/GARAGE-RESEARCH.md)); waiting for the in-game result |
+| Garage expander (more cars than spots) | works in Labs since 2026-12-17: a chosen garage becomes a 3-spot one, and a chosen car is copied into it; kept after saving and loading ([docs/GARAGE-RESEARCH.md](docs/GARAGE-RESEARCH.md)) |
 | Auto-rob and auto-sell vehicles | planned; needs a native trace of a robbery and a sale done by hand |
 | Bone aim | planned, not started |
 | Update check | planned: an optional check for a new release once per game start (prebuilt releases with checksums are available) |
 | Other compatibility layers | only CNF-Larp is tested |
 | Bug tracker | planned: a list of known bugs and their state, kept up to date in this repository |
-| Minimal second design | later goal: a compact menu style that does not cover the whole screen |
+| Minimal second design | built 2026-12-16: *Settings › Panel style › Mini bar (left)*, a small bar with 48 functions in six tabs; optional, the full screen stays the default; both designs switch at once while the menu is open |
 | Online lock | planned (fair play): a module that blocks every menu function as soon as the game is in an online session |
 
-**Not yet confirmed in game** (rows that work in theory and need testers): Fast run with the speed multiplier, Run
-indoors, Prop sweep, the garage experiment, Freeze mission timers, Freeze world AI, Allow six stars, the character
-replacer and Survives heavy explosions (the first version had no effect; reworked). Overall 66 rows are Lab rows and 26 rows record an in-game confirmation;
-[docs/FEATURES.md](docs/FEATURES.md) shows the state of each row. Reports with the log lines are very welcome.
+**Not yet confirmed in game** (rows that work in theory and need testers): top speed with engine power, the reworked riot
+and Civil war, Prop sweep, the garage experiment, Freeze mission timers, Freeze world AI, the character replacer and
+Survives heavy explosions (the first version had no effect; reworked). Overall 45 rows are Lab rows and 43 rows record an
+in-game confirmation; [docs/FEATURES.md](docs/FEATURES.md) shows the state of each row. Reports with the log lines are very welcome.
 
 ## How VINCØ was made
 
@@ -839,7 +861,7 @@ SHA-256 of every library file is in [LIBRARY-SHA256SUMS.txt](LIBRARY-SHA256SUMS.
 | `ViceHook_ModelNames.tsv` | names and classes for vehicles, peds, animals and props | `tools/names_from_reference_docs.py` |
 | `ViceHook_Clothing.tsv` | the Clothing Library list | `tools/build_clothing_catalog.py` |
 | `ViceHook_Workshop.tsv` | the part lists of the Weapon and Vehicle Workshops | `tools/build_workshop_data.py` |
-| `ViceHook_Thumbs.tsv` + `thumbs\` | thumbnail atlas: 325 vehicles, 256 animals, 1,105 peds, 13,317 props, 69 weapons and 4,709 clothing items | `tools/build_thumb_atlas.py` (needs Pillow) |
+| `ViceHook_Thumbs.tsv` + `thumbs\` | thumbnail atlas: 325 vehicles, 256 animals, 1,839 peds, 13,532 props, 70 weapons and 4,709 clothing items | `tools/build_thumb_atlas.py` (needs Pillow) |
 
 The menu works without these files, but then shows no names, pictures or workshop parts. Rebuilding the pictures
 needs the crawler caches they were taken from, which are not part of this repository
@@ -855,11 +877,12 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 | Source | Licence | Version / commit | What VINCØ includes | SHA-256 of the included file |
 |---|---|---|---|---|
-| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | base from the 0.3 line (closest tag `v0.3.2` `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`); ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf` | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
-| [ScriptHook VI](https://github.com/modpapi/scripthook-vi) NativeDB – modpapi | NativeDB: CC BY 4.0 (the rest of that repository is GPL-3.0; none of it is used) | release v0.6.0, `013488cf5df54dd37fa4eea86fb6bb32750ad223` | `nativedb/db/1794606036/native_table_full.json`, unchanged, as `data/natives-1794606036.json`; `natives.h`, `native_table.inc` and `luanatives.h` are generated from it | `data/natives-1794606036.json` `d39da56e9d8fc8e50b5799d1bf8130b9c81d79a2a9a03be53afb0f5cf0cbbd88` (identical to the upstream file); `data/LICENSE-nativedb` `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411`; `data/natives-compat-1794606036.json` (old `_0x` names, ours) `ab1ff637f008725db9b1e7cb6ebf7ae0b562886702745096195e1279f070f96e` |
+| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | base from the 0.3 line (closest tag `v0.3.2` `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`); ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf`; methods from [`v0.16.0`](https://github.com/0x000NULL/vicehook/tree/v0.16.0) `b0992801087c635fb814ad86db1603e0095e791e` (added 2026-12-18: the 30 s native rescan, the dry-ground search after a teleport) | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
+| ScriptHook VI NativeDB – modpapi (the repository `github.com/modpapi/scripthook-vi` is no longer available, 404 on 2026-12-18; the included copy is unchanged) | NativeDB: CC BY 4.0 (the rest of that repository is GPL-3.0; none of it is used) | release v0.6.0, `013488cf5df54dd37fa4eea86fb6bb32750ad223` | `nativedb/db/1794606036/native_table_full.json`, unchanged, as `data/natives-1794606036.json`; `natives.h`, `native_table.inc` and `luanatives.h` are generated from it | `data/natives-1794606036.json` `d39da56e9d8fc8e50b5799d1bf8130b9c81d79a2a9a03be53afb0f5cf0cbbd88` (identical to the upstream file); `data/LICENSE-nativedb` `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411`; `data/natives-compat-1794606036.json` (old `_0x` names, ours) `ab1ff637f008725db9b1e7cb6ebf7ae0b562886702745096195e1279f070f96e` |
 | [MinHook](https://github.com/TsudaKageyu/minhook) – Tsuda Kageyu | BSD 2-Clause | tag `v1.3.3`, `9fbd087432700d73fc571118d6a9697a36443d88` (fetched at build time) | the licence text | `third_party/LICENSE-MinHook.txt` `2bfff5fa29fc5d1cb2745acfaad9d930e983f5c8dd97e0ec5735d9199cf8f416` |
 | [Lua](https://www.lua.org) – PUC-Rio | MIT | 5.4.7, `lua-5.4.7.tar.gz` (downloaded at build time, checked) | the licence text | tarball `9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30`; `third_party/LICENSE-Lua.txt` `64fdf827d7df6666b900505ff5972c533b34b93c363cf718cbba7f4e985a42d1` |
 | [ragetools/vi-data](https://github.com/ragetools/vi-data) | none stated | `83e3ab27f58fd6afef54bd1ba0d0a09052468b33` | interior and entity-set names and hashes, generated into `menu/interior_sets_data.h`; the item lists behind `ViceHook_Clothing.tsv` and `ViceHook_Workshop.tsv` | `menu/interior_sets_data.h` `52a45b9836a1bedf1874636da44b2ca44854ced7c4cb96bdd699dbd68f11967d`; `ViceHook_Clothing.tsv` `e9a867df3e6e375b1a828a7ef243aa1da089bc94c8a95c0a6cac49700d7414c9`; `ViceHook_Workshop.tsv` `11ad48b75192f49f2c8e65058dedb7665e64cd2c76194a23c150778e0434dd9f` |
+| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) catalogs – ACDevkit and the Kerosene contributors | MIT | `v0.13.5-alpha` `82374acb6b520dece58300832f698b4c13b481c9` | `src/items_catalog.inc` and `src/weapon_mods_catalog.inc`, unchanged behind a three-line header, as `menu/kerosene_items_catalog.inc` and `menu/kerosene_weapon_mods_catalog.inc` (Give Items, Customize Weapon) | `menu/kerosene_items_catalog.inc` `b2cf570c292af66376e5c58f16f5b42f7c9c26d9f7eb26e927b22cdf7af01b34`; `menu/kerosene_weapon_mods_catalog.inc` `872c08e1c7c4a10aa763cc69551af3a856482d95c47a25fc7ce28090f83ad930` |
 | [NotHGM/gta6-hash-database](https://github.com/NotHGM/gta6-hash-database) | MIT | `66a512b7943ac226c3d1a6764b65f2f2eeac1410` | model names, in `data/reference/nothgm/` and `ViceHook_ModelNames.tsv` | `data/reference/nothgm/game_data.tsv` `8c161671be5f908231b8d793d689f33f366aec8be292931cf97cfc717afacc16`; `vehicles.tsv` `f3cbfe65646c58228d9b2a3e10129a48bd917b20cc5f7498e67705a613820042`; `LICENSE` `43253d29d36476ef58db6e0d9fd41bc330fe60dda7a5fd8e9075a08cfe382853`; `ViceHook_ModelNames.tsv` `56503d5740e6153fbbe0b03730cc67a4e307a2325b42d930a82d899cace75b0a` |
 | six.mics.dev, gta6.house | none stated | crawled 2026-12-08 to 2026-12-14 | vehicle, ped, animal, prop and weapon preview pictures in `thumbs/`; model classes | `ViceHook_Thumbs.tsv` `f63837210aa493b0cd9c87d593b6bc97a5836ba83745ff4dfa346fab587069d7`; every picture page in `LIBRARY-SHA256SUMS.txt` |
 | viced.gg (WAN Interactive Network), gtafits.com (Akrew) | free use with credit (cleared 2026-12-12) | crawled 2026-12-12 to 2026-12-14 | clothing product pictures in `thumbs/` | see `LIBRARY-SHA256SUMS.txt` |
@@ -870,14 +893,16 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | Source | Licence | Commit checked | What VINCØ took |
 |---|---|---|---|
 | [oakboat/gta6master](https://github.com/oakboat/gta6master) | MIT | `c003f0b8ef4bc71f987f0e8abea27a083e6603df` | wallet and balance functions, ownership and story calls of the same build |
-| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | `9bdbe083cf141b024b1a0d1a8f1f73c627dfc84e` | weather names and force method, banking, six-star wanted level |
+| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | `9bdbe08`, `ed2c061` (0.12.1), [`v0.13.5-alpha`](https://github.com/ACDevkit/Kerosene/tree/v0.13.5-alpha) `82374acb6b520dece58300832f698b4c13b481c9` | weather names and force method, banking, six-star wanted level, guard combat settings, teleport method, ped names (`data/peds.txt`); from 0.13.5 (2026-12-18): the item and weapon-part catalogs (copied unchanged, see *Included*), the weapon-part booking (Maxello1's add request, PR #122), Fix Game Weather, the auto-drive road-node and stuck handling (akarakalp's PR #94) |
+| [Dev-gu/Riptide](https://github.com/Dev-gu/Riptide) (fork of Kerosene) | MIT | `87bacf7` (1.8.0) | prop names (`data/props.txt`), Superhuman blast, weapon give method for other people |
+| [afkarxyz VicePreviews](https://github.com/afkarxyz/vicehook/releases/tag/VicePreviews) | none stated | SHA-256 `0e4b805f…` read 2026-12-16 | 188 prop pictures in `thumbs/` that no other source had |
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | MIT | `f2386b29371d018e0b5a1eb479a899b830a5a404` | cash, bank and stash getters; the map's waypoint address |
 | [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT | `9cd6ac6cf347831d121271c50e832581719cc9b7` | people and bodyguard commands, control ids and layout, impact-effect probe |
-| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2` | research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit |
+| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2`, `v0.8.0` `0674cd579013902af0fc9668b1a75a1f4f7d2f48` | research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit; `SET_MINIMAP_HIDE_FOW` (bool) for *Show the whole map* |
 | [ragetools/vi-natives](https://github.com/ragetools/vi-natives) | none stated | `a8b349159fd28da7a86da203204b39dc5d92173c` | native research: e.g. the player move-speed multiplier `0x80F03F9F84F9BF26`, the walk cap `0x213B0A1D34B279B2`, item-set and shape-test natives |
 | [a0yark/LeonidaX](https://github.com/a0yark/LeonidaX) | MIT | `38edc12c5ec020cab52e5e5ad68740b849c35814` | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
 | [ghstace/ghst-trainer](https://github.com/ghstace/ghst-trainer) | GPL-3.0 | `f647749cc4e4aa45eaa61b8e26f0c909a6fc9436` | in-game confirmation of the waypoint teleport and clean-vehicle methods (facts only) |
-| [NotHGM/save-garage](https://github.com/NotHGM/save-garage) | GPL-3.0 | `4232e85db6fc4a2ecd35e8611f61f68902dd7c8b` | data reference only: money box sizes and garage items seen in game-written saves |
+| [NotHGM/save-garage](https://github.com/NotHGM/save-garage) | GPL-3.0 | `4232e85db6fc4a2ecd35e8611f61f68902dd7c8b`, `81bd97797038f153862b645191b6e7fe57ac8841` (1.64.0) | data reference only: money box sizes and garage items seen in game-written saves; the report that a boost crashes the game on the Pumper and the wheelchair (facts only, our own check) |
 | **worldsmith by worldsmithh** and the worldsmith contributors, as used in [Raxu14/palmline](https://github.com/Raxu14/palmline) | GPL-3.0 | palmline `c7b2a49bac5f595aff21534689c222f180fcd876` | the method of the garage experiment: the game's inventory transaction (addresses, argument order), the item map and item layout, garage size from the `garage_0N` item. VINCØ's own code; credited as worldsmith's notice asks |
 | [mikakod/MKTrainerVI](https://github.com/mikakod/MKTrainerVI) | GPL-3.0 | `ed568e7ba4f5536f6b1f2d1bb2f9c46d1233cc2a` | read for the garage research only; nothing taken |
 | FearLess "GTA VI (Victory)" cheat table | none stated | – | natives and values compared for many rows |
@@ -891,7 +916,7 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 | Project | Licence | |
 |---|---|---|
-| CNF-Larp / [larpcity/larp](https://github.com/larpcity/larp) | GPL-3.0 | the compatibility layer VINCØ is tested on (larpcity checked at `4009a7ec8669b5451444193997129c3048fe9286`) |
+| CNF-Larp / larpcity/larp | GPL-3.0 | the compatibility layer VINCØ is tested on (larpcity checked at `4009a7ec8669b5451444193997129c3048fe9286`; blocked on GitHub since 2026-12-15) |
 | VIctory and its forks | – | other compatibility layers (not tested with VINCØ) |
 
 ## Privacy and safety

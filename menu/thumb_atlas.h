@@ -110,7 +110,9 @@ public:
             const std::string key = f[0] + '\x1f' + f[1] + '\x1f' + hash;
             if (entries_.count(key)) { ++report.duplicates; problem("model listed twice, first entry kept"); continue; }
             const std::string slot = f[0] + '\x1f' + std::to_string(page) + '\x1f' + std::to_string(tile);
-            if (!occupied.insert(slot).second) { ++report.conflicts; problem("tile already used by another model"); continue; }
+            // Clothing: variants of one base garment share a picture on purpose (build_thumb_atlas.py); everything else
+            // has its own tile. Up to 2026-12-16 the second variant was refused, so 366 pieces had no picture.
+            if (!occupied.insert(slot).second && f[0] != "clothing") { ++report.conflicts; problem("tile already used by another model"); continue; }
             entries_[key] = TileRef{page, tile};
             pages_.insert(f[0] + '_' + std::to_string(page));
             ++report.entries;

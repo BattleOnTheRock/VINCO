@@ -292,7 +292,8 @@ void pollKeyboard() {
         g_keyWas[vk] = down;
         // ViceHook's own keys: ` (left of 1) opens the console, Insert reloads the plugins.
         if (down && vk == VK_OEM_3) { consoleToggle(); continue; }
-        if (down && vk == VK_INSERT) { requestReload(); continue; }
+        // Numpad 0 is Insert while NumLock is off or Shift is down: with a menu open it is the menu's key, no reload.
+        if (down && vk == VK_INSERT && (consoleOpen() || !keyKeptFromGame(vk))) { requestReload(); continue; }
         if (consoleOpen()) {
             if (down) consoleKey(vk);
             continue;
@@ -693,13 +694,23 @@ DWORD WINAPI start(void*) {
     g_build = ntOf(g_base)->FileHeader.TimeDateStamp;
     vhLog("game image at %p (%ls), build %u%s", g_base, g_imageName, g_build,
           g_build == kKnownBuild ? " (Xbox Series 1.0.2.1)" : " (UNKNOWN build: natives bind by id, may still work)");
-    vhLog("natives bound: %zu", scanNatives());
+    size_t natives = scanNatives();
+    // A layer can finish a few native handlers after the game image is mapped; the scan then misses some, the tick's
+    // among them. Scan again for up to 30 s before giving up (method from upstream ViceHook 0.16.0, issue #75, MIT).
+    auto tickNatives = [] { return g_natives.count(kPlayerPedId) && g_natives.count(kGetFrameCount) && g_natives.count(kThisThread); };
+    for (int i = 0; !tickNatives() && i < 60; i++) {
+        if (!i) vhLog("natives bound: %zu, without PLAYER_PED_ID, GET_FRAME_COUNT or GET_ID_OF_THIS_THREAD: scanning again for up to 30 s", natives);
+        Sleep(500);
+        g_natives.clear();
+        natives = scanNatives();
+    }
+    vhLog("natives bound: %zu", natives);
     indexTable();
 
     auto ped = g_natives.find(kPlayerPedId), frames = g_natives.find(kGetFrameCount),
          thread = g_natives.find(kThisThread);
     if (ped == g_natives.end() || frames == g_natives.end() || thread == g_natives.end()) {
-        vhLog("PLAYER_PED_ID, GET_FRAME_COUNT or GET_ID_OF_THIS_THREAD missing: ViceHook stays off");
+        vhLog("PLAYER_PED_ID, GET_FRAME_COUNT or GET_ID_OF_THIS_THREAD missing after 30 s: ViceHook stays off");
         return 0;
     }
     g_frameCount = reinterpret_cast<Handler>(frames->second);

@@ -58,6 +58,7 @@ VH_CORE_API int overlayTakeMouseWheel(); // accumulated wheel delta, consumed by
 // input.cpp
 void inputStart();         // after MH_Initialize
 VH_CORE_API bool keyDownRaw(int vk);   // never blocked
+bool keyKeptFromGame(int vk);          // blocked at the moment, so a menu is using it
 bool cursorPositionRaw(POINT* point); // actual desktop cursor, bypasses game-input suppression
 BOOL clipCursorRaw(const RECT* rect); // direct ClipCursor call for overlay lifecycle
 int showCursorRaw(BOOL show); // direct ShowCursor call for overlay lifecycle

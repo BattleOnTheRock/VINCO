@@ -1,9 +1,9 @@
 """Packs a GitHub release from a finished build.
 
-Usage: python -I tools/make_release.py --version 0.3.4 --out <folder outside the repository> [--root <repo>]
+Usage: python -I tools/make_release.py --version 0.4.0 --out <folder outside the repository> [--root <repo>] [--news <file.md>]
 
 Takes package/bin of <repo> (run tools/build-windows.ps1 there first), adds the licence files the way
-SETUP-AND-BUILD.bat does (VINCO-LICENSE, VINCO-NOTICE.md, VINCO-LICENSE-MinHook.txt, VINCO-LICENSE-Lua.txt) and writes
+SETUP-AND-BUILD.bat does (VINCO-LICENSE, VINCO-NOTICE.md, VINCO-LICENSE-MinHook.txt, VINCO-LICENSE-Lua.txt, VINCO-LICENSE-Kerosene.txt) and writes
   VINCO-<version>-win64.zip   mods/... (copy its contents into the layer's mods folder) + INSTALL.txt
   SHA256SUMS.txt              checksums of the zip and of every file in it
   RELEASE-NOTES.md            text for the GitHub release page
@@ -14,7 +14,8 @@ import pathlib
 import sys
 import zipfile
 
-LICENCES = ["LICENSE", "NOTICE.md", "third_party/LICENSE-MinHook.txt", "third_party/LICENSE-Lua.txt"]
+LICENCES = ["LICENSE", "NOTICE.md", "third_party/LICENSE-MinHook.txt", "third_party/LICENSE-Lua.txt",
+            "third_party/LICENSE-Kerosene.txt"]
 REPO = "https://github.com/BattleOnTheRock/VINCO"
 
 INSTALL = """VINCO {version} - a ViceHook inspired Modmenu
@@ -33,7 +34,7 @@ Uninstall: delete ViceHook.dll, ViceMenu.asi, VINCO_Logo.png, the ViceHook_*.tsv
 thumbs folder from the mods folder (and ViceLogs and ViceMenu_*.ini if you like).
 """
 
-NOTES = """**VINCØ {version}** – the first public release: a free, mouse-and-keyboard mod menu for GTA VI story mode,
+NOTES = """**VINCØ {version}** – a free, mouse-and-keyboard mod menu for GTA VI story mode,
 inspired by and built on the open-source ViceHook. Not made, maintained or supported by ViceHook or its author:
 please send bugs and wishes only to [this repository's issues]({repo}/issues).
 
@@ -59,7 +60,7 @@ Logger filled stay as they are.
   `ViceHook_Clothing.tsv`, `ViceHook_Workshop.tsv`
 - `VINCO_Logo.png` and the licence files (`VINCO-LICENSE`, `VINCO-NOTICE.md`, MinHook and Lua licences)
 
-### Highlights
+{news}### Highlights
 - {rows} menu rows in 11 groups plus library pages: player, wanted level and money, weapons, vehicles and driving,
   teleports and saved positions, time and weather, people and bodyguards, a clothing library with 4,831 items, props,
   a native explorer, Lua mods and plugins
@@ -92,6 +93,7 @@ def main():
     ap.add_argument("--root", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent.parent)
     ap.add_argument("--tests", default="11")
     ap.add_argument("--rows", default="262")
+    ap.add_argument("--news", type=pathlib.Path, help="Markdown for a \"What's new\" section (optional)")
     args = ap.parse_args()
     root, out = args.root.resolve(), args.out.resolve()
     if out == root or root in out.parents:
@@ -123,9 +125,12 @@ def main():
     (out / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
     key = [l for l in lines if l.endswith((zip_path.name, "ViceHook.dll", "ViceMenu.asi"))]
+    news = ""
+    if args.news:
+        news = f"### What's new in {args.version}\n" + args.news.read_text(encoding="utf-8").strip() + "\n\n"
     (out / "RELEASE-NOTES.md").write_text(
         NOTES.format(version=args.version, repo=REPO, tests=args.tests, rows=args.rows, pages=len(thumbs),
-                     sums="\n".join(key)), encoding="utf-8", newline="\n")
+                     news=news, sums="\n".join(key)), encoding="utf-8", newline="\n")
     print(f"make_release: {zip_path.name} {zip_path.stat().st_size / 1e6:.1f} MB, {len(files) + 1} files, "
           f"SHA256SUMS.txt, RELEASE-NOTES.md -> {out}")
 

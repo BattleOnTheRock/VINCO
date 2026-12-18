@@ -187,7 +187,7 @@ New-Item -ItemType Directory -Force -Path $mods | Out-Null
 Copy-Item -Path (Join-Path $bin '*') -Destination $mods -Recurse -Force
 foreach ($f in Get-ChildItem $mods -File) { Ok ("mods\{0}  ({1:N0} KB)" -f $f.Name, ($f.Length / 1KB)) }
 if (Test-Path (Join-Path $mods 'thumbs')) { Ok ("mods\thumbs  ({0} pages)" -f (Get-ChildItem (Join-Path $mods 'thumbs') -File).Count) }
-foreach ($lic in @('LICENSE', 'NOTICE.md', 'third_party\LICENSE-MinHook.txt', 'third_party\LICENSE-Lua.txt')) {
+foreach ($lic in @('LICENSE', 'NOTICE.md', 'third_party\LICENSE-MinHook.txt', 'third_party\LICENSE-Lua.txt', 'third_party\LICENSE-Kerosene.txt')) {
     Copy-Item -Path (Join-Path $Root $lic) -Destination (Join-Path $mods ('VINCO-' + (Split-Path $lic -Leaf))) -Force
 }
 

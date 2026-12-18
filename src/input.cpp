@@ -377,11 +377,14 @@ void pollPads() {
     g_padPolled = now;
     g_merged = {};
     g_anyPad = false;
+    // Asking an empty XInput slot can take about 1 ms, so slots found empty in one frame are asked again half a second
+    // apart instead of all together (a hitch every 2 s without an Xbox pad; ViceHook 0.10.1, found by ACDevkit).
+    ULONGLONG spread = 0;
     if (g_pad)
         for (DWORD i = 0; i < XUSER_MAX_COUNT; i++) {
             if (!g_padOn[i] && now < g_padRetry[i]) continue;
             g_padOn[i] = g_pad(i, &g_padState[i]) == ERROR_SUCCESS;
-            if (!g_padOn[i]) g_padRetry[i] = now + 2000;
+            if (!g_padOn[i]) g_padRetry[i] = now + 2000 + spread, spread += 500;
             else merge(g_padState[i].Gamepad);
         }
     sdlFind(now);
@@ -444,6 +447,7 @@ void inputStart() {
 }
 
 bool keyDownRaw(int vk) { return g_key(vk) < 0; }
+bool keyKeptFromGame(int vk) { return blocked(VH_BLOCK_KEYBOARD) || keyBlocked(vk); }
 bool cursorPositionRaw(POINT* point) { return point && g_cursorPos(point) != FALSE; }
 BOOL clipCursorRaw(const RECT* rect) { return g_clipCursor(rect); }
 int showCursorRaw(BOOL show) { return g_showCursor(show); }

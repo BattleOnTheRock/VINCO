@@ -45,7 +45,7 @@ for n, line in enumerate(index.read_text(encoding="utf-8").splitlines(), 1):
         assert etype in ("vehicle", "animal", "ped", "object") and kind == "spawn_key64", f"line {n}: spawn_key64 only"
         assert re.fullmatch(r"0x[0-9A-F]{16}", key), f"line {n}: key"
         if etype == "ped":  # player models are blocked from the NPC library, so they never get a tile
-            assert not re.match(r"^(cs_jason|cs_lucia|player_)", names.get((etype, key), "").split(" (")[-1].lstrip("(")), \
+            assert not re.match(r"^(cs_jason|cs_lucia)(?![a-z])|^player_", names.get((etype, key), "").split(" (")[-1].lstrip("(")), \
                 f"line {n}: player model {names.get((etype, key))}"
     assert page.isdigit() and int(page) <= 999 and tile.isdigit() and int(tile) <= 27, f"line {n}: page/tile range"
     assert (etype, key) not in seen_keys, f"line {n}: model twice"

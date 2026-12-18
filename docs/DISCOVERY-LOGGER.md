@@ -96,7 +96,7 @@ overrides the gta6.house class (321 of 324 vehicles, 2026-12-09).
 The libraries' pictures come from one atlas: `ViceHook_Thumbs.tsv` (the index) and the picture pages in
 `thumbs/`. Both ship with the repository and are installed beside `ViceMenu.asi`; sources and credits are in
 NOTICE.md, the SHA-256 of every page in `LIBRARY-SHA256SUMS.txt`. Current state: 325 vehicles, 256 animals,
-1,105 peds, 13,317 props, 69 weapons and 4,709 clothing items on 697 pages.
+1,839 peds, 13,532 props, 70 weapons and 4,709 clothing items on 731 pages.
 
 Rules for a tile (checked by `tools/build_thumb_atlas.py`, nothing is guessed):
 

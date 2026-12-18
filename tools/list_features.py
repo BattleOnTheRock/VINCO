@@ -17,7 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GROUPS = [
     ("HOME", ["Control Centre"]),
     ("PLAYER", ["Player & Vitals", "Wanted & Police", "Cash & Banking", "Weapons & Loadouts"]),
-    ("ARSENAL", ["Give Weapon (game method)", "Weapon Library", "Weapon Workshop"]),
+    ("ARSENAL", ["Give Weapon (game method)", "Weapon Library", "Customize Weapon", "Weapon Workshop", "Give Items"]),
     ("GARAGE", ["Vehicle Condition", "Driving", "Saved Cars", "Vehicle Hangar", "Vehicle Workshop"]),
     ("TRAVEL", ["Teleport & Places", "Saved Positions", "Landmarks"]),
     ("WORLD", ["Time", "Weather", "World & Traffic", "Story & Relationships"]),

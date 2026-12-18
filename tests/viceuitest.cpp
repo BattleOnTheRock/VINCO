@@ -4,6 +4,7 @@
 #include "../src/overlay.cpp"
 
 #include "../menu/vice_ui.h"
+#include "../menu/mini_ui.h"
 
 #include <cmath>
 #include <cstdarg>
@@ -58,7 +59,7 @@ int hitsOf(int kind) {
 }
 
 // Hit kinds used by the sample screens.
-enum { H_GROUP = 1, H_TAB, H_LOGGER, H_LAUNCHER, H_SEARCH, H_LABS, H_ROW, H_CONTROL, H_OPEN, H_TILE, H_CLOSE, H_BACKDROP,
+enum { H_GROUP = 1, H_TAB, H_LOGGER, H_LAUNCHER, H_SEARCH, H_LABS, H_MINI, H_ROW, H_CONTROL, H_OPEN, H_TILE, H_CLOSE, H_BACKDROP,
        H_CATEGORY, H_CARD, H_BUTTON, H_CONFIRM, H_HOME, H_SCROLL };
 
 const std::vector<std::string> kGroups{"HOME", "PLAYER", "GARAGE", "WORLD", "DISCOVERY", "SYSTEM"};
@@ -134,6 +135,9 @@ void testGeometry() {
     // Header: logo, launcher, search, logger chip and build label do not overlap.
     const Rect launcher = vhui::launcherButton(), search = vhui::searchField(), logger = vhui::loggerChip();
     expect(launcher.x > vhui::kSidebarW && !launcher.overlaps(search) && !search.overlaps(logger), "header items apart");
+    const Rect mini = vhui::miniBarButton();
+    expect(search.x + search.w < mini.x && !mini.overlaps(logger) && inside(mini, {0, 0, vhhub::kRefW, vhui::kHeaderH}),
+           "header: MINI BAR button between search and logger");
     expect(logger.x + logger.w < 1652 && inside(search, {0, 0, vhhub::kRefW, vhui::kHeaderH}), "header items fit");
     // Sidebar: six groups above the Labs block; Labs block above the footer.
     const Rect labs = vhui::labsBlock();
@@ -226,6 +230,7 @@ vhui::HitKinds sampleKinds() {
     k.launcher = H_LAUNCHER;
     k.search = H_SEARCH;
     k.labs = H_LABS;
+    k.mini = H_MINI;
     return k;
 }
 
@@ -248,7 +253,7 @@ void controlCenterScreen() {
                 {"God mode", 1, "", true, false, false},
                 {"Heal and restore vitals", 3, "", false, false, false},
                 {"Run speed", 2, "x1.5", false, false, false},
-                {"Deposit $10,000 to bank  [Lab]", 3, "", false, true, true},
+                {"Deposit to bank  [Lab]", 3, "", false, true, true},
                 {"Open single Weapon Library", 4, "", false, false, false},
                 {"Relationship now: unknown (Refresh)", 0, "", false, false, false},
                 {"No ragdoll", 1, "", false, false, false},
@@ -586,7 +591,7 @@ void searchScreen() {
 void confirmScreen() {
     controlCenterScreen();
     vhui::ConfirmView v;
-    v.title = "Deposit $10,000 to bank";
+    v.title = "Deposit to bank";
     v.question = "Deposit $10,000 into the bank account? This changes the save and cannot be undone from the menu.";
     v.detail = "[Lab] feature: experimental, not verified in game. Details in the inspector.";
     v.destructive = true;
@@ -630,11 +635,36 @@ bool sameColour(uint32_t bgra, uint32_t rgba) {
     return abs(r - R) < 14 && abs(g - G) < 14 && abs(b - B) < 14;
 }
 
+// Mini bar (Settings > Panel style): small, at the left edge, every row and tab clickable, nothing overlaps.
+void testMiniBar() {
+    const Rect p = vhmini::panel();
+    expect(inside(p, kScreen), "mini bar on screen");
+    expect(p.x + p.w < vhhub::kRefW * 0.2f && p.w * p.h < vhhub::kRefW * vhhub::kRefH * 0.09f, "mini bar leaves the screen free");
+    expect(!vhmini::closeButton().overlaps(vhmini::fullButton()), "mini bar: buttons apart");
+    for (int i = 0; i < vhmini::kRows; ++i) {
+        expect(inside(vhmini::rowRect(i), p), "mini bar: row inside the panel");
+        if (i) expect(!vhmini::rowRect(i).overlaps(vhmini::rowRect(i - 1)), "mini bar: rows apart");
+    }
+    expect(vhmini::rowRect(vhmini::kRows - 1).y + vhmini::kRowH < p.y + p.h - vhmini::kFootH + 4, "mini bar: hint below the rows");
+    for (int i = 0; i < vhmini::kTabs; ++i) expect(inside(vhmini::tabRect(i), p), "mini bar: tab inside the panel");
+    vhmini::View v;
+    v.tabs = {"Player", "Guns", "Car", "Travel", "World", "Guards"};
+    v.rows.resize(vhmini::kRows, {"Teleport to waypoint", "Heavy weapons", 2, false});
+    v.hint = "A long description that does not fit on one line of the small panel and is cut after the second line, always.";
+    vhmini::Kinds k;
+    k.tab = 1, k.row = 2, k.full = 3, k.close = 4, k.backdrop = 5;
+    g_hits.clear();
+    vhmini::draw(v, k, record);
+    expect(hitsOf(1) == vhmini::kTabs && hitsOf(2) == vhmini::kRows && hitsOf(3) == 1 && hitsOf(4) == 1, "mini bar: hit regions");
+    expect(!g_hits.empty() && g_hits.front().kind == 5, "mini bar: the panel itself is the lowest hit region");
+}
+
 }  // namespace
 
 // Optional argument: a directory to save the rendered screens as PNG (sample data).
 int wmain(int argc, wchar_t** argv) {
     testLabels();
+    testMiniBar();
     testHomeMove();
     testGeometry();
 
@@ -685,7 +715,7 @@ int wmain(int argc, wchar_t** argv) {
         for (const Hit& hit : g_hits)
             expect(hit.x >= 0 && hit.y >= 0 && hit.x + hit.w <= 1.0001f && hit.y + hit.h <= 1.0001f, "hit on screen");
         expect(hitsOf(H_GROUP) == 6 && hitsOf(H_LOGGER) == 1 && hitsOf(H_LAUNCHER) >= 1 && hitsOf(H_SEARCH) >= 1 &&
-                   hitsOf(H_LABS) == 1,
+                   hitsOf(H_LABS) == 1 && hitsOf(H_MINI) == 1,
                "chrome hit regions");
         rt->BeginDraw();
         paint(rt, dw, wic, g_building, w, h);

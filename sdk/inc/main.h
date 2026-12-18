@@ -103,6 +103,12 @@ VH_API BOOL spawnPed(uint64_t modelKey, Vector3 pos, float heading, Ped* out);
 // 0x63701876, is the Duke 1922), the key HAS_PED_GOT_WEAPON and SET_CURRENT_PED_WEAPON take too. FALSE when the
 // game refused it or this build is unknown; ViceHook.log says why. Ported from ViceHook 0.6.0.
 VH_API BOOL giveWeapon(Ped ped, uint32_t weaponKey);
+// The same two requests without waiting: they return a ticket at once (0: refused, or 96 are under way). asyncState tells
+// how far it is: 1 running, 2 done (OUT has the new ped, which is hidden until SET_ENTITY_VISIBLE), 3 refused or unknown.
+// Ask for a spawn ticket until it is 2 or 3, and use or delete the ped; a weapon ticket may be forgotten.
+VH_API uint32_t giveWeaponStart(Ped ped, uint32_t weaponKey);
+VH_API uint32_t spawnPedStart(uint64_t modelKey, Vector3 pos, float heading);
+VH_API int asyncState(uint32_t ticket, Entity* out);
 
 // ---- Vehicle parts --------------------------------------------------------
 // Every look in this game is a part (paint, rims, tints, neon, liveries, body parts, performance parts), each a

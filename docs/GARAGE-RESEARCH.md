@@ -44,7 +44,96 @@ Safety:
 Method: worldsmith by worldsmithh (GPL-3.0), as used in Raxu14/palmline. The code in `menu/garage_items.h` and
 `menu/menu.cpp` is VINCØ's own.
 
+## State on 2026-12-16
+
+- The experiment has not been run in game yet: no log line of it and no `saves.before-vinco-garage-*` folder exist, so
+  its effect is unproven. Until it is, no garage has more places than the game gives it.
+- "Garage slots: read limits" was run twice and got no non-zero answer: the item database does not hold the limit.
+- No public source checked (Kerosene, Riptide, VISE, vicehook, ghst-trainer, MKTrainerVI, palmline) extends a garage;
+  those that copy cars only use free spots that the garage already shows. That hints that a spot beyond the limit may
+  be saved but not shown.
+
+## First run in game (2026-12-17)
+
+- The list found 11 garages (9 x `garage_01`, 2 x `garage_02`, 13 spots), 9 parked cars and 1,456 items. No car was beyond a
+  limit.
+- The copy went to spot 1 of a `garage_01`. The transaction was accepted (result 0), but no car was found in that spot in
+  about a minute of searching, until the game was closed. So the game most likely drops a car beyond the limit. Not proven
+  yet: the old code did not write down whether the item turned up somewhere else.
+- The search itself held the game for about 2.4 s at a time (a region query before each of about 13,000 reads). Fixed the
+  same day: block reads, a 2 s limit, and a clear result line (`NOT KEPT` with the new items elsewhere, or `car item ...`).
+- New control row: the same copy into a free spot that a garage does show.
+
+## Second run in game (2026-12-17): the size is a real limit
+
+- Control: a car copied into the free spot 0 of a `garage_01` stayed (1,456 items before, 1,465 after: the car and its 8 parts).
+- Beyond the limit: the same order for spot 1 of a `garage_01` was accepted and dropped; not one new item anywhere.
+- So the method works, and the number of spots comes from the garage item.
+
+## Next: a larger garage item
+
+`garage_03` exists in game-written saves (the penthouse) in the same slot (`slotid_garage`) of the same kind of container
+(`slotid_garage_container`) as `garage_01` (fact from NotHGM/save-garage). The row *enlarge a garage to 3 spots* swaps the item
+of one garage that has nothing to lose, checks each step, and puts the old item back when the game refuses.
+Unknown: whether the interior of a one-car garage has places for more cars.
+
+## Third run in game (2026-12-17): the larger garage item is accepted
+
+- `garage_01` of property `4035403B` was taken out and `garage_03` put in; the game kept it (`FB904456`, 1,465 items before and after).
+- Two cars were then copied into its spots 0 and 1 and both were kept with their parts. Spot 1 was refused in a `garage_01`.
+
+## Confirmed in game (2026-12-17)
+
+- The enlarged garage and its cars survive saving, restarting and loading. The interior shows one car only; the game calls the
+  others by phone, so the physical place does not matter.
+- The game's own line when registering a car read "14/13 vehicles stored".
+
+Where does the 13 come from? At that moment the garages had 8 x 1 + 3 + 2 = 13 spots without the 2 of the safehouse parking, and
+15 with it. Before the enlarging it was 11 and 13. So 13 is either the live sum without safehouse parking (then every
+enlarged garage raises it by 2 and registering works again), or an old sum that is never updated. One more enlarged garage
+decides it: 15 means live.
+
+## Second garage enlarged, by choice (2026-12-17 01:21)
+
+- The list showed 12 cars in 15 spots (13 without the safehouse parking) and 15 saved cars in all: two stood in
+  `vehicle_storage_personal` (cars that are out), one in the phone-list storage `D74179C5`.
+- The chosen garage (property `D11302F8`) became a `garage_03`; its car, an exact copy of others, left with its 8 parts. The
+  first use of removing a car with its parts: all 10 items gone.
+- Sums afterwards: 14 saved cars, 15 spots without the safehouse parking (17 with it).
+
+## Where the 13 comes from (2026-12-17)
+
+After enlarging two garages, saving, restarting and loading, the game still showed "13/13 vehicles stored". A read of the running
+game's memory (nothing written) found the reason:
+
+- Property table at image+`0x07BD5BE8` (pointer, u16 count 27), `0x90` bytes each: `+0x00` name label, `+0x08` property, `+0x0C`
+  kind, `+0x48` entries, `+0x58` places (pointer, u16 count, u16 capacity), `+0x68` activation. (Table address and strides:
+  ragetools/vi-natives; its offsets start 8 bytes later.)
+- A place is `0x40` bytes: `+0x00` name, `+0x04` id, `+0x10` x y z, `+0x20` heading, `+0x24` type, `+0x2C` flags.
+- Type `0x4A9327BF` is a parking spot: one `slotid_vehicle_0` in each one-car garage, `_0` and `_1` in the two-car garage and in
+  the safehouse parking, plus one `valet_parking`. Without the valet spot the 11 owned properties have exactly 13.
+
+So the number belongs to the property, not to the garage item. This also explains why only one car stands inside an enlarged
+garage. The row *the game counts the new spots* gives those properties a longer copy of the list.
+
+## Where the size is stored (2026-12-17, read only)
+
+Two earlier statements in this file were wrong: the item database does hold the limit, and the probe of 2026-12-13 got zeros only
+because its arguments were shifted by one.
+
+- Item database: pointer at image+`0x0ABB75A0`; sorted table at `+0x58` (pointer, u16 count), `0x68` bytes an entry: item hash at
+  `+0x00`, item info at `+0x08` (pointer to the record, then the hash again). The record holds the slots the item offers at
+  `+0x18` / `+0x20` (12 bytes each) and the slots it fits into at `+0x28` / `+0x30` (4 bytes each).
+- The game has five garage items: `garage_01`, `garage_02`, `garage_03`, `garage_05` and **`garage_10`**, each offering
+  `slotid_vehicle_0` .. `N-1`. All 388 items that fit into a vehicle spot fit into `slotid_vehicle_0` .. `_19`.
+- An inventory item knows its type only by one pointer (`+0x38`) to the item info. No second copy of the hash was found.
+
+*All garages: 10 spots* changes that pointer to the info of `garage_10`; the cars stay under the garage item. It also gives the
+properties their longer place list, but only while the player is more than 300 m away (off again within 250 m), so that the game
+does not place cars in the walls of a small garage.
+
 ## Open
 
-In-game test: list → copy → save → reload → look in the garage (does the extra car show, can it be taken out?) →
-list again. Report the log lines in an issue.
+1. Do all 10 spots work, and do they survive saving, restarting and loading?
+2. Is there a limit of about 40 cars in all?
+3. *Remove the copy* in game.

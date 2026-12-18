@@ -68,6 +68,7 @@ inline Rect labsBlock() { return {12, 900, kSidebarW - 24, 112}; }
 inline Rect launcherButton() { return {264, 16, 44, 44}; }
 inline Rect searchField() { return {324, 16, 760, 44}; }
 inline Rect loggerChip() { return {1436, 22, 196, 32}; }
+inline Rect miniBarButton() { return {1292, 22, 128, 32}; }  // switches to the mini bar at once (2026-12-16)
 
 // Rough text width (no text measuring in the overlay): Segoe UI averages ~0.52 em, caps ~0.64 em.
 inline float textW(const std::string& s, float px, bool caps = false) {
@@ -125,7 +126,7 @@ inline void launcherIcon(float x, float y, float s, uint32_t c) {
 
 // ---------------------------------------------------------------- frame: backdrop, header, sidebar, footer
 struct HitKinds {
-    int group = 0, pageTab = 0, logger = 0, launcher = 0, search = 0, labs = 0;
+    int group = 0, pageTab = 0, logger = 0, launcher = 0, search = 0, labs = 0, mini = 0;
 };
 
 struct FrameView {
@@ -178,6 +179,10 @@ inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
     TC(v.loggerState == 0 ? "LOGGER: N/A" : v.loggerState == 2 ? "LOGGER: ON" : "LOGGER: OFF", lc.x + 32, lc.y, lc.h, 12.5f,
        lcol);
     hit(onHit, lc, k.logger, 0);
+    if (k.mini) {
+        button(miniBarButton(), "MINI BAR", kOutline, 11.5f);
+        hit(onHit, miniBarButton(), k.mini, 0);
+    }
     R(1652, 18, 1, 40, kLine);
     TC(v.build, kRefW - 24, 0, kHeaderH, 12.5f, kMuted, 2);
 

@@ -83,6 +83,8 @@ void logf(const char* fmt, ...) {
 // ---- Redirected imports of the menu (its import address table only) ----------------------------------------------
 HWND WINAPI fakeForegroundWindow() { return g_window; }
 SHORT WINAPI fakeAsyncKeyState(int) { return 0; }
+bool g_leftDown = false, g_mouseMode = false;  // the simulated mouse of the style test
+float g_mouseX = 0.f, g_mouseY = 0.f;
 
 void patchImport(HMODULE module, const char* dll, const char* name, void* replacement) {
     auto* base = reinterpret_cast<uint8_t*>(module);
@@ -286,6 +288,26 @@ void settle(int frames) {
     }
 }
 
+// Clicks the middle of the first text of the frame that reads `text` (a button caption). False: no such text.
+bool clickText(const wchar_t* text) {
+    for (auto& it : g_frame)
+        if (it.kind == TEXT_ && it.str == text) {
+            g_mouseX = it.x;
+            g_mouseY = it.y + 0.004f;
+            g_leftDown = true;
+            runFrame();
+            g_leftDown = false;
+            settle(10);
+            return true;
+        }
+    return false;
+}
+bool frameHas(const wchar_t* text) {
+    for (auto& it : g_frame)
+        if (it.kind == TEXT_ && it.str == text) return true;
+    return false;
+}
+
 // Texts of the frame without digits (clocks and counters change from frame to frame).
 std::wstring signature(const std::vector<Item>& items) {
     std::wstring s;
@@ -315,7 +337,7 @@ PR_API void keyboardHandlerRegister(void (*h)(DWORD, WORD, BYTE, BOOL, BOOL, BOO
 PR_API void keyboardHandlerUnregister(void (*h)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL)) {
     g_keyHandlers.erase(std::remove(g_keyHandlers.begin(), g_keyHandlers.end(), h), g_keyHandlers.end());
 }
-PR_API bool keyDownRaw(int) { return false; }
+PR_API bool keyDownRaw(int vk) { return vk == VK_LBUTTON && g_leftDown; }
 PR_API void blockGameInput(uint32_t) {}
 PR_API void blockGameKey(int) {}
 PR_API BOOL setScriptClockFrozen(BOOL) { return TRUE; }
@@ -354,8 +376,13 @@ PR_API void drawImageRegion(int texture, float x, float y, float w, float h, int
 }
 PR_API void unloadTexture(int) {}
 PR_API void showNotification(const char* utf8) { logf("notification: %s", utf8 ? utf8 : ""); }
-PR_API void overlaySetMouseMode(bool) {}
-PR_API bool overlayMousePosition(float*, float*) { return false; }
+PR_API void overlaySetMouseMode(bool on) { g_mouseMode = on; }
+PR_API bool overlayMousePosition(float* x, float* y) {
+    if (!g_leftDown || !x || !y) return false;
+    *x = g_mouseX;
+    *y = g_mouseY;
+    return true;
+}
 PR_API int overlayTakeMouseWheel() { return 0; }
 PR_API BOOL spawnObject(uint64_t, float, float, float, int*) { return FALSE; }
 PR_API BOOL spawnVehicle(uint64_t, float, float, float, float, int*) { return FALSE; }
@@ -433,6 +460,37 @@ PR_API int vhRenderPages(const wchar_t* asiPath, const wchar_t* outDir) {
         }
         return ok;
     };
+    // VH_RENDER_STYLES=1: only the two designs, switched with the menu open (round 31): start on the mini bar, NUM * to
+    // the full screen, the MINI BAR button back, FULL SCREEN on the bar to the full screen. Exit 5 when one did not show.
+    if (GetEnvironmentVariableW(L"VH_RENDER_STYLES", nullptr, 0)) {
+        auto isBar = [] { return frameHas(L"FULL SCREEN") && !frameHas(L"MAIN NAVIGATION"); };
+        auto isFull = [] { return frameHas(L"MINI BAR") && !frameHas(L"FULL SCREEN"); };
+        bool ok = isBar();
+        logf("style test: bar at start %d", isBar());
+        shot(L"style_1_bar.png");
+        press(VK_MULTIPLY);
+        settle(10);
+        logf("style test: NUM * -> full %d", isFull());
+        ok = ok && isFull();
+        shot(L"style_2_full.png");
+        ok = clickText(L"MINI BAR") && isBar() && ok;
+        logf("style test: MINI BAR -> bar %d", isBar());
+        shot(L"style_3_bar.png");
+        ok = clickText(L"FULL SCREEN") && isFull() && ok;
+        logf("style test: FULL SCREEN -> full %d, mouse %d", isFull(), g_mouseMode);
+        press(VK_F4);
+        settle(10);
+        logf("style test: F4 closes %d", !isFull() && !isBar());
+        press(VK_F4);
+        settle(10);
+        logf("style test: F4 opens the last design %d", isFull());
+        ok = ok && isFull();
+        if (index) fclose(index);
+        logf("style test: %s", ok ? "PASS" : "FAIL");
+        if (g_unload) g_unload();
+        if (g_log) fclose(g_log);
+        return ok ? 0 : 5;
+    }
     for (int group = 0; group < 14; ++group) {
         std::set<std::wstring> inGroup;
         for (int page = 0; page < 10; ++page) {

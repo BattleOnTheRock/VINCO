@@ -68,6 +68,9 @@ void testIndex() {
     expect(report.rejected == 7, "seven malformed lines rejected");
     expect(!report.problems.empty() && report.problems.size() <= 8, "problems reported (bounded)");
     expect(index.Size() == 4 && index.PageCount() == 3, "size and distinct pages");
+    AtlasIndex clothes;  // variants of one garment share its picture
+    const LoadReport shared = clothes.Parse("clothing\tnative_hash32\t0x03473C39\t3\t26\nclothing\tnative_hash32\t0xE244EEE5\t3\t26\n");
+    expect(shared.entries == 2 && shared.conflicts == 0, "two clothing variants on one tile");
     TileRef ref;
     expect(index.Find("vehicle", "spawn_key64", "0x3D45E1E69EC09232", ref) && ref.page == 0 && ref.tile == 5,
            "find normalised key, first entry kept");

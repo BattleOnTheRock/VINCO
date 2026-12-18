@@ -63,7 +63,7 @@ install(TARGETS ViceHook RUNTIME DESTINATION bin ARCHIVE DESTINATION SDK/lib)
 install(TARGETS ViceMenu RUNTIME DESTINATION bin)
 install(DIRECTORY sdk/inc/ DESTINATION SDK/inc)
 install(FILES README.md LICENSE NOTICE.md DESTINATION .)
-install(FILES third_party/LICENSE-MinHook.txt third_party/LICENSE-Lua.txt DESTINATION .)
+install(FILES third_party/LICENSE-MinHook.txt third_party/LICENSE-Lua.txt third_party/LICENSE-Kerosene.txt DESTINATION .)
 # Model names and the VINCO header logo. The name list is local data (vi-data, SixStarMods, NotHGM) and may be absent
 # in a public checkout: the menu then shows hashes instead of names.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ViceHook_ModelNames.tsv")

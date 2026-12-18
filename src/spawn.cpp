@@ -19,7 +19,8 @@ constexpr size_t kPinRva = 0x381A110, kUnpinRva = 0x205D410;  // strong handle h
 constexpr uint64_t kObjectTask = 0x5A67CA801EB43EC7ull, kVehicleTask = 0xB160382E3F59FF92ull,
                    kPedTask = 0x50C400F33D4A0D55ull, kGiveTask = 0x8DD851918FCDCCA4ull;
 constexpr uint64_t kCreateObject = 0xB5D931480F975EE7ull, kCreateVehicle = 0xE964952958DEF7B3ull,
-                   kCreatePed = 0x84FAC91ED5FE7B56ull, kGiveItem = 0xF6B90B9A3B4F8493ull;  // VI_GIVE_ITEM_TO_PED_ASYNC
+                   kCreatePed = 0x84FAC91ED5FE7B56ull, kSetEntityVisible = 0x37B27ED0E86B4B03ull,
+                   kGiveItem = 0xF6B90B9A3B4F8493ull;  // VI_GIVE_ITEM_TO_PED_ASYNC
 constexpr int kMaxFrames = 300;
 
 bool readable(uint64_t p, size_t n) {
@@ -213,11 +214,8 @@ VH_API BOOL spawnObject(uint64_t modelKey, Vector3 pos, Object* out) {
     return finish(nativeCall()[0], out, what);
 }
 
-VH_API BOOL spawnPed(uint64_t modelKey, Vector3 pos, float heading, Ped* out) {
-    const char* what = "spawnPed";
-    if (!out || !ready(what)) return FALSE;
-    uint32_t token = tokenFor(kPedTask);
-    if (!token) return vhLog("%s: no ped task type in this script program", what), FALSE;
+namespace {
+uint64_t issuePed(uint64_t modelKey, Vector3 pos, float heading, uint32_t token) {
     // The game's own calls: model, position, heading, true, false, true, (unread), a per-call u64 (0 works),
     // -15793149, true, two cells {0, a managed object} (0, 0 work), type token.
     uint64_t cells[14] = {modelKey, 0, 0, 0, 1, 0, 1, 0, 0, static_cast<uint32_t>(-15793149), 1, 0, 0, token};
@@ -225,7 +223,32 @@ VH_API BOOL spawnPed(uint64_t modelKey, Vector3 pos, float heading, Ped* out) {
     memcpy(&cells[3], &heading, 4);
     nativeInit(kCreatePed);
     for (uint64_t c : cells) nativePush64(c);
-    return finish(nativeCall()[0], out, what);
+    return nativeCall()[0];
+}
+uint64_t issueGive(Ped ped, uint32_t weaponKey, uint32_t token) {
+    uint32_t req[12] = {};
+    req[4] = weaponKey, req[6] = 2, req[7] = 0xFFFFFFFF, req[9] = 0xE4DF46D5;
+    uint64_t cells[10] = {};
+    memcpy(&cells[0], &ped, sizeof(Entity));
+    memcpy(&cells[2], req, sizeof(req));
+    cells[9] = token;
+    nativeInit(kGiveItem);
+    for (uint64_t c : cells) nativePush64(c);
+    return nativeCall()[0];
+}
+}  // namespace
+
+VH_API BOOL spawnPed(uint64_t modelKey, Vector3 pos, float heading, Ped* out) {
+    const char* what = "spawnPed";
+    if (!out || !ready(what)) return FALSE;
+    uint32_t token = tokenFor(kPedTask);
+    if (!token) return vhLog("%s: no ped task type in this script program", what), FALSE;
+    if (!finish(issuePed(modelKey, pos, heading, token), out, what)) return FALSE;
+    // A ped made with these cells can come out hidden (ViceHook 0.10.1, seen in game 2026-12-13 under larp).
+    nativeInit(kSetEntityVisible);
+    for (uint64_t c : {out->a, out->b, uint64_t{1}}) nativePush64(c);
+    nativeCall();
+    return TRUE;
 }
 
 VH_API BOOL spawnVehicle(uint64_t modelKey, Vector3 pos, float heading, Vehicle* out) {
@@ -253,15 +276,104 @@ VH_API BOOL giveWeapon(Ped ped, uint32_t weaponKey) {
     if (!weaponKey || !ready(what)) return FALSE;
     uint32_t token = tokenFor(kGiveTask);
     if (!token) return vhLog("%s: no give task type in this script program", what), FALSE;
-    uint32_t req[12] = {};
-    req[4] = weaponKey, req[6] = 2, req[7] = 0xFFFFFFFF, req[9] = 0xE4DF46D5;
-    uint64_t cells[10] = {};
-    memcpy(&cells[0], &ped, sizeof(Entity));
-    memcpy(&cells[2], req, sizeof(req));
-    cells[9] = token;
-    nativeInit(kGiveItem);
-    for (uint64_t c : cells) nativePush64(c);
-    if (!finish(nativeCall()[0], nullptr, what)) return FALSE;
+    if (!finish(issueGive(ped, weaponKey, token), nullptr, what)) return FALSE;
     vhLog("%s: gave 0x%08X", what, weaponKey);
     return TRUE;
+}
+
+// ---- The same requests without waiting (VINCO, 2026-12-17). The task is pinned as finish() does and looked at again on
+// every later call; scriptWait is never called, so a caller that hands out many weapons keeps its every-frame work.
+namespace {
+struct AsyncTask {
+    uint64_t holder[4] = {};
+    uint32_t ticket = 0;
+    int state = 0;  // 0 free, 1 running, 2 done, 3 refused or never finished
+    bool entity = false;
+    ULONGLONG since = 0;
+    Entity result;
+};
+AsyncTask g_async[96];
+uint32_t g_asyncTicket = 0;
+
+void asyncSweep() {
+    const ULONGLONG now = GetTickCount64();
+    for (AsyncTask& t : g_async) {
+        if (t.state >= 2 && (!t.entity || now - t.since > 60000)) {  // nobody asks for a finished weapon task
+            if (now - t.since > 2000) t = AsyncTask{};
+            continue;
+        }
+        if (t.state != 1) continue;
+        uint64_t q[8] = {};
+        const uint64_t at = resolveStrong(static_cast<uint32_t>(t.holder[0]));
+        if (at && rd(at, q, sizeof(q)) && ((q[2] >> 16) & 0xFF) == 5) {
+            engineCall(kUnpinRva, t.holder, nullptr);
+            t.state = q[4] ? 3 : 2;
+            t.since = now;
+            if (t.entity && t.state == 2) {
+                memcpy(&t.result, &q[5], sizeof(Entity));
+                if (!t.result.valid()) t.state = 3;
+            }
+        } else if (now - t.since > 20000) {  // stays pinned for good, as in finish(): releasing a running task is worse
+            vhLog("async request %u: not done after 20 s", t.ticket);
+            t.state = 3;
+            t.since = now;
+        }
+    }
+}
+uint32_t asyncHold(uint64_t task, bool entity, const char* what) {
+    asyncSweep();
+    for (AsyncTask& t : g_async) {
+        if (t.state) continue;
+        t = AsyncTask{};
+        if (!readable(task, 0x40) || engineCall(kPinRva, t.holder, reinterpret_cast<void*>(task)) ||
+            !static_cast<uint32_t>(t.holder[0])) {
+            vhLog("%s: the native gave no task it could hold", what);
+            t = AsyncTask{};
+            return 0;
+        }
+        if (!++g_asyncTicket) ++g_asyncTicket;
+        t.ticket = g_asyncTicket;
+        t.state = 1;
+        t.entity = entity;
+        t.since = GetTickCount64();
+        return t.ticket;
+    }
+    return 0;
+}
+bool asyncRoom() {
+    asyncSweep();
+    for (const AsyncTask& t : g_async)
+        if (!t.state) return true;
+    return false;
+}
+}  // namespace
+
+VH_API uint32_t giveWeaponStart(Ped ped, uint32_t weaponKey) {
+    const char* what = "giveWeaponStart";
+    if (!weaponKey || !ready(what) || !asyncRoom()) return 0;
+    const uint32_t token = tokenFor(kGiveTask);
+    if (!token) return 0;
+    return asyncHold(issueGive(ped, weaponKey, token), false, what);
+}
+
+VH_API uint32_t spawnPedStart(uint64_t modelKey, Vector3 pos, float heading) {
+    const char* what = "spawnPedStart";
+    if (!ready(what) || !asyncRoom()) return 0;
+    const uint32_t token = tokenFor(kPedTask);
+    if (!token) return 0;
+    return asyncHold(issuePed(modelKey, pos, heading, token), true, what);
+}
+
+VH_API int asyncState(uint32_t ticket, Entity* out) {
+    if (out) *out = Entity{};
+    if (!ticket) return 3;
+    asyncSweep();
+    for (AsyncTask& t : g_async) {
+        if (!t.state || t.ticket != ticket) continue;
+        const int state = t.state;
+        if (state == 2 && out) *out = t.result;
+        if (state >= 2) t = AsyncTask{};
+        return state;
+    }
+    return 3;
 }

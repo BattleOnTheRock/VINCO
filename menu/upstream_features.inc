@@ -18,6 +18,9 @@ F vhExport(const char* name) {
     return m ? reinterpret_cast<F>(GetProcAddress(m, name)) : nullptr;
 }
 using GiveWeaponFn = BOOL (*)(Ped, uint32_t);
+using GiveStartFn = uint32_t (*)(Ped, uint32_t);
+using SpawnStartFn = uint32_t (*)(uint64_t, Vector3, float);
+using AsyncStateFn = int (*)(uint32_t, Entity*);
 using GetPartsFn = int (*)(Vehicle, uint32_t*, int);
 using PartFn = BOOL (*)(Vehicle, uint32_t);
 
@@ -139,15 +142,11 @@ bool writeFileAtomic(const std::filesystem::path& path, const std::string& text)
 }
 
 // ---------------------------------------------------------------------------
-// Teleport to a point: held high above it until its collision has loaded, then lowered (the waypoint's way, which
-// ViceHook 0.8.0 uses for its landmarks too). Saved positions are exact and go straight there.
+// Teleport to a point, the waypoint's way: held over it until the ground has loaded. Saved positions are exact and go
+// straight there.
 // ---------------------------------------------------------------------------
 void startTeleportTo(Vector3 dest, const std::string& what) {
-    g_tp.dest = dest;
-    g_tpWhat = what;
-    g_tp.phase = 1;
-    g_tp.until = GetTickCount64() + 4000;
-    teleport(mover(), vec(dest.x, dest.y, 800.f));
+    beginTeleport(dest, what);
 }
 
 // ---------------------------------------------------------------------------
@@ -563,6 +562,55 @@ int giveWeaponsGame(const vhup::GiveWeapon* list, int count) {
     return ok;
 }
 
+// One weapon for any person (bodyguards, riot, People Nearby). False: the DLL has no giveWeapon or the game refused.
+bool giveWeaponTo(const Ped& p, uint32_t key) {
+    const auto give = vhExport<GiveWeaponFn>("giveWeapon");
+    if (!give) return notifyNeedsHook("Give weapon"), false;
+    return give(p, key) != FALSE;
+}
+// The same for a crowd: hands the request over and goes on (0.1 s each otherwise, in which nothing else of the menu runs).
+// The read-back is the caller's. With an older ViceHook.dll: the waiting call.
+bool giveWeaponSoon(const Ped& p, uint32_t key) {
+    static const auto start = vhExport<GiveStartFn>("giveWeaponStart");
+    if (start && start(p, key)) return true;
+    return giveWeaponTo(p, key);
+}
+// A person, created without waiting. Ticket 0: not possible (older ViceHook.dll or refused).
+uint32_t spawnPersonSoon(uint64_t model, const Vector3& at, float heading) {
+    static const auto start = vhExport<SpawnStartFn>("spawnPedStart");
+    return start ? start(model, at, heading) : 0;
+}
+int spawnPersonState(uint32_t ticket, Ped* out) {  // 1 running, 2 done, 3 failed
+    static const auto state = vhExport<AsyncStateFn>("asyncState");
+    return state ? state(ticket, out) : 3;
+}
+
+// The item key of a Weapon Library entry: joaat of weaponspec_<name>_default (some melee weapons: _01a), taken only when
+// the game's item list has it, so nothing is guessed. 0: no item of that name.
+uint32_t weaponItemKey(const std::string& modelName) {
+    if (modelName.rfind("weapon_", 0) != 0) return 0;
+    for (const char* tail : {"_default", "_01a"}) {
+        const uint32_t key = joaat(("weaponspec_" + modelName.substr(7) + tail).c_str());
+        for (const auto& g : vhup::kWeapons)
+            for (int i = 0; i < g.count; ++i)
+                if (g.weapons[i].key == key) return key;
+    }
+    return 0;
+}
+
+// Weapon Library > GIVE: the game's own give, read back with the item key. The old way (the inventory request with the
+// weapon type's hash) is refused for melee weapons and was never confirmed for the stun gun and thrown weapons; it
+// stays for the few entries without an item key.
+void giveLibraryWeapon(Hash weapon, const char* modelName) {
+    const uint32_t key = weaponItemKey(modelName);
+    if (!key) return giveWeapon(weapon, modelName);
+    const Ped p = me();
+    if (playerHasWeapon(p, key)) return notify(std::string("Weapon: you already own ") + modelName + " - use EQUIP IF OWNED");
+    if (!giveWeaponTo(p, key)) return notify(std::string("Weapon: the game refused ") + modelName + " (ViceHook log)");
+    for (int i = 0; i < 30 && !playerHasWeapon(p, key); ++i) WAIT(0);
+    notify(std::string("Weapon: ") + modelName + (playerHasWeapon(p, key) ? " is in your inventory" : " was given but is not listed as yours"));
+}
+
 // The player's weapon sets (Weapons > Weapon set): groups of vhup::kWeapons by title.
 int giveWeaponSetGame(int set) {
     static const std::vector<std::vector<std::string>> kSets = {
@@ -582,19 +630,28 @@ int giveWeaponSetGame(int set) {
     return total;
 }
 
+// "Give every weapon" leaves these out (ViceHook 0.10.1, #18): with them given, picking unarmed kept switching weapons.
+bool wheelWeapons(const vhup::WeaponGroup& g) {
+    const std::string title = g.title;
+    return title != "Tools" && title != "Sports" && title != "Other";
+}
+
 void buildWeaponGivePage() {
     std::vector<Item> items;
     int total = 0;
-    for (const auto& g : vhup::kWeapons) total += g.count;
+    for (const auto& g : vhup::kWeapons)
+        if (wheelWeapons(g)) total += g.count;
     items.push_back(described(action("Give every weapon (" + std::to_string(total) + ")", [] {
         int ok = 0, all = 0;
         for (const auto& g : vhup::kWeapons) {
+            if (!wheelWeapons(g)) continue;
             const int n = giveWeaponsGame(g.weapons, g.count);
             if (n < 0) return;
             ok += n, all += g.count;
         }
         notify("Gave " + std::to_string(ok) + " of " + std::to_string(all) + " weapons (weapon wheel)");
-    }), "Every weapon of the game's item catalogue, one after the other (takes a few seconds; presses made meanwhile "
+    }), "Every weapon of the weapon wheel, one after the other; tools, sports items and Other are given on their own below, "
+        "because with them picking unarmed kept switching weapons (takes a few seconds; presses made meanwhile "
         "are ignored). The game's own weapon-cheat call, run in game under larp by ViceHook 0.6.1."));
     for (size_t gi = 0; gi < std::size(vhup::kWeapons); ++gi) {
         const auto& g = vhup::kWeapons[gi];
