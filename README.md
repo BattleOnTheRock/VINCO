@@ -212,8 +212,9 @@ by its debug record (`game_scarlett_master.pdb`), whatever the layer calls the m
 |---|---|---|
 | **CNF-Larp** | `mods` beside `larp.exe` | **tested**: VINCØ is developed and tested on it |
 | larpcity/larp and other Larp forks (repository blocked on GitHub since 2026-12-15) | `mods` beside `larp.exe` | expected to work, not tested |
+| VODKA (built on Larp) | the launcher's `mods` folder | **partly confirmed**: a user's log with VINCØ 0.3.4 ([issue #1](https://github.com/BattleOnTheRock/VINCO/issues/1)) shows it loads and runs (game build found, menu, overlay, pad and balances work); further tests are in progress |
 | VIctory | `%LOCALAPPDATA%\victory\mods` | ViceHook itself is tested there by its author; VINCØ is not tested |
-| darner, foxhound, VODKA and other VIctory forks | the layer's own `mods` folder | not tested |
+| darner, foxhound and other VIctory forks | the layer's own `mods` folder | not tested |
 
 If you run VINCØ on another layer, please [open an issue](https://github.com/BattleOnTheRock/VINCO/issues) with the result and the first lines of
 `ViceLogs\ViceHook_<date>_<time>.log`.
@@ -259,7 +260,7 @@ ViceHook names, so existing guides and plugins keep working.
 
 | Key | Mouse | |
 |---|---|---|
-| **F4** | | open / close the menu (closing gives the game its mouse and keyboard back) |
+| **F4** | | open / close the menu (closing gives the game its mouse and keyboard back); a second key of your choice: *SYSTEM › Menu Keys › Open / close menu* |
 | | click | choose a group, page or row; click a switch to toggle it |
 | | wheel, scroll bar | scroll lists |
 | Num 8 / Num 2 | | move |
@@ -806,7 +807,7 @@ save folder by itself before it writes.
 | Auto-rob and auto-sell vehicles | planned; needs a native trace of a robbery and a sale done by hand |
 | Bone aim | planned, not started |
 | Update check | planned: an optional check for a new release once per game start (prebuilt releases with checksums are available) |
-| Other compatibility layers | only CNF-Larp is tested |
+| Other compatibility layers | only CNF-Larp is tested; VODKA is partly confirmed by a user's log, further tests are in progress |
 | Bug tracker | planned: a list of known bugs and their state, kept up to date in this repository |
 | Minimal second design | built 2026-12-16: *Settings › Panel style › Mini bar (left)*, a small bar with 48 functions in six tabs; optional, the full screen stays the default; both designs switch at once while the menu is open |
 | Online lock | planned (fair play): a module that blocks every menu function as soon as the game is in an online session |

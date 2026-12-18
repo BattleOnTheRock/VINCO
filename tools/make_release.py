@@ -42,7 +42,7 @@ please send bugs and wishes only to [this repository's issues]({repo}/issues).
 > or Take-Two Interactive; contains no game code or game files. Free: **please never pay for it.**
 
 ### Requirements
-- GTA VI, Xbox Series build **1.0.2.1** (PE timestamp 1794606036) on PC through **CNF-Larp** (the only tested layer).
+- GTA VI, Xbox Series build **1.0.2.1** (PE timestamp 1794606036) on PC through **CNF-Larp** (tested) or **VODKA** (partly confirmed by a user's log; further tests are in progress).
 
 ### Install
 1. Download `VINCO-{version}-win64.zip` below. Optional: compare it with `SHA256SUMS.txt`
@@ -58,7 +58,7 @@ Logger filled stay as they are.
   (Release, all {tests} tests passed)
 - the picture and name library: `thumbs/` ({pages} atlas pages), `ViceHook_Thumbs.tsv`, `ViceHook_ModelNames.tsv`,
   `ViceHook_Clothing.tsv`, `ViceHook_Workshop.tsv`
-- `VINCO_Logo.png` and the licence files (`VINCO-LICENSE`, `VINCO-NOTICE.md`, MinHook and Lua licences)
+- `VINCO_Logo.png` and the licence files (`VINCO-LICENSE`, `VINCO-NOTICE.md`, MinHook, Lua and Kerosene licences)
 
 {news}### Highlights
 - {rows} menu rows in 11 groups plus library pages: player, wanted level and money, weapons, vehicles and driving,

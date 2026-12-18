@@ -3662,6 +3662,11 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-18  Release 0.4.1",
+        "The second key to open the menu (asked for by a user) and VODKA partly confirmed as a layer."));
+    rows.push_back(note("2026-12-18  Second key to open the menu",
+        "SYSTEM > Menu Keys > Open / close menu: any free key opens and closes the menu too, also while it is closed; "
+        "F4 keeps working. Saved in ViceMenu_Keys.ini, works at once."));
     rows.push_back(note("2026-12-18  Release 0.4.0",
         "Second release: everything since 0.3.4 below, as source and as a prebuilt download on GitHub Releases."));
     rows.push_back(note("2026-12-18  Give items, customize weapons, weather fix",
@@ -8037,7 +8042,8 @@ bool globalSearchKey(DWORD vk) {
 void onKey(DWORD vk, WORD, BYTE scanCode, BOOL, BOOL, BOOL, BOOL isUpNow) {
     if (!isUpNow && g_open && g_keyCaptureFor >= 0 && vk != VK_F4) { g_keyCaptureGot = static_cast<int>(vk); return; }
     if (!isUpNow && g_open && g_textEdit && textEditKey(vk, scanCode)) return;
-    if (!isUpNow && !g_open && vk != VK_F4) luaQueueKey(vk);  // Lua mods' hotkeys run on the script tick
+    const bool openKey = vk == VK_F4 || (g_secondKey[K_OPEN] && static_cast<int>(vk) == g_secondKey[K_OPEN]);
+    if (!isUpNow && !g_open && !openKey) luaQueueKey(vk);  // Lua mods' hotkeys run on the script tick
     if (!isUpNow && g_open && g_sigPatternEdit && signalPatternKey(vk, scanCode)) return;
     if (!isUpNow && g_open && g_nameDialog.open && nameDialogKey(vk, scanCode)) return;
     if (!isUpNow && g_open && g_confirm.open && vk == VK_RETURN) { InterlockedExchange(&g_confirmEnter, 1); return; }
@@ -8423,7 +8429,7 @@ bool g_holdBlockAfterClose = false;
 bool closingInputHeld() {
     for (int vk : {VK_F4, VK_ESCAPE, VK_NUMPAD0, VK_INSERT, VK_LBUTTON, VK_RBUTTON, VK_MBUTTON})
         if (keyDownRaw(vk)) return true;
-    return false;
+    return g_secondKey[K_OPEN] && keyDownRaw(g_secondKey[K_OPEN]);  // the second open key (Menu Keys) closes it too
 }
 
 void setMenuOpen(bool open) {
@@ -11190,7 +11196,7 @@ void drawHubChrome(int activePage) {
     frame.groups = &g_groups.names;
     frame.activeGroup = g_groups.groupOf(activePage);
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.4.0";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.4.1";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();

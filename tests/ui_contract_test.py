@@ -1131,3 +1131,14 @@ assert "driveRoadNear(" in menu and "g_driveRetries > 5" in menu
 core = (ROOT / "src" / "core.cpp").read_text(encoding="utf-8")
 assert "scanning again for up to 30 s" in core
 print("ui_contract_test round 41 checks: PASS")
+
+# Second key to open and close the menu (2026-12-18, issue #2): F4 always works; the second key is a Menu Keys row,
+# saved in ViceMenu_Keys.ini, not queued as a Lua hotkey and held back from the game while it closes the menu.
+_up = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+assert '{K_OPEN, "Open / close menu", "F4", 0},' in _up, "open key is a Menu Keys row, no second key by default"
+assert 'if (vk == VK_F4) return "F4 opens the menu";' in _up, "F4 itself can never become a second key"
+assert "const bool openKey = vk == VK_F4 || (g_secondKey[K_OPEN] && static_cast<int>(vk) == g_secondKey[K_OPEN]);" in menu
+assert "if (!isUpNow && !g_open && !openKey) luaQueueKey(vk);" in menu
+assert "return g_secondKey[K_OPEN] && keyDownRaw(g_secondKey[K_OPEN]);" in menu
+assert "case VK_F4: return K_OPEN;" in menu, "F4 stays the primary open key"
+print("open key checks PASS")

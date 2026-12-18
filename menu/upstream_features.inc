@@ -678,6 +678,7 @@ void buildWeaponGivePage() {
 // ---------------------------------------------------------------------------
 struct MenuKeyInfo { Key key; const char* name; const char* primary; int def; };
 const MenuKeyInfo kMenuKeys[] = {
+    {K_OPEN, "Open / close menu", "F4", 0},  // asked for in issue #2: F4 always works, the second key too
     {K_UP, "Up", "Num 8", VK_UP},           {K_DOWN, "Down", "Num 2", VK_DOWN},
     {K_LEFT, "Left", "Num 4", VK_LEFT},     {K_RIGHT, "Right", "Num 6", VK_RIGHT},
     {K_SELECT, "Select", "Num 5", VK_RETURN}, {K_BACK, "Back", "Num 0 / Esc", VK_BACK},
@@ -761,8 +762,13 @@ void rebuildKeysPage() {
             g_keyCaptureFor = k;
             g_keyCaptureGot = -1;
             notify("Press the new key (Delete: none, Esc: keep)");
-        }), "Select, then press the key that should do this too. F4, Insert, F5-F10 (larp), mouse buttons and keys "
-            "already in use are refused. Saved in ViceMenu_Keys.ini."));
+        }), k == K_OPEN
+                ? "Select, then press a key that opens and closes the menu too, also while it is closed; F4 keeps working. "
+                  "Pick a key that neither the game nor your layer uses (on Larp and VODKA for example F1 or F2; VIctory "
+                  "uses F1-F3). F4, Insert, F5-F10 (larp), mouse buttons and keys already in use are refused. Saved in "
+                  "ViceMenu_Keys.ini, works at once."
+                : "Select, then press the key that should do this too. F4, Insert, F5-F10 (larp), mouse buttons and keys "
+                  "already in use are refused. Saved in ViceMenu_Keys.ini."));
     }
     items.push_back(confirmed(action("Reset second keys", [] {
         for (const auto& m : kMenuKeys) g_secondKey[m.key] = m.def;
