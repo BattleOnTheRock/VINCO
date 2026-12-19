@@ -1196,7 +1196,9 @@ for mod in ("partner", "map-markers"):
 partner = (ROOT / "mods-builtin" / "scripts" / "partner" / "main.lua").read_text(encoding="utf-8")
 assert not re.search(r"[äöüß]|Partner rufen|Notwehr|Liegeplatz", partner), "the shipped partner mod is in English"
 assert "install(DIRECTORY mods-builtin/scripts/ DESTINATION bin/scripts)" in cmake
-assert '"mods-builtin/"' in (ROOT / "tools" / "export_public_repo.py").read_text(encoding="utf-8")
+_export = ROOT / "tools" / "export_public_repo.py"  # maintainer-only: not in the public repository
+if _export.is_file():
+    assert '"mods-builtin/"' in _export.read_text(encoding="utf-8")
 _ports = (ROOT / "menu" / "kerosene_ports.inc").read_text(encoding="utf-8")
 assert "if (g_fastRegen) regen::tick();" in _ports and "max / 25" in _ports and "now + 1500" in _ports
 assert "SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER" not in _ports.replace("recharge multiplier native", ""), "the native that did nothing stays out"
