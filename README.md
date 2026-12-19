@@ -348,7 +348,7 @@ If you run VINCØ on another layer, please [open an issue](https://github.com/Ba
 2. Optional: check it against `SHA256SUMS.txt` from the same release
    (PowerShell: `Get-FileHash .\VINCO-<version>-win64.zip`).
 3. Unzip it and copy everything in its `mods` folder into your layer's mods folder (see the table above).
-4. Start the game and press **F4**.
+4. Start the game and press **F4** (or **B**).
 
 The zip holds the same files the build script makes: `ViceHook.dll`, `ViceMenu.asi`, the picture and name library,
 the logo and the licence files. Get it only from this repository's Releases page.
@@ -366,7 +366,7 @@ One script does everything.
    - builds the mod and runs the tests;
    - copies the finished files, the picture library included, into **`mods\`** inside the repository folder.
 3. Copy everything in the repository's `mods\` folder into your layer's mods folder (see the table above).
-4. Start the game and press **F4**.
+4. Start the game and press **F4** (or **B**).
 
 `SETUP-AND-BUILD.bat /check` only checks the PC and lists what is missing, without installing or building.
 To update later: download the new release (option A), or pull the repository and run `SETUP-AND-BUILD.bat` again
@@ -381,7 +381,7 @@ ViceHook names, so existing guides and plugins keep working.
 
 | Key | Mouse | |
 |---|---|---|
-| **F4** | | open / close the menu (closing gives the game its mouse and keyboard back); a second key of your choice: *SETTINGS › Menu › Second key of each menu key › Open / close menu* |
+| **F4** or **B** | | open / close the menu (closing gives the game its mouse and keyboard back). **B** is the second key, for keyboards without F keys or with F keys behind Fn; change it or set none in *SETTINGS › Menu › Second key of each menu key › Open / close menu* |
 | | click | choose a group, tab or row; click a switch or a button of a row |
 | | wheel, scroll bar | scroll lists |
 | Num 8 / Num 2 | | move |

@@ -52,7 +52,7 @@ please send bugs and wishes only to [this repository's issues]({repo}/issues).
 1. Download `VINCO-{version}-win64.zip` below. Optional: compare it with `SHA256SUMS.txt`
    (PowerShell: `Get-FileHash .\\VINCO-{version}-win64.zip`).
 2. Unzip it and copy everything in its `mods` folder into your layer's mods folder.
-3. Start the game and press **F4**.
+3. Start the game and press **F4** (or **B**, for keyboards without F keys).
 
 Updating from a self-built copy: replace the files; your settings (`ViceMenu_*.ini`) and the libraries the Discovery
 Logger filled stay as they are.

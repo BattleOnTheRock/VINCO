@@ -992,7 +992,7 @@ void rdReadSubject(int group) {
         }
         case 9:  // SETTINGS
             g_rdSubject.kick = "This build";
-            g_rdSubject.big = std::string(vhui::kBrandName) + " 0.5.1";
+            g_rdSubject.big = std::string(vhui::kBrandName) + " 0.5.2";
             g_rdSubject.l1 = getGameVersion() == vhwallet::kGameBuild ? "Game build Scarlett 1.0.2.1 (verified)" : "Unknown game build";
             g_rdSubject.l2 = g_labsEnabled ? "Labs ON: experimental rows unlocked" : "Labs OFF: all safe";
             g_rdSubject.colour = g_labsEnabled ? vhui::kAmber : vhui::kGreen;

@@ -3932,6 +3932,9 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-19  Release 0.5.2",
+        "B opens and closes the menu too (for keyboards without F keys; confirmed in game). F4 keeps working; the second "
+        "key can be changed or set to none in SETTINGS > Menu > Second key of each menu key."));
     rows.push_back(note("2026-12-19  Release 0.5.1",
         "The mouse pointer shows in the open menu on VODKA again (confirmed in game), VODKA as the test layer, Linux "
         "through Wine / Proton."));
@@ -8472,6 +8475,7 @@ bool globalSearchKey(DWORD vk) {
     return false;
 }
 
+std::string vkName(int vk);  // upstream_features.inc
 void onKey(DWORD vk, WORD, BYTE scanCode, BOOL, BOOL, BOOL, BOOL isUpNow) {
     if (!isUpNow && g_open && g_keyCaptureFor >= 0 && vk != VK_F4) { g_keyCaptureGot = static_cast<int>(vk); return; }
     if (!isUpNow && g_open && g_textEdit && textEditKey(vk, scanCode)) return;
@@ -11638,7 +11642,7 @@ void drawHubChrome(int activePage) {
     frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
     frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.5.1";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.5.2";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();
@@ -11971,8 +11975,10 @@ void scriptMainImpl() {
     }
     g_loggerToggle = false;
     if (selftestAsked()) selftest();
-    char hello[128];
-    snprintf(hello, sizeof(hello), "ViceMenu ready on game build %u: F4 opens unified control (mouse + keyboard)", getGameVersion());
+    char hello[192];
+    const std::string secondOpen = g_secondKey[K_OPEN] ? " or " + vkName(g_secondKey[K_OPEN]) : std::string();
+    snprintf(hello, sizeof(hello), "ViceMenu ready on game build %u: F4%s opens unified control (mouse + keyboard)",
+             getGameVersion(), secondOpen.c_str());
     notify(hello);
     for (;;) {
         vhperf::tickBegin();

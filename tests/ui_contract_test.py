@@ -1165,7 +1165,7 @@ print("ui_contract_test round 41 checks: PASS")
 # Second key to open and close the menu (2026-12-18, issue #2): F4 always works; the second key is a Menu Keys row,
 # saved in ViceMenu_Keys.ini, not queued as a Lua hotkey and held back from the game while it closes the menu.
 _up = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
-assert '{K_OPEN, "Open / close menu", "F4", 0},' in _up, "open key is a Menu Keys row, no second key by default"
+assert '{K_OPEN, "Open / close menu", "F4", \'B\'},' in _up, "open key is a Menu Keys row, B as second key by default (2026-12-19)"
 assert 'if (vk == VK_F4) return "F4 opens the menu";' in _up, "F4 itself can never become a second key"
 assert "const bool openKey = vk == VK_F4 || (g_secondKey[K_OPEN] && static_cast<int>(vk) == g_secondKey[K_OPEN]);" in menu
 assert "if (!isUpNow && !g_open && !openKey) luaQueueKey(vk);" in menu
@@ -1406,3 +1406,14 @@ _ov = (ROOT / "src" / "overlay.cpp").read_text(encoding="utf-8")
 assert "if (message == WM_SETCURSOR && g_mouseModeApplied.load(std::memory_order_relaxed) && LOWORD(lParam) == HTCLIENT) {" in _ov
 assert _ov.count("SetCursor(menuArrow());") == 3 and "static const HCURSOR arrow = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));" in _ov
 print("vodka cursor checks PASS")
+
+# B is the default second key to open and close the menu (2026-12-19, keyboards without F keys).
+_uf2 = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+assert "{K_OPEN, \"Open / close menu\", \"F4\", 'B'}," in _uf2 and "Default B, for keyboards without F keys" in _uf2
+# typing (text edit, name dialog, searches) is handled before the open key is looked at
+_ok = menu_raw.index("void onKey(DWORD vk,")
+_body = menu_raw[_ok:menu_raw.index("Key k = keyOf(vk);", _ok)]
+assert _body.index("textEditKey(vk, scanCode)") < _body.index("const bool openKey")
+assert _body.index("globalSearchKey(vk)") < len(_body) and "if (take(K_OPEN)) setMenuOpen(!g_open);" in menu_raw
+assert "**F4** or **B**" in (ROOT / "README.md").read_text(encoding="utf-8")
+print("second open key B checks PASS")
