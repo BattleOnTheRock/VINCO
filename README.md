@@ -15,7 +15,7 @@
 
 **VINCØ** is a free mouse-and-keyboard mod menu for GTA VI story mode. It started from the open-source
 [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich and brings together what is scattered across many
-menus and research projects: a Control Centre with 11 groups and 262 fixed rows (plus the library pages), model
+menus and research projects: a Control Centre with ten groups, 31 tabs and 276 rows (plus the catalogues), model
 libraries with pictures, a clothing catalogue of 4,831 items, workshops for weapons and vehicles, a discovery
 logger, Lua mods and a native console. Each row's description says what the row does; experimental rows also name
 the native or game function they use and where that knowledge comes from.
@@ -58,21 +58,20 @@ the native or game function they use and where that knowledge comes from.
 
 | | |
 |---|---|
-| **Player** | god mode and vitals, zero damage, no ragdoll, unlimited stamina, fast run (the game's own speed multiplier), super jump, shockwave, become any ped you aim at, character replacer |
-| **Police and story** | wanted level control and freeze, six-star wanted level, mission timer freeze, story and relationship tools |
-| **Money** | cash into the wallet and the bank through the game's own inventory functions and box limits |
-| **Arsenal** | 117 weapons the game's own way, weapon sets, weapon library, weapon workshop with part fitting, impact effects (explosive, incendiary, teleport, delete and force gun) |
-| **Garage** | vehicle hangar with classes and pictures, saved cars with their full part list, vehicle workshop, auto-drive, condition and nitrous, My vehicles |
-| **Travel** | waypoint teleport that lands on the ground, unlimited named saved positions, the 149 mission start points as landmarks |
-| **World** | time and game speed, weather, traffic and population density, story tools |
-| **People** | people nearby (commands for single peds or the whole crowd), riot levels and civil war, freeze world AI, up to 20 bodyguards, clothing library with add to wardrobe |
-| **Discovery** | NPC, animal and prop libraries, a prop editor, a discovery logger that records new models while you play (now with a prop sweep) |
-| **Tools** | entity explorer, signal recorder, native console with name table, Lua mods, plugin reload |
-| **System** | display options (freecam, field of view), panel colours, saved settings, second key bindings, Labs switch, changelog, About for bug reports |
+| **Home** | what is switched on now, your pinned rows (Num + pins a row) and the rows you used last |
+| **Me** | god mode and vitals, zero damage, no ragdoll, regeneration, training values (set, max, low, freeze), fast run, super jump, shockwave, stealth, emotes; wanted level control, six stars and police reactions; body shape, become any ped you aim at, character replacer, 50 police uniform looks and 756 uniform pieces, the clothing catalogue (4,831 items); on-screen info, camera, freecam and screen filters |
+| **Inventory** | 117 weapons the game's own way, weapon sets, ammunition, impact effects (explosive, incendiary, teleport, delete and force gun), the weapon workshop with parts, finishes and camos; cash into the wallet and the bank through the game's own functions, 1,627 items to give |
+| **Vehicle** | repair, protection, doors, lights and engine; handling, speed, fuel and nitrous; the garage with your vehicles and saved cars as cards, each garage as a 10-spot grid, police and service versions, police cars to keep; the vehicle hangar catalogue with classes and pictures; the vehicle workshop |
+| **Travel** | waypoint teleport that lands on the ground, auto-drive, short moves, unlimited named saved positions, the 149 mission start points as landmarks |
+| **People** | people nearby (commands for single peds), how the crowd reacts and commands for everyone around, up to 20 bodyguards, the people and animal catalogue |
+| **World** | time, game speed and weather (with the weather fix), events, traffic and population, riots and civil war, interiors, props and the prop editor, story and relationship tools, mission timer freeze |
+| **Mods** | *in testing:* eleven built-in Lua mods as cards (switch, page, guide in the game's hint box), every Lua mod in `mods\scripts`, reload without a restart |
+| **Research** | the discovery logger and its candidates, library reloads, entity explorer and probes, signal recorder, known gaps |
+| **Settings** | panel design and the mini bar, second key bindings, Labs and library spawning, saved settings, the performance log, changelog, credits and About for bug reports |
 
 ## Gallery
 
-Every page of the menu, rendered from the real `ViceMenu.asi` without the game (`tools/render_gallery.py`; the dark
+Every page of the menu (the layout of release 0.5.0), rendered from the real `ViceMenu.asi` without the game (`tools/render_gallery.py`; the dark
 background stands in for the game image). Switches show their default state; the model libraries are filled the way
 the Discovery Logger fills them while you play. Click a picture for the full size.
 
@@ -81,49 +80,59 @@ the Discovery Logger fills them while you play. Click a picture for the full siz
 <summary><b>HOME</b> – 1 picture</summary>
 
 <table>
-<tr><td align="center" width="100%"><a href="docs/gallery/01-01-home-home.webp"><img src="docs/gallery/01-01-home-home.webp" alt="HOME › Home"></a><br><sub>HOME › Home</sub></td></tr>
+<tr><td align="center" width="100%"><a href="docs/gallery/01-01-home-now.webp"><img src="docs/gallery/01-01-home-now.webp" alt="HOME › Now"></a><br><sub>HOME › Now</sub></td></tr>
 </table>
 
 </details>
 
 <details>
-<summary><b>PLAYER</b> – 4 pictures</summary>
+<summary><b>ME</b> – 5 pictures</summary>
 
 <table>
-<tr><td align="center" width="50%"><a href="docs/gallery/02-01-player-player-vitals.webp"><img src="docs/gallery/02-01-player-player-vitals.webp" alt="PLAYER › Player & Vitals"></a><br><sub>PLAYER › Player & Vitals</sub></td><td align="center" width="50%"><a href="docs/gallery/02-02-player-wanted-police.webp"><img src="docs/gallery/02-02-player-wanted-police.webp" alt="PLAYER › Wanted & Police"></a><br><sub>PLAYER › Wanted & Police</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/02-03-player-cash-banking.webp"><img src="docs/gallery/02-03-player-cash-banking.webp" alt="PLAYER › Cash & Banking"></a><br><sub>PLAYER › Cash & Banking</sub></td><td align="center" width="50%"><a href="docs/gallery/02-04-player-weapons-loadouts.webp"><img src="docs/gallery/02-04-player-weapons-loadouts.webp" alt="PLAYER › Weapons & Loadouts"></a><br><sub>PLAYER › Weapons & Loadouts</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/02-01-me-vitals.webp"><img src="docs/gallery/02-01-me-vitals.webp" alt="ME › Vitals"></a><br><sub>ME › Vitals</sub></td><td align="center" width="50%"><a href="docs/gallery/02-02-me-moves.webp"><img src="docs/gallery/02-02-me-moves.webp" alt="ME › Moves"></a><br><sub>ME › Moves</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/02-03-me-wanted.webp"><img src="docs/gallery/02-03-me-wanted.webp" alt="ME › Wanted"></a><br><sub>ME › Wanted</sub></td><td align="center" width="50%"><a href="docs/gallery/02-04-me-look.webp"><img src="docs/gallery/02-04-me-look.webp" alt="ME › Look"></a><br><sub>ME › Look</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/02-05-me-view.webp"><img src="docs/gallery/02-05-me-view.webp" alt="ME › View"></a><br><sub>ME › View</sub></td></tr>
 </table>
 
 </details>
 
 <details>
-<summary><b>ARSENAL</b> – 6 pictures</summary>
+<summary><b>INVENTORY</b> – 3 pictures</summary>
 
 <table>
-<tr><td align="center" width="50%"><a href="docs/gallery/03-01-arsenal-give-weapon.webp"><img src="docs/gallery/03-01-arsenal-give-weapon.webp" alt="ARSENAL › Give Weapon"></a><br><sub>ARSENAL › Give Weapon</sub></td><td align="center" width="50%"><a href="docs/gallery/03-02-arsenal-weapon-library.webp"><img src="docs/gallery/03-02-arsenal-weapon-library.webp" alt="ARSENAL › Weapon Library"></a><br><sub>ARSENAL › Weapon Library</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/03-02-arsenal-weapon-library-workspace.webp"><img src="docs/gallery/03-02-arsenal-weapon-library-workspace.webp" alt="ARSENAL › Weapon Library – workspace"></a><br><sub>ARSENAL › Weapon Library – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/03-03-arsenal-customize-weapon.webp"><img src="docs/gallery/03-03-arsenal-customize-weapon.webp" alt="ARSENAL › Customize Weapon"></a><br><sub>ARSENAL › Customize Weapon</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/03-04-arsenal-weapon-workshop.webp"><img src="docs/gallery/03-04-arsenal-weapon-workshop.webp" alt="ARSENAL › Weapon Workshop"></a><br><sub>ARSENAL › Weapon Workshop</sub></td><td align="center" width="50%"><a href="docs/gallery/03-05-arsenal-give-items.webp"><img src="docs/gallery/03-05-arsenal-give-items.webp" alt="ARSENAL › Give Items"></a><br><sub>ARSENAL › Give Items</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/03-01-inventory-weapons.webp"><img src="docs/gallery/03-01-inventory-weapons.webp" alt="INVENTORY › Weapons"></a><br><sub>INVENTORY › Weapons</sub></td><td align="center" width="50%"><a href="docs/gallery/03-02-inventory-workshop.webp"><img src="docs/gallery/03-02-inventory-workshop.webp" alt="INVENTORY › Workshop"></a><br><sub>INVENTORY › Workshop</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/03-03-inventory-items-money.webp"><img src="docs/gallery/03-03-inventory-items-money.webp" alt="INVENTORY › Items & money"></a><br><sub>INVENTORY › Items & money</sub></td></tr>
 </table>
 
 </details>
 
 <details>
-<summary><b>GARAGE</b> – 6 pictures</summary>
+<summary><b>VEHICLE</b> – 6 pictures</summary>
 
 <table>
-<tr><td align="center" width="50%"><a href="docs/gallery/04-01-garage-vehicle-condition.webp"><img src="docs/gallery/04-01-garage-vehicle-condition.webp" alt="GARAGE › Vehicle Condition"></a><br><sub>GARAGE › Vehicle Condition</sub></td><td align="center" width="50%"><a href="docs/gallery/04-02-garage-driving.webp"><img src="docs/gallery/04-02-garage-driving.webp" alt="GARAGE › Driving"></a><br><sub>GARAGE › Driving</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/04-03-garage-saved-cars.webp"><img src="docs/gallery/04-03-garage-saved-cars.webp" alt="GARAGE › Saved Cars"></a><br><sub>GARAGE › Saved Cars</sub></td><td align="center" width="50%"><a href="docs/gallery/04-04-garage-vehicle-hangar.webp"><img src="docs/gallery/04-04-garage-vehicle-hangar.webp" alt="GARAGE › Vehicle Hangar"></a><br><sub>GARAGE › Vehicle Hangar</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/04-04-garage-vehicle-hangar-workspace.webp"><img src="docs/gallery/04-04-garage-vehicle-hangar-workspace.webp" alt="GARAGE › Vehicle Hangar – workspace"></a><br><sub>GARAGE › Vehicle Hangar – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/04-05-garage-vehicle-workshop.webp"><img src="docs/gallery/04-05-garage-vehicle-workshop.webp" alt="GARAGE › Vehicle Workshop"></a><br><sub>GARAGE › Vehicle Workshop</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/04-01-vehicle-this-vehicle.webp"><img src="docs/gallery/04-01-vehicle-this-vehicle.webp" alt="VEHICLE › This vehicle"></a><br><sub>VEHICLE › This vehicle</sub></td><td align="center" width="50%"><a href="docs/gallery/04-02-vehicle-handling.webp"><img src="docs/gallery/04-02-vehicle-handling.webp" alt="VEHICLE › Handling"></a><br><sub>VEHICLE › Handling</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/04-03-vehicle-garage.webp"><img src="docs/gallery/04-03-vehicle-garage.webp" alt="VEHICLE › Garage"></a><br><sub>VEHICLE › Garage</sub></td><td align="center" width="50%"><a href="docs/gallery/04-04-vehicle-hangar.webp"><img src="docs/gallery/04-04-vehicle-hangar.webp" alt="VEHICLE › Hangar"></a><br><sub>VEHICLE › Hangar</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/04-04-vehicle-hangar-workspace.webp"><img src="docs/gallery/04-04-vehicle-hangar-workspace.webp" alt="VEHICLE › Hangar – workspace"></a><br><sub>VEHICLE › Hangar – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/04-05-vehicle-workshop.webp"><img src="docs/gallery/04-05-vehicle-workshop.webp" alt="VEHICLE › Workshop"></a><br><sub>VEHICLE › Workshop</sub></td></tr>
 </table>
 
 </details>
 
 <details>
-<summary><b>TRAVEL</b> – 3 pictures</summary>
+<summary><b>TRAVEL</b> – 2 pictures</summary>
 
 <table>
-<tr><td align="center" width="50%"><a href="docs/gallery/05-01-travel-teleport-places.webp"><img src="docs/gallery/05-01-travel-teleport-places.webp" alt="TRAVEL › Teleport & Places"></a><br><sub>TRAVEL › Teleport & Places</sub></td><td align="center" width="50%"><a href="docs/gallery/05-02-travel-saved-positions.webp"><img src="docs/gallery/05-02-travel-saved-positions.webp" alt="TRAVEL › Saved Positions"></a><br><sub>TRAVEL › Saved Positions</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/05-03-travel-landmarks.webp"><img src="docs/gallery/05-03-travel-landmarks.webp" alt="TRAVEL › Landmarks"></a><br><sub>TRAVEL › Landmarks</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/05-01-travel-go-to.webp"><img src="docs/gallery/05-01-travel-go-to.webp" alt="TRAVEL › Go to"></a><br><sub>TRAVEL › Go to</sub></td><td align="center" width="50%"><a href="docs/gallery/05-02-travel-places.webp"><img src="docs/gallery/05-02-travel-places.webp" alt="TRAVEL › Places"></a><br><sub>TRAVEL › Places</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>PEOPLE</b> – 5 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery/06-01-people-nearby.webp"><img src="docs/gallery/06-01-people-nearby.webp" alt="PEOPLE › Nearby"></a><br><sub>PEOPLE › Nearby</sub></td><td align="center" width="50%"><a href="docs/gallery/06-02-people-crowd.webp"><img src="docs/gallery/06-02-people-crowd.webp" alt="PEOPLE › Crowd"></a><br><sub>PEOPLE › Crowd</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/06-03-people-bodyguards.webp"><img src="docs/gallery/06-03-people-bodyguards.webp" alt="PEOPLE › Bodyguards"></a><br><sub>PEOPLE › Bodyguards</sub></td><td align="center" width="50%"><a href="docs/gallery/06-04-people-spawn.webp"><img src="docs/gallery/06-04-people-spawn.webp" alt="PEOPLE › Spawn"></a><br><sub>PEOPLE › Spawn</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/06-04-people-spawn-workspace.webp"><img src="docs/gallery/06-04-people-spawn-workspace.webp" alt="PEOPLE › Spawn – workspace"></a><br><sub>PEOPLE › Spawn – workspace</sub></td></tr>
 </table>
 
 </details>
@@ -132,67 +141,164 @@ the Discovery Logger fills them while you play. Click a picture for the full siz
 <summary><b>WORLD</b> – 4 pictures</summary>
 
 <table>
-<tr><td align="center" width="50%"><a href="docs/gallery/06-01-world-time.webp"><img src="docs/gallery/06-01-world-time.webp" alt="WORLD › Time"></a><br><sub>WORLD › Time</sub></td><td align="center" width="50%"><a href="docs/gallery/06-02-world-weather.webp"><img src="docs/gallery/06-02-world-weather.webp" alt="WORLD › Weather"></a><br><sub>WORLD › Weather</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/06-03-world-world-traffic.webp"><img src="docs/gallery/06-03-world-world-traffic.webp" alt="WORLD › World & Traffic"></a><br><sub>WORLD › World & Traffic</sub></td><td align="center" width="50%"><a href="docs/gallery/06-04-world-story.webp"><img src="docs/gallery/06-04-world-story.webp" alt="WORLD › Story"></a><br><sub>WORLD › Story</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/07-01-world-time-weather.webp"><img src="docs/gallery/07-01-world-time-weather.webp" alt="WORLD › Time & weather"></a><br><sub>WORLD › Time & weather</sub></td><td align="center" width="50%"><a href="docs/gallery/07-02-world-city.webp"><img src="docs/gallery/07-02-world-city.webp" alt="WORLD › City"></a><br><sub>WORLD › City</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/07-03-world-build.webp"><img src="docs/gallery/07-03-world-build.webp" alt="WORLD › Build"></a><br><sub>WORLD › Build</sub></td><td align="center" width="50%"><a href="docs/gallery/07-04-world-story.webp"><img src="docs/gallery/07-04-world-story.webp" alt="WORLD › Story"></a><br><sub>WORLD › Story</sub></td></tr>
 </table>
 
 </details>
 
 <details>
-<summary><b>PEOPLE</b> – 4 pictures</summary>
+<summary><b>MODS</b> – 2 pictures</summary>
 
 <table>
-<tr><td align="center" width="50%"><a href="docs/gallery/07-01-people-people-nearby.webp"><img src="docs/gallery/07-01-people-people-nearby.webp" alt="PEOPLE › People Nearby"></a><br><sub>PEOPLE › People Nearby</sub></td><td align="center" width="50%"><a href="docs/gallery/07-02-people-bodyguards.webp"><img src="docs/gallery/07-02-people-bodyguards.webp" alt="PEOPLE › Bodyguards"></a><br><sub>PEOPLE › Bodyguards</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/07-03-people-clothing-library.webp"><img src="docs/gallery/07-03-people-clothing-library.webp" alt="PEOPLE › Clothing Library"></a><br><sub>PEOPLE › Clothing Library</sub></td><td align="center" width="50%"><a href="docs/gallery/07-03-people-clothing-library-workspace.webp"><img src="docs/gallery/07-03-people-clothing-library-workspace.webp" alt="PEOPLE › Clothing Library – workspace"></a><br><sub>PEOPLE › Clothing Library – workspace</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/08-01-mods-built-in.webp"><img src="docs/gallery/08-01-mods-built-in.webp" alt="MODS › Built-in"></a><br><sub>MODS › Built-in</sub></td><td align="center" width="50%"><a href="docs/gallery/08-02-mods-lua-scripts.webp"><img src="docs/gallery/08-02-mods-lua-scripts.webp" alt="MODS › Lua scripts"></a><br><sub>MODS › Lua scripts</sub></td></tr>
 </table>
 
 </details>
 
 <details>
-<summary><b>DISCOVERY</b> – 9 pictures</summary>
+<summary><b>RESEARCH</b> – 5 pictures</summary>
 
 <table>
-<tr><td align="center" width="50%"><a href="docs/gallery/08-01-discovery-npcs.webp"><img src="docs/gallery/08-01-discovery-npcs.webp" alt="DISCOVERY › NPCs"></a><br><sub>DISCOVERY › NPCs</sub></td><td align="center" width="50%"><a href="docs/gallery/08-01-discovery-npcs-workspace.webp"><img src="docs/gallery/08-01-discovery-npcs-workspace.webp" alt="DISCOVERY › NPCs – workspace"></a><br><sub>DISCOVERY › NPCs – workspace</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/08-02-discovery-animals.webp"><img src="docs/gallery/08-02-discovery-animals.webp" alt="DISCOVERY › Animals"></a><br><sub>DISCOVERY › Animals</sub></td><td align="center" width="50%"><a href="docs/gallery/08-02-discovery-animals-workspace.webp"><img src="docs/gallery/08-02-discovery-animals-workspace.webp" alt="DISCOVERY › Animals – workspace"></a><br><sub>DISCOVERY › Animals – workspace</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/08-03-discovery-props.webp"><img src="docs/gallery/08-03-discovery-props.webp" alt="DISCOVERY › Props"></a><br><sub>DISCOVERY › Props</sub></td><td align="center" width="50%"><a href="docs/gallery/08-03-discovery-props-workspace.webp"><img src="docs/gallery/08-03-discovery-props-workspace.webp" alt="DISCOVERY › Props – workspace"></a><br><sub>DISCOVERY › Props – workspace</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/08-04-discovery-prop-editor.webp"><img src="docs/gallery/08-04-discovery-prop-editor.webp" alt="DISCOVERY › Prop Editor"></a><br><sub>DISCOVERY › Prop Editor</sub></td><td align="center" width="50%"><a href="docs/gallery/08-05-discovery-candidates.webp"><img src="docs/gallery/08-05-discovery-candidates.webp" alt="DISCOVERY › Candidates"></a><br><sub>DISCOVERY › Candidates</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/08-05-discovery-candidates-workspace.webp"><img src="docs/gallery/08-05-discovery-candidates-workspace.webp" alt="DISCOVERY › Candidates – workspace"></a><br><sub>DISCOVERY › Candidates – workspace</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/09-01-research-discovery.webp"><img src="docs/gallery/09-01-research-discovery.webp" alt="RESEARCH › Discovery"></a><br><sub>RESEARCH › Discovery</sub></td><td align="center" width="50%"><a href="docs/gallery/09-02-research-libraries.webp"><img src="docs/gallery/09-02-research-libraries.webp" alt="RESEARCH › Libraries"></a><br><sub>RESEARCH › Libraries</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/09-03-research-explorer.webp"><img src="docs/gallery/09-03-research-explorer.webp" alt="RESEARCH › Explorer"></a><br><sub>RESEARCH › Explorer</sub></td><td align="center" width="50%"><a href="docs/gallery/09-04-research-signals.webp"><img src="docs/gallery/09-04-research-signals.webp" alt="RESEARCH › Signals"></a><br><sub>RESEARCH › Signals</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/09-05-research-known-gaps.webp"><img src="docs/gallery/09-05-research-known-gaps.webp" alt="RESEARCH › Known gaps"></a><br><sub>RESEARCH › Known gaps</sub></td></tr>
 </table>
 
 </details>
 
 <details>
-<summary><b>TOOLS</b> – 7 pictures</summary>
+<summary><b>SETTINGS</b> – 4 pictures</summary>
 
 <table>
-<tr><td align="center" width="50%"><a href="docs/gallery/09-01-tools-explorer.webp"><img src="docs/gallery/09-01-tools-explorer.webp" alt="TOOLS › Explorer"></a><br><sub>TOOLS › Explorer</sub></td><td align="center" width="50%"><a href="docs/gallery/09-02-tools-signal-recorder.webp"><img src="docs/gallery/09-02-tools-signal-recorder.webp" alt="TOOLS › Signal Recorder"></a><br><sub>TOOLS › Signal Recorder</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/09-02-tools-signal-recorder-workspace.webp"><img src="docs/gallery/09-02-tools-signal-recorder-workspace.webp" alt="TOOLS › Signal Recorder – workspace"></a><br><sub>TOOLS › Signal Recorder – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/09-03-tools-logger.webp"><img src="docs/gallery/09-03-tools-logger.webp" alt="TOOLS › Logger"></a><br><sub>TOOLS › Logger</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/09-03-tools-logger-workspace.webp"><img src="docs/gallery/09-03-tools-logger-workspace.webp" alt="TOOLS › Logger – workspace"></a><br><sub>TOOLS › Logger – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery/09-04-tools-lua-mods.webp"><img src="docs/gallery/09-04-tools-lua-mods.webp" alt="TOOLS › Lua Mods"></a><br><sub>TOOLS › Lua Mods</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/09-05-tools-mod-page.webp"><img src="docs/gallery/09-05-tools-mod-page.webp" alt="TOOLS › Mod Page"></a><br><sub>TOOLS › Mod Page</sub></td></tr>
-</table>
-
-</details>
-
-<details>
-<summary><b>SYSTEM</b> – 5 pictures</summary>
-
-<table>
-<tr><td align="center" width="50%"><a href="docs/gallery/10-01-system-display.webp"><img src="docs/gallery/10-01-system-display.webp" alt="SYSTEM › Display"></a><br><sub>SYSTEM › Display</sub></td><td align="center" width="50%"><a href="docs/gallery/10-02-system-settings.webp"><img src="docs/gallery/10-02-system-settings.webp" alt="SYSTEM › Settings"></a><br><sub>SYSTEM › Settings</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/10-03-system-menu-keys.webp"><img src="docs/gallery/10-03-system-menu-keys.webp" alt="SYSTEM › Menu Keys"></a><br><sub>SYSTEM › Menu Keys</sub></td><td align="center" width="50%"><a href="docs/gallery/10-04-system-labs.webp"><img src="docs/gallery/10-04-system-labs.webp" alt="SYSTEM › Labs"></a><br><sub>SYSTEM › Labs</sub></td></tr>
-<tr><td align="center" width="50%"><a href="docs/gallery/10-05-system-about.webp"><img src="docs/gallery/10-05-system-about.webp" alt="SYSTEM › About"></a><br><sub>SYSTEM › About</sub></td></tr>
-</table>
-
-</details>
-
-<details>
-<summary><b>CREDITS</b> – 2 pictures</summary>
-
-<table>
-<tr><td align="center" width="50%"><a href="docs/gallery/11-01-credits-credits-legal.webp"><img src="docs/gallery/11-01-credits-credits-legal.webp" alt="CREDITS › Credits & Legal"></a><br><sub>CREDITS › Credits & Legal</sub></td><td align="center" width="50%"><a href="docs/gallery/11-02-credits-special-thanks.webp"><img src="docs/gallery/11-02-credits-special-thanks.webp" alt="CREDITS › Special Thanks"></a><br><sub>CREDITS › Special Thanks</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/10-01-settings-menu.webp"><img src="docs/gallery/10-01-settings-menu.webp" alt="SETTINGS › Menu"></a><br><sub>SETTINGS › Menu</sub></td><td align="center" width="50%"><a href="docs/gallery/10-02-settings-labs.webp"><img src="docs/gallery/10-02-settings-labs.webp" alt="SETTINGS › Labs"></a><br><sub>SETTINGS › Labs</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery/10-03-settings-system.webp"><img src="docs/gallery/10-03-settings-system.webp" alt="SETTINGS › System"></a><br><sub>SETTINGS › System</sub></td><td align="center" width="50%"><a href="docs/gallery/10-04-settings-about.webp"><img src="docs/gallery/10-04-settings-about.webp" alt="SETTINGS › About"></a><br><sub>SETTINGS › About</sub></td></tr>
 </table>
 
 </details>
 <!-- gallery:end -->
+
+### Previous layout (0.4.x)
+
+The menu as it looked up to release 0.4.1, before the new layout of 2026-12-19. Kept for comparison; every row of it is in the new layout too (the panel on the right says where a row used to be).
+
+<!-- gallery-old:start -->
+<details>
+<summary><b>0.4 · HOME</b> – 1 picture</summary>
+
+<table>
+<tr><td align="center" width="100%"><a href="docs/gallery-0.4/01-01-home-home.webp"><img src="docs/gallery-0.4/01-01-home-home.webp" alt="HOME › Home"></a><br><sub>HOME › Home</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · PLAYER</b> – 4 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/02-01-player-player-vitals.webp"><img src="docs/gallery-0.4/02-01-player-player-vitals.webp" alt="PLAYER › Player & Vitals"></a><br><sub>PLAYER › Player & Vitals</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/02-02-player-wanted-police.webp"><img src="docs/gallery-0.4/02-02-player-wanted-police.webp" alt="PLAYER › Wanted & Police"></a><br><sub>PLAYER › Wanted & Police</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/02-03-player-cash-banking.webp"><img src="docs/gallery-0.4/02-03-player-cash-banking.webp" alt="PLAYER › Cash & Banking"></a><br><sub>PLAYER › Cash & Banking</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/02-04-player-weapons-loadouts.webp"><img src="docs/gallery-0.4/02-04-player-weapons-loadouts.webp" alt="PLAYER › Weapons & Loadouts"></a><br><sub>PLAYER › Weapons & Loadouts</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · ARSENAL</b> – 6 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/03-01-arsenal-give-weapon.webp"><img src="docs/gallery-0.4/03-01-arsenal-give-weapon.webp" alt="ARSENAL › Give Weapon"></a><br><sub>ARSENAL › Give Weapon</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/03-02-arsenal-weapon-library.webp"><img src="docs/gallery-0.4/03-02-arsenal-weapon-library.webp" alt="ARSENAL › Weapon Library"></a><br><sub>ARSENAL › Weapon Library</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/03-02-arsenal-weapon-library-workspace.webp"><img src="docs/gallery-0.4/03-02-arsenal-weapon-library-workspace.webp" alt="ARSENAL › Weapon Library – workspace"></a><br><sub>ARSENAL › Weapon Library – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/03-03-arsenal-customize-weapon.webp"><img src="docs/gallery-0.4/03-03-arsenal-customize-weapon.webp" alt="ARSENAL › Customize Weapon"></a><br><sub>ARSENAL › Customize Weapon</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/03-04-arsenal-weapon-workshop.webp"><img src="docs/gallery-0.4/03-04-arsenal-weapon-workshop.webp" alt="ARSENAL › Weapon Workshop"></a><br><sub>ARSENAL › Weapon Workshop</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/03-05-arsenal-give-items.webp"><img src="docs/gallery-0.4/03-05-arsenal-give-items.webp" alt="ARSENAL › Give Items"></a><br><sub>ARSENAL › Give Items</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · GARAGE</b> – 6 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/04-01-garage-vehicle-condition.webp"><img src="docs/gallery-0.4/04-01-garage-vehicle-condition.webp" alt="GARAGE › Vehicle Condition"></a><br><sub>GARAGE › Vehicle Condition</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/04-02-garage-driving.webp"><img src="docs/gallery-0.4/04-02-garage-driving.webp" alt="GARAGE › Driving"></a><br><sub>GARAGE › Driving</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/04-03-garage-saved-cars.webp"><img src="docs/gallery-0.4/04-03-garage-saved-cars.webp" alt="GARAGE › Saved Cars"></a><br><sub>GARAGE › Saved Cars</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/04-04-garage-vehicle-hangar.webp"><img src="docs/gallery-0.4/04-04-garage-vehicle-hangar.webp" alt="GARAGE › Vehicle Hangar"></a><br><sub>GARAGE › Vehicle Hangar</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/04-04-garage-vehicle-hangar-workspace.webp"><img src="docs/gallery-0.4/04-04-garage-vehicle-hangar-workspace.webp" alt="GARAGE › Vehicle Hangar – workspace"></a><br><sub>GARAGE › Vehicle Hangar – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/04-05-garage-vehicle-workshop.webp"><img src="docs/gallery-0.4/04-05-garage-vehicle-workshop.webp" alt="GARAGE › Vehicle Workshop"></a><br><sub>GARAGE › Vehicle Workshop</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · TRAVEL</b> – 3 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/05-01-travel-teleport-places.webp"><img src="docs/gallery-0.4/05-01-travel-teleport-places.webp" alt="TRAVEL › Teleport & Places"></a><br><sub>TRAVEL › Teleport & Places</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/05-02-travel-saved-positions.webp"><img src="docs/gallery-0.4/05-02-travel-saved-positions.webp" alt="TRAVEL › Saved Positions"></a><br><sub>TRAVEL › Saved Positions</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/05-03-travel-landmarks.webp"><img src="docs/gallery-0.4/05-03-travel-landmarks.webp" alt="TRAVEL › Landmarks"></a><br><sub>TRAVEL › Landmarks</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · WORLD</b> – 4 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/06-01-world-time.webp"><img src="docs/gallery-0.4/06-01-world-time.webp" alt="WORLD › Time"></a><br><sub>WORLD › Time</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/06-02-world-weather.webp"><img src="docs/gallery-0.4/06-02-world-weather.webp" alt="WORLD › Weather"></a><br><sub>WORLD › Weather</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/06-03-world-world-traffic.webp"><img src="docs/gallery-0.4/06-03-world-world-traffic.webp" alt="WORLD › World & Traffic"></a><br><sub>WORLD › World & Traffic</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/06-04-world-story.webp"><img src="docs/gallery-0.4/06-04-world-story.webp" alt="WORLD › Story"></a><br><sub>WORLD › Story</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · PEOPLE</b> – 4 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/07-01-people-people-nearby.webp"><img src="docs/gallery-0.4/07-01-people-people-nearby.webp" alt="PEOPLE › People Nearby"></a><br><sub>PEOPLE › People Nearby</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/07-02-people-bodyguards.webp"><img src="docs/gallery-0.4/07-02-people-bodyguards.webp" alt="PEOPLE › Bodyguards"></a><br><sub>PEOPLE › Bodyguards</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/07-03-people-clothing-library.webp"><img src="docs/gallery-0.4/07-03-people-clothing-library.webp" alt="PEOPLE › Clothing Library"></a><br><sub>PEOPLE › Clothing Library</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/07-03-people-clothing-library-workspace.webp"><img src="docs/gallery-0.4/07-03-people-clothing-library-workspace.webp" alt="PEOPLE › Clothing Library – workspace"></a><br><sub>PEOPLE › Clothing Library – workspace</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · DISCOVERY</b> – 9 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/08-01-discovery-npcs.webp"><img src="docs/gallery-0.4/08-01-discovery-npcs.webp" alt="DISCOVERY › NPCs"></a><br><sub>DISCOVERY › NPCs</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/08-01-discovery-npcs-workspace.webp"><img src="docs/gallery-0.4/08-01-discovery-npcs-workspace.webp" alt="DISCOVERY › NPCs – workspace"></a><br><sub>DISCOVERY › NPCs – workspace</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/08-02-discovery-animals.webp"><img src="docs/gallery-0.4/08-02-discovery-animals.webp" alt="DISCOVERY › Animals"></a><br><sub>DISCOVERY › Animals</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/08-02-discovery-animals-workspace.webp"><img src="docs/gallery-0.4/08-02-discovery-animals-workspace.webp" alt="DISCOVERY › Animals – workspace"></a><br><sub>DISCOVERY › Animals – workspace</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/08-03-discovery-props.webp"><img src="docs/gallery-0.4/08-03-discovery-props.webp" alt="DISCOVERY › Props"></a><br><sub>DISCOVERY › Props</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/08-03-discovery-props-workspace.webp"><img src="docs/gallery-0.4/08-03-discovery-props-workspace.webp" alt="DISCOVERY › Props – workspace"></a><br><sub>DISCOVERY › Props – workspace</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/08-04-discovery-prop-editor.webp"><img src="docs/gallery-0.4/08-04-discovery-prop-editor.webp" alt="DISCOVERY › Prop Editor"></a><br><sub>DISCOVERY › Prop Editor</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/08-05-discovery-candidates.webp"><img src="docs/gallery-0.4/08-05-discovery-candidates.webp" alt="DISCOVERY › Candidates"></a><br><sub>DISCOVERY › Candidates</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/08-05-discovery-candidates-workspace.webp"><img src="docs/gallery-0.4/08-05-discovery-candidates-workspace.webp" alt="DISCOVERY › Candidates – workspace"></a><br><sub>DISCOVERY › Candidates – workspace</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · TOOLS</b> – 7 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/09-01-tools-explorer.webp"><img src="docs/gallery-0.4/09-01-tools-explorer.webp" alt="TOOLS › Explorer"></a><br><sub>TOOLS › Explorer</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/09-02-tools-signal-recorder.webp"><img src="docs/gallery-0.4/09-02-tools-signal-recorder.webp" alt="TOOLS › Signal Recorder"></a><br><sub>TOOLS › Signal Recorder</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/09-02-tools-signal-recorder-workspace.webp"><img src="docs/gallery-0.4/09-02-tools-signal-recorder-workspace.webp" alt="TOOLS › Signal Recorder – workspace"></a><br><sub>TOOLS › Signal Recorder – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/09-03-tools-logger.webp"><img src="docs/gallery-0.4/09-03-tools-logger.webp" alt="TOOLS › Logger"></a><br><sub>TOOLS › Logger</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/09-03-tools-logger-workspace.webp"><img src="docs/gallery-0.4/09-03-tools-logger-workspace.webp" alt="TOOLS › Logger – workspace"></a><br><sub>TOOLS › Logger – workspace</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/09-04-tools-lua-mods.webp"><img src="docs/gallery-0.4/09-04-tools-lua-mods.webp" alt="TOOLS › Lua Mods"></a><br><sub>TOOLS › Lua Mods</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/09-05-tools-mod-page.webp"><img src="docs/gallery-0.4/09-05-tools-mod-page.webp" alt="TOOLS › Mod Page"></a><br><sub>TOOLS › Mod Page</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · SYSTEM</b> – 5 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/10-01-system-display.webp"><img src="docs/gallery-0.4/10-01-system-display.webp" alt="SYSTEM › Display"></a><br><sub>SYSTEM › Display</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/10-02-system-settings.webp"><img src="docs/gallery-0.4/10-02-system-settings.webp" alt="SYSTEM › Settings"></a><br><sub>SYSTEM › Settings</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/10-03-system-menu-keys.webp"><img src="docs/gallery-0.4/10-03-system-menu-keys.webp" alt="SYSTEM › Menu Keys"></a><br><sub>SYSTEM › Menu Keys</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/10-04-system-labs.webp"><img src="docs/gallery-0.4/10-04-system-labs.webp" alt="SYSTEM › Labs"></a><br><sub>SYSTEM › Labs</sub></td></tr>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/10-05-system-about.webp"><img src="docs/gallery-0.4/10-05-system-about.webp" alt="SYSTEM › About"></a><br><sub>SYSTEM › About</sub></td></tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>0.4 · CREDITS</b> – 2 pictures</summary>
+
+<table>
+<tr><td align="center" width="50%"><a href="docs/gallery-0.4/11-01-credits-credits-legal.webp"><img src="docs/gallery-0.4/11-01-credits-credits-legal.webp" alt="CREDITS › Credits & Legal"></a><br><sub>CREDITS › Credits & Legal</sub></td><td align="center" width="50%"><a href="docs/gallery-0.4/11-02-credits-special-thanks.webp"><img src="docs/gallery-0.4/11-02-credits-special-thanks.webp" alt="CREDITS › Special Thanks"></a><br><sub>CREDITS › Special Thanks</sub></td></tr>
+</table>
+
+</details>
+<!-- gallery-old:end -->
 
 ## Compatibility
 
@@ -260,23 +366,24 @@ ViceHook names, so existing guides and plugins keep working.
 
 | Key | Mouse | |
 |---|---|---|
-| **F4** | | open / close the menu (closing gives the game its mouse and keyboard back); a second key of your choice: *SYSTEM › Menu Keys › Open / close menu* |
-| | click | choose a group, page or row; click a switch to toggle it |
+| **F4** | | open / close the menu (closing gives the game its mouse and keyboard back); a second key of your choice: *SETTINGS › Menu › Second key of each menu key › Open / close menu* |
+| | click | choose a group, tab or row; click a switch or a button of a row |
 | | wheel, scroll bar | scroll lists |
 | Num 8 / Num 2 | | move |
 | Num 4 / Num 6 | value arrows | change a value |
 | Num 5 | | select / run |
 | Num 0 / Esc | | back |
 | Page Up / Page Down | | previous / next group |
-| Num 7 / Num 9 | | previous / next page inside a group |
-| Num . | | secondary action of a row (where a row has one) |
+| Num 7 / Num 9 | | previous / next tab inside a group |
+| Num . | | next control of a merged row (several buttons or values on one line); secondary action elsewhere |
+| Num + | | pin the row to *Home* or take it off |
 | Num * | | workspaces (launcher) |
 | Num / | | search all rows |
 | `` ` `` (left of 1) | | native console |
 | Insert | | reload all plugins |
 
 **No numpad?** Every menu key has a second key: by default the arrow keys move and change values, Enter selects
-and Backspace goes back. All of them can be changed on *SYSTEM › Menu Keys*. With the numpad keys, keep NumLock on.
+and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Second key of each menu key*. With the numpad keys, keep NumLock on.
 
 ## Using the menu
 
@@ -285,13 +392,28 @@ and Backspace goes back. All of them can be changed on *SYSTEM › Menu Keys*. W
   you can change settings while the game is paused.
 - **The game keeps running** while the menu is open: opening it does not pause the game. The menu takes the mouse
   and keyboard while it is open (no mouse look, no game keys); **F4** closes it and gives both back.
-- **Layout:** groups on the left, the page's rows in the middle, and on the right the inspector with the row's
-  description, its state and chips for LAB, RISKY and a confirm step.
-- **Labs:** experimental rows are locked until *SYSTEM › Labs › Experimental features* is ON
+- **Layout:** ten groups on the left (*Home*, *ME*, *INVENTORY*, *VEHICLE*, *TRAVEL*, *PEOPLE*, *WORLD*, *MODS*,
+  *RESEARCH*, *SETTINGS*), the tabs of the group on top, the tab's sections as cards in two columns, and on the right a
+  panel with the row's description, its state, chips for LAB, RISKY and a confirm step, and where the row used to be.
+  Related rows share one line. *Home* shows what is on, your pinned rows (Num +) and the rows you used last.
+- **Labs:** experimental rows are locked until *SETTINGS › Labs › Experimental features* is ON
   (see [Labs and risky rows](#labs-and-risky-rows)).
-- **Settings are kept:** *SYSTEM › Settings › Save current settings* stores every switch and choice; panel colours
+- **Settings are kept:** *SETTINGS › System › Saved settings › SAVE* stores every switch and choice; panel colours
   and *Keep Labs and spawning unlocked* are saved at once. The files (`ViceMenu_*.ini`) sit beside the menu.
-- **Lua mods** can add their own pages and hotkeys; their hotkeys work while the menu is closed.
+- **Lua mods** can add their own pages and hotkeys; their hotkeys work while the menu is closed. *MODS › Built-in* and
+  *MODS › Lua scripts* switch each mod on or off at once (kept in `ViceMenu_LuaMods.ini`).
+- **Built-in mods (in testing):** the release brings eleven Lua mods in `mods\scripts`, all **off** until you switch them on in
+  *MODS › Built-in*: **Partner** (a companion who follows, waits, attacks or holds the person you aimed at; an
+  emergency call; self-defence; saved vehicle spots; numpad keys; needs experimental spawning), **Map markers** (up to
+  20 markers on the map, kept between sessions; ViceHook 0.16's example), **Sleep** (skip hours anywhere, wake up
+  healed), **Pet dog** (eight breeds; heel, stay, guard, rides along), **Courier jobs** (deliver to your waypoint in
+  time, paid by distance), **Bounty** ($250 a star for losing the police), **Buy a home** (four homes at street level or
+  any spot of your own, bought with your wallet's cash; rest, go home, sell), **Cruise control** (with a speed limiter), **Police duty** (callouts nearby:
+  make running or armed suspects give up and cuff them), **Taxi fares** (pick up a passenger, drive them where they
+  ask, tips for speed) and **Speed records** (top speed, 0-100 km/h, jumps). Each mod has a card on *MODS › Built-in*
+  with its switch, its page and a short guide in the game's hint box. **All Lua mods are in testing:** the menu's
+  interfaces they use are not confirmed in game yet, so they may not work as described; please report what you see. See
+  [docs/lua-api.md](docs/lua-api.md).
 
 ## All features
 
@@ -300,143 +422,247 @@ Every row of the menu, generated from the source (`tools/list_features.py`, also
 rest of the playthrough (confirmation dialog); **confirmed** = the row records an in-game confirmation. Click a
 group to open it.
 
+<!-- features:start -->
 <details>
 <summary><b>HOME</b> – pages built at run time</summary>
 
-**Control Centre**
+**Now**
 
-- Built at run time (catalogue, list or text page): see the menu.
+- Built at run time (catalogue, list or cards): see the menu.
 
 </details>
 
 <details>
-<summary><b>PLAYER</b> – 77 rows</summary>
+<summary><b>ME</b> – 89 rows</summary>
 
-**Player & Vitals**
+**Vitals**
+
+*Health*
 
 - God mode
 - Heal and restore vitals
-- Revive from downed — *Lab*
-- Revive player (only when dead) — *Lab*
-- Fill body armour now — *confirmed*
-- Infinite body armour — *confirmed*
-- Zero damage (all 19 damage types) — *Lab*
+- Fast health regeneration
+- Revive › DOWNED — *Lab*
+- Revive › DEAD — *Lab*
+
+*Protection*
+
+- Body armour › INFINITE — *confirmed*
+- Body armour › FILL — *confirmed*
+- Zero damage — *Lab*
 - Full damage proofs — *Lab*
 - No ragdoll
+
+*Skills*
+
 - Unlimited stamina
 - Infinite underwater breath — *confirmed*
-- Clean player (blood, dirt, wet, sweat) — *confirmed*
-- Fast run
-- Run speed
+- Focus › Slot
+- Focus › INFINITE — *confirmed*
+- Train › Training of
+- Train › Skill
+- Training level › Level
+- Training level › SET
+- Training level › MAX
+- Training level › LOW
+- Freeze training (never drops)
+- Panel: Current values
+- Panel: How training works
+
+**Moves**
+
+*Running and jumping*
+
+- Fast run › Speed
+- Fast run › ON
 - Run indoors (apartments) — *confirmed*
 - Super jump
+
+*Powers*
+
 - Launch up
-- Shockwave now — *confirmed*
+- Shockwave › Radius
+- Shockwave › Strength
+- Shockwave › BLAST — *confirmed*
 - Stomp on landing — *confirmed*
-- Shockwave radius
-- Shockwave strength
+
+*Stealth*
+
 - Silent footsteps — *Lab*
 - Invisible
 - Freeze in place
-- Bring the other character here
-- Become the person you aim at — *risky*
-- Hulk form (Kyle's monster) — *risky, Lab*
-- Hulk form: undo
-- Block the phone while borrowed
-- Return on arrest or death
-- Use the game's own switch flags — *Lab*
-- Back to my character
-- Character replacer: Jason — *risky, Lab*
-- Character replacer: Lucia — *risky, Lab*
-- Character height
-- Infinite focus — *confirmed*
-- Focus slot
-- Focus meter: read — *Lab*
-- Emote
-- Play emote — *confirmed*
-- Stop emote
-- Body shape: check
-- Body fat — *confirmed*
-- Body muscle — *confirmed*
-- Body shape: back to own
 
-**Wanted & Police**
+*Emotes*
+
+- Emote › Emote
+- Emote › PLAY — *confirmed*
+- Emote › STOP
+
+**Wanted**
+
+*Wanted level*
 
 - Never wanted
-- Clear wanted level
-- Wanted level to set
-- Set wanted level
+- Wanted level › Wanted level to set
+- Wanted level › SET
+- Wanted level › CLEAR
 - Allow six stars — *confirmed*
 - Lock wanted level — *Lab*
+
+*Police*
+
 - Police ignore you
 - No random police
 - Police dispatch off — *Lab*
 - No crime reports — *Lab*
-- Everyone ignores you
-- Animals ignore me (hunting) — *Lab*
-- Calm bystanders (no shocking events) — *confirmed*
 
-**Cash & Banking**
+**Look**
 
-- Cash amount
-- Add cash to wallet (game inventory)
-- Read cash, bank and stash
-- Read wallet balance
-- Set ped money field (max $65,535, not the wallet)
-- Bank amount
-- Deposit to bank — *confirmed*
+*Body*
 
-**Weapons & Loadouts**
+- Clean player (blood, dirt, wet, sweat) — *confirmed*
+- Body shape › Fat — *confirmed*
+- Body shape › Muscle — *confirmed*
+- Body shape › RESET
+- Body parts › Chest
+- Body parts › Belly
+- Body parts › Hips
+- Body parts › Legs
+- Body parts › Arms
+- Body parts › Back
 
-- Weapon set
-- Give selected weapon set
-- Infinite ammo (no reload)
+*Become someone else*
+
+- Become the person you aim at — *risky*
+- Block the phone while borrowed
+- Return on arrest or death
+- Use the game's own switch flags — *Lab*
+- Back to my character
+
+*Transform*
+
+- Hulk form › TRANSFORM — *risky, Lab*
+- Hulk form › UNDO
+- Character replacer: Jason — *risky, Lab*
+- Character replacer: Lucia — *risky, Lab*
+
+*Uniforms*
+
+- Uniform look › Uniform look
+- Uniform look › No.
+- Uniform look › WEAR
+- Uniform piece › Uniform pieces
+- Uniform piece › Uniform piece
+- Uniform piece › PUT ON
+- Unlock the uniform pieces in your wardrobe
+- Uniform: undo › PIECES OFF
+- Uniform: undo › OWN LOOK
+- Keep after loads
+
+*Wardrobe*
+
+- Clothing catalogue (4,831 items) (opens a page)
+- › Select a clothing item to inspect it
+- Panel: Body shape
+
+**View**
+
+*On screen*
+
+- Show position
+- Speedometer
+
+*Camera*
+
+- First-person view — *confirmed*
+- Freecam — *Lab*
+- Ghost observer — *Lab*
+- Wide field of view — *Lab*
+- Stop camera shake
+
+*Screen filters*
+
+- Vision filter — *Lab*
+- Night vision — *Lab*
+- Clear screen effects
+
+</details>
+
+<details>
+<summary><b>INVENTORY</b> – 22 rows</summary>
+
+**Weapons**
+
+*Give*
+
+- Weapon set › Weapon set
+- Weapon set › GIVE
+- Give weapons › EVERY WEAPON
+- Give weapons › LIST (opens a page, built at run time)
+- Give weapons › CATALOGUE (opens a page)
+- › Select a weapon to inspect or equip if already owned
+
+*Ammo*
+
+- Infinite ammo
 - Infinite reserve ammo — *confirmed*
-- Explosive bullets (aimed target)
-- Explosive ammo cheat (game's own) — *confirmed*
-- Fire ammo cheat (game's own) — *confirmed*
+- Explosive bullets
+- Explosive ammo cheat — *confirmed*
+- Fire ammo cheat — *confirmed*
 - Impact effect — *confirmed*
-- One-shot kills (aimed target)
+
+*Damage*
+
+- One-shot kills
 - Weapon damage — *Lab*
-- Weapon damage (alt native) — *Lab*
+- Weapon damage — *Lab*
 - NPC melee damage — *Lab*
 
+**Workshop**
+
+*Weapon in hand*
+
+- Weapon in hand › GAME'S WAY (opens a page, built at run time)
+- Weapon in hand › ANY WEAPON (opens a page, built at run time)
+
+**Items & money**
+
+*Cash*
+
+- Cash › Cash amount
+- Cash › ADD
+
+*Bank*
+
+- Bank › Bank amount
+- Bank › DEPOSIT — *confirmed*
+
+*Items*
+
+- Item category
+- Item amount
+- Item list (opens a page, built at run time)
+- Panel: Cash, bank, stash
+- Panel: Wallet
+
 </details>
 
 <details>
-<summary><b>ARSENAL</b> – 1 row, plus pages built at run time</summary>
+<summary><b>VEHICLE</b> – 63 rows</summary>
 
-**Give Weapon (game method)**
+**This vehicle**
 
-- Built at run time (catalogue, list or text page): see the menu.
+*Repair*
 
-**Weapon Library**
-
-- Select a weapon to inspect or equip if already owned
-
-**Customize Weapon**
-
-- Built at run time (catalogue, list or text page): see the menu.
-
-**Weapon Workshop**
-
-- Built at run time (catalogue, list or text page): see the menu.
-
-**Give Items**
-
-- Built at run time (catalogue, list or text page): see the menu.
-
-</details>
-
-<details>
-<summary><b>GARAGE</b> – 58 rows, plus pages built at run time</summary>
-
-**Vehicle Condition**
-
-- Repair and clean
+- Repair › REPAIR
+- Repair › CLEAN — *confirmed*
 - Fix tyres
 - Flip upright
 - Auto repair
+- Explode
+
+*Protection*
+
 - Indestructible
 - Seatbelt (never fall off)
 - No explosion on contact — *Lab*
@@ -444,342 +670,523 @@ group to open it.
 - Survives heavy explosions — *Lab, known gap*
 - No homing-missile lock-on — *Lab*
 - Invisible vehicle
-- Show current vehicle model ID
-- Explode
 
-**Driving**
+*Doors, lights, engine*
+
+- Engine › START
+- Engine › KEEP OFF — *confirmed*
+- Police siren on / off
+- Locks › LOCK
+- Locks › UNLOCK
+- Locks › HOTWIRE — *confirmed*
+- Doors › OPEN
+- Doors › CLOSE
+- Lights › ON
+- Lights › NORMAL
+- Radio: skip forward — *Lab*
+- Panel: Model ID
+
+**Handling**
+
+*Controls*
 
 - Left click does not accelerate
+- Jump
+- Stop
+- No gravity — *confirmed*
+
+*Speed*
+
 - Engine power
 - Speed boost
 - Top speed — *Lab*
-- Jump
-- Stop
-- Engine on
-- Kill engine (stays off) — *confirmed*
-- No gravity — *confirmed*
-- Show fuel and nitrous
+
+*Fuel and nitro*
+
 - Infinite fuel (tank never drops) — *Lab, confirmed*
 - Keep the tank full (refill) — *confirmed*
 - Nitrous capacity — *confirmed*
-- Infinite nitro (needs a nitro kit) — *confirmed*
-- Auto-drive to the waypoint — *confirmed*
+- Infinite nitro — *confirmed*
+- Panel: Fuel and nitrous
+
+**Garage**
+
+*Police and service*
+
+- Police and service version › Police & service version
+- Police and service version › SPAWN
+- Police look on this car (stays a normal car) — *risky*
+- Police car to keep (the one you sit in) — *risky*
+- Make this police car mine (siren and look) — *risky*
+
+*My vehicles*
+
+- Register as personal vehicle
+- My vehicle › My vehicle
+- My vehicle › SPAWN
+- My vehicle › REMOVE
+- Add the vehicle I sit in
+- Auto-add my vehicles — *Lab*
+- No key needed for spawned vehicles
+- Spawn a copy of my vehicle
+
+*Garages*
+
+- All garages: 10 spots — *risky, Lab*
+- Garage copy › Car
+- Garage copy › Into
+- Garage copy › COPY — *risky, confirmed*
+- Garage copy › REMOVE — *risky, Lab*
+
+*Saved cars*
+
+- Save this car with its parts
+- Saved cars list (opens a page, built at run time)
+- Forget a saved car › Car to forget
+- Forget a saved car › FORGET
+- Panel: Garages and cars — *confirmed*
+
+**Hangar**
+
+- Built at run time (catalogue, list or cards): see the menu.
+
+**Workshop**
+
+*Parts*
+
+- Prepare for the workshop (no tracker, registered)
+- Upgrade › Upgrade — *confirmed*
+- Upgrade › INSTALL — *confirmed*
+- Interior colour — *Lab*
+- Vehicle workshop (opens a page, built at run time)
+
+</details>
+
+<details>
+<summary><b>TRAVEL</b> – 23 rows</summary>
+
+**Go to**
+
+*Teleport*
+
+- Map waypoint › TELEPORT
+- Map waypoint › AUTO-DRIVE — *confirmed*
+- Undo last teleport
+- Place › Place
+- Place › GO
+- Into the nearest vehicle
+- To the other character
+
+*Auto-drive*
+
 - Auto-drive: cruise around — *Lab*
 - Auto-drive style — *confirmed*
 - Auto-drive speed — *confirmed*
 - Stop auto-drive
-- Clean this vehicle — *confirmed*
-- Register as personal vehicle
-- My vehicle
-- Spawn selected vehicle
-- Add the vehicle I sit in
-- Remove selected from the list
-- Auto-add my vehicles — *Lab*
-- All garages: 10 spots — *risky, Lab*
-- Garage: car
-- Garage: garage
-- Garage: copy the car into a free spot — *risky, confirmed*
-- Garage: remove the copy — *risky, Lab*
-- Garage: list garages and cars — *confirmed*
-- Hotwire and unlock this vehicle — *confirmed*
-- Upgrade — *confirmed*
-- Install upgrade — *confirmed*
-- Interior colour — *Lab*
-- Open all doors
-- Close all doors
-- Lock doors
-- Unlock doors
-- Lights on
-- Lights normal
-- Radio: choose station / off
-- Radio: skip forward — *Lab*
 
-**Saved Cars**
+*Short moves*
 
-- Built at run time (catalogue, list or text page): see the menu.
-
-**Vehicle Hangar**
-
-- Open the vehicle model catalogue
-
-**Vehicle Workshop**
-
-- Built at run time (catalogue, list or text page): see the menu.
-
-</details>
-
-<details>
-<summary><b>TRAVEL</b> – 16 rows, plus pages built at run time</summary>
-
-**Teleport & Places**
-
-- Undo last teleport
-- Place
-- Go to place
-- To map waypoint
-- Into the nearest vehicle
-- To the other character
-- Forward 5 m
-- Up 5 m
-- Down 5 m
-- Ground teleport distance — *confirmed*
-- Teleport forward onto the ground — *confirmed*
+- Step 5 m › FORWARD
+- Step 5 m › UP
+- Step 5 m › DOWN
+- Onto the ground ahead › Ground teleport distance — *confirmed*
+- Onto the ground ahead › GO — *confirmed*
 - No-clip (W/S, Space/Ctrl, Shift)
-- Interior here: read id — *Lab*
-- Interior sets: scan here — *Lab*
-- Interior set — *Lab*
-- Interior set: switch on/off — *risky, Lab*
 
-**Saved Positions**
+*Map*
 
-- Built at run time (catalogue, list or text page): see the menu.
+- Show the whole map (fog hidden)
+- Reveal the whole map — *confirmed*
 
-**Landmarks**
+**Places**
 
-- Built at run time (catalogue, list or text page): see the menu.
+*Saved positions*
+
+- Save this position › WITH A NAME
+- Save this position › QUICK
+- Saved positions list (opens a page, built at run time)
+- Forget a position › Position to forget
+- Forget a position › FORGET
+
+*Landmarks*
+
+- Landmarks list (149 mission starts) (opens a page, built at run time)
 
 </details>
 
 <details>
-<summary><b>WORLD</b> – 45 rows</summary>
+<summary><b>PEOPLE</b> – 45 rows</summary>
 
-**Time**
+**Nearby**
 
-- Hour +1
-- Hour -1
-- Morning (07:00)
-- Noon (12:00)
-- Evening (19:00)
-- Midnight (00:00)
+*Who*
+
+- Select everyone nearby
+- Scan radius
+- Select person › AIM
+- Select person › NEXT
+- Select person › PREV
+- Select person › SCAN
+- Mark the selected person on the map
+
+*Commands*
+
+- Freeze › FREEZE
+- Freeze › UNFREEZE
+- Commands › BRING
+- Commands › GO TO
+- Commands › ARM
+- Commands › FLEE
+- Commands › ATTACK ME
+- Commands › ATTACK NEAREST
+- Commands › HANDS UP
+- Commands › COWER
+- Commands › CLEAR
+- Recruit as bodyguard
+- Delete
+
+**Crowd**
+
+*How people react to you*
+
+- Everyone ignores you
+- Animals ignore me (hunting) — *Lab*
+- Calm bystanders (no shocking events) — *confirmed*
+- Pedestrians flee
+
+*Everyone in the radius*
+
+- Freeze world AI › Radius
+- Freeze world AI › ON
+- Everyone › HANDS UP
+- Everyone › FLEE
+- Everyone › FREEZE
+- Everyone › CALM
+
+**Bodyguards**
+
+*Guards*
+
+- Bodyguards
+- Mark bodyguards on the map
+- Hire guards › Guards
+- Hire guards › HIRE
+- Recruit › NEAREST
+- Recruit › SELECTED
+- Weapon set (guards)
+- Guard health
+- Follow me
+- Ride with me
+- Defend me
+- Guards › ATTACK AIM
+- Guards › REARM
+- Guards › DISMISS
+- Stand your ground (no fleeing)
+
+**Spawn**
+
+- Built at run time (catalogue, list or cards): see the menu.
+
+</details>
+
+<details>
+<summary><b>WORLD</b> – 78 rows</summary>
+
+**Time & weather**
+
+*Time*
+
+- Hour › +1 H
+- Time of day › 07:00
+- Time of day › 12:00
+- Time of day › 19:00
+- Time of day › 00:00
 - Freeze clock
 - Follow PC clock
 - Game speed
 
-**Weather**
+*Weather*
 
-- Weather
-- Apply
+- Weather › Weather
+- Weather › APPLY
+- Weather › NORMAL
 - Keep this weather
-- Back to normal weather
+
+*Weather fix*
+
 - Fix game weather — *Lab*
 - Season — *Lab*
 - Let go of stuck weather — *Lab*
 - Timed weather ends properly — *Lab*
-- Weather fix: show status — *Lab*
 - Rain
 - Wind speed
 - Snow — *Lab*
-- Game weather list
-- Apply listed weather
-- Lightning flash
-- Lightning strike (where I look) — *confirmed*
+- Game weather list › Game weather list
+- Game weather list › APPLY
+- Panel: Weather fix — *Lab*
 
-**World & Traffic**
+**City**
+
+*Events*
+
+- Lightning › FLASH
+- Lightning › STRIKE — *confirmed*
+- Gravity
+- Clear the area (50 m)
+- Explosion ahead
+
+*Traffic and population*
 
 - Traffic
 - Pedestrians
 - No random trains
 - No random boats
-- Pedestrians flee
-- Gravity
-- Clear the area (50 m)
-- Explosion ahead
-- Show the whole map (fog hidden)
-- Reveal the whole map — *confirmed*
 
-**Story & Relationships**
+*Riot and war*
 
-- Relationship target
-- Set relationship once — *confirmed*
-- Jason target
-- Set Jason criminal status once — *confirmed*
-- Lucia target
-- Set Lucia criminal status once — *confirmed*
-- Refresh current status
+- Riot › Intensity
+- Riot › ON
+- Fighters may attack me
+- Civil war › Size
+- Civil war › Shelling
+- Civil war › ON
+
+**Build**
+
+*Interiors*
+
+- Interior sets › SCAN — *Lab*
+- Interior set › Interior set — *Lab*
+- Interior set › ON / OFF — *risky, Lab*
+
+*Spawned by you*
+
+- Spawned by you › LIST
+- Spawned by you › DELETE — *Lab*
+
+*Props*
+
+- Prop catalogue (opens a page)
+- › Open the prop model catalogue
+
+*Prop editor*
+
+- Selected prop › Prop
+- Selected prop › REFRESH
+- Move (map axes) › Step
+- Move (map axes) › +X
+- Move (map axes) › −X
+- Move (map axes) › +Y
+- Move (map axes) › −Y
+- Move (map axes) › UP
+- Move (map axes) › DOWN
+- Turn › LEFT
+- Turn › RIGHT
+- Turn › TILT FWD
+- Turn › TILT BACK
+- Turn › ROLL L
+- Turn › ROLL R
+- Turn › LEVEL
+- Delete › THIS PROP
+- Delete › ALL MINE
+- Prop sets › Prop set
+- Prop sets › LOAD
+- Prop sets › SAVE ALL
+- Prop editor page (opens a page, built at run time)
+
+**Story**
+
+*Characters*
+
+- Relationship now
+- Jason criminal status now
+- Lucia criminal status now
+- Bring the other character here
+- Relationship › Relationship target
+- Relationship › SET — *confirmed*
+- Jason's criminal status › Jason target
+- Jason's criminal status › SET — *confirmed*
+- Lucia's criminal status › Lucia target
+- Lucia's criminal status › SET — *confirmed*
 - Hold both criminal statuses at the targets — *risky, confirmed*
+
+*Missions*
+
 - Freeze mission timers — *risky, Lab*
 - Force mission fail — *risky, Lab*
+- Panel: Story status
 
 </details>
 
 <details>
-<summary><b>PEOPLE</b> – 1 row, plus pages built at run time</summary>
+<summary><b>MODS</b> – pages built at run time</summary>
 
-**People Nearby**
+**MODS_BUILTIN_P**
 
-- Built at run time (catalogue, list or text page): see the menu.
+- Built at run time (catalogue, list or cards): see the menu.
 
-**Bodyguards**
+**Lua scripts**
 
-- Built at run time (catalogue, list or text page): see the menu.
-
-**Clothing Library**
-
-- Select a clothing item to inspect it
+- Built at run time (catalogue, list or cards): see the menu.
 
 </details>
 
 <details>
-<summary><b>DISCOVERY</b> – 4 rows, plus pages built at run time</summary>
+<summary><b>RESEARCH</b> – 53 rows</summary>
 
-**NPC Library**
+**Discovery**
 
-- Open the NPC model catalogue
-
-**Animal Library**
-
-- Open the animal model catalogue
-
-**Prop Library**
-
-- Open the prop model catalogue
-
-**Prop Editor**
-
-- Built at run time (catalogue, list or text page): see the menu.
-
-**Discovery Candidates**
-
-- Review discovered models before library import
-
-</details>
-
-<details>
-<summary><b>TOOLS</b> – 43 rows, plus pages built at run time</summary>
-
-**Explorer**
-
-- Read the game's weather list
-- Read entity pools
-- Read weather & world state
-- Snow experiment: candidate
-- Snow experiment: value
-- Try snow candidate — *Lab*
-- Reload ViceHook_NameGuesses.txt
-- Trace what the game calls: System > Signals
-
-**Signal Recorder**
-
-- Recording
-- Source: native tracer
-- Source: discovery scans
-- Source: entity events
-- Source: menu actions
-- Source: faults and rejects
-- Trace target
-- Type custom pattern
-- Start native trace
-- Count duration
-- Count every native
-- Stop trace / count
-- Clear live view
-- Write log now
-
-**Discovery Logger**
+*Logger*
 
 - Background Discovery Logger
 - Scan interval
-- Scan now (requires logger ON)
-- Raw native diagnostics
-- Run nearby-native layout probe
-- Nearby buffer layout
-- Separate animals (IS_PED_HUMAN)
+- Scan now
+- Separate animals
 - Read model traits (sex, seats)
 - Max. plausible distance
 - Repeated after
 - Validated after
 - Validated needs
 - Prop sweep (find props without aiming) — *Lab, confirmed*
-- Full object-pool scan unavailable: no verified object iterator (the sweep above covers what the rays hit)
-- Refresh model libraries
-- Reload model-name dictionary
-- Reload thumbnail index
+
+*Candidates*
+
+- Candidate review (opens a page)
+- › Review discovered models before library import
+
+**Libraries**
+
+*Reload*
+
+- Library reloads › REFRESH
+- Library reloads › NAMES
+- Library reloads › PICTURES
+- Library reloads › ALL
+- Library reloads › GUESSES
 - Flush catalogue to disk
-- Show discovery statistics
 - Show catalogue folder
 - Prop Library: add the dictionary's props
+- Reset library search
+- Panel: Statistics
 
-**Mods**
+**Explorer**
 
-- Built at run time (catalogue, list or text page): see the menu.
+*Probes*
 
-**Lua**
+- Focus meter: read — *Lab*
+- Interior here: read id — *Lab*
+- Log position
+- Raw native diagnostics
+- Run nearby-native layout probe
+- Nearby buffer layout
+- Set ped money field (max $65,535, not the wallet)
 
-- Built at run time (catalogue, list or text page): see the menu.
+*Reads*
+
+- Weather reads › WEATHERS
+- Weather reads › POOLS
+- Weather reads › STATE
+- Snow experiment › Candidate
+- Snow experiment › Value
+- Snow experiment › TRY — *Lab*
+
+**Signals**
+
+*Recorder*
+
+- Recording
+- Sources › TRACER
+- Sources › SCANS
+- Sources › EVENTS
+- Sources › MENU
+- Sources › FAULTS
+- Trace › Trace target
+- Trace › For
+- Trace › TYPE
+- Trace › START
+- Trace › COUNT
+- Trace › STOP
+- Clear live view
+- Write log now
+
+**Known gaps**
+
+*Research*
+
+- Research: friendly factions, damage proofs, police dispatch
+- Blocked: cutscene skip, clothing, bank balance
+
+*Not possible yet*
+
+- Character height
+- Radio: choose station / off
+- Full object-pool scan unavailable: no verified object iterator (the sweep above covers what the rays hit)
 
 </details>
 
 <details>
-<summary><b>SYSTEM</b> – 30 rows, plus pages built at run time</summary>
+<summary><b>SETTINGS</b> – 13 rows</summary>
 
-**Display**
+**Menu**
 
-- Show position
-- Speedometer
-- Log position
-- First-person view — *confirmed*
-- Freecam — *Lab*
-- Ghost observer — *Lab*
-- Wide field of view — *Lab*
-- Stop camera shake
-- Vision filter — *Lab*
-- Night vision — *Lab*
-- Clear screen effects
-
-**Settings**
+*Panel*
 
 - Panel colours
 - Panel style
 - Mini bar: keep playing while it is open
-- Keep Labs and spawning unlocked
-- Save current settings
-- Load saved settings now
-- Forget saved settings
-- Reset all values
-- Enable experimental library spawning
-- Spawn a copy of my vehicle
-- List my spawned entities
-- Delete my spawned entities — *Lab*
-- Reload model-name dictionary
-- Refresh all libraries
-- Reset library search
 
-**Menu Keys**
+*Second keys*
 
-- Built at run time (catalogue, list or text page): see the menu.
+- Second key of each menu key (opens a page, built at run time)
 
 **Labs**
 
+*Labs*
+
 - Experimental features
-- Research: friendly factions, damage proofs, police dispatch
-- Research: unlimited focus (now Player > Infinite focus) — *Lab*
-- Blocked: cutscene skip, clothing, bank balance
+- Keep Labs and spawning unlocked
+
+*Spawning*
+
+- Enable experimental library spawning
+
+**System**
+
+*Saved settings*
+
+- Saved settings › SAVE
+- Saved settings › LOAD
+- Saved settings › FORGET
+- Reset all values
+
+*Performance*
+
+- Performance: the last minute
 
 **About**
 
-- Built at run time (catalogue, list or text page): see the menu.
+*This build*
+
+- Copy for bug report
+- Bugs and wishes (GitHub issues)
+- Versions, build, layer, log path (opens a page, built at run time)
+
+*Changelog and goals*
+
+- Changelog and goals (opens a page, built at run time)
+- Goals (opens a page, built at run time)
+
+*Credits*
+
+- Credits & Legal (opens a page, built at run time)
+- Special Thanks (opens a page, built at run time)
 
 </details>
-
-<details>
-<summary><b>CREDITS</b> – pages built at run time</summary>
-
-**Credits & Legal**
-
-- Built at run time (catalogue, list or text page): see the menu.
-
-**Special Thanks**
-
-- Built at run time (catalogue, list or text page): see the menu.
-
-</details>
-
-
-The menu's own changelog is on *SYSTEM › Settings › Changelog* and in [CHANGELOG.md](CHANGELOG.md).
+<!-- features:end -->
 
 ## Labs and risky rows
 
-Rows marked **[Lab]** are experiments. They stay locked until *SYSTEM › Labs › Experimental features* is ON. Many of
+Rows marked **[Lab]** are experiments. They stay locked until *SETTINGS › Labs › Experimental features* is ON. Many of
 them have not been confirmed in game yet; the description says what each row calls and what is known.
 
 Rows that can change the rest of your playthrough are marked **risky**: money (wallet and bank), story status and
@@ -809,7 +1216,7 @@ save folder by itself before it writes.
 | Update check | planned: an optional check for a new release once per game start (prebuilt releases with checksums are available) |
 | Other compatibility layers | only CNF-Larp is tested; VODKA is partly confirmed by a user's log, further tests are in progress |
 | Bug tracker | planned: a list of known bugs and their state, kept up to date in this repository |
-| Minimal second design | built 2026-12-16: *Settings › Panel style › Mini bar (left)*, a small bar with 48 functions in six tabs; optional, the full screen stays the default; both designs switch at once while the menu is open |
+| Minimal second design | built 2026-12-16: *SETTINGS › Menu › Panel style › Mini bar (left)*, a small bar with 48 functions in six tabs; optional, the full screen stays the default; both designs switch at once while the menu is open |
 | Online lock | planned (fair play): a module that blocks every menu function as soon as the game is in an online session |
 
 **Not yet confirmed in game** (rows that work in theory and need testers): top speed with engine power, the reworked riot
@@ -878,7 +1285,7 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 | Source | Licence | Version / commit | What VINCØ includes | SHA-256 of the included file |
 |---|---|---|---|---|
-| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | base from the 0.3 line (closest tag `v0.3.2` `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`); ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf`; methods from [`v0.16.0`](https://github.com/0x000NULL/vicehook/tree/v0.16.0) `b0992801087c635fb814ad86db1603e0095e791e` (added 2026-12-18: the 30 s native rescan, the dry-ground search after a teleport) | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
+| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | base from the 0.3 line (closest tag `v0.3.2` `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`); ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf`; methods from [`v0.16.0`](https://github.com/0x000NULL/vicehook/tree/v0.16.0) `b0992801087c635fb814ad86db1603e0095e791e` (added 2026-12-18: the 30 s native rescan, the dry-ground search after a teleport; the Lua API's timers, events, JSON, storage and map markers, ported from its `menu/luahost.cpp`; the Map markers example as a built-in mod, unchanged; from [`v0.18.0`](https://github.com/0x000NULL/vicehook/tree/v0.18.0) `a822b7b`, added 2026-12-19: a marker's icon, colour and size for Lua mods; the game's hint box, tips and toasts, `vh.hud`) | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
 | ScriptHook VI NativeDB – modpapi (the repository `github.com/modpapi/scripthook-vi` is no longer available, 404 on 2026-12-18; the included copy is unchanged) | NativeDB: CC BY 4.0 (the rest of that repository is GPL-3.0; none of it is used) | release v0.6.0, `013488cf5df54dd37fa4eea86fb6bb32750ad223` | `nativedb/db/1794606036/native_table_full.json`, unchanged, as `data/natives-1794606036.json`; `natives.h`, `native_table.inc` and `luanatives.h` are generated from it | `data/natives-1794606036.json` `d39da56e9d8fc8e50b5799d1bf8130b9c81d79a2a9a03be53afb0f5cf0cbbd88` (identical to the upstream file); `data/LICENSE-nativedb` `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411`; `data/natives-compat-1794606036.json` (old `_0x` names, ours) `ab1ff637f008725db9b1e7cb6ebf7ae0b562886702745096195e1279f070f96e` |
 | [MinHook](https://github.com/TsudaKageyu/minhook) – Tsuda Kageyu | BSD 2-Clause | tag `v1.3.3`, `9fbd087432700d73fc571118d6a9697a36443d88` (fetched at build time) | the licence text | `third_party/LICENSE-MinHook.txt` `2bfff5fa29fc5d1cb2745acfaad9d930e983f5c8dd97e0ec5735d9199cf8f416` |
 | [Lua](https://www.lua.org) – PUC-Rio | MIT | 5.4.7, `lua-5.4.7.tar.gz` (downloaded at build time, checked) | the licence text | tarball `9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30`; `third_party/LICENSE-Lua.txt` `64fdf827d7df6666b900505ff5972c533b34b93c363cf718cbba7f4e985a42d1` |
@@ -894,12 +1301,12 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | Source | Licence | Commit checked | What VINCØ took |
 |---|---|---|---|
 | [oakboat/gta6master](https://github.com/oakboat/gta6master) | MIT | `c003f0b8ef4bc71f987f0e8abea27a083e6603df` | wallet and balance functions, ownership and story calls of the same build |
-| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | `9bdbe08`, `ed2c061` (0.12.1), [`v0.13.5-alpha`](https://github.com/ACDevkit/Kerosene/tree/v0.13.5-alpha) `82374acb6b520dece58300832f698b4c13b481c9` | weather names and force method, banking, six-star wanted level, guard combat settings, teleport method, ped names (`data/peds.txt`); from 0.13.5 (2026-12-18): the item and weapon-part catalogs (copied unchanged, see *Included*), the weapon-part booking (Maxello1's add request, PR #122), Fix Game Weather, the auto-drive road-node and stuck handling (akarakalp's PR #94) |
+| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | `9bdbe08`, `ed2c061` (0.12.1), [`v0.13.5-alpha`](https://github.com/ACDevkit/Kerosene/tree/v0.13.5-alpha) `82374acb6b520dece58300832f698b4c13b481c9` | weather names and force method, banking, six-star wanted level, guard combat settings, teleport method, ped names (`data/peds.txt`); from 0.13.5 (2026-12-18): the item and weapon-part catalogs (copied unchanged, see *Included*), the weapon-part booking (Maxello1's add request, PR #122), Fix Game Weather, the auto-drive road-node and stuck handling (akarakalp's PR #94); fast health regeneration (SixEyedVixen's PR #68) and the police siren's four parts (Gamen0ut's PR #70); from 2026-12-19: Training Levels (Daniel210191's PR #134, codeApe-7's PR #160, Syarx's PR #100) |
 | [Dev-gu/Riptide](https://github.com/Dev-gu/Riptide) (fork of Kerosene) | MIT | `87bacf7` (1.8.0) | prop names (`data/props.txt`), Superhuman blast, weapon give method for other people |
 | [afkarxyz VicePreviews](https://github.com/afkarxyz/vicehook/releases/tag/VicePreviews) | none stated | SHA-256 `0e4b805f…` read 2026-12-16 | 188 prop pictures in `thumbs/` that no other source had |
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | MIT | `f2386b29371d018e0b5a1eb479a899b830a5a404` | cash, bank and stash getters; the map's waypoint address |
 | [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT | `9cd6ac6cf347831d121271c50e832581719cc9b7` | people and bodyguard commands, control ids and layout, impact-effect probe |
-| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2`, `v0.8.0` `0674cd579013902af0fc9668b1a75a1f4f7d2f48` | research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit; `SET_MINIMAP_HIDE_FOW` (bool) for *Show the whole map* |
+| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2`, `v0.8.0` `0674cd579013902af0fc9668b1a75a1f4f7d2f48`, `v0.9.0` `67ddc83d2fb10d6a43e71c4c5e5bd8ace34ad308` | research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit; `SET_MINIMAP_HIDE_FOW` (bool) for *Show the whole map*; the hint box method (through ViceHook 0.18, 2026-12-19); its own notes on weapon-wheel items and phone contacts, read for the decision to leave them out |
 | [ragetools/vi-natives](https://github.com/ragetools/vi-natives) | none stated | `a8b349159fd28da7a86da203204b39dc5d92173c` | native research: e.g. the player move-speed multiplier `0x80F03F9F84F9BF26`, the walk cap `0x213B0A1D34B279B2`, item-set and shape-test natives |
 | [a0yark/LeonidaX](https://github.com/a0yark/LeonidaX) | MIT | `38edc12c5ec020cab52e5e5ad68740b849c35814` | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
 | [ghstace/ghst-trainer](https://github.com/ghstace/ghst-trainer) | GPL-3.0 | `f647749cc4e4aa45eaa61b8e26f0c909a6fc9436` | in-game confirmation of the waypoint teleport and clean-vehicle methods (facts only) |
@@ -940,11 +1347,11 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 Every game start writes a new set of logs to `<mods folder>\ViceLogs\`, named with the start time:
 `ViceHook_<date>_<time>.log`, `ViceConsole_…`, `ViceHook_Discovery_…`. Look there first if something does not work,
-and attach the newest `ViceHook_…log` to an issue **[here](https://github.com/BattleOnTheRock/VINCO/issues)** (not at ViceHook). *SYSTEM › About › Copy for bug
+and attach the newest `ViceHook_…log` to an issue **[here](https://github.com/BattleOnTheRock/VINCO/issues)** (not at ViceHook). *SETTINGS › About › Copy for bug
 report* puts the versions, game build and layer on the clipboard.
 
 - **The menu does not open:** check that `ViceHook.dll` and `ViceMenu.asi` are both in the mods folder, and that
-  *SYSTEM › About* (or the log) shows game build 1794606036.
+  *SETTINGS › About* (or the log) shows game build 1794606036.
 - **A row does nothing:** many [Lab] rows are untested; the log line of the row says what the game answered.
 - **A native faulted:** ViceHook catches the fault and stops calling that native after three faults in a row for
   the rest of the session. The log names the native.
@@ -980,8 +1387,8 @@ lists from the mods folder, never settings or saved positions.
 Release zip: `python -I tools/make_release.py --version <x.y.z> --out <folder outside the repository>` packs
 `package\bin` and the licence files into `VINCO-<x.y.z>-win64.zip` with `SHA256SUMS.txt` and the release notes.
 
-Plugin authors: the SDK is in `sdk/inc` (C++), the Lua API in [docs/lua-api.md](docs/lua-api.md), and two Lua
-examples in `examples/`. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Plugin authors: the SDK is in `sdk/inc` (C++), the Lua API in [docs/lua-api.md](docs/lua-api.md), two Lua
+examples in `examples/` and the built-in mods in `mods-builtin/scripts/`. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Special thanks
 

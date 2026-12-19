@@ -30,8 +30,11 @@ Game build: GTA VI Xbox Series 1.0.2.1 (PE timestamp 1794606036). Single-player 
 your saves. Free software - please never pay for it. Bugs and wishes: {repo}/issues (not to ViceHook or its author).
 Checksums: SHA256SUMS.txt on the release page. Licences and credits: mods\\VINCO-LICENSE, mods\\VINCO-NOTICE.md.
 
+Built-in Lua mods (scripts folder) are off until you switch them on in MODS > Built-in. They are in testing:
+the interfaces they use are not confirmed in game yet.
+
 Uninstall: delete ViceHook.dll, ViceMenu.asi, VINCO_Logo.png, the ViceHook_*.tsv files, the VINCO-* files and the
-thumbs folder from the mods folder (and ViceLogs and ViceMenu_*.ini if you like).
+thumbs folder from the mods folder, and the eleven built-in mods in scripts\ (and ViceLogs and ViceMenu_*.ini if you like).
 """
 
 NOTES = """**VINCØ {version}** – a free, mouse-and-keyboard mod menu for GTA VI story mode,
@@ -58,12 +61,16 @@ Logger filled stay as they are.
   (Release, all {tests} tests passed)
 - the picture and name library: `thumbs/` ({pages} atlas pages), `ViceHook_Thumbs.tsv`, `ViceHook_ModelNames.tsv`,
   `ViceHook_Clothing.tsv`, `ViceHook_Workshop.tsv`
+- `scripts/`: eleven built-in Lua mods (Partner, Map markers, Sleep, Pet dog, Courier jobs, Bounty, Buy a home,
+  Cruise control, Police duty, Taxi fares, Speed records), off until you switch them on in MODS › Built-in.
+  **In testing:** the interfaces they use are not confirmed in game yet
 - `VINCO_Logo.png` and the licence files (`VINCO-LICENSE`, `VINCO-NOTICE.md`, MinHook, Lua and Kerosene licences)
 
 {news}### Highlights
-- {rows} menu rows in 11 groups plus library pages: player, wanted level and money, weapons, vehicles and driving,
-  teleports and saved positions, time and weather, people and bodyguards, a clothing library with 4,831 items, props,
-  a native explorer, Lua mods and plugins
+- {rows} menu rows in ten groups with short tabs (Home, Me, Inventory, Vehicle, Travel, People, World, Mods, Research,
+  Settings) plus catalogues: vitals and moves, wanted level and uniforms, weapons and money, vehicles, garages and
+  driving, teleports and saved positions, time, weather and the city, people and bodyguards, clothing (4,831 items),
+  props, a native explorer and Lua mods
 - Labs: experimental rows stay locked until you turn Labs on; risky rows are marked
 - see the [gallery]({repo}#gallery), the [feature list]({repo}/blob/main/docs/FEATURES.md) and the
   [changelog]({repo}/blob/main/CHANGELOG.md)

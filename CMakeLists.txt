@@ -73,6 +73,8 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ViceHook_Workshop.tsv")
   install(FILES ViceHook_Workshop.tsv DESTINATION bin)
 endif()
 install(FILES assets/brand/VINCO_Logo.png DESTINATION bin)
+# Built-in Lua mods: they ship switched off (manifest "default = off"); TOOLS > Lua Mods switches them on.
+install(DIRECTORY mods-builtin/scripts/ DESTINATION bin/scripts)
 # Thumbnail atlas (tools/build_thumb_atlas.py --out .): installed beside the menu when present.
 # Clothing Library list (tools/build_clothing_catalog.py, local vi-data; read at runtime, not compiled in).
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ViceHook_Clothing.tsv")

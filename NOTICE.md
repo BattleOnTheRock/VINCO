@@ -18,6 +18,12 @@ release `v0.3.2`, `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`; called 0.3.4 in th
 native fault cutoff (0.4.0), and from 0.7.0 to 0.9.0 (2026-12-13) `giveWeapon` and the 117-weapon list, the vehicle part list
 (`src/vehparts.cpp`), landmarks (`menu/landmarks.h`), the Lua mod host (`menu/luahost.*`, `docs/lua-api.md`,
 `examples/`), SDL3 pad hooks, and the ideas of saved positions, prop editor, saved cars, second keys and About.
+Added 2026-12-18 from ViceHook v0.16.0 (`b0992801`): the Lua API's timers, events, JSON, storage, `vh.joaat`,
+`vh.has`, `vh.give_weapon` and map markers (`menu/luahost.cpp`, ported from its `menu/luahost.cpp`; the marker natives
+as its `src/spawn.cpp` calls them, a method VISE found), and the built-in mod `mods-builtin/scripts/map-markers`
+(its example `examples/map-markers`, unchanged). Added 2026-12-19: `vh.key_down` (its name and rules) and the wallet
+pay-out behind `vh.cash_take` (`walletTakeCash` in `menu/menu.cpp`: the address, reason and arguments its `moneyAdd`
+uses for a negative amount, `src/spawn.cpp` and `src/patterns.cpp`).
 Copyright (c) 2026 Ethan Aldrich, MIT licence ([LICENSE](LICENSE)).
 
 ### GTA VI NativeDB from ScriptHook VI (CC BY 4.0)
@@ -59,6 +65,26 @@ Added 2026-12-18, from Kerosene v0.13.5-alpha (`82374acb`), in `menu/kerosene_po
 - Fix game weather adapts `src/weatherfix.cpp` (Kerosene's own work from the findings of lowbit, VI-Patch, sov87 /
   maxdoorman and the larp authors).
 - The auto-drive's road node and stuck handling follow `src/autodrive.cpp` (akarakalp's PR #94).
+- Fast health regeneration follows `src/player.cpp` (`regenTick`, SixEyedVixen's PR #68); the police siren uses the
+  four parts and the method of `src/siren.cpp` (Gamen0ut's PR #70), put on with ViceHook.dll's own part routine.
+
+Added 2026-12-19, from the same Kerosene v0.13.5-alpha:
+- `menu/service_vehicles.inc`: the police, coast guard, military and taxi preset list of `data/vehicles.txt` and the
+  preset method with its keep-the-body list of `src/vehpresets.cpp`.
+- `menu/uniforms.inc`: "Wear Their Look" after `src/looks.cpp` (dschmidt10's PR #26; the call order of the game's look
+  routines was found by the Protagonist Swap Mod, GPL-3.0, facts only), and the "Extra Pieces" of
+  `src/wardrobe_catalog.inc` (tactical and military gear, police and security gear, uniforms and workwear: item, pack,
+  name, gender and kit pins, generated into our table) with the kit pin method of `src/wardrobe.cpp`.
+- No key needed for spawned vehicles follows `src/nokey.cpp` (Gamen0ut's PR #54).
+- Marker icons, colours and sizes for Lua mods follow ViceHook v0.18.0 (`a822b7b`, MIT): `menu/luahost.cpp` and the
+  natives of `src/spawn.cpp`.
+- `menu/training.inc` adapts `src/training_data.cpp` (Training Levels by Daniel210191, PR #134; the rewards on max
+  health and stamina by codeApe-7, PR #160; the character attributes by Syarx, PR #100): the record's layout, the
+  search through the story VM's character map and the checked writes. Our changes: the arena's pages are checked once
+  per arena, and the search runs only when asked.
+- `menu/hud.inc` (the game's hint box, tips and toasts) follows `hudHint` and `hudNotice` of ViceHook v0.18.0
+  `src/spawn.cpp` (MIT), which have the method from VISE (`core/src/hud_hint.cpp`, MIT); the byte patterns were turned
+  into the places they have in game build 1.0.2.1 and are checked in memory before any call.
 The same copyright and licence apply to these parts.
 
 ### Generated headers from ragetools/vi-data
@@ -72,11 +98,11 @@ the header holds names and hashes of the game's interiors only.
 | Source | Licence | What we took |
 |---|---|---|
 | [oakboat/gta6master](https://github.com/oakboat/gta6master) | MIT | wallet and balance functions, ownership and story calls of the same build |
-| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | weather names and force method, banking, six-star wanted level (PR #58), guard combat settings, teleport method, ped names, run speed force and its measurements, riot mode (adapted code: see *Kerosene* above) |
+| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | weather names and force method, banking, six-star wanted level (PR #58), guard combat settings, teleport method, ped names, run speed force and its measurements, riot mode (adapted code: see *Kerosene* above); the rules of the built-in mod *Bounty* (its `examples/library-addon`) |
 | [Dev-gu/Riptide](https://github.com/Dev-gu/Riptide) (fork of Kerosene) | MIT | prop names, Superhuman blast, weapon give method for other people, lightning strike |
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | MIT | cash/bank/stash getters, the map's waypoint address |
 | [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT | people and bodyguard commands, control ids and layout |
-| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | research notes: ped spawn arguments, vehicle mods, inventory model |
+| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | research notes: ped spawn arguments, vehicle mods, inventory model; the screen fade natives' layout (not used yet); the built-in mods *Courier jobs* (after `delivery_flow_demo`) and *Cruise control* (after `vehicle_cruise_control.luau`) |
 | [ragetools/vi-natives](https://github.com/ragetools/vi-natives) | none stated | native research, e.g. the player move-speed multiplier `0x80F03F9F84F9BF26` and the walk cap `0x213B0A1D34B279B2` used by Fast run and Run indoors |
 | [a0yark/LeonidaX](https://github.com/a0yark/LeonidaX) | MIT | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
 | [ghstace/ghst-trainer](https://github.com/ghstace/ghst-trainer) | GPL-3.0 | in-game confirmation of the waypoint teleport and clean-vehicle methods (facts only) |

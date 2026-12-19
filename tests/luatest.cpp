@@ -54,7 +54,40 @@ struct FakeGame : lh::Game {
     bool removePart(Entity, uint32_t id) override { return id == 11; }
     uint64_t session() override { return 0x1234567890ull; }
     uint64_t ticks() override { return now; }
-    uint32_t version() override { return 0x000900; }
+    uint32_t ver = 0x000900;
+    uint32_t version() override { return ver; }
+    // VINCO: markers and weapons (ViceHook 0.12-0.16's API)
+    std::map<int, Vector3> markers;
+    int nextMarker = 100;
+    std::vector<uint32_t> weapons;
+    int markerAdd(Vector3 pos, uint32_t, Entity) override { return markers[++nextMarker] = pos, nextMarker; }
+    bool markerMove(int id, Vector3 pos) override { return markers.count(id) ? (markers[id] = pos, true) : false; }
+    bool markerRemove(int id) override { return markers.erase(id) != 0; }
+    bool giveWeapon(Entity, uint32_t w) override { return weapons.push_back(w), true; }
+    int64_t wallet = 100;
+    float dimTo = -1.f;
+    std::string dimText;
+    int64_t cash() override { return wallet; }
+    bool cashAdd(int64_t a, std::string* why) override {
+        if (wallet + a > 20000) return *why = "Wallet: full", false;
+        return wallet += a, *why = "Wallet: added", true;
+    }
+    bool cashTake(int64_t a, std::string* why) override {
+        if (wallet < a) return *why = "Wallet: not enough cash", false;
+        return wallet -= a, *why = "Wallet: took", true;
+    }
+    void dim(float a, uint32_t, const std::string& c) override { dimTo = a, dimText = c; }
+    bool keyDown(int vk) override { return vk == 'S'; }
+    // VINCO 2026-12-19: the game's hint box, tips and toasts, and guides
+    std::vector<std::string> hints;
+    std::vector<std::vector<std::string>> guides;
+    int hudHint(const std::string& t, const std::string& b, float s) override { return hints.push_back(t + "|" + b + "|" + std::to_string(int(s))), 7; }
+    int hudNotice(int kind, const std::string& t, float) override { return hints.push_back(std::to_string(kind) + "|" + t), kind == 4 ? 8 : 0; }
+    bool guide(const std::string& t, const std::vector<std::string>& steps) override {
+        guides.push_back(steps);
+        guides.back().insert(guides.back().begin(), t);
+        return true;
+    }
 
     bool noted(const std::string& s) const {
         for (auto& n : notes)
@@ -280,6 +313,147 @@ vh.notify("sandbox " .. table.concat(r, " "))
     g.notes.clear();
     h.select(gen, 0, 0, 0);
     check("reload: an item of the old menu does nothing", g.notes.empty() && h.generation() != gen);
+
+    // ---- VINCO: ViceHook 0.12-0.16's timers, JSON, store, events, markers; switching mods on and off
+    put(L"scripts\\delta\\main.lua",
+        "local t = vh.json.decode(vh.json.encode({a = 1, b = {2, 3}, s = 'x\"y'}))\n"
+        "vh.notify('json ' .. t.a .. t.b[2] .. t.s)\n"
+        "local bad, why = vh.json.decode('{oops')\n"
+        "vh.notify('bad json ' .. tostring(bad) .. ' ' .. tostring(why ~= nil))\n"
+        "vh.notify('store had ' .. tostring(vh.store.get('n', 0)))\n"
+        "vh.store.set('n', vh.store.get('n', 0) + 1)\n"
+        "vh.notify('joaat ' .. string.format('%08x', vh.joaat('weapon_pistol')))\n"
+        "vh.notify('has ' .. tostring(vh.has('store.keys')) .. tostring(vh.has('draw.rect')))\n"
+        "local n = 0\n"
+        "vh.every(100, function() n = n + 1 end)\n"
+        "vh.after(50, function() vh.notify('after fired'); vh.wait(200); vh.notify('wait done') end)\n"
+        "vh.on('wanted_changed', function(name, v) vh.notify(name .. ' ' .. v.level .. ' was ' .. v.was) end)\n"
+        "vh.on('ping', function(_, v) vh.notify('ping ' .. v.x) end)\n"
+        "vh.page('Delta'):action('emit', function() vh.emit('ping', {x = 5}) end)\n"
+        "vh.page('Delta2'):action('count', function() vh.notify('count ' .. n) end)\n"
+        "M = vh.marker_add({x = 1, y = 2, z = 3}, 'objective')\n"
+        "vh.notify('marker ' .. tostring(M) .. ' ' .. tostring(vh.marker_remove(999)))\n"
+        "vh.give_weapon(vh.spawn_vehicle(vh.find_model('Test car'), {x = 0, y = 0, z = 0}, 0), 'weapon_pistol')\n"
+        "local ok, why = vh.cash_add(250)\n"
+        "vh.notify('cash ' .. tostring(ok) .. ' ' .. why .. ' ' .. vh.cash())\n"
+        "vh.notify('cash cap ' .. tostring(pcall(vh.cash_add, 6000)))\n"
+        "vh.notify('take ' .. tostring(vh.cash_take(50)) .. ' ' .. tostring(vh.cash_take(9999)) .. ' ' .. vh.cash())\n"
+        "vh.dim(2, 100, 'Sleeping')\n"
+        "vh.notify('keys ' .. tostring(vh.key_down('S')) .. tostring(vh.key_down('SPACE')))\n"
+        "vh.notify('hud ' .. tostring(vh.hud.hint('Body', 'Title')) .. ' ' .. tostring(vh.hud.tip('Tip')) .. ' ' .. tostring(vh.hud.toast('Toast')))\n"
+        "vh.notify('hud long ' .. tostring(pcall(vh.hud.tip, string.rep('x', 256))) .. ' ' .. tostring(pcall(vh.hud.hint, 'a', nil, 61)))\n"
+        "vh.notify('guide ' .. tostring(vh.guide({'one', 'two'}, 'Delta guide')) .. ' ' .. tostring(vh.guide()))\n");
+    put(L"scripts\\delta\\guide.txt", "# a comment\r\ntitle: Delta's own\r\nStep A\r\n\r\nStep B\r\n");
+    put(L"scripts\\delta\\manifest.ini", "name = Delta\nmin_vicehook = 0.9.0\n");
+    put(L"scripts\\epsilon\\main.lua", "vh.notify('epsilon runs'); vh.marker_add({x = 0, y = 0, z = 0})\n");
+    put(L"scripts\\epsilon\\manifest.ini", "name = Epsilon\ndefault = off\n");
+    g.notes.clear();
+    h.loadAll(scripts);
+    lh::Mod* delta = find(h, "delta");
+    lh::Mod* eps = find(h, "epsilon");
+    check("api: delta loads", delta && delta->on, delta ? delta->error : "missing");
+    check("api: json round trip", g.noted("json 13x\"y"));
+    check("api: bad json gives nil and why", g.noted("bad json nil true"));
+    check("api: store starts empty", g.noted("store had 0"));
+    check("api: store.json written", exists(g_root + L"\\scripts\\delta\\store.json"));
+    char jo[16];
+    uint32_t hh = 0;
+    for (const char* c = "weapon_pistol"; *c; ++c) hh += static_cast<uint8_t>(*c), hh += hh << 10, hh ^= hh >> 6;
+    hh += hh << 3, hh ^= hh >> 11, hh += hh << 15;
+    snprintf(jo, sizeof(jo), "%08x", hh);
+    check("api: joaat", g.noted(std::string("joaat ") + jo));
+    check("api: vh.has", g.noted("has truefalse"));
+    check("api: marker made, a foreign id not removed", g.noted("marker 101 false") && g.markers.count(101));
+    check("api: give_weapon reaches the game", g.weapons.size() == 1 && g.weapons[0] == hh);
+    check("api: cash_add pays in and cash reads it", g.noted("cash true Wallet: added 350"));
+    check("api: cash_add refuses more than $5,000 a call", g.noted("cash cap false"));
+    check("api: dim is clamped to 0..1 and keeps its caption", g.dimTo == 1.f && g.dimText == "Sleeping");
+    check("api: key_down asks the game by key name", g.noted("keys truefalse"));
+    check("api: cash_take pays from the wallet, never past what it holds", g.noted("take true false 300"));
+    check("hud: hint, tip and toast reach the game (title, body, 8 s; kinds 4 and 11)",
+          g.noted("hud 7 8 nil") && g.hints.size() >= 3 && g.hints[0] == "Title|Body|8" && g.hints[1] == "4|Tip" && g.hints[2] == "11|Toast");
+    check("hud: over 255 bytes or over 60 s is an error", g.noted("hud long false false"));
+    check("guide: a table of steps, and guide.txt without its comment, blank line and title line",
+          g.noted("guide true true") && g.guides.size() == 2 && g.guides[0] == std::vector<std::string>{"Delta guide", "one", "two"} &&
+              g.guides[1] == std::vector<std::string>{"Delta's own", "Step A", "Step B"});
+    check("switch: a default-off mod does not run", eps && !eps->on && eps->switchedOff && eps->error.empty() && !g.noted("epsilon runs"));
+    g.notes.clear();
+    g.now += 60;
+    h.frame();
+    check("timer: vh.after fires once due", g.noted("after fired") && !g.noted("wait done"));
+    g.now += 250;
+    h.frame();
+    check("timer: vh.wait resumes later", g.noted("wait done"));
+    h.event("wanted_changed", "{\"level\":2,\"was\":0}");
+    h.frame();
+    check("event: game event with its value", g.noted("wanted_changed 2 was 0"));
+    size_t di = 0;
+    for (size_t i = 0; i < h.mods().size(); i++)
+        if (h.mods()[i]->folder == "delta") di = i;
+    h.select(h.generation(), di, 0, 0);
+    h.frame();
+    check("event: vh.emit reaches vh.on next frame", g.noted("ping 5"));
+    h.select(h.generation(), di, 1, 0);
+    check("timer: vh.every ran when due", g.noted("count 1"), g.notes.empty() ? "" : g.notes.back());
+    size_t ei = 0;
+    for (size_t i = 0; i < h.mods().size(); i++)
+        if (h.mods()[i]->folder == "epsilon") ei = i;
+    g.notes.clear();
+    const bool epsRuns = h.setOn(ei, true);
+    check("switch: on at once", epsRuns && h.mods()[ei]->on && g.noted("epsilon runs"));
+    const size_t markersBefore = g.markers.size();
+    h.setOn(ei, false);
+    check("switch: off at once, its markers go", !h.mods()[ei]->on && h.mods()[ei]->switchedOff && g.markers.size() == markersBefore - 1);
+    check("switch: the choice is kept", h.choices().count("epsilon") && !h.choices().at("epsilon"));
+    g.notes.clear();
+    h.loadAll(scripts);
+    check("store: kept across a reload", g.noted("store had 1"));
+    check("reload: markers of the old load are gone", g.markers.count(101) == 0);
+
+    // ---- VINCO: the built-in mods (mods-builtin/scripts) load and run a frame when switched on
+    {
+        std::string here = __FILE__;  // ...\tests\luatest.cpp
+        here = here.substr(0, here.find_last_of("\\/"));
+        here = here.substr(0, here.find_last_of("\\/"));
+        std::wstring builtin(here.begin(), here.end());
+        builtin += L"\\mods-builtin\\scripts";
+        FakeGame bg;
+        bg.now = 5000;
+        bg.ver = 0x000C00;  // VincoLuaGame::version()
+        lh::Host bh(bg);
+        bh.loadAll(builtin);
+        bool allOff = !bh.mods().empty();
+        for (auto& m : bh.mods()) allOff = allOff && !m->on && m->switchedOff;
+        check("built-in: every built-in mod is off by default", allOff, std::to_string(bh.mods().size()) + " mods");
+        std::map<std::string, bool> on;
+        for (auto& m : bh.mods()) on[m->folder] = true;
+        bh.setChoices(on);
+        int runs = bh.loadAll(builtin);
+        bg.now += 2000;
+        bh.frame();
+        bh.event("left_vehicle", "{}");
+        bh.frame();
+        std::string why;
+        for (auto& m : bh.mods())
+            if (!m->on) why += m->folder + ": " + m->error + "; ";
+        check("built-in: each loads and runs frames when switched on", runs == static_cast<int>(bh.mods().size()) && why.empty(), why);
+        check("built-in: partner and map-markers are there", find(bh, "partner") && find(bh, "map-markers"));
+        check("built-in: partner has its page and 7 keys", find(bh, "partner") && !find(bh, "partner")->pages.empty() &&
+                                                             find(bh, "partner")->keys.size() == 7);
+        const char* const kAll[] = {"partner", "map-markers", "sleep", "pet", "courier", "bounty", "houses", "cruise-control", "police-duty", "taxi", "speed-records"};
+        std::string missing;
+        for (const char* f : kAll)
+            if (!find(bh, f) || find(bh, f)->pages.empty()) missing += std::string(f) + " ";
+        check("built-in: all eleven are there, each with its page", missing.empty() && bh.mods().size() == 11, missing);
+        std::map<int, std::string> taken;
+        std::string clash;
+        for (auto& m : bh.mods())
+            for (auto& k : m->keys) {
+                if (taken.count(k.first)) clash += taken[k.first] + "/" + m->folder + " ";
+                taken[k.first] = m->folder;
+            }
+        check("built-in: no two built-in mods share a hotkey", clash.empty(), clash);
+    }
 
     // Tidy up the temp folder.
     std::wstring cmd = L"cmd /c rmdir /s /q \"" + g_root + L"\"";

@@ -1,0 +1,5 @@
+title: Taxi fares
+Get into any car, then the mod's page > Ask for a fare. A passenger waits about 30 m away (yellow marker).
+Stop next to them: they get in and name where they want to go. The place is marked on the map.
+Stop within 30 m of it. Fare: $50 plus $1 per 20 m, at most $1,500; on time you get a quarter more as a tip.
+Needs SETTINGS > Labs > experimental spawning ON.

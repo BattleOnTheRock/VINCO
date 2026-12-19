@@ -140,7 +140,18 @@ struct FrameView {
     bool labsOn = false;
     int labsActive = 0, labRows = 0;
     std::vector<std::pair<std::string, std::string>> hints;  // footer: key, label
+    const char* const* captions = nullptr;  // menu redesign (2026-12-19): caption above a group ("Play", ...), may be ""
+    float pulse = 1.f;                      // logger dot brightness while the logger runs (0.35 .. 1)
 };
+// Sidebar group button i with the captions above it (they push the groups below them down).
+inline Rect groupRectWith(const FrameView& v, int i) {
+    Rect r = groupRect(i);
+    if (!v.captions) return r;
+    r.y -= 4.f * static_cast<float>(i);  // 56 px pitch with captions: ten groups and three captions fit above Labs
+    for (int k = 1; k <= i; ++k)
+        if (v.captions[k] && *v.captions[k]) r.y += 26.f;
+    return r;
+}
 
 inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
     R(0, 0, kRefW, kRefH, kBack);
@@ -175,7 +186,7 @@ inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
     const Rect lc = loggerChip();
     const uint32_t lcol = v.loggerState == 0 ? kAmber : v.loggerState == 2 ? kGreen : kMuted;
     softR(lc, kCard, kRadControl);
-    softR({lc.x + 14, lc.y + 12, 8, 8}, lcol, 4);  // status dot
+    softR({lc.x + 14, lc.y + 12, 8, 8}, v.loggerState == 2 ? alpha(lcol, static_cast<uint8_t>(255 * v.pulse)) : lcol, 4);  // status dot
     TC(v.loggerState == 0 ? "LOGGER: N/A" : v.loggerState == 2 ? "LOGGER: ON" : "LOGGER: OFF", lc.x + 32, lc.y, lc.h, 12.5f,
        lcol);
     hit(onHit, lc, k.logger, 0);
@@ -189,10 +200,11 @@ inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
     // Sidebar.
     R(0, kHeaderH, kSidebarW, kRefH - kHeaderH, kSidebar);
     R(kSidebarW - 1, kHeaderH, 1, kRefH - kHeaderH, kLine);
-    kicker("Main navigation", 24, 96);
+    kicker(v.captions && v.captions[0] ? v.captions[0] : "Main navigation", 24, 96);
     if (v.groups) {
         for (size_t i = 0; i < v.groups->size(); ++i) {
-            const Rect r = groupRect(static_cast<int>(i));
+            const Rect r = groupRectWith(v, static_cast<int>(i));
+            if (v.captions && i > 0 && v.captions[i] && *v.captions[i]) kicker(v.captions[i], 24, r.y - 22);
             const bool on = static_cast<int>(i) == v.activeGroup;
             if (on) softR(r, kMint, kRadControl);
             softR({r.x + 16, r.y + 18, 12, 12}, on ? kInk : kTrack, 4);  // group marker
@@ -606,8 +618,9 @@ struct HubTile {
     uint32_t accent = kMint;
 };
 constexpr Rect kHubWindow{164, 104, 1592, 872};
+// Quick switch (NUM *): the five catalogues and three research tools, 4 x 2.
 inline Rect hubTileRect(int i) {
-    return {kHubWindow.x + 46 + (i % 3) * (468 + 30.f), kHubWindow.y + 128 + (i / 3) * (220 + 30.f), 468, 220};
+    return {kHubWindow.x + 46 + (i % 4) * (352 + 22.f), kHubWindow.y + 128 + (i / 4) * (250 + 26.f), 352, 250};
 }
 inline Rect hubCloseButton() { return {kHubWindow.x + kHubWindow.w - 64, kHubWindow.y + 18, 44, 44}; }
 inline void drawWorkspaceHub(const std::vector<HubTile>& tiles, int focus, HitFn onHit, int tileKind, int closeKind,
@@ -619,8 +632,9 @@ inline void drawWorkspaceHub(const std::vector<HubTile>& tiles, int focus, HitFn
     softFrame(w, kLine, kRadWindow);
     R(w.x + kRadWindow, w.y + 1, w.w - 2 * kRadWindow, 2, kMint);  // accent line, kept clear of the corners
     launcherIcon(w.x + 36, w.y + 30, 24, kMint);
-    T("Workspaces", w.x + 76, w.y + 24, 26, kText);
-    T("Large tools open in their own window. The control centre stays behind it.", w.x + 76, w.y + 64, 13.5f, kMuted);
+    T("Quick switch", w.x + 76, w.y + 24, 26, kText);
+    T("The five catalogues and the research tools. They open in the content area, the menu stays around them.",
+      w.x + 76, w.y + 64, 13.5f, kMuted);
     const Rect cb = hubCloseButton();
     button(cb, "X", kQuiet, 15);
     hit(onHit, cb, closeKind, 0);
@@ -636,7 +650,7 @@ inline void drawWorkspaceHub(const std::vector<HubTile>& tiles, int focus, HitFn
         T(t.title, r.x + 96, r.y + 30, 20, kText);
         T(t.stat, r.x + 96, r.y + 60, 12.5f, t.accent);
         float y = r.y + 104;
-        for (const auto& line : wrapText(t.desc, 56, 3)) {
+        for (const auto& line : wrapText(t.desc, 44, 4)) {
             T(line, r.x + 22, y, 13, kSoft);
             y += 21;
         }
@@ -648,16 +662,18 @@ inline void drawWorkspaceHub(const std::vector<HubTile>& tiles, int focus, HitFn
       w.y + w.h - 46, 12.5f, kDimText);
 }
 
-// ---------------------------------------------------------------- workspace window
-constexpr Rect kWorkspace{112, 84, 1696, 916};
-constexpr float kWsTitleH = 76.f, kWsFooterH = 44.f;
+// ---------------------------------------------------------------- workspace (catalogues and tools)
+// Menu redesign (2026-12-19): a workspace lives in the content area under the page title and tabs (sidebar, header
+// and footer stay); its tool bar holds the back button, the search field and the close button, the footer its keys.
+constexpr Rect kWorkspace{kContentX, kPanelY - 8.f, kContentW, kPanelBottom - kPanelY + 8.f};
+constexpr float kWsTitleH = 60.f, kWsFooterH = 0.f;
 inline Rect workspaceBody() {
     return {kWorkspace.x, kWorkspace.y + kWsTitleH, kWorkspace.w, kWorkspace.h - kWsTitleH - kWsFooterH};
 }
-inline Rect workspaceSearch() { return {kWorkspace.x + kWorkspace.w - 560, kWorkspace.y + 16, 460, 44}; }
-inline Rect workspaceClose() { return {kWorkspace.x + kWorkspace.w - 76, kWorkspace.y + 16, 44, 44}; }
-inline Rect workspaceBack() { return {kWorkspace.x + 76, kWorkspace.y + 16, 44, 44}; }
-inline Rect workspaceLauncher() { return {kWorkspace.x + 20, kWorkspace.y + 16, 44, 44}; }
+inline Rect workspaceSearch() { return {kWorkspace.x + kWorkspace.w - 576, kWorkspace.y + 8, 500, 44}; }
+inline Rect workspaceClose() { return {kWorkspace.x + kWorkspace.w - 56, kWorkspace.y + 8, 44, 44}; }
+inline Rect workspaceBack() { return {kWorkspace.x + 64, kWorkspace.y + 8, 44, 44}; }
+inline Rect workspaceLauncher() { return {kWorkspace.x + 12, kWorkspace.y + 8, 44, 44}; }
 struct WorkspaceKinds {
     int close = 0, search = 0, launcher = 0, backdrop = 0;
 };
@@ -668,11 +684,10 @@ struct WorkspaceView {
     std::vector<std::pair<std::string, std::string>> hints;
 };
 inline void drawWorkspaceFrame(const WorkspaceView& v, const WorkspaceKinds& k, HitFn onHit) {
-    hit(onHit, {0, 0, kRefW, kRefH}, k.backdrop, -1);
-    R(0, 0, kRefW, kRefH, 0x030509C8);
     const Rect w = kWorkspace;
-    softR(w, kTop, kRadWindow);  // title and footer bars keep the window's round corners
-    R(w.x, w.y + kWsTitleH, w.w, w.h - kWsTitleH - kWsFooterH, 0x0E1520FF);
+    hit(onHit, w, k.backdrop, -1);  // clicks inside the workspace never reach the page under it
+    softR(w, kTop, kRadWindow);
+    R(w.x, w.y + kWsTitleH, w.w, w.h - kWsTitleH, 0x0E1520FF);
     softFrame(w, kLine, kRadWindow);
     R(w.x + 1, w.y + kWsTitleH - 1, w.w - 2, 1, kLine);
     const Rect lb = workspaceLauncher();
@@ -682,8 +697,8 @@ inline void drawWorkspaceFrame(const WorkspaceView& v, const WorkspaceKinds& k, 
     const Rect bb = workspaceBack();
     button(bb, "\xE2\x80\xB9", kQuiet, 22);
     hit(onHit, bb, k.close, 0);
-    T(upper(v.title), w.x + 140, w.y + 14, 24, kText);
-    T(v.subtitle, w.x + 140, w.y + 46, 12.5f, kMuted);
+    TC(upper(v.title), w.x + 124, w.y + 8, 22, 15, kText);
+    TC(clip(v.subtitle, 64), w.x + 124, w.y + 30, 22, 12, kMuted);
     if (v.search) {
         const Rect s = workspaceSearch();
         softR(s, v.searchActive ? kSelected : kCard, kRadControl);
@@ -697,11 +712,6 @@ inline void drawWorkspaceFrame(const WorkspaceView& v, const WorkspaceKinds& k, 
     const Rect cb = workspaceClose();
     button(cb, "X", kQuiet, 15);
     hit(onHit, cb, k.close, 0);
-    const float fy = w.y + w.h - kWsFooterH;
-    R(w.x + 1, fy, w.w - 2, 1, kLine);
-    float x = w.x + 24;
-    for (const auto& h : v.hints) x = vhhub::keycap(x, fy + kWsFooterH / 2, h.first.c_str(), kSoft, h.second.c_str());
-    T("ESC  \xC2\xB7  CLOSE WORKSPACE", w.x + w.w - 24, fy + 14, 12.5f, kMuted, 2);
 }
 
 // Category column of a catalog workspace: section headers (kind 0) and selectable entries, each with
@@ -711,7 +721,7 @@ struct Category {
     int kind = 0, arg = 0;  // kind 0: section header
     bool active = false;
 };
-constexpr float kCategoryW = 250.f, kCatalogInspectorW = 396.f;
+constexpr float kCategoryW = 236.f, kCatalogInspectorW = 356.f;  // the detail panel = the context panel of a tab
 inline Rect categoryColumn() {
     const Rect b = workspaceBody();
     return {b.x, b.y, kCategoryW, b.h};
@@ -723,7 +733,7 @@ inline void drawCategories(const std::vector<Category>& cats, HitFn onHit) {
     // Long lists (Clothing Library, 30+ categories) shrink the rows so every entry fits; short lists keep 46 px.
     int headers = 0, entries = 0;
     for (const auto& cat : cats) (cat.kind == 0 ? headers : entries)++;
-    const float pitch = entries ? std::min(46.f, (c.h - 26.f - headers * 34.f) / entries) : 46.f;
+    const float pitch = entries ? std::min(46.f, (c.h - 84.f - headers * 34.f) / entries) : 46.f;  // 58 px: refresh button
     const float rowH = pitch - 6.f, font = pitch < 30.f ? 10.5f : 12.5f;
     float y = c.y + 18;
     for (const auto& cat : cats) {
@@ -740,19 +750,26 @@ inline void drawCategories(const std::vector<Category>& cats, HitFn onHit) {
         y += pitch;
     }
 }
+// Strip above the cards: class chips on the left, sort and count on the right.
+constexpr float kCardStripH = 50.f;
+inline Rect cardStrip() {
+    const Rect b = workspaceBody();
+    return {b.x + kCategoryW, b.y, b.w - kCategoryW - kCatalogInspectorW, kCardStripH};
+}
 inline Rect cardGrid() {
     const Rect b = workspaceBody();
-    return {b.x + kCategoryW, b.y, b.w - kCategoryW - kCatalogInspectorW, b.h};
+    return {b.x + kCategoryW, b.y + kCardStripH, b.w - kCategoryW - kCatalogInspectorW, b.h - kCardStripH};
 }
-constexpr int kCardCols = 3, kCardRows = 3, kCardSlots = kCardCols * kCardRows;
+constexpr int kCardCols = 4, kCardRows = 4, kCardSlots = kCardCols * kCardRows;  // menu redesign: 16 cards, not 9
 inline Rect cardRect(int slot) {
     const Rect g = cardGrid();
-    const float gap = 16.f, w = (g.w - 2 * 20.f - 2 * gap) / 3.f, h = (g.h - 2 * 18.f - 2 * gap) / 3.f;
-    return {g.x + 20 + (slot % kCardCols) * (w + gap), g.y + 18 + (slot / kCardCols) * (h + gap), w, h};
+    const float gap = 12.f, w = (g.w - 2 * 16.f - (kCardCols - 1) * gap) / kCardCols,
+                h = (g.h - 2 * 6.f - (kCardRows - 1) * gap) / kCardRows;
+    return {g.x + 16 + (slot % kCardCols) * (w + gap), g.y + 6 + (slot / kCardCols) * (h + gap), w, h};
 }
 // 16:9 image slot at the top of a card (the menu draws the thumbnail into it).
 inline Rect cardImageRect(const Rect& card) {
-    const float h = std::min(150.f, card.h - 80.f), w = std::min(card.w - 16.f, h * 16.f / 9.f);
+    const float h = std::min(150.f, card.h - 64.f), w = std::min(card.w - 16.f, h * 16.f / 9.f);
     return {card.x + (card.w - w) / 2, card.y + 8, w, h};
 }
 struct CardView {

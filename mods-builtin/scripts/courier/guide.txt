@@ -1,0 +1,5 @@
+title: Courier jobs
+Set a waypoint on the map at least 200 m away, then the mod's page > Take a parcel to my waypoint.
+The pay and the time depend on the distance: $100 plus $1 per 10 m, at most $2,000. 'Time left' shows the clock.
+Near the drop the customer waits (yellow marker). Walk up to them on foot to hand the parcel over; the cash goes into your wallet.
+Too late and the customer cancels. Needs SETTINGS > Labs > experimental spawning ON for the customer.

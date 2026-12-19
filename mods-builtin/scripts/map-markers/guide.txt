@@ -1,0 +1,3 @@
+title: Map markers
+Drop your own markers on the map: the mod's page > Mark this spot. Up to 20, kept between sessions.
+With 'Mark my car when I get out' your last car gets a marker, so you find it again. 'Remove all' clears them.

@@ -1,0 +1,7 @@
+title: Police duty
+Wear a uniform first if you like: ME > Look > Uniforms. Then the mod's page > On duty.
+Every 1 to 2.5 minutes the radio sends you a call: a suspect 45 to 70 m away, marked red on the map. 'Call me now' asks at once.
+Aim at a running suspect within 25 m, or catch them on foot: they put their hands up.
+Keep them covered and walk up close: they are cuffed and you are paid $300 to $800. Let them get 30 m away and they run again.
+Some are armed and fight back. An armed suspect stopped for good pays half; an unarmed one who dies pays nothing.
+Needs SETTINGS > Labs > experimental spawning ON.

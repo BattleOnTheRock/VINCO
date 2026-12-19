@@ -73,7 +73,7 @@ void miniActivate(int row, int direction) {
     const int item = miniItem(e);
     if (item < 0) return notify(std::string("Not available: ") + e.label);
     if (g_pages[static_cast<size_t>(e.page)].items[static_cast<size_t>(item)].disabled)
-        return notify("Locked: turn on System > Labs first");
+        return notify("Locked: turn on SETTINGS > Labs first");
     activateOption(e.page, item, direction);
 }
 
@@ -166,7 +166,7 @@ void drawMiniBar() {
             row.on = item.flag && *item.flag;
             // Only a row's own text: the general "toggle this on or off" lines say nothing here.
             if (i == view.row && (!item.description.empty() || item.value == &g_loadout)) view.hint = selectedItemDescription(e.page, item);
-            if (i == view.row && item.disabled) view.hint = "Locked: turn on System > Labs (Experimental features) to use it.";
+            if (i == view.row && item.disabled) view.hint = "Locked: turn on SETTINGS > Labs (Experimental features) to use it.";
         }
         view.rows.push_back(std::move(row));
     }

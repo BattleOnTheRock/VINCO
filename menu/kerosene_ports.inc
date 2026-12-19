@@ -952,6 +952,78 @@ void buildWeaponCustomPage() {
     g_pages[WEAPON_CUSTOM_P] = {"Customize Weapon", std::move(rows)};
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// 2026-12-18: two more from Kerosene v0.13.5-alpha (MIT).
+//   Fast health regeneration (Player & Vitals): Kerosene src/player.cpp regenTick, from SixEyedVixen's pull request
+//   #68 - 1.5 s after the last hit, 1/25 of max health every 0.5 s (empty to full in about 13 s), never while dead.
+//   The game's recharge multiplier native did nothing in game (Kerosene 2026-12-09), so it is not used. VINCO asks
+//   IS_ENTITY_DEAD instead of IS_PED_DEAD_OR_DYING (see alivePed).
+//   Police siren on any car (Vehicles > This vehicle): Kerosene src/siren.cpp, from Gamen0ut's pull request #70 - the
+//   four parts every police preset shares are the siren; on a plain car or motorbike the horn then runs it. VINCO puts
+//   them on with ViceHook.dll's addVehiclePart (the Workshop's routine, the game's own add); Kerosene's memory search
+//   for parts the catalogue lacks is not ported, so a part the catalogue lacks is reported, not searched for.
+// ---------------------------------------------------------------------------------------------------------------
+namespace regen {
+Ped g_ped;
+int g_hp = 0;
+ULONGLONG g_waitUntil = 0, g_next = 0;
+void tick() {
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_next) return;
+    g_next = now + 500;
+    const Ped p = me();
+    if (!p.valid()) return;
+    const int hp = ENTITY::GET_ENTITY_HEALTH(p), max = ENTITY::GET_ENTITY_MAX_HEALTH(p, FALSE);
+    if (!(p == g_ped)) g_ped = p, g_hp = hp;
+    if (hp < g_hp) g_waitUntil = now + 1500;  // hit since the last step: wait first
+    g_hp = hp;
+    if (hp <= 0 || max <= 0 || hp >= max || now < g_waitUntil || ENTITY::IS_ENTITY_DEAD(p)) return;
+    const int next = std::min(max, hp + std::max(1, max / 25));
+    ENTITY::SET_ENTITY_HEALTH(p, next, Entity{}, FALSE, FALSE);  // as Heal does
+    g_hp = next;
+}
+}  // namespace regen
+
+namespace siren {
+constexpr uint32_t kParts[] = {0x4FD248B1u, 0xE98F6CA0u, 0xECEABCD5u, 0x8B99F1D5u};
+using GetParts = int (*)(Vehicle, uint32_t*, int);
+using PartCall = BOOL (*)(Vehicle, uint32_t);
+
+int countOn(GetParts get, const Vehicle& v) {
+    std::vector<uint32_t> ids(4096);
+    const int n = get(v, ids.data(), static_cast<int>(ids.size()));
+    if (n < 0) return -1;
+    int on = 0;
+    for (int i = 0; i < std::min(n, 4096); ++i)
+        for (uint32_t k : kParts) on += ids[static_cast<size_t>(i)] == k;
+    return on;
+}
+
+void toggleOnMyVehicle() {
+    const Vehicle v = myVehicle();
+    if (!v.valid()) return notify("Police siren: get in a car or on a motorbike first");
+    HMODULE dll = GetModuleHandleW(L"ViceHook.dll");
+    const auto get = dll ? reinterpret_cast<GetParts>(GetProcAddress(dll, "getVehicleParts")) : nullptr;
+    const auto add = dll ? reinterpret_cast<PartCall>(GetProcAddress(dll, "addVehiclePart")) : nullptr;
+    const auto remove = dll ? reinterpret_cast<PartCall>(GetProcAddress(dll, "removeVehiclePart")) : nullptr;
+    if (!get || !add || !remove) return notify("Police siren: needs the ViceHook.dll of 2026-12-13 or newer");
+    const int before = countOn(get, v);
+    if (before < 0) return notify("Police siren: the vehicle's parts could not be read");
+    const bool takeOff = before == 4;
+    int done = 0;
+    for (uint32_t k : kParts) done += (takeOff ? remove(v, k) : add(v, k)) ? 1 : 0;
+    const int after = countOn(get, v);
+    char line[200];
+    snprintf(line, sizeof(line), "ViceMenu: siren: %s, %d of 4 calls taken, siren parts on the car %d -> %d",
+             takeOff ? "remove" : "add", done, before, after);
+    logLine(line);
+    if (takeOff) return notify(after == 0 ? "Police siren removed" : "Police siren: " + std::to_string(after) + " of 4 parts are still on (log)");
+    if (after == 4) return notify("Police siren on: press the horn to switch it on and off");
+    notify("Police siren: only " + std::to_string(std::max(after, 0)) + " of 4 parts went on - the game's catalogue lacks "
+           "the others on this vehicle (log)");
+}
+}  // namespace siren
+
 void buildPortPages() {
     buildItemsPage();
     buildWeaponCustomPage();
@@ -962,6 +1034,7 @@ void tickPorts(int activePage) {
     tickItemChecks();
     tickFit();
     wfix::tick();
+    if (g_fastRegen) regen::tick();
     if (g_hideFog) {
         static ULONGLONG next = 0;
         if (GetTickCount64() >= next) {

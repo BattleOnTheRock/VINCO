@@ -6,6 +6,7 @@
 // Script thread only.
 #pragma once
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,6 +35,31 @@ struct Game {
     virtual uint64_t session() = 0;  // the same for one run of the game, across mod reloads
     virtual uint64_t ticks() = 0;    // milliseconds
     virtual uint32_t version() = 0;  // ViceHook's, 0xMMmmpp
+    // VINCO (ViceHook 0.12-0.16's Lua API, MIT): map markers and weapons. A stand-in game may leave them out.
+    // markerAdd: the game's marker id, 0 when it made none; FOLLOW valid: the marker follows that entity.
+    virtual int markerAdd(Vector3 /*pos*/, uint32_t /*style*/, Entity /*follow*/) { return 0; }
+    virtual bool markerMove(int /*id*/, Vector3 /*pos*/) { return false; }
+    virtual bool markerRemove(int /*id*/) { return false; }
+    virtual bool markerName(int /*id*/, uint32_t /*label*/) { return false; }
+    // Since 2026-12-19, as ViceHook 0.18.0's: a marker's icon (sprite hash), colour (blip modifier, 0 = the style's own)
+    // and size (above 0, up to 10).
+    virtual bool markerSprite(int /*id*/, uint32_t /*sprite*/) { return false; }
+    // Since 2026-12-19: the game's hint box (title, body), a tip (kind 4) or a toast (kind 11), as ViceHook 0.14+'s
+    // vh.hud; and a guide played step by step in the hint box. 0 / false: shown as a notification instead, or not at all.
+    virtual int hudHint(const std::string& /*title*/, const std::string& /*body*/, float /*seconds*/) { return 0; }
+    virtual int hudNotice(int /*kind*/, const std::string& /*text*/, float /*seconds*/) { return 0; }
+    virtual void hudClear(int /*id*/) {}
+    virtual bool guide(const std::string& /*title*/, const std::vector<std::string>& /*steps*/) { return false; }
+    virtual bool markerColour(int /*id*/, uint32_t /*modifier*/) { return false; }
+    virtual bool markerScale(int /*id*/, float /*scale*/) { return false; }
+    virtual bool giveWeapon(Entity /*ped*/, uint32_t /*weapon*/) { return false; }
+    // VINCO 0.4.2: the wallet (the game's own inventory pay-in, capped at its $20,000 wallet; -1 / false when not
+    // possible, *why says why) and a darkened screen drawn by the menu (alpha 0..1, faded over ms, optional caption).
+    virtual int64_t cash() { return -1; }
+    virtual bool cashAdd(int64_t /*amount*/, std::string* why) { if (why) *why = "not available"; return false; }
+    virtual bool cashTake(int64_t /*amount*/, std::string* why) { if (why) *why = "not available"; return false; }
+    virtual void dim(float /*alpha*/, uint32_t /*ms*/, const std::string& /*caption*/) {}
+    virtual bool keyDown(int /*vk*/) { return false; }  // vh.key_down (ViceHook 0.12): the key is held now
 };
 
 struct Item {
@@ -64,6 +90,19 @@ struct Mod {
     size_t mem = 0;
     int64_t budget = 0;
     class Host* host = nullptr;
+    // VINCO: timers, events, storage and markers of ViceHook 0.12-0.16's Lua API (MIT).
+    struct Timer { int id; uint64_t due, every; int fn; };  // vh.after (every 0), vh.every
+    std::vector<Timer> timers;
+    int nextTimer = 1;
+    struct Wait { lua_State* co; int ref; uint64_t due; };   // a coroutine of the host in vh.wait
+    std::vector<Wait> waits;
+    std::vector<lua_State*> threads;  // the host's coroutines, running or waiting: vh.wait works in them
+    struct EventSub { int id; std::string name; int fn; };  // vh.on ("*": every event)
+    std::vector<EventSub> eventSubs;
+    int store = -2;            // vh.store: its table in the registry, read from store.json on first use
+    std::vector<int> markers;  // the game's ids of this mod's map markers
+    // VINCO: switched off on the Lua mods page, or a built-in mod (manifest "default = off") not switched on yet.
+    bool switchedOff = false, offByDefault = false;
 };
 
 class Host {
@@ -75,6 +114,16 @@ public:
 
     // Loads every scripts\<mod>\main.lua under DIR, after closing the mods loaded before. Returns how many run.
     int loadAll(const std::wstring& dir);
+    // VINCO: the player's choice per mod folder (true on, false off). A mod without one runs unless its manifest says
+    // "default = off". Takes effect at the next loadAll.
+    void setChoices(std::map<std::string, bool> choices) { choices_ = std::move(choices); }
+    const std::map<std::string, bool>& choices() const { return choices_; }
+    // VINCO: switches one mod on (loads it fresh) or off (closes it, its markers go) at once, and keeps the choice.
+    // Not from inside a Lua callback. Returns whether it runs now.
+    bool setOn(size_t index, bool on);
+    // VINCO: an event for the mods' vh.on (JSON value), handed out at the next frame().
+    void event(const std::string& name, const std::string& json);
+    bool wantsEvent(const std::string& name) const;
     void frame();                         // every vh.on_frame function
     bool bound(int vk) const;             // a mod has a hotkey on VK
     bool hotkey(int vk);                  // runs them; false when none
@@ -101,7 +150,10 @@ public:
     void requestAsk(Mod& m, const std::string& title, const std::string& start, int fn);
 
 private:
-    void close();
+    void close(bool live = true);  // LIVE: on the script thread, so the game's markers can be removed
+    void dropMarkers(Mod& m);
+    void start(Mod& m, int fn);                     // runs a timer's function as a coroutine (vh.wait)
+    void resume(Mod& m, lua_State* co, int ref);
     void fail(Mod& m, const std::string& why);
     bool load(Mod& m);
 
@@ -114,6 +166,8 @@ private:
     int askFn_ = -2;
     bool askNew_ = false;
     std::string askTitle_, askStart_;
+    std::map<std::string, bool> choices_;
+    std::vector<std::pair<std::string, std::string>> eventQueue_;
 };
 
 // "0.9.0" -> 0x000900; 0 when it isn't a version.

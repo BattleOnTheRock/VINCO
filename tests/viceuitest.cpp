@@ -179,8 +179,8 @@ void testGeometry() {
         for (int j = 0; j < i; ++j) expect(!a.overlaps(vhui::homeRect(j)), "dashboard tiles apart");
         expect(!a.overlaps(vhui::activityRect()), "activity panel below the tiles");
     }
-    // Workspace launcher: six tiles inside the window, apart, clear of the close button and the hint line.
-    for (int i = 0; i < 6; ++i) {
+    // Quick switch (NUM *): eight tiles inside the window, apart, clear of the close button and the hint line.
+    for (int i = 0; i < 8; ++i) {
         const Rect t = vhui::hubTileRect(i);
         expect(inside(t, vhui::kHubWindow) && t.y + t.h < vhui::kHubWindow.y + vhui::kHubWindow.h - 56, "hub tile inside");
         expect(!t.overlaps(vhui::hubCloseButton()), "hub tile clear of close");
@@ -496,10 +496,11 @@ void modelDbScreen() {
     for (int i = 0; i < vhui::kCardSlots; ++i) {
         const Rect r = vhui::cardRect(i);
         vhui::CardView c;
-        c.title = names[i];
+        const int k = i % 9;  // 16 cards (menu redesign), 9 sample models
+        c.title = names[k];
         c.sub = "0x3D45E1E69EC09232  \xC2\xB7  pedestrian";
-        c.badge = badges[i];
-        c.badgeColour = badges[i][0] == 'U' ? vhui::kMint : badges[i][0] == 'D' ? vhui::kBlue : vhui::kAmber;
+        c.badge = badges[k];
+        c.badgeColour = badges[k][0] == 'U' ? vhui::kMint : badges[k][0] == 'D' ? vhui::kBlue : vhui::kAmber;
         c.selected = i == 4;
         vhui::drawCard(r, c);
         noPreview(vhui::cardImageRect(r));
@@ -767,7 +768,7 @@ int wmain(int argc, wchar_t** argv) {
             const Rect sel = vhui::cardRect(0);
             expect(sameColour(pixel(target, sel.x + 1, sel.y + sel.h / 2), vhui::kMint), "selected card framed");
         } else if (s.fn == modelDbScreen) {
-            expect(hitsOf(H_CATEGORY) == 6 && hitsOf(H_CARD) == 9, "model database categories and cards");
+            expect(hitsOf(H_CATEGORY) == 6 && hitsOf(H_CARD) == vhui::kCardSlots, "model database categories and cards");
         } else if (s.fn == previewScreen) {
             expect(hitsOf(H_OPEN) == 1 && hitsOf(H_TAB) == 5, "preview: OPEN WORKSPACE and the group tabs");
         } else if (s.fn == searchScreen) {

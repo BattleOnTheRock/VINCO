@@ -1231,6 +1231,37 @@ void moreRegisterVehicle() {
     myVehiclesAddCurrent("registered", true);
 }
 
+// No key needed (2026-12-19): every vehicle the menu spawns is unlocked and its two immobilizer bits cleared, again
+// 1 s and 4 s later in case the game locks it after its first frames - Kerosene 0.13.5 src/nokey.cpp (MIT, Gamen0ut's
+// pull request #54; checked in game there: a spawned Coquette D10 lost "Clone Key" and started).
+bool g_noKeySpawned = true;
+struct NoKeyJob { Vehicle v; ULONGLONG born; int next; };
+std::vector<NoKeyJob> g_noKeyJobs;
+void noKeyUnlock(const Vehicle& v) {
+    VEHICLE::SET_VEHICLE_DOORS_LOCKED(v, 1);
+    VEHICLE::_0xE0EF4FFB6A7C23C7(v, FALSE);
+    VEHICLE::_0xEF7185CF3B34C7C6(v, FALSE);
+}
+void noKeyWatch(const Vehicle& v) {
+    if (!g_noKeySpawned || !v.valid()) return;
+    if (g_noKeyJobs.size() >= 64) g_noKeyJobs.erase(g_noKeyJobs.begin());
+    g_noKeyJobs.push_back({v, GetTickCount64(), 0});
+}
+void noKeyTick() {
+    static constexpr ULONGLONG kAgain[] = {0, 1000, 4000};
+    const ULONGLONG now = GetTickCount64();
+    for (size_t i = 0; i < g_noKeyJobs.size();) {
+        NoKeyJob& j = g_noKeyJobs[i];
+        bool done = !ENTITY::DOES_ENTITY_EXIST(j.v);
+        if (!done && now >= j.born + kAgain[j.next]) {
+            noKeyUnlock(j.v);
+            done = ++j.next >= 3;
+        }
+        if (done) g_noKeyJobs.erase(g_noKeyJobs.begin() + static_cast<std::ptrdiff_t>(i));
+        else ++i;
+    }
+}
+
 void moreHotwire() {
     const Vehicle v = myVehicle();
     if (!v.valid()) return notify("Get into a vehicle first");
@@ -1445,11 +1476,53 @@ void tickBankBooking();
 void tickArmour();
 void tickGarageExperiment();
 void tickStory();
+namespace vhgaragegame { void guardLotsForLoads(); }
+void drawLuaDim();  // upstream_features.inc
+namespace svc {  // service_vehicles.inc
+extern int g_index;
+std::vector<std::string> names();
+void spawnSelected();
+void policeLookOnMyCar();
+void policeToKeeper();
+int trackerCount(const Vehicle& v);
+void prepareForWorkshop();
+void tick();
+}
+namespace vhguide { void play(const std::string& title, const std::vector<std::string>& lines); }  // upstream_features.inc
+namespace vhtrain {  // training.inc
+extern int g_who, g_skill, g_level;
+extern bool g_freezeShown;
+void refreshShown();
+void setLevel(int level, const char* what);
+void setFreeze(bool on);
+void withRecord(int w, std::function<void()> fn);
+std::string describe(int w);
+int who();
+std::vector<std::string> whoNames();
+void tick();
+}
+namespace vhuni {  // uniforms.inc
+extern int g_donor, g_look, g_group, g_piece;
+extern bool g_keep;
+std::vector<std::string> donorNames();
+std::vector<std::string> lookNames();
+void refreshPieces();
+void wearChosenLook();
+void ownLook();
+void wearChosenPiece();
+void takeOffAll();
+void toWardrobe();
+void tick();
+}
+#include "perf.inc"
 #include "run.inc"
 
+void tickPendingLibrarySpawns();  // below spawnLibraryRecord: people and animals asked for from a library
 void tickHeld() {
+    VH_PERF_CALL("held.guardLotsForLoads", vhgaragegame::guardLotsForLoads());  // first, also while there is no player: a load must never meet our spot lists
     Ped p = me();
     if (!p.valid()) return;
+    VH_PERF_CALL("held.librarySpawns", tickPendingLibrarySpawns());
     ULONGLONG now = GetTickCount64();
     // Every frame.
     if (S.fastRun) {
@@ -1458,7 +1531,7 @@ void tickHeld() {
         static const bool hasMul = nativeExists(0x80F03F9F84F9BF26ull) != FALSE;
         if (hasMul) TASK::_0x80F03F9F84F9BF26(kRates[S.runRate], FALSE);
     }
-    tickRun(p);
+    VH_PERF_CALL("held.tickRun", tickRun(p));
     if (S.noclip) tickNoclip();
     if (S.traffic != 4) {
         VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(kDensity[S.traffic]);
@@ -1477,30 +1550,35 @@ void tickHeld() {
     }
     if (S.fleePeds) PLAYER::SET_ALL_RANDOM_PEDS_FLEE_THIS_FRAME(p);
     if (S.superJump) tickSuperJump(p);
-    tickPhoneGuard();
-    tickAimMemory();
+    VH_PERF_CALL("held.tickPhoneGuard", tickPhoneGuard());
+    VH_PERF_CALL("held.tickAimMemory", tickAimMemory());
     if (S.explosiveAmmo || S.oneShot) tickAimedShots(p);
     if (g_labsEnabled && g_more.weaponMult > 0) moreTickAimedDamage(p);
     if (S.power) {
         Vehicle v = myVehicle();
         if (v.valid()) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, kPower[S.power]);
     }
-    tickTopSpeed();
-    tickWaypointTeleport();
-    tickLabsFrame();
-    tickSignals();
-    tickWeaponGive();
-    tickWardrobeCheck();
-    tickUpstream();
-    tickWalletBooking();
-    tickBankBooking();
-    tickArmour();
-    tickStory();
-    tickGarageExperiment();
+    VH_PERF_CALL("held.tickTopSpeed", tickTopSpeed());
+    VH_PERF_CALL("held.tickWaypointTeleport", tickWaypointTeleport());
+    VH_PERF_CALL("held.tickLabsFrame", tickLabsFrame());
+    VH_PERF_CALL("held.tickSignals", tickSignals());
+    VH_PERF_CALL("held.tickWeaponGive", tickWeaponGive());
+    VH_PERF_CALL("held.tickWardrobeCheck", tickWardrobeCheck());
+    VH_PERF_CALL("held.tickUpstream", tickUpstream());
+    VH_PERF_CALL("held.tickWalletBooking", tickWalletBooking());
+    VH_PERF_CALL("held.tickBankBooking", tickBankBooking());
+    VH_PERF_CALL("held.tickArmour", tickArmour());
+    VH_PERF_CALL("held.tickStory", tickStory());
+    VH_PERF_CALL("held.tickGarageExperiment", tickGarageExperiment());
+    VH_PERF_CALL("held.svc.tick", svc::tick());
+    VH_PERF_CALL("held.vhuni.tick", vhuni::tick());
+    VH_PERF_CALL("held.vhtrain.tick", vhtrain::tick());
+    VH_PERF_CALL("held.noKeyTick", noKeyTick());
 
     // Every 500 ms: the game's scripts set these back now and then.
     if (now - g_lastSlow < 500) return;
     g_lastSlow = now;
+    VH_PERF("held.every500ms");
     if (S.god) {
         ENTITY::SET_ENTITY_INVINCIBLE(p, TRUE);
         ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, FALSE);
@@ -1540,13 +1618,30 @@ void tickHeld() {
     if (S.noCops) PED::SET_CREATE_RANDOM_COPS(FALSE);
     if (S.noTrains) VEHICLE::SET_RANDOM_TRAINS(FALSE);
     if (S.noBoats) VEHICLE::SET_RANDOM_BOATS(FALSE);
-    tickLabsSlow();
+    VH_PERF_CALL("held.tickLabsSlow", tickLabsSlow());
 }
 
 // ---------------------------------------------------------------------------
 // Menu model
 // ---------------------------------------------------------------------------
+// Menu redesign (2026-12-19): one control of a merged row: 0 button, 1 value, 2 switch, 3 opens a page.
+struct RdPart {
+    int kind = 0;
+    int page = -1;          // storage page of the row it runs (3: the page it opens)
+    std::string label;      // that row's label (without "  [Lab]")
+    std::string text;       // button text, switch caption or value caption
+    mutable int cache = -1; // index of that row on its page, checked against the label before use
+};
+
 struct Item {
+    // Menu redesign (2026-12-19): a row of a new tab shows and runs a row of a storage page (old page + label),
+    // or several of them as one row with a control each (parts). Settings stay keyed by the storage row.
+    int refPage = -1;
+    std::string refLabel;
+    mutable int refCache = -1;
+    std::vector<RdPart> parts;
+    std::string verb;  // button text of an action row (default RUN)
+    std::string was;   // where the row was before the redesign (context panel)
     std::string label;
     bool* flag = nullptr;                   // toggle
     std::function<void(bool)> onToggle;     // called when a toggle changes
@@ -1586,7 +1681,9 @@ enum HitKind { HIT_NAV = 1, HIT_OPTION, HIT_LIBRARY_CARD, HIT_LIBRARY_SEARCH, HI
                HIT_WORKSPACE_CLOSE, HIT_HUB_TILE, HIT_CATEGORY, HIT_CONFIRM, HIT_LABS_BLOCK, HIT_BACKDROP,
                HIT_SCROLLBAR, HIT_VEHICLE_FINDER, HIT_VEHICLE_CLASS, HIT_PROP_IMPORT, HIT_PROP_CATEGORY,
                HIT_CLOTH_CARD, HIT_CLOTH_CATEGORY, HIT_CLOTH_SEARCH, HIT_CLOTH_ACTION,
-               HIT_CLOTH_ADD, HIT_MINI_TAB, HIT_MINI_ROW, HIT_MINI_FULL, HIT_MINI_CLOSE, HIT_MINI_SWITCH };
+               HIT_CLOTH_ADD, HIT_MINI_TAB, HIT_MINI_ROW, HIT_MINI_FULL, HIT_MINI_CLOSE, HIT_MINI_SWITCH,
+               HIT_PART, HIT_ACTIVE_CHIP, HIT_LIVE, HIT_PIN, HIT_CAT_FAMILY, HIT_CAT_CHIP, HIT_CAT_SORT, HIT_CAT_FOLD,
+               HIT_GARAGE_CARD, HIT_GARAGE_ACT, HIT_GARAGE_PICK, HIT_GARAGE_SPOT };  // menu redesign 2026-12-19 (redesign_view.inc)
 std::vector<HitRegion> g_hitRegions;
 bool g_mouseWasDown = false;
 // Scroll bar drag: pressed on a list's scroll bar, the list follows the mouse until the button is released.
@@ -1686,6 +1783,8 @@ void tickWorkshop(int activePage);
 void buildPortPages();
 void tickPorts(int activePage);
 bool g_hideFog = false;
+bool g_fastRegen = false;  // Player & Vitals: Kerosene's fast health regeneration (menu/kerosene_ports.inc)
+namespace siren { void toggleOnMyVehicle(); }
 namespace vhports::wfix { extern bool g_on, g_letGo, g_timedFix; extern int g_seasonPick; void changed(); std::string statusText(); void letGo(const char* why); bool ready(); bool busy(); uint64_t lockKey(); }
 void buildPeoplePages();
 void tickPeople(int activePage);
@@ -1784,6 +1883,7 @@ int64_t bankAmount() { return g_bankAmountIndex >= 11 ? g_bankOwnAmount : kBankA
 void askBankAmount();
 void startTextEdit(int page, const std::string& rowLabel, std::function<void(std::string)> then, std::function<void()> onCancel);
 std::string walletAddCash(int64_t requested);
+std::string walletTakeCash(int64_t amount);
 bool playerHasWeapon(Ped player, Hash weapon);
 std::string walletBalanceText();
 std::string allBalancesText();
@@ -1842,7 +1942,7 @@ Item lab(Item i, std::string d) {
     i.lab = true;
     i.label += "  [Lab]";
     i.disabled = !g_labsEnabled;
-    i.description = std::move(d) + " Experimental: locked until System > Labs > Experimental features is ON.";
+    i.description = std::move(d) + " Experimental: locked until SETTINGS > Labs > Experimental features is ON.";
     return i;
 }
 // Row that changes the save or deletes something: the confirm dialog asks first (mouse and keyboard).
@@ -1917,9 +2017,16 @@ enum {
     ANIMAL_LIBRARY_P, CANDIDATES_P, LABS_P, SIGNALS_P, WANTED_P, DRIVING_P, EXPLORER_P, STORY_P,
     VEHICLE_WORKSHOP_P, WEAPON_WORKSHOP_P, PEOPLE_P, SQUAD_P, CREDITS_P, THANKS_P, CLOTHING_LIBRARY_P,
     POSITIONS_P, LANDMARKS_P, PROP_EDITOR_P, SAVED_CARS_P, WEAPON_GIVE_P, KEYS_P, ABOUT_P, MODS_P, LUA_P,
-    WEAPON_CUSTOM_P, ITEMS_P
+    WEAPON_CUSTOM_P, ITEMS_P,
+    ME_VITALS_P, ME_MOVES_P, ME_WANTED_P, ME_LOOK_P, ME_VIEW_P, INV_WEAPONS_P, INV_WORKSHOP_P, INV_ITEMS_P,
+    VEH_THIS_P, VEH_HANDLING_P, VEH_GARAGE_P, VEH_WORKSHOP_P, GO_TO_P, PLACES_P, NEARBY_P, CROWD_P, GUARDS_P,
+    TIME_WEATHER_P, CITY_P, BUILD_P, STORY_TAB_P, MODS_BUILTIN_P, RES_DISCOVERY_P, RES_LIBRARIES_P, RES_EXPLORER_P,
+    RES_SIGNALS_P, RES_GAPS_P, SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P, CHANGELOG_P
 };  // WEAPON_CUSTOM_P, ITEMS_P: round 41 (2026-12-18), ported from Kerosene 0.13 (menu/kerosene_ports.inc)  // the last 7 pages (2026-12-13) come from ViceHook 0.9
-constexpr size_t kPageCount = 42;
+// Menu redesign (2026-12-19): ME_VITALS_P .. CHANGELOG_P are the tabs of the new structure (menu/redesign_layout.inc).
+// Their rows point at the rows of the 17 storage pages (PLAYER_P, DRIVING_P, ...), which are no longer shown.
+constexpr size_t kPageCount = 74;
+constexpr int kFirstViewPage = ME_VITALS_P;
 // Ported from ViceHook 0.7.0-0.9.0 (menu/upstream_features.inc, included at the end of this file).
 std::atomic<bool> g_textEdit{false};   // a row is taking a typed name (keyboard thread -> textEditKey)
 bool textEditKey(DWORD vk, BYTE scanCode);
@@ -1934,24 +2041,60 @@ std::atomic<int> g_keyCaptureFor{-1}, g_keyCaptureGot{-1};  // Menu Keys page: t
 // Sorted by topic: everything about the character (incl. wanted level and money) is PLAYER,
 // everything about the current vehicle is GARAGE, places/time/weather are WORLD, model
 // libraries and the scanner are DISCOVERY, and SYSTEM only holds display, settings and tools.
+// Menu redesign (2026-12-19, approved draft 2): 10 groups with 35 tabs. PLAY (HOME .. WORLD), EXTEND (MODS),
+// BACKSTAGE (RESEARCH, SETTINGS). Every other page is a sub-page of one tab (rdParentTab) or a storage page whose
+// rows the tabs show (rdStorageTab).
 vhhub::Groups g_groups{
-    {"HOME", "PLAYER", "ARSENAL", "GARAGE", "TRAVEL", "WORLD", "PEOPLE", "DISCOVERY", "TOOLS", "SYSTEM", "CREDITS"},
+    {"HOME", "ME", "INVENTORY", "VEHICLE", "TRAVEL", "PEOPLE", "WORLD", "MODS", "RESEARCH", "SETTINGS"},
     {{MAIN},
-     {PLAYER_P, WANTED_P, CASH_P, WEAPONS_P},
-     {WEAPON_GIVE_P, WEAPON_LIBRARY_P, WEAPON_CUSTOM_P, WEAPON_WORKSHOP_P, ITEMS_P},  // 2026-12-13: weapons got their own group
-     {VEHICLE_P, DRIVING_P, SAVED_CARS_P, VEHICLE_HANGAR_P, VEHICLE_WORKSHOP_P},
-     {TELEPORT_P, POSITIONS_P, LANDMARKS_P},
-     {TIME_P, WEATHER_P, WORLD_P, STORY_P},
-     {PEOPLE_P, SQUAD_P, CLOTHING_LIBRARY_P},
-     {NPC_LIBRARY_P, ANIMAL_LIBRARY_P, PROP_LIBRARY_P, PROP_EDITOR_P, CANDIDATES_P},
-     {EXPLORER_P, SIGNALS_P, LOGGER_P, MODS_P, LUA_P},
-     {MISC_P, SETTINGS_P, KEYS_P, LABS_P, ABOUT_P},
-     {CREDITS_P, THANKS_P}},  // own sidebar entry (2026-12-12): Home's dashboard hid their tabs
-    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+     {ME_VITALS_P, ME_MOVES_P, ME_WANTED_P, ME_LOOK_P, ME_VIEW_P},
+     {INV_WEAPONS_P, INV_WORKSHOP_P, INV_ITEMS_P},
+     {VEH_THIS_P, VEH_HANDLING_P, VEH_GARAGE_P, VEHICLE_HANGAR_P, VEH_WORKSHOP_P},
+     {GO_TO_P, PLACES_P},
+     {NEARBY_P, CROWD_P, GUARDS_P, NPC_LIBRARY_P},
+     {TIME_WEATHER_P, CITY_P, BUILD_P, STORY_TAB_P},
+     {MODS_BUILTIN_P, MODS_P},
+     {RES_DISCOVERY_P, RES_LIBRARIES_P, RES_EXPLORER_P, RES_SIGNALS_P, RES_GAPS_P},
+     {SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P}},
+    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+// Sidebar captions above the first group of each part.
+const char* const kGroupCaptions[] = {"Play", "", "", "", "", "", "", "Extend", "Backstage", ""};
+const char* rdTabName(int page);
+const char* rdTabSubtitle(int page);
+int rdNavTab(int page);
+// Menu redesign (menu/redesign_view.inc, included before draw()).
+void buildRedesignPages();
+int rdParentTab(int page);
+int rdStorageTab(int page);
+bool rdIsStorage(int page);
+void rdActivate(int page, int index, int direction, bool confirmed);
+void rdNoteUse(int page, int index);
+void rdRebuildHome();
+bool rdUsesView(int page);
+void rdListInput(int page);
+void rdPartClick(int arg, float clickX, float boxX, float boxW);
+void rdChipClick(int arg);
+void rdLiveClick(int arg);
+void rdPinToggle(int page, int index);
+void rdRightClick();
+void rdSearch(const std::string& query);
+void rdDrawPage(int page);
+void rdCheckLayout();
+void rdGarageClick(int kind, int arg);
+const Item* rdLeaf(const Item& it);
+extern std::vector<std::string> g_searchPaths;
+int textEditPage();              // upstream_features.inc: page of the row taking a typed name (-1: none)
+size_t savedCarCount();          // upstream_features.inc: ViceMenu_Cars.txt, for the garage cards
+std::string savedCarName(size_t i);
+uint64_t savedCarModel(size_t i);
+size_t savedCarParts(size_t i);
+void spawnSavedCar(size_t i);
+void rebuildBuiltinModsPage();   // upstream_features.inc: MODS > Built-in from the Lua host's mods
+std::string textEditShown();     // that row as shown ("Name: ..._")
 
 const char* pageTabLabel(int page) {
     switch (page) {
-        case MAIN: return "Home";
+        case MAIN: return "Now";
         case PLAYER_P: return "Player & Vitals";
         case WANTED_P: return "Wanted & Police";
         case CASH_P: return "Cash & Banking";
@@ -1970,13 +2113,13 @@ const char* pageTabLabel(int page) {
         case WEAPON_GIVE_P: return "Give Weapon";
         case KEYS_P: return "Menu Keys";
         case ABOUT_P: return "About";
-        case MODS_P: return "Lua Mods";
+        case MODS_P: return "Lua scripts";
         case LUA_P: return "Mod Page";
         case WEAPON_WORKSHOP_P: return "Weapon Workshop";
         case WEAPON_CUSTOM_P: return "Customize Weapon";
         case ITEMS_P: return "Give Items";
-        case VEHICLE_HANGAR_P: return "Vehicle Hangar";
-        case NPC_LIBRARY_P: return "NPCs";
+        case VEHICLE_HANGAR_P: return "Hangar";
+        case NPC_LIBRARY_P: return "Spawn";
         case ANIMAL_LIBRARY_P: return "Animals";
         case PROP_LIBRARY_P: return "Props";
         case CANDIDATES_P: return "Candidates";
@@ -1993,13 +2136,13 @@ const char* pageTabLabel(int page) {
         case EXPLORER_P: return "Explorer";
         case CREDITS_P: return "Credits & Legal";
         case THANKS_P: return "Special Thanks";
-        default: return "?";
+        default: return rdTabName(page);
     }
 }
 
 const char* pageSubtitle(int page) {
     switch (page) {
-        case MAIN: return "Quick access to live features, tools and recent activity.";
+        case MAIN: return "What is on now, your pinned rows and what you used last.";
         case PLAYER_P: return "Health, movement, player state and defensive options.";
         case WANTED_P: return "Wanted level, police response and bystander behavior.";
         case CASH_P: return "Wallet and account read-outs, plus guarded banking actions.";
@@ -2023,10 +2166,10 @@ const char* pageSubtitle(int page) {
         case WEAPON_WORKSHOP_P: return "Attachments and finishes for the weapon in your hand, also from other weapons.";
         case WEAPON_CUSTOM_P: return "Parts, finishes and camos of the gun in your hands, booked the game's own way.";
         case ITEMS_P: return "Any item a story character keeps: cards, treasures, magazines, food, tools.";
-        case VEHICLE_HANGAR_P: return "Discovered vehicle models with previews, search and filters.";
+        case VEHICLE_HANGAR_P: return "Every vehicle model by category, with pictures, search and spawning.";
         case NPC_LIBRARY_P:
-        case ANIMAL_LIBRARY_P:
-        case PROP_LIBRARY_P: return "Model Database: NPC, animal and prop models found by the logger.";
+        case ANIMAL_LIBRARY_P: return "People and animals by category, with pictures. The player is never one of them.";
+        case PROP_LIBRARY_P: return "Props by category, with pictures: spawn them and move them in the prop editor.";
         case CANDIDATES_P: return "Discovery Centre: review candidates before they enter a library.";
         case LOGGER_P: return "Scanner switches, intervals and the diagnostics of the last scan.";
         case TELEPORT_P: return "Waypoint, saved places and preset locations.";
@@ -2041,11 +2184,11 @@ const char* pageSubtitle(int page) {
         case SIGNALS_P: return "Record native calls, scans and menu events into a log.";
         case THANKS_P: return "A thank-you to everyone who made this possible.";
         case CREDITS_P: return "Projects VINC\xC3\x98 draws on, rights of Rockstar Games, free-software notice.";
-        default: return "";
+        default: return rdTabSubtitle(page);
     }
 }
 int g_homeFocus = 0;  // focused tile on the Home grid
-// Game weather list (System > Explorer), read from the game's own table.
+// Game weather list (RESEARCH > Explorer), read from the game's own table.
 std::vector<Hash> g_gameWeathers;
 int g_gameWeatherIndex = 0;
 void applyGameWeather();
@@ -2381,6 +2524,9 @@ void build() {
             if (!on) { ENTITY::SET_ENTITY_INVINCIBLE(me(), FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(me(), TRUE); }
         }),
         action("Heal and restore vitals", [] { heal(); notify("Healed"); }),
+        described(toggle("Fast health regeneration", &g_fastRegen),
+            "Your health refills on its own: 1.5 s after the last hit, 4% of your maximum every 0.5 s (empty to full in "
+            "about 13 s), never while dead. Works at once. Method: Kerosene (MIT), from SixEyedVixen's pull request #68."),
         lab(action("Revive from downed", [] {
                 if (me().valid()) _UNNAMED::_0x604D19A4CFF22B27(me());
                 notify("Revive from downed requested");
@@ -2550,6 +2696,34 @@ void build() {
             "Every slider to Own: the next frame writes the character's own values back once, then the game has them. "
             "Method: KLVS and Z-ROX (Modmee); control ids and layout from Cookie Trainer (MIT). Game memory: build 1.0.2.1 "
             "only; a fault switches it off for the session."),
+        section("Training (strength, cardio, focus)"),
+        described(choice("Training of", &vhtrain::g_who, vhtrain::whoNames(), [](int) { vhtrain::refreshShown(); }),
+            "Jason or Lucia: the values the phone's Fitness app shows. Starts on whoever you play; the other lead works too."),
+        described(choice("Skill", &vhtrain::g_skill, {"All three", "Strength", "Cardio", "Focus"}, [](int) { vhtrain::refreshShown(); }),
+            "What the rows below change: strength (max health, body), cardio (max stamina), focus, or all three."),
+        described(action("Set max (level 4)", [] { vhtrain::setLevel(3, "at level 4"); }),
+            "The highest level workouts give, its progress at zero. Each strength level adds 10 max health and each cardio "
+            "level 10 max stamina, as the game's own workouts do. Lucia's special strength level 5 is left as it is."),
+        confirmed(described(action("Set low (level 1)", [] { vhtrain::setLevel(0, "at level 1"); }),
+            "Back to the first level, progress at zero. Max health and stamina drop by 10 per level, as the game's own "
+            "settlement takes them back."), "Set the chosen training back to level 1? Max health and stamina drop with it."),
+        described(choice("Level", &vhtrain::g_level, {"1", "2", "3", "4"}), "The level 'Set this level' writes."),
+        described(action("Set this level", [] { vhtrain::setLevel(vhtrain::g_level, "set"); }),
+            "The chosen level, progress at zero."),
+        described(toggle("Freeze training (never drops)", &vhtrain::g_freezeShown, [](bool on) { vhtrain::setFreeze(on); }),
+            "Keeps the chosen values exactly as they are now: when the game lowers them because you did not train, they are "
+            "put back within a second. Kept in ViceMenu_Training.ini, so it holds after loads and restarts. Set max first, "
+            "then freeze, to keep the top level for good."),
+        described(action("Show the current values", [] { const int w = vhtrain::who(); vhtrain::withRecord(w, [w] { notify(vhtrain::describe(w)); }); }),
+            "Levels as the Fitness app counts them (1 to 4), and which are frozen."),
+        described(action("How training works", [] {
+            vhguide::play("Training", {
+                "Strength, cardio and focus each have 4 levels (the phone's Fitness app). Workouts raise them; not training lowers them again.",
+                "ME > Vitals > Train: choose Jason or Lucia and a skill (or all three), then Set max, Set low or a level of your own.",
+                "Freeze keeps the values as they are now, after loads too. Strength adds max health and cardio max stamina, 10 per level.",
+                "A new strength level changes the body after you save and load once."});
+        }), "Four short steps in the game's own hint box. Method: Kerosene's Training Levels (MIT). Game build 1.0.2.1 only. After "
+            "changing strength, save and load once to see the new body."),
     }};
     g_pages[WANTED_P] = {"Wanted & Police", {
         section("Wanted level"),
@@ -2598,6 +2772,40 @@ void build() {
         described(toggle("Calm bystanders (no shocking events)", &g_calmBystanders),
             "SUPPRESS_SHOCKING_EVENTS_NEXT_FRAME every frame while ON: bystanders should not react to gunfire, crashes "
             "and the like. Nothing to put back when OFF. Confirmed in game 2026-12-08."),
+        section("Uniforms (police, SWAT, navy, coast guard)"),
+        described(choice("Uniform look", &vhuni::g_donor, vhuni::donorNames()),
+            "Whose look to wear: 50 police, tactical (SWAT), navy, coast guard, fire and security officers of the game. "
+            "You stay Jason or Lucia (missions, phone and money as usual); only the clothes and gear change."),
+        described(choice("Look number", &vhuni::g_look, vhuni::lookNames()),
+            "Most officers have several looks (with or without cap, vest, long sleeves...). A number past the last one "
+            "takes the last."),
+        described(action("Wear this uniform look", [] { vhuni::wearChosenLook(); }),
+            "The officer's whole look goes onto you, the way Kerosene's 'Wear Their Look' does it (MIT; the game's own "
+            "look and dressing routines, build 1.0.2.1 only, every routine's first bytes checked, every call under "
+            "SEH). Its files load first (up to 10 s). Nothing is saved: after a load the game puts your outfit back - "
+            "unless 'Keep after loads' is ON."),
+        described(choice("Uniform pieces", &vhuni::g_group, {"Police & security gear", "Tactical & military gear", "Uniforms & workwear"},
+            [](int) { vhuni::refreshPieces(); }),
+            "Single pieces that no shop sells: 756 from Kerosene's Extra Pieces list (MIT), only those for your body are listed."),
+        described(choice("Uniform piece", &vhuni::g_piece, {"(open the group row first)"}),
+            "Category and name of the piece. Pieces from an officer's kit load that officer's kit first."),
+        described(action("Put this piece on", [] { vhuni::wearChosenPiece(); }),
+            "Over what you wear now, in its slot. Up to 6 s to load; the log says what the game answered."),
+        risky(confirmed(described(action("Unlock the uniform pieces in your wardrobe", [] { vhuni::toWardrobe(); }),
+            "The 109 uniform pieces that the game's item catalogue has (tactical shirts, cargos, boots, helmets, body "
+            "armour, work uniforms) go into your wardrobe as owned clothes, on top of what you have: wear them at any "
+            "wardrobe like bought ones, and saving keeps them. Only the pieces for your character, never twice (the "
+            "clothing library's add, build 1.0.2.1). The police kit pieces and the officer looks are not catalogue items: "
+            "the game would take them out of the wardrobe, so they stay on the rows above."),
+            "Add the uniform pieces to your wardrobe? Saving keeps them."),
+            "Changes the save: the pieces are owned for good."),
+        described(action("Take off the pieces put on here", [] { vhuni::takeOffAll(); }),
+            "Takes off every piece this page put on (0xD91AA37E72B91618)."),
+        described(action("Back to your own look", [] { vhuni::ownLook(); }),
+            "Your character's own default look; your saved outfits are at any wardrobe. Ends 'Keep after loads' for the look."),
+        described(toggle("Keep after loads", &vhuni::g_keep),
+            "After a load, a new game or a character switch the uniform look and the pieces from this page go on "
+            "again 5 s later (the game drops clothes it does not sell when it loads). OFF: nothing is put on again."),
     }};
     g_pages[WEAPONS_P] = {"Weapons & Loadouts", {
         section("Give weapons"),
@@ -2769,6 +2977,40 @@ void build() {
             "Cruise speed. Works at once, also while the car is driving. Confirmed in game 2026-12-17."),
         described(action("Stop auto-drive", [] { driveStop("stopped"); }), "CLEAR_PED_TASKS(you): you have the wheel again."),
         section("This vehicle"),
+        described(action("Police siren on / off", [] { siren::toggleOnMyVehicle(); }),
+            "Puts the four parts every police car shares on the car or motorbike you sit in (or takes them off again): "
+            "then the horn switches a police siren with lights on and off, and the look stays as it is. Changes the "
+            "vehicle; the same row takes it off. Uses ViceHook.dll's part routine (the Workshop's); the result is in the "
+            "log. Method: Kerosene (MIT), from Gamen0ut's pull request #70."),
+        described(choice("Police & service version", &svc::g_index, svc::names()),
+            "30 police, coast guard, military, taxi and service versions the game builds from a plain model and one of "
+            "its presets (each spawn takes the model's next preset), and the Rhino tank. List and presets: Kerosene "
+            "0.13.5 data/vehicles.txt (MIT)."),
+        described(action("Spawn this version (no tracker)", [] { svc::spawnSelected(); }),
+            "Spawns it 7 m in front of you, applies the preset with _APPLY_VEHICLE_PRESET_BY_HASH (the Stockade's and "
+            "Tempesta's body is put back, as Kerosene does), then takes the six tracker parts off so a workshop can take "
+            "it. A real police version stays a police vehicle to the game (no fuel, no mod shop): for a car to keep, "
+            "use the police look below. Needs experimental spawning."),
+        risky(described(action("Police look on this car (stays a normal car)", [] { svc::policeLookOnMyCar(); }),
+            "The patrol car's parts of your model (light bar, markings, push bar...) go onto the car you sit in, but its "
+            "mod kit stays the normal one: to the game it stays a normal car you can register, fuel and tune (a real "
+            "police version gets no fuel and no mod shop). A hidden copy of your model gets the police preset for a "
+            "second, its parts are read and the copy is deleted. Needs experimental spawning. Changes the vehicle. "
+            "Finding: NotHGM/save-garage and Neon Tide (PS5 tests); presets: Kerosene (MIT)."),
+            "The parts stay on the car; the mod shop can take them off again."),
+        risky(described(action("Police car to keep (the one you sit in)", [] { svc::policeToKeeper(); }),
+            "A police car the game made stays a police vehicle to it (no fuel, no mod shop, the garage does not take it), "
+            "and the Garage rows below only copy cars that already stand in one of your garages. This row spawns a normal "
+            "car of the same model, puts all parts of the police car on it except the six trackers (light bar, markings, "
+            "push bar...), places it where the police car stands, seats you in it and deletes the police car. Then it is "
+            "cleaned and registered: drive into a Pay 'n' Spray or mod shop, then into your garage. Needs experimental "
+            "spawning. Finding: NotHGM/save-garage and Neon Tide (police look on a normal car, PS5 tests; facts only)."),
+            "replaces the police car with a new car of yours; the police car is deleted.",
+            "Turn this police car into a normal car of yours with the same look? The police car is deleted."),
+        described(action("Prepare for the workshop (no tracker, registered)", [] { svc::prepareForWorkshop(); }),
+            "Clean this vehicle and Register as personal vehicle in one go, then the parts are read back and the log says "
+            "whether a tracker part stayed on (the workshop refuses a car with one). Then drive into a Pay 'n' Spray or "
+            "mod shop. Changes the save."),
         described(action("Clean this vehicle", [] { moreCleanVehicle(); }),
             "Not stolen, owned by you, unlocked, and the six tracker parts removed with 0xBAF45734DD937C4E (hashes "
             "verified live by LeonidaX on PS5; ghst-trainer does the same). Changes the vehicle. Confirmed in game 2026-12-08."),
@@ -2783,13 +3025,22 @@ void build() {
             "The vehicle becomes a saved personal vehicle for good; the game may treat it like a bought one in missions "
             "and garages."),
         section("My vehicles"),
+        risky(described(action("Make this police car mine (siren and look)", [] { svc::policeToKeeper(); }),
+            "The same as 'Police car to keep' above: sit in the police car, use this row and confirm. You get a normal "
+            "car of the same model with all its police parts (light bar, siren, markings) except the trackers, at the "
+            "wheel and registered; the police car is deleted. Then drive it into a Pay 'n' Spray or mod shop and into "
+            "your garage, so the game keeps it. The list below only remembers models: a police car spawned from it "
+            "comes back plain."),
+            "replaces the police car with a new car of yours; the police car is deleted.",
+            "Turn this police car into a normal car of yours with the same look? The police car is deleted."),
         described(choice("My vehicle", &g_myVehIndex, {"(list is empty)"}),
             "The menu's own list of your vehicles (ViceMenu_MyVehicles.tsv beside the menu, one row per model). The game "
             "has no known native that lists owned or garaged vehicles, so the list fills itself: 'Register as personal "
             "vehicle' adds the car, 'Add the vehicle I sit in' adds it by hand, and the optional auto-add below checks "
-            "each vehicle you get into once. Model only: paint and upgrades are not stored yet."),
+            "each vehicle you get into once. Model only: paint, upgrades and police parts are not stored, and the game "
+            "does not know the list (it is not your garage)."),
         described(action("Spawn selected vehicle", [] { myVehiclesSpawnSelected(); }),
-            "Spawns the selected model 6 m ahead on the experimental library spawn path (needs Settings > Enable "
+            "Spawns the selected model 6 m ahead on the experimental library spawn path (needs SETTINGS > Labs > Enable "
             "experimental library spawning), then marks it as not stolen and owned by you (SET_VEHICLE_IS_STOLEN FALSE, "
             "SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER TRUE, as Register does). Remembered for 'Delete my spawned entities'."),
         described(action("Add the vehicle I sit in", [] { myVehiclesAddCurrent("added by hand", false); }),
@@ -2817,6 +3068,8 @@ void build() {
             "Where the copy goes: number, cars / spots, first car. Automatic takes the first garage with a free spot."),
         risky(described(action("Garage: copy the car into a free spot", [] { garageCopyToFreeSpot(); }),
             "Copies the car chosen in 'Garage: car' with its parts into a free spot of the garage chosen in 'Garage: garage'. "
+            "Only cars that already stand in one of your garages can be copied, not the car you sit in (for a police car: "
+            "'Police car to keep' first, then drive it into the garage). "
             "The copy stays as a normal car of yours, also after saving and loading (Confirmed in game 2026-12-17). Way back: "
             "'remove the copy', or the save backup made first."),
             "writes a new car into your inventory and so into the save (backup made automatically).",
@@ -2830,6 +3083,10 @@ void build() {
         described(action("Garage: list garages and cars", [] { garageList(); }),
             "Read only. Writes every garage with its spots and the cars in it to the ViceHook log, also saved cars that stand "
             "in no garage, and shows the sums. Confirmed in game 2026-12-17."),
+        described(toggle("No key needed for spawned vehicles", &g_noKeySpawned),
+            "Every vehicle the menu spawns (libraries, My vehicles, police and service versions) starts without the Key "
+            "Cloner: unlocked and its immobilizer cleared, again 1 s and 4 s later. Kerosene's 'No Key Needed' (MIT, "
+            "checked in game there). ON by default."),
         described(action("Hotwire and unlock this vehicle", [] { moreHotwire(); }),
             "VEHICLE 0xE0EF4FFB6A7C23C7(v, FALSE), 0xEF7185CF3B34C7C6(v, FALSE), SET_VEHICLE_DOORS_LOCKED(v, 1) - "
             "the table's Auto-Hotwire, once. Confirmed in game 2026-12-08."),
@@ -2953,7 +3210,7 @@ void build() {
             "ground. Method and presets: ACDevkit/Kerosene (MIT, same build). Tested in game 2026-12-08: shows hail, not "
             "snow - the override is written, but the game draws no snow."),
         described(choice("Game weather list", &g_gameWeatherIndex, {"(read on the Explorer page)"}),
-                  "Weather types the game has loaded, read from its own table (System > Explorer > Read the game's "
+                  "Weather types the game has loaded, read from its own table (RESEARCH > Explorer > Read the game's "
                   "weather list). Names come from matching hashes; unknown ones show as 0x..."),
         described(action("Apply listed weather", [] { applyGameWeather(); }),
                   "SET_WEATHER_TYPE with the hash chosen above, like Apply. Only types in the game's list are offered."),
@@ -3203,6 +3460,12 @@ void build() {
                   "trying things out, or when the file was copied over while the game runs."),
         described(action("Forget saved settings", [] { forgetSettings(); }),
                   "Stops the restore at start: ViceMenu_Settings.ini is renamed to ViceMenu_Settings.ini.old (kept)."),
+        described(action("Performance: the last minute", [] {
+            const std::string& t = vhperf::g_last;
+            notify(t.substr(0, t.find('\n')));
+        }), "What the menu cost the game in the last full minute: menu ticks a second, how long the game ran between "
+            "two ticks (its frame) and how often it stood over 100 ms, and what the menu took per tick. The log has a "
+            "line every minute, the parts that cost most, and a line for each stall with what the menu did just before."),
         confirmed(described(action("Reset all values", [] { resetAllValues(); }),
                             "Puts every switch and choice back to its value at game start and undoes what it changed (same "
                             "as switching each one off). Labs goes OFF unless 'Keep Labs and spawning unlocked' is ON. "
@@ -3244,7 +3507,7 @@ void build() {
                   "Copies the game's loaded weather table (count at RVA 0x0AB45E80, table at 0x0AB45EB8, 0x38 bytes per "
                   "entry; from gta6master) with VirtualQuery + ReadProcessMemory, nothing is called. Each hash is "
                   "matched against known names and ViceHook_NameGuesses.txt; all lines go to the ViceHook log (ViceLogs), and the list "
-                  "fills Weather > Game weather list. Unknown hashes (e.g. snow, if the game has it) show as 0x..."),
+                  "fills WORLD > Time & weather > Game weather list. Unknown hashes (e.g. snow, if the game has it) show as 0x..."),
         described(action("Read entity pools", [] { notify(readEntityPools()); }),
                   "Read only: live slots of the ped, vehicle and object pools (globals from KillianG/gta6-mod-sdk; the "
                   "game's own load sites are checked to point at them). Use it before/after a spawn."),
@@ -3265,6 +3528,7 @@ void build() {
                   "The Signal Recorder traces the game's own calls to a native (prefix, name or 0x<id>) with arguments "
                   "and results. That is how argument values are found before a feature is built."),
     }};
+    buildRedesignPages();  // the new tabs (menu/redesign_view.inc): rows that point at the pages above
     g_cursor.assign(g_pages.size(), 0);
 }
 
@@ -3351,7 +3615,7 @@ void writeUnlockFile(bool on) {
     std::error_code ec;
     if (!on) { std::filesystem::remove(path, ec); return; }
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out << "# ViceMenu: Labs and library spawning are switched on at every start until Settings > 'Keep Labs and "
+    out << "# ViceMenu: Labs and library spawning are switched on at every start until SETTINGS > Labs > 'Keep Labs and "
            "spawning unlocked' is switched OFF.\nunlock=1\n";
 }
 
@@ -3576,11 +3840,16 @@ void buildCreditsPage() {
     rows.push_back(note("Kerosene (ACDevkit), gta6-mod-sdk (KillianG), Cookie Trainer (sn7d) - MIT",
         "Methods and checked native arguments: banking, fuel and nitrous, part fitting, people and bodyguard commands, "
         "control ids and layout. From Kerosene 0.13.5: the item and weapon-part catalogues (copied unchanged), "
-        "Customize Weapon (with Maxello1's add request), Fix game weather and the auto-drive's road node (akarakalp). "
+        "Customize Weapon (with Maxello1's add request), Fix game weather, the auto-drive's road node (akarakalp), "
+        "fast health regeneration (SixEyedVixen) and the police siren (Gamen0ut). "
         "Copyright (c) 2026 ACDevkit and the Kerosene contributors, MIT; the licence text ships in third_party."));
     rows.push_back(note("ViceHook 0.16 and VISE 0.8 - MIT",
         "The 30 s native rescan when a layer finishes its handlers late and the dry-ground search after a "
-        "teleport (ViceHook 0.15/0.16, Ethan Aldrich); SET_MINIMAP_HIDE_FOW for Show the whole map (VISE 0.7)."));
+        "teleport (ViceHook 0.15/0.16, Ethan Aldrich); the Lua API's timers, events, JSON, storage and map markers and "
+        "the built-in Map markers mod (ViceHook 0.16); vh.key_down and the wallet pay-out behind vh.cash_take "
+        "(ViceHook 0.14-0.16); SET_MINIMAP_HIDE_FOW for Show the whole map and the way map markers are drawn (VISE); "
+        "the built-in Courier jobs and Cruise control mods follow VISE's delivery flow and cruise control examples, "
+        "Bounty follows Kerosene's Bounties example."));
     rows.push_back(note("ragetools vi-data and vi-natives",
         "Mod item categories and weapon part slots (Vehicle and Weapon Workshop), native research."));
     rows.push_back(note("Clothing pictures - viced.gg and GTA Fits",
@@ -3662,6 +3931,60 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-19  Release 0.5.0",
+        "The new menu layout, eleven built-in Lua mods with guides, police cars to keep, uniforms, training values, the "
+        "performance log and the fixes below."));
+    rows.push_back(note("2026-12-19  Lua mods in testing",
+        "Every Lua mod shows 'in testing' on its card and row: the interfaces the mods use are not confirmed in game yet. "
+        "SETTINGS > About opens the version page again (versions, layer, log path)."));
+    rows.push_back(note("2026-12-19  Pet dog, spawning people without a freeze",
+        "Pet dog found no dog: the model list names animals 'Dog (crm_dog_...)', so a mod asking for the model name now "
+        "finds them too. People and animals from the libraries are spawned without waiting: a model the game did not load "
+        "held the menu for 15 s; now a note says so after 20 s."));
+    rows.push_back(note("2026-12-19  New menu layout",
+        "Ten groups (ME, INVENTORY, VEHICLE, TRAVEL, PEOPLE, WORLD, MODS, RESEARCH, SETTINGS and Home) with short tabs; "
+        "related rows share one line; two columns of section cards and a panel that says where a row used to be. Home "
+        "shows what is on, your pinned rows (NUM + pins a row) and the last ones used. Catalogues with a category list, "
+        "VEHICLE > Garage with car cards and a 10-spot grid per garage, MODS > Built-in with a card per mod. Saved "
+        "settings, the mini bar and the keys stay as they were."));
+    rows.push_back(note("2026-12-19  Built-in mods reviewed",
+        "Buy a home: the guarded Pegassi penthouse is no longer for sale (full refund on the page), any spot can be your "
+        "home, homes are the spot at the door. Courier: the customer stands on the ground. Pet: no endless retries."));
+    rows.push_back(note("2026-12-19  Police car: easier to find",
+        "VEHICLE > Garage > Make this police car mine: the same as Police car to keep. Adding a police car to My "
+        "vehicles says that the list keeps only the model."));
+    rows.push_back(note("2026-12-19  Stutter fix",
+        "With All garages: 10 spots on, opening or closing the pause menu stalled the game for up to 0.1 s (found with the "
+        "new performance log). Writes into the game no longer ask Windows each time."));
+    rows.push_back(note("2026-12-19  Police car to keep",
+        "VEHICLE > Garage > Police car to keep: the police car you sit in becomes a normal car of yours with the same look, without "
+        "trackers, registered; then a workshop and your garage take it. The garage copy rows only copy cars already in "
+        "a garage."));
+    rows.push_back(note("2026-12-19  Performance log",
+        "The log has a line a minute on what the menu costs the game and which parts cost most, and a line for each "
+        "stall with what the menu did before it. SETTINGS > System > Performance: the last minute."));
+    rows.push_back(note("2026-12-19  In-game guides, training values",
+        "Each built-in mod explains itself in the game's own hint box the first time you switch it on; GUIDE on MODS "
+        "> Built-in replays it. Lua: vh.hud.hint / tip / toast, vh.guide and guide.txt. ME > Vitals > Train: set "
+        "max, set low or any level for strength, cardio and focus, and Freeze so they never drop."));
+    rows.push_back(note("2026-12-19  Police vehicles, uniforms, three more built-in mods",
+        "Police, coast guard, military and taxi versions without trackers; a police look that keeps your car a normal "
+        "one; workshop prep. ME > Look > Uniforms: 50 officer looks, 756 uniform pieces, 109 of them unlocked in "
+        "your wardrobe, kept after loads. No key needed for spawned vehicles. Lua: marker icons and colours. Built-in "
+        "mods Police duty, Taxi fares, Speed records."));
+    rows.push_back(note("2026-12-19  Six more built-in mods",
+        "Sleep, Pet dog, Courier jobs, Bounty, Buy a home and Cruise control: off until you switch them on in MODS > "
+        "Built-in. Lua mods can pay into the wallet, take a price from it, darken the screen and read held keys."));
+    rows.push_back(note("2026-12-19  Garage spot lists after a load",
+        "The load guard notices a load also while it holds the lists back, so the longer lists come back after every load."));
+    rows.push_back(note("2026-12-18  Crash when loading a save fixed",
+        "With All garages: 10 spots on, loading a save could crash the game. The game's own spot lists are now back "
+        "while the pause menu, a loading screen or a fade is up, and the longer ones return 15 s after the game runs."));
+    rows.push_back(note("2026-12-18  Built-in Lua mods, Lua API, regeneration, police siren",
+        "MODS > Lua scripts switches each mod on or off at once (kept in ViceMenu_LuaMods.ini). Two built-in mods, off "
+        "until switched on: Partner (companion, emergency call, self-defence, saved vehicle spots) and Map markers. "
+        "Lua mods get ViceHook 0.16's timers, events, JSON, storage and map markers. Player > Fast health "
+        "regeneration and GARAGE > Driving > Police siren on / off (Kerosene). In-game check open."));
     rows.push_back(note("2026-12-18  Release 0.4.1",
         "The second key to open the menu (asked for by a user) and VODKA partly confirmed as a layer."));
     rows.push_back(note("2026-12-18  Second key to open the menu",
@@ -4841,7 +5164,7 @@ struct { Hash weapon = 0; ULONGLONG until = 0, nextCheck = 0; std::string name; 
 
 void giveWeapon(Hash weapon, const char* name) {
     using namespace vhwallet;
-    if (!g_labsEnabled) return notify("Weapon: turn on System > Labs > Experimental features first");
+    if (!g_labsEnabled) return notify("Weapon: turn on SETTINGS > Labs > Experimental features first");
     if (g_weaponGive.weapon) return notify("Weapon: still waiting for the last request");
     if (!WEAPON::IS_WEAPON_VALID(weapon)) return notify("Weapon: hash is not valid on this game build");
     const Ped player = me();
@@ -4958,7 +5281,7 @@ std::string readGameWeatherList() {
         if (item.value == &g_gameWeatherIndex) item.options = options.empty() ? std::vector<std::string>{"(empty)"} : options;
     g_gameWeatherIndex = 0;
     return "Explorer: " + std::to_string(g_gameWeathers.size()) + " weather types in the game, " + std::to_string(named) +
-           " named - list in the ViceHook log (ViceLogs) and Weather > Game weather list";
+           " named - list in the ViceHook log (ViceLogs) and WORLD > Time & weather > Game weather list";
 }
 
 // ---- Story status: relationship (Jason & Lucia) and criminal status per protagonist ----
@@ -5203,7 +5526,7 @@ std::string readWeatherProbe() {
 const char* kSnowCandidates[] = {"MISC 0xB95D6C05", "MISC 0xE9A47BB4", "MISC 0x67051301", "0x6A9F030D (before SET_RAIN)"};
 const float kSnowValues[] = {0.0f, 0.5f, 1.0f};
 void trySnowCandidate() {
-    if (!g_labsEnabled) return notify("Explorer: turn on System > Labs first");
+    if (!g_labsEnabled) return notify("Explorer: turn on SETTINGS > Labs first");
     const float v = kSnowValues[std::clamp(g_snowValue, 0, 2)];
     const int c = std::clamp(g_snowCandidate, 0, 3);
     logLine((std::string("ViceMenu: experiment before: ") + readWeatherProbe()).c_str());
@@ -5272,7 +5595,7 @@ void applySnowPreset(int index) {
         return notify(S.holdWeather ? "Snow off: override restored (Keep this weather stays on)"
                                     : "Snow off: override restored, weather decides again");
     }
-    if (!g_labsEnabled) { g_snowPreset = 0; return notify("Snow: turn on System > Labs first"); }
+    if (!g_labsEnabled) { g_snowPreset = 0; return notify("Snow: turn on SETTINGS > Labs first"); }
     if (getGameVersion() != vhwallet::kGameBuild) { g_snowPreset = 0; return notify("Snow: only for game build 1794606036"); }
     const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
     float current = 0.f;
@@ -5302,7 +5625,7 @@ void applySnowPreset(int index) {
 }
 
 void applyGameWeather() {
-    if (g_gameWeathers.empty()) return notify("Read the game's weather list first (System > Explorer)");
+    if (g_gameWeathers.empty()) return notify("Read the game's weather list first (RESEARCH > Explorer)");
     const Hash hash = g_gameWeathers[static_cast<size_t>(std::clamp(g_gameWeatherIndex, 0, static_cast<int>(g_gameWeathers.size()) - 1))];
     // (hash, now, persist, 0, 0.0, flags 2 = clouds at once, 0): the call ACDevkit/Kerosene verified on this
     // build for types outside the current weather cycle; the older call only works inside the cycle.
@@ -5328,9 +5651,9 @@ void tickWalletBooking() {
     } else {
         const int64_t wallet = readWalletBalance(base, inventory), cash = readCashGetter(base);
         char b[200];
-        snprintf(b, sizeof(b), "Wallet: balance now $%lld (game getter $%lld; was $%lld, +$%lld requested)%s",
+        snprintf(b, sizeof(b), "Wallet: balance now $%lld (game getter $%lld; was $%lld, %s$%lld requested)%s",
                  static_cast<long long>(wallet), static_cast<long long>(cash), static_cast<long long>(g_walletBooking.before),
-                 static_cast<long long>(g_walletBooking.amount),
+                 g_walletBooking.amount < 0 ? "-" : "+", static_cast<long long>(std::llabs(g_walletBooking.amount)),
                  wallet == g_walletBooking.before + g_walletBooking.amount ? " - booked" : " - check the wallet in game");
         text = b;
     }
@@ -5390,6 +5713,62 @@ std::string walletAddCash(int64_t requested) {
         snprintf(b, sizeof(b), "Wallet: added $%lld cash via inventory (txn 0x%08X%s, flag %u%s)",
                  static_cast<long long>(amount), static_cast<unsigned>(result.txn),
                  result.txn == txnNone ? " = none" : "", static_cast<unsigned>(result.flag), balance);
+    logForNotify(b);
+    return b;
+}
+
+// Cash out of the wallet (2026-12-19, for the built-in mods' purchases): the game's own pay-out, the call it makes when
+// it uses up an item, with that reason. Method, address and reason from ViceHook 0.14-0.16's moneyAdd with a negative
+// amount (MIT): game+0x11FC840 (transactions = inventory+0x190, u32* transaction, item, i64 amount, reason, flags), it
+// takes only five reasons. Code bytes are checked around the one jump that moves; the wallet must hold the amount.
+constexpr uint64_t kRvaInvPayOut = 0x011FC840;
+constexpr uint32_t kUseUpReason = 0x518E5C1Cu;
+constexpr uint8_t kPayOutHead[] = {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x50, 0x4D, 0x85, 0xC9, 0x0F, 0x84};
+constexpr uint8_t kPayOutTail[] = {0x8B, 0xAC, 0x24, 0xA0, 0x00, 0x00, 0x00, 0x44, 0x89, 0xC6, 0x48, 0x89, 0xCF, 0x81, 0xFD};
+using PayOutFn = void (*)(uint64_t transactions, uint32_t* transaction, uint32_t item, int64_t amount, uint32_t reason,
+                          const uint8_t* flags);
+int sehPayOut(PayOutFn fn, uint64_t transactions, uint32_t* transaction, int64_t amount) {
+    __try {
+        fn(transactions, transaction, vhwallet::kCurrencyCash, amount, kUseUpReason, nullptr);
+        return 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return static_cast<int>(GetExceptionCode());
+    }
+}
+
+std::string walletTakeCash(int64_t amount) {
+    using namespace vhwallet;
+    if (amount < 1 || amount > 20000) return "Wallet: an amount from $1 to $20,000";
+    if (g_walletBooking.until && GetTickCount64() < g_walletBooking.until)
+        return "Wallet: the last booking is still being processed - try again in a few seconds";
+    uint64_t base = 0, inventory = 0;
+    {
+        const std::string why = localInventory("Wallet", base, inventory);
+        if (!why.empty()) return why;
+    }
+    if (!gameCodeMatches(base + kRvaInvPayOut, kPayOutHead, sizeof(kPayOutHead)) ||
+        !gameCodeMatches(base + kRvaInvPayOut + 19, kPayOutTail, sizeof(kPayOutTail)))
+        return "Wallet: game code differs from build 1794606036 - nothing taken";
+    const int64_t before = readWalletBalance(base, inventory);
+    const int64_t cashGetter = readCashGetter(base);
+    if (before < 0 || (cashGetter >= 0 && cashGetter != before)) return "Wallet: balance not readable right now - nothing taken";
+    if (before < amount) return "Wallet: not enough cash ($" + std::to_string(before) + " of $" + std::to_string(amount) + ")";
+    uint32_t none = 0;
+    if (!readGame(base + kRvaTxnNone, none)) return "Wallet: game value not readable";
+    uint32_t transaction = none;
+    const int fault = sehPayOut(reinterpret_cast<PayOutFn>(base + kRvaInvPayOut), inventory + 0x190, &transaction, amount);
+    char b[200];
+    if (fault) snprintf(b, sizeof(b), "Wallet: taking cash faulted (0x%08X) - check the wallet", static_cast<unsigned>(fault));
+    else if (transaction == none) snprintf(b, sizeof(b), "Wallet: the game made no transaction - nothing taken");
+    else {
+        const ULONGLONG now = GetTickCount64();
+        g_walletBooking.due = now + 1500;
+        g_walletBooking.until = now + 4000;
+        g_walletBooking.before = before;
+        g_walletBooking.amount = -amount;
+        snprintf(b, sizeof(b), "Wallet: took $%lld (transaction 0x%08X; balance was $%lld, read back in 1.5 s)",
+                 static_cast<long long>(amount), static_cast<unsigned>(transaction), static_cast<long long>(before));
+    }
     logForNotify(b);
     return b;
 }
@@ -5929,20 +6308,23 @@ void tickAnimalsIgnore(ULONGLONG now) {
         g_calmAnimals.push_back(p);
     }
 }
+bool rdShowsRowsOf(int page, int storage);  // redesign_view.inc: the open tab shows rows of this (old) page
 void tickPeople(int activePage) {
     const ULONGLONG now = GetTickCount64();  // People Nearby and Bodyguards left Labs 2026-12-12 (confirmed in game)
     const Ped self = me();
     if (!self.valid()) return;
     if (g_labsEnabled) tickFreezeAi(self, now);  // Freeze world AI stays a Lab row (missions can stall)
-    tickAnimalsIgnore(now);
-    tickArm(now);
-    tickFighting(self, now);  // Riot and Civil war (riot.inc)
-    tickGuards(self, now);
-    if ((activePage == PEOPLE_P || activePage == SQUAD_P) && now >= g_nextPeopleRefresh) {
+    VH_PERF_CALL("people.tickAnimalsIgnore", tickAnimalsIgnore(now));
+    VH_PERF_CALL("people.tickArm", tickArm(now));
+    VH_PERF_CALL("people.tickFighting", tickFighting(self, now));  // Riot and Civil war (riot.inc)
+    VH_PERF_CALL("people.tickGuards", tickGuards(self, now));
+    // Menu redesign: People Nearby and Bodyguards rows are shown by the PEOPLE tabs (and pinned rows on Home).
+    const bool peopleShown = rdShowsRowsOf(activePage, PEOPLE_P) || rdShowsRowsOf(activePage, SQUAD_P);
+    if (peopleShown && now >= g_nextPeopleRefresh) {
         g_nextPeopleRefresh = now + 1000;
         g_peopleDirty = true;  // distance and state of the selection
     }
-    if (g_peopleDirty && (activePage == PEOPLE_P || activePage == SQUAD_P)) {
+    if (g_peopleDirty && peopleShown) {
         g_peopleDirty = false;
         buildPeoplePages();
     }
@@ -5992,7 +6374,7 @@ void buildPeoplePages() {
         teleport(mover(), vec(a.x + 1.5f, a.y, a.z));
     }, "Teleports you next to the person (Undo last teleport brings you back)."));
     rows.push_back(act("Give weapons", [](const Ped& p) { peopleGiveWeapons(p); },
-        "A gun from the set chosen under Weapons > Weapon set, given through the game's own item give and drawn. The result "
+        "A gun from the set chosen under INVENTORY > Weapons > Weapon set, given through the game's own item give and drawn. The result "
         "is in the log a second later."));
     rows.push_back(act("Flee from me", [](const Ped& p) { holdPerson(p); TASK::TASK_FLEE_PED(p, me(), 0, 0); },
         "TASK_FLEE_PED(person, you, 0, 0) - checked in game by Cookie Trainer."));
@@ -7369,15 +7751,15 @@ void tickMarks() {
 // ---- Wiring ----------------------------------------------------------------------------------------------------
 void tickRound20() {
     if (g_labsEnabled && !g_rotUnits && g_camMode == CAM_OFF && me().valid()) learnRotationUnits();
-    tickCamera();
-    tickAutoDrive();
-    tickCriminalHold();
-    tickThrows();  // Shockwave and Stomp are confirmed rows: with or without Labs
-    tickStomp();
-    tickBodyShape();
-    tickBodyChange();  // also with Labs OFF: a borrowed ped must find its way back
+    VH_PERF_CALL("r20.tickCamera", tickCamera());
+    VH_PERF_CALL("r20.tickAutoDrive", tickAutoDrive());
+    VH_PERF_CALL("r20.tickCriminalHold", tickCriminalHold());
+    VH_PERF_CALL("r20.tickThrows", tickThrows());  // Shockwave and Stomp are confirmed rows: with or without Labs
+    VH_PERF_CALL("r20.tickStomp", tickStomp());
+    VH_PERF_CALL("r20.tickBodyShape", tickBodyShape());
+    VH_PERF_CALL("r20.tickBodyChange", tickBodyChange());  // also with Labs OFF: a borrowed ped must find its way back
     if (g_labsEnabled) tickCharacterReplace();
-    tickMarks();
+    VH_PERF_CALL("r20.tickMarks", tickMarks());
 }
 // Labs OFF / Reset all values: everything of round 20 back to the game's own.
 void round20LabsOff() {
@@ -7913,12 +8295,32 @@ bool isWorkspacePage(int page) {
 bool isLibraryPage(int page) {
     return page == VEHICLE_HANGAR_P || page == NPC_LIBRARY_P || page == ANIMAL_LIBRARY_P || page == PROP_LIBRARY_P;
 }
+bool workspaceHasSearch(int page) { return isLibraryPage(page) || page == WEAPON_LIBRARY_P || page == CLOTHING_LIBRARY_P; }
+
+// Keys of an open workspace (menu redesign: shown in the menu's footer, the workspace sits in the content area).
+std::vector<std::pair<std::string, std::string>> workspaceHints(int page) {
+    if (isLibraryPage(page))
+        return {{"CLICK", "Select"}, {"NUM 4/6/8/2", "Move"}, {"PGUP/PGDN", "Category"}, {"NUM 7/9", "Class"},
+                {"NUM 5", "Spawn (if enabled)"}, {"NUM .", "Name / class"}, {"NUM /", "Search"}, {"NUM *", "Quick switch"},
+                {"ESC", "Back"}};
+    if (page == CLOTHING_LIBRARY_P)
+        return {{"CLICK", "Select"}, {"NUM 4/6/8/2", "Move"}, {"PGUP/PGDN", "Category"}, {"NUM 5", "Item id"},
+                {"NUM /", "Search"}, {"NUM *", "Quick switch"}, {"ESC", "Back"}};
+    if (page == WEAPON_LIBRARY_P)
+        return {{"CLICK", "Select"}, {"WHEEL", "Scroll"}, {"NUM 4/6/8/2", "Move"}, {"PGUP/PGDN", "Category"},
+                {"NUM 5", "Equip"}, {"NUM /", "Search"}, {"NUM *", "Quick switch"}, {"ESC", "Back"}};
+    if (page == CANDIDATES_P)
+        return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Category"}, {"PGUP/PGDN", "Status"},
+                {"NUM 5", "Accept"}, {"NUM .", "Reject"}, {"NUM *", "Quick switch"}, {"ESC", "Back"}};
+    return {{"CLICK", "Select"}, {"WHEEL", "Scroll"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Value"}, {"NUM 5", "Apply"},
+            {"NUM *", "Quick switch"}, {"ESC", "Back"}};
+}
 
 // ---------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------
 enum Key { K_NONE, K_OPEN, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_SELECT, K_BACK, K_PREV, K_NEXT, K_ALT,
-           K_TAB_PREV, K_TAB_NEXT, K_HUB, K_SEARCH, K_COUNT };
+           K_TAB_PREV, K_TAB_NEXT, K_HUB, K_SEARCH, K_PIN, K_COUNT };
 volatile LONG g_pressed[K_COUNT];
 volatile LONG g_held[K_COUNT];
 
@@ -7939,6 +8341,7 @@ Key keyOfPrimary(DWORD vk) {
         case VK_DECIMAL: return K_ALT; // Numpad . : secondary action (name a model / reject a candidate)
         case VK_MULTIPLY: return K_HUB;  // Numpad * : workspace launcher
         case VK_DIVIDE: return K_SEARCH; // Numpad / : global search
+        case VK_ADD: return K_PIN;       // Numpad + : pin the row to Home / take it off (menu redesign 2026-12-19)
         default: return K_NONE;  // keyboard and mouse only: pad buttons are not menu keys
     }
 }
@@ -8106,43 +8509,15 @@ std::vector<int>& filteredLibraryIndices(int page) {
     return g_visibleProps;
 }
 
-void rebuildLibraryFilter(int page) {
-    auto& records = libraryRecords(page);
-    auto& indices = filteredLibraryIndices(page);
-    indices.clear();
-    indices.reserve(records.size());
-    for (size_t i = 0; i < records.size(); ++i) {
-        const auto& record = records[i];
-        const bool unresolved = record.user_name.empty() && (record.name_source == "fallback-hash" ||
-                                                             record.model_name.rfind("Unresolved model ", 0) == 0);
-        if (g_libraryFilter == 1 && unresolved) continue;
-        if (g_libraryFilter == 2 && !unresolved) continue;
-        if (page == VEHICLE_HANGAR_P && g_vehicleClassFilter > 0 &&
-            vehicleClassGroup(record.model_class) != g_vehicleClassFilter) continue;
-        if (page == PROP_LIBRARY_P && g_propCategoryFilter > 0 &&
-            propCategory(record.model_class) != g_propCategoryFilter) continue;
-        if (!containsInsensitive(record.model_name, g_librarySearchText) &&
-            !containsInsensitive(record.user_name, g_librarySearchText) &&
-            !containsInsensitive(record.model_class, g_librarySearchText) &&
-            !containsInsensitive(record.traits, g_librarySearchText) &&
-            !containsInsensitive(record.model_hash, g_librarySearchText)) continue;
-        indices.push_back(static_cast<int>(i));
-    }
-    if (page == VEHICLE_HANGAR_P || page == PROP_LIBRARY_P) {  // by class / category (table order), then by name
-        std::vector<std::pair<int, std::string>> keys(records.size());
-        for (int i : indices) {
-            const auto& record = records[static_cast<size_t>(i)];
-            std::string name = page == PROP_LIBRARY_P ? record.model_class + '\x1f' + displayName(record) : displayName(record);
-            for (auto& c : name) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
-            const int group = page == PROP_LIBRARY_P ? propCategory(record.model_class) : vehicleClassGroup(record.model_class);
-            keys[static_cast<size_t>(i)] = {group, std::move(name)};
-        }
-        std::stable_sort(indices.begin(), indices.end(),
-                         [&keys](int a, int b) { return keys[static_cast<size_t>(a)] < keys[static_cast<size_t>(b)]; });
-    }
-    const int maxIndex = indices.empty() ? 0 : static_cast<int>(indices.size() - 1);
-    g_cursor[page] = std::clamp(g_cursor[page], 0, maxIndex);
-}
+void catRebuild(int page);  // catalogue_view.inc: families, classes, search and sort of a catalogue
+void catStepFamily(int page, int direction);
+void catStepChip(int page, int direction);
+void catApply(int page, int family);
+void catPickChip(int page, int index);
+extern int g_catSort;
+extern bool g_catFold;
+const char* catName(int page);
+void rebuildLibraryFilter(int page) { catRebuild(page); }
 
 void rebuildAllLibraryFilters() {
     rebuildLibraryFilter(VEHICLE_HANGAR_P);
@@ -8315,6 +8690,9 @@ void tickWardrobeCheck() {
     notify(text);
 }
 #include "armour.inc"
+#include "uniforms.inc"
+#include "hud.inc"
+#include "training.inc"
 #include "kerosene_ports.inc"
 
 void loadClothing() {
@@ -8402,23 +8780,7 @@ void refreshSearchResults() {
     g_searchResults.clear();
     g_searchCursor = 0;
     if (query.empty()) return;
-    std::vector<std::pair<int, int>> byDescription;
-    for (size_t p = 0; p < g_pages.size(); ++p) {
-        const int page = static_cast<int>(p);
-        // Home only holds links; catalog pages only a placeholder row (their workspace is the content).
-        if (page == MAIN || (isWorkspacePage(page) && page != LOGGER_P && page != SIGNALS_P)) continue;
-        const Page& entry = g_pages[p];
-        for (size_t i = 0; i < entry.items.size(); ++i) {
-            const Item& item = entry.items[i];
-            if (item.header) continue;
-            if (containsInsensitive(item.label, query) || containsInsensitive(entry.title, query))
-                g_searchResults.push_back({page, static_cast<int>(i)});
-            else if (containsInsensitive(item.description, query))
-                byDescription.push_back({page, static_cast<int>(i)});
-        }
-    }
-    g_searchResults.insert(g_searchResults.end(), byDescription.begin(), byDescription.end());
-    if (g_searchResults.size() > 200) g_searchResults.resize(200);
+    rdSearch(query);  // menu redesign: the tabs' rows, each with its "GROUP > Tab" path (redesign_view.inc)
 }
 
 // Set when the menu closes: the game input stays blocked until the closing key (F4, Esc,
@@ -8435,6 +8797,7 @@ bool closingInputHeld() {
 void setMenuOpen(bool open) {
     if (g_open == open) return;
     g_open = open;
+    if (open) rdCheckLayout();  // once: rows that point at nothing, storage rows no tab shows (log)
     g_sigPatternEdit = false;
     sig(vhsignals::kMenu, open ? "menu opened" : "menu closed");
     g_holdBlockAfterClose = !open;
@@ -8455,8 +8818,12 @@ void setMenuOpen(bool open) {
 int currentPageForSignals() { return g_stack.empty() ? MAIN : g_stack.back(); }
 
 void selectMenuPage(int page) {
+    // Menu redesign: a storage page (old Player & Vitals, Driving, ...) opens the tab that shows its rows.
+    if (const int tab = rdStorageTab(page); tab >= 0) page = tab;
     // Build the potentially large catalog snapshot only when the user opens a library.
     if (isLibraryPage(page)) refreshCatalogPages(page);
+    if (page == NPC_LIBRARY_P) refreshCatalogPages(ANIMAL_LIBRARY_P);  // People & animals lists both
+    else if (page == ANIMAL_LIBRARY_P) refreshCatalogPages(NPC_LIBRARY_P);
     if (page == CANDIDATES_P) refreshCandidateView(true);
     g_searchActive = false;
     g_sigPatternEdit = false;
@@ -8464,19 +8831,24 @@ void selectMenuPage(int page) {
     if (page == NPC_LIBRARY_P || page == ANIMAL_LIBRARY_P || page == PROP_LIBRARY_P) g_modelDbPage = page;
     clearGlobalSearch();
     if (page != currentPageForSignals()) sig(vhsignals::kMenu, std::string("page ") + pageTabLabel(page));
-    g_groups.remember(page);
+    g_groups.remember(rdNavTab(page));
     g_stack.clear();
-    if (page == MAIN) g_stack.push_back(MAIN);
-    else { g_stack.push_back(MAIN); g_stack.push_back(page); }
+    g_stack.push_back(MAIN);
+    if (page != MAIN) {  // a sub-page sits on its tab: Esc goes back to the tab
+        if (const int parent = rdParentTab(page); parent >= 0) g_stack.push_back(parent);
+        g_stack.push_back(page);
+    } else {
+        rdRebuildHome();
+    }
 }
 
 int currentPage() { return g_stack.empty() ? MAIN : g_stack.back(); }
 
 // PageUp/PageDown: previous/next group, reopening the page last used there.
-void cycleMenuGroup(int direction) { selectMenuPage(g_groups.stepGroup(currentPage(), direction)); }
+void cycleMenuGroup(int direction) { selectMenuPage(g_groups.stepGroup(rdNavTab(currentPage()), direction)); }
 
 // NUM 7/9: previous/next page inside the active group.
-void cycleMenuPage(int direction) { selectMenuPage(g_groups.stepPage(currentPage(), direction)); }
+void cycleMenuPage(int direction) { selectMenuPage(g_groups.stepPage(rdNavTab(currentPage()), direction)); }
 
 // Workspaces: a window over the control center for the catalogs and tools.
 void openWorkspace(int page) {
@@ -8491,6 +8863,11 @@ void closeWorkspace() {
     g_workspaceOpen = false;
     g_searchActive = false;
 }
+// Esc / X in a workspace: opened from a row, back to that row's tab; a catalogue tab keeps its card (NUM 5 opens it).
+void leaveWorkspace() {
+    closeWorkspace();
+    if (g_stack.size() > 2 && !isWorkspacePage(g_stack[g_stack.size() - 2])) selectMenuPage(g_stack[g_stack.size() - 2]);
+}
 
 // Vehicle finder (from the Hangar): the Discovery Center showing the validated vehicle candidates, ready to accept.
 void openVehicleFinder() {
@@ -8503,14 +8880,16 @@ void openVehicleFinder() {
 
 // Launcher tiles: Vehicle Hangar, Model Database, Discovery Center, Weapon Library, Discovery Logger,
 // Signal Recorder.
-constexpr int kHubTileCount = 6;
+constexpr int kHubTileCount = 8;  // menu redesign: the five catalogues, then the three research tools
 int hubTilePage(int tile) {
     switch (tile) {
         case 0: return VEHICLE_HANGAR_P;
-        case 1: return g_modelDbPage ? g_modelDbPage : NPC_LIBRARY_P;
-        case 2: return CANDIDATES_P;
-        case 3: return WEAPON_LIBRARY_P;
-        case 4: return LOGGER_P;
+        case 1: return PROP_LIBRARY_P;
+        case 2: return g_modelDbPage == ANIMAL_LIBRARY_P ? ANIMAL_LIBRARY_P : NPC_LIBRARY_P;
+        case 3: return CLOTHING_LIBRARY_P;
+        case 4: return WEAPON_LIBRARY_P;
+        case 5: return CANDIDATES_P;
+        case 6: return LOGGER_P;
         default: return SIGNALS_P;
     }
 }
@@ -8575,6 +8954,7 @@ void rememberSpawn(const Entity& e, std::string what, uint64_t key = 0) {
     if (!e.valid()) return;
     if (ENTITY::DOES_ENTITY_EXIST(e)) {
         ENTITY::SET_ENTITY_AS_MISSION_ENTITY(e, TRUE, TRUE);
+        if (what == "vehicle") noKeyWatch(e);
         // Round 13: spawned peds and animals existed, moved and had the right model, but IS_ENTITY_VISIBLE said no
         // (log 21:55-21:57). SET_ENTITY_VISIBLE(entity, toggle), 3 slots per hexm; scripts pass 1 (x1276) or 0.
         if (!ENTITY::IS_ENTITY_VISIBLE(e)) {
@@ -8701,6 +9081,10 @@ void myVehiclesAddCurrent(const char* source, bool quiet) {
     myVehiclesRefreshRow();
     g_myVehIndex = static_cast<int>(g_myVehicles.size()) - 1;
     logLine(("ViceMenu: My vehicles: added " + g_myVehicles.back().name + " (" + source + ")").c_str());
+    // A police car on this list comes back as a plain car (model only) and the game does not know it (2026-12-19 test).
+    if (!quiet && svc::trackerCount(v) > 0)
+        return notify("My vehicles: " + g_myVehicles.back().name + " added - model only, it comes back as a plain car. To "
+                      "keep this police car with siren and look: 'Make this police car mine' just below");
     notify("My vehicles: " + g_myVehicles.back().name + " added");
 }
 void myVehiclesSpawnSelected() {
@@ -8735,6 +9119,8 @@ void myVehiclesTick() {
     g_myVehLast = v;
     if (v.valid() && !VEHICLE::IS_VEHICLE_STOLEN(v)) myVehiclesAddCurrent("auto-add (not stolen)", true);
 }
+
+#include "service_vehicles.inc"
 
 // Garages (2026-12-14 to 17, docs/GARAGE-RESEARCH.md). No native puts an item into a given slot under a given parent, so
 // copying a car uses the game's own inventory transaction (begin, build an add op, add, submit) as worldsmith by
@@ -8840,14 +9226,36 @@ std::vector<vhgarage::InvItem> items(uint64_t inventory) {
     return out;
 }
 
+// Stutter fix (perf log 2026-12-19: 46-124 ms menu ticks in the garage guard and the 10-spot switch): under the layer a
+// VirtualQuery plus WriteProcessMemory costs milliseconds, and the garage lists are swapped at every pause menu. Each
+// memory region is now checked once (committed, writable, no guard page) and remembered; later writes into it are a
+// plain copy under SEH, which also catches a region that went away or became read-only meanwhile.
+bool sehWriteBytes(uint64_t address, const void* data, std::size_t size) {
+    __try {
+        memcpy(reinterpret_cast<void*>(static_cast<uintptr_t>(address)), data, size);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+struct WritableRegion { uint64_t from = 0, to = 0; };
+std::vector<WritableRegion> g_writable;
 bool writeGameBytes(uint64_t address, const void* data, std::size_t size) {
+    for (const WritableRegion& r : g_writable)
+        if (address >= r.from && address + size <= r.to) return sehWriteBytes(address, data, size);
     MEMORY_BASIC_INFORMATION mbi{};
     if (!VirtualQuery(reinterpret_cast<LPCVOID>(static_cast<uintptr_t>(address)), &mbi, sizeof(mbi))) return false;
     if (mbi.State != MEM_COMMIT || (mbi.Protect & PAGE_GUARD) || !(mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY)))
         return false;
-    SIZE_T done = 0;
-    return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<LPVOID>(static_cast<uintptr_t>(address)), data, size,
-                              &done) && done == size;
+    const uint64_t from = reinterpret_cast<uintptr_t>(mbi.BaseAddress), to = from + mbi.RegionSize;
+    if (address + size > to) {  // spans into the next region: the slow, checked way
+        SIZE_T done = 0;
+        return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<LPVOID>(static_cast<uintptr_t>(address)), data, size,
+                                  &done) && done == size;
+    }
+    if (g_writable.size() >= 64) g_writable.erase(g_writable.begin());
+    g_writable.push_back({from, to});
+    return sehWriteBytes(address, data, size);
 }
 
 // Build, code bytes, live local ped and inventory (localInventory), plus the transaction functions. Empty = ok.
@@ -8930,6 +9338,10 @@ std::vector<PickedGarage> g_pickGarages;
 bool g_pickDirty = true;
 bool g_tenPending = true;  // the garages are to be looked at (start, load, a new garage)
 
+// Menu redesign: what the last read found, for the spot grid on VEHICLE > Garage (no extra reads).
+struct GarageCard { int number = 0, spots = 0; bool real = false; std::vector<std::pair<std::string, int>> cars; };
+std::vector<GarageCard> g_garageCards;
+std::string g_garageCardsNote = "not read yet";
 void refreshPick() {
     Item* carRow = pageRow(DRIVING_P, "Garage: car");
     Item* garageRow = pageRow(DRIVING_P, "Garage: garage");
@@ -8943,10 +9355,15 @@ void refreshPick() {
     g_garageCarIndex = g_garageIndex = 0;
     std::vector<std::string> cars{"Automatic"}, garages{"Automatic"};
     uint64_t base = 0, inventory = 0;
-    if (localInventory("Garage", base, inventory).empty()) {
+    g_garageCards.clear();
+    g_garageCardsNote = localInventory("Garage", base, inventory);
+    if (g_garageCardsNote.empty()) {
         int number = 0;
         for (const auto& g : vhgarage::listGarages(items(inventory))) {
             ++number;
+            GarageCard gc{number, g.spots, g.real, {}};
+            for (const auto& c : g.cars) gc.cars.push_back({carName(c.hash), c.spot});
+            g_garageCards.push_back(std::move(gc));
             if (g_garageTen && g.real && g.spots < 10) g_tenPending = true;  // bought since the last load
             const std::string no = std::to_string(number);
             std::string text = no + ": " + std::to_string(g.cars.size()) + "/" + std::to_string(g.spots) +
@@ -9182,9 +9599,54 @@ bool makeTen(bool quiet) {
 
 // Another save has other garages: after each loading screen, and once after the start, they are looked at again. Nothing is
 // read while there is nothing to do; a try costs about 15 ms and there are at most 12 of them, 5 s apart.
+// Crash fix (2026-12-18): loading a save while a longer place list was in place crashed the game three times (crashes.log
+// 2026-12-17 02:08 and 02:12, 2026-12-18 23:36: the same breakpoint at image+0x3BF4 as the world unloads). The longer list
+// lives in our own memory, and the load most likely hands it to the game's allocator to free. A load starts from the
+// pause menu, so the game's own lists are put back as soon as the game stands still (the frame count does not move: the
+// pause menu), a loading screen shows or the screen is faded out, every tick, before anything else. They come back by
+// distance 15 s after the game runs again: in the crash log the load began a second after the pause menu closed.
+bool g_lotsHeldBack = false;
+ULONGLONG g_lotsRestUntil = 0;
+bool lotsMustRest() {
+    static int lastFrame = -1, stillTicks = 0;
+    const int frame = MISC::GET_FRAME_COUNT();
+    stillTicks = frame == lastFrame ? stillTicks + 1 : 0;  // two ticks on one frame: the pause menu (one can be a double call)
+    lastFrame = frame;
+    return stillTicks >= 2 || DLC::GET_IS_LOADING_SCREEN_ACTIVE() || CAM::IS_SCREEN_FADED_OUT() || CAM::IS_SCREEN_FADING_OUT();
+}
+void guardLotsForLoads() {
+    if (g_lotsPatches.empty()) return void(g_lotsHeldBack = false);
+    const ULONGLONG now = GetTickCount64();
+    if (lotsMustRest()) g_lotsRestUntil = now + 15000;
+    if (now >= g_lotsRestUntil) {
+        if (g_lotsHeldBack) logLine("ViceMenu: garages: the game runs again - the longer spot lists come back by distance");
+        g_lotsHeldBack = false;
+        return;
+    }
+    VH_PERF("garage.guardLists");
+    bool any = false;
+    for (LotsPatch& p : g_lotsPatches) any = any || p.active, useLots(p, false);
+    if (any && !g_lotsHeldBack)
+        logLine("ViceMenu: garages: pause menu, loading screen or fade - the game's own spot lists are back while it lasts");
+    g_lotsHeldBack = true;
+}
+
 void tickTen() {
     static ULONGLONG next = 0;
     static int tries = 0;
+    // A load is noticed even while the guard holds the lists back (log 2026-12-18: two loads, no re-apply after them).
+    // After a load the player is a new entity; the loading screen may be gone before the menu ticks again.
+    static Ped lastMe;
+    const Ped nowMe = me();
+    const bool newPlayer = nowMe.valid() && lastMe.valid() && !(nowMe == lastMe);
+    if (nowMe.valid()) lastMe = nowMe;
+    if (g_garageTen && (newPlayer || DLC::GET_IS_LOADING_SCREEN_ACTIVE())) {
+        g_tenPending = true;
+        tries = 0;
+        next = GetTickCount64() + 5000;  // and some time for the inventory after the screen
+        return;
+    }
+    if (g_lotsHeldBack) return;  // guardLotsForLoads (tickHeld) has the game's own lists in place
     if (!g_garageTen || GetTickCount64() < next) return;
     next = GetTickCount64() + 1000;
     if (!g_labsEnabled) {  // locked again: the game's own lists are back, and the rest waits
@@ -9199,11 +9661,13 @@ void tickTen() {
         return;
     }
     if (g_tenPending && !g_copy.stage) {
-        g_tenPending = !makeTen(true) && ++tries < 12;
+        bool made = false;
+        VH_PERF_CALL("garage.makeTen", made = makeTen(true));
+        g_tenPending = !made && ++tries < 12;
         next += 4000;
         return;
     }
-    syncLots();
+    VH_PERF_CALL("garage.syncLots", syncLots());
 }
 
 void logItems(const std::vector<vhgarage::InvItem>& all) {
@@ -9288,13 +9752,13 @@ void garageCopyToFreeSpot() {
            std::to_string(plan.spots) + "-car garage - checking whether the game keeps it (save backup: " + backup + ")");
 }
 void tickGarageExperiment() {
-    vhgaragegame::tickTen();
+    VH_PERF_CALL("garage.tickTen", vhgaragegame::tickTen());
     // The selection rows: read once when the page opens (about 15 ms) and again after a change, never every frame.
     static bool shown = false;
-    const bool show = g_open && currentPage() == DRIVING_P;
+    const bool show = g_open && rdShowsRowsOf(currentPage(), DRIVING_P);  // menu redesign: VEHICLE > Garage shows them
     if (show && (!shown || vhgaragegame::g_pickDirty) && !vhgaragegame::g_copy.stage) {
         vhgaragegame::g_pickDirty = false;
-        vhgaragegame::refreshPick();
+        VH_PERF_CALL("garage.refreshPick", vhgaragegame::refreshPick());
     }
     shown = show;
     using namespace vhgaragegame;
@@ -9424,6 +9888,35 @@ void loadGarageTenAtStart() {
     if (in && std::getline(in, line)) g_garageTen = line.rfind("ten=1", 0) == 0;
 }
 
+struct LibraryPedSpawn {
+    uint32_t ticket;
+    uint64_t key;
+    bool animal;
+    std::string hash;
+    ULONGLONG since;
+};
+std::vector<LibraryPedSpawn> g_libraryPeds;
+// A person or animal from the library is there, failed, or did not come within 20 s (the model never loaded).
+void tickPendingLibrarySpawns() {
+    for (size_t i = 0; i < g_libraryPeds.size();) {
+        LibraryPedSpawn& s = g_libraryPeds[i];
+        Ped created{};
+        const int state = spawnPersonState(s.ticket, &created);
+        const bool late = GetTickCount64() - s.since > 20000;
+        if (state == 1 && !late) { ++i; continue; }
+        const bool ok = state == 2 && created.valid();
+        if (ok) rememberSpawn(created, s.animal ? "animal" : "ped", s.key);
+        char b[200];
+        snprintf(b, sizeof(b), "ViceMenu: spawn %s %s %s", s.animal ? "animal" : "ped", s.hash.c_str(),
+                 ok ? "done" : late ? "not there after 20 s (the game did not load the model)" : "failed (details from ViceHook above)");
+        logLine(b);
+        notify(ok ? std::string(s.animal ? "Animal" : "Person") + " spawned"
+                  : std::string("Spawn failed: ") + (late ? "the game did not load this model" : "see the ViceHook log (ViceLogs)"));
+        sig(vhsignals::kEntities, std::string(ok ? "spawn done " : "spawn failed ") + (s.animal ? "animal " : "ped ") + s.hash);
+        g_libraryPeds.erase(g_libraryPeds.begin() + static_cast<long long>(i));
+    }
+}
+
 void spawnLibraryRecord(int page, int recordIndex) {
     if (!g_allowLibrarySpawn) return notify("Experimental spawning is OFF; enable it in Settings first");
     auto& records = libraryRecords(page);
@@ -9440,6 +9933,14 @@ void spawnLibraryRecord(int page, int recordIndex) {
         ok = spawnVehicle(key, position, heading, &created);
         if (ok) rememberSpawn(created, "vehicle", key);
     } else if (page == NPC_LIBRARY_P || page == ANIMAL_LIBRARY_P) {
+        // 2026-12-19 log: the waiting call held the menu (and the game's script thread) 15.6 s for a model that never
+        // loaded. The request now goes over without waiting; tickPendingLibrarySpawns reports it (older ViceHook.dll:
+        // the waiting call as before).
+        if (const uint32_t ticket = spawnPersonSoon(key, position, heading)) {
+            if (g_libraryPeds.size() >= 8) return notify("Spawn: eight people are still on their way, wait a moment");
+            g_libraryPeds.push_back({ticket, key, page == ANIMAL_LIBRARY_P, record.model_hash, GetTickCount64()});
+            return notify("Spawn requested: the person appears in a moment");
+        }
         Ped created{};
         ok = spawnPed(key, position, heading, &created);
         if (ok) rememberSpawn(created, page == ANIMAL_LIBRARY_P ? "animal" : "ped", key);
@@ -9608,6 +10109,8 @@ void activateOption(int pageIndex, int itemIndex, int direction = 0, bool confir
     Page& page = g_pages[static_cast<size_t>(pageIndex)];
     if (itemIndex < 0 || static_cast<size_t>(itemIndex) >= page.items.size()) return;
     Item& item = page.items[static_cast<size_t>(itemIndex)];
+    // A row of a new tab (or of Home) runs the row it points at, with that row's question, Lab lock and log line.
+    if (item.refPage >= 0 || !item.parts.empty()) return rdActivate(pageIndex, itemIndex, direction, confirmedByUser);
     if (item.disabled) return;
     if (item.flag && *item.flag) confirmedByUser = true;  // switching a risky row OFF needs no question
     if (!confirmedByUser && !item.confirm.empty()) {  // ask first; CANCEL has the focus
@@ -9615,7 +10118,8 @@ void activateOption(int pageIndex, int itemIndex, int direction = 0, bool confir
         InterlockedExchange(&g_confirmEnter, 0);
         return;
     }
-    if (item.page >= 0) return selectMenuPage(item.page);
+    if (item.page >= 0) return isWorkspacePage(item.page) ? openWorkspace(item.page) : selectMenuPage(item.page);
+    rdNoteUse(pageIndex, itemIndex);  // Home > Recent (rows of sub-pages; tab rows note themselves)
     if (item.flag) {
         *item.flag = !*item.flag;
         if (item.onToggle) item.onToggle(*item.flag);
@@ -9759,7 +10263,8 @@ void dispatchMouseClick(float x, float y) {
                 if (page >= 0 && static_cast<size_t>(page) < g_pages.size() &&
                     it->arg >= 0 && static_cast<size_t>(it->arg) < g_pages[page].items.size()) {
                     const Item& item = g_pages[page].items[static_cast<size_t>(it->arg)];
-                    if (item.value) direction = x < it->x + it->w * 0.55f ? -1 : 1;
+                    const Item* leaf = rdLeaf(item);  // a tab row: the value of the row it points at
+                    if (item.value || (leaf && leaf->value)) direction = x < it->x + it->w * 0.55f ? -1 : 1;
                 }
                 activateOption(page, it->arg, direction);
                 return;
@@ -9885,8 +10390,9 @@ void dispatchMouseClick(float x, float y) {
             case HIT_GROUP:
                 selectMenuPage(g_groups.pageOfGroup(it->arg));
                 return;
-            case HIT_PAGE_TAB:
-                selectMenuPage(it->arg);
+            case HIT_PAGE_TAB:  // a catalogue tab opens its catalogue at once (NUM 7/9 show its card first)
+                if (isWorkspacePage(it->arg)) openWorkspace(it->arg);
+                else selectMenuPage(it->arg);
                 return;
             case HIT_HOME_TILE:
                 g_homeFocus = it->arg;
@@ -9919,7 +10425,7 @@ void dispatchMouseClick(float x, float y) {
                 return;
             case HIT_WORKSPACE_CLOSE:  // the launcher sits above a workspace: close the top window
                 if (g_hubOpen) g_hubOpen = false;
-                else closeWorkspace();
+                else leaveWorkspace();
                 return;
             case HIT_HUB_TILE:
                 g_hubFocus = it->arg;
@@ -9954,6 +10460,37 @@ void dispatchMouseClick(float x, float y) {
                 setMenuOpen(false);
                 return;
             case HIT_BACKDROP:  // modal backdrop: swallow the click
+                return;
+            case HIT_PART:  // one control of a merged row (menu redesign)
+                rdPartClick(it->arg, x, it->x, it->w);
+                return;
+            case HIT_ACTIVE_CHIP:  // Home: switch one active row off (-1: all of them)
+                rdChipClick(it->arg);
+                return;
+            case HIT_LIVE:  // context panel: a read-out button of the tab
+                rdLiveClick(it->arg);
+                return;
+            case HIT_PIN:  // context panel: pin the selected row to Home / take it off
+                rdPinToggle(page, it->arg);
+                return;
+            case HIT_CAT_FAMILY:  // catalogue: a family on the left (page * 1000 + family)
+                catApply(it->arg / 1000, it->arg % 1000);
+                return;
+            case HIT_CAT_CHIP:  // catalogue: a class chip (0 = all)
+                if (isLibraryPage(page)) catPickChip(page, it->arg);
+                return;
+            case HIT_CAT_SORT:  // catalogue: pictures first, A-Z, most seen
+                g_catSort = std::clamp(it->arg, 0, 2);
+                rebuildAllLibraryFilters();
+                return;
+            case HIT_CAT_FOLD:  // catalogue details: FOR RESEARCH open / closed
+                g_catFold = !g_catFold;
+                return;
+            case HIT_GARAGE_CARD:  // VEHICLE > Garage: a car card (my vehicles, then saved cars)
+            case HIT_GARAGE_ACT:   // the buttons under the cards
+            case HIT_GARAGE_PICK:  // a garage chip: the garage the copy goes into
+            case HIT_GARAGE_SPOT:  // a parked car: the car to copy
+                rdGarageClick(it->kind, it->arg);
                 return;
             case HIT_VEHICLE_CLASS:  // Hangar class filter: +1 next, -1 previous, 0 all
                 g_vehicleClassFilter = it->arg == 0 ? 0 : vhhub::wrap(g_vehicleClassFilter + it->arg, kVehicleClassGroupCount);
@@ -10045,10 +10582,17 @@ void handlePageInput() {
     if (take(K_TAB_NEXT)) cycleMenuPage(1);
 
     const int activePage = g_stack.empty() ? MAIN : g_stack.back();
+    if (globalSearchShown()) {
+        take(K_ALT);
+        take(K_PIN);
+        return searchResultsInput();
+    }
+    // Menu redesign: Home and the tabs (merged rows: NUM . picks the control, NUM + pins).
+    if (rdUsesView(activePage)) return rdListInput(activePage);
     // Numpad . only acts inside a workspace (name a model / reject a candidate); never let a press from
     // the control center wait in the queue and act on arrival.
     take(K_ALT);
-    if (globalSearchShown()) return searchResultsInput();
+    take(K_PIN);
     if (activePage == MAIN) {
         // Dashboard: 2D focus over status cards, quick toggles and shortcuts.
         const int dx = take(K_RIGHT) ? 1 : take(K_LEFT) ? -1 : 0;
@@ -10087,22 +10631,9 @@ void handleWorkspaceInput() {
     const int page = currentPage();
     const int category = take(K_NEXT) ? 1 : take(K_PREV) ? -1 : 0;
     const int filter = take(K_TAB_NEXT) ? 1 : take(K_TAB_PREV) ? -1 : 0;
-    if (isLibraryPage(page)) {
-        const bool modelDb = page != VEHICLE_HANGAR_P;
-        if (modelDb && category) {
-            const int types[] = {NPC_LIBRARY_P, ANIMAL_LIBRARY_P, PROP_LIBRARY_P};
-            const int index = page == ANIMAL_LIBRARY_P ? 1 : page == PROP_LIBRARY_P ? 2 : 0;
-            return openWorkspace(types[vhhub::wrap(index + category, 3)]);
-        }
-        if (!modelDb && category) {  // round 15: Hangar class
-            g_vehicleClassFilter = vhhub::wrap(g_vehicleClassFilter + category, kVehicleClassGroupCount);
-            rebuildLibraryFilter(VEHICLE_HANGAR_P);
-            g_cursor[VEHICLE_HANGAR_P] = 0;
-        }
-        if (filter) {
-            g_libraryFilter = vhhub::wrap(g_libraryFilter + filter, 3);
-            rebuildAllLibraryFilters();
-        }
+    if (isLibraryPage(page)) {  // menu redesign: PgUp/PgDn the families (left), NUM 7/9 the class chips
+        if (category) return catStepFamily(page, category);
+        if (filter) return catStepChip(page, filter);
         const auto& visible = filteredLibraryIndices(page);
         int& selected = g_cursor[page];  // index in cached visible list
         moveSelection(selected, static_cast<int>(visible.size()), catalogMove());
@@ -10165,7 +10696,7 @@ void handleHubInput() {
     (void)overlayTakeMouseWheel();
     const int dx = take(K_RIGHT) ? 1 : take(K_LEFT) ? -1 : 0;
     const int dy = take(K_DOWN) ? 1 : take(K_UP) ? -1 : 0;
-    if (dx || dy) g_hubFocus = vhhub::gridMove(g_hubFocus, kHubTileCount, 3, dx, dy);
+    if (dx || dy) g_hubFocus = vhhub::gridMove(g_hubFocus, kHubTileCount, 4, dx, dy);
     if (take(K_SELECT)) openWorkspace(hubTilePage(g_hubFocus));
 }
 
@@ -10208,9 +10739,9 @@ void handleInput() {
             g_searchActive = false;
             g_hubOpen = !g_hubOpen;
         }
-        if (take(K_SEARCH) && !g_hubOpen && !g_workspaceOpen) {
-            g_searchActive = false;
-            g_globalSearchActive = true;
+        if (take(K_SEARCH) && !g_hubOpen) {  // NUM /: the workspace's own search field, else the global search
+            g_searchActive = g_workspaceOpen && workspaceHasSearch(currentPage());
+            if (!g_workspaceOpen) g_globalSearchActive = true;
         }
         if (g_hubOpen) handleHubInput();
         else if (g_workspaceOpen) handleWorkspaceInput();
@@ -10229,13 +10760,15 @@ void handleInput() {
     }
     if (!mouseDown) g_scrollDrag = {};
     g_mouseWasDown = mouseDown;
+    if (!miniShown() && !g_confirm.open && !g_nameDialog.open) rdRightClick();  // right click pins a row to Home
 
     // Back: field typing, launcher, workspace, search results, page, then close.
     if (take(K_BACK)) {
         if (g_searchActive) g_searchActive = false;
         else if (g_hubOpen) g_hubOpen = false;
-        else if (g_workspaceOpen) closeWorkspace();
+        else if (g_workspaceOpen) leaveWorkspace();
         else if (globalSearchShown()) clearGlobalSearch();
+        else if (g_stack.size() > 2) selectMenuPage(g_stack[g_stack.size() - 2]);  // a sub-page: back to its tab
         else if (g_stack.size() > 1) selectMenuPage(MAIN);
         else setMenuOpen(false);
     }
@@ -10356,7 +10889,7 @@ vhui::RowView rowViewFor(const Item& item, bool selected, bool compact) {
     v.destructive = item.destructive;
     v.header = item.header;
     // Lab rows carry the LAB badge; the sub line only says what to do while they are locked (round 20: less noise).
-    if (item.lab && item.disabled && !compact) v.sub = "Locked  \xC2\xB7  turn on System > Labs to use it";
+    if (item.lab && item.disabled && !compact) v.sub = "Locked  \xC2\xB7  turn on SETTINGS > Labs to use it";
     if (!item.risk.empty() && !compact) {
         v.risk = true;
         v.sub = std::string(item.lab ? "[Lab]  \xC2\xB7  " : "") + "Can change the rest of the game - back up the save";
@@ -10460,7 +10993,8 @@ void drawSearchResults() {
         const std::pair<int, int> result = g_searchResults[static_cast<size_t>(index)];
         const Item& item = g_pages[static_cast<size_t>(result.first)].items[static_cast<size_t>(result.second)];
         drawItemRow(vhui::rowRect(slot), item, index == cur, HIT_SEARCH_ROW, HIT_SEARCH_OPTION, index,
-                    pageTabLabel(result.first));
+                    static_cast<size_t>(index) < g_searchPaths.size() ? g_searchPaths[static_cast<size_t>(index)].c_str()
+                                                                     : pageTabLabel(result.first));
     }
     vhui::drawScrollBar(first, shown, count, addHit, HIT_SCROLLBAR, SCROLL_SEARCH);
     const std::pair<int, int> selected = g_searchResults[static_cast<size_t>(cur)];
@@ -10570,7 +11104,7 @@ void drawWorkspacePreviewFor(int page) {
     if (page == VEHICLE_HANGAR_P) {
         desc = "Your vehicle library: the vehicles you accepted from the Discovery Centre, as cards with preview images, "
                "search and filters. The Vehicle finder on the left shows the validated vehicle candidates and accepts "
-               "them. Spawning stays locked until Settings > Enable experimental library spawning.";
+               "them. Spawning stays locked until SETTINGS > Labs > Enable experimental library spawning.";
         facts = {countText(c.vehicles) + " vehicles in the Hangar",
                  countText(c.vehicleCandidatesValidated) + " validated in the Vehicle finder",
                  "Filters: all, named, unresolved", "Name and class models yourself (NUM .)"};
@@ -10643,131 +11177,7 @@ bool isPlayerModel(int page, const vhcatalog::ModelRecord& record) {
     return (page == NPC_LIBRARY_P || page == ANIMAL_LIBRARY_P) && key && (key == g_lastPlayerModel || key == g_lastSecondaryModel);
 }
 
-// Library workspace (Vehicle Hangar / Model Database): categories, 3 x 3 cards, inspector.
-void drawLibraryPage(int activePage) {
-    refreshStatusCache();
-    auto& records = libraryRecords(activePage);
-    const auto& visible = filteredLibraryIndices(activePage);
-    const int n = static_cast<int>(visible.size());
-    int& selectedPos = g_cursor[activePage];
-    selectedPos = std::clamp(selectedPos, 0, std::max(0, n - 1));
-
-    std::vector<vhui::Category> cats;
-    if (activePage != VEHICLE_HANGAR_P) {
-        cats.push_back({"Model type", "", 0, 0, false});
-        cats.push_back({"NPCs", countText(g_statusCache.peds), HIT_CATEGORY, 1000 + NPC_LIBRARY_P, activePage == NPC_LIBRARY_P});
-        cats.push_back({"Animals", countText(g_statusCache.animals), HIT_CATEGORY, 1000 + ANIMAL_LIBRARY_P,
-                        activePage == ANIMAL_LIBRARY_P});
-        cats.push_back({"Props", countText(g_statusCache.objects), HIT_CATEGORY, 1000 + PROP_LIBRARY_P, activePage == PROP_LIBRARY_P});
-        cats.push_back({"Vehicles (Hangar)", countText(g_statusCache.vehicles), HIT_CATEGORY, 1000 + VEHICLE_HANGAR_P, false});
-    } else {
-        cats.push_back({"Vehicle finder", "", 0, 0, false});
-        cats.push_back({"Validated", countText(g_statusCache.vehicleCandidatesValidated), HIT_VEHICLE_FINDER, 0, false});
-        cats.push_back({"Accept validated", g_statusCache.vehicleCandidatesValidated ? "ALL" : "", HIT_VEHICLE_FINDER, 1, false});
-    }
-    cats.push_back({"Name filter", "", 0, 0, false});
-    const char* filters[] = {"All", "Named", "Unresolved"};
-    for (int f = 0; f < 3; ++f)
-        cats.push_back({filters[f], f == g_libraryFilter ? countText(visible.size()) : "", HIT_LIBRARY_FILTER, f, f == g_libraryFilter});
-    if (activePage == VEHICLE_HANGAR_P) {  // round 15: click = next class, the row below = previous
-        const int cls = std::clamp(g_vehicleClassFilter, 0, kVehicleClassGroupCount - 1);
-        cats.push_back({"Class (click: next)", "", 0, 0, false});
-        cats.push_back({kVehicleClassGroups[cls].label, countText(visible.size()), HIT_VEHICLE_CLASS, 1, true});
-        cats.push_back({"< Previous class", "", HIT_VEHICLE_CLASS, -1, false});
-        cats.push_back({"All classes", "", HIT_VEHICLE_CLASS, 0, false});
-    } else if (activePage == PROP_LIBRARY_P) {  // same pattern for the prop categories
-        const int cat = std::clamp(g_propCategoryFilter, 0, kPropCategoryCount - 1);
-        cats.push_back({"Category (click: next)", "", 0, 0, false});
-        cats.push_back({kPropCategories[cat].label, countText(visible.size()), HIT_PROP_CATEGORY, 1, true});
-        cats.push_back({"< Previous category", "", HIT_PROP_CATEGORY, -1, false});
-        cats.push_back({"All categories", "", HIT_PROP_CATEGORY, 0, false});
-    }
-    vhui::drawCategories(cats, addHit);
-    const vhhub::Rect column = vhui::categoryColumn();
-    const vhhub::Rect refresh{column.x + 10, column.y + column.h - 56, column.w - 20, 42};
-    vhui::button(refresh, "REFRESH SNAPSHOT", vhui::kOutline, 12);
-    hitRect(refresh, HIT_LIBRARY_REFRESH, 0);
-
-    const int rows = (n + vhui::kCardCols - 1) / vhui::kCardCols;
-    const int firstRow = std::clamp(selectedPos / vhui::kCardCols - 1, 0, std::max(0, rows - vhui::kCardRows));
-    const char* typeName = activePage == VEHICLE_HANGAR_P ? "VEHICLE" : activePage == NPC_LIBRARY_P ? "NPC / PED"
-                         : activePage == ANIMAL_LIBRARY_P ? "ANIMAL" : "PROP / OBJECT";
-    for (int slot = 0; slot < vhui::kCardSlots && n > 0; ++slot) {
-        const int pos = firstRow * vhui::kCardCols + slot;
-        const vhhub::Rect r = vhui::cardRect(slot);
-        if (pos >= n) {
-            vhui::drawEmptyCard(r);
-            continue;
-        }
-        const auto& record = records[static_cast<size_t>(visible[static_cast<size_t>(pos)])];
-        vhui::CardView card;
-        card.title = displayName(record);
-        card.sub = record.model_hash + (record.model_class.empty() ? "" : "  \xC2\xB7  " + record.model_class);
-        card.selected = pos == selectedPos;
-        if (isPlayerModel(activePage, record)) {
-            card.badge = "PLAYER MODEL";
-            card.badgeColour = vhui::kAmber;
-        } else {
-            card.badge = nameBadge(record);
-            card.badgeColour = card.badge[0] == 'U' ? vhui::kMint : card.badge[0] == 'D' ? vhui::kBlue : vhui::kAmber;
-        }
-        vhui::drawCard(r, card);
-        drawThumbnail(record, vhui::cardImageRect(r));
-        vhui::drawCardBadge(r, card);
-        hitRect(r, HIT_LIBRARY_CARD, pos);
-    }
-    if (n == 0) {
-        const vhhub::Rect g = vhui::cardGrid();
-        vhhub::T("NO MATCHING MODELS", g.x + 24, g.y + 28, 18, vhui::kAmber);
-        if (activePage == VEHICLE_HANGAR_P && records.empty()) {
-            vhhub::T("The Hangar holds the vehicles you accepted from the Discovery Center.", g.x + 24, g.y + 60, 14,
-                     vhui::kMuted);
-            vhhub::T(countText(g_statusCache.vehicleCandidatesValidated) + " validated and " +
-                         countText(g_statusCache.vehicleCandidatesPending) + " pending vehicles wait in the Vehicle finder (left).",
-                     g.x + 24, g.y + 84, 14, vhui::kMuted);
-        } else if (activePage == PROP_LIBRARY_P && records.empty()) {
-            vhhub::T("The Prop Library is empty. Add the props the model-name dictionary knows, or aim at props "
-                     "with the Discovery Logger ON.", g.x + 24, g.y + 60, 14, vhui::kMuted);
-            const vhhub::Rect add{g.x + 24, g.y + 92, 360, 44};
-            vhui::button(add, "ADD KNOWN PROPS FROM DICTIONARY", vhui::kPrimary, 12);
-            hitRect(add, HIT_PROP_IMPORT, 0);
-        } else {
-            vhhub::T("Turn the Discovery Logger ON and explore; props are found by aiming at them.", g.x + 24, g.y + 60, 14,
-                     vhui::kMuted);
-        }
-    }
-
-    vhui::CatalogInspectorView iv;
-    if (n == 0) {
-        iv.title = "Nothing selected";
-        iv.sub = typeName;
-        vhui::drawCatalogInspector(iv, addHit);
-        return;
-    }
-    const auto& record = records[static_cast<size_t>(visible[static_cast<size_t>(selectedPos)])];
-    iv.title = displayName(record);
-    iv.sub = std::string(typeName) + "  \xC2\xB7  " + nameBadge(record);
-    iv.facts = {{"Model key", record.model_hash},
-                {"Seen", countText(record.observations) + " times"},
-                {"Class", record.model_class.empty() ? std::string("-") : record.model_class},
-                {"Name from", record.user_name.empty() ? record.name_source : std::string("user (") + shorten(record.model_name, 20) + ")"}};
-    iv.description = record.traits.empty() ? "Traits: none yet (read while the logger scans this model)."
-                                            : "Traits (auto): " + record.traits;
-    if (isPlayerModel(activePage, record)) {
-        iv.note = "Player model - it is never imported or spawned as an NPC.";
-    } else if (!g_allowLibrarySpawn) {
-        iv.note = "EXPERIMENTAL \xC2\xB7 LOCKED - turn on Settings > Enable experimental library spawning.";
-    } else {
-        iv.note = "Experimental spawn; spawned entities are remembered (Settings > Delete my spawned entities).";
-        iv.noteColour = vhui::kMuted;
-    }
-    iv.buttons.push_back({g_allowLibrarySpawn ? "SPAWN (EXPERIMENTAL)" : "SPAWN LOCKED",
-                          g_allowLibrarySpawn ? vhui::kPrimary : vhui::kLocked, HIT_LIBRARY_ACTION, 0, true});
-    iv.buttons.push_back({"NAME / CLASS   (NUM .)", vhui::kOutline, HIT_LIBRARY_ACTION, 2, true});
-    iv.buttons.push_back({"SHOW MODEL KEY", vhui::kQuiet, HIT_LIBRARY_ACTION, 1, true});
-    vhui::drawCatalogInspector(iv, addHit);
-    drawThumbnail(record, vhui::catalogImageRect());
-}
+#include "catalogue_view.inc"
 
 uint32_t verdictColor(vhdiscovery::ScanVerdict v) {
     if (v == vhdiscovery::ScanVerdict::Ok) return kGreen;
@@ -11089,7 +11499,7 @@ void drawClothingLibrary() {
     const bool armed = g_wardrobeArmed == c.hash && GetTickCount64() - g_wardrobeArmedAt <= 4000;
     iv.note = g_labsEnabled ? "Add to wardrobe [Lab]: the game's own add-items call (as Wallet cash), only for the "
                               "character the item is for; two clicks, owned check after 1.5 s. Saving keeps it."
-                            : "Add to wardrobe: [Lab] - turn on System > Labs first";
+                            : "Add to wardrobe: [Lab] - turn on SETTINGS > Labs first";
     iv.buttons.push_back({"SHOW ITEM ID", vhui::kPrimary, HIT_CLOTH_ACTION, 0, true});
     vhui::CatalogButton add{!g_labsEnabled ? "WARDROBE: LABS OFF" : armed ? "CLICK AGAIN TO ADD" : "ADD TO WARDROBE [LAB]",
                             vhui::kLocked, HIT_CLOTH_ADD, 0, true};
@@ -11158,7 +11568,7 @@ void drawWeaponLibrary() {
     iv.facts = {{"Hash", hash}, {"Kind", "joaat32 weapon hash"}, {"Entry", countText(visible[static_cast<size_t>(g_weaponSelection)] + 1) + " of " + countText(vhweapons::kWeaponCount)}};
     iv.description = "Equip selects the weapon when you already own it (read with HAS_PED_GOT_WEAPON first).";
     iv.note = g_labsEnabled ? "Single-item grant: [Lab] game inventory request, owner check for 5 s"
-                            : "Single-item grant: [Lab] - turn on System > Labs first";
+                            : "Single-item grant: [Lab] - turn on SETTINGS > Labs first";
     iv.buttons.push_back({"EQUIP IF OWNED", vhui::kPrimary, HIT_WEAPON_EQUIP, 0, true});
     vhui::CatalogButton give{g_labsEnabled ? "GIVE [LAB]" : "GIVE: LABS OFF", vhui::kLocked, HIT_WEAPON_GIVE, 0, true};
     give.clickable = g_labsEnabled;  // GIVE [LAB] only registers its hit region while Labs is ON
@@ -11194,9 +11604,11 @@ bool caretOn() { return (GetTickCount64() / 500) % 2 == 0; }
 void drawHubChrome(int activePage) {
     vhui::FrameView frame;
     frame.groups = &g_groups.names;
-    frame.activeGroup = g_groups.groupOf(activePage);
+    frame.captions = kGroupCaptions;
+    frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
+    frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.4.1";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.5.0";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();
@@ -11205,9 +11617,12 @@ void drawHubChrome(int activePage) {
     frame.labsOn = g_labsEnabled;
     frame.labsActive = labsActiveCount();
     frame.labRows = labRowCount();
-    if (activePage == MAIN && !globalSearchShown())
-        frame.hints = {{"CLICK", "Select"}, {"NUM 8/2/4/6", "Move"}, {"NUM 5", "Open"}, {"PGUP/PGDN", "Group"},
-                       {"NUM *", "Workspaces"}, {"NUM /", "Search"}, {"NUM 9", "Credits"}};
+    if (g_workspaceOpen && isWorkspacePage(activePage))
+        frame.hints = workspaceHints(activePage);
+    else if (rdUsesView(activePage) && !globalSearchShown())
+        frame.hints = {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Value"}, {"NUM 5", "Run"},
+                       {"NUM .", "Control"}, {"NUM +", "Pin"}, {"PGUP/PGDN", "Group"}, {"NUM 7/9", "Tab"},
+                       {"NUM /", "Search"}, {"ESC", "Back"}};
     else
         frame.hints = {{"CLICK", "Select"}, {"WHEEL", "Scroll"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Value"},
                        {"NUM 5", "Apply"}, {"ESC", "Back"}, {"PGUP/PGDN", "Group"}, {"NUM 7/9", "Page"},
@@ -11233,11 +11648,14 @@ void drawHubChrome(int activePage) {
         header.subtitle = query.empty() ? "Type a word: every function on every page is searched."
                                         : countText(g_searchResults.size()) + " functions match \"" + query + "\"";
     } else {
-        header.title = g_pages[static_cast<size_t>(activePage)].title;
+        header.title = isLibraryPage(activePage) ? std::string(catName(activePage))  // the catalogue's name, not the page key
+                                                 : g_pages[static_cast<size_t>(activePage)].title;
         header.subtitle = pageSubtitle(activePage);
-        if (activePage != MAIN) {  // Credits & Legal and Special Thanks have their own sidebar entry (CREDITS)
+        {  // the tabs of the group; a sub-page lights its tab
+            const int tab = rdNavTab(activePage);
+            if (tab != activePage) header.subtitle = std::string(pageTabLabel(tab)) + "  \xE2\x80\xBA  " + header.subtitle;
             for (int page : g_groups.pages[static_cast<size_t>(frame.activeGroup)]) {
-                if (page == activePage) header.activeTab = static_cast<int>(header.tabs.size());
+                if (page == tab) header.activeTab = static_cast<int>(header.tabs.size());
                 header.tabs.push_back(pageTabLabel(page));
                 header.tabArgs.push_back(page);
             }
@@ -11256,27 +11674,17 @@ std::string workspaceTitle(int page) {
 void drawWorkspace(int activePage) {
     const bool library = isLibraryPage(activePage);
     vhui::WorkspaceView view;
-    view.title = workspaceTitle(activePage);
-    view.subtitle = pageSubtitle(activePage);
+    view.title = library ? catName(activePage) : workspaceTitle(activePage);
+    view.subtitle = library ? catSummary(activePage) : pageSubtitle(activePage);
     const bool clothing = activePage == CLOTHING_LIBRARY_P;
-    view.search = library || activePage == WEAPON_LIBRARY_P || clothing;
+    view.search = workspaceHasSearch(activePage);
     view.searchActive = g_searchActive;
     view.caret = caretOn();
     view.searchText = activePage == WEAPON_LIBRARY_P ? g_weaponSearchText : clothing ? g_clothSearchText : g_librarySearchText;
-    view.searchHint = activePage == WEAPON_LIBRARY_P ? "Search weapons: name or category"
+    view.searchHint = activePage == WEAPON_LIBRARY_P ? "Search weapons: name or category  (NUM /)"
                       : clothing                     ? "Search clothing: name, colour, category, Jason or Lucia"
-                                                     : "Search models: name, class, traits or key";
-    if (clothing)
-        view.hints = {{"CLICK", "Select"}, {"NUM 4/6/8/2", "Move"}, {"PGUP/PGDN", "Category"}, {"NUM 5", "Item id"}};
-    else if (library || activePage == WEAPON_LIBRARY_P)
-        view.hints = {{"CLICK", "Select"}, {"WHEEL", "Scroll"}, {"NUM 4/6/8/2", "Move"}, {"PGUP/PGDN", "Category"},
-                      {"NUM 5", activePage == WEAPON_LIBRARY_P ? "Equip" : "Spawn (if enabled)"}};
-    else if (activePage == CANDIDATES_P)
-        view.hints = {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Category"}, {"PGUP/PGDN", "Status"},
-                      {"NUM 5", "Accept"}, {"NUM .", "Reject"}};
-    else
-        view.hints = {{"CLICK", "Select"}, {"WHEEL", "Scroll"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Value"}, {"NUM 5", "Apply"}};
-    if (library) view.hints.push_back({"NUM 7/9", "Filter"});
+                                                     : "Search: name, class, traits or model key  (NUM /)";
+    view.hints = workspaceHints(activePage);
     vhui::WorkspaceKinds kinds;
     kinds.close = HIT_WORKSPACE_CLOSE;
     kinds.search = activePage == WEAPON_LIBRARY_P ? HIT_WEAPON_SEARCH : clothing ? HIT_CLOTH_SEARCH : HIT_LIBRARY_SEARCH;
@@ -11304,16 +11712,18 @@ void drawWorkspaceHubScreen() {
     refreshStatusCache();
     const auto& c = g_statusCache;
     const std::vector<vhui::HubTile> tiles{
-        {"VH", "Vehicle Hangar",
-         "Discovered vehicle models with previews, search and filters. Spawning is experimental and locked by default.",
-         countText(c.vehicles) + " vehicle models", 0x48D6F0FF},
-        {"DB", "Model Database", "NPC, animal and prop models in one database with categories. The player is never an NPC.",
-         countText(c.peds) + " NPC  \xC2\xB7  " + countText(c.animals) + " animals  \xC2\xB7  " + countText(c.objects) + " props",
-         0xF07AB8FF},
+        {"VH", "Hangar", "Every vehicle model by family and class, with pictures. Spawning is experimental and locked.",
+         countText(c.vehicles) + " vehicles", 0x48D6F0FF},
+        {"PR", "Props", "Props by category and sub-category, with pictures, for the prop editor and spawning.",
+         countText(c.objects) + " props", 0xF0B860FF},
+        {"PA", "People & animals", "NPC and animal models by group. The player is never an NPC.",
+         countText(c.peds) + " people  \xC2\xB7  " + countText(c.animals) + " animals", 0xF07AB8FF},
+        {"WD", "Wardrobe", "Every clothing item by category, for Jason and Lucia, with colour swatches.",
+         g_clothesLoaded ? countText(g_clothes.size()) + " items" : "clothing catalogue", 0xC69CF5FF},
+        {"WP", "Weapons", "Weapon entries by category. Equip what you own; a single grant is a [Lab] feature.",
+         countText(vhweapons::kWeaponCount) + " weapons", 0xB6E05AFF},
         {"DC", "Discovery Centre", "Candidates found by the logger: review them, accept them into a library or reject them.",
          countText(c.candidatesValidated) + " validated  \xC2\xB7  " + countText(c.candidatesPending) + " pending", vhui::kAmber},
-        {"WL", "Weapon Library", "Weapon entries by category. Equip what you own; a single grant is a [Lab] feature.",
-         countText(vhweapons::kWeaponCount) + " weapons", 0xB6E05AFF},
         {"LG", "Discovery Logger", "Scanner switches, interval, thresholds and the diagnostics of the last scan.",
          !g_loggerReady ? "unavailable" : g_loggerToggle ? "logger ON" : "logger OFF", vhui::kMint},
         {"SR", "Signal Recorder", "Record native calls, scans, entity and menu events into a rotating log.",
@@ -11339,6 +11749,8 @@ void drawConfirmDialog() {
     vhui::drawConfirm(view, addHit, HIT_CONFIRM);
 }
 
+#include "redesign_view.inc"
+
 void draw() {
     g_hitRegions.clear();
     if (g_stack.empty()) selectMenuPage(MAIN);
@@ -11349,14 +11761,16 @@ void draw() {
     }
     const int activePage = g_stack.back();
     const bool workspace = g_workspaceOpen && isWorkspacePage(activePage);
-    if (workspace && isLibraryPage(activePage)) g_thumbPages.BeginFrame();
+    if ((workspace && isLibraryPage(activePage)) || activePage == VEH_GARAGE_P) g_thumbPages.BeginFrame();  // car cards
     else if (g_thumbPages.Resident()) g_thumbPages.ReleaseAll();  // no previews on screen: free decoded pages
     refreshSearchResults();
     drawHubChrome(activePage);
     if (globalSearchShown()) drawSearchResults();
+    else if (rdUsesView(activePage)) rdDrawPage(activePage);  // menu redesign: Home and the tabs
     else if (activePage == MAIN) drawMainDashboard();
-    else if (isWorkspacePage(activePage)) drawWorkspacePreviewFor(activePage);
-    else drawGenericPage(activePage);
+    else if (isWorkspacePage(activePage)) {
+        if (!workspace) drawWorkspacePreviewFor(activePage);  // the open workspace covers the content area
+    } else drawGenericPage(activePage);
     if (workspace) drawWorkspace(activePage);
     if (g_hubOpen) drawWorkspaceHubScreen();
     if (g_confirm.open) drawConfirmDialog();
@@ -11531,28 +11945,31 @@ void scriptMainImpl() {
     snprintf(hello, sizeof(hello), "ViceMenu ready on game build %u: F4 opens unified control (mouse + keyboard)", getGameVersion());
     notify(hello);
     for (;;) {
-        handleInput();
-        tickHeld();
-        tickRestoreSettings();
-        tickWorkshop(g_stack.empty() ? MAIN : g_stack.back());
-        tickPeople(g_stack.empty() ? MAIN : g_stack.back());
-        tickImpact();
-        tickRound20();
-        tickRoundVehicle();
-        tickSpawnChecks();
-        scanDiscovery(false);
+        vhperf::tickBegin();
+        VH_PERF_CALL("handleInput", handleInput());
+        VH_PERF_CALL("tickHeld", tickHeld());
+        VH_PERF_CALL("tickRestoreSettings", tickRestoreSettings());
+        VH_PERF_CALL("tickWorkshop", tickWorkshop(g_stack.empty() ? MAIN : g_stack.back()));
+        VH_PERF_CALL("tickPeople", tickPeople(g_stack.empty() ? MAIN : g_stack.back()));
+        VH_PERF_CALL("tickImpact", tickImpact());
+        VH_PERF_CALL("tickRound20", tickRound20());
+        VH_PERF_CALL("tickRoundVehicle", tickRoundVehicle());
+        VH_PERF_CALL("tickSpawnChecks", tickSpawnChecks());
+        VH_PERF_CALL("scanDiscovery", scanDiscovery(false));
+        VH_PERF_CALL("drawLuaDim", drawLuaDim());  // a Lua mod's dark screen (vh.dim), under the menu
         if (g_open) {
             const ULONGLONG drawStart = GetTickCount64();
-            draw();
+            VH_PERF_CALL("draw", draw());
             noteMenuFrame(drawStart);
-            blockInputForMenu();
+            VH_PERF_CALL("blockInputForMenu", blockInputForMenu());
         } else if (g_holdBlockAfterClose) {
             if (closingInputHeld()) blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_MOUSE);
             else g_holdBlockAfterClose = false;  // all released: the game has its input back
         } else if (g_noLeftClickGas && !keyDownRaw(VK_RBUTTON) && myVehicle().valid()) {
-            blockGameInput(VH_BLOCK_LEFT_CLICK);
+            VH_PERF_CALL("blockGameInput", blockGameInput(VH_BLOCK_LEFT_CLICK));
         }
-        drawHud();
+        VH_PERF_CALL("drawHud", drawHud());
+        vhperf::tickEnd();
         WAIT(0);
     }
 }

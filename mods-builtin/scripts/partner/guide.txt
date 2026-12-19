@@ -1,0 +1,7 @@
+title: Partner
+A companion of your own. Numpad 0 calls them to you, or sends them home.
+Numpad 1: follow me. Numpad 2: wait here. They keep to that until you say otherwise.
+Aim at someone: for 30 s that person is your target. Numpad 3: attack your target. Numpad 4: hold them at gunpoint.
+Numpad 6 calls two police officers onto your target. With Self-defence ON, up to two stars are cleared after you were attacked.
+Numpad 8 saves where the car you sit in stands; it comes back there later. All of this is also on the mod's page.
+Needs SETTINGS > Labs > experimental spawning ON (your partner is spawned).

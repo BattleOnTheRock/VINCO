@@ -81,6 +81,15 @@ void startTextEdit(int page, const std::string& rowLabel, std::function<void(std
     notify("Type a name - Enter keeps it, Esc cancels");
 }
 
+// Menu redesign (2026-12-19): the context panel shows a name being typed into a row of a page that is not on screen.
+int textEditPage() { return g_textEdit ? g_textEditPage : -1; }
+std::string textEditShown() {
+    if (!g_textEdit || g_textEditPage < 0) return {};
+    const auto& items = g_pages[static_cast<size_t>(g_textEditPage)].items;
+    return g_textEditRow >= 0 && static_cast<size_t>(g_textEditRow) < items.size() ? items[static_cast<size_t>(g_textEditRow)].label
+                                                                                 : std::string();
+}
+
 void tickTextEdit() {
     if (g_textEditPage < 0) return;
     auto& items = g_pages[static_cast<size_t>(g_textEditPage)].items;
@@ -426,7 +435,7 @@ void rebuildPropEditorPage() {
     }), "Type the set's name, Enter saves every listed prop to \"ViceMenu props\\<name>.txt\" beside the menu."));
     items.push_back(described(choice("Prop set", &g_propSetPick, sets), "Sets saved in the \"ViceMenu props\" folder."));
     items.push_back(described(action("Load the set", [] { propLoadSet(); }),
-        "Spawns every prop of the set where it was saved, turned and frozen (needs Settings > experimental spawning)."));
+        "Spawns every prop of the set where it was saved, turned and frozen (needs SETTINGS > Labs > experimental spawning)."));
     replacePageItems(PROP_EDITOR_P, std::move(items));
 }
 
@@ -490,6 +499,15 @@ void saveCarHere(std::string name) {
     rebuildSavedCarsPage();
 }
 
+// VEHICLE > Garage cards (menu redesign): the saved cars without their parts.
+size_t savedCarCount() {
+    if (!g_carsRead) readCars();
+    return g_cars.size();
+}
+std::string savedCarName(size_t i) { return i < g_cars.size() ? g_cars[i].name : std::string(); }
+uint64_t savedCarModel(size_t i) { return i < g_cars.size() ? g_cars[i].model : 0; }
+size_t savedCarParts(size_t i) { return i < g_cars.size() ? g_cars[i].parts.size() : 0; }
+
 void spawnSavedCar(size_t i) {
     if (i >= g_cars.size()) return;
     if (!g_allowLibrarySpawn) return notify("Experimental spawning is OFF; enable it in Settings first");
@@ -532,7 +550,7 @@ void rebuildSavedCarsPage() {
     for (size_t i = 0; i < g_cars.size(); ++i)
         items.push_back(described(action(g_cars[i].name + "  (" + std::to_string(g_cars[i].parts.size()) + " parts)", [i] { spawnSavedCar(i); }),
             "Spawns the car 5 m in front of you and makes it exactly the saved one: parts it came with that the saved "
-            "car didn't have come off, every saved part goes on (needs Settings > experimental spawning)."));
+            "car didn't have come off, every saved part goes on (needs SETTINGS > Labs > experimental spawning)."));
     if (!g_cars.empty()) {
         items.push_back(section("Forget"));
         std::vector<std::string> names;
@@ -684,7 +702,8 @@ const MenuKeyInfo kMenuKeys[] = {
     {K_SELECT, "Select", "Num 5", VK_RETURN}, {K_BACK, "Back", "Num 0 / Esc", VK_BACK},
     {K_PREV, "Previous group", "Page Up", 0}, {K_NEXT, "Next group", "Page Down", 0},
     {K_TAB_PREV, "Previous page", "Num 7", 0}, {K_TAB_NEXT, "Next page", "Num 9", 0},
-    {K_ALT, "Secondary action", "Num .", 0}, {K_HUB, "Workspaces", "Num *", 0}, {K_SEARCH, "Search", "Num /", 0},
+    {K_ALT, "Next control in a row", "Num .", 0}, {K_HUB, "Catalogues", "Num *", 0}, {K_SEARCH, "Search", "Num /", 0},
+    {K_PIN, "Pin a row to Home", "Num +", 0},  // menu redesign 2026-12-19
 };
 void rebuildKeysPage();
 
@@ -895,7 +914,47 @@ void luaReadModels() {
         for (const auto& [key, name] : g_catalogLogger->DictionaryEntries(type, "spawn_key64")) {
             g_luaModelByKey.emplace(key, std::make_pair(name, kind));
             g_luaModelByName.emplace(name, std::make_pair(key, kind));
+            // Animals are named "Dog (crm_dog_retrieverlabrador_m_00)": the model name in brackets finds them too
+            // (vh.find_model("crm_dog_...") found nothing, so Pet dog said "dog model not found", log 2026-12-19).
+            const size_t open = name.rfind(" (");
+            if (open != std::string::npos && name.size() > open + 3 && name.back() == ')')
+                g_luaModelByName.emplace(name.substr(open + 2, name.size() - open - 3), std::make_pair(key, kind));
         }
+}
+
+// Map markers for Lua mods (vh.marker_*), ViceHook 0.16.0's method (src/spawn.cpp, MIT; what makes a marker draw was
+// found by VISE, MIT): BLIP_ADD_FOR_COORDS with a style that draws, SET_BLIP_COORDS to move it, REMOVE_BLIP with a
+// pointer to the id (the game zeroes it). BLIP_ADD_FOR_ENTITY drew nothing upstream, so a marker on an entity is one at
+// a position that tickLuaMarkers moves. Script thread only.
+struct LuaMarker {
+    int id;
+    Entity on;              // valid: follows this entity
+    uint32_t modifier = 0;  // the colour modifier on it (taken off before another goes on)
+};
+std::vector<LuaMarker> g_luaMarkers;
+constexpr uint64_t kBlipAddForCoords = 0x09692FFDAAB262ACull, kSetBlipCoords = 0x1DC2B631B0098B0Aull,
+                   kRemoveBlip = 0xB8555AB50D3C3625ull, kBlipLabel = 0xDDBB343E2839E45Eull;
+
+bool luaMarkerTo(int id, Vector3 pos) {
+    if (!nativeExists(kSetBlipCoords)) return false;
+    uint64_t cells[3] = {static_cast<uint32_t>(id), 0, 0};
+    memcpy(&cells[1], &pos, 16);
+    nativeInit(kSetBlipCoords);
+    for (uint64_t c : cells) nativePush64(c);
+    return (nativeCall()[0] & 0xFF) != 0;
+}
+
+bool luaEntityAt(const Entity& e, Vector3* out) {
+    if (!e.valid() || !ENTITY::DOES_ENTITY_EXIST(e)) return false;
+    *out = ENTITY::GET_ENTITY_COORDS(e, FALSE);
+    return true;
+}
+
+void tickLuaMarkers() {
+    for (const auto& m : g_luaMarkers) {
+        Vector3 at;
+        if (m.on.valid() && luaEntityAt(m.on, &at)) luaMarkerTo(m.id, at);  // a gone entity: the marker stays put
+    }
 }
 
 struct VincoLuaGame : lh::Game {
@@ -909,7 +968,7 @@ struct VincoLuaGame : lh::Game {
     void notify(const std::string& t) override { ::notify(t); }
     void log(const std::string& t) override { logLine(("ViceMenu: lua: " + t).c_str()); }
     bool spawn(lh::ModelKind k, uint64_t model, Vector3 at, float h, Entity* out) override {
-        if (!g_allowLibrarySpawn) return ::notify("Lua mod spawn refused: Settings > experimental spawning is OFF"), false;
+        if (!g_allowLibrarySpawn) return ::notify("Lua mod spawn refused: SETTINGS > Labs > experimental spawning is OFF"), false;
         const BOOL ok = k == lh::VEHICLE ? spawnVehicle(model, at, h, out)
                         : k == lh::PED   ? spawnPed(model, at, h, out)
                                          : spawnObject(model, at, out);
@@ -957,8 +1016,136 @@ struct VincoLuaGame : lh::Game {
         return (static_cast<uint64_t>(made.dwHighDateTime) << 32 | made.dwLowDateTime) ^ GetCurrentProcessId();
     }
     uint64_t ticks() override { return GetTickCount64(); }
-    uint32_t version() override { return 0x000900; }  // the Lua API of ViceHook 0.9.0 (mods' min_vicehook)
+    // The Lua API of ViceHook 0.9.0 plus 0.12-0.16's timers, events, JSON, storage, markers and give_weapon
+    // (docs/lua-api.md lists what is there): mods that ask for min_vicehook 0.12.0 load.
+    uint32_t version() override { return 0x000C00; }
+    int markerAdd(Vector3 pos, uint32_t style, Entity follow) override {
+        if (!nativeExists(kBlipAddForCoords)) return 0;
+        if (follow.valid() && !luaEntityAt(follow, &pos)) return 0;
+        uint64_t cells[3] = {style ? style : 0x85C4987Bu, 0, 0};
+        memcpy(&cells[1], &pos, 16);
+        nativeInit(kBlipAddForCoords);
+        for (uint64_t c : cells) nativePush64(c);
+        const int id = static_cast<int>(nativeCall()[0]);
+        if (id) g_luaMarkers.push_back({id, follow});
+        else logLine("ViceMenu: lua: the game made no map marker for this style");
+        return id;
+    }
+    bool markerMove(int id, Vector3 pos) override {
+        for (auto& m : g_luaMarkers)
+            if (m.id == id) return m.on = Entity{}, luaMarkerTo(id, pos);  // it stays where the mod puts it
+        return false;
+    }
+    bool markerRemove(int id) override {
+        const auto it = std::find_if(g_luaMarkers.begin(), g_luaMarkers.end(), [id](const LuaMarker& m) { return m.id == id; });
+        if (it == g_luaMarkers.end() || !nativeExists(kRemoveBlip)) return false;
+        g_luaMarkers.erase(it);
+        uint64_t cell = static_cast<uint32_t>(id);
+        nativeInit(kRemoveBlip);
+        nativePush64(reinterpret_cast<uint64_t>(&cell));
+        nativeCall();
+        return static_cast<uint32_t>(cell) == 0;  // the game zeroes the id when it removed the marker
+    }
+    bool markerName(int id, uint32_t label) override {  // unnamed native; VISE's finding, seen working upstream
+        if (!label || !nativeExists(kBlipLabel)) return false;
+        for (auto& m : g_luaMarkers)
+            if (m.id == id) {
+                nativeInit(kBlipLabel);
+                nativePush64(static_cast<uint32_t>(id)), nativePush64(label);
+                nativeCall();
+                return true;
+            }
+        return false;
+    }
+    // A marker's icon, colour and size (ViceHook 0.18.0, MIT; natives SET_BLIP_SPRITE 0xF812ADA38B08B2CD (id, sprite, 1),
+    // BLIP_ADD_MODIFIER 0x40E921D099D2C9B5 / BLIP_REMOVE_MODIFIER 0xC2873E904FA62842 (id, modifier), SET_BLIP_SCALE
+    // 0x84D05DA82C78BBE9 (id, float bits); confirmed in game there).
+    int hudHint(const std::string& title, const std::string& body, float seconds) override { return vhhud::hint(title, body, seconds); }
+    int hudNotice(int kind, const std::string& text, float seconds) override { return vhhud::notice(kind, text, seconds); }
+    void hudClear(int id) override { vhhud::hintClear(id); }
+    bool guide(const std::string& title, const std::vector<std::string>& steps) override {
+        if (steps.empty()) return false;
+        vhguide::play(title, steps);
+        return true;
+    }
+    bool markerSprite(int id, uint32_t sprite) override {
+        if (!sprite || !nativeExists(0xF812ADA38B08B2CDull)) return false;
+        nativeInit(0xF812ADA38B08B2CDull);
+        nativePush64(static_cast<uint32_t>(id)), nativePush64(sprite), nativePush64(1);
+        nativeCall();
+        return true;
+    }
+    bool markerColour(int id, uint32_t colour) override {
+        const auto it = std::find_if(g_luaMarkers.begin(), g_luaMarkers.end(), [id](const LuaMarker& m) { return m.id == id; });
+        if (it == g_luaMarkers.end() || !nativeExists(0x40E921D099D2C9B5ull) || !nativeExists(0xC2873E904FA62842ull)) return false;
+        auto modifier = [id](uint64_t native, uint32_t hash) {
+            nativeInit(native);
+            nativePush64(static_cast<uint32_t>(id)), nativePush64(hash);
+            return (nativeCall()[0] & 0xFF) != 0;
+        };
+        if (it->modifier) modifier(0xC2873E904FA62842ull, it->modifier), it->modifier = 0;
+        if (!colour) return true;
+        if (!modifier(0x40E921D099D2C9B5ull, colour)) return false;
+        it->modifier = colour;
+        return true;
+    }
+    bool markerScale(int id, float scale) override {
+        if (!(scale > 0.f) || scale > 10.f || !nativeExists(0x84D05DA82C78BBE9ull)) return false;
+        uint32_t u;
+        memcpy(&u, &scale, 4);
+        nativeInit(0x84D05DA82C78BBE9ull);
+        nativePush64(static_cast<uint32_t>(id)), nativePush64(u);
+        nativeCall();
+        return true;
+    }
+    bool giveWeapon(Entity ped, uint32_t weapon) override { return ped.valid() && giveWeaponTo(ped, weapon); }
+    int64_t cash() override { return readCashGetter(reinterpret_cast<uintptr_t>(getGameBase())); }
+    bool cashAdd(int64_t amount, std::string* why) override {
+        const std::string text = walletAddCash(amount);  // build, code bytes, one booking at a time, $20,000 cap
+        if (why) *why = text;
+        return text.rfind("Wallet: added", 0) == 0;
+    }
+    bool cashTake(int64_t amount, std::string* why) override {
+        const std::string text = walletTakeCash(amount);
+        if (why) *why = text;
+        return text.rfind("Wallet: took", 0) == 0;
+    }
+    void dim(float alpha, uint32_t ms, const std::string& caption) override;
+    bool keyDown(int vk) override { return keyHeld(vk); }  // only while the game window is in front
 } g_luaGame;
+
+// vh.dim: a black layer over the game (under the menu) that fades to the mod's alpha. It lifts by itself 30 s after
+// the last call, so a mod that stops or fails never leaves the screen dark; turning mods off or reloading lifts it too.
+struct { float from = 0.f, to = 0.f; ULONGLONG start = 0, ms = 0, lastCall = 0; std::string caption; } g_luaDim;
+float luaDimNow() {
+    const ULONGLONG now = GetTickCount64();
+    if (!g_luaDim.start) return 0.f;
+    const float t = g_luaDim.ms ? std::min(1.f, static_cast<float>(now - g_luaDim.start) / g_luaDim.ms) : 1.f;
+    return g_luaDim.from + (g_luaDim.to - g_luaDim.from) * t;
+}
+void VincoLuaGame::dim(float alpha, uint32_t ms, const std::string& caption) {
+    const ULONGLONG now = GetTickCount64();
+    g_luaDim.from = luaDimNow();
+    g_luaDim.to = alpha;
+    g_luaDim.start = now;
+    g_luaDim.ms = ms;
+    g_luaDim.lastCall = now;
+    g_luaDim.caption = caption;
+}
+void liftLuaDim() { if (g_luaDim.start) g_luaGame.dim(0.f, 300, ""); }
+void drawLuaDim() {
+    if (!g_luaDim.start) return;
+    const ULONGLONG now = GetTickCount64();
+    if (g_luaDim.to > 0.f && now - g_luaDim.lastCall > 30000) {
+        logLine("ViceMenu: lua: a dark screen was left on for 30 s - lifted");
+        liftLuaDim();
+    }
+    const float a = luaDimNow();
+    if (a <= 0.f && g_luaDim.to <= 0.f && now - g_luaDim.start >= g_luaDim.ms) return void(g_luaDim.start = 0);
+    const uint32_t alpha = static_cast<uint32_t>(std::clamp(a, 0.f, 1.f) * 255.f);
+    if (alpha) drawRect(0.f, 0.f, 1.f, 1.f, alpha);  // 0x000000AA
+    if (!g_luaDim.caption.empty() && a > 0.5f) vhtheme::text(g_luaDim.caption.c_str(), 0.5f, 0.47f, 0.032f, 0xF2F2F7FFu, 1);
+}
 lh::Host g_lua(g_luaGame);
 size_t g_luaMod = 0, g_luaPage = 0;
 bool g_luaLoaded = false, g_luaReload = false;
@@ -970,13 +1157,37 @@ void luaQueueKey(DWORD vk) {
     if (g_luaKeys.size() < 16) g_luaKeys.push_back(vk);
 }
 
+// Which Lua mods are switched on (MODS > Built-in, MODS > Lua scripts): mods\ViceMenu_LuaMods.ini, "folder=on" or "folder=off". A mod not
+// listed runs, unless its manifest says "default = off" (the built-in mods that come with VINCO).
+std::map<std::string, bool> g_luaSwitch;  // the rows' values (stable addresses)
+
+std::map<std::string, bool> readLuaChoices() {
+    std::map<std::string, bool> out;
+    std::ifstream in(menuFile(L"ViceMenu_LuaMods.ini"), std::ios::binary);
+    std::string line;
+    while (in && std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto eq = line.find('=');
+        if (line.empty() || line[0] == '#' || eq == std::string::npos || eq == 0) continue;
+        const std::string v = line.substr(eq + 1);
+        if (v == "on" || v == "off") out[line.substr(0, eq)] = v == "on";
+    }
+    return out;
+}
+
+void writeLuaChoices() {
+    std::string text = "# VINCO Lua mods: folder=on or folder=off (MODS > Built-in and MODS > Lua scripts switch them)\n";
+    for (const auto& [folder, on] : g_lua.choices()) text += folder + "=" + (on ? "on" : "off") + "\n";
+    writeFileAtomic(menuFile(L"ViceMenu_LuaMods.ini"), text);
+}
+
 void rebuildLuaModsPage();
 void rebuildLuaPage() {
     std::vector<Item> items;
     auto& mods = g_lua.mods();
     const uint32_t gen = g_lua.generation();
     if (g_luaMod >= mods.size() || !mods[g_luaMod]->on || g_luaPage >= mods[g_luaMod]->pages.size()) {
-        items.push_back(described(action("No mod page open", [] {}), "Open a mod in TOOLS > Lua Mods."));
+        items.push_back(described(action("No mod page open", [] {}), "Open a mod with OPEN on MODS > Built-in or from its row on MODS > Lua scripts."));
         g_pages[LUA_P].title = "Lua Mod";
         return replacePageItems(LUA_P, std::move(items));
     }
@@ -1026,30 +1237,283 @@ void rebuildLuaPage() {
     replacePageItems(LUA_P, std::move(items));
 }
 
+// ---- In-game guides for Lua mods (2026-12-19) ----
+// A mod's guide.txt (beside its main.lua): one step per line, shown one after the other in the game's own hint box
+// (menu/hud.inc), each long enough to read. "title: ..." sets the box's title, "#" starts a comment. Played the first
+// time a mod is switched on (remembered in ViceMenu_Guides.ini), from GUIDE on MODS > Built-in at any time, and by the
+// mod itself with vh.guide(). Where the hint box can't be used the steps come as the menu's notifications.
+namespace vhguide {
+struct Step { std::string title, body; float seconds; };
+std::deque<Step> g_queue;
+ULONGLONG g_next = 0;
+int g_shown = 0;  // the hint on screen now (taken down when another guide starts)
+bool g_auto = true;
+int g_pick = 0;
+std::set<std::string> g_seen;
+bool g_seenRead = false;
+
+float secondsFor(const std::string& body) { return std::clamp(4.f + static_cast<float>(body.size()) / 16.f, 6.f, 15.f); }
+void play(const std::string& title, const std::vector<std::string>& lines) {
+    g_queue.clear();
+    vhhud::hintClear(g_shown);
+    g_shown = 0;
+    const int n = static_cast<int>(lines.size());
+    for (int i = 0; i < n; ++i)
+        g_queue.push_back({n > 1 ? title + " (" + std::to_string(i + 1) + "/" + std::to_string(n) + ")" : title, lines[static_cast<size_t>(i)],
+                           secondsFor(lines[static_cast<size_t>(i)])});
+    g_next = 0;
+}
+void stop() {
+    g_queue.clear();
+    vhhud::hintClear(g_shown);
+    g_shown = 0;
+}
+void tick() {
+    if (g_queue.empty()) return;
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_next || DLC::GET_IS_LOADING_SCREEN_ACTIVE()) return;
+    const Step s = g_queue.front();
+    g_queue.pop_front();
+    g_shown = vhhud::hint(s.title, s.body, s.seconds);
+    g_next = now + static_cast<ULONGLONG>(s.seconds * 1000.f) + 600;
+}
+// guide.txt of a mod: its title (default: the mod's name) and its steps.
+bool readFile(const std::wstring& dir, const std::string& name, std::string* title, std::vector<std::string>* lines) {
+    std::ifstream in(std::filesystem::path(dir) / L"guide.txt", std::ios::binary);
+    if (!in) return false;
+    *title = name;
+    lines->clear();
+    std::string line;
+    while (std::getline(in, line) && lines->size() < 40) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF) line.erase(0, 3);  // a UTF-8 mark
+        if (line.empty() || line[0] == '#') continue;
+        if (line.rfind("title:", 0) == 0) { *title = line.substr(line.find_first_not_of(' ', 6) == std::string::npos ? 6 : line.find_first_not_of(' ', 6)); continue; }
+        lines->push_back(line);
+    }
+    return !lines->empty();
+}
+void readSeen() {
+    if (g_seenRead) return;
+    g_seenRead = true;
+    std::ifstream in(menuFile(L"ViceMenu_Guides.ini"), std::ios::binary);
+    std::string line;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.rfind("auto=", 0) == 0) g_auto = line != "auto=off";
+        else if (line.size() > 5 && line.compare(line.size() - 5, 5, "=seen") == 0) g_seen.insert(line.substr(0, line.size() - 5));
+    }
+}
+void writeSeen() {
+    std::string text = "# VINCO: guides already shown (folder=seen); auto=off shows none by itself\nauto=";
+    text += g_auto ? "on\n" : "off\n";
+    for (const auto& f : g_seen) text += f + "=seen\n";
+    writeFileAtomic(menuFile(L"ViceMenu_Guides.ini"), text);
+}
+bool playMod(const lh::Mod& m) {
+    std::string title;
+    std::vector<std::string> lines;
+    if (!readFile(m.dir, m.name, &title, &lines)) return false;
+    play(title, lines);
+    return true;
+}
+// Switched on for the first time: its guide once.
+void firstTime(const lh::Mod& m) {
+    readSeen();
+    if (!g_auto || g_seen.count(m.folder)) return;
+    if (playMod(m)) {
+        g_seen.insert(m.folder);
+        writeSeen();
+    }
+}
+const std::vector<std::string> kLuaGuide = {
+    "Lua mods are small add-ons in mods\\scripts, each in its own folder. VINCO brings eleven; they stay off until you switch them on.",
+    "All Lua mods are still in testing: what they do is not confirmed in game yet. Tell us what works and what does not.",
+    "Open the menu (F4), go to MODS > Built-in. Each mod has an ON switch there that works at once (the same as on MODS > Lua scripts).",
+    "The first time a mod is switched on, its guide plays here. GUIDE on its card replays it, any time.",
+    "OPEN on a running mod's card shows its own page: its actions, switches and notes.",
+    "Some mods have numpad keys (Partner, Sleep, Pet, Cruise control); their pages and guides name them.",
+    "Mods that bring people or cars (Partner, Pet, Courier, Police duty, Taxi) need SETTINGS > Labs > experimental spawning ON.",
+    "Money a mod pays goes into your wallet as the game's own cash; prices come out of it. Saving keeps both.",
+    "Your own mod: a folder with main.lua and manifest.ini; a guide.txt beside it becomes its guide. lua-api.md has the rest.",
+};
+std::vector<std::string> modsWithGuide() {
+    std::vector<std::string> names;
+    for (auto& m : g_lua.mods())
+        if (std::filesystem::exists(std::filesystem::path(m->dir) / L"guide.txt")) names.push_back(m->name);
+    if (names.empty()) names.push_back("(no mod has a guide)");
+    return names;
+}
+}  // namespace vhguide
+
 void rebuildLuaModsPage() {
     std::vector<Item> items;
     auto& mods = g_lua.mods();
     items.push_back(section("Mods in mods\\scripts (" + std::to_string(mods.size()) + ")"));
     if (mods.empty())
         items.push_back(described(action("No Lua mods found", [] {}),
-            "Each mod goes in its own folder: mods\\scripts\\<name>\\main.lua beside ViceMenu.asi. The Lua API is in "
-            "lua-api.md (ViceHook 0.9.0's, ported). Then Reload Lua mods."));
+            "Each mod goes in its own folder: mods\\scripts\\<name>\\main.lua beside ViceMenu.asi. The release brings eleven "
+            "built-in mods there (MODS > Built-in), off until you switch them on. The Lua API is in "
+            "lua-api.md (ViceHook 0.9.0's, plus 0.12-0.16's timers, events, JSON, storage and map markers). Then "
+            "Reload Lua mods."));
     for (size_t i = 0; i < mods.size(); ++i) {
         const lh::Mod& m = *mods[i];
-        const std::string state = m.on ? "running" : "off: " + m.error;
-        items.push_back(described(action(m.name + (m.version.empty() ? "" : " " + m.version) + "  (" + shorten(state, 60) + ")", [i] {
+        const std::string state = m.on ? "running" : m.switchedOff ? "switched off" : "off: " + m.error;
+        items.push_back(described(action(m.name + (m.version.empty() ? "" : " " + m.version) + "  (" + shorten(state, 60) + ", in testing)", [i] {
             auto& mm = g_lua.mods();
-            if (i >= mm.size() || !mm[i]->on) return notify("This mod is off - the log says why");
+            if (i >= mm.size() || !mm[i]->on)
+                return notify(i < mm.size() && mm[i]->switchedOff ? "This mod is switched off - switch it on below"
+                                                                  : "This mod is off - the log says why");
             if (mm[i]->pages.empty()) return notify("This mod has no menu page");
             g_luaMod = i, g_luaPage = 0;
             rebuildLuaPage();
             selectMenuPage(LUA_P);
-        }), (m.author.empty() ? "" : "By " + m.author + ". ") + (m.on ? "Opens the mod's first page." : "Off: " + m.error)));
+        }), "IN TESTING: Lua mods use the menu's interfaces, which are not confirmed in game yet. " +
+                (m.author.empty() ? "" : "By " + m.author + ". ") + (m.on ? "Opens the mod's first page." : "Off: " + m.error)));
     }
+    if (!mods.empty()) items.push_back(section("Switch mods on or off"));
+    for (size_t i = 0; i < mods.size(); ++i) {
+        const lh::Mod& m = *mods[i];
+        bool& on = g_luaSwitch[m.folder];
+        on = !m.switchedOff;
+        const std::string folder = m.folder;
+        items.push_back(described(toggle(m.name, &on, [i, folder](bool want) {
+            auto& mm = g_lua.mods();
+            if (i >= mm.size() || mm[i]->folder != folder) return rebuildLuaModsPage();
+            const bool runs = g_lua.setOn(i, want);
+            if (!want) liftLuaDim();  // a mod switched off never leaves the screen dark
+            if (want && runs) vhguide::firstTime(*mm[i]);
+            writeLuaChoices();
+            notify("Lua mod " + mm[i]->name + (want ? (runs ? ": on" : ": could not start - " + shorten(mm[i]->error, 80)) : ": off"));
+            if (g_luaMod == i) g_luaPage = 0;
+            rebuildLuaModsPage();
+            rebuildLuaPage();
+        }), std::string("IN TESTING (not confirmed in game yet). ") + (m.offByDefault ? "Comes with VINCO, off until you switch it on. " : "") +
+                "Switches this mod on or off at once, no restart; the choice is kept in ViceMenu_LuaMods.ini. Its map "
+                "markers go when it is switched off; what it saved in its folder stays."));
+    }
+    items.push_back(section("Guides"));
+    vhguide::readSeen();
+    items.push_back(described(action("How Lua mods work", [] { vhguide::play("Lua mods", vhguide::kLuaGuide); }),
+        "Nine short steps in the game's own hint box: where the mods are, switching them on, their pages, keys, spawning "
+        "and money, and your own mod."));
+    items.push_back(described(choice("Guide of", &vhguide::g_pick, vhguide::modsWithGuide()),
+        "Every mod with a guide.txt beside its main.lua."));
+    items.push_back(described(action("Show this guide", [] {
+        auto& mm = g_lua.mods();
+        int k = 0;
+        for (auto& m : mm) {
+            if (!std::filesystem::exists(std::filesystem::path(m->dir) / L"guide.txt")) continue;
+            if (k++ == vhguide::g_pick) { vhguide::playMod(*m); return; }
+        }
+        notify("Guides: no mod has a guide");
+    }), "Plays the guide step by step in the game's hint box (each step 6 to 15 s, by its length)."));
+    for (auto& m : mods)  // one guide row per mod (MODS > Built-in shows them as the cards' GUIDE buttons)
+        if (std::filesystem::exists(std::filesystem::path(m->dir) / L"guide.txt")) {
+            const std::string folder = m->folder;
+            items.push_back(described(action("Guide: " + m->name, [folder] {
+                for (auto& mm : g_lua.mods())
+                    if (mm->folder == folder) {
+                        vhguide::playMod(*mm);
+                        return;
+                    }
+            }), "Plays this mod's guide in the game's hint box."));
+        }
+    items.push_back(described(action("Stop the guide", [] { vhguide::stop(); }), "Takes the hint down and drops the rest of the steps."));
+    items.push_back(described(toggle("Show a mod's guide when it is first switched on", &vhguide::g_auto, [](bool) { vhguide::writeSeen(); }),
+        "ON (default): each mod's guide plays once, the first time you switch it on. Kept in ViceMenu_Guides.ini."));
     items.push_back(section("Reload"));
     items.push_back(described(action("Reload Lua mods", [] { g_luaReload = true; }),
         "Loads every mod again without a restart (files the mods saved are kept)."));
     replacePageItems(MODS_P, std::move(items));
+    rebuildBuiltinModsPage();
+}
+
+// MODS > Built-in (menu redesign, draft 2): the eleven mods that come with VINCO as cards in three groups, each with its
+// switch, OPEN (its page) and GUIDE. The parts run the Lua scripts tab's own rows (one switch, one place).
+void rebuildBuiltinModsPage() {
+    struct Group { const char* title; std::vector<const char*> folders; };
+    static const Group kGroups[] = {{"Jobs", {"courier", "taxi", "police-duty", "bounty"}},
+                                    {"Life", {"partner", "pet", "sleep", "houses"}},
+                                    {"Driving & map", {"cruise-control", "speed-records", "map-markers"}}};
+    std::vector<Item> items;
+    auto& mods = g_lua.mods();
+    std::vector<bool> used(mods.size(), false);
+    auto card = [&](const lh::Mod& m) {
+        Item it;
+        it.label = m.name + "  (in testing)";  // 2026-12-19: no Lua mod is confirmed in game yet
+        const std::string state = m.on ? "Running." : m.switchedOff ? "Switched off." : "Off: " + shorten(m.error, 80);
+        it.description = "IN TESTING: not confirmed in game yet, tell us what works. " + state + " Comes with VINCO. ON starts it at once (no restart), OPEN shows its page, GUIDE plays its "
+                         "short guide in the game's hint box. Mods that bring people or cars need SETTINGS > Labs > experimental "
+                         "spawning ON.";
+        it.was = "Lua scripts \xE2\x80\xBA " + m.name;
+        RdPart sw;
+        sw.kind = 2, sw.page = MODS_P, sw.label = m.name, sw.text = "ON";
+        it.parts.push_back(sw);
+        RdPart open;
+        open.kind = 0, open.page = MODS_P, open.label = m.name + " ", open.text = "OPEN";  // the row "Name 0.1.0  (state)"
+        it.parts.push_back(open);
+        if (std::filesystem::exists(std::filesystem::path(m.dir) / L"guide.txt")) {
+            RdPart guide;
+            guide.kind = 0, guide.page = MODS_P, guide.label = "Guide: " + m.name, guide.text = "GUIDE";
+            it.parts.push_back(guide);
+        }
+        items.push_back(std::move(it));
+    };
+    for (const Group& g : kGroups) {
+        bool any = false;
+        for (const char* folder : g.folders)
+            for (size_t i = 0; i < mods.size(); ++i)
+                if (mods[i]->folder == folder) {
+                    if (!any) items.push_back(section(g.title));
+                    any = true;
+                    used[i] = true;
+                    card(*mods[i]);
+                }
+    }
+    bool others = false;  // a built-in mod not in the groups (newer release)
+    for (size_t i = 0; i < mods.size(); ++i)
+        if (!used[i] && mods[i]->offByDefault) {
+            if (!others) items.push_back(section("More"));
+            others = true;
+            card(*mods[i]);
+        }
+    if (items.empty()) {  // before the mods load (no character in the world yet), or mods\scripts is missing: a plain note
+        Item note;
+        note.label = g_luaLoaded ? "No built-in mods found" : "The mods start once you are in the game";
+        note.description = g_luaLoaded ? "The eleven mods that come with VINC\xC3\x98 belong in mods\\scripts, each in its own folder beside "
+                          "ViceMenu.asi. Copy them from the release again, then MODS > Lua scripts > Reload Lua mods."
+                        : "The mods load as soon as your character is in the world (a few seconds after a save has loaded); "
+                          "their cards appear here then.";
+        items.push_back(std::move(note));
+    }
+    replacePageItems(MODS_BUILTIN_P, std::move(items));
+}
+
+// The game's events for vh.on (ViceHook 0.12's names and values), seen here every 200 ms and only while a mod listens.
+void tickLuaEvents() {
+    static ULONGLONG next = 0;
+    static bool seen = false, wasDead = false, wasInCar = false, wasOpen = false;
+    static Ped wasMe;
+    static int wasWanted = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now < next) return;
+    next = now + 200;
+    const Ped p = me();
+    if (!p.valid()) return;
+    const bool dead = ENTITY::IS_ENTITY_DEAD(p) != FALSE;
+    const bool inCar = !dead && PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) != FALSE;
+    const int wanted = PLAYER::GET_PLAYER_WANTED_LEVEL(p);
+    const bool open = g_open;
+    if (seen) {
+        if (!(p == wasMe) || (wasDead && !dead)) g_lua.event("player_spawned", "{}");
+        if (dead && !wasDead) g_lua.event("player_died", "{}");
+        if (inCar != wasInCar) g_lua.event(inCar ? "entered_vehicle" : "left_vehicle", "{}");
+        if (wanted != wasWanted)
+            g_lua.event("wanted_changed", "{\"level\":" + std::to_string(wanted) + ",\"was\":" + std::to_string(wasWanted) + "}");
+        if (open != wasOpen) g_lua.event(open ? "menu_opened" : "menu_closed", "{}");
+    }
+    seen = true, wasMe = p, wasDead = dead, wasInCar = inCar, wasWanted = wanted, wasOpen = open;
 }
 
 void tickLua() {
@@ -1057,6 +1521,8 @@ void tickLua() {
     if (!g_luaLoaded || g_luaReload) {
         const bool first = !g_luaLoaded;
         g_luaLoaded = true, g_luaReload = false;
+        liftLuaDim();
+        if (first) g_lua.setChoices(readLuaChoices());
         const int running = g_lua.loadAll(menuFile(L"scripts").wstring());
         if (!first || !g_lua.mods().empty())
             notify("Lua mods: " + std::to_string(running) + " of " + std::to_string(g_lua.mods().size()) + " running");
@@ -1070,7 +1536,10 @@ void tickLua() {
         keys.swap(g_luaKeys);
     }
     for (DWORD vk : keys) g_lua.hotkey(static_cast<int>(vk));
-    g_lua.frame();
+    VH_PERF_CALL("lua.tickLuaEvents", tickLuaEvents());
+    VH_PERF_CALL("lua.vhguide.tick", vhguide::tick());
+    VH_PERF_CALL("lua.frame", g_lua.frame());
+    VH_PERF_CALL("lua.tickLuaMarkers", tickLuaMarkers());
     if (g_lua.takeDirty()) { rebuildLuaModsPage(); rebuildLuaPage(); }
     size_t mi = 0, pi = 0;
     if (g_lua.takeOpen(&mi, &pi)) {
@@ -1113,8 +1582,8 @@ void buildUpstreamPages() {
 }
 
 void tickUpstream() {
-    tickTextEdit();
-    tickKeyCapture();
-    tickSettingsWatch();
-    tickLua();
+    VH_PERF_CALL("up.tickTextEdit", tickTextEdit());
+    VH_PERF_CALL("up.tickKeyCapture", tickKeyCapture());
+    VH_PERF_CALL("up.tickSettingsWatch", tickSettingsWatch());
+    VH_PERF_CALL("up.tickLua", tickLua());
 }

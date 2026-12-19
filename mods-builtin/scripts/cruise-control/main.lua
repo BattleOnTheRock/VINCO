@@ -1,0 +1,73 @@
+-- Cruise control: numpad 9 holds the speed you drive at (at least 20 km/h); braking (S or Space), leaving the car or
+-- a crash turns it off. Numpad + and - change the speed by 10 km/h. Also a speed limiter: the car never goes faster
+-- than the set speed. Built-in mod of VINCO (MIT), off until you switch it on in MODS > Built-in.
+-- After VISE's vehicle_cruise_control.luau (github.com/letilav0/VISE, MIT): SET_VEHICLE_FORWARD_SPEED eased towards the
+-- target on all four wheels, off on brake.
+
+local MIN_KMH, MAX_KMH, STEP = 20, 280, 10
+local target = vh.store.get("target_kmh", 80)
+local limiter = vh.store.get("limiter", false)
+local on, car, last = false, nil, 0
+
+local function n(name, ...) return vh.native(name, ...) end
+local function myCar()
+  local me = n("PLAYER::PLAYER_PED_ID")
+  return me and n("PED::GET_VEHICLE_PED_IS_USING", me, false)
+end
+local function kmh(v) return n("ENTITY::GET_ENTITY_SPEED", v) * 3.6 end
+
+local function stop(why)
+  if not on then return end
+  on, car = false, nil
+  vh.notify("Cruise control off" .. (why and (": " .. why) or ""))
+end
+
+local function toggle()
+  if on then return stop() end
+  local v = myCar()
+  if not v then return vh.notify("Cruise control: get in a vehicle first") end
+  local now = kmh(v)
+  if now >= MIN_KMH then target = math.min(MAX_KMH, math.floor(now + 0.5)) end
+  vh.store.set("target_kmh", target)
+  on, car, last = true, v, now
+  vh.notify("Cruise control on: " .. target .. " km/h")
+end
+
+local function change(by)
+  target = math.max(MIN_KMH, math.min(MAX_KMH, target + by))
+  vh.store.set("target_kmh", target)
+  vh.notify("Cruise control: " .. target .. " km/h")
+end
+
+vh.on_frame(function()
+  if not on and not limiter then return end
+  local v = myCar()
+  if on and v ~= car then return stop("you left the vehicle") end
+  if not v then return end
+  local speed = kmh(v)
+  if on then
+    if vh.key_down("S") or vh.key_down("SPACE") then return stop("brake") end
+    if speed < last - 25 then return stop("crash") end  -- a hard stop in one frame
+    last = speed
+    if n("VEHICLE::IS_VEHICLE_ON_ALL_WHEELS", v) then
+      local want = speed + (target - speed) * 0.15
+      n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", v, want / 3.6, false)
+    end
+  elseif limiter and speed > target and n("VEHICLE::IS_VEHICLE_ON_ALL_WHEELS", v) then
+    n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", v, (speed + (target - speed) * 0.4) / 3.6, false)
+  end
+end)
+
+vh.hotkey("NUMPAD9", toggle)
+vh.hotkey("ADD", function() change(STEP) end)
+vh.hotkey("SUBTRACT", function() change(-STEP) end)
+local page = vh.page("Cruise control")
+page:action("Cruise control on / off", toggle)
+page:action("Faster (+10 km/h)", function() change(STEP) end)
+page:action("Slower (-10 km/h)", function() change(-STEP) end)
+page:toggle("Speed limiter (never faster than the set speed)", limiter, function(x)
+  limiter = x
+  vh.store.set("limiter", x)
+end)
+page:info("Keys (menu closed): numpad 9 on/off, numpad + / - speed. S or Space brakes it off.")
+page:info("Untested in game: tell us what works.")

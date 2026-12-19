@@ -4,8 +4,12 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
 
 #include "lauxlib.h"
 #include "lua.h"
@@ -424,6 +428,651 @@ int entityText(lua_State* L) {
     return 1;
 }
 
+// ---- VINCO: timers, JSON, storage, events, markers, weapons -------------------------------------------------
+// Ported from ViceHook 0.16.0's menu/luahost.cpp (Copyright (c) 2026 Ethan Aldrich, MIT): the same functions and
+// rules as its docs/lua-api.md, so mods written for them run here. Drawing (vh.draw) is not here.
+
+constexpr size_t kMaxTimers = 1000;  // per mod
+
+int addTimer(lua_State* L, bool repeat) {
+    Mod& m = modOf(L);
+    const lua_Integer ms = luaL_checkinteger(L, 1);
+    if (ms < 0 || ms > 0x7FFFFFFF) return luaL_error(L, "the time is 0 to 2147483647 ms");
+    if (repeat && ms == 0) return luaL_error(L, "vh.every needs a time over 0 ms");
+    if (m.timers.size() >= kMaxTimers) return luaL_error(L, "a mod has at most %d timers", static_cast<int>(kMaxTimers));
+    const int fn = ref(L, 2);
+    const int id = m.nextTimer++;
+    m.timers.push_back({id, gameOf(L).ticks() + static_cast<uint64_t>(ms), repeat ? static_cast<uint64_t>(ms) : 0, fn});
+    lua_pushinteger(L, id);
+    return 1;
+}
+int vhAfter(lua_State* L) { return addTimer(L, false); }
+int vhEvery(lua_State* L) { return addTimer(L, true); }
+int vhCancel(lua_State* L) {
+    Mod& m = modOf(L);
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    for (auto it = m.timers.begin(); it != m.timers.end(); ++it)
+        if (it->id == id) {
+            luaL_unref(L, LUA_REGISTRYINDEX, it->fn);
+            m.timers.erase(it);
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+int vhCancelAll(lua_State* L) {
+    Mod& m = modOf(L);
+    const lua_Integer n = static_cast<lua_Integer>(m.timers.size());
+    for (auto& t : m.timers) luaL_unref(L, LUA_REGISTRYINDEX, t.fn);
+    m.timers.clear();
+    lua_pushinteger(L, n);
+    return 1;
+}
+int vhWait(lua_State* L) {
+    Mod& m = modOf(L);
+    const lua_Integer ms = luaL_optinteger(L, 1, 0);
+    if (ms < 0 || ms > 0x7FFFFFFF) return luaL_error(L, "the time is 0 to 2147483647 ms");
+    if (std::find(m.threads.begin(), m.threads.end(), L) == m.threads.end())
+        return luaL_error(L, "vh.wait works only inside a function vh.after or vh.every runs");
+    lua_settop(L, 0);
+    lua_pushinteger(L, ms);
+    return lua_yield(L, 1);
+}
+int vhGameTime(lua_State* L) {
+    uint64_t ret[4] = {}, none = 0;
+    std::string why;
+    if (!gameOf(L).native(0x582C0998B0981713ull, &none, 0, ret, &why))  // MISC::GET_GAME_TIMER
+        return luaL_error(L, "vh.game_time: %s", why.c_str());
+    lua_pushinteger(L, static_cast<int32_t>(ret[0]));
+    return 1;
+}
+
+constexpr int kJsonDepth = 64;
+
+void jsonString(std::string& out, const char* s, size_t n) {
+    out += '"';
+    for (size_t i = 0; i < n; i++) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char b[8];
+                    snprintf(b, sizeof(b), "\\u%04x", c);
+                    out += b;
+                } else {
+                    out += static_cast<char>(c);
+                }
+        }
+    }
+    out += '"';
+}
+
+// The value at stack index I as JSON into OUT; false with WHY for what JSON can't hold.
+bool jsonEncode(lua_State* L, int i, std::string& out, int depth, std::string* why) {
+    i = lua_absindex(L, i);
+    switch (lua_type(L, i)) {
+        case LUA_TNIL: out += "null"; return true;
+        case LUA_TBOOLEAN: out += lua_toboolean(L, i) ? "true" : "false"; return true;
+        case LUA_TNUMBER: {
+            char b[40];
+            if (lua_isinteger(L, i)) {
+                snprintf(b, sizeof(b), "%lld", static_cast<long long>(lua_tointeger(L, i)));
+            } else {
+                const double d = lua_tonumber(L, i);
+                if (!std::isfinite(d)) return *why = "a number that is not finite (nan or inf)", false;
+                snprintf(b, sizeof(b), "%.17g", d);
+                if (!strpbrk(b, ".eE")) strcat_s(b, ".0");  // stays a float when read back
+            }
+            out += b;
+            return true;
+        }
+        case LUA_TSTRING: {
+            size_t n;
+            const char* s = lua_tolstring(L, i, &n);
+            jsonString(out, s, n);
+            return true;
+        }
+        case LUA_TTABLE: {
+            if (depth >= kJsonDepth) return *why = "tables nested deeper than 64", false;
+            if (!lua_checkstack(L, 4)) return *why = "tables nested too deep", false;
+            const lua_Integer n = luaL_len(L, i);
+            lua_Integer count = 0;
+            bool keysOk = true, allStrings = true;
+            lua_pushnil(L);
+            while (lua_next(L, i)) {
+                lua_pop(L, 1);
+                count++;
+                if (lua_type(L, -1) != LUA_TSTRING) allStrings = false;
+                if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 1 || lua_tointeger(L, -1) > n) keysOk = false;
+            }
+            if (count == 0) return out += "[]", true;  // an empty table: an empty list
+            if (keysOk && count == n) {
+                out += '[';
+                for (lua_Integer k = 1; k <= n; k++) {
+                    if (k > 1) out += ',';
+                    lua_geti(L, i, k);
+                    const bool ok = jsonEncode(L, -1, out, depth + 1, why);
+                    lua_pop(L, 1);
+                    if (!ok) return false;
+                }
+                out += ']';
+                return true;
+            }
+            if (!allStrings) return *why = "a table with keys that are neither 1..n nor all strings", false;
+            out += '{';
+            bool first = true;
+            lua_pushnil(L);
+            while (lua_next(L, i)) {
+                if (!first) out += ',';
+                first = false;
+                size_t kn;
+                const char* k = lua_tolstring(L, -2, &kn);
+                jsonString(out, k, kn);
+                out += ':';
+                const bool ok = jsonEncode(L, -1, out, depth + 1, why);
+                lua_pop(L, 1);
+                if (!ok) return lua_pop(L, 1), false;
+            }
+            out += '}';
+            return true;
+        }
+        default: return *why = std::string("a ") + luaL_typename(L, i) + " can't be JSON", false;
+    }
+}
+
+struct JsonReader {
+    lua_State* L;
+    const char* p;
+    const char* end;
+    std::string why;
+    void ws() { while (p < end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) p++; }
+    bool fail(const char* w) { return why.empty() && (why = w, true), false; }
+    bool lit(const char* s) {
+        size_t n = strlen(s);
+        if (static_cast<size_t>(end - p) < n || memcmp(p, s, n)) return false;
+        p += n;
+        return true;
+    }
+    void utf8(std::string& o, uint32_t c) {
+        if (c < 0x80) o += static_cast<char>(c);
+        else if (c < 0x800) o += static_cast<char>(0xC0 | c >> 6), o += static_cast<char>(0x80 | (c & 0x3F));
+        else if (c < 0x10000) o += static_cast<char>(0xE0 | c >> 12), o += static_cast<char>(0x80 | ((c >> 6) & 0x3F)), o += static_cast<char>(0x80 | (c & 0x3F));
+        else o += static_cast<char>(0xF0 | c >> 18), o += static_cast<char>(0x80 | ((c >> 12) & 0x3F)), o += static_cast<char>(0x80 | ((c >> 6) & 0x3F)), o += static_cast<char>(0x80 | (c & 0x3F));
+    }
+    bool hex4(uint32_t* v) {
+        if (end - p < 4) return false;
+        *v = 0;
+        for (int k = 0; k < 4; k++) {
+            const char c = *p++;
+            *v = *v * 16 + (c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 99);
+            if (*v > 0xFFFF) return false;
+        }
+        return true;
+    }
+    bool str() {  // after the opening quote; pushes the string
+        std::string o;
+        while (p < end && *p != '"') {
+            const unsigned char c = static_cast<unsigned char>(*p++);
+            if (c < 0x20) return fail("a control character in a string");
+            if (c != '\\') { o += static_cast<char>(c); continue; }
+            if (p >= end) return fail("a string that doesn't end");
+            switch (*p++) {
+                case '"': o += '"'; break;
+                case '\\': o += '\\'; break;
+                case '/': o += '/'; break;
+                case 'b': o += '\b'; break;
+                case 'f': o += '\f'; break;
+                case 'n': o += '\n'; break;
+                case 'r': o += '\r'; break;
+                case 't': o += '\t'; break;
+                case 'u': {
+                    uint32_t c1;
+                    if (!hex4(&c1)) return fail("a bad \\u escape");
+                    if (c1 >= 0xD800 && c1 < 0xDC00) {
+                        uint32_t c2;
+                        if (!lit("\\u") || !hex4(&c2) || c2 < 0xDC00 || c2 > 0xDFFF) return fail("a lone surrogate in \\u");
+                        c1 = 0x10000 + ((c1 - 0xD800) << 10) + (c2 - 0xDC00);
+                    }
+                    utf8(o, c1);
+                    break;
+                }
+                default: return fail("a bad escape in a string");
+            }
+        }
+        if (p >= end) return fail("a string that doesn't end");
+        p++;
+        lua_pushlstring(L, o.data(), o.size());
+        return true;
+    }
+    bool value(int depth) {
+        if (depth > kJsonDepth) return fail("nested deeper than 64");
+        if (!lua_checkstack(L, 4)) return fail("nested too deep");
+        ws();
+        if (p >= end) return fail("the text ends where a value should be");
+        const char c = *p;
+        if (c == '"') return p++, str();
+        if (lit("true")) return lua_pushboolean(L, 1), true;
+        if (lit("false")) return lua_pushboolean(L, 0), true;
+        if (lit("null")) return lua_pushnil(L), true;
+        if (c == '[') {
+            p++;
+            lua_newtable(L);
+            ws();
+            if (p < end && *p == ']') return p++, true;
+            for (lua_Integer k = 1;; k++) {
+                if (!value(depth + 1)) return false;
+                lua_seti(L, -2, k);  // a null leaves a hole, as nil does in Lua
+                ws();
+                if (p < end && *p == ',') { p++; continue; }
+                if (p < end && *p == ']') return p++, true;
+                return fail("a list that is not closed with ]");
+            }
+        }
+        if (c == '{') {
+            p++;
+            lua_newtable(L);
+            ws();
+            if (p < end && *p == '}') return p++, true;
+            for (;;) {
+                ws();
+                if (p >= end || *p != '"') return fail("an object key that is not a string");
+                p++;
+                if (!str()) return false;
+                ws();
+                if (p >= end || *p != ':') return fail("a key without a : after it");
+                p++;
+                if (!value(depth + 1)) return false;
+                lua_rawset(L, -3);
+                ws();
+                if (p < end && *p == ',') { p++; continue; }
+                if (p < end && *p == '}') return p++, true;
+                return fail("an object that is not closed with }");
+            }
+        }
+        if (c == '-' || (c >= '0' && c <= '9')) {
+            const char* s = p;
+            if (*p == '-') p++;
+            while (p < end && ((*p >= '0' && *p <= '9') || *p == '.' || *p == 'e' || *p == 'E' || *p == '+' || *p == '-')) p++;
+            std::string num(s, p);
+            if (lua_stringtonumber(L, num.c_str()) != num.size() + 1) return fail("a bad number");
+            return true;
+        }
+        return fail("not JSON");
+    }
+};
+
+// Decodes JSON TEXT and pushes the value; false with WHY (nothing pushed) when it isn't JSON.
+bool jsonDecode(lua_State* L, const char* text, size_t n, std::string* why) {
+    const int top = lua_gettop(L);
+    JsonReader r{L, text, text + n, {}};
+    bool ok = r.value(0);
+    if (ok) {
+        r.ws();
+        if (r.p != r.end) ok = r.fail("more text after the value");
+    }
+    if (!ok) {
+        lua_settop(L, top);
+        *why = r.why + " (at byte " + std::to_string(r.p - text) + ")";
+    }
+    return ok;
+}
+
+int vhJsonEncode(lua_State* L) {
+    luaL_checkany(L, 1);
+    std::string out, why;
+    if (!jsonEncode(L, 1, out, 0, &why)) return luaL_error(L, "vh.json.encode: %s", why.c_str());
+    lua_pushlstring(L, out.data(), out.size());
+    return 1;
+}
+int vhJsonDecode(lua_State* L) {
+    size_t n;
+    const char* s = luaL_checklstring(L, 1, &n);
+    std::string why;
+    if (!jsonDecode(L, s, n, &why)) return lua_pushnil(L), lua_pushstring(L, why.c_str()), 2;
+    return 1;
+}
+
+constexpr size_t kMaxKey = 256;
+
+// Pushes the mod's store table, reading store.json the first time. A file that isn't a JSON object is kept as
+// store.json.bad and the store starts empty: a broken file never stops the mod.
+void pushStore(lua_State* L) {
+    Mod& m = modOf(L);
+    if (m.store == -2) {
+        const int top = lua_gettop(L);
+        const std::wstring path = m.dir + L"\\store.json";
+        std::string text, why;
+        bool ok = false;
+        if (readAll(path, &text)) {
+            if (jsonDecode(L, text.data(), text.size(), &why)) {
+                if (lua_istable(L, -1)) ok = true;
+                else why = "not a JSON object";
+            }
+            if (!ok) {
+                MoveFileExW(path.c_str(), (path + L".bad").c_str(), MOVEFILE_REPLACE_EXISTING);
+                m.host->game().log("Lua " + m.folder + ": store.json could not be read (" + why +
+                                   "): kept as store.json.bad, the store starts empty");
+            }
+        }
+        if (!ok) lua_settop(L, top), lua_newtable(L);
+        m.store = luaL_ref(L, LUA_REGISTRYINDEX);
+    }
+    lua_rawgeti(L, LUA_REGISTRYINDEX, m.store);
+}
+const char* storeKey(lua_State* L) {
+    size_t n;
+    const char* k = luaL_checklstring(L, 1, &n);
+    if (n == 0 || n > kMaxKey) luaL_error(L, "a store key is a string of 1 to %d bytes", static_cast<int>(kMaxKey));
+    return k;
+}
+int saveStore(lua_State* L) {  // the store table on top
+    Mod& m = modOf(L);
+    std::string json, why;
+    if (!jsonEncode(L, -1, json, 0, &why)) return luaL_error(L, "vh.store.set: %s", why.c_str());
+    if (json.size() > kMaxFile) return luaL_error(L, "vh.store: the store would be %d bytes, over 4 MB", static_cast<int>(json.size()));
+    if (json == "[]") json = "{}";  // an empty store is an object
+    if (!writeAll(m.dir + L"\\store.json", json)) return luaL_error(L, "vh.store: could not write store.json");
+    return 0;
+}
+int storeGet(lua_State* L) {
+    const char* k = storeKey(L);
+    lua_settop(L, 2);  // the default, or nil, at 2 before the store goes on top
+    pushStore(L);
+    lua_getfield(L, -1, k);
+    if (lua_isnil(L, -1)) lua_pushvalue(L, 2);
+    return 1;
+}
+int storeSet(lua_State* L) {
+    const char* k = storeKey(L);
+    luaL_checkany(L, 2);
+    std::string json, why;
+    if (!jsonEncode(L, 2, json, 0, &why)) return luaL_error(L, "vh.store.set: %s", why.c_str());
+    pushStore(L);
+    jsonDecode(L, json.data(), json.size(), &why);  // a copy: a table changed later does not change the store
+    lua_setfield(L, -2, k);
+    return saveStore(L);
+}
+int storeDelete(lua_State* L) {
+    const char* k = storeKey(L);
+    pushStore(L);
+    lua_pushnil(L);
+    lua_setfield(L, -2, k);
+    return saveStore(L);
+}
+int storeKeys(lua_State* L) {
+    pushStore(L);
+    std::vector<std::string> keys;
+    lua_pushnil(L);
+    while (lua_next(L, -2)) {
+        lua_pop(L, 1);
+        if (lua_type(L, -1) == LUA_TSTRING) keys.push_back(lua_tostring(L, -1));
+    }
+    std::sort(keys.begin(), keys.end());
+    lua_createtable(L, static_cast<int>(keys.size()), 0);
+    for (size_t i = 0; i < keys.size(); i++) lua_pushstring(L, keys[i].c_str()), lua_seti(L, -2, static_cast<lua_Integer>(i + 1));
+    return 1;
+}
+int storeClear(lua_State* L) {
+    Mod& m = modOf(L);
+    pushStore(L);
+    lua_pop(L, 1);
+    lua_newtable(L);
+    lua_pushvalue(L, -1);
+    lua_rawseti(L, LUA_REGISTRYINDEX, m.store);
+    return saveStore(L);
+}
+
+uint32_t joaat(const char* s) {
+    uint32_t h = 0;
+    for (; *s; ++s) {
+        h += static_cast<uint8_t>(tolower(static_cast<unsigned char>(*s)));
+        h += h << 10;
+        h ^= h >> 6;
+    }
+    h += h << 3;
+    h ^= h >> 11;
+    h += h << 15;
+    return h;
+}
+int vhJoaat(lua_State* L) { return lua_pushinteger(L, joaat(luaL_checkstring(L, 1))), 1; }
+
+constexpr size_t kMaxEventSubs = 256, kMaxPayload = 32 * 1024;
+
+bool eventName(const char* s) {
+    if (strcmp(s, "*") == 0) return true;
+    size_t n = 0;
+    for (; s[n]; n++) {
+        const char c = s[n];
+        if (n >= 128 || !(isalnum(static_cast<unsigned char>(c)) || c == '_' || c == ':' || c == '.' || c == '-')) return false;
+    }
+    return n > 0;
+}
+int vhOn(lua_State* L) {
+    Mod& m = modOf(L);
+    const char* name = luaL_checkstring(L, 1);
+    if (!eventName(name)) return luaL_error(L, "\"%s\" is not an event name (1 to 128 letters, digits, _ : . -, or *)", name);
+    if (m.eventSubs.size() >= kMaxEventSubs) return luaL_error(L, "a mod has at most %d event handlers", static_cast<int>(kMaxEventSubs));
+    const int fn = ref(L, 2);
+    const int id = m.nextTimer++;
+    m.eventSubs.push_back({id, name, fn});
+    lua_pushinteger(L, id);
+    return 1;
+}
+int vhOff(lua_State* L) {
+    Mod& m = modOf(L);
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    for (auto it = m.eventSubs.begin(); it != m.eventSubs.end(); ++it)
+        if (it->id == id) {
+            luaL_unref(L, LUA_REGISTRYINDEX, it->fn);
+            m.eventSubs.erase(it);
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+int vhEmit(lua_State* L) {  // VINCO: to the Lua mods of this menu (there is no plugin bus here)
+    const char* name = luaL_checkstring(L, 1);
+    if (!eventName(name) || strcmp(name, "*") == 0)
+        return luaL_error(L, "\"%s\" is not an event name (1 to 128 letters, digits, _ : . -)", name);
+    std::string json, why;
+    if (lua_isnone(L, 2)) json = "null";
+    else if (!jsonEncode(L, 2, json, 0, &why)) return luaL_error(L, "vh.emit: %s", why.c_str());
+    if (json.size() > kMaxPayload) return luaL_error(L, "vh.emit: the payload is %d bytes as JSON, over 32 KiB", static_cast<int>(json.size()));
+    modOf(L).host->event(name, json);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+uint32_t markerStyle(lua_State* L, int i) {
+    if (lua_isnoneornil(L, i)) return 0x85C4987Bu;  // BLIP_STYLE_WAYPOINT
+    if (lua_isinteger(L, i)) return static_cast<uint32_t>(lua_tointeger(L, i));
+    static const struct { const char* name; uint32_t style; } kStyles[] = {
+        {"waypoint", 0x85C4987Bu}, {"friendly", 0xFAAB68A9u}, {"objective", 0x1857A152u}, {"safehouse", 0xFA79D23Fu}};
+    const char* s = luaL_checkstring(L, i);
+    for (auto& k : kStyles)
+        if (!strcmp(s, k.name)) return k.style;
+    luaL_error(L, "marker style \"%s\": waypoint, friendly, objective, safehouse, or a style hash", s);
+    return 0;
+}
+int keepMarker(lua_State* L, int id) {
+    if (!id) return lua_pushnil(L), 1;
+    modOf(L).markers.push_back(id);
+    return lua_pushinteger(L, id), 1;
+}
+int vhMarkerAdd(lua_State* L) { return keepMarker(L, gameOf(L).markerAdd(checkVector(L, 1), markerStyle(L, 2), Entity{})); }
+int vhMarkerAddFor(lua_State* L) {
+    const Entity e = checkEntity(L, 1);
+    return keepMarker(L, gameOf(L).markerAdd(Vector3{}, markerStyle(L, 2), e));
+}
+int vhMarkerMove(lua_State* L) {
+    return lua_pushboolean(L, gameOf(L).markerMove(static_cast<int>(luaL_checkinteger(L, 1)), checkVector(L, 2))), 1;
+}
+int vhMarkerRemove(lua_State* L) {
+    const int id = static_cast<int>(luaL_checkinteger(L, 1));
+    auto& mine = modOf(L).markers;
+    if (std::find(mine.begin(), mine.end(), id) == mine.end()) return lua_pushboolean(L, 0), 1;  // only its own
+    mine.erase(std::remove(mine.begin(), mine.end(), id), mine.end());
+    return lua_pushboolean(L, gameOf(L).markerRemove(id)), 1;
+}
+bool ownMarker(lua_State* L, int id) {
+    auto& mine = modOf(L).markers;
+    return std::find(mine.begin(), mine.end(), id) != mine.end();
+}
+// ViceHook 0.18.0's marker look (MIT, its menu/luahost.cpp): the same names and colours, our own game calls.
+int vhMarkerSprite(lua_State* L) {  // a sprite hash, or its name ("BLIP_..."), hashed
+    const int id = static_cast<int>(luaL_checkinteger(L, 1));
+    const uint32_t sprite = lua_isinteger(L, 2) ? static_cast<uint32_t>(lua_tointeger(L, 2)) : joaat(luaL_checkstring(L, 2));
+    return lua_pushboolean(L, ownMarker(L, id) && gameOf(L).markerSprite(id, sprite)), 1;
+}
+int vhMarkerColour(lua_State* L) {  // a colour by name, any blip modifier hash, or nil/0 for the style's own
+    static const struct { const char* name; uint32_t mod; } kColours[] = {
+        {"red", 0x4A03AC42u},  {"green", 0x0493C56Cu},  {"light_blue", 0xBAA4FFB4u}, {"yellow", 0x020EAFA0u},
+        {"gold", 0x1AD05544u}, {"orange", 0x5496DDC0u}, {"purple", 0x3B249995u},     {"pink", 0x550E9B04u},
+        {"white", 0x3E772F40u}, {"grey", 0x4BDC0561u}};
+    const int id = static_cast<int>(luaL_checkinteger(L, 1));
+    uint32_t colour = 0;
+    if (lua_isinteger(L, 2)) colour = static_cast<uint32_t>(lua_tointeger(L, 2));
+    else if (!lua_isnoneornil(L, 2)) {
+        const char* s = luaL_checkstring(L, 2);
+        bool found = false;
+        for (auto& k : kColours)
+            if (!strcmp(s, k.name)) colour = k.mod, found = true;
+        if (!found)
+            return luaL_error(L, "marker colour \"%s\": red, green, light_blue, yellow, gold, orange, purple, pink, white, "
+                                 "grey, a blip modifier hash, or nil", s);
+    }
+    return lua_pushboolean(L, ownMarker(L, id) && gameOf(L).markerColour(id, colour)), 1;
+}
+int vhMarkerScale(lua_State* L) {
+    const int id = static_cast<int>(luaL_checkinteger(L, 1));
+    const float scale = static_cast<float>(luaL_checknumber(L, 2));
+    return lua_pushboolean(L, ownMarker(L, id) && scale > 0.f && scale <= 10.f && gameOf(L).markerScale(id, scale)), 1;
+}
+int vhMarkerName(lua_State* L) {
+    const int id = static_cast<int>(luaL_checkinteger(L, 1));
+    const uint32_t label = lua_isinteger(L, 2) ? static_cast<uint32_t>(lua_tointeger(L, 2)) : joaat(luaL_checkstring(L, 2));
+    auto& mine = modOf(L).markers;
+    if (std::find(mine.begin(), mine.end(), id) == mine.end()) return lua_pushboolean(L, 0), 1;
+    return lua_pushboolean(L, gameOf(L).markerName(id, label)), 1;
+}
+int vhHas(lua_State* L) {  // vh.has("store.keys"): that function or table is there
+    const std::string path = luaL_checkstring(L, 1);
+    lua_getglobal(L, "vh");
+    for (size_t at = 0;;) {
+        if (!lua_istable(L, -1)) return lua_pushboolean(L, 0), 1;
+        const size_t dot = path.find('.', at);
+        const std::string part = path.substr(at, dot == std::string::npos ? std::string::npos : dot - at);
+        if (part.empty()) return lua_pushboolean(L, 0), 1;
+        lua_getfield(L, -1, part.c_str());
+        if (dot == std::string::npos) return lua_pushboolean(L, !lua_isnil(L, -1)), 1;
+        at = dot + 1;
+    }
+}
+// VINCO 0.4.2: money and a dark screen for mods (sleep, jobs, rewards). vh.cash_add pays in like a mission reward:
+// the game's own inventory pay-in, at most $5,000 a call and never past the $20,000 wallet. Returns ok, message.
+int vhCash(lua_State* L) {
+    const int64_t c = gameOf(L).cash();
+    if (c < 0) return lua_pushnil(L), 1;
+    return lua_pushinteger(L, c), 1;
+}
+int vhCashAdd(lua_State* L) {
+    const lua_Integer amount = luaL_checkinteger(L, 1);
+    if (amount < 1 || amount > 5000) return luaL_argerror(L, 1, "1 to 5000");
+    std::string why;
+    const bool ok = gameOf(L).cashAdd(amount, &why);
+    lua_pushboolean(L, ok);
+    lua_pushstring(L, why.c_str());
+    return 2;
+}
+int vhCashTake(lua_State* L) {  // vh.cash_take(amount 1..20000) -> ok, message: a price paid from the wallet
+    const lua_Integer amount = luaL_checkinteger(L, 1);
+    if (amount < 1 || amount > 20000) return luaL_argerror(L, 1, "1 to 20000");
+    std::string why;
+    const bool ok = gameOf(L).cashTake(amount, &why);
+    lua_pushboolean(L, ok);
+    lua_pushstring(L, why.c_str());
+    return 2;
+}
+// vh.hud (ViceHook 0.14+'s names): the game's own hint box, tip and toast. Texts 1 to 255 bytes; seconds above 0, up to 60.
+std::string hudText(lua_State* L, int at) {
+    size_t n = 0;
+    const char* s = luaL_checklstring(L, at, &n);
+    if (n < 1 || n > 255) luaL_argerror(L, at, "a text of 1 to 255 bytes");
+    return std::string(s, n);
+}
+float hudSeconds(lua_State* L, int at, double fallback) {
+    const double s = luaL_optnumber(L, at, fallback);
+    if (!(s > 0) || s > 60) luaL_argerror(L, at, "seconds above 0, up to 60");
+    return static_cast<float>(s);
+}
+int hudPush(lua_State* L, int id) { return id > 0 ? (lua_pushinteger(L, id), 1) : (lua_pushnil(L), 1); }
+int vhHudHint(lua_State* L) {  // vh.hud.hint(body [, title [, seconds]])
+    const std::string body = hudText(L, 1);
+    const std::string title = lua_isnoneornil(L, 2) ? std::string() : hudText(L, 2);
+    return hudPush(L, gameOf(L).hudHint(title, body, hudSeconds(L, 3, 8.0)));
+}
+int vhHudTip(lua_State* L) { return hudPush(L, gameOf(L).hudNotice(4, hudText(L, 1), hudSeconds(L, 2, 7.5))); }
+int vhHudToast(lua_State* L) { return hudPush(L, gameOf(L).hudNotice(11, hudText(L, 1), hudSeconds(L, 2, 5.0))); }
+int vhHudClear(lua_State* L) { return gameOf(L).hudClear(static_cast<int>(luaL_checkinteger(L, 1))), 0; }
+// vh.guide([steps [, title]]): plays the steps (a table of strings), or the mod's guide.txt, in the hint box.
+int vhGuide(lua_State* L) {
+    Mod& m = modOf(L);
+    std::string title = luaL_optstring(L, 2, m.name.c_str());
+    std::vector<std::string> steps;
+    if (lua_istable(L, 1)) {
+        const lua_Integer n = luaL_len(L, 1);
+        for (lua_Integer i = 1; i <= n && i <= 40; ++i) {
+            lua_geti(L, 1, i);
+            if (lua_isstring(L, -1)) steps.emplace_back(lua_tostring(L, -1));
+            lua_pop(L, 1);
+        }
+    } else {
+        std::ifstream in(std::filesystem::path(m.dir) / L"guide.txt", std::ios::binary);
+        std::string line;
+        while (in && std::getline(in, line) && steps.size() < 40) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            if (line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF) line.erase(0, 3);
+            if (line.empty() || line[0] == '#') continue;
+            if (line.rfind("title:", 0) == 0) {
+                const size_t at = line.find_first_not_of(' ', 6);
+                if (at != std::string::npos) title = line.substr(at);
+                continue;
+            }
+            steps.push_back(line);
+        }
+    }
+    return lua_pushboolean(L, gameOf(L).guide(title, steps)), 1;
+}
+int vhDim(lua_State* L) {  // vh.dim(alpha 0..1 [, ms 0..10000 [, caption]])
+    const double a = luaL_checknumber(L, 1);
+    const lua_Integer ms = luaL_optinteger(L, 2, 500);
+    const char* caption = luaL_optstring(L, 3, "");
+    gameOf(L).dim(static_cast<float>(std::clamp(a, 0.0, 1.0)), static_cast<uint32_t>(std::clamp<lua_Integer>(ms, 0, 10000)),
+                  std::string(caption).substr(0, 120));
+    return 0;
+}
+
+int vhKeyDown(lua_State* L) {  // ViceHook 0.12's vh.key_down(name) (MIT): the key is held now
+    const char* key = luaL_checkstring(L, 1);
+    const int vk = vm::vkFromName(key);
+    if (!vk) return luaL_error(L, "unknown key \"%s\" (names as in ViceMenu.ini: F7, NUMPAD5, K, ...)", key);
+    return lua_pushboolean(L, gameOf(L).keyDown(vk)), 1;
+}
+
+int vhGiveWeapon(lua_State* L) {
+    const Entity ped = checkEntity(L, 1);
+    const uint32_t w = lua_isinteger(L, 2) ? static_cast<uint32_t>(lua_tointeger(L, 2)) : joaat(luaL_checkstring(L, 2));
+    lua_pushboolean(L, gameOf(L).giveWeapon(ped, w));
+    return 1;
+}
+
 // ---- the state ----------------------------------------------------------------------------------------------
 
 void* alloc(void* ud, void* p, size_t old, size_t now) {
@@ -492,8 +1141,33 @@ void openApi(lua_State* L, Mod& m) {
         {"spawn_vehicle", vhSpawnVehicle}, {"spawn_ped", vhSpawnPed}, {"spawn_object", vhSpawnObject},
         {"model_key", vhModelKey},    {"model_name", vhModelName}, {"find_model", vhFindModel},
         {"vehicle_parts", vhVehicleParts}, {"add_part", vhAddPart}, {"remove_part", vhRemovePart},
-        {"session", vhSession},       {nullptr, nullptr}};
+        {"session", vhSession},
+        // VINCO: ViceHook 0.12-0.16's timers, events, hashes, markers and weapons (MIT)
+        {"after", vhAfter},           {"every", vhEvery},         {"cancel", vhCancel},
+        {"cancel_all", vhCancelAll},  {"wait", vhWait},           {"game_time", vhGameTime},
+        {"on", vhOn},                 {"off", vhOff},             {"emit", vhEmit},
+        {"joaat", vhJoaat},           {"give_weapon", vhGiveWeapon},
+        {"marker_sprite", vhMarkerSprite}, {"marker_colour", vhMarkerColour}, {"marker_scale", vhMarkerScale},
+        {"marker_add", vhMarkerAdd},  {"marker_add_for", vhMarkerAddFor},
+        {"marker_move", vhMarkerMove}, {"marker_remove", vhMarkerRemove}, {"marker_name", vhMarkerName},
+        {"has", vhHas},
+        // VINCO 0.4.2
+        {"cash", vhCash},             {"cash_add", vhCashAdd},    {"cash_take", vhCashTake},
+        {"dim", vhDim},
+        {"key_down", vhKeyDown},
+        {"guide", vhGuide},
+        {nullptr, nullptr}};
     luaL_newlib(L, vh);
+    static const luaL_Reg json[] = {{"encode", vhJsonEncode}, {"decode", vhJsonDecode}, {nullptr, nullptr}};
+    luaL_newlib(L, json);
+    lua_setfield(L, -2, "json");
+    static const luaL_Reg store[] = {{"get", storeGet}, {"set", storeSet}, {"delete", storeDelete}, {"keys", storeKeys},
+                                     {"clear", storeClear}, {nullptr, nullptr}};
+    luaL_newlib(L, store);
+    lua_setfield(L, -2, "store");
+    static const luaL_Reg hud[] = {{"hint", vhHudHint}, {"tip", vhHudTip}, {"toast", vhHudToast}, {"clear", vhHudClear}, {nullptr, nullptr}};
+    luaL_newlib(L, hud);
+    lua_setfield(L, -2, "hud");
     lua_createtable(L, 0, 4);
     lua_pushstring(L, m.folder.c_str()), lua_setfield(L, -2, "folder");
     lua_pushstring(L, m.name.c_str()), lua_setfield(L, -2, "name");
@@ -519,16 +1193,23 @@ uint32_t parseVersion(const std::string& s) {
     return a << 16 | b << 8 | c;
 }
 
-Host::~Host() { close(); }
+Host::~Host() { close(false); }  // a DLL unload is off the script thread: no game calls
 
-void Host::close() {
+void Host::dropMarkers(Mod& m) {
+    for (int id : m.markers) game_.markerRemove(id);
+    m.markers.clear();
+}
+
+void Host::close(bool live) {
     for (auto& m : mods_) {
+        if (live) dropMarkers(*m);  // VINCO: a mod's map markers go with it
         m->on = false;
         if (m->L) lua_close(m->L);
     }
     mods_.clear();
     askMod_ = openMod_ = openPage_ = -1;
     askNew_ = back_ = false;
+    eventQueue_.clear();
 }
 
 int Host::loadAll(const std::wstring& dir) {
@@ -554,6 +1235,9 @@ int Host::loadAll(const std::wstring& dir) {
         m->host = this;
         mods_.push_back(std::move(m));
         running += load(*mods_.back());
+        Mod& last = *mods_.back();
+        if (last.switchedOff) last.error.clear();  // off by choice: not an error
+        if (last.on) event("mod_loaded", "{\"mod\":\"" + last.folder + "\"}");  // folder names are plain
     }
     char line[96];
     snprintf(line, sizeof(line), "Lua mods: %d of %d running", running, static_cast<int>(mods_.size()));
@@ -576,7 +1260,16 @@ bool Host::load(Mod& m) {
             else if (k == "version") m.version = v;
             else if (k == "author") m.author = v;
             else if (k == "min_vicehook") m.minVersion = v;
+            else if (k == "default") m.offByDefault = v == "off";  // VINCO: built-in mods ship switched off
         }
+    }
+    // VINCO: the player's choice on the Lua mods page wins; without one, the manifest's default.
+    auto chosen = choices_.find(m.folder);
+    m.switchedOff = chosen != choices_.end() ? !chosen->second : m.offByDefault;
+    if (m.switchedOff) {
+        m.on = false;
+        game_.log("Lua mod " + m.folder + " is switched off (Lua mods page)");
+        return false;
     }
     if (!m.minVersion.empty() && parseVersion(m.minVersion) > game_.version()) {
         uint32_t v = game_.version();
@@ -627,13 +1320,125 @@ void Host::fail(Mod& m, const std::string& why) {
     m.frameFns.clear();
     m.keys.clear();
     m.pages.clear();  // the Lua state stays until the next load: a callback may still be on its stack
+    m.timers.clear(), m.waits.clear(), m.eventSubs.clear();
+    dropMarkers(m);
     dirty_ = true;
     game_.log("Lua mod " + m.folder + " turned off: " + why);
     std::string first = why.substr(0, why.find('\n'));
     game_.notify("Lua mod " + m.name + " turned off: " + first);
 }
 
+bool Host::setOn(size_t i, bool on) {
+    if (i >= mods_.size()) return false;
+    Mod& old = *mods_[i];
+    choices_[old.folder] = on;
+    dropMarkers(old);
+    if (askMod_ == static_cast<long>(i)) askMod_ = -1, askFn_ = LUA_NOREF, askNew_ = false;
+    if (openMod_ == static_cast<long>(i)) openMod_ = openPage_ = -1;
+    old.on = false;
+    if (old.L) lua_close(old.L), old.L = nullptr;
+    auto fresh = std::make_unique<Mod>();
+    fresh->folder = fresh->name = old.folder;
+    fresh->dir = old.dir;
+    fresh->host = this;
+    mods_[i] = std::move(fresh);
+    gen_++;  // menu items built for the old state do nothing
+    dirty_ = true;
+    Mod& m = *mods_[i];
+    const bool ok = load(m);
+    if (m.switchedOff) m.error.clear();
+    if (ok) event("mod_loaded", "{\"mod\":\"" + m.folder + "\"}");
+    game_.log("Lua mod " + m.folder + (on ? (ok ? " switched on" : " switched on, but it failed: " + m.error) : " switched off"));
+    return ok;
+}
+
+void Host::event(const std::string& name, const std::string& json) {
+    if (eventQueue_.size() < 1024) eventQueue_.push_back({name, json});
+}
+
+bool Host::wantsEvent(const std::string& name) const {
+    for (auto& mp : mods_)
+        if (mp->on)
+            for (auto& s : mp->eventSubs)
+                if (s.name == "*" || s.name == name) return true;
+    return false;
+}
+
+void Host::start(Mod& m, int fn) {
+    lua_State* co = lua_newthread(m.L);
+    const int r = luaL_ref(m.L, LUA_REGISTRYINDEX);  // keeps the thread while it waits
+    lua_rawgeti(co, LUA_REGISTRYINDEX, fn);
+    m.threads.push_back(co);
+    resume(m, co, r);
+}
+
+void Host::resume(Mod& m, lua_State* co, int r) {
+    m.budget = kBudget;
+    int results = 0;
+    const int st = lua_resume(co, m.L, 0, &results);
+    if (st == LUA_YIELD) {
+        // Only vh.wait yields to the host: a mod's own coroutine.yield here is the same as vh.wait(0).
+        const lua_Integer ms = results ? lua_tointeger(co, -1) : 0;
+        lua_pop(co, results);
+        m.waits.push_back({co, r, game_.ticks() + static_cast<uint64_t>(ms)});
+        return;
+    }
+    m.threads.erase(std::remove(m.threads.begin(), m.threads.end(), co), m.threads.end());
+    if (st != LUA_OK) {
+        const char* msg = lua_tostring(co, -1);
+        luaL_traceback(m.L, co, msg ? msg : "error", 0);
+        std::string why = lua_tostring(m.L, -1);
+        lua_pop(m.L, 1);
+        luaL_unref(m.L, LUA_REGISTRYINDEX, r);
+        return fail(m, why);
+    }
+    luaL_unref(m.L, LUA_REGISTRYINDEX, r);
+}
+
 void Host::frame() {
+    // VINCO (ViceHook 0.16, MIT): events first, then due timers and finished waits, then the frame functions.
+    std::vector<std::pair<std::string, std::string>> events;
+    events.swap(eventQueue_);
+    for (auto& ev : events)
+        for (auto& mp : mods_) {
+            Mod& m = *mp;
+            for (auto s : std::vector<Mod::EventSub>(m.eventSubs)) {
+                if (!m.on) break;
+                if (s.name != "*" && s.name != ev.first) continue;
+                lua_rawgeti(m.L, LUA_REGISTRYINDEX, s.fn);
+                lua_pushstring(m.L, ev.first.c_str());
+                std::string why;
+                if (!jsonDecode(m.L, ev.second.data(), ev.second.size(), &why))
+                    lua_pushlstring(m.L, ev.second.data(), ev.second.size());
+                run(m, 2);
+            }
+        }
+    const uint64_t now = game_.ticks();
+    for (auto& mp : mods_) {
+        Mod& m = *mp;
+        if (!m.on) continue;
+        std::vector<Mod::Timer> due;
+        for (auto& t : m.timers)
+            if (t.due <= now) due.push_back(t);
+        for (auto& t : due) {
+            if (!m.on) break;
+            auto it = std::find_if(m.timers.begin(), m.timers.end(), [&](const Mod::Timer& x) { return x.id == t.id; });
+            if (it == m.timers.end()) continue;  // cancelled by an earlier one
+            const int fn = it->fn;
+            if (it->every) it->due = std::max(it->due + it->every, now + 1);
+            else m.timers.erase(it);
+            start(m, fn);
+            if (!t.every) luaL_unref(m.L, LUA_REGISTRYINDEX, fn);
+        }
+        std::vector<Mod::Wait> ready;
+        for (auto it = m.waits.begin(); it != m.waits.end();)
+            if (it->due <= now) ready.push_back(*it), it = m.waits.erase(it);
+            else ++it;
+        for (auto& w : ready) {
+            if (!m.on) break;
+            resume(m, w.co, w.ref);
+        }
+    }
     for (auto& mp : mods_) {
         Mod& m = *mp;
         std::vector<int> fns = m.frameFns;

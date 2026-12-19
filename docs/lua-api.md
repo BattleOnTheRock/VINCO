@@ -50,7 +50,29 @@ name = Garage          # shown in ViceMenu > Lua mods; default: the folder name
 version = 1.0.0
 author = Your name
 min_vicehook = 0.9.0   # an older ViceHook does not run the mod, and says why
+default = off          # VINCO: the mod stays off until the player switches it on (built-in mods use this)
 ```
+
+**Switching mods on and off (VINCO):** MODS › Built-in (and MODS › Lua scripts) has a switch per mod. It works at once, with no restart: off
+closes the mod (its pages, hotkeys, timers and map markers go), on loads it fresh. The choice is kept in
+`ViceMenu_LuaMods.ini` beside ViceMenu.asi (`folder=on` / `folder=off`). A mod not listed there runs, unless its
+manifest says `default = off`. The files a mod saved in its folder stay either way.
+
+**Built-in mods (VINCO), in testing:** the release brings eleven mods in `scripts\`, all off until you switch them on. All of them are in testing: the interfaces they use are not confirmed in game yet.
+
+| Mod | What it does |
+|---|---|
+| `partner` | A companion who follows you, waits, attacks or holds at gunpoint the person you last aimed at; an emergency call that sends two officers; self-defence (up to two stars are cleared after you were attacked); saved vehicle spots that come back. Numpad keys 0-4, 6, 8. Needs SETTINGS › Labs › experimental spawning. VINCØ, MIT. Untested in game. |
+| `map-markers` | Drop up to 20 markers on the map where you stand, kept between sessions; your car gets a marker when you get out. ViceHook 0.16.0's example, MIT, unchanged. |
+| `sleep` | Sleep 2 to 12 hours anywhere, also in the car: the screen goes dark, the clock moves on, you wake up with full health. Not while wanted. Numpad 7. VINCØ, MIT. Untested in game. |
+| `pet` | A dog of your own (eight breeds, a name of its choosing): heel, sit and stay, get the person you aimed at, rides along in your car, comes back when lost, and with *Bring my dog along* after a load too. Numpad 5 = stay / come. Needs experimental spawning. VINCØ, MIT; ideas from GTA V's Pets V, DogDog, MyDog. Untested in game. |
+| `courier` | Take a parcel to your map waypoint (at least 200 m away) in time: $100 plus $1 per 10 m, at most $2,000; the customer steps out near the drop. Needs experimental spawning for the customer. Flow after VISE's `delivery_flow_demo` (MIT). Untested in game. |
+| `bounty` | Lose the police after a chase of at least 20 s: $250 for each star; nothing after dying or an arrest. Rules from Kerosene's "Bounties" example (MIT). Untested in game. |
+| `houses` | Five homes for sale ($2,500 to $19,500, at the game's own teleport spots): buy with your wallet's cash, rest there (8 hours, full health), go home from anywhere, sell back for half (at most $5,000). Ideas from GTA V's The Savehouse Mod and SH-Mod. Untested in game. |
+| `police-duty` | On duty, the radio sends you after a suspect 45-70 m away (marked red): aim at them or catch them on foot and they put their hands up; walk up to cuff them. Some are armed and fight. $300-$800 an arrest. Needs experimental spawning. VINCØ, MIT. Untested in game. |
+| `taxi` | Ask for a fare in any car: a passenger waits 30 m away, gets in when you stop next to them, and names one of 14 places; $50 plus $1 per 20 m (at most $1,500) and a quarter more on time. Needs experimental spawning. VINCØ, MIT; flow after VISE's `delivery_flow_demo`. Untested in game. |
+| `speed-records` | Your best top speed, 0-100 km/h time and longest jump, overall and per vehicle model; a note when you beat one. Read-only. VINCØ, MIT; idea after VISE's `speed_trap`. Untested in game. |
+| `cruise-control` | Numpad 9 holds your speed; S or Space, leaving the car or a crash turns it off; numpad + / - change it by 10 km/h; a speed limiter. After VISE's `vehicle_cruise_control.luau` (MIT). Untested in game. |
 
 ## Values
 
@@ -206,3 +228,81 @@ parts too. Each part is a 32-bit id from the game's part catalogue, and each sit
   ([examples/garage](https://github.com/0x000NULL/vicehook/tree/main/examples/garage) in ViceHook's repo) does exactly this.
 - **Timing:** a part added shows a frame later. `vh.vehicle_parts` already lists it.
 - **How it works:** [docs/research/vehicle-parts.md](https://github.com/0x000NULL/vicehook/blob/main/docs/research/vehicle-parts.md).
+
+## From ViceHook 0.12-0.16: timers, events, JSON, storage, map markers
+
+Since VINCO 0.4.2 (2026-12-18). Ported from ViceHook 0.16.0's `menu/luahost.cpp` (MIT) with the same names and rules,
+so mods written for them run here. `vh.version()` says `0.12.0`, so a mod with `min_vicehook = 0.12.0` loads. Not
+there (yet): `vh.draw`, `vh.pad`, `vh.mouse`, phone apps, the story flow, `vh.mem_read`, animations.
+Use `vh.has("draw.rect")` to ask before you call something.
+
+| Function | What it does |
+|---|---|
+| `vh.after(ms, fn) -> id` | Runs `fn` once, `ms` milliseconds from now. |
+| `vh.every(ms, fn) -> id` | Runs `fn` every `ms` milliseconds (more than 0). |
+| `vh.cancel(id) -> bool`, `vh.cancel_all() -> n` | Stops one timer, or all of the mod's. |
+| `vh.wait(ms)` | Only inside a function `vh.after` or `vh.every` runs: goes on `ms` later, the rest of the game running meanwhile. |
+| `vh.game_time() -> ms` | The game's own timer (GET_GAME_TIMER). |
+| `vh.on(name, fn) -> id`, `vh.off(id)` | Calls `fn(name, value)` for each event of that name (`"*"`: every event), at the start of the next frame. |
+| `vh.emit(name, value) -> true` | Sends an event to every Lua mod (there is no plugin bus in VINCO). The value goes as JSON, at most 32 KiB. |
+| `vh.json.encode(value) -> text`, `vh.json.decode(text) -> value` or `nil, why` | JSON, as in ViceHook. |
+| `vh.store.get(key, default)`, `.set(key, value)`, `.delete(key)`, `.keys()`, `.clear()` | Values kept in the mod's `store.json` (at most 4 MB, written through a temp file). A broken file is kept as `store.json.bad` and the store starts empty. |
+| `vh.joaat(text) -> hash` | The game's name hash (lower-cased first). |
+| `vh.give_weapon(ped, weapon) -> ok` | A weapon by name (`"weapon_pistol"`, joaat'd) or hash, given the way ARSENAL › Give Weapon does it. |
+| `vh.marker_add(pos, style) -> id or nil` | A marker on the map and minimap. `style`: `"waypoint"` (default), `"friendly"`, `"objective"`, `"safehouse"`, or a style hash. |
+| `vh.marker_add_for(entity, style) -> id or nil` | One that follows an entity (moved every frame). |
+| `vh.marker_move(id, pos)`, `vh.marker_remove(id)`, `vh.marker_name(id, label)` | Move, remove, or name one of the mod's own markers. A mod's markers go when it reloads or is switched off. |
+| `vh.marker_sprite(id, sprite)`, `vh.marker_colour(id, colour)`, `vh.marker_scale(id, scale)` | Since 2026-12-19, as ViceHook 0.18.0's. A marker's icon (a sprite hash, or its name such as `"BLIP_BANK"`), its colour (`"red"`, `"green"`, `"light_blue"`, `"yellow"`, `"gold"`, `"orange"`, `"purple"`, `"pink"`, `"white"`, `"grey"`, a blip modifier hash, or `nil` for the style's own) and its size (above 0, up to 10). `false` for a marker that isn't the mod's own. |
+| `vh.has(path) -> bool` | That function or table is there (`"store.keys"`). |
+| `vh.key_down(key) -> bool` | Since 2026-12-19. The key is held now (names as for `vh.hotkey`), while the game window is in front. ViceHook 0.12's name. |
+
+### The game's hint box, tips and toasts; guides
+
+Since 2026-12-19. ViceHook 0.14+'s `vh.hud` names, for the three messages VINCØ can show (build 1.0.2.1; on another
+build the text comes as the menu's notification and the functions give nil).
+
+| Function | What it does |
+|---|---|
+| `vh.hud.hint(body [, title [, seconds]]) -> id or nil` | The game's hint box, the one its own tutorials use. 8 s by default. |
+| `vh.hud.tip(text [, seconds])`, `vh.hud.toast(text [, seconds]) -> id or nil` | A tip (7.5 s) or a toast (5 s). |
+| `vh.hud.clear(id)` | Takes a hint down early. |
+| `vh.guide([steps [, title]]) -> bool` | Plays `steps` (a table of strings) one after the other in the hint box, each 6 to 15 s by its length; without `steps`, the mod's `guide.txt`. Another guide stops the one playing. |
+
+- Texts are UTF-8, 1 to 255 bytes; seconds above 0, up to 60. Anything else is an error.
+- `guide.txt` beside `main.lua`: one step per line, `title: ...` sets the box's title (default: the mod's name), `#`
+  starts a comment, at most 40 steps. It plays once by itself the first time the mod is switched on (remembered in
+  `ViceMenu_Guides.ini`), and from GUIDE on the mod's card in *MODS › Built-in* at any time.
+
+VINCØ's own, since 2026-12-19 (not in ViceHook; ask with `vh.has("cash_add")`):
+
+| Function | What it does |
+|---|---|
+| `vh.cash() -> dollars or nil` | The wallet, read with the game's own getter. nil when it can't be read (no save loaded). |
+| `vh.cash_add(amount) -> ok, message` | Pays `amount` ($1 to $5,000) into the wallet as a game reward (the game's own pay-in; the save keeps it). Never past the game's $20,000 wallet; one booking at a time (a few seconds apart). |
+| `vh.cash_take(amount) -> ok, message` | Takes `amount` ($1 to $20,000) from the wallet as a price (the game's own pay-out, the one it uses for used-up items; method: ViceHook 0.14-0.16, MIT). Only when the wallet holds it. |
+| `vh.dim(alpha [, ms [, caption]])` | A black layer over the game (under the menu), faded to `alpha` (0 to 1) over `ms` (default 500), with an optional line of text. It lifts by itself 30 s after the last call, and when the mod is switched off or reloads. The game's own fade needs arguments no one has documented yet. |
+
+```lua
+vh.after(0, function()            -- a "sleep" in three lines
+  vh.dim(1, 1500, "Sleeping ..."); vh.wait(2500)
+  vh.native("CLOCK::SET_CLOCK_TIME", 7, 0, 0, false); vh.dim(0, 1500)
+end)
+```
+
+The game's events, seen every 200 ms:
+
+| Event | When | Value |
+|---|---|---|
+| `player_spawned` | a new player ped, or the player alive again | `{}` |
+| `player_died` | the player dies | `{}` |
+| `entered_vehicle`, `left_vehicle` | the player gets in or out of a vehicle | `{}` |
+| `wanted_changed` | the wanted level changes | `{level = 2, was = 0}` |
+| `menu_opened`, `menu_closed` | VINCØ opens or closes | `{}` |
+| `mod_loaded` | a Lua mod loaded | `{mod = "<folder>"}` |
+
+```lua
+vh.on("wanted_changed", function(_, v)
+  if v.level > v.was then vh.notify("Wanted level " .. v.level) end
+end)
+vh.every(5000, function() vh.store.set("last_seen", os.time()) end)
+```

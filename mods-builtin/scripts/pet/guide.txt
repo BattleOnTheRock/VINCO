@@ -1,0 +1,6 @@
+title: Pet dog
+Your own dog: the mod's page > Call my dog. Eight breeds; a new breed counts from the next call.
+Numpad 5 (menu closed): sit and stay, press again to come. Heel makes it follow you.
+Aim at someone, then 'Get my target': your dog goes for them. 'Send home' sends it away.
+It gets into your car when you drive off and comes back when it gets lost. 'Bring my dog along' calls it after a load too.
+Needs SETTINGS > Labs > experimental spawning ON.

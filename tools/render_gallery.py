@@ -33,6 +33,10 @@ def menu_tables():
     pages = [re.findall(r"\w+", g) for g in re.findall(r"\{([A-Z_, ]+)\}", block)]
     body = src[src.index("const char* pageTabLabel"):]
     labels = dict(re.findall(r'case (\w+): return "([^"]*)";', body[:body.index("default:")]))
+    # Menu redesign (2026-12-19): the tabs are named in menu/redesign_layout.inc and redesign_view.inc (MODS > Built-in).
+    for name in ("redesign_layout.inc", "redesign_view.inc"):
+        layout = (ROOT / "menu" / name).read_text(encoding="utf-8")
+        labels.update(re.findall(r'(?:RD_TAB|rdTabBegin)\((\w+_P), "[A-Z]+", "([^"]*)"', layout))
     return groups, pages, labels
 
 

@@ -1,0 +1,4 @@
+title: Speed records
+Just drive: the mod keeps your top speed, your 0-100 km/h time and your longest jump, overall and per vehicle.
+Top speed counts when you slow down by 10 km/h, 0-100 from a standstill, jumps from 1 s in the air.
+A note shows when you beat a record. The mod's page shows them; nothing in the game changes.

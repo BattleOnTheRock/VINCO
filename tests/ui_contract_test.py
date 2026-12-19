@@ -6,7 +6,22 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-menu = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
+menu_raw = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
+# The performance log (2026-12-19) wraps calls as VH_PERF_CALL("name", call()); the older checks read the plain calls.
+_perf_rx = re.compile(r'VH_PERF_CALL\("[^"]*", (.*?)\);(?=\s*(?://[^\n]*)?\n)')
+def unwrap_perf(text):
+    return _perf_rx.sub(lambda m: m.group(1) + ";", text).replace("    vhperf::tickBegin();\n", "").replace("        vhperf::tickEnd();\n", "")
+menu = unwrap_perf(menu_raw)
+# Menu redesign (2026-12-19): the new tabs live in menu/redesign_view.inc (included before draw()) and their rows in
+# menu/redesign_layout.inc; the checks read them where they are included.
+redesign = (ROOT / "menu" / "redesign_view.inc").read_text(encoding="utf-8")
+layout = (ROOT / "menu" / "redesign_layout.inc").read_text(encoding="utf-8")
+assert menu.count('#include "redesign_view.inc"') == 1
+menu = menu.replace('#include "redesign_view.inc"', unwrap_perf(redesign))
+# Phase 4 (catalogues): the Hangar, Props and People & animals code sits where drawLibraryPage used to be.
+catalogue = (ROOT / "menu" / "catalogue_view.inc").read_text(encoding="utf-8")
+assert menu.count('#include "catalogue_view.inc"') == 1
+menu = menu.replace('#include "catalogue_view.inc"', unwrap_perf(catalogue))
 overlay = (ROOT / "src/overlay.cpp").read_text(encoding="utf-8")
 input_cpp = (ROOT / "src/input.cpp").read_text(encoding="utf-8")
 cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
@@ -16,13 +31,14 @@ weapon = (ROOT / "menu/weapon_catalog.h").read_text(encoding="utf-8")
 page_enum = re.search(r"enum \{(.*?)\};", menu, re.S)
 assert page_enum, "page enum missing"
 pages = [x.strip() for x in page_enum.group(1).replace("\n", " ").split(",") if x.strip()]
-assert len(pages) == 42, f"expected 42 pages, got {len(pages)}"
-assert "constexpr size_t kPageCount = 42;" in menu and "g_pages.resize(kPageCount)" in menu
-_upstream_inc = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+assert len(pages) == 74, f"expected 74 pages, got {len(pages)}"
+assert "constexpr size_t kPageCount = 74;" in menu and "g_pages.resize(kPageCount)" in menu
+_upstream_raw = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+_upstream_inc = unwrap_perf(_upstream_raw)
 _upstream_inc += (ROOT / "menu" / "kerosene_ports.inc").read_text(encoding="utf-8")
 for page in pages:
-    assert f"g_pages[{page}]" in menu or f"g_pages[{page}]" in _upstream_inc or f"replacePageItems({page}," in _upstream_inc, \
-        f"page {page} has no page definition"
+    assert f"g_pages[{page}]" in menu or f"g_pages[{page}]" in _upstream_inc or f"replacePageItems({page}," in _upstream_inc \
+        or f"RD_TAB({page}," in layout or f"rdTabBegin({page}," in redesign, f"page {page} has no page definition"
 
 # Control Center contract: the content switches by page (dashboard, function list + inspector, workspace
 # preview); catalogs and tools open as a workspace window; live status sits on the dashboard and in the header.
@@ -48,21 +64,33 @@ for hit in hits:
 groups = re.search(r"vhhub::Groups g_groups\{(.*?)\};", menu, re.S)
 assert groups, "hub group table missing"
 grouped = re.findall(r"\b(MAIN|[A-Z_]+_P)\b", groups.group(1))
-assert sorted(grouped) == sorted(pages), f"pages not grouped exactly once: {sorted(grouped)}"
+assert len(grouped) == len(set(grouped)) == 35, f"35 tabs, each once: {grouped}"
+# Every other page is a sub-page of one tab or a storage page whose rows the tabs show (menu redesign 2026-12-19).
+def _cases(fn):
+    body = redesign[redesign.index(fn):]
+    body = body[:body.index("\n}\n")]
+    return body
+_parents, _storage = _cases("int rdParentTab(int page)"), _cases("int rdStorageTab(int page)")
+for page in pages:
+    if page in grouped:
+        continue
+    assert (f"case {page}:" in _parents) != (f"case {page}:" in _storage), f"page {page} is neither a sub-page nor storage"
+for target in re.findall(r"return ([A-Z_]+_P);", _parents + _storage):
+    assert target in grouped, f"{target} is not a tab"
 assert "drawHubChrome(activePage)" in menu and '#include "hub_ui.h"' in menu and '#include "vice_ui.h"' in menu
 for key in ("VK_NUMPAD7: return K_TAB_PREV", "VK_NUMPAD9: return K_TAB_NEXT",
-            "take(K_PREV)) cycleMenuGroup(-1)", "take(K_TAB_NEXT)) cycleMenuPage(1)", "g_groups.remember(page)"):
+            "take(K_PREV)) cycleMenuGroup(-1)", "take(K_TAB_NEXT)) cycleMenuPage(1)", "g_groups.remember(rdNavTab(page))"):
     assert key in menu, f"hub input wiring missing: {key}"
 assert "vhui::homeMove(g_homeFocus" in menu and "kHomeTileCount = vhui::kHomeCount" in menu
 assert "add_test(NAME hubtest COMMAND hubtest)" in cmake
 # Topic sorting: money and wanted level belong to PLAYER, the vehicle pages to GARAGE, SYSTEM only
 # holds display, settings and tools; at most five page tabs per group.
 group_rows = re.findall(r"\{([A-Z_, ]+)\}", groups.group(1))
-assert "PLAYER_P, WANTED_P, CASH_P, WEAPONS_P" in group_rows
-assert "WEAPON_GIVE_P, WEAPON_LIBRARY_P, WEAPON_CUSTOM_P, WEAPON_WORKSHOP_P, ITEMS_P" in group_rows
-assert "VEHICLE_P, DRIVING_P, SAVED_CARS_P, VEHICLE_HANGAR_P, VEHICLE_WORKSHOP_P" in group_rows
-assert "TELEPORT_P, POSITIONS_P, LANDMARKS_P" in group_rows and "TIME_P, WEATHER_P, WORLD_P, STORY_P" in group_rows
-assert "MISC_P, SETTINGS_P, KEYS_P, LABS_P, ABOUT_P" in group_rows and "EXPLORER_P, SIGNALS_P, LOGGER_P, MODS_P, LUA_P" in group_rows
+assert "ME_VITALS_P, ME_MOVES_P, ME_WANTED_P, ME_LOOK_P, ME_VIEW_P" in group_rows
+assert "INV_WEAPONS_P, INV_WORKSHOP_P, INV_ITEMS_P" in group_rows
+assert "VEH_THIS_P, VEH_HANDLING_P, VEH_GARAGE_P, VEHICLE_HANGAR_P, VEH_WORKSHOP_P" in group_rows
+assert "GO_TO_P, PLACES_P" in group_rows and "TIME_WEATHER_P, CITY_P, BUILD_P, STORY_TAB_P" in group_rows
+assert "SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P" in group_rows and "RES_DISCOVERY_P, RES_LIBRARIES_P, RES_EXPLORER_P, RES_SIGNALS_P, RES_GAPS_P" in group_rows
 assert all(len(r.split(",")) <= 5 for r in group_rows), "at most five page tabs per group"
 
 # Labs: one master switch, OFF at start; nothing is called while it is OFF; every native the Labs
@@ -80,7 +108,7 @@ frame = labs[labs.index("void tickLabsFrame() {"):]
 frame = frame[:frame.index(chr(10) + "}" + chr(10))]
 assert "g_labsEnabled" not in frame and "tickMapReveal();" in frame
 assert "if (item.lab) { item.disabled = !on;" in labs_page and "i.disabled = !g_labsEnabled;" in menu
-assert "{MISC_P, SETTINGS_P, KEYS_P, LABS_P, ABOUT_P}" in menu and 'case LABS_P: return "Labs";' in menu
+assert "{SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P}" in menu and 'case LABS_P: return "Labs";' in menu
 assert build_fn.count("lab(") >= 15, "experimental rows sit on their topic pages, marked [Lab]"
 labs_calls = set(re.findall(r"\b[A-Z]+::([A-Z_0-9]+)\(", labs + labs_page))
 assert labs_calls, "no Labs native calls found"
@@ -107,7 +135,7 @@ assert "g_reserveAmmo" not in labs_page and "g_labs.ammoReserve" not in menu
 core_h = (ROOT / "src/core.h").read_text(encoding="utf-8")
 trace_cpp = (ROOT / "src/trace.cpp").read_text(encoding="utf-8")
 recorder_h = (ROOT / "menu/signal_recorder.h").read_text(encoding="utf-8")
-assert '#include "signal_recorder.h"' in menu and "{MISC_P, SETTINGS_P, KEYS_P, LABS_P, ABOUT_P}" in menu
+assert '#include "signal_recorder.h"' in menu and "{SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P}" in menu
 assert "bool g_signalsEnabled = false;" in menu and "bool g_sigNatives = false," in menu
 assert menu.count("->SetEnabled(") == 1 + menu.count("g_catalogLogger->SetEnabled("), "recorder enabled only by its switch"
 assert "g_signals->SetEnabled(on);" in menu[menu.index("void setSignalsEnabled(bool on)"):menu.index("void buildSignalsPage()")]
@@ -367,7 +395,7 @@ pools = menu[menu.index("std::string readEntityPools() {"):menu.index("std::stri
 assert "WriteProcessMemory" not in pools and "ps.site + 7 + static_cast<int64_t>(disp) != ps.global" in pools
 dele = menu[menu.index("void deleteMySpawns() {"):menu.index("void spawnCopyOfMyVehicle() {")]
 assert "for (auto& s : g_spawned)" in dele and 'lab(action("Delete my spawned entities"' in menu
-assert menu.count("rememberSpawn(created,") == 5, "round 24: My vehicles spawn is remembered too"
+assert menu.count("rememberSpawn(created,") == 6, "round 24: My vehicles spawn is remembered too (2026-12-19: + the library spawn without waiting)"
 print("round6 checks PASS")
 
 # Round 7 (Control Center redesign): opaque backdrop, confirm before save-changing rows, modal order,
@@ -400,17 +428,17 @@ print("round7 redesign checks PASS")
 
 # Vehicle finder: the Hangar shows only accepted vehicles; its finder opens the Discovery Center on the validated
 # vehicle candidates or accepts them all (user action only, never automatic). Model Database links to the Hangar.
-assert "HIT_SCROLLBAR, HIT_VEHICLE_FINDER, HIT_VEHICLE_CLASS, HIT_PROP_IMPORT, HIT_PROP_CATEGORY,\n               HIT_CLOTH_CARD, HIT_CLOTH_CATEGORY, HIT_CLOTH_SEARCH, HIT_CLOTH_ACTION,\n               HIT_CLOTH_ADD, HIT_MINI_TAB, HIT_MINI_ROW, HIT_MINI_FULL, HIT_MINI_CLOSE, HIT_MINI_SWITCH };" in menu
-# Prop Library category filter: filter, sort by category, click handler and category column rows.
-assert "propCategory(record.model_class) != g_propCategoryFilter" in menu
-assert "case HIT_PROP_CATEGORY:" in menu and "rebuildLibraryFilter(PROP_LIBRARY_P);" in menu
-assert '{"< Previous category", "", HIT_PROP_CATEGORY, -1, false}' in menu
+assert "HIT_SCROLLBAR, HIT_VEHICLE_FINDER, HIT_VEHICLE_CLASS, HIT_PROP_IMPORT, HIT_PROP_CATEGORY,\n               HIT_CLOTH_CARD, HIT_CLOTH_CATEGORY, HIT_CLOTH_SEARCH, HIT_CLOTH_ACTION,\n               HIT_CLOTH_ADD, HIT_MINI_TAB, HIT_MINI_ROW, HIT_MINI_FULL, HIT_MINI_CLOSE, HIT_MINI_SWITCH,\n               HIT_PART, HIT_ACTIVE_CHIP, HIT_LIVE, HIT_PIN, HIT_CAT_FAMILY, HIT_CAT_CHIP, HIT_CAT_SORT, HIT_CAT_FOLD,\n               HIT_GARAGE_CARD, HIT_GARAGE_ACT, HIT_GARAGE_PICK, HIT_GARAGE_SPOT };" in menu
+# Catalogues (menu redesign 2026-12-19): families on the left, class chips above the cards, sort, research fold.
+assert "default: return propCategory(record.model_class);" in menu and "if (family != st.family) continue;" in menu
+assert "case HIT_CAT_FAMILY:" in menu and "case HIT_CAT_CHIP:" in menu and "hitRect(r, HIT_CAT_CHIP, static_cast<int>(i));" in menu
+assert "if (category) return catStepFamily(page, category);" in menu and "if (filter) return catStepChip(page, filter);" in menu
 finder = menu[menu.index("void openVehicleFinder() {"):]
 finder = finder[:finder.index(chr(10) + "}" + chr(10))]
 assert "Category::Vehicle" in finder and "g_candidateStatusFilter = 1;" in finder and "openWorkspace(CANDIDATES_P);" in finder
-assert 'cats.push_back({"Validated", countText(g_statusCache.vehicleCandidatesValidated), HIT_VEHICLE_FINDER, 0, false});' in menu
+assert 'cats.push_back({"Vehicle finder", countText(g_statusCache.vehicleCandidatesValidated), HIT_VEHICLE_FINDER, 0, false});' in menu
 assert 'cats.push_back({"Accept validated",' in menu and "acceptValidated(static_cast<int>(vhcandidates::Category::Vehicle));" in menu
-assert '"Vehicles (Hangar)", countText(g_statusCache.vehicles), HIT_CATEGORY, 1000 + VEHICLE_HANGAR_P' in menu
+assert "case 0: return VEHICLE_HANGAR_P;" in menu, "the quick switch (NUM *) starts with the Hangar"
 assert "Every vehicle model the Discovery Logger has seen near you" not in menu, "the Hangar holds accepted vehicles only"
 bulk = menu[menu.index("void acceptValidated(int categoryFilter) {"):menu.index("void acceptVisibleValidated() {")]
 assert "c.status != vhcandidates::Status::Validated) continue;" in bulk and "importCandidate(c, true)" in bulk
@@ -597,8 +625,9 @@ print("round 14 checks PASS")
 
 # Round 15 (2026-12-09): Hangar sorted/filtered by the game's vehicle classes; empty Prop Library offers the import.
 assert "const VehicleClassGroup kVehicleClassGroups[] = {" in menu and '{"Helicopters", "helicopter"}, {"Planes", "plane"}' in menu
-assert 'cats.push_back({kVehicleClassGroups[cls].label, countText(visible.size()), HIT_VEHICLE_CLASS, 1, true});' in menu
-assert "vehicleClassGroup(record.model_class) != g_vehicleClassFilter) continue;" in menu
+# menu redesign: the classes are the chips of the family; the family comes from the class group
+assert "case 0: return kVehicleFamilyOfGroup[vehicleClassGroup(record.model_class)];" in menu
+assert "if (page == VEHICLE_HANGAR_P) return std::to_string(vehicleClassGroup(record.model_class));" in menu
 assert "std::stable_sort(indices.begin(), indices.end()," in menu
 assert "case HIT_PROP_IMPORT:  // empty Prop Library: the user adds the dictionary's props (never automatic)" in menu
 assert '"ADD KNOWN PROPS FROM DICTIONARY"' in menu
@@ -657,8 +686,8 @@ assert "g_gameCursorWish.store(show ? 1 : 0" in input_cpp
 print("round 18 checks PASS")
 
 # Round 19 (2026-12-11): People Nearby + Bodyguards (Cookie Trainer / Kerosene template), impact effects, undo teleport.
-assert '"HOME", "PLAYER", "ARSENAL", "GARAGE", "TRAVEL", "WORLD", "PEOPLE", "DISCOVERY", "TOOLS", "SYSTEM", "CREDITS"' in menu
-assert "{PEOPLE_P, SQUAD_P, CLOTHING_LIBRARY_P}" in menu and "{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};" in menu
+assert '"HOME", "ME", "INVENTORY", "VEHICLE", "TRAVEL", "PEOPLE", "WORLD", "MODS", "RESEARCH", "SETTINGS"' in menu
+assert "{NEARBY_P, CROWD_P, GUARDS_P, NPC_LIBRARY_P}" in menu and "{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};" in menu
 people = menu[menu.index("// ===================================================================== People and bodyguards (round 19)"):menu.index("std::string hexCells(")]
 assert "void nearbyListOf(" in people and "prepareBuffer(BufferInit::Zero)" in people and "processEntity" not in people, \
     "the People scan reuses the guarded buffer but never feeds the discovery catalog"
@@ -745,7 +774,7 @@ print("round 20 checks PASS")
 assert "Item section(std::string l) { Item i; i.label = std::move(l); i.header = true; return i; }" in menu
 assert "if (it.header) return 0;" in menu and "if (item.header) return;  // a heading has no hit region" in menu
 assert "cur = skipHeadings(page, cur, dir ? dir : 1);" in menu and "if (count > 0) cur = skipHeadings(page, cur, 1);" in menu
-assert "if (item.header) continue;" in menu, "search never lists a heading"
+assert "if (it.header || rdMissing(it)) continue;" in menu and "if (leaf.header) return;" in menu, "search never lists a heading"
 fm = menu[menu.index("void freecamMove(float dt) {"):menu.index("void tickCamera() {")]
 assert "keyDown(" not in fm and fm.count("keyHeld(") >= 12, "freecam keys read past the keyboard block it sets"
 for title in ("Health and protection", "Movement and powers", "Characters", "Emotes", "Body shape", "Camera", "Auto-drive",
@@ -799,7 +828,7 @@ vice_ui = (ROOT / "menu/vice_ui.h").read_text(encoding="utf-8")
 assert 'kBrandName = "VINC\\xC3\\x98"' in vice_ui and '"a ViceHook inspired Modmenu"' in vice_ui
 assert '"VICEHOOK"' not in vice_ui, "header shows the new brand"
 assert 'createTexture("VINCO_Logo.png")' in menu and "frame.logo = logo >= 0;" in menu
-assert "{CREDITS_P, THANKS_P}}," in menu
+assert "case CREDITS_P:" in _parents and "case THANKS_P:" in _parents, "credits: SETTINGS > About"
 assert 'g_pages[CREDITS_P] = {"Credits & Legal"' in menu and "index != CREDITS_P" in menu
 for needle in ("ViceHook - Ethan Aldrich (MIT)", "ScriptHook VI NativeDB - modpapi (CC BY 4.0)", "MinHook - Tsuda Kageyu",
                "All rights to the game belong to Rockstar Games", "Section 106 UrhG", "Section 108a UrhG",
@@ -886,7 +915,7 @@ assert len({r[0] for r in _rows}) == len(_rows), "one row per item id"
 print("clothing library checks PASS (%d items, %d categories)" % (len(_rows), len(_cats)))
 
 # round 25 (2026-12-12): Home tabs, guards hold ground, select everyone nearby
-assert "{CREDITS_P, THANKS_P}},  // own sidebar entry" in menu and "    {{MAIN},\n" in menu, "round 27: CREDITS in the sidebar"
+assert "    {{MAIN},\n" in menu and "case CHANGELOG_P: return SET_ABOUT_P;" in _parents, "credits and changelog under SETTINGS > About"
 _g = guards[guards.index("void guardHoldGround(const Ped& g) {"):]
 _g = _g[:_g.index("\n}\n")]
 assert "SET_PED_FLEE_ATTRIBUTES(g, 0, FALSE)" in _g and "guardCombatStyle(g);" in _g
@@ -1094,7 +1123,7 @@ assert "item.value == &g_garageCarIndex || item.value == &g_garageIndex) return 
 _rc = menu[menu.index("void garageRemoveChosen() {"):]
 _rc = _rc[:_rc.index("\n}\n")]
 assert _rc.index("ready(") < _rc.index("planRemoveCopy(") < _rc.index("backUpSaves(") < _rc.index("sehRemoveItem(")
-assert "const bool show = g_open && currentPage() == DRIVING_P;" in menu
+assert "const bool show = g_open && rdShowsRowsOf(currentPage(), DRIVING_P);" in menu  # menu redesign: VEHICLE > Garage
 print("round 37 checks PASS")
 
 # ---- rounds 38-40 (2026-12-17): one switch for 10 spots in every garage -------------------------------------------------
@@ -1111,6 +1140,7 @@ assert "now != (longer ? p.oldList : p.newList)" in _ul, "only over a list that 
 assert _ul.index("&p.newList, 8") < _ul.index("&p.newCounts, 4") and _ul.index("&p.oldCounts, 4") < _ul.rindex("&p.oldList, 8"), "the count never exceeds the list"
 _tl = menu[menu.index("void tickTen() {"):]
 _tl = _tl[:_tl.index("\n}\n")]
+_tl = _tl[_tl.index("if (g_lotsHeldBack) return;"):]  # 2026-12-19: a load is noticed first, above this (load crash guard)
 assert _tl.index("!g_garageTen") < _tl.index("!g_labsEnabled") < _tl.index("GET_IS_LOADING_SCREEN_ACTIVE()") < _tl.index("makeTen(true)") < _tl.rindex("syncLots();")
 assert "++tries < 12" in _tl and "vhgaragegame::tickTen();" in menu and "    loadGarageTenAtStart();\n" in menu
 print("round 40 checks PASS")
@@ -1142,3 +1172,216 @@ assert "if (!isUpNow && !g_open && !openKey) luaQueueKey(vk);" in menu
 assert "return g_secondKey[K_OPEN] && keyDownRaw(g_secondKey[K_OPEN]);" in menu
 assert "case VK_F4: return K_OPEN;" in menu, "F4 stays the primary open key"
 print("open key checks PASS")
+
+# Built-in Lua mods, ViceHook 0.12-0.16 Lua API subset, fast regeneration, police siren (2026-12-18).
+_lh = (ROOT / "menu" / "luahost.cpp").read_text(encoding="utf-8")
+_lhh = (ROOT / "menu" / "luahost.h").read_text(encoding="utf-8")
+for fn in ('"after"', '"every"', '"cancel"', '"cancel_all"', '"wait"', '"on"', '"off"', '"emit"', '"joaat"',
+           '"give_weapon"', '"marker_add"', '"marker_add_for"', '"marker_move"', '"marker_remove"', '"marker_name"', '"has"'):
+    assert "{" + fn + ", vh" in _lh, fn
+assert 'lua_setfield(L, -2, "json");' in _lh and 'lua_setfield(L, -2, "store");' in _lh
+assert "Ethan Aldrich, MIT" in _lh, "the ported Lua API names its licence"
+assert 'else if (k == "default") m.offByDefault = v == "off";' in _lh, "a built-in mod can ship switched off"
+assert "m.switchedOff = chosen != choices_.end() ? !chosen->second : m.offByDefault;" in _lh, "the player's choice wins"
+assert "if (live) dropMarkers(*m);" in _lh and "Host::~Host() { close(false); }" in _lh, "markers go with the mod, never off the script thread"
+assert "bool setOn(size_t index, bool on);" in _lhh
+assert "uint32_t version() override { return 0x000C00; }" in _upstream_inc
+assert 'menuFile(L"ViceMenu_LuaMods.ini")' in _upstream_inc and "g_lua.setOn(i, want);" in _upstream_inc, "switch is live and kept"
+assert "tickLuaEvents();\n    vhguide::tick();\n    g_lua.frame();\n    tickLuaMarkers();" in _upstream_inc
+assert "giveWeaponTo(ped, weapon)" in _upstream_inc, "vh.give_weapon is the menu's own give"
+for mod in ("partner", "map-markers"):
+    man = (ROOT / "mods-builtin" / "scripts" / mod / "manifest.ini").read_text(encoding="utf-8")
+    assert "default = off" in man and "min_vicehook = 0.12.0" in man, mod
+    assert "c:\\users" not in man.lower() and "@" not in man, "no private paths or mail in a shipped manifest"
+partner = (ROOT / "mods-builtin" / "scripts" / "partner" / "main.lua").read_text(encoding="utf-8")
+assert not re.search(r"[äöüß]|Partner rufen|Notwehr|Liegeplatz", partner), "the shipped partner mod is in English"
+assert "install(DIRECTORY mods-builtin/scripts/ DESTINATION bin/scripts)" in cmake
+assert '"mods-builtin/"' in (ROOT / "tools" / "export_public_repo.py").read_text(encoding="utf-8")
+_ports = (ROOT / "menu" / "kerosene_ports.inc").read_text(encoding="utf-8")
+assert "if (g_fastRegen) regen::tick();" in _ports and "max / 25" in _ports and "now + 1500" in _ports
+assert "SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER" not in _ports.replace("recharge multiplier native", ""), "the native that did nothing stays out"
+assert "{0x4FD248B1u, 0xE98F6CA0u, 0xECEABCD5u, 0x8B99F1D5u}" in _ports and "countOn(get, v)" in _ports, "siren parts read back"
+assert 'toggle("Fast health regeneration", &g_fastRegen)' in menu and 'action("Police siren on / off"' in menu
+print("built-in mods, Lua API, regen, siren checks PASS")
+
+# Crash on loading a save (2026-12-18): the longer garage spot lists (our memory) are never in place while the game
+# stands still (pause menu), shows a loading screen or fades out, and come back only 15 s after it runs again.
+_gl = menu[menu.index("bool lotsMustRest() {"):]
+_gl = _gl[:_gl.index("\nvoid tickTen() {")]
+assert "MISC::GET_FRAME_COUNT()" in _gl and "DLC::GET_IS_LOADING_SCREEN_ACTIVE()" in _gl and "CAM::IS_SCREEN_FADED_OUT()" in _gl
+assert "g_lotsRestUntil = now + 15000;" in _gl and "useLots(p, false);" in _gl
+assert "void tickHeld() {\n    vhgaragegame::guardLotsForLoads();" in menu, "the guard runs first, also without a player"
+_tt = menu[menu.index("void tickTen() {"):]
+assert _tt.index("if (g_lotsHeldBack) return;") < _tt.index("syncLots();"), "no longer list comes back while held back"
+print("load crash guard checks PASS")
+_tt2 = menu[menu.index("void tickTen() {"):]
+assert _tt2.index("DLC::GET_IS_LOADING_SCREEN_ACTIVE()") < _tt2.index("if (g_lotsHeldBack) return;"), "a load is noticed while the lists are held back"
+assert "newPlayer ||" in _tt2 and "stillTicks >= 2" in menu
+print("re-apply after load checks PASS")
+
+# 2026-12-19, round 2 of the built-in mods: money, dark screen and keys for Lua; six more built-in mods.
+_lh = (ROOT / "menu" / "luahost.cpp").read_text(encoding="utf-8")
+for _f in ('{"cash", vhCash}', '{"cash_add", vhCashAdd}', '{"cash_take", vhCashTake}', '{"dim", vhDim}', '{"key_down", vhKeyDown}'):
+    assert _f in _lh, _f
+assert 'amount < 1 || amount > 5000' in _lh and 'amount < 1 || amount > 20000' in _lh, "Lua money stays in small steps"
+assert "walletAddCash(amount)" in _upstream_inc and "walletTakeCash(amount)" in _upstream_inc
+_take = menu[menu.index("std::string walletTakeCash(int64_t amount) {"):]
+_take = _take[:_take.index("\nstruct IndirectOutcome {")]
+assert "gameCodeMatches(base + kRvaInvPayOut, kPayOutHead" in _take and "kRvaInvPayOut + 19, kPayOutTail" in _take, "code bytes checked"
+assert "if (before < amount)" in _take and "transaction == none" in _take, "never past the wallet; no transaction, no claim"
+assert "kRvaInvPayOut = 0x011FC840" in menu and "kUseUpReason = 0x518E5C1Cu" in menu
+_dim = _upstream_inc[_upstream_inc.index("void drawLuaDim() {"):]
+assert "now - g_luaDim.lastCall > 30000" in _dim, "a dark screen lifts by itself"
+assert _upstream_inc.count("liftLuaDim();") >= 2, "switching a mod off or reloading lifts it"
+assert "drawLuaDim();  // a Lua mod's dark screen" in menu
+for _m in ("sleep", "pet", "courier", "bounty", "houses", "cruise-control"):
+    _dir = ROOT / "mods-builtin" / "scripts" / _m
+    _man = (_dir / "manifest.ini").read_text(encoding="utf-8")
+    _src = (_dir / "main.lua").read_text(encoding="utf-8")
+    assert "default = off" in _man and "author = VINCØ" in _man, _m
+    assert "_INITIATE_SCREEN_FADE_OUT" not in _src and "DELETE_ENTITY" not in _src, _m + ": no guessed or pointer natives"
+print("built-in mods round 2 checks PASS")
+
+# 2026-12-19: police and service vehicles, uniforms, no key needed, marker look, three more built-in mods.
+_svc = (ROOT / "menu" / "service_vehicles.inc").read_text(encoding="utf-8")
+assert '#include "service_vehicles.inc"' in menu and '#include "uniforms.inc"' in menu
+assert "_UNNAMED::_APPLY_VEHICLE_PRESET_BY_HASH" in _svc and "0x526BC3A0u" in _svc, "Kerosene's presets and keep-body list"
+assert "isTracker(p) || has(mine, p)" in _svc, "the police look never puts a tracker on, nor a part the car has"
+assert "deleteVehicle(g_job.v);" in _svc, "the hidden copy is deleted"
+assert "g_allowLibrarySpawn" in _svc, "spawning stays behind the experimental switch"
+assert "svc::spawnSelected();" in menu and "svc::policeLookOnMyCar();" in menu and "svc::prepareForWorkshop();" in menu
+assert "vhuni::wearChosenLook();" in menu and "vhuni::toWardrobe();" in menu and "&vhuni::g_keep" in menu
+_uni = (ROOT / "menu" / "uniforms.inc").read_text(encoding="utf-8")
+for _sig in ("kModelSig", "kLookSig", "kRecordSig", "kDressSig"):
+    assert "gameCodeMatches(g_base + kRva" in _uni and _sig + ", sizeof(" + _sig + ")" in _uni, _sig + " checked before use"
+assert _uni.count("__except (EXCEPTION_EXECUTE_HANDLER)") >= 4, "every game routine under SEH"
+assert "getGameVersion() != vhwallet::kGameBuild" in _uni, "build 1.0.2.1 only"
+assert "if (x.pin[0]) continue;" in _uni, "only catalogue pieces go into the wardrobe"
+assert _uni.count("    {") > 756 and "0x44E21C90u" in _uni
+assert "if (what == \"vehicle\") noKeyWatch(e);" in menu and "g_noKeySpawned = true" in menu
+_lh = (ROOT / "menu" / "luahost.cpp").read_text(encoding="utf-8")
+assert '{"marker_colour", vhMarkerColour}' in _lh and "ownMarker(L, id) &&" in _lh, "only a mod's own markers"
+assert "0x40E921D099D2C9B5ull" in _upstream_inc and "0xC2873E904FA62842ull" in _upstream_inc
+for _m in ("police-duty", "taxi", "speed-records"):
+    _dir = ROOT / "mods-builtin" / "scripts" / _m
+    _man = (_dir / "manifest.ini").read_text(encoding="utf-8")
+    _src = (_dir / "main.lua").read_text(encoding="utf-8")
+    assert "default = off" in _man and "author = VINCØ" in _man and "id = " + _m in _man, _m
+    assert "DELETE_ENTITY" not in _src and "repeat" not in _src, _m + ": no pointer natives, no open loops"
+print("police, uniforms and built-in mods round 3 checks PASS")
+
+# 2026-12-19: the game's own hint box (menu/hud.inc), in-game guides for Lua mods, training values (menu/training.inc)
+_hud = (ROOT / "menu" / "hud.inc").read_text(encoding="utf-8")
+for _sig in ("kObjectiveSetSig", "kHintBuilderSig", "kTipSig", "kToastSig"):
+    assert _sig + ", sizeof(" + _sig + ")" in _hud, _sig + " checked before use"
+assert _hud.count("__except (EXCEPTION_EXECUTE_HANDLER)") >= 3, "every game call under SEH"
+assert "getGameVersion() != vhwallet::kGameBuild" in _hud and "notify(" in _hud, "build 1.0.2.1 only, notification otherwise"
+assert "f.unlock)(f.nativeLock)" in _hud, "the UI lock is always released"
+assert '{"hint", vhHudHint}' in _lh and '{"guide", vhGuide}' in _lh and 'lua_setfield(L, -2, "hud")' in _lh
+assert "vhguide::firstTime(*mm[i]);" in _upstream_inc and "vhguide::tick();" in _upstream_inc
+assert "ViceMenu_Guides.ini" in _upstream_inc and '"How Lua mods work"' in _upstream_inc
+_builtin = ROOT / "mods-builtin" / "scripts"
+_mods = sorted(p.name for p in _builtin.iterdir() if (p / "main.lua").exists())
+assert len(_mods) == 11, _mods
+for _m in _mods:
+    _g = (_builtin / _m / "guide.txt").read_bytes()
+    _lines = [l for l in _g.decode("utf-8").splitlines() if l and not l.startswith("#") and not l.startswith("title:")]
+    assert 1 <= len(_lines) <= 8 and _g.decode("utf-8").startswith("title: "), _m + ": a guide of 1 to 8 steps with a title"
+    for _l in _lines:
+        assert len(_l.encode("utf-8")) <= 255 and all(ord(c) >= 0x20 for c in _l), _m + ": step fits the hint box: " + _l
+_tr = (ROOT / "menu" / "training.inc").read_text(encoding="utf-8")
+assert "replaceBytes(field, &old, &desired, bytes)" in _tr and "!memcmp(before, current, size)" in _tr, "writes compare first"
+assert "g_checked.base == a.base && g_checked.size == a.size" in _tr, "VirtualQuery once per arena, not per check"
+assert "batch < 16" in _tr and "g_nextCheck = now + 1000" in _tr, "bounded search, a check a second"
+assert "getGameVersion() != vhwallet::kGameBuild" in _tr and "ViceMenu_Training.ini" in _tr
+assert '"Set max (level 4)"' in menu and '"Set low (level 1)"' in menu and '"Freeze training (never drops)"' in menu
+assert "vhtrain::tick();" in menu and '#include "training.inc"' in menu and '#include "hud.inc"' in menu
+print("hud, guides and training checks PASS")
+
+# 2026-12-19: performance log (menu/perf.inc)
+_perf = (ROOT / "menu" / "perf.inc").read_text(encoding="utf-8")
+assert "vhperf::tickBegin();\n        VH_PERF_CALL(\"handleInput\"" in menu_raw, "the tick is timed from its first part"
+assert "vhperf::tickEnd();\n        WAIT(0);" in menu_raw, "and up to the wait, so the gap is the game's own frame"
+assert menu_raw.count("VH_PERF_CALL(") >= 45 and "VH_PERF(\"held.every500ms\")" in menu_raw
+assert 'VH_PERF_CALL("lua.frame", g_lua.frame());' in _upstream_raw
+assert "if (span < 60000" in _perf and "g_nextStallLine = now + 10000" in _perf and "g_nextSlowLine = now + 10000" in _perf, "rate-limited"
+assert "gapMs > 5000" in _perf, "pause and loading screens are not counted as frames"
+assert "VirtualQuery" not in _perf and "ofstream" not in _perf, "nothing heavy in the timer"
+assert '"Performance: the last minute"' in menu
+print("performance log checks PASS")
+
+# Police car to keep (2026-12-19): the police car's parts go onto a normal car of the same model, trackers left out
+_svc = (ROOT / "menu" / "service_vehicles.inc").read_text(encoding="utf-8")
+assert 'action("Police car to keep (the one you sit in)", [] { svc::policeToKeeper(); })' in menu_raw
+assert "void policeToKeeper()" in _svc and "void finishKeeper(const Dll& d)" in _svc
+assert "if (g_job.kind == 3) return finishKeeper(d);" in _svc
+_keep = _svc[_svc.index("void finishKeeper"):_svc.index("void prepareForWorkshop")]
+assert "if (isTracker(p)) { ++trackers; continue; }" in _keep, "trackers must stay off the new car"
+assert _keep.index("PED::SET_PED_INTO_VEHICLE(me(), normal, -1)") < _keep.index("deleteVehicle(police)"), \
+    "the player leaves the police car before it is deleted"
+assert "untrack(normal)" in _keep and "moreRegisterVehicle()" in _keep
+assert "rememberSpawn" not in _keep, "the kept car must not be in the list of spawns that get deleted"
+assert "not the car you sit in" in menu_raw
+assert 'action("Make this police car mine (siren and look)", [] { svc::policeToKeeper(); })' in menu_raw
+assert "svc::trackerCount(v) > 0" in menu_raw, "My vehicles points police cars to the keeper row"
+print("police car to keep checks PASS")
+
+# Stutter fix (2026-12-19): game writes check each memory region once, then copy under SEH
+_w = menu_raw[menu_raw.index("bool writeGameBytes(uint64_t address"):]
+_w = _w[:_w.index("\n}\n")]
+assert _w.index("for (const WritableRegion& r : g_writable)") < _w.index("VirtualQuery("), "known regions skip VirtualQuery"
+assert "return sehWriteBytes(address, data, size);" in _w
+assert "__except (EXCEPTION_EXECUTE_HANDLER)" in menu_raw[menu_raw.index("bool sehWriteBytes"):menu_raw.index("struct WritableRegion")]
+for _name in ("garage.makeTen", "garage.syncLots", "garage.tickTen", "garage.refreshPick", "garage.guardLists"):
+    assert '"' + _name + '"' in menu_raw, _name
+print("game write stutter checks PASS")
+
+# Built-in mods review (2026-12-19): no home in a guarded tower, buyers get their money back; ground and spam fixes
+_houses = (ROOT / "mods-builtin" / "scripts" / "houses" / "main.lua").read_text(encoding="utf-8")
+_homes = _houses[_houses.index("local HOMES = {"):_houses.index("local RETIRED")]
+assert "pegassi" not in _homes and "z = 185" not in _homes, "the guarded penthouse is not for sale"
+assert 'RETIRED = {pegassi = {name = "Pegassi Residences penthouse", price = 19500}}' in _houses
+assert "owed = owed + r.price" in _houses and "local function refund()" in _houses, "a retired home is paid back in full"
+assert "math.min(5000, owed)" in _houses, "pay-ins stay within vh.cash_add's $5,000"
+assert "math.abs(p.z - best.z) <= NEAR_UP" in _houses, "standing at a home means about the same height too"
+assert "local function buySpot()" in _houses and "SPOT_PRICE, MAX_SPOTS = 5000, 3" in _houses
+assert "Pegassi" not in (ROOT / "mods-builtin" / "scripts" / "houses" / "guide.txt").read_text(encoding="utf-8")
+_courier = (ROOT / "mods-builtin" / "scripts" / "courier" / "main.lua").read_text(encoding="utf-8")
+assert "PLACE_ENTITY_ON_GROUND_PROPERLY\", job.recipient" in _courier
+_pet = (ROOT / "mods-builtin" / "scripts" / "pet" / "main.lua").read_text(encoding="utf-8")
+assert "paused until the next start" in _pet, "no note every 15 s when the dog cannot be called"
+print("built-in mods review checks PASS")
+
+# vh.find_model (2026-12-19 log: "Pet: dog model not found"): animals are named "Dog (crm_dog_...)" in the model
+# dictionary; the name in brackets finds them too. Every model a built-in mod asks for is in the shipped dictionary.
+_uf = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+assert 'const size_t open = name.rfind(" (");' in _uf and "name.substr(open + 2, name.size() - open - 3)" in _uf
+_names = set()
+for _line in (ROOT / "package" / "bin" / "ViceHook_ModelNames.tsv").read_text(encoding="utf-8").splitlines():
+    _c = _line.split("\t")
+    if len(_c) >= 4 and _c[1] == "spawn_key64" and _c[0] in ("vehicle", "ped", "animal", "object"):
+        _names.add(_c[3])
+        _m = _re.match(r".* \((.+)\)$", _c[3])
+        if _m:
+            _names.add(_m.group(1))
+for _f in sorted((ROOT / "mods-builtin" / "scripts").glob("*/main.lua")):
+    for _s in _re.findall(r'"((?:a|s|crm|csb|ig|u)_[a-z0-9_]+_\d\d)"', _f.read_text(encoding="utf-8")):
+        assert _s in _names, f"{_f.parent.name}: model {_s} is not in ViceHook_ModelNames.tsv"
+print("lua find_model checks PASS")
+
+# Library spawns of people and animals (2026-12-19 log: the waiting call held the menu 15.6 s): sent without waiting,
+# reported by tickPendingLibrarySpawns within 20 s.
+_menu = (ROOT / "menu" / "menu.cpp").read_text(encoding="utf-8")
+assert "if (const uint32_t ticket = spawnPersonSoon(key, position, heading)) {" in _menu
+assert 'VH_PERF_CALL("held.librarySpawns", tickPendingLibrarySpawns());' in _menu
+assert "GetTickCount64() - s.since > 20000" in _menu
+print("library spawn without waiting checks PASS")
+
+# 2026-12-19: every Lua mod is marked as in testing (card, Lua scripts row, switch, guide); About opens from a tab.
+_uf = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+assert 'it.label = m.name + "  (in testing)";' in _uf
+assert '", in testing)", [i] {' in _uf and '"IN TESTING (not confirmed in game yet). "' in _uf
+assert "All Lua mods are still in testing" in _uf
+assert 'RD_OPEN("Versions, build, layer, log path", ABOUT_P)' in (ROOT / "menu" / "redesign_layout.inc").read_text(encoding="utf-8")
+assert "All Lua mods are in testing" in (ROOT / "README.md").read_text(encoding="utf-8")
+print("lua mods in testing checks PASS")
