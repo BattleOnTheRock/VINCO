@@ -1066,6 +1066,10 @@ int vhKeyDown(lua_State* L) {  // ViceHook 0.12's vh.key_down(name) (MIT): the k
     return lua_pushboolean(L, gameOf(L).keyDown(vk)), 1;
 }
 
+int vhSpeedometerCruise(lua_State* L) {  // VINCO 2026-12-19: the speedometer's cruise control owns NUM 9 / NUM + / NUM -
+    return lua_pushboolean(L, gameOf(L).speedometerCruise()), 1;
+}
+
 int vhGiveWeapon(lua_State* L) {
     const Entity ped = checkEntity(L, 1);
     const uint32_t w = lua_isinteger(L, 2) ? static_cast<uint32_t>(lua_tointeger(L, 2)) : joaat(luaL_checkstring(L, 2));
@@ -1155,6 +1159,7 @@ void openApi(lua_State* L, Mod& m) {
         {"cash", vhCash},             {"cash_add", vhCashAdd},    {"cash_take", vhCashTake},
         {"dim", vhDim},
         {"key_down", vhKeyDown},
+        {"speedometer_cruise", vhSpeedometerCruise},
         {"guide", vhGuide},
         {nullptr, nullptr}};
     luaL_newlib(L, vh);

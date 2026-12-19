@@ -53,10 +53,11 @@ target_link_libraries(ViceHook PRIVATE minhook psapi)
 target_compile_options(ViceHook PRIVATE /W4 /EHa)
 
 # The bundled cheat menu: ViceMenu.asi
-add_library(ViceMenu SHARED menu/menu.cpp menu/catalog_logger.cpp menu/candidate_store.cpp menu/luahost.cpp)
+enable_language(ASM_MASM)  # menu/fov_stub.asm (2026-12-19)
+add_library(ViceMenu SHARED menu/menu.cpp menu/catalog_logger.cpp menu/candidate_store.cpp menu/luahost.cpp menu/fov_stub.asm)
 target_link_libraries(ViceMenu PRIVATE ViceHook lua54)
 set_target_properties(ViceMenu PROPERTIES SUFFIX ".asi")
-target_compile_options(ViceMenu PRIVATE /W4 /bigobj /EHa)
+target_compile_options(ViceMenu PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/bigobj> $<$<COMPILE_LANGUAGE:CXX>:/EHa>)
 
 # Release zip layout: bin/ (drop-in files) and SDK/ (headers + import library)
 install(TARGETS ViceHook RUNTIME DESTINATION bin ARCHIVE DESTINATION SDK/lib)
@@ -72,7 +73,7 @@ endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ViceHook_Workshop.tsv")
   install(FILES ViceHook_Workshop.tsv DESTINATION bin)
 endif()
-install(FILES assets/brand/VINCO_Logo.png DESTINATION bin)
+install(FILES assets/brand/VINCO_Logo.png assets/brand/VINCO_Speedo.png DESTINATION bin)
 # Built-in Lua mods: they ship switched off (manifest "default = off"); TOOLS > Lua Mods switches them on.
 install(DIRECTORY mods-builtin/scripts/ DESTINATION bin/scripts)
 # Thumbnail atlas (tools/build_thumb_atlas.py --out .): installed beside the menu when present.

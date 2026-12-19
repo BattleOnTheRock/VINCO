@@ -521,6 +521,7 @@ void spawnSavedCar(size_t i) {
     if (!spawnVehicle(c.model, at, ENTITY::GET_ENTITY_HEADING(me()), &v) || !v.valid())
         return notify("Saved cars: the game refused " + c.name + " (model missing? ViceHook log says why)");
     rememberSpawn(v, "vehicle", c.model);
+    seatIfAsked(v, c.name.c_str());
     std::vector<uint32_t> has(4096);
     const int n = getParts(v, has.data(), static_cast<int>(has.size()));
     int removed = 0, missing = 0;
@@ -1116,6 +1117,7 @@ struct VincoLuaGame : lh::Game {
     }
     void dim(float alpha, uint32_t ms, const std::string& caption) override;
     bool keyDown(int vk) override { return keyHeld(vk); }  // only while the game window is in front
+    bool speedometerCruise() override { return vhgs::g_cruiseKeys; }  // VEHICLE > Handling > Cruise control keys
 } g_luaGame;
 
 // vh.dim: a black layer over the game (under the menu) that fades to the mod's alpha. It lifts by itself 30 s after

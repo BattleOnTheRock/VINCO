@@ -176,6 +176,7 @@ struct {
 const float kRates[] = {1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f};
 const float kScales[] = {1.0f, 0.75f, 0.5f, 0.25f};
 const float kDensity[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
+namespace vhgs { extern bool g_densNative[2]; }  // game_state.inc: Parked cars / Scenario people set their native themselves
 const float kPower[] = {1.0f, 2.0f, 5.0f, 10.0f, 25.0f, 50.0f};
 const char* kGravity[] = {"Normal", "Low", "Very low", "None"};
 const float kRain[] = {0.0f, 0.25f, 0.5f, 1.0f};
@@ -521,7 +522,8 @@ void tickAimedShots(Ped p) {
         !target.valid())
         return;
     if (S.oneShot && ENTITY::IS_ENTITY_A_PED(target)) ENTITY::SET_ENTITY_HEALTH(target, 0, p, FALSE, FALSE);
-    if (S.explosiveAmmo) FIRE::ADD_EXPLOSION(ENTITY::GET_ENTITY_COORDS(target, FALSE), 2, 1.0f, TRUE, FALSE, 0.5f);
+    // Tag 0 = grenade (1.0.2.1 eExplosionTag, VISE docs; tag 2 is the Molotov, only fire)
+    if (S.explosiveAmmo) FIRE::ADD_EXPLOSION(ENTITY::GET_ENTITY_COORDS(target, FALSE), 0, 1.0f, TRUE, FALSE, 0.5f);
 }
 
 // ---------------------------------------------------------------------------
@@ -799,6 +801,28 @@ void moreSetZeroDamage(bool on) {
     for (int type = 0; type < kDamageTypes; ++type) PED::_SET_PED_INDEXED_COMPONENT_FLOAT(p, type, on ? 0.0f : 1.0f);
 }
 
+// One log line per change, so a test leaves proof in the ViceHook log (2026-12-19).
+void moreZeroDamageChanged(bool on) {
+    if (!on) moreSetZeroDamage(false);
+    logLine(on ? "ViceMenu: zero damage ON: 19 damage types x0.0 on the player, every 0.5 s"
+               : "ViceMenu: zero damage OFF: 19 damage types back to x1.0");
+}
+void proofsChanged(bool on) {
+    char b[128];
+    if (!on) {
+        snprintf(b, sizeof(b), "ViceMenu: full damage proofs OFF: mask 0x%08X put back", g_proofsSaved.valid ? static_cast<unsigned>(g_proofsSaved.mask) : 0u);
+        labsRestoreProofs();
+    } else {
+        snprintf(b, sizeof(b), "ViceMenu: full damage proofs ON: mask before 0x%08X, now 0xFF", me().valid() ? static_cast<unsigned>(ENTITY::GET_ENTITY_PROOFS(me())) : 0u);
+    }
+    logLine(b);
+}
+void aiMeleeChanged(int i) {
+    if (i == 0) PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER();
+    static const char* const names[] = {"off (game reset)", "x0 (none)", "x0.25", "x0.5", "x2", "x5"};
+    logLine((std::string("ViceMenu: NPC melee damage ") + names[std::clamp(i, 0, 5)] + (i ? ", set every 0.5 s" : "")).c_str());
+}
+
 void moreSetVision(int mode) {
     mode = std::clamp(mode, 0, 3);
     _UNNAMED::_0x2F40D851A5AE175E(FALSE);
@@ -822,19 +846,21 @@ void moreRestoreAll() {
     if (g_more.noReports) _UNNAMED::_0xD41C3E867A5D4652(FALSE);
     if (p.valid()) {
         if (g_more.silentSteps) PED::SET_PED_CONFIG_FLAG(p, 61, TRUE);
-        if (g_more.zeroDamage) moreSetZeroDamage(false);
         if (g_more.altDamage) moreResetAltDamage();
     }
     moreResetWeapon();
-    if (g_more.aiMelee) PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER();
     if (g_swapOriginalModel) playerModelRestore(true);
     // Kill engine and No gravity are confirmed rows (not Lab): they stay as they are; only the Lab vehicle rows go back.
     moreRestoreVehicle(kMoreTopSpeed | kMoreContact);
     if (g_visionMode) moreSetVision(0);
-    const bool killEngine = g_more.killEngine, noGravity = g_more.noGravity;
+    // Zero damage and NPC melee damage left Labs 2026-12-19 (confirmed on VODKA): they stay as well.
+    const bool killEngine = g_more.killEngine, noGravity = g_more.noGravity, zeroDamage = g_more.zeroDamage;
+    const int aiMelee = g_more.aiMelee;
     g_more = {};
     g_more.killEngine = killEngine;
     g_more.noGravity = noGravity;
+    g_more.zeroDamage = zeroDamage;
+    g_more.aiMelee = aiMelee;
     g_visionMode = 0;
 }
 
@@ -909,11 +935,9 @@ void moreResetAltDamage() {
 void moreTick(Ped p) {
     if (p.valid()) {
         if (g_more.altDamage > 0) moreTickAltDamage(p);
-        if (g_more.aiMelee > 0) PED::SET_AI_MELEE_WEAPON_DAMAGE_MODIFIER(kAiMeleeMults[std::clamp(g_more.aiMelee, 0, 5)]);
         if (g_more.policeOff) MISC::_0xBD98CF676638B3A1(TRUE);
         if (g_more.noReports) _UNNAMED::_0xD41C3E867A5D4652(TRUE);
         if (g_more.silentSteps) PED::SET_PED_CONFIG_FLAG(p, 61, FALSE);
-        if (g_more.zeroDamage) moreSetZeroDamage(true);
         if (g_more.weaponMult > 0) {
             // GET_CURRENT_PED_WEAPON writes the hash through the pointer in its second cell, as the table passes it.
             alignas(8) uint64_t weapon = 0;
@@ -1313,6 +1337,12 @@ void tickLabsSlow() {
         PLAYER::_0x16CA1E254AE061BD(0, 100.f);
     }
     if (g_infiniteFocus && me().valid()) focusFill();  // confirmed in game 2026-12-11 (slot 0)
+    // Confirmed in game 2026-12-19 on VODKA (no longer Lab): zero damage, full damage proofs, NPC melee damage.
+    if (me().valid()) {
+        if (g_labs.proofs) labsApplyProofs(me());
+        if (g_more.zeroDamage) moreSetZeroDamage(true);
+    }
+    if (g_more.aiMelee > 0) PED::SET_AI_MELEE_WEAPON_DAMAGE_MODIFIER(kAiMeleeMults[std::clamp(g_more.aiMelee, 0, 5)]);
     const Vehicle v = myVehicle();
     if (g_labs.armour && me().valid()) armourKeep(me());  // confirmed in game 2026-12-17
     // Confirmed in game 2026-12-16 (no longer Lab): full tank and full nitrous.
@@ -1325,7 +1355,6 @@ void tickLabsSlow() {
     const Ped p = me();
     if (p.valid()) {
         if (g_labs.nightVision) labsSetNightVision(true);
-        if (g_labs.proofs) labsApplyProofs(p);
     }
     moreTick(p);
     if (g_labsVehicle.valid() && v != g_labsVehicle) labsRestoreVehicle(kLabsStrong | kLabsExplode | kLabsLockon);
@@ -1465,7 +1494,9 @@ void giveWeaponSet() {
     notify(std::string(kLoadoutNames[set]) + " set: " + std::to_string(n) + " weapons given - look in your weapon wheel");
 }
 bool g_runIndoors = false;
-extern bool g_war;
+extern bool g_war, g_riot;
+extern int g_riotCrowd;
+extern const float kRiotCrowd[];
 // Fast run OFF: reset the multiplier and clear the old move rate override (an ini of an older build may have set it).
 void stopFastRun() {
     if (nativeExists(0x4670BDA1B8A2937Bull)) _UNNAMED::_0x4670BDA1B8A2937B();
@@ -1536,13 +1567,23 @@ void tickHeld() {
     if (S.traffic != 4) {
         VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(kDensity[S.traffic]);
         VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(kDensity[S.traffic]);
-        VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(kDensity[S.traffic]);
+        if (!vhgs::g_densNative[1]) VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(kDensity[S.traffic]);  // else Parked cars sets it
     }
     if (S.peds != 4) {
         PED::SET_PED_DENSITY_MULTIPLIER_THIS_FRAME(kDensity[S.peds]);
-        PED::SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME(kDensity[S.peds]);
+        if (!vhgs::g_densNative[0]) PED::SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME(kDensity[S.peds]);  // else Scenario people sets it
     }
     if (g_war && g_labsEnabled) PED::SET_PED_DENSITY_MULTIPLIER_THIS_FRAME(3.f);
+    if ((g_riot || (g_war && g_labsEnabled)) && g_riotCrowd > 0) {  // a war starts from 3 times (2 x the crowd step)
+        const float f = (g_war ? 2.f : 1.f) * kRiotCrowd[std::clamp(g_riotCrowd, 0, 4)] * (S.peds != 4 ? kDensity[S.peds] : 1.f);
+        PED::SET_PED_DENSITY_MULTIPLIER_THIS_FRAME(f);
+        PED::SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME(f);
+        if (g_riotCrowd == 4) {  // and traffic: more cars on the road to block, crash and burn
+            const float v = 1.5f * (S.traffic != 4 ? kDensity[S.traffic] : 1.f);
+            VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(v);
+            VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(v);
+        }
+    }
     if (S.timeScale) MISC::SET_TIME_SCALE(kScales[S.timeScale]);
     if (S.neverWanted) {
         PLAYER::CLEAR_PLAYER_WANTED_LEVEL(p);
@@ -1786,6 +1827,8 @@ bool g_hideFog = false;
 bool g_fastRegen = false;  // Player & Vitals: Kerosene's fast health regeneration (menu/kerosene_ports.inc)
 namespace siren { void toggleOnMyVehicle(); }
 namespace vhports::wfix { extern bool g_on, g_letGo, g_timedFix; extern int g_seasonPick; void changed(); std::string statusText(); void letGo(const char* why); bool ready(); bool busy(); uint64_t lockKey(); }
+// game_state.inc (2026-12-19): weather widget, density getters, field of view, teleport on map click.
+namespace vhgs { extern int g_widget, g_widgetPos, g_unit, g_fovPick, g_densPick[2]; extern bool g_mapClickTp, g_densNative[2]; void densityChanged(int i); void fovPicked(int i); void mapClickRemember(); void labsOff(); float drawMenuCard(float x, float y, float w); extern int g_speedoLook, g_speedoPos; extern bool g_cruiseKeys; void drawSpeedo(bool shown); void cruiseToggle(); }
 void buildPeoplePages();
 void tickPeople(int activePage);
 void undoTeleport();
@@ -1902,6 +1945,14 @@ void myVehiclesLoad();
 void myVehiclesRefreshRow();
 void myVehiclesAddCurrent(const char* source, bool quiet);
 void myVehiclesSpawnSelected();
+bool g_seatInSpawn = false;  // Spawn and get in: set for one spawn (seatIfAsked below)
+template <typename Fn>
+void spawnAndGetIn(Fn&& spawn) {
+    g_seatInSpawn = true;
+    spawn();
+    g_seatInSpawn = false;  // the spawn failed or was refused: never seat on a later spawn
+}
+
 void myVehiclesRemoveSelected();
 void garageList();
 void garageCopyToFreeSpot();
@@ -2224,15 +2275,16 @@ void setLabsEnabled(bool on) {
     if (!on) {
         labsRestoreVehicle(kLabsStrong | kLabsExplode | kLabsLockon);
         if (g_labs.nightVision) labsSetNightVision(false);
-        labsRestoreProofs();
-        moreRestoreAll();
+        moreRestoreAll();  // player proofs left Labs 2026-12-19: they stay
+        vhgs::labsOff();   // field of view and density getters
         restoreSnow();
         g_snowPreset = 0;
-        const bool fuel = g_labs.fuel, nitro = g_labs.nitro, armour = g_labs.armour;  // confirmed rows, not Lab any more: they stay
+        const bool fuel = g_labs.fuel, nitro = g_labs.nitro, armour = g_labs.armour, proofs = g_labs.proofs;  // confirmed rows, not Lab any more: they stay
         g_labs = LabsState{};
         g_labs.fuel = fuel;
         g_labs.nitro = nitro;
         g_labs.armour = armour;
+        g_labs.proofs = proofs;
     }
     size_t rows = 0;
     for (Page& page : g_pages)
@@ -2246,8 +2298,8 @@ void buildLabsPage() {
     g_pages[LABS_P] = {"Labs", {
         described(toggle("Experimental features", &g_labsEnabled, [](bool on) { setLabsEnabled(on); }),
                   "Master switch, OFF at every start. It unlocks the rows marked [Lab] on the topic pages. While OFF no [Lab] "
-                  "native is called. Turning it OFF puts back what they changed: vehicle flags and proofs, player proofs, "
-                  "night vision, vision filter, snow, weapon/melee damage, police and vehicle Lab rows. [Lab] natives are "
+                  "native is called. Turning it OFF puts back what they changed: vehicle flags and proofs, "
+                  "night vision, vision filter, snow, weapon damage, police and vehicle Lab rows. [Lab] natives are "
                   "corroborated by name or taken from the cheat table gta6_v6.5.CT with its argument values; none is "
                   "verified in game yet."),
         described(unavailable("Research: friendly factions, damage proofs, police dispatch"),
@@ -2543,13 +2595,13 @@ void build() {
         described(toggle("Infinite body armour", &g_labs.armour, [](bool on) { armourAuto(on); }),
             "Keeps the armour full, checked every 0.5 s. No vest on: one is put on first, as 'Fill body armour now' does. "
             "Confirmed in game 2026-12-17."),
-        lab(toggle("Zero damage (all 19 damage types)", &g_more.zeroDamage, [](bool on) { if (!on) moreSetZeroDamage(false); }),
-            "PED 0x3E81CFC1C0233E07(player, type, 0.0) for type 0..18, 1.0 when OFF. Its handler calls the same game "
-            "function the cheat table's 'Invincible Player' calls directly (checked in the code bytes)."),
-        lab(toggle("Full damage proofs", &g_labs.proofs, [](bool on) { if (!on) labsRestoreProofs(); }),
+        described(toggle("Zero damage (all 19 damage types)", &g_more.zeroDamage, [](bool on) { moreZeroDamageChanged(on); }),
+            "PED 0x3E81CFC1C0233E07(player, type, 0.0) for type 0..18, every 0.5 s, 1.0 when OFF. Its handler calls the same game "
+            "function the cheat table's 'Invincible Player' calls directly (checked in the code bytes). Confirmed in game 2026-12-19 (VODKA)."),
+        described(toggle("Full damage proofs", &g_labs.proofs, [](bool on) { proofsChanged(on); }),
             "Reads the player's proof mask (GET_ENTITY_PROOFS), then SET_ENTITY_PROOFS(player, 0xFF, FALSE) every 0.5 s; "
             "OFF puts the saved mask back. All eight bits at once, as oakboat/gta6master does: what each single bit "
-            "protects against is not known, so no single proofs are offered."),
+            "protects against is not known, so no single proofs are offered. Confirmed in game 2026-12-19 (VODKA)."),
         toggle("No ragdoll", &S.noRagdoll, [](bool on) { if (!on) PED::SET_PED_CAN_RAGDOLL(me(), TRUE); }),
         toggle("Unlimited stamina", &S.stamina),
         described(toggle("Infinite underwater breath", &g_infiniteBreath),
@@ -2850,17 +2902,17 @@ void build() {
             "PED 0x8260873322470EBB(player, current weapon, x) every 0.5 s; the previous weapon goes back to 1.0 on a "
             "switch and when Off. Current weapon via GET_CURRENT_PED_WEAPON as the cheat table reads it. No effect in "
             "game 2026-12-08: now also set on the ped you aim at while shooting (the native may scale the damage a "
-            "ped takes); what happens is logged to the ViceHook log (ViceLogs)."),
+            "ped takes); what happens is logged to the ViceHook log (ViceLogs). 2026-12-19 (VODKA): more damage seen in game while 'Weapon damage (alt native)' was on as well, so which of the two does it is still open: test each alone."),
         lab(choice("Weapon damage (alt native)", &g_more.altDamage, {"Off", "x2", "x5", "x10", "x50", "x100"},
                    [](int i) { if (i == 0) moreResetAltDamage(); }),
             "SET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER(player, x) every 0.5 s, 1.0 when Off (0xEE484EF528851B79, "
             "ped + float). Its name is a third-party guess the code layout contradicts, so the effect is unknown - "
-            "it may scale the damage others deal to you. The two getters are read back and logged on every change."),
-        lab(choice("NPC melee damage", &g_more.aiMelee, {"Off", "x0 (none)", "x0.25", "x0.5", "x2", "x5"},
-                   [](int i) { if (i == 0) PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER(); }),
+            "it may scale the damage others deal to you. The two getters are read back and logged on every change. 2026-12-19: x2 read back as 2.000 (the value is stored); tested only together with 'Weapon damage'."),
+        described(choice("NPC melee damage", &g_more.aiMelee, {"Off", "x0 (none)", "x0.25", "x0.5", "x2", "x5"},
+                   [](int i) { aiMeleeChanged(i); }),
             "SET_AI_MELEE_WEAPON_DAMAGE_MODIFIER(x) every 0.5 s (0x22BE8DAB99B9F212, one float, NativeDB corroborated; "
             "its GTA V hash converts to exactly this one). Off calls the game's own RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER. "
-            "Applies to all NPC punches/melee, not only against you."),
+            "Applies to all NPC punches/melee, not only against you. Confirmed in game 2026-12-19 (VODKA)."),
     }};
     if (Item* row = pageRow(WEAPONS_P, "Weapon set")) row->description = "Select one of the four sets; the details panel lists the weapon groups in it.";
     g_pages[VEHICLE_P] = {"Vehicle Condition", {
@@ -3044,6 +3096,9 @@ void build() {
             "Spawns the selected model 6 m ahead on the experimental library spawn path (needs SETTINGS > Labs > Enable "
             "experimental library spawning), then marks it as not stolen and owned by you (SET_VEHICLE_IS_STOLEN FALSE, "
             "SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER TRUE, as Register does). Remembered for 'Delete my spawned entities'."),
+        described(action("Spawn selected vehicle and get in", [] { spawnAndGetIn([] { myVehiclesSpawnSelected(); }); }),
+            "As 'Spawn selected vehicle', then puts you at the wheel - for vehicles that are hard to get into on foot "
+            "(boats, aircraft, big trucks)."),
         described(action("Add the vehicle I sit in", [] { myVehiclesAddCurrent("added by hand", false); }),
             "Puts the model of your current vehicle on the list (once per model)."),
         confirmed(described(action("Remove selected from the list", [] { myVehiclesRemoveSelected(); }),
@@ -3135,6 +3190,9 @@ void build() {
         described(action("Go to place", [] { moreTeleportPreset(); }),
                   "Teleports to the place above at the table's height (no ground snap, as in the table)."),
         action("To map waypoint", [] { startWaypointTeleport(); }),
+        described(toggle("Teleport on map click", &vhgs::g_mapClickTp, [](bool on) { if (on) vhgs::mapClickRemember(); }),
+            "Set a waypoint on the map: as soon as the map is closed and the game runs again, you are teleported there "
+            "(the same teleport as 'To map waypoint'). A waypoint that was already set when you switched it on is left alone."),
         action("Into the nearest vehicle", [] { enterNearestVehicle(); }),
         action("To the other character", [] { goToOtherCharacter(); }),
         section("Short moves"),
@@ -3183,6 +3241,16 @@ void build() {
         action("Apply", [] { setWeather(S.weather); notify(std::string("Weather: ") + kWeatherNames[S.weather]); }),
         toggle("Keep this weather", &S.holdWeather),
         action("Back to normal weather", [] { S.holdWeather = false; g_weatherOwned = false; MISC::CLEAR_WEATHER_TYPE_PERSIST(); }),
+        described(choice("Weather widget", &vhgs::g_widget, {"Off", "In game", "In the menu", "Both"}),
+            "A small weather card: symbol, temperature, the weather now, what it turns into and how far (%), time and "
+            "wind. In game: over the game in the corner you pick below, hidden while the menu, the pause menu or a shop is "
+            "open. In the menu: on Home, in the right column. Read from the game's weather state once a second (build 1.0.2.1)."
+            " The game has no temperature: it is an estimate from the in-game month, hour and "
+            "sky (Miami-like values). Weather state addresses: facts from VODKA's notes."),
+        described(choice("Widget position", &vhgs::g_widgetPos, {"Top right", "Top left", "Bottom right", "Bottom left"}),
+            "Where the weather widget sits over the game (In game or Both)."),
+        described(choice("Widget units", &vhgs::g_unit, {"\xC2\xB0" "C, kph", "\xC2\xB0" "F, mph"}),
+            "Temperature and wind units of the weather widget."),
         section("Fix game weather"),
         lab(toggle("Fix game weather", &vhports::wfix::g_on, [](bool) { vhports::wfix::changed(); }),
             "The 1.0.2.1 weather is stuck: always early winter, and weather a mission sets stays for hours. On: the season "
@@ -3226,6 +3294,15 @@ void build() {
     g_pages[WORLD_P] = {"World & Traffic", {
         choice("Traffic", &S.traffic, floats(kDensity, "x%.2f")),
         choice("Pedestrians", &S.peds, floats(kDensity, "x%.2f")),
+        lab(choice("Parked cars", &vhgs::g_densPick[1], {"Game's own", "x0 (none)", "x0.25", "x0.5", "x0.75", "x1.25", "x1.5"}, [](int) { vhgs::densityChanged(1); }),
+            "Scales the game's parked-car density live, on top of Traffic: the game's density getter (0x04F566A0) reads a value "
+            "the menu keeps at the game's own value times this factor, so missions that clear the streets still do. 'Game's "
+            "own' puts the getter back. Lower values can help the frame rate in dense areas. Address: VODKA's notes. On VODKA "
+            "the getter is VODKA's own (its traffic density slider), so the factor goes through the game's per-frame "
+            "native instead, as Traffic does."),
+        lab(choice("Scenario people", &vhgs::g_densPick[0], {"Game's own", "x0 (none)", "x0.25", "x0.5", "x0.75", "x1.25", "x1.5"}, [](int) { vhgs::densityChanged(0); }),
+            "Scales the people the game places in scenes (sitting, working, chatting; getter 0x000E9F40), as Parked cars "
+            "does. Pedestrians above scales walking people."),
         toggle("No random trains", &S.noTrains, [](bool on) { if (!on) VEHICLE::SET_RANDOM_TRAINS(TRUE); }),
         toggle("No random boats", &S.noBoats, [](bool on) { if (!on) VEHICLE::SET_RANDOM_BOATS(TRUE); }),
         toggle("Pedestrians flee", &S.fleePeds),
@@ -3233,7 +3310,7 @@ void build() {
         action("Clear the area (50 m)", [] { MISC::CLEAR_AREA(ENTITY::GET_ENTITY_COORDS(me(), FALSE), 50.f, 0); }),
         action("Explosion ahead", [] {
             Vector3 p = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me(), vec(0, 12, 0));
-            FIRE::ADD_EXPLOSION(p, 2, 1.0f, TRUE, FALSE, 1.0f);
+            FIRE::ADD_EXPLOSION(p, 0, 1.0f, TRUE, FALSE, 1.0f);  // grenade (tag 2 is the Molotov)
         }),
         described(toggle("Show the whole map (fog hidden)", &g_hideFog, [](bool on) {
                 if (!on) vh::invoke<void>(0x1B95E258670B3C14ull, FALSE);
@@ -3250,7 +3327,21 @@ void build() {
     g_pages[MISC_P] = {"Display", {
         section("On screen"),
         toggle("Show position", &S.showCoords),
-        toggle("Speedometer", &S.showSpeed),
+        described(toggle("Speedometer", &S.showSpeed),
+            "A round gauge at the bottom while you drive: the ring fills with your speed up to the car's own top speed (the "
+            "game has no known native for engine revs or the gear), the speed in the middle; two small arcs show fuel "
+            "(left) and repair (right), a NOS badge nitrous (blue while it burns); cruise control right above it. "
+            "Units as WORLD > Time & weather > Widget units. Hidden while the menu, the pause menu or a shop is open."),
+        described(choice("Speedometer look", &vhgs::g_speedoLook, {"Gauge (in a vehicle)", "Simple line (always)"}),
+            "Gauge: the round dial, only in a vehicle. Simple line: the old one-line speed, on foot too."),
+        described(choice("Speedometer position", &vhgs::g_speedoPos, {"Bottom right", "Bottom centre", "Right, middle"}),
+            "Where the gauge sits."),
+        described(toggle("Cruise control keys", &vhgs::g_cruiseKeys),
+            "With the menu closed, in a vehicle: NUM 9 holds the speed you drive at (at least 20 kph / 15 mph), NUM + and "
+            "NUM - change it by 10. Braking (S or Space), leaving the car or a crash turn it off; W lets you go faster, "
+            "letting go returns to the set speed. Shown inside the speedometer, never as a notification. The built-in Lua mod Cruise control "
+            "stands aside while these keys are on. Method of VISE's cruise control (MIT)."),
+        described(action("Cruise control on / off", [] { vhgs::cruiseToggle(); }), "The same as NUM 9."),
         action("Log position", [] {
             Vector3 p = ENTITY::GET_ENTITY_COORDS(mover(), FALSE);
             char b[96];
@@ -3260,7 +3351,7 @@ void build() {
         section("Camera"),
         described(toggle("First-person view", &g_firstPerson, [](bool on) { _UNNAMED::_0xF800DCFF50A3EC2B(on ? TRUE : FALSE); }),
             "0xF800DCFF50A3EC2B(TRUE) once when switched ON, (FALSE) when OFF, as the cheat table does. Confirmed in game."),
-        lab(toggle("Freecam", &g_freecam, [](bool on) {
+        described(toggle("Freecam", &g_freecam, [](bool on) {
                 if (on) freecamStart();
                 else if (g_ghost) ghostSet(false);
                 else freecamStop("off");
@@ -3268,10 +3359,16 @@ void build() {
             "A script camera you fly (CREATE_CAMERA DEFAULT_SCRIPTED_CAMERA, then _FLY_CAMERA; RENDER_SCRIPT_CAMS). With the "
             "menu closed: W/A/S/D, Space or E up, Ctrl or Q down, Shift x4, Alt x0.25, Z/X zoom; the mouse turns it. Your "
             "character stays frozen where it was. If the camera does not render within 0.4 s, it flies with your "
-            "character instead (no-clip) and puts it back on exit. Cookie Trainer's freecam."),
-        lab(toggle("Ghost observer", &g_ghost, [](bool on) { ghostSet(on); }),
+            "character instead (no-clip) and puts it back on exit. Cookie Trainer's freecam. Confirmed in game 2026-12-19 (VODKA)."),
+        described(toggle("Ghost observer", &g_ghost, [](bool on) { ghostSet(on); }),
             "Freeze, invisible, everyone and the police ignore you, freecam on - one switch. OFF gives each row back the "
-            "state it had before. Cookie Trainer's Ghost Observer."),
+            "state it had before. Cookie Trainer's Ghost Observer. Confirmed in game 2026-12-19 (VODKA)."),
+        lab(choice("Field of view (game camera)", &vhgs::g_fovPick, {"Normal", "+10%", "+20%", "+30%", "+40%", "+60%"},
+                   [](int i) { vhgs::fovPicked(i); }),
+            "Widens the game's own camera lens, on foot and in vehicles, eased in and out. One instruction of the game "
+            "(the camera's view-angle store at 0x053AFAC5) jumps to a small stub of the menu that widens only the final "
+            "frame. Method as in VI-FirstPerson (erfet, MIT) and gta6-fov-wheel (MIT), our own code. Cutscenes are widened "
+            "as well. Normal lets the values pass unchanged. It switches the script-camera row below off."),
         lab(choice("Wide field of view", &g_wideFov, {"Off", "+10%", "+25%", "+40%", "+60%"}, [](int i) { if (!i) fovRelease(); }),
             "The game has no native for the gameplay camera's FOV, so a script camera takes its place every frame: where "
             "the gameplay camera is, turned the same way, with a wider lens (the view's width x1.1 to x1.6). It steps "
@@ -3508,7 +3605,8 @@ void build() {
                   "Copies the game's loaded weather table (count at RVA 0x0AB45E80, table at 0x0AB45EB8, 0x38 bytes per "
                   "entry; from gta6master) with VirtualQuery + ReadProcessMemory, nothing is called. Each hash is "
                   "matched against known names and ViceHook_NameGuesses.txt; all lines go to the ViceHook log (ViceLogs), and the list "
-                  "fills WORLD > Time & weather > Game weather list. Unknown hashes (e.g. snow, if the game has it) show as 0x..."),
+                  "fills WORLD > Time & weather > Game weather list. Unknown hashes (e.g. snow, if the game has it) show as 0x... "
+                  "Runs by itself once per game start, 10 s after you are in the world; this row reads it again."),
         described(action("Read entity pools", [] { notify(readEntityPools()); }),
                   "Read only: live slots of the ped, vehicle and object pools (globals from KillianG/gta6-mod-sdk; the "
                   "game's own load sites are checked to point at them). Use it before/after a spawn."),
@@ -3849,7 +3947,8 @@ void buildCreditsPage() {
         "teleport (ViceHook 0.15/0.16, Ethan Aldrich); the Lua API's timers, events, JSON, storage and map markers and "
         "the built-in Map markers mod (ViceHook 0.16); vh.key_down and the wallet pay-out behind vh.cash_take "
         "(ViceHook 0.14-0.16); SET_MINIMAP_HIDE_FOW for Show the whole map and the way map markers are drawn (VISE); "
-        "the built-in Courier jobs and Cruise control mods follow VISE's delivery flow and cruise control examples, "
+        "the built-in Courier jobs and Cruise control mods and the speedometer's cruise control follow VISE's delivery flow and "
+        "cruise control examples; the explosion tags of 1.0.2.1 and vehicle health in 0..1 come from VISE's research notes, "
         "Bounty follows Kerosene's Bounties example."));
     rows.push_back(note("ragetools vi-data and vi-natives",
         "Mod item categories and weapon part slots (Vehicle and Weapon Workshop), native research."));
@@ -3869,6 +3968,13 @@ void buildCreditsPage() {
         "Methods and facts learned, no code taken: letilav0/VISE (MIT), a0yark/LeonidaX (MIT), NotHGM/save-garage "
         "(GPL-3.0; also the report that a boost crashes the game on the Pumper and the wheelchair), ghstace/ghst-trainer (GPL-3.0), KLVS and Z-ROX (Modmee), the FearLess cheat table, hexm.net "
         "NativeDB, DurtyFree/gta-vi-data-dumps. Full list with links, licences and checksums: README and NOTICE.md."));
+    rows.push_back(note("VI-FirstPerson (erfet) and gta6-fov-wheel - MIT",
+        "The method of Field of view (game camera): the camera's view-angle store and the final-view getter of build "
+        "1.0.2.1, widening only the final frame. VI-FirstPerson: Copyright (c) 2026 erfet; gta6-fov-wheel: Copyright (c) "
+        "2026 first_person_native contributors; both MIT. Our own code."));
+    rows.push_back(note("VODKA (skuza) - facts only",
+        "The layer VINC\xC3\x98 is tested on (GPL-3.0). Facts from its notes, no code: the game's pause and menu flags, "
+        "the weather state for the weather widget, the parked-car and scenario-people density getters."));
     rows.push_back(note("VIctory and Larp (runtime, not included)",
         "VINC\xC3\x98 runs inside the game started by VIctory / the Larp compatibility layer. Neither is part of "
         "VINC\xC3\x98; both belong to their authors."));
@@ -3932,6 +4038,21 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-19  Release 0.6.0",
+        "Two widgets: the weather widget and the speedometer with cruise control, in rounded glass; field of view, "
+        "density, map-click teleport, spawn and get in, real explosions, more chaos in riots and civil war, the pause "
+        "menu fix (new ViceHook.dll). Details below."));
+    rows.push_back(note("2026-12-19  Speedometer gauge and cruise control",
+        "VEHICLE > Handling: Speedometer is a round glass gauge while you drive (ring up to the car's top speed, kph or mph, "
+        "fuel and repair arcs, NOS badge), cruise control inside it under the speed (NUM 9, NUM + / NUM -), its messages "
+        "in the gauge only. The built-in Lua mod Cruise control stands aside while the speedometer's cruise keys are on "
+        "(vh.speedometer_cruise). The weather widget uses the same rounded, more see-through glass (VINCO_Speedo.png)."));
+    rows.push_back(note("2026-12-19  Weather widget, field of view, density, map click, pause menu",
+        "Weather widget (WORLD > Time & weather): symbol, estimated temperature, the weather now, what it turns into and "
+        "how far, time and wind; once a second, hidden in pause menus. [Lab] Field of view (game camera), [Lab] Parked "
+        "cars and Scenario people density, Teleport on map click. Fixed: F4 could do nothing in the pause menu when the "
+        "game's script that carried the menu ended there (ViceHook.dll changed too). Out of Labs (confirmed on VODKA): "
+        "Zero damage, Full damage proofs, NPC melee damage, Freecam, Ghost observer."));
     rows.push_back(note("2026-12-19  Release 0.5.2",
         "B opens and closes the menu too (for keyboards without F keys; confirmed in game). F4 keeps working; the second "
         "key can be changed or set to none in SETTINGS > Menu > Second key of each menu key."));
@@ -5232,6 +5353,7 @@ const char* kWeatherNameGuesses[] = {
     "am_highpressure", "am_highpressure_cool", "am_clear", "am_clear_cool", "am_sunny", "am_scattered_clouds", "am_clouds", "am_mixed", "am_mixed_heavy", "am_overcast_light", "am_overcast_bright", "am_overcast", "am_haze", "am_haze_cool", "am_veryhaze", "am_misty", "am_patchymist", "am_fog", "am_veryfoggy", "am_seafog", "am_drizzle", "am_shower", "am_heavyshowera", "am_heavyshowerb", "am_rain", "am_heavyrain", "am_convection", "am_thunder", "am_thunder_lightning", "am_thunder_storm", "am_tropical_storm", "am_hurricane", "sandstorm", "highpressure", "sunny", "misty", "fog", "clouds", "overcastdark", "drizzle", "rain", "thunder", "thunderstorm", "hurricane", "shower", "am_highpressure_w", "am_highpressure_cooln_w", "am_clear_w", "am_clear_cooln_w", "am_sunny_w", "am_mixed_w", "am_misty_w", "am_patchymist_w", "am_fog_w", "am_veryfoggy_w", "am_overcast_bright_w", "am_scattered_clouds_w", "am_drizzle_w", "am_shower_w", "am_convection_w", "am_seafog_w", "am_highpressure_sp", "am_highpressure_cooln_sp", "am_clear_sp", "am_sunny_sp", "am_scattered_clouds_sp", "am_mixed_sp", "am_overcast_bright_sp", "am_clouds_sp", "am_drizzle_sp", "am_rain_sp", "am_heavyrain_sp", "am_shower_sp", "am_shower_clear_sp", "am_shower_mixed_sp", "am_shower_mixedh_sp", "am_shower_thin_sp", "am_shower_thick_sp", "am_convection_sp", "am_misty_sp", "am_patchymist_sp", "am_fog_sp", "am_veryfoggy_sp", "am_seafog_sp", "am_highpressure_su", "am_clear_su", "am_sunny_su", "am_clear_cool_su", "am_scattered_clouds_su", "am_scattered_cool_clouds_su", "am_clouds_su", "am_haze_su", "am_haze_cool_su", "am_veryhaze_su", "am_mixed_su", "am_mixed_cool_su", "am_mixed_heavy_su", "am_overcast_bright_su", "am_overcast_bright_cool_su", "am_overcast_su", "am_rain_su", "am_heavyrain_su", "am_shower_su", "am_shower_clear_su", "am_shower_mixed_su", "am_shower_mixedh_su", "am_shower_thin_su", "am_shower_thick_su", "am_heavyshowera_su", "am_heavyshowerb_su", "am_drizzle_su", "am_thunder_su", "am_thunder_thick_su", "am_thunder_lightning_su", "am_thunder_storm_su", "am_tropical_storm_su", "am_convection_su", "am_highpressure_au", "am_clear_au", "am_clear_cool_au", "am_sunny_au", "am_scattered_clouds_au", "am_scattered_clouds_cool_au", "am_clouds_au", "am_mixed_au", "am_mixed_heavy_au", "am_haze_au", "am_overcast_bright_au", "am_overcast_au", "am_rain_au", "am_heavyrain_au", "am_shower_au", "am_shower_clear_au", "am_shower_mixed_au", "am_shower_mixedh_au", "am_shower_thin_au", "am_shower_thick_au", "am_heavyshowera_au", "am_heavyshowerb_au", "am_drizzle_au", "am_thunder_au", "am_thunder_thick_au", "am_thunder_lightning_au", "am_thunder_storm_au", "am_tropical_storm_au", "am_hurricane_au", "am_misty_au", "am_patchymist_au", "am_fog_au", "am_veryfoggy_au", "am_convection_au", "am_seafog_au", "am_mission_stealsafe", "am_mission_confront", "am_mission_escort", "am_mission_escortmb", "am_mission_wheelchair", "am_mission_launchparty", "am_mission_penthouse", "am_mission_confront02", "am_mission_confront03", "am_mission_kidnap", "am_mission_keyscookout", "am_mission_airportfinale", "am_mission_takendeal", "overcast", "hail", "am_hail", "calibration",
     "clear", "extrasunny", "clearing", "neutral", "snow", "snowlight", "blizzard", "xmas", "halloween", "smog", "foggy", "lowpressure", "heatwave", "am_cloudy", "am_light_rain", "am_storm", "am_snow", "am_smog", "am_wind", "am_windy", "am_heatwave", "am_lowpressure", "am_lightning", "tropical_storm", "hurricane_eye", "mixed", "heavyrain", "lightrain", "storm", "haze", "windy", "cloudy", "partly_cloudy", "am_partly_cloudy"};
 std::vector<std::string> g_nameGuesses;  // ViceHook_NameGuesses.txt
+std::unordered_map<Hash, size_t> g_guessByHash;  // joaat(guess) -> index: one hash per guess, once per load
 
 std::string loadNameGuesses() {
     g_nameGuesses.clear();
@@ -5244,14 +5366,15 @@ std::string loadNameGuesses() {
         if (start == std::string::npos || line[start] == '#') continue;
         g_nameGuesses.push_back(line.substr(start));
     }
+    g_guessByHash.clear();
+    for (size_t i = 0; i < g_nameGuesses.size(); ++i) g_guessByHash.emplace(joaat(g_nameGuesses[i].c_str()), i);
     return "Explorer: " + std::to_string(g_nameGuesses.size()) + " name guesses loaded";
 }
 
 std::string nameForHash(Hash hash, const char* const* builtIn, size_t builtInCount) {
     for (size_t i = 0; i < builtInCount; ++i)
         if (joaat(builtIn[i]) == hash) return builtIn[i];
-    for (const auto& guess : g_nameGuesses)
-        if (joaat(guess.c_str()) == hash) return guess;
+    if (const auto f = g_guessByHash.find(hash); f != g_guessByHash.end()) return g_nameGuesses[f->second];
     return {};
 }
 
@@ -5268,6 +5391,9 @@ std::string readGameWeatherList() {
     g_gameWeathers.clear();
     std::vector<std::string> options;
     size_t named = 0;
+    // One log write for the whole list (2026-12-19: 168 single lines, each flushed, held the menu 368 ms).
+    std::string lines;
+    lines.reserve(count * 64);
     for (uint32_t i = 0; i < count; ++i) {
         Hash hash = 0;
         if (!readGame(table + i * kWeatherStride, hash)) break;
@@ -5286,9 +5412,10 @@ std::string readGameWeatherList() {
         options.push_back(name.empty() ? hex : name);
         char snowText[32];
         snprintf(snowText, sizeof(snowText), snow >= 0.f ? ", snow %.2f" : ", snow ?", snow);
-        logLine(("ViceMenu: explorer weather " + std::to_string(g_gameWeathers.size()) + ": " + hex +
-                 (name.empty() ? std::string(" (unknown name)") : " = " + name) + snowText).c_str());
+        lines += "\n    explorer weather " + std::to_string(g_gameWeathers.size()) + ": " + hex +
+                 (name.empty() ? std::string(" (unknown name)") : " = " + name) + snowText;
     }
+    logLine(("ViceMenu: explorer: the game's weather list (" + std::to_string(g_gameWeathers.size()) + " types)" + lines).c_str());
     for (Item& item : g_pages[WEATHER_P].items)
         if (item.value == &g_gameWeatherIndex) item.options = options.empty() ? std::vector<std::string>{"(empty)"} : options;
     g_gameWeatherIndex = 0;
@@ -6082,7 +6209,11 @@ std::vector<Ped> g_peopleList, g_guards;
 Ped g_peopleSel;
 int g_peopleRadius = 1, g_guardCount = 2;
 bool g_riot = false, g_riotMe = false, g_war = false;
-int g_riotLevel = 1, g_warSize = 1, g_warShells = 1;
+int g_riotLevel = 1, g_warSize = 1, g_warShells = 2;
+// Riot crowd (2026-12-19): while Riot is on, the game is asked for more people (and with the last step more cars), so
+// more join and the fight keeps going. Per-frame natives only; multiplied with the Pedestrians / Traffic rows.
+int g_riotCrowd = 1;
+extern const float kRiotCrowd[] = {1.f, 1.5f, 2.f, 3.f, 3.f};
 bool g_guardsFollow = true, g_guardsRide = true, g_guardsDefend = true;
 bool g_peopleDirty = false;
 ULONGLONG g_nextRiot = 0, g_nextGuardTick = 0, g_nextPeopleRefresh = 0;
@@ -6440,6 +6571,11 @@ void buildPeoplePages() {
         "Works at once, for Riot and for Civil war. Brawl: fists, 40 m, 6 of 10 join. Armed: mixed guns, 60 m, 7 of 10. Heavy "
         "weapons: assault rifles, 90 m, drivers get out too. Total chaos: 120 m, everybody, better aim. In a Civil war fists "
         "count as Armed."));
+    rows.push_back(described(choice("Crowd (riot and war)", &g_riotCrowd, {"As the game has it", "More people (x1.5)", "Crowded (x2)", "Packed (x3)", "Packed + traffic"}),
+        "While Riot or Civil war is on, the game is asked for more people around you (walking and sitting ones), so more "
+        "join and the fight goes on longer; in a war twice as many again (x1.5 = 3 times the people, x3 = 6 times). "
+        "'Packed + traffic' also asks for 1.5 times the cars. Works at once; ends with the fight. Multiplied "
+        "with the Pedestrians and Traffic rows (0 there stays 0). More people cost frame rate."));
     rows.push_back(described(toggle("Fighters may attack me", &g_riotMe),
         "For Riot and Civil war: now and then somebody picks you as the target. OFF: they only fight each other (a stray "
         "shot can still hit you)."));
@@ -6450,11 +6586,16 @@ void buildPeoplePages() {
         "troops and calms the rest. Nobody new comes while you are inside a building or below about 18 fps."),
         "People a mission needs can die, and missions near you can fail. Do not save during it.",
         "Start a civil war around you? Mission people near you can be killed."));
-    rows.push_back(lab(choice("Civil war size", &g_warSize, {"Skirmish (10 troops)", "Battle (20 troops)", "War (32 troops)", "All-out war (48 troops)"}),
-        "How many troops the menu keeps alive around you, on top of the people of the game."));
-    rows.push_back(lab(choice("Civil war shelling", &g_warShells, {"Off", "Rare", "Often", "Heavy"}, [](int) { g_nextShell = 0; }),
-        "Explosions 25 to 80 m away from you: about every 17 s, 7 s or 3 s. Never close to the other character or your "
-        "bodyguards."));
+    rows.push_back(lab(choice("Civil war size", &g_warSize, {"Skirmish (10 troops)", "Battle (20 troops)", "War (32 troops)", "All-out war (48 troops)", "Apocalypse (60 troops)"}),
+        "How many troops the menu keeps alive around you, on top of the people of the game. From All-out war on, squads "
+        "of four to seven arrive every 1.5 s. At most 100 people take part, the troops included: with 72 troops and 60 "
+        "more the game crashed (2026-12-19). More people cost frame rate."));
+    rows.push_back(lab(choice("Civil war shelling", &g_warShells, {"Off", "Rare", "Often", "Heavy", "Barrage"}, [](int) { g_nextShell = 0; }),
+        "Salvos of real shells (tank shells, rockets, now and then a dynamite stack; explosion tags of 1.0.2.1 from VISE's "
+        "notes, MIT - before 2026-12-19 the Molotov was used, which only burns) where the fighting is, 25 to 90 m from you: 1-2 impacts every 10-18 s (Rare), 2-3 every 4-8 s, "
+        "3-5 every 1.5-3.5 s (Heavy), 4-6 every 0.7-1.6 s (Barrage). About one salvo in three blows up a car there. Never "
+        "within 20 m of you, near the other character, your bodyguards or the car you came in. The 20-second war line in "
+        "the log counts salvos, impacts and cars."));
     rows.push_back(described(action("Everyone: hands up", [] {
         crowd("Hands up", [](const Ped& p) { holdPerson(p); TASK::TASK_HANDS_UP(p, 10000, me(), -1, 0); });
     }), "TASK_HANDS_UP for everyone in the radius, 10 s."));
@@ -6617,7 +6758,7 @@ void tickImpact() {
     const Vector3 mc = ENTITY::GET_ENTITY_COORDS(p, FALSE);
     const bool tooClose = distanceBetween(at, mc) < 3.f;
     switch (g_impactMode) {
-        case 1: if (!tooClose) FIRE::ADD_EXPLOSION(at, 2, 1.0f, TRUE, FALSE, 1.0f); break;
+        case 1: if (!tooClose) FIRE::ADD_EXPLOSION(at, 0, 1.0f, TRUE, FALSE, 1.0f); break;  // grenade, not the Molotov (2)
         case 2: if (!tooClose) FIRE::START_SCRIPT_FIRE(at, 25.f, Any(0), 1.0f, 0); break;
         case 3: teleport(mover(), vec(at.x, at.y, at.z + 1.0f)); break;
         case 4:
@@ -7783,7 +7924,7 @@ void tickMarks() {
 
 // ---- Wiring ----------------------------------------------------------------------------------------------------
 void tickRound20() {
-    if (g_labsEnabled && !g_rotUnits && g_camMode == CAM_OFF && me().valid()) learnRotationUnits();
+    if (!g_rotUnits && g_camMode == CAM_OFF && me().valid()) learnRotationUnits();  // freecam needs it, Lab or not
     VH_PERF_CALL("r20.tickCamera", tickCamera());
     VH_PERF_CALL("r20.tickAutoDrive", tickAutoDrive());
     VH_PERF_CALL("r20.tickCriminalHold", tickCriminalHold());
@@ -7796,8 +7937,7 @@ void tickRound20() {
 }
 // Labs OFF / Reset all values: everything of round 20 back to the game's own.
 void round20LabsOff() {
-    if (g_ghostActive || g_ghost) ghostSet(false);
-    freecamStop(nullptr);
+    // Freecam and Ghost observer left Labs 2026-12-19 (confirmed on VODKA): they stay on.
     fovRelease();
     g_wideFov = 0;
     if (g_driveMode == 2) driveStop(nullptr);  // the waypoint drive and the body sliders are no Lab rows: they stay
@@ -8984,6 +9124,16 @@ void tickSpawnChecks() {
     }
 }
 
+// Spawn and get in (2026-12-19): some vehicles are hard to enter on foot (boats, aircraft, big trucks, odd doors). The
+// buttons set this for one spawn; the vehicle spawn paths of the libraries, My vehicles and Saved cars then seat you at
+// the wheel (SET_PED_INTO_VEHICLE(ped, vehicle, -1), as Enter nearest vehicle). Lua spawns never seat anyone.
+void seatIfAsked(const Vehicle& v, const char* what) {
+    if (!g_seatInSpawn) return;
+    g_seatInSpawn = false;
+    if (!v.valid() || !ENTITY::DOES_ENTITY_EXIST(v)) return;
+    PED::SET_PED_INTO_VEHICLE(me(), v, -1);
+    logLine((std::string("ViceMenu: spawn and get in: ") + what + " - put at the wheel").c_str());
+}
 void rememberSpawn(const Entity& e, std::string what, uint64_t key = 0) {
     if (!e.valid()) return;
     if (ENTITY::DOES_ENTITY_EXIST(e)) {
@@ -9132,6 +9282,7 @@ void myVehiclesSpawnSelected() {
         rememberSpawn(created, "vehicle", m.key);
         VEHICLE::SET_VEHICLE_IS_STOLEN(created, FALSE);
         VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER(created, TRUE);
+        seatIfAsked(created, m.name.c_str());
     }
     logLine(("ViceMenu: My vehicles: spawn " + m.name + (ok ? " ok" : " failed")).c_str());
     notify(ok ? "My vehicles: " + m.name + " spawned" : "My vehicles: spawn failed (see the ViceHook log)");
@@ -9966,6 +10117,7 @@ void spawnLibraryRecord(int page, int recordIndex) {
         Vehicle created{};
         ok = spawnVehicle(key, position, heading, &created);
         if (ok) rememberSpawn(created, "vehicle", key);
+        if (ok) seatIfAsked(created, record.model_hash.c_str());
     } else if (page == NPC_LIBRARY_P || page == ANIMAL_LIBRARY_P) {
         // 2026-12-19 log: the waiting call held the menu (and the game's script thread) 15.6 s for a model that never
         // loaded. The request now goes over without waiting; tickPendingLibrarySpawns reports it (older ViceHook.dll:
@@ -10339,6 +10491,7 @@ void dispatchMouseClick(float x, float y) {
                 if (g_cursor[page] < 0 || static_cast<size_t>(g_cursor[page]) >= visible.size()) return;
                 const int recordIndex = visible[static_cast<size_t>(g_cursor[page])];
                 if (it->arg == 0) spawnLibraryRecord(page, recordIndex);
+                else if (it->arg == 3) spawnAndGetIn([&] { spawnLibraryRecord(page, recordIndex); });
                 else if (it->arg == 1) notify("Model key: " + libraryRecords(page)[static_cast<size_t>(recordIndex)].model_hash);
                 else if (it->arg == 2) openNameDialog(page, recordIndex);
                 return;
@@ -11642,7 +11795,7 @@ void drawHubChrome(int activePage) {
     frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
     frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.5.2";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.6.0";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();
@@ -11811,7 +11964,12 @@ void draw() {
     if (g_nameDialog.open) drawNameDialog();
 }
 
+#include "speedo_atlas.h"
+#include "game_state.inc"
+
 void drawHud() {
+    vhgs::tick();
+    vhgs::drawWidget();
     if (S.showCoords) {
         Entity e = mover();
         Vector3 p = ENTITY::GET_ENTITY_COORDS(e, FALSE);
@@ -11820,12 +11978,7 @@ void drawHud() {
         vhtheme::rect(0.40f, 0.005f, 0.20f, 0.03f, 0x0E1118D0);
         vhtheme::text(b, 0.50f, 0.009f, 0.018f, kText, 1);
     }
-    if (S.showSpeed) {
-        char b[48];
-        snprintf(b, sizeof(b), "%.0f mph", ENTITY::GET_ENTITY_SPEED(mover()) * 2.23694f);
-        vhtheme::rect(0.86f, 0.86f, 0.12f, 0.05f, 0x0E1118D0);
-        vhtheme::text(b, 0.92f, 0.866f, 0.030f, kOn, 1);
-    }
+    vhgs::drawSpeedo(S.showSpeed);  // 2026-12-19: a round gauge while driving (game_state.inc); cruise control shows there
 }
 
 // With ViceMenu.selftest beside the .asi: once in the world, check reads and

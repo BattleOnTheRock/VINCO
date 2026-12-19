@@ -125,7 +125,8 @@ assert "::SET_RELATIONSHIP_BETWEEN_GROUPS(" not in menu, "relationship arguments
 assert menu.count("ENTITY::SET_ENTITY_PROOFS(") == 4 and "ENTITY::SET_ENTITY_PROOFS(p, 0xFF, FALSE);" in menu
 assert "ENTITY::SET_ENTITY_PROOFS(v, 0xFF, FALSE);" in menu and "g_vehProofsSaved = {true, v, ENTITY::GET_ENTITY_PROOFS(v)};" in menu
 assert "g_proofsSaved.mask = ENTITY::GET_ENTITY_PROOFS(p);" in menu
-assert "labsRestoreProofs();" in labs_page, "Labs OFF restores proofs"
+# 2026-12-19: Full damage proofs left Labs (confirmed on VODKA): the row OFF puts the old mask back, Labs OFF keeps it.
+assert "void proofsChanged(bool on) {" in menu and "labsRestoreProofs();\n    } else {" in menu, "row OFF restores proofs"
 # Reserve ammo is a confirmed row now (round 9): its own OFF puts the game flag back, the Labs switch leaves it alone.
 assert "&g_reserveAmmo, [](bool on) {" in menu and "_0xB97496400434A90C(me(), FALSE)" in menu
 assert "g_reserveAmmo" not in labs_page and "g_labs.ammoReserve" not in menu
@@ -343,7 +344,7 @@ assert "kFowCells = 0x16B59, kFowColumns = 0x131," in menu
 assert "moreRestoreAll();" in labs_page and "moreTick(p);" in menu
 more = menu[menu.index("void moreRestoreAll() {"):menu.index("void moreTick(Ped p) {")]
 for undo in ("_0xBD98CF676638B3A1(FALSE)", "_0xD41C3E867A5D4652(FALSE)", "SET_PED_CONFIG_FLAG(p, 61, TRUE)",
-             "moreSetZeroDamage(false)", "moreResetWeapon()", "moreRestoreVehicle(kMoreTopSpeed | kMoreContact)"):
+             "moreResetWeapon()", "moreRestoreVehicle(kMoreTopSpeed | kMoreContact)"):
     assert undo in more, f"Labs OFF must undo {undo}"
 # round 14: the vehicle restore puts back exactly the bits that were applied
 mrv = menu[menu.index("void moreRestoreVehicle(int bits) {"):menu.index("void moreResetWeapon() {")]
@@ -513,9 +514,8 @@ assert "g_lastPlayerModel = g_swapOriginalModel ? g_swapOriginalModel : ENTITY::
 assert "!PED::IS_PED_HUMAN(target)" in menu and "if (myVehicle().valid()) return notify(\"Player model: get out" in menu
 assert "if (g_swapOriginalModel) playerModelRestore(true);" in menu, "Labs OFF swaps the model back"
 # NPC melee, focus and interior
-assert 'lab(choice("NPC melee damage", &g_more.aiMelee' in menu
+assert 'described(choice("NPC melee damage", &g_more.aiMelee' in menu
 assert "if (i == 0) PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER();" in menu
-assert "if (g_more.aiMelee) PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER();" in menu
 assert 'lab(action("Focus meter: read", [] { focusReadMeter(); })' in menu
 fr = menu[menu.index("void focusReadMeter()"):menu.index("void interiorReadHere()")]
 assert "SET_" not in fr and "VI_CHARGE" not in fr and "VI_FILL" not in fr, "focus row only reads"
@@ -710,7 +710,7 @@ print("round 19 checks PASS")
 # ---- Round 20 (2026-12-11): rows seen in other trainers --------------------------------------------------------
 r20 = menu[menu.index("// ===================================================================== Round 20 (2026-12-11)"):menu.index("std::string hexCells(const uint64_t* cells")]
 # every new row is a Lab row; the save-changing ones are risky as well
-for row in ('lab(toggle("Freecam", &g_freecam', 'lab(toggle("Ghost observer", &g_ghost', 'lab(choice("Wide field of view", &g_wideFov',
+for row in ('described(toggle("Freecam", &g_freecam', 'described(toggle("Ghost observer", &g_ghost', 'lab(choice("Wide field of view", &g_wideFov',
             'described(action("Auto-drive to the waypoint"', 'lab(action("Auto-drive: cruise around"', 'described(action("Stop auto-drive"',
             'risky(described(action("Become the person you aim at"', 'risky(lab(action("Hulk form (Kyle\'s monster)"',
             'described(action("Back to my character"', 'described(action("Shockwave now"', 'described(toggle("Stomp on landing"',
@@ -725,7 +725,7 @@ assert "    peopleLabsOff();\n    round20LabsOff();\n" in menu
 assert "if (item.flag == &g_freecam || item.flag == &g_ghost) return false;" in menu
 off = r20[r20.index("void round20LabsOff() {"):]
 assert "criminalHoldRelease()" not in off, "round 23: the criminal status hold is no longer a Lab row, Labs OFF keeps it"
-for call in ("ghostSet(false)", "freecamStop(nullptr)", "fovRelease()", "driveStop(nullptr)",
+for call in ("fovRelease()", "driveStop(nullptr)",
              "backToStoryCharacter(true)"):
     assert call in off, "Labs OFF: " + call
 # camera: verified within 0.4 s or the next type / no-clip; render off and focus cleared on exit
@@ -946,7 +946,8 @@ assert "    tickWardrobeCheck();\n" in menu
 print("wardrobe checks PASS")
 
 _core = (_P(__file__).resolve().parent.parent / "src" / "core.cpp").read_text(encoding="utf-8")
-assert "if (g_chosen < 0 || now - g_lastTickMs < 33) return;" in _core and "if (thread != g_chosen) return;" in _core, "pause tick only on the elected thread, throttled"
+# 2026-12-19: another script thread may take over only after 1 s without any tick (the elected one ended in the pause menu).
+assert "if (g_chosen < 0 || now - g_lastTickMs < 33) return;" in _core and "if (thread <= 0 || now - g_lastTickMs < 1000) return;" in _core, "pause tick only on the elected thread, throttled"
 print("pause tick checks PASS")
 
 _an = menu[menu.index("void tickAnimalsIgnore(ULONGLONG now) {"):]
@@ -1417,3 +1418,132 @@ assert _body.index("textEditKey(vk, scanCode)") < _body.index("const bool openKe
 assert _body.index("globalSearchKey(vk)") < len(_body) and "if (take(K_OPEN)) setMenuOpen(!g_open);" in menu_raw
 assert "**F4** or **B**" in (ROOT / "README.md").read_text(encoding="utf-8")
 print("second open key B checks PASS")
+
+# ---- 2026-12-19: rows confirmed in game on VODKA leave Labs ------------------------------------------------------
+for row in ('described(toggle("Zero damage (all 19 damage types)"', 'described(toggle("Full damage proofs"',
+            'described(choice("NPC melee damage"', 'described(toggle("Freecam"', 'described(toggle("Ghost observer"'):
+    assert row in menu, row
+assert menu.count("Confirmed in game 2026-12-19 (VODKA).") >= 5
+slow = menu[menu.index("void tickLabsSlow() {"):]
+slow = slow[:slow.index("if (!g_labsEnabled) return;")]
+for call in ("labsApplyProofs(me());", "moreSetZeroDamage(true);", "PED::SET_AI_MELEE_WEAPON_DAMAGE_MODIFIER("):
+    assert call in slow, f"{call} must run with Labs OFF too"
+labs_off = menu[menu.index("void setLabsEnabled(bool on) {"):menu.index("void buildLabsPage() {")]
+assert "labsRestoreProofs();" not in labs_off and "g_labs.proofs = proofs;" in labs_off, "Labs OFF keeps the confirmed proofs"
+assert "g_more.zeroDamage = zeroDamage;" in more and "g_more.aiMelee = aiMelee;" in more
+r20off = menu[menu.index("void round20LabsOff() {"):menu.index("std::string bodyShapeState() {")]
+assert "freecamStop(" not in r20off and "ghostSet(false)" not in r20off, "freecam and ghost stay on with Labs OFF"
+for log in ('"ViceMenu: zero damage ON:', '"ViceMenu: full damage proofs ON:', '"ViceMenu: NPC melee damage "'):
+    assert log in menu, log
+assert 'lab(choice("Weapon damage", &g_more.weaponMult' in menu and "which of the two does it is still open" in menu
+print("vodka confirmed rows checks PASS")
+
+# ---- 2026-12-19: game state (pause flags), weather widget, density getters, field of view, map click teleport ----
+gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+asm = (ROOT / "menu/fov_stub.asm").read_text(encoding="utf-8")
+cm = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+assert "enable_language(ASM_MASM)" in cm and "menu/fov_stub.asm" in cm
+assert "$<$<COMPILE_LANGUAGE:CXX>:/EHa>" in cm, "C++-only flags must not reach ml64"
+assert '#include "game_state.inc"' in menu and "    vhgs::tick();\n    vhgs::drawWidget();\n" in menu
+# only build 1.0.2.1, SEH-guarded reads, no VirtualQuery in the widget / screen path
+assert "getGameVersion() == vhwallet::kGameBuild" in gs and "__try {" in gs and "VirtualQuery(" not in gs
+assert "if (now - g_screenAt < 250) return g_screen;" in gs and "if (now - g_wtAt < 1000) return;" in gs
+for rva in ("0x09848C01", "0x0ABBE2E0", "0x0ABBE2E1", "0x07446278", "0x0999ABD8", "0x04DF8430", "0x01C46AD2",
+            "0x0AB45E80", "0x0AB45EB8", "0x0AB46190", "0x0AB46194", "0x0AB46198", "0x000E9F40", "0x04F566A0",
+            "0x053AFAC5", "0x053D3CD0"):
+    assert rva in gs, rva
+# the widget hides over game screens and the menu; the temperature is called an estimate in the row text
+assert "if (!inGame() || g_open || screen()) return;" in gs
+# 2026-12-19: widget in game / in the menu / both; in the corner; on Home; density through natives where VODKA holds the getter
+assert '{"Off", "In game", "In the menu", "Both"}' in menu and 'choice("Widget position", &vhgs::g_widgetPos' in menu
+assert "const float x = right ? 1.f - w - mx : mx;" in gs and "    const float y = bottom ? (right ? 1.f - h - my : 0.58f) : my;" in gs
+assert "if (page == MAIN) y += vhgs::drawMenuCard(x, y, w);" in (ROOT / "menu/redesign_view.inc").read_text(encoding="utf-8") and "if (!inMenu()) return 0.f;" in gs
+assert "g_densNative[i] = true;" in gs and "if (!vhgs::g_densNative[1]) VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME" in menu
+assert "The game has no temperature: it is an estimate" in menu
+# code patches only after checking the exact bytes; FOV jump written with one 16-byte compare-exchange
+assert "static const uint8_t kStore[5] = {0xC5, 0xFA, 0x11, 0x41, 0x50};" in gs and "_InterlockedCompareExchange128(" in gs
+assert "static const uint8_t kHead[4] = {0xC5, 0xFA, 0x10, 0x05};" in gs and "InterlockedExchange(reinterpret_cast<volatile LONG*>(address)" in gs
+assert 'extern "C" float vhFovFilter(float fov, void* frame)' in gs and "g_fovRecent" in gs
+# the stub keeps flags, volatile integer registers and xmm1-xmm5, then does the game's own store
+for part in ("pushfq", "popfq", "and rsp, -16", "movdqu xmmword ptr [rsp+160], xmm5", "call vhFovFilter",
+             "vmovss dword ptr [rcx+50h], xmm0", "jmp qword ptr [vhFovReturn]"):
+    assert part in asm, part
+# new code-changing rows are Lab rows, Labs OFF undoes them
+for row in ('lab(choice("Parked cars", &vhgs::g_densPick[1]', 'lab(choice("Scenario people", &vhgs::g_densPick[0]',
+            'lab(choice("Field of view (game camera)", &vhgs::g_fovPick'):
+    assert row in menu, row
+assert "vhgs::labsOff();" in menu and "densityUnpatch(i);" in gs
+assert 'described(choice("Weather widget", &vhgs::g_widget' in menu and 'described(toggle("Teleport on map click", &vhgs::g_mapClickTp' in menu
+assert "if (!running || screen() || g_open) return;" in gs, "map click teleport waits until the map is closed"
+# credits for the method and the facts
+assert "VI-FirstPerson" in gs and "(erfet, MIT)" in gs and "gta6-fov-wheel (MIT)" in gs and "GPL-3.0: facts only" in gs
+# pause menu: the tick does not starve when the elected script ends while the frame counter stands
+core = (ROOT / "src/core.cpp").read_text(encoding="utf-8")
+assert "takes over" in core and "if (thread <= 0 || now - g_lastTickMs < 1000) return;" in core
+assert "if (g_lastTickMs && GetTickCount64() - g_lastTickMs > 1000) tickFromScript();" in core
+print("game state checks PASS")
+
+# 2026-12-19: Spawn and get in (vehicles that are hard to enter on foot); Lua spawns never seat anyone
+_m = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
+_up = (ROOT / "menu/upstream_features.inc").read_text(encoding="utf-8")
+assert "void seatIfAsked(const Vehicle& v, const char* what)" in _m and "PED::SET_PED_INTO_VEHICLE(me(), v, -1);" in _m
+assert "g_seatInSpawn = false;  // the spawn failed or was refused" in _m
+assert "else if (it->arg == 3) spawnAndGetIn([&] { spawnLibraryRecord(page, recordIndex); });" in _m
+assert 'described(action("Spawn selected vehicle and get in"' in _m and "seatIfAsked(created, m.name.c_str());" in _m
+assert "seatIfAsked(v, c.name.c_str());" in _up and _up.count("seatIfAsked") == 1
+assert '"SPAWN + GET IN"' in (ROOT / "menu/catalogue_view.inc").read_text(encoding="utf-8")
+assert 'btn("+ GET IN", 5' in (ROOT / "menu/redesign_view.inc").read_text(encoding="utf-8")
+print("spawn and get in checks PASS")
+
+# 2026-12-19: the weather list reads itself once per game start; one log write, names through a hash map
+_m = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
+_gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+assert "void tickWeatherListAtStart()" in _gs and "if (now - since < 10000) return;" in _gs and "tickWeatherListAtStart();" in _gs
+assert "g_guessByHash.find(hash)" in _m and "joaat(guess.c_str()) == hash" not in _m
+assert "lines += \"\\n    explorer weather \"" in _m and _m.count("explorer weather ") == 1
+print("weather list at start checks PASS")
+
+# 2026-12-19: Riot crowd - more people (and cars) while Riot is on, through per-frame natives
+_m = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
+assert 'described(choice("Crowd (riot and war)", &g_riotCrowd' in _m and "if ((g_riot || (g_war && g_labsEnabled)) && g_riotCrowd > 0) {" in _m
+assert "(g_war ? 2.f : 1.f) * kRiotCrowd[std::clamp(g_riotCrowd, 0, 4)] * (S.peds != 4 ? kDensity[S.peds] : 1.f)" in _m
+assert 'RD_ROW(PEOPLE_P, "Crowd (riot and war)", "Crowd (riot and war)", "")' in (ROOT / "menu/redesign_layout.inc").read_text(encoding="utf-8")
+print("riot crowd checks PASS")
+
+# 2026-12-19: shelling in salvos where the fighting is, logged; bigger war; never near you or your car
+_r = (ROOT / "menu/riot.inc").read_text(encoding="utf-8")
+assert "const WarShells kWarShells[] = {{0, 0, 0, 0}, {10000, 18000, 1, 2}" in _r and "kWarShells[std::clamp(g_warShells, 0, 4)]" in _r
+assert "if (distanceBetween(spot, at) < 20.f) return true;" in _r and "v != g_warLastCar && v != myVehicle()" in _r
+assert "shelling: %d salvos, %d impacts, %d cars" in _r and "const int kWarSizes[] = {10, 20, 32, 48, 60};" in _r
+assert "kWarSizes[std::clamp(g_warSize, 0, 3)]" not in _r and "constexpr std::size_t kWarMostFighters = 100;" in _r
+assert "if (g_fighters.size() >= kWarMostFighters) return;" in _r and "g_troopsLeaving.push_back(t.ped);" in _r and "tickPendingTroop() {\n    tickLeavingTroops();" in _r
+print("war chaos checks PASS")
+
+# 2026-12-19: tag 2 is the Molotov in 1.0.2.1 - real explosions use 0 (grenade), 26, 38, 40
+_m = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
+_r = (ROOT / "menu/riot.inc").read_text(encoding="utf-8")
+assert "ADD_EXPLOSION(" in _m and not re.search(r"ADD_EXPLOSION\([^;]*?, 2, ", _m + _r), "no Molotov where an explosion is meant"
+assert "FIRE::ADD_EXPLOSION(hit, shellTag(), 1.0f, TRUE, FALSE, 0.8f);" in _r and "kExpTankShell = 40" in _r
+print("explosion tag checks PASS")
+
+# 2026-12-19: speedometer gauge and cruise control (no invented rev/gear natives; keys left to the Lua mod while it runs)
+_gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+_m = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
+assert "void drawSpeedo(bool shown)" in _gs and "VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v)" in _gs and "RPM" not in _gs.upper().replace("REVS", "")
+assert "if (g_cruiseKeys && !g_open) {" in _gs and "if (keyDown('S') || keyDown(VK_SPACE)) return cruiseStop(\"BRAKE\");" in _gs
+assert "vhgs::drawSpeedo(S.showSpeed);" in _m and 'described(toggle("Cruise control keys", &vhgs::g_cruiseKeys)' in _m
+assert "bool speedometerCruise() override { return vhgs::g_cruiseKeys; }" in (ROOT / "menu/upstream_features.inc").read_text(encoding="utf-8")
+_lua = (ROOT / "mods-builtin/scripts/cruise-control/main.lua").read_text(encoding="utf-8")
+assert "vh.speedometer_cruise()" in _lua and "local function aside()" in _lua
+assert "drawCruise(cx, cy + 0.031f, 0.0165f, 0.0095f, tex, true);  // under the speed, inside the dial" in _gs
+print("speedometer checks PASS")
+
+# 2026-12-19: the gauge from the anti-aliased atlas, fuel / repair / NOS in it, cruise messages in the widget only
+_gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+_cr = _gs[_gs.index("void cruiseStop("):_gs.index("void readCarGauges(")]
+assert "notify(" not in _cr, "cruise control must not use notifications"
+assert 'createTexture("VINCO_Speedo.png")' in _gs and "vhspeedo::kFuel" in _gs and "vhspeedo::kRepair" in _gs and "vhspeedo::kPanel" in _gs
+assert (ROOT / "assets/brand/VINCO_Speedo.png").exists() and (ROOT / "menu/speedo_atlas.h").exists()
+assert "assets/brand/VINCO_Speedo.png" in (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+assert "assets/brand/VINCO_Speedo.png" in (ROOT / "tools/export_public_repo.py").read_text(encoding="utf-8")
+print("speedometer atlas checks PASS")

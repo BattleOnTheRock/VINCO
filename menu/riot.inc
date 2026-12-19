@@ -23,13 +23,30 @@ const RiotLevel kRiotLevels[] = {
     {"Brawl (fists)", 40.f, 24, 60, 350, -1, 0, 0, 25.f},
     {"Armed (normal)", 60.f, 32, 70, 250, 3, 30, 100, 40.f},
     {"Heavy weapons", 90.f, 44, 85, 150, 2, 45, 200, 55.f},
-    {"Total chaos", 120.f, 60, 100, 60, 2, 70, 400, 70.f},
+    {"Total chaos", 120.f, 90, 100, 60, 2, 70, 400, 70.f},  // 2026-12-19: 90 people (was 60), "more chaos"
 };
 const char* kRiotLevelNames[] = {"Brawl (fists)", "Armed (normal)", "Heavy weapons", "Total chaos"};
-const int kWarSizes[] = {10, 20, 32, 48};
+const int kWarSizes[] = {10, 20, 32, 48, 60};  // 60: Apocalypse (2026-12-19; 72 crashed the game, see below)
+// 2026-12-19 22:37: with 72 troops and about 60 more people fighting, three of the game's worker threads crashed at
+// once at 0x05203AAD (an allocation that came back empty, written at +0x97). The war at 48 troops and about 55 people
+// ran for minutes. So at most 100 people take part in a war, the menu's troops included.
+constexpr std::size_t kWarMostFighters = 100;
+std::vector<Ped> g_troopsLeaving;  // the troops of an ended war go a few per frame, not all in one
 constexpr float kWarRadius = 110.f, kWarReach = 100.f;
-struct WarShells { int from, to; };  // ms between two impacts
-const WarShells kWarShells[] = {{0, 0}, {12000, 22000}, {5000, 10000}, {2000, 4500}};
+// Shelling (reworked 2026-12-19: the log of a war showed not one impact noticed). A salvo of several impacts a few
+// metres apart, a quarter to half a second after each other; mostly where the fighting is, sometimes a car there.
+struct WarShells { int from, to, salvoMin, salvoMax; };  // ms between two salvos, impacts per salvo
+const WarShells kWarShells[] = {{0, 0, 0, 0}, {10000, 18000, 1, 2}, {4000, 8000, 2, 3}, {1500, 3500, 3, 5}, {700, 1600, 4, 6}};
+// Explosion tags of build 1.0.2.1 (eExplosionTag, renumbered from GTA V; table from VISE 0.8 docs, MIT): 0 grenade,
+// 2 Molotov (only fire: what the shelling used before), 26 dynamite stack, 38 rocket, 40 tank shell.
+constexpr int kExpGrenade = 0, kExpDynamiteStack = 26, kExpRocket = 38, kExpTankShell = 40;
+int shellTag() {
+    const int r = rand() % 100;
+    return r < 60 ? kExpTankShell : r < 85 ? kExpRocket : r < 95 ? kExpDynamiteStack : kExpGrenade;
+}
+struct ShellSalvo { Vector3 at{}; int left = 0; ULONGLONG next = 0; bool car = false; } g_salvo;
+struct ShellStats { int salvos = 0, impacts = 0, cars = 0, noSpot = 0, spared = 0; } g_shellStats;
+Vehicle g_warLastCar{};  // the car you sat in last: never a target
 struct WarModel { uint64_t key; int set; };  // spawn key and weapon set (vhguard::kGuardGuns)
 const WarModel kWarTroops[] = {
     {0xE30935864A8FDB5Aull, 2},  // s_m_x_aa_armoredswat_00
@@ -107,21 +124,23 @@ void logFight(bool last) {
         if (f.target.valid() && now - f.busyAt < 2500) ++busy;
     }
     for (const ArmJob& j : g_armJobs) waiting += j.quiet ? 1 : 0;
-    char b[240];
+    char b[360];
     snprintf(b, sizeof(b),
              "ViceMenu: %s, %s%s: %zu people, %d joined, %d in a fight, %d waiting for a gun, %zu own troops; %d orders, "
-             "%d out of reach; %.2f ms a tick (worst %.1f)",
+             "%d out of reach; %.2f ms a tick (worst %.1f); shelling: %d salvos, %d impacts, %d cars, %d without a spot, %d spared",
              s.war ? "civil war" : "riot", kRiotLevels[fightLevel()].name, last ? ", end" : "", g_fighters.size(), joined, busy,
-             waiting, g_troops.size(), s.orders, s.unreachable, s.sum / s.ticks, s.worst);
+             waiting, g_troops.size(), s.orders, s.unreachable, s.sum / s.ticks, s.worst, g_shellStats.salvos,
+             g_shellStats.impacts, g_shellStats.cars, g_shellStats.noSpot, g_shellStats.spared);
     logLine(b);
+    g_shellStats = ShellStats{};
     s = FightStats{};
     s.next = now + 20000;
     s.war = g_war;
 }
 // Riot OFF, Civil war OFF, Labs OFF: everyone calms down, the menu's own troops go.
 void stopFighting() {
-    for (const Troop& t : g_troops)
-        if (ENTITY::DOES_ENTITY_EXIST(t.ped)) deletePerson(t.ped);
+    for (const Troop& t : g_troops)  // 2026-12-19 22:31: 69 deleted in one frame, a game error followed; now 6 a frame
+        if (ENTITY::DOES_ENTITY_EXIST(t.ped)) g_troopsLeaving.push_back(t.ped);
     for (const Fighter& f : g_fighters)
         if (!f.troop) fighterRelease(f);
     g_armJobs.erase(std::remove_if(g_armJobs.begin(), g_armJobs.end(), [](const ArmJob& j) { return j.quiet; }), g_armJobs.end());
@@ -130,13 +149,15 @@ void stopFighting() {
     g_squad = WarSquad{};
     g_fightStats = FightStats{};
     g_nextRiot = g_nextTroop = g_nextShell = 0;
+    g_salvo = ShellSalvo{};
+    g_shellStats = ShellStats{};
 }
 
 // ---- who is here: once a second
 void scanFighters(const Vector3& at, ULONGLONG now) {
     const RiotLevel& l = kRiotLevels[fightLevel()];
     const float radius = g_war ? kWarRadius : l.radius;
-    const int most = g_war ? 90 : l.people;
+    const int most = g_war ? std::max(20, static_cast<int>(kWarMostFighters) - static_cast<int>(g_troops.size())) : l.people;
     int fresh = 0;
     for (const Ped& p : peopleNearby(radius, static_cast<std::size_t>(most), radius > 70.f ? 8 : 5)) {  // nearest first
         bool known = false;
@@ -314,7 +335,15 @@ void troopRefused() {
     logLine("ViceMenu: civil war: the game creates no more people right now, next try in 20 s");
 }
 // A person asked for earlier is there: into the war, or away again when it ended meanwhile.
+void tickLeavingTroops() {
+    for (int n = 0; n < 6 && !g_troopsLeaving.empty(); ++n) {
+        const Ped p = g_troopsLeaving.back();
+        g_troopsLeaving.pop_back();
+        if (ENTITY::DOES_ENTITY_EXIST(p)) deletePerson(p);
+    }
+}
 void tickPendingTroop() {
+    tickLeavingTroops();
     if (!g_pendingTroop.ticket) return;
     Ped p{};
     const int state = spawnPersonState(g_pendingTroop.ticket, &p);
@@ -328,7 +357,9 @@ void tickPendingTroop() {
 // Squads of three to five arrive together at one place, for the side that has fewer people.
 void warReinforce(const Ped& self, const Vector3& at, ULONGLONG now) {
     if (g_pendingTroop.ticket || now < g_nextTroop || g_warFrame > 0.055f) return;  // below about 18 fps nobody new
-    if (static_cast<int>(g_troops.size()) >= kWarSizes[std::clamp(g_warSize, 0, 3)]) { g_squad.left = 0; return; }
+    const int size = std::clamp(g_warSize, 0, 4);
+    if (g_fighters.size() >= kWarMostFighters) return;  // the game's limit (see kWarMostFighters)
+    if (static_cast<int>(g_troops.size()) >= kWarSizes[size]) { g_squad.left = 0; return; }
     if (g_squad.left <= 0) {
         int state = 0, rebels = 0;
         for (const Fighter& f : g_fighters)
@@ -336,7 +367,7 @@ void warReinforce(const Ped& self, const Vector3& at, ULONGLONG now) {
         Vector3 spot{};
         g_nextTroop = now + 1500;
         if (!warSpot(self, at, 35.f, 70.f, true, &spot)) return;
-        g_squad = {spot, state <= rebels ? SIDE_STATE : SIDE_REBELS, 3 + rand() % 3, 0};
+        g_squad = {spot, state <= rebels ? SIDE_STATE : SIDE_REBELS, size >= 3 ? 4 + rand() % 4 : 3 + rand() % 3, 0};
     }
     uint64_t key = 0;
     int set = fightLevel() >= 2 ? 2 : rand() % 3;
@@ -356,7 +387,7 @@ void warReinforce(const Ped& self, const Vector3& at, ULONGLONG now) {
     const float heading = std::atan2(-(at.x - spot.x), at.y - spot.y) * 57.29578f;  // towards you
     ++g_squad.made;
     --g_squad.left;
-    g_nextTroop = now + (g_squad.left > 0 ? 200 : 2500);
+    g_nextTroop = now + (g_squad.left > 0 ? 200 : size >= 3 ? 1500 : 2500);
     g_pendingTroop = {spawnPersonSoon(key, spot, heading), g_squad.side, set};
     if (g_pendingTroop.ticket) return;
     Ped p{};  // an older ViceHook.dll: the waiting call
@@ -381,19 +412,64 @@ void tickTroops(const Vector3& at, ULONGLONG now) {
         else ++i;
     }
 }
+// Never near you, the other story character, your bodyguards or the car you came in.
+bool shellSpared(const Vector3& spot, const Vector3& at) {
+    if (distanceBetween(spot, at) < 20.f) return true;
+    const Ped other = otherCharacter();
+    if (other.valid() && ENTITY::DOES_ENTITY_EXIST(other) && distanceBetween(ENTITY::GET_ENTITY_COORDS(other, FALSE), spot) < 20.f) return true;
+    for (const Ped& g : g_guards)
+        if (ENTITY::DOES_ENTITY_EXIST(g) && distanceBetween(ENTITY::GET_ENTITY_COORDS(g, FALSE), spot) < 12.f) return true;
+    return g_warLastCar.valid() && ENTITY::DOES_ENTITY_EXIST(g_warLastCar) &&
+           distanceBetween(ENTITY::GET_ENTITY_COORDS(g_warLastCar, FALSE), spot) < 10.f;
+}
 void warShell(const Ped& self, const Vector3& at, ULONGLONG now) {
-    const WarShells& s = kWarShells[std::clamp(g_warShells, 0, 3)];
-    if (!s.to) { g_nextShell = 0; return; }
-    if (!g_nextShell) { g_nextShell = now + static_cast<ULONGLONG>(s.from); return; }
+    const WarShells& s = kWarShells[std::clamp(g_warShells, 0, 4)];
+    if (const Vehicle mine = myVehicle(); mine.valid()) g_warLastCar = mine;
+    if (!s.to) { g_nextShell = 0; g_salvo.left = 0; return; }
+    if (g_salvo.left > 0) {  // the next impact of this salvo
+        if (now < g_salvo.next) return;
+        --g_salvo.left;
+        g_salvo.next = now + 250 + static_cast<ULONGLONG>(rand() % 300);
+        Vector3 hit = g_salvo.at;
+        if (g_salvo.car) {  // the first impact of some salvos: a car standing there goes up
+            g_salvo.car = false;
+            const Vehicle v = VEHICLE::GET_CLOSEST_VEHICLE(hit, 12.f, 0, 70);
+            if (v.valid() && v != g_warLastCar && v != myVehicle() &&
+                distanceBetween(ENTITY::GET_ENTITY_COORDS(v, FALSE), at) > 20.f) {
+                VEHICLE::EXPLODE_VEHICLE(v, TRUE, FALSE, Entity{});
+                ++g_shellStats.cars;
+                ++g_shellStats.impacts;
+                return;
+            }
+        }
+        const float turn = static_cast<float>(rand() % 628) / 100.f, out = 3.f + static_cast<float>(rand() % 60) / 10.f;
+        hit = vec(hit.x + std::cos(turn) * out, hit.y + std::sin(turn) * out, hit.z);
+        if (shellSpared(hit, at)) { ++g_shellStats.spared; return; }
+        FIRE::ADD_EXPLOSION(hit, shellTag(), 1.0f, TRUE, FALSE, 0.8f);
+        ++g_shellStats.impacts;
+        return;
+    }
+    if (!g_nextShell) { g_nextShell = now + 1500; return; }  // the first salvo soon after the war starts
     if (now < g_nextShell) return;
     g_nextShell = now + static_cast<ULONGLONG>(s.from + rand() % (s.to - s.from));
     Vector3 spot{};
-    if (!warSpot(self, at, 25.f, 80.f, false, &spot)) return;
-    const Ped other = otherCharacter();
-    if (other.valid() && ENTITY::DOES_ENTITY_EXIST(other) && distanceBetween(ENTITY::GET_ENTITY_COORDS(other, FALSE), spot) < 20.f) return;
-    for (const Ped& g : g_guards)
-        if (ENTITY::DOES_ENTITY_EXIST(g) && distanceBetween(ENTITY::GET_ENTITY_COORDS(g, FALSE), spot) < 12.f) return;
-    FIRE::ADD_EXPLOSION(spot, 2, 1.0f, TRUE, FALSE, 0.6f);
+    bool found = false;
+    for (int tries = 0; tries < 6 && !found && !g_fighters.empty(); ++tries) {  // where the fighting is
+        const Fighter& f = g_fighters[static_cast<std::size_t>(rand()) % g_fighters.size()];
+        const float d = distanceBetween(f.at, at);
+        if (f.level < 0 || d < 25.f || d > 90.f) continue;
+        spot = f.at;
+        found = true;
+    }
+    if (!found) found = warSpot(self, at, 25.f, 80.f, false, &spot);
+    if (!found) { ++g_shellStats.noSpot; return; }
+    if (shellSpared(spot, at)) { ++g_shellStats.spared; return; }
+    g_salvo = {spot, s.salvoMin + rand() % (s.salvoMax - s.salvoMin + 1), now, rand() % 100 < 35};
+    if (!g_shellStats.salvos++ ) {
+        char b[120];
+        snprintf(b, sizeof(b), "ViceMenu: civil war: a salvo of %d comes down %.0f m away", g_salvo.left, distanceBetween(spot, at));
+        logLine(b);
+    }
 }
 
 // ---- every frame: one scan a second, up to four people

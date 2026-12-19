@@ -43,6 +43,7 @@ the native or game function they use and where that knowledge comes from.
 ## Contents
 
 - [At a glance](#at-a-glance)
+- [Widgets](#widgets)
 - [Gallery](#gallery)
 - [Compatibility](#compatibility)
 - [Quick start](#quick-start)
@@ -75,7 +76,42 @@ the native or game function they use and where that knowledge comes from.
 | **World** | time, game speed and weather (with the weather fix), events, traffic and population, riots and civil war, interiors, props and the prop editor, story and relationship tools, mission timer freeze |
 | **Mods** | *in testing:* eleven built-in Lua mods as cards (switch, page, guide in the game's hint box), every Lua mod in `mods\scripts`, reload without a restart |
 | **Research** | the discovery logger and its candidates, library reloads, entity explorer and probes, signal recorder, known gaps |
+| **Widgets** | a weather widget and a speedometer with fuel, repair, nitrous and cruise control, in rounded glass ([more](#widgets)) |
 | **Settings** | panel design and the mini bar, second key bindings, Labs and library spawning, saved settings, the performance log, changelog, credits and About for bug reports |
+
+## Widgets
+
+Two small displays for the game screen, each switched on on its own, both in the same rounded, see-through glass and
+drawn from one anti-aliased image (`VINCO_Speedo.png`, rendered by `tools/gen_speedo_atlas.py`). Both hide while the
+menu, the pause menu or a shop is open.
+
+![Speedometer with cruise control and the weather widget](docs/gallery/hud-speedometer.webp)
+
+<sub>Composed from the widgets' own image with the game's layout (`tools/render_hud_showcase.py`), values of a sample drive.</sub>
+
+### Speedometer with cruise control
+
+*VEHICLE › Handling › Speedometer and cruise control*
+
+- A round glass dial while you drive: the ring fills with your speed up to **the car's own top speed** and turns from
+  mint to white to red; above 200 the scale reads in tens, like a rev counter.
+- The speed in the middle, in **kph or mph** (*Widget units*).
+- Two small arcs: **fuel** (left, red under 20 %) and **repair** (right, the lower of engine and body, red under 30 %).
+- A **NOS** badge when nitrous is fitted, blue while it burns.
+- **Cruise control inside the gauge:** NUM 9 holds the speed you drive at, NUM + / NUM − change it by 10; braking (S or
+  Space), leaving the car or a crash end it, W overtakes and letting go returns to the set speed. Its messages appear in
+  the gauge, never as notifications.
+- Three positions (bottom right, bottom centre, right middle); the old one-line speed stays as *Speedometer look*.
+- The game has no known native for engine revs or the gear, so the ring shows speed rather than a guess.
+
+### Weather widget
+
+*WORLD › Time & weather › Weather widget*
+
+- A symbol for the sky, an **estimated temperature** (the game has none: from the in-game month, hour and sky), the
+  weather now, what it turns into and how far along, the time and the wind.
+- In the game, in the menu (a card on *Home*) or both; any of the four corners; °C and kph or °F and mph.
+- Reads once a second and repaints only when a shown value changes.
 
 ## Gallery
 
@@ -464,8 +500,8 @@ group to open it.
 
 - Body armour › INFINITE — *confirmed*
 - Body armour › FILL — *confirmed*
-- Zero damage — *Lab*
-- Full damage proofs — *Lab*
+- Zero damage — *confirmed*
+- Full damage proofs — *confirmed*
 - No ragdoll
 
 *Skills*
@@ -585,13 +621,13 @@ group to open it.
 *On screen*
 
 - Show position
-- Speedometer
 
 *Camera*
 
 - First-person view — *confirmed*
-- Freecam — *Lab*
-- Ghost observer — *Lab*
+- Freecam — *confirmed*
+- Ghost observer — *confirmed*
+- Field of view — *Lab*
 - Wide field of view — *Lab*
 - Stop camera shake
 
@@ -631,7 +667,7 @@ group to open it.
 - One-shot kills
 - Weapon damage — *Lab*
 - Weapon damage — *Lab*
-- NPC melee damage — *Lab*
+- NPC melee damage — *confirmed*
 
 **Workshop**
 
@@ -663,7 +699,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>VEHICLE</b> – 63 rows</summary>
+<summary><b>VEHICLE</b> – 69 rows</summary>
 
 **This vehicle**
 
@@ -716,6 +752,14 @@ group to open it.
 - Speed boost
 - Top speed — *Lab*
 
+*Speedometer and cruise control*
+
+- Speedometer
+- Speedometer look
+- Speedometer position
+- Cruise control keys
+- Cruise control on / off
+
 *Fuel and nitro*
 
 - Infinite fuel (tank never drops) — *Lab, confirmed*
@@ -739,6 +783,7 @@ group to open it.
 - Register as personal vehicle
 - My vehicle › My vehicle
 - My vehicle › SPAWN
+- My vehicle › + GET IN
 - My vehicle › REMOVE
 - Add the vehicle I sit in
 - Auto-add my vehicles — *Lab*
@@ -778,7 +823,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>TRAVEL</b> – 23 rows</summary>
+<summary><b>TRAVEL</b> – 24 rows</summary>
 
 **Go to**
 
@@ -786,6 +831,7 @@ group to open it.
 
 - Map waypoint › TELEPORT
 - Map waypoint › AUTO-DRIVE — *confirmed*
+- Teleport on map click
 - Undo last teleport
 - Place › Place
 - Place › GO
@@ -905,7 +951,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>WORLD</b> – 78 rows</summary>
+<summary><b>WORLD</b> – 84 rows</summary>
 
 **Time & weather**
 
@@ -926,6 +972,9 @@ group to open it.
 - Weather › APPLY
 - Weather › NORMAL
 - Keep this weather
+- Weather widget
+- Widget position
+- Widget units
 
 *Weather fix*
 
@@ -954,6 +1003,8 @@ group to open it.
 
 - Traffic
 - Pedestrians
+- Parked cars — *Lab*
+- Scenario people — *Lab*
 - No random trains
 - No random boats
 
@@ -961,6 +1012,7 @@ group to open it.
 
 - Riot › Intensity
 - Riot › ON
+- Crowd (riot and war)
 - Fighters may attack me
 - Civil war › Size
 - Civil war › Shelling
@@ -1310,6 +1362,7 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | six.mics.dev, gta6.house | none stated | crawled 2026-12-08 to 2026-12-14 | vehicle, ped, animal, prop and weapon preview pictures in `thumbs/`; model classes | `ViceHook_Thumbs.tsv` `f63837210aa493b0cd9c87d593b6bc97a5836ba83745ff4dfa346fab587069d7`; every picture page in `LIBRARY-SHA256SUMS.txt` |
 | viced.gg (WAN Interactive Network), gtafits.com (Akrew) | free use with credit (cleared 2026-12-12) | crawled 2026-12-12 to 2026-12-14 | clothing product pictures in `thumbs/` | see `LIBRARY-SHA256SUMS.txt` |
 | SixStarMods wiki | none stated | read 2026-12-09 | model names and classes in `ViceHook_ModelNames.tsv` | see above |
+| VINCØ's own widget art | MIT (part of VINCØ) | rendered 2026-12-19 by `tools/gen_speedo_atlas.py` (no outside images) | `assets/brand/VINCO_Speedo.png`: speedometer dial, ring, pills and the weather panel | `89382a9595b568a4…` |
 
 ### Methods and facts learned (no code copied unless stated)
 
@@ -1321,10 +1374,13 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | [afkarxyz VicePreviews](https://github.com/afkarxyz/vicehook/releases/tag/VicePreviews) | none stated | SHA-256 `0e4b805f…` read 2026-12-16 | 188 prop pictures in `thumbs/` that no other source had |
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | MIT | `f2386b29371d018e0b5a1eb479a899b830a5a404` | cash, bank and stash getters; the map's waypoint address |
 | [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT | `9cd6ac6cf347831d121271c50e832581719cc9b7` | people and bodyguard commands, control ids and layout, impact-effect probe |
-| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2`, `v0.8.0` `0674cd579013902af0fc9668b1a75a1f4f7d2f48`, `v0.9.0` `67ddc83d2fb10d6a43e71c4c5e5bd8ace34ad308` | research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit; `SET_MINIMAP_HIDE_FOW` (bool) for *Show the whole map*; the hint box method (through ViceHook 0.18, 2026-12-19); its own notes on weapon-wheel items and phone contacts, read for the decision to leave them out |
+| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2`, `v0.8.0` `0674cd579013902af0fc9668b1a75a1f4f7d2f48`, `v0.9.0` `67ddc83d2fb10d6a43e71c4c5e5bd8ace34ad308` | research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit; `SET_MINIMAP_HIDE_FOW` (bool) for *Show the whole map*; the hint box method (through ViceHook 0.18, 2026-12-19); its own notes on weapon-wheel items and phone contacts, read for the decision to leave them out; the explosion tags of 1.0.2.1 (`docs/re-deep`, 2026-12-19: shelling, explosive ammo and impact); the cruise control method of `vehicle_cruise_control.luau` (eased `SET_VEHICLE_FORWARD_SPEED` on all wheels) for the built-in mod and the speedometer's cruise control; vehicle health in 0..1 in this build (re-deep) for the repair arc |
 | [ragetools/vi-natives](https://github.com/ragetools/vi-natives) | none stated | `a8b349159fd28da7a86da203204b39dc5d92173c` | native research: e.g. the player move-speed multiplier `0x80F03F9F84F9BF26`, the walk cap `0x213B0A1D34B279B2`, item-set and shape-test natives |
 | [a0yark/LeonidaX](https://github.com/a0yark/LeonidaX) | MIT | `38edc12c5ec020cab52e5e5ad68740b849c35814` | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
 | [ghstace/ghst-trainer](https://github.com/ghstace/ghst-trainer) | GPL-3.0 | `f647749cc4e4aa45eaa61b8e26f0c909a6fc9436` | in-game confirmation of the waypoint teleport and clean-vehicle methods (facts only) |
+| [erfet/VI-FirstPerson](https://github.com/erfet/VI-FirstPerson) | MIT (Copyright (c) 2026 erfet) | `03f6642eb56f451c82c8cfc786a1d00aeb2bbd31` | the field-of-view method: the camera's view-angle store at `0x053AFAC5`, the final-view getter at `0x053D3CD0`, widening only the final frame in tangent space and skipping values it just returned. VINCØ's own stub (`menu/fov_stub.asm`) and filter |
+| [ChuangHoward902/gta6-fov-wheel](https://github.com/ChuangHoward902/gta6-fov-wheel) | MIT (Copyright (c) 2026 first_person_native contributors) | `83a740dc494e18d5239c8b00f86bbb634b4fffed` | the same field-of-view method (cross-check of the addresses and the lens scaling); nothing copied |
+| [VODKA](https://github.com/skuza-oss/vodka) by skuza | GPL-3.0 | v0.8.1 `da4549a` | facts only, no code (2026-12-19): the game's pause and menu flags and its HUD table (pause and shop menu), the weather state (the two types being blended and how far), the parked-car and scenario-people density getters, the weather patch it shares with Kerosene's fix |
 | [NotHGM/save-garage](https://github.com/NotHGM/save-garage) | GPL-3.0 | `4232e85db6fc4a2ecd35e8611f61f68902dd7c8b`, `81bd97797038f153862b645191b6e7fe57ac8841` (1.64.0) | data reference only: money box sizes and garage items seen in game-written saves; the report that a boost crashes the game on the Pumper and the wheelchair (facts only, our own check) |
 | **worldsmith by worldsmithh** and the worldsmith contributors, as used in [Raxu14/palmline](https://github.com/Raxu14/palmline) | GPL-3.0 | palmline `c7b2a49bac5f595aff21534689c222f180fcd876` | the method of the garage experiment: the game's inventory transaction (addresses, argument order), the item map and item layout, garage size from the `garage_0N` item. VINCØ's own code; credited as worldsmith's notice asks |
 | [mikakod/MKTrainerVI](https://github.com/mikakod/MKTrainerVI) | GPL-3.0 | `ed568e7ba4f5536f6b1f2d1bb2f9c46d1233cc2a` | read for the garage research only; nothing taken |

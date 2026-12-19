@@ -60,6 +60,7 @@ struct Game {
     virtual bool cashTake(int64_t /*amount*/, std::string* why) { if (why) *why = "not available"; return false; }
     virtual void dim(float /*alpha*/, uint32_t /*ms*/, const std::string& /*caption*/) {}
     virtual bool keyDown(int /*vk*/) { return false; }  // vh.key_down (ViceHook 0.12): the key is held now
+    virtual bool speedometerCruise() { return false; }  // vh.speedometer_cruise(): the menu's speedometer has cruise keys on
 };
 
 struct Item {

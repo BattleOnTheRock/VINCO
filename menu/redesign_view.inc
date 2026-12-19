@@ -992,7 +992,7 @@ void rdReadSubject(int group) {
         }
         case 9:  // SETTINGS
             g_rdSubject.kick = "This build";
-            g_rdSubject.big = std::string(vhui::kBrandName) + " 0.5.2";
+            g_rdSubject.big = std::string(vhui::kBrandName) + " 0.6.0";
             g_rdSubject.l1 = getGameVersion() == vhwallet::kGameBuild ? "Game build Scarlett 1.0.2.1 (verified)" : "Unknown game build";
             g_rdSubject.l2 = g_labsEnabled ? "Labs ON: experimental rows unlocked" : "Labs OFF: all safe";
             g_rdSubject.colour = g_labsEnabled ? vhui::kAmber : vhui::kGreen;
@@ -1070,6 +1070,7 @@ void rdDrawContext(int page, int cursor) {
     if (!g_rdSubject.l1.empty()) vhhub::T(vhui::clip(g_rdSubject.l1, 44), x, y + 58, 13, vhui::kSoft);
     if (!g_rdSubject.l2.empty()) vhhub::T(vhui::clip(g_rdSubject.l2, 44), x, y + 80, 12, vhui::kMuted);
     y += 110;
+    if (page == MAIN) y += vhgs::drawMenuCard(x, y, w);  // Home: the weather card (Weather widget: In the menu / Both)
     if (const RdTab* t = rdTab(rdNavTab(page)); t && !t->lives.empty()) {  // read-outs that used to be rows
         float bx = x;
         for (size_t i = 0; i < t->lives.size(); ++i) {
@@ -1254,6 +1255,10 @@ void rdGarageClick(int kind, int arg) {
         }
         if (!n) return notify("My vehicles: sit in a car and press + ADD THE CAR I SIT IN");
         const RdCarCard& c = cars[static_cast<size_t>(g_rdGarageCard)];
+        if (arg == 5) {  // spawn and get in
+            if (c.my >= 0) { g_myVehIndex = c.my; return spawnAndGetIn([] { myVehiclesSpawnSelected(); }); }
+            return spawnAndGetIn([&] { spawnSavedCar(static_cast<size_t>(c.saved)); });
+        }
         if (c.my >= 0) {
             g_myVehIndex = c.my;
             return rdRunRow(DRIVING_P, arg == 1 ? "Spawn selected vehicle" : "Remove selected from the list");
@@ -1345,8 +1350,10 @@ void rdDrawGarageBand() {
     if (n) {
         const RdCarCard& c = cars[static_cast<size_t>(g_rdGarageCard)];
         btn("SPAWN", 1, vhui::kPrimary, 96);
+        btn("+ GET IN", 5, vhui::kOutline, 96);
         btn(c.my >= 0 ? "REMOVE \xE2\x80\xA6" : "SAVED CARS  \xE2\x80\xBA", 2, vhui::kQuiet, 132);
-        vhhub::TC(vhui::clip(c.name, 26), bx + 4, by, 32, 12, vhui::kSoft);
+        const float room = L.x + L.w - 16 - (n > per ? 96.f : 0.f) - bx - 4;  // up to the page buttons
+        vhhub::TC(vhui::clip(c.name, static_cast<size_t>(std::max(6.f, room / 7.f))), bx + 4, by, 32, 12, vhui::kSoft);
     }
     if (n > per) {
         bx = L.x + L.w - 16 - 2 * 40 - 8;

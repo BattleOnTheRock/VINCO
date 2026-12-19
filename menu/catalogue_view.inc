@@ -430,6 +430,13 @@ void catDrawInspector(int page, const vhcatalog::ModelRecord* record, int pos, i
     const vhhub::Rect act{x, y, w, 46};
     if (player) {
         vhui::button(act, "PLAYER MODEL", vhui::kLocked, 14);
+    } else if (page == VEHICLE_HANGAR_P && g_allowLibrarySpawn) {  // vehicles: in front of you, or with you at the wheel
+        const float half = (w - 8) / 2;
+        const vhhub::Rect a{x, y, half, 46}, b{x + half + 8, y, half, 46};
+        vhui::button(a, "SPAWN", vhui::kPrimary, 14);
+        hitRect(a, HIT_LIBRARY_ACTION, 0);
+        vhui::button(b, "SPAWN + GET IN", vhui::kOutline, 14);
+        hitRect(b, HIT_LIBRARY_ACTION, 3);
     } else {
         vhui::button(act, g_allowLibrarySpawn ? "SPAWN (EXPERIMENTAL)" : "SPAWN LOCKED",
                      g_allowLibrarySpawn ? vhui::kPrimary : vhui::kLocked, 14);
@@ -439,6 +446,8 @@ void catDrawInspector(int page, const vhcatalog::ModelRecord* record, int pos, i
     const std::string note = player ? "Player model - it is never imported or spawned as an NPC."
                              : !g_allowLibrarySpawn
                                  ? "EXPERIMENTAL \xC2\xB7 LOCKED - turn on SETTINGS > Labs > Enable experimental library spawning."
+                                 : page == VEHICLE_HANGAR_P
+                                 ? "Experimental spawn. + GET IN puts you at the wheel (boats, aircraft, big trucks). Remembered for Delete my spawned entities."
                                  : "Experimental spawn; spawned entities are remembered (Settings > Delete my spawned entities).";
     for (const auto& line : vhui::wrapText(note, 50, 2)) {
         vhhub::T(line, x, y, 12, player || !g_allowLibrarySpawn ? vhui::kAmber : vhui::kMuted);

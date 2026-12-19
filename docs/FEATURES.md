@@ -8,7 +8,7 @@ sections; *A › B* is control B of the merged row A). Do not edit by hand.
 dialog); *known gap* = the row text says it had no effect in game; *-* = a regular row (released, no explicit
 note in its text).
 
-Rows listed: 386. Confirmed in their text: 43. Lab: 49. Risky: 14. Known gaps: 1.
+Rows listed: 399. Confirmed in their text: 48. Lab: 47. Risky: 14. Known gaps: 1.
 
 ## HOME
 
@@ -37,8 +37,8 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Body armour › INFINITE | toggle | confirmed |
 | Body armour › FILL | action | confirmed |
-| Zero damage | toggle | Lab |
-| Full damage proofs | toggle | Lab |
+| Zero damage | toggle | confirmed |
+| Full damage proofs | toggle | confirmed |
 | No ragdoll | toggle | - |
 
 **Skills**
@@ -188,15 +188,15 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | State |
 |---|---|---|
 | Show position | toggle | - |
-| Speedometer | toggle | - |
 
 **Camera**
 
 | Row | Kind | State |
 |---|---|---|
 | First-person view | toggle | confirmed |
-| Freecam | toggle | Lab |
-| Ghost observer | toggle | Lab |
+| Freecam | toggle | confirmed |
+| Ghost observer | toggle | confirmed |
+| Field of view | choice | Lab |
 | Wide field of view | choice | Lab |
 | Stop camera shake | action | - |
 
@@ -242,7 +242,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | One-shot kills | toggle | - |
 | Weapon damage | choice | Lab |
 | Weapon damage | choice | Lab |
-| NPC melee damage | choice | Lab |
+| NPC melee damage | choice | confirmed |
 
 ### Workshop
 
@@ -346,6 +346,16 @@ Built at run time (catalogue, list or cards): see the menu.
 | Speed boost | action | - |
 | Top speed | choice | Lab |
 
+**Speedometer and cruise control**
+
+| Row | Kind | State |
+|---|---|---|
+| Speedometer | toggle | - |
+| Speedometer look | choice | - |
+| Speedometer position | choice | - |
+| Cruise control keys | toggle | - |
+| Cruise control on / off | action | - |
+
 **Fuel and nitro**
 
 | Row | Kind | State |
@@ -376,6 +386,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Register as personal vehicle | action | - |
 | My vehicle › My vehicle | choice | - |
 | My vehicle › SPAWN | action | - |
+| My vehicle › + GET IN | action | - |
 | My vehicle › REMOVE | action | - |
 | Add the vehicle I sit in | action | - |
 | Auto-add my vehicles | toggle | Lab |
@@ -430,6 +441,7 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Map waypoint › TELEPORT | action | - |
 | Map waypoint › AUTO-DRIVE | action | confirmed |
+| Teleport on map click | toggle | - |
 | Undo last teleport | action | - |
 | Place › Place | choice | - |
 | Place › GO | action | - |
@@ -593,6 +605,9 @@ Built at run time (catalogue, list or cards): see the menu.
 | Weather › APPLY | action | - |
 | Weather › NORMAL | action | - |
 | Keep this weather | toggle | - |
+| Weather widget | choice | - |
+| Widget position | choice | - |
+| Widget units | choice | - |
 
 **Weather fix**
 
@@ -628,6 +643,8 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Traffic | choice | - |
 | Pedestrians | choice | - |
+| Parked cars | choice | Lab |
+| Scenario people | choice | Lab |
 | No random trains | toggle | - |
 | No random boats | toggle | - |
 
@@ -637,6 +654,7 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Riot › Intensity | row | - |
 | Riot › ON | row | - |
+| Crowd (riot and war) | row | - |
 | Fighters may attack me | row | - |
 | Civil war › Size | row | - |
 | Civil war › Shelling | row | - |

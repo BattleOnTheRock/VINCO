@@ -3,6 +3,9 @@
 -- than the set speed. Built-in mod of VINCO (MIT), off until you switch it on in MODS > Built-in.
 -- After VISE's vehicle_cruise_control.luau (github.com/letilav0/VISE, MIT): SET_VEHICLE_FORWARD_SPEED eased towards the
 -- target on all four wheels, off on brake.
+-- Since 2026-12-19 the menu's speedometer has the same cruise control with the same keys, shown in the gauge. While
+-- its keys are on (VEHICLE > Handling > Cruise control keys), this mod stands aside: no keys, no notifications;
+-- the speed limiter and the page buttons hand over too.
 
 local MIN_KMH, MAX_KMH, STEP = 20, 280, 10
 local target = vh.store.get("target_kmh", 80)
@@ -10,6 +13,8 @@ local limiter = vh.store.get("limiter", false)
 local on, car, last = false, nil, 0
 
 local function n(name, ...) return vh.native(name, ...) end
+-- The speedometer handles cruise control: then this mod does nothing (older VINCO builds lack the function).
+local function aside() return vh.has("speedometer_cruise") and vh.speedometer_cruise() end
 local function myCar()
   local me = n("PLAYER::PLAYER_PED_ID")
   return me and n("PED::GET_VEHICLE_PED_IS_USING", me, false)
@@ -23,6 +28,7 @@ local function stop(why)
 end
 
 local function toggle()
+  if aside() then return end
   if on then return stop() end
   local v = myCar()
   if not v then return vh.notify("Cruise control: get in a vehicle first") end
@@ -34,6 +40,7 @@ local function toggle()
 end
 
 local function change(by)
+  if aside() then return end
   target = math.max(MIN_KMH, math.min(MAX_KMH, target + by))
   vh.store.set("target_kmh", target)
   vh.notify("Cruise control: " .. target .. " km/h")
@@ -41,6 +48,7 @@ end
 
 vh.on_frame(function()
   if not on and not limiter then return end
+  if aside() then on, car = false, nil; return end
   local v = myCar()
   if on and v ~= car then return stop("you left the vehicle") end
   if not v then return end
@@ -70,4 +78,5 @@ page:toggle("Speed limiter (never faster than the set speed)", limiter, function
   vh.store.set("limiter", x)
 end)
 page:info("Keys (menu closed): numpad 9 on/off, numpad + / - speed. S or Space brakes it off.")
+page:info("While VEHICLE > Handling > Cruise control keys is on, the speedometer's cruise control has these keys and this mod stands aside.")
 page:info("Untested in game: tell us what works.")

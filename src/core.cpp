@@ -427,7 +427,16 @@ void onTick() {
     if (frame == g_lastFrame) {
         if (g_chosen < 0 || now - g_lastTickMs < 33) return;
         thread = callInt(g_thisThread);
-        if (thread != g_chosen) return;
+        if (thread != g_chosen) {
+            // 2026-12-19 (VODKA, pause menu): the elected script ended while the frame counter stood, so no election
+            // could run (it counts frames) and the menu got no tick for minutes: F4 did nothing. After 1 s without a
+            // tick the script thread calling now takes over; the frame-based election runs again once the game goes on.
+            if (thread <= 0 || now - g_lastTickMs < 1000) return;
+            vhLog("game script thread %lld silent for %.1f s while the frame counter stands: thread %lld takes over",
+                  static_cast<long long>(g_chosen), (now - g_lastTickMs) / 1000.0, static_cast<long long>(thread));
+            g_chosen = thread;
+            g_chosenSeen = frame;
+        }
         if (!g_frozenLogged) {
             vhLog("game frame counter stopped (pause menu?): plugin scripts tick on the wall clock meanwhile");
             g_frozenLogged = true;
@@ -476,7 +485,11 @@ std::atomic<bool> g_timerFrozen{false};
 std::atomic<int32_t> g_timerOffset{0}, g_timerFrozenAt{0};
 bool g_timerWasFrozen = false;
 
+void tickFromScript();
 void hkGameTimer(NativeContext* ctx) {
+    // Second way in (2026-12-19): in the pause menu PLAYER_PED_ID may not be called for minutes, GET_GAME_TIMER is.
+    // Only after 1 s without a tick, so this costs one GetTickCount64 per call otherwise.
+    if (g_lastTickMs && GetTickCount64() - g_lastTickMs > 1000) tickFromScript();
     g_origGameTimer(ctx);
     if (!ctx->ret) return;
     const int32_t real = static_cast<int32_t>(ctx->ret[0]);
@@ -488,14 +501,18 @@ void hkGameTimer(NativeContext* ctx) {
     ctx->ret[0] = static_cast<uint64_t>(static_cast<int64_t>(shown));
 }
 
-void hkPlayerPedId(NativeContext* ctx) {
+void tickFromScript() {
     bool idle = false;
-    if (ctx->argc >= 0 && g_ticking.compare_exchange_strong(idle, true)) {
+    if (g_ticking.compare_exchange_strong(idle, true)) {
         t_ours = true;
         tickGuarded();
         t_ours = false;
         g_ticking = false;
     }
+}
+
+void hkPlayerPedId(NativeContext* ctx) {
+    if (ctx->argc >= 0) tickFromScript();
     g_origPlayerPedId(ctx);
 }
 

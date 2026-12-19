@@ -33,7 +33,7 @@ Checksums: SHA256SUMS.txt on the release page. Licences and credits: mods\\VINCO
 Built-in Lua mods (scripts folder) are off until you switch them on in MODS > Built-in. They are in testing:
 the interfaces they use are not confirmed in game yet.
 
-Uninstall: delete ViceHook.dll, ViceMenu.asi, VINCO_Logo.png, the ViceHook_*.tsv files, the VINCO-* files and the
+Uninstall: delete ViceHook.dll, ViceMenu.asi, VINCO_Logo.png, VINCO_Speedo.png, the ViceHook_*.tsv files, the VINCO-* files and the
 thumbs folder from the mods folder, and the eleven built-in mods in scripts\\ (and ViceLogs and ViceMenu_*.ini if you like).
 """
 
@@ -65,7 +65,7 @@ Logger filled stay as they are.
 - `scripts/`: eleven built-in Lua mods (Partner, Map markers, Sleep, Pet dog, Courier jobs, Bounty, Buy a home,
   Cruise control, Police duty, Taxi fares, Speed records), off until you switch them on in MODS › Built-in.
   **In testing:** the interfaces they use are not confirmed in game yet
-- `VINCO_Logo.png` and the licence files (`VINCO-LICENSE`, `VINCO-NOTICE.md`, MinHook, Lua and Kerosene licences)
+- `VINCO_Logo.png`, `VINCO_Speedo.png` (speedometer and widget art) and the licence files (`VINCO-LICENSE`, `VINCO-NOTICE.md`, MinHook, Lua and Kerosene licences)
 
 {news}### Highlights
 - {rows} menu rows in ten groups with short tabs (Home, Me, Inventory, Vehicle, Travel, People, World, Mods, Research,
