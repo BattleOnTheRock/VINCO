@@ -1,4 +1,4 @@
-"""Renders the README showcase of the in-game HUD (2026-12-19): docs/gallery/hud-speedometer.webp, 1600 x 900.
+"""Renders the README showcase of the in-game HUD (2026-12-19): docs/images/hud-speedometer.webp, 1600 x 900.
 
 The speedometer and the weather widget are composed from the same atlas the menu draws in game
 (assets/brand/VINCO_Speedo.png, menu/speedo_atlas.h) with the same layout numbers as menu/game_state.inc and the same
@@ -14,7 +14,7 @@ import re
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "docs" / "gallery" / "hud-speedometer.webp"
+OUT = ROOT / "docs" / "images" / "hud-speedometer.webp"  # not docs/gallery: render_gallery.py empties that folder
 W, H = 1600, 900
 FONT = "C:/Windows/Fonts/seguisb.ttf"
 SYMBOL = "C:/Windows/Fonts/seguisym.ttf"

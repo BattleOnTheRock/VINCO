@@ -85,7 +85,7 @@ Two small displays for the game screen, each switched on on its own, both in the
 drawn from one anti-aliased image (`VINCO_Speedo.png`, rendered by `tools/gen_speedo_atlas.py`). Both hide while the
 menu, the pause menu or a shop is open.
 
-![Speedometer with cruise control and the weather widget](docs/gallery/hud-speedometer.webp)
+![Speedometer with cruise control and the weather widget](docs/images/hud-speedometer.webp)
 
 <sub>Composed from the widgets' own image with the game's layout (`tools/render_hud_showcase.py`), values of a sample drive.</sub>
 
