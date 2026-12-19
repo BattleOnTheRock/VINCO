@@ -34,7 +34,7 @@ Built-in Lua mods (scripts folder) are off until you switch them on in MODS > Bu
 the interfaces they use are not confirmed in game yet.
 
 Uninstall: delete ViceHook.dll, ViceMenu.asi, VINCO_Logo.png, the ViceHook_*.tsv files, the VINCO-* files and the
-thumbs folder from the mods folder, and the eleven built-in mods in scripts\ (and ViceLogs and ViceMenu_*.ini if you like).
+thumbs folder from the mods folder, and the eleven built-in mods in scripts\\ (and ViceLogs and ViceMenu_*.ini if you like).
 """
 
 NOTES = """**VINCØ {version}** – a free, mouse-and-keyboard mod menu for GTA VI story mode,
