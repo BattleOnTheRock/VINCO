@@ -1545,5 +1545,6 @@ assert "notify(" not in _cr, "cruise control must not use notifications"
 assert 'createTexture("VINCO_Speedo.png")' in _gs and "vhspeedo::kFuel" in _gs and "vhspeedo::kRepair" in _gs and "vhspeedo::kPanel" in _gs
 assert (ROOT / "assets/brand/VINCO_Speedo.png").exists() and (ROOT / "menu/speedo_atlas.h").exists()
 assert "assets/brand/VINCO_Speedo.png" in (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-assert "assets/brand/VINCO_Speedo.png" in (ROOT / "tools/export_public_repo.py").read_text(encoding="utf-8")
+if (ROOT / "tools/export_public_repo.py").exists():  # maintainer-only, not in the public repository
+    assert "assets/brand/VINCO_Speedo.png" in (ROOT / "tools/export_public_repo.py").read_text(encoding="utf-8")
 print("speedometer atlas checks PASS")
