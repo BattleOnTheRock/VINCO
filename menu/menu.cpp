@@ -3932,11 +3932,14 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-19  Release 0.5.1",
+        "The mouse pointer shows in the open menu on VODKA again (confirmed in game), VODKA as the test layer, Linux "
+        "through Wine / Proton."));
     rows.push_back(note("2026-12-19  VODKA as the test layer, Linux",
         "VINCØ is tested and developed on VODKA from now on (CNF-Larp up to 0.5.0). Linux works through Wine / Proton "
         "with a layer that runs on Linux, such as VODKA. The phone guard reads VODKA's bindings.ini; Fix game weather "
         "stays and says when VODKA's own weather or rain fix acts on the weather too. Fixed: the mouse pointer was "
-        "invisible in the open menu on VODKA (new ViceHook.dll)."));
+        "invisible in the open menu on VODKA (new ViceHook.dll; confirmed in game)."));
     rows.push_back(note("2026-12-19  Release 0.5.0",
         "The new menu layout, eleven built-in Lua mods with guides, police cars to keep, uniforms, training values, the "
         "performance log and the fixes below."));
@@ -11635,7 +11638,7 @@ void drawHubChrome(int activePage) {
     frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
     frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.5.0";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.5.1";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();
