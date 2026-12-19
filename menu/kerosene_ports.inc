@@ -673,6 +673,19 @@ void setPatch(bool on) {
         logLine("ViceMenu: weather fix: timed weather back as the game has it");
     }
 }
+// VODKA's own "Dynamic weather fix" (launcher, off by default) writes the same 3 bytes before the game starts and
+// hooks the game's weather update at 0x2370F50, which its Rain Fix hooks as well. Our fix stays usable (other
+// layers lack it), and the row says when the layer acts on the weather too, so a jumping weather can be traced.
+constexpr uint32_t kUpdateDynamicRva = 0x02370F50;
+std::string layerNote() {
+    if (g_state <= 0 || !g_base) return {};
+    if (!g_patched && memcmp(g_base + kPatchRva, kPatchNew, 3) == 0)
+        return "the layer's own weather fix is on as well (VODKA: Dynamic weather fix); switch one of them off if the weather jumps";
+    uint8_t first = 0;
+    if (readAt(reinterpret_cast<uint64_t>(g_base) + kUpdateDynamicRva, &first, 1) && first == 0xE9)
+        return "the layer hooks the weather update as well (VODKA: Dynamic weather fix or Rain Fix)";
+    return {};
+}
 int condState(uint32_t h) {
     const uint32_t slots = rd<uint32_t>(kCondSlots);
     const uint64_t table = rd<uint64_t>(kCondTable);
@@ -778,6 +791,9 @@ void changed() {
     g_held = 0;
     g_heldKey = ~0ull;
     logLine(g_on ? "ViceMenu: weather fix: on" : "ViceMenu: weather fix: off");
+    if (g_on) {
+        if (const std::string note = layerNote(); !note.empty()) logLine(("ViceMenu: weather fix: " + note).c_str());
+    }
 }
 std::string statusText() {
     if (!g_on) return "off";
@@ -788,6 +804,7 @@ std::string statusText() {
     else if (lockKey()) t += "; weather held by a script";
     t += "; " + std::to_string(g_seasons) + " season changes, " + std::to_string(g_releases) + " weathers let go, " +
          std::to_string(g_holds) + " holds cleared";
+    if (const std::string note = layerNote(); !note.empty()) t += "; " + note;
     return t;
 }
 void tick() {

@@ -783,10 +783,10 @@ void rebuildKeysPage() {
             notify("Press the new key (Delete: none, Esc: keep)");
         }), k == K_OPEN
                 ? "Select, then press a key that opens and closes the menu too, also while it is closed; F4 keeps working. "
-                  "Pick a key that neither the game nor your layer uses (on Larp and VODKA for example F1 or F2; VIctory "
-                  "uses F1-F3). F4, Insert, F5-F10 (larp), mouse buttons and keys already in use are refused. Saved in "
+                  "Pick a key that neither the game nor your layer uses (on VODKA and Larp for example F1 or F2; VIctory "
+                  "uses F1-F3). F4, Insert, F5-F10 (VODKA, larp), mouse buttons and keys already in use are refused. Saved in "
                   "ViceMenu_Keys.ini, works at once."
-                : "Select, then press the key that should do this too. F4, Insert, F5-F10 (larp), mouse buttons and keys "
+                : "Select, then press the key that should do this too. F4, Insert, F5-F10 (VODKA, larp), mouse buttons and keys "
                   "already in use are refused. Saved in ViceMenu_Keys.ini."));
     }
     items.push_back(confirmed(action("Reset second keys", [] {
@@ -838,7 +838,7 @@ std::string layerName() {
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::string name = std::filesystem::path(exe).filename().u8string();
-    if (GetModuleHandleW(L"SDL3.dll")) name += " (SDL 3: larp or a fork)";
+    if (GetModuleHandleW(L"SDL3.dll")) name += " (SDL 3: VODKA, larp or a fork)";
     return name;
 }
 

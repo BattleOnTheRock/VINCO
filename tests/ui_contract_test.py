@@ -881,7 +881,7 @@ guard = guard[:guard.index("\n}\n")]
 assert "if (!g_phoneGuard || !transformed()) return;" in guard and "blockGameKey(vk)" in guard
 assert "blockGameInput(VH_BLOCK_PAD_DPAD_UP)" in guard
 assert "    tickPhoneGuard();\n    tickAimMemory();" in menu, "per frame in tickHeld"
-assert 'if (name == "dpadup") keys = line.substr(eq + 1);' in menu and 'keys = "Up, 1";' in menu
+assert 'if (name == "dpadup") keys = line.substr(eq + 1);' in menu and 'keys = vodka ? "Up" : "Up, 1";' in menu
 assert "now - g_lastAimedAt <= 30000" in menu and "if (now < g_aimNextLook || g_open) return;" in menu
 assert 'described(action("Hulk form: undo", [] { backToStoryCharacter(false); })' in menu
 assert 'described(choice("Emote", &g_emoteIndex' in menu and 'described(choice("Shockwave radius"' in menu
@@ -1387,3 +1387,22 @@ assert "All Lua mods are still in testing" in _uf
 assert 'RD_OPEN("Versions, build, layer, log path", ABOUT_P)' in (ROOT / "menu" / "redesign_layout.inc").read_text(encoding="utf-8")
 assert "All Lua mods are in testing" in (ROOT / "README.md").read_text(encoding="utf-8")
 print("lua mods in testing checks PASS")
+
+# VODKA as the test layer (2026-12-19): the phone guard reads VODKA's key file, the weather fix stays and notes the
+# layer's own fix, the README carries the VODKA and Linux note, and overlapping rows are kept.
+assert 'GetEnvironmentVariableW(L"LARP_MNK_BINDINGS"' in menu_raw and 'keys = vodka ? "Up" : "Up, 1";' in menu_raw
+assert 'return VK_NUMPAD0 + (n[len] - \'0\');' in menu_raw and "bool runsOnVodka()" in menu_raw
+_kp = (ROOT / "menu" / "kerosene_ports.inc").read_text(encoding="utf-8")
+assert "constexpr uint32_t kUpdateDynamicRva = 0x02370F50;" in _kp and 'if (const std::string note = layerNote(); !note.empty()) t += "; " + note;' in _kp
+assert "if (memcmp(g_base + kPatchRva, kPatchNew, 3) == 0) { g_patchSeen = true; return; }" in _kp  # never undoes the layer's patch
+_readme = (ROOT / "README.md").read_text(encoding="utf-8")
+assert "VINCØ is tested and developed on [VODKA](https://github.com/skuza-oss/vodka) since 2026-12-19." in _readme
+assert "**Linux:** confirmed through Wine / Proton" in _readme and "stay in the menu, because other layers lack them" in _readme
+assert "github.com/larpcity" not in _readme  # no link to the blocked repository
+print("vodka layer checks PASS")
+
+# VODKA hides the cursor by an empty shape: the overlay answers WM_SETCURSOR with an arrow while the menu has the mouse.
+_ov = (ROOT / "src" / "overlay.cpp").read_text(encoding="utf-8")
+assert "if (message == WM_SETCURSOR && g_mouseModeApplied.load(std::memory_order_relaxed) && LOWORD(lParam) == HTCLIENT) {" in _ov
+assert _ov.count("SetCursor(menuArrow());") == 3 and "static const HCURSOR arrow = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));" in _ov
+print("vodka cursor checks PASS")

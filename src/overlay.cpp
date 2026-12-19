@@ -105,8 +105,24 @@ bool hideLeftoverCursor(HWND owner, bool cursorWasVisible) {
     return true;
 }
 
+// VODKA (2026-12-19) hides the game's cursor by its shape: its window answers WM_SETCURSOR with SetCursor(nullptr),
+// and the display counter stays "shown". The overlay window has no class cursor, so over the open menu the cursor
+// kept that empty shape and could not be seen. While the menu has the mouse, the overlay sets an arrow itself.
+HCURSOR menuArrow() {
+    static const HCURSOR arrow = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW
+    return arrow;
+}
+bool cursorShapeEmpty() {
+    CURSORINFO ci{sizeof(ci)};
+    return GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) != 0 && !ci.hCursor;
+}
+
 LRESULT CALLBACK overlayWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     if (message == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (message == WM_SETCURSOR && g_mouseModeApplied.load(std::memory_order_relaxed) && LOWORD(lParam) == HTCLIENT) {
+        SetCursor(menuArrow());
+        return TRUE;
+    }
     if (g_mouseModeApplied.load(std::memory_order_relaxed)) {
         switch (message) {
             case WM_LBUTTONDOWN: case WM_LBUTTONUP:
@@ -393,6 +409,7 @@ DWORD WINAPI overlayThread(void*) {
             hadClipRect = GetClipCursor(&previousClip) != FALSE;
             clipCursorRaw(nullptr);
             cursorShows = showCursorForMenu();
+            const bool shapeWasEmpty = cursorShapeEmpty();
             settleUntil = 0;
             mouseMode = true;
             g_mouseModeApplied.store(true, std::memory_order_relaxed);
@@ -401,6 +418,15 @@ DWORD WINAPI overlayThread(void*) {
                 SetWindowLongPtrW(overlay, GWL_EXSTYLE, ex & ~static_cast<LONG_PTR>(WS_EX_TRANSPARENT));
                 SetWindowPos(overlay, HWND_TOPMOST, 0, 0, 0, 0,
                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                // The window under the cursor is the overlay now: a 1 px move makes Windows ask it for its cursor
+                // (WM_SETCURSOR above), so the arrow shows at once, not only after the first mouse move.
+                SetCursor(menuArrow());
+                nudgeCursor();
+            }
+            static bool loggedEmptyShape = false;
+            if (shapeWasEmpty && !loggedEmptyShape) {
+                loggedEmptyShape = true;
+                vhLog("overlay: the layer hides the cursor by an empty shape (VODKA): the menu sets an arrow while open");
             }
         } else if (!wantedMouseMode && mouseMode) {
             if (overlay) {
@@ -567,7 +593,13 @@ DWORD WINAPI overlayThread(void*) {
             shown = false; // retry presentation instead of silently keeping a stale surface
             continue;
         }
-        if (!shown) ShowWindow(overlay, SW_SHOWNOACTIVATE);
+        if (!shown) {
+            ShowWindow(overlay, SW_SHOWNOACTIVATE);
+            if (mouseMode) {  // the menu opened before its first picture: ask the overlay for its arrow now
+                SetCursor(menuArrow());
+                nudgeCursor();
+            }
+        }
         shown = true;
         lastPaint = GetTickCount64();
         {

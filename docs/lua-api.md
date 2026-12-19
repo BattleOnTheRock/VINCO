@@ -158,7 +158,7 @@ what they typed.
 Runs `fn()` when `key` is pressed while the menu is closed.
 
 - `key` is a name as in ViceMenu.ini: `F11`, `K`, `5`, `NUMPAD7`, `HOME`, `PAGEUP`, `MULTIPLY`, and so on. F1 to
-  F3 and F7 to F9 are taken by VIctory, F5 to F10 by larp and VODKA (larp's F10 is its Controls menu), F11 by the Garage
+  F3 and F7 to F9 are taken by VIctory, F5 to F10 by VODKA and larp (F10 is their settings menu; VODKA also uses Alt+Enter, `[` and `]`, and U/O with 7 to 0), F11 by the Garage
   mod, F12 by both templates, F4 opens ViceMenu and Insert reloads plugins. Free: `PAGEUP`, `PAGEDOWN`, or `F13` to
   `F24` on a keyboard that has them.
 - An unknown name is an error.

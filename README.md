@@ -6,7 +6,8 @@
 ### a ViceHook inspired Modmenu for GTA VI
 
 ![Game build](https://img.shields.io/badge/GTA%20VI-1.0.2.1%20(Xbox%20Scarlett)-8a2be2)
-![Layer](https://img.shields.io/badge/tested%20on-CNF--Larp-2ea44f)
+![Layer](https://img.shields.io/badge/developed%20on-VODKA-2ea44f)
+![Linux](https://img.shields.io/badge/Linux-Wine%20%2F%20Proton-2ea44f)
 ![Licence](https://img.shields.io/badge/licence-MIT-blue)
 ![Price](https://img.shields.io/badge/price-free%2C%20no%20sale-red)
 ![Mode](https://img.shields.io/badge/single--player-only-lightgrey)
@@ -25,6 +26,13 @@ the native or game function they use and where that knowledge comes from.
 > made, maintained or supported by ViceHook or its author**. Please send VINCØ bugs, questions and wishes **only to
 > [this repository's issues](https://github.com/BattleOnTheRock/VINCO/issues)** and never to ViceHook or Ethan Aldrich: they cannot help with VINCØ and
 > should not be bothered with it.
+
+> [!NOTE]
+> **VINCØ is tested and developed on [VODKA](https://github.com/skuza-oss/vodka) since 2026-12-19.** VODKA works well with VINCØ and many players use it,
+> so new versions are tested there first. VINCØ stays a plugin for every layer: rows that do something VODKA also
+> does itself (the weather fix, for example) stay in the menu, because other layers lack them.
+> **Linux:** confirmed through Wine / Proton with a layer that runs on Linux itself, for example VODKA
+> (see [Compatibility](#compatibility)).
 
 > [!NOTE]
 > **Single-player only. Use at your own risk. Back up your saves.**
@@ -307,7 +315,8 @@ The menu as it looked up to release 0.4.1, before the new layout of 2026-12-19. 
 | Game | GTA VI, Xbox Series ("Scarlett") build **1.0.2.1** (`game_scarlett_master.exe`, PE timestamp **1794606036**) |
 | Other builds | not supported: natives are bound by id, and rows that use game addresses check the code bytes first and refuse on any other build |
 | Mode | offline story mode only; nothing here touches online play |
-| Input | mouse and keyboard; the menu cannot be driven with a game pad. On layers with SDL 3 (Larp), ViceHook hands the pads the layer reads on to plugins and Lua mods |
+| Input | mouse and keyboard; the menu cannot be driven with a game pad. On layers with SDL 3 (VODKA, Larp), ViceHook hands the pads the layer reads on to plugins and Lua mods |
+| Linux | confirmed through Wine / Proton, as long as the layer itself runs on Linux (VODKA does: see its Linux guide). VINCØ needs nothing extra there |
 
 ### Compatibility layers
 
@@ -316,11 +325,17 @@ by its debug record (`game_scarlett_master.pdb`), whatever the layer calls the m
 
 | Layer | Mods folder | Status |
 |---|---|---|
-| **CNF-Larp** | `mods` beside `larp.exe` | **tested**: VINCØ is developed and tested on it |
+| **[VODKA](https://github.com/skuza-oss/vodka)** (built on Larp; Windows, and Linux through Proton) | `mods` beside `vodka.exe` (launcher: *Mods › Folders › Open folder*) | **used for testing and development since 2026-12-19**: VODKA loads `ViceHook.dll` and leaves `ViceMenu.asi` to it; same game build; a user's log ([issue #1](https://github.com/BattleOnTheRock/VINCO/issues/1)) shows the game found and menu, overlay, pad and balances working; 0.5.0 loads there as well |
+| CNF-Larp | `mods` beside `larp.exe` | tested up to 0.5.0 (2026-12-19); no longer tested first |
 | larpcity/larp and other Larp forks (repository blocked on GitHub since 2026-12-15) | `mods` beside `larp.exe` | expected to work, not tested |
-| VODKA (built on Larp) | the launcher's `mods` folder | **partly confirmed**: a user's log with VINCØ 0.3.4 ([issue #1](https://github.com/BattleOnTheRock/VINCO/issues/1)) shows it loads and runs (game build found, menu, overlay, pad and balances work); further tests are in progress |
 | VIctory | `%LOCALAPPDATA%\victory\mods` | ViceHook itself is tested there by its author; VINCØ is not tested |
 | darner, foxhound and other VIctory forks | the layer's own `mods` folder | not tested |
+
+**Where VODKA and VINCØ do the same thing.** VODKA has its own *Dynamic weather fix* and *Rain Fix*; VINCØ keeps
+its *Fix game weather* row for the other layers. Both can be on: the weather fix accepts VODKA's patch as it is, and
+its status line says when the layer acts on the weather as well. If the weather jumps, switch one of them off.
+VODKA's keys (F5 to F10, Alt+Enter, `[` `]`, U/O with 7 to 0) do not overlap VINCØ's (F4, the number pad,
+Page Up/Down); the phone guard reads VODKA's own key file (`bindings.ini`).
 
 If you run VINCØ on another layer, please [open an issue](https://github.com/BattleOnTheRock/VINCO/issues) with the result and the first lines of
 `ViceLogs\ViceHook_<date>_<time>.log`.
@@ -1214,7 +1229,7 @@ save folder by itself before it writes.
 | Auto-rob and auto-sell vehicles | planned; needs a native trace of a robbery and a sale done by hand |
 | Bone aim | planned, not started |
 | Update check | planned: an optional check for a new release once per game start (prebuilt releases with checksums are available) |
-| Other compatibility layers | only CNF-Larp is tested; VODKA is partly confirmed by a user's log, further tests are in progress |
+| Other compatibility layers | VODKA is the test layer since 2026-12-19 (CNF-Larp up to 0.5.0); Linux works through Wine / Proton with VODKA; other layers are not tested |
 | Bug tracker | planned: a list of known bugs and their state, kept up to date in this repository |
 | Minimal second design | built 2026-12-16: *SETTINGS › Menu › Panel style › Mini bar (left)*, a small bar with 48 functions in six tabs; optional, the full screen stays the default; both designs switch at once while the menu is open |
 | Online lock | planned (fair play): a module that blocks every menu function as soon as the game is in an online session |
@@ -1324,7 +1339,8 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 | Project | Licence | |
 |---|---|---|
-| CNF-Larp / larpcity/larp | GPL-3.0 | the compatibility layer VINCØ is tested on (larpcity checked at `4009a7ec8669b5451444193997129c3048fe9286`; blocked on GitHub since 2026-12-15) |
+| [VODKA](https://github.com/skuza-oss/vodka) by skuza | GPL-3.0 | the compatibility layer VINCØ is tested and developed on since 2026-12-19 (checked at release v0.8.1, `da4549a`); facts only, no code taken |
+| CNF-Larp / larpcity/larp | GPL-3.0 | the compatibility layer VINCØ was tested on up to 0.5.0 (larpcity checked at `4009a7ec8669b5451444193997129c3048fe9286`; blocked on GitHub since 2026-12-15) |
 | VIctory and its forks | – | other compatibility layers (not tested with VINCØ) |
 
 ## Privacy and safety

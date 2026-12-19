@@ -45,7 +45,8 @@ please send bugs and wishes only to [this repository's issues]({repo}/issues).
 > or Take-Two Interactive; contains no game code or game files. Free: **please never pay for it.**
 
 ### Requirements
-- GTA VI, Xbox Series build **1.0.2.1** (PE timestamp 1794606036) on PC through **CNF-Larp** (tested) or **VODKA** (partly confirmed by a user's log; further tests are in progress).
+- GTA VI, Xbox Series build **1.0.2.1** (PE timestamp 1794606036) on PC through **VODKA** (the layer VINCØ is tested and developed on since 2026-12-19; on Linux through Proton) or
+  CNF-Larp (tested up to 0.5.0). Other layers: see the README.
 
 ### Install
 1. Download `VINCO-{version}-win64.zip` below. Optional: compare it with `SHA256SUMS.txt`

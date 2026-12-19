@@ -2613,7 +2613,8 @@ void build() {
             "deleted."),
         described(toggle("Block the phone while borrowed", &g_phoneGuard),
             "While you play a borrowed ped (Become the person, Hulk form, Character replacer) the keys bound to the "
-            "pad's d-pad up in larp's controls.ini (DpadUp, default Up and 1) and a real pad's d-pad up are kept from "
+            "pad's d-pad up (DpadUp in VODKA's bindings.ini, default Up; on Larp in controls.ini, default Up and 1) and a "
+            "real pad's d-pad up are kept from "
             "the game every frame, so the phone cannot open - the game crashed with a null read in its own code when "
             "the phone opened on a borrowed ped (crashes.log 2026-12-11 19:27). Assumes the phone is on d-pad up "
             "(as in the Standard scheme); the blocked keys are in the ViceHook log. Needs ViceHook.dll of 2026-12-11 "
@@ -3931,6 +3932,11 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-19  VODKA as the test layer, Linux",
+        "VINCØ is tested and developed on VODKA from now on (CNF-Larp up to 0.5.0). Linux works through Wine / Proton "
+        "with a layer that runs on Linux, such as VODKA. The phone guard reads VODKA's bindings.ini; Fix game weather "
+        "stays and says when VODKA's own weather or rain fix acts on the weather too. Fixed: the mouse pointer was "
+        "invisible in the open menu on VODKA (new ViceHook.dll)."));
     rows.push_back(note("2026-12-19  Release 0.5.0",
         "The new menu layout, eleven built-in Lua mods with guides, police cars to keep, uniforms, training values, the "
         "performance log and the fixes below."));
@@ -7222,6 +7228,12 @@ void backToStoryCharacter(bool quiet) {
 bool g_phoneGuard = true;
 std::vector<int> g_phoneKeys;
 bool g_phoneKeysRead = false;
+// True when the game runs under VODKA (vodka.exe), the layer VINCØ is developed on since 2026-12-19.
+bool runsOnVodka() {
+    wchar_t exe[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    return _wcsicmp(std::filesystem::path(exe).filename().c_str(), L"vodka.exe") == 0;
+}
 int vkFromName(std::string n) {
     while (!n.empty() && (n.front() == ' ' || n.front() == '\t')) n.erase(n.begin());
     while (!n.empty() && (n.back() == ' ' || n.back() == '\t' || n.back() == '\r')) n.pop_back();
@@ -7235,6 +7247,12 @@ int vkFromName(std::string n) {
         {"mouse3", VK_MBUTTON}, {"middle", VK_MBUTTON}};
     for (const auto& [name, vk] : kNames)
         if (n == name) return vk;
+    // VODKA's bindings.ini writes the number pad as Num0..Num9 (NumPad0..NumPad9 is read as well).
+    for (const char* prefix : {"numpad", "num"}) {
+        const size_t len = std::strlen(prefix);
+        if (n.size() == len + 1 && n.compare(0, len, prefix) == 0 && n[len] >= '0' && n[len] <= '9')
+            return VK_NUMPAD0 + (n[len] - '0');
+    }
     if (n.size() >= 2 && n[0] == 'f') {
         const int f = std::atoi(n.c_str() + 1);
         if (f >= 1 && f <= 12) return VK_F1 + f - 1;
@@ -7244,8 +7262,16 @@ int vkFromName(std::string n) {
 void readPhoneKeys() {
     g_phoneKeysRead = true;
     g_phoneKeys.clear();
-    // controls.ini sits in the game folder, one level above mods\ (the menu's folder).
-    std::ifstream in(menuFile(L"ViceMenu_Settings.ini").parent_path().parent_path() / L"controls.ini");
+    // VODKA: the launcher hands the game the path of its key file (bindings.ini) in LARP_MNK_BINDINGS.
+    // Larp: controls.ini sits in the game folder, one level above mods\ (the menu's folder).
+    // Both write the phone's key as "DpadUp = ...".
+    wchar_t envPath[MAX_PATH * 2] = {};
+    const DWORD envLen = GetEnvironmentVariableW(L"LARP_MNK_BINDINGS", envPath, static_cast<DWORD>(std::size(envPath)));
+    const bool vodka = (envLen > 0 && envLen < std::size(envPath)) || runsOnVodka();
+    std::filesystem::path file = menuFile(L"ViceMenu_Settings.ini").parent_path().parent_path() / L"controls.ini";
+    std::string source = "controls.ini";
+    if (envLen > 0 && envLen < std::size(envPath)) { file = envPath; source = "VODKA bindings.ini"; }
+    std::ifstream in(file);
     std::string line, keys;
     while (std::getline(in, line)) {
         const auto eq = line.find('=');
@@ -7255,8 +7281,9 @@ void readPhoneKeys() {
         for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         if (name == "dpadup") keys = line.substr(eq + 1);
     }
-    std::string why = "controls.ini DpadUp";
-    if (keys.empty()) { keys = "Up, 1"; why = "default (no DpadUp line in controls.ini)"; }
+    std::string why = source + " DpadUp";
+    // The layers' own defaults when the file has no DpadUp line (VODKA: Up; Larp: Up and 1).
+    if (keys.empty()) { keys = vodka ? "Up" : "Up, 1"; why = "default (no DpadUp line in " + source + ")"; }
     std::string names;
     size_t start = 0;
     while (start <= keys.size()) {
