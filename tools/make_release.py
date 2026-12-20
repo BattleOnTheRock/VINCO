@@ -26,11 +26,11 @@ Install
 1. Copy everything in the "mods" folder of this zip into your layer's mods folder
    (CNF-Larp: the "mods" folder beside larp.exe).
    Or, with a backup of the version you have (game closed):
-   powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "<your layer>\mods"
+   powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "<your layer>\\mods"
 2. Start the game and press F4.
 
 Go back to the version before (rollback, game closed):
-   powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "<your layer>\mods" -Rollback
+   powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "<your layer>\\mods" -Rollback
 
 Game build: GTA VI Xbox Series 1.0.2.1 (PE timestamp 1794606036). Single-player only. Use at your own risk and back up
 your saves. Free software - please never pay for it. Bugs and wishes: {repo}/issues (not to ViceHook or its author).
