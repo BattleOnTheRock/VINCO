@@ -136,7 +136,7 @@ void forget() {
 }
 // Which leads' records are bound now (bit 0 Jason, bit 1 Lucia); searches on, 1 MiB a call, while WANTED has more.
 unsigned ready(unsigned wanted) {
-    if (getGameVersion() != vhwallet::kGameBuild || !me().valid() || DLC::GET_IS_LOADING_SCREEN_ACTIVE() ||
+    if (!vhcompat::known() || !me().valid() || DLC::GET_IS_LOADING_SCREEN_ACTIVE() ||
         STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() || CAM::IS_SCREEN_FADED_OUT()) {
         forget();
         return 0;
@@ -410,7 +410,7 @@ void tick() {
     const ULONGLONG now = GetTickCount64();
     if (g_pending && now > g_pendingUntil) {
         g_pending = nullptr;
-        notify(getGameVersion() != vhwallet::kGameBuild ? "Training: needs game build 1.0.2.1"
+        notify(!vhcompat::known() ? "Training: needs game build 1.0.2.1"
                                                          : "Training: the values were not found - play as that character, then try again");
     }
     unsigned wanted = g_pending ? 1u << g_pendingWho : 0u;

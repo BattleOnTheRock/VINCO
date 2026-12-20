@@ -90,6 +90,7 @@ int rdParentTab(int page) {
         case ABOUT_P:
         case CREDITS_P:
         case THANKS_P:
+        case DIAG_P:
         case CHANGELOG_P: return SET_ABOUT_P;
         default: return -1;
     }
@@ -309,7 +310,31 @@ bool rdUsesView(int page) {
 }
 
 // ---------------------------------------------------------------------------------------------------- recent and pins
-std::deque<std::string> g_rdRecent;  // "page key \t row label", newest first, five at most
+// ---------------------------------------------------------------------------------------------------- maturity, specs
+// 0.8.3, uniform tooltips. The same levels as the wiki and docs/FEATURES.md, read from the row's text.
+const char* rdMaturity(const Item& leaf) {
+    const std::string& d = leaf.description;
+    for (const char* gap : {"no effect", "did not work", "does not work", "not working", "changed nothing"})
+        if (d.find(gap) != std::string::npos) return "Known gap";
+    if (leaf.lab) return "Lab";
+    if (d.find("onfirmed in game") != std::string::npos) return "Stable";
+    if (d.find("n testing") != std::string::npos) return "Testing";
+    return "Released";
+}
+struct RdSpec { const char *tab, *row, *id, *pre, *failure; };
+const RdSpec kRdSpecs[] = {
+#include "feature_specs.inc"
+};
+const RdSpec* rdSpecFor(const std::string& tab, const std::string& row) {
+    for (const RdSpec& s : kRdSpecs)
+        if (tab == s.tab && row == s.row) return &s;
+    return nullptr;
+}
+
+std::deque<std::string> g_rdRecent;  // "page key \t row label", newest first, eight at most (0.8.3: kept across starts)
+bool g_rdRecentLoaded = false;
+void rdSaveRecent();
+bool writeFileAtomic(const std::filesystem::path& path, const std::string& text);  // upstream_features.inc
 std::vector<std::string> g_rdPins;
 bool g_rdPinsLoaded = false, g_rdHomeDirty = true;
 
@@ -338,8 +363,26 @@ void rdRecentPush(int page, int index) {
     for (auto it = g_rdRecent.begin(); it != g_rdRecent.end(); ++it)
         if (*it == key) { g_rdRecent.erase(it); break; }
     g_rdRecent.push_front(key);
-    while (g_rdRecent.size() > 5) g_rdRecent.pop_back();
+    while (g_rdRecent.size() > 8) g_rdRecent.pop_back();
     g_rdHomeDirty = true;
+    rdSaveRecent();
+}
+// History across game starts (0.8.3, ROADMAP.md P1 favourites and history): ViceMenu_Recent.ini beside the menu.
+void rdSaveRecent() {
+    std::string text = "# VINCO recently used rows (Home > Recent), newest first\n";
+    for (const std::string& key : g_rdRecent) text += key + "\n";
+    writeFileAtomic(menuFile(L"ViceMenu_Recent.ini"), text);
+}
+void rdLoadRecent() {
+    if (g_rdRecentLoaded) return;
+    g_rdRecentLoaded = true;
+    std::ifstream in(menuFile(L"ViceMenu_Recent.ini"), std::ios::binary);
+    std::string line;
+    while (in && std::getline(in, line) && g_rdRecent.size() < 8) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#' || line.find('\t') == std::string::npos) continue;
+        g_rdRecent.push_back(line);
+    }
 }
 void rdNoteUse(int page, int index) {
     if (page < 0 || static_cast<size_t>(page) >= g_pages.size()) return;
@@ -468,6 +511,7 @@ void rdRebuildHome() {
     }
     rows.push_back(section("Recent"));
     const size_t before = rows.size();
+    rdLoadRecent();
     for (const std::string& key : g_rdRecent) add(key);
     if (rows.size() == before) {
         Item hint;  // a plain line: no button
@@ -993,7 +1037,7 @@ void rdReadSubject(int group) {
         case 9:  // SETTINGS
             g_rdSubject.kick = "This build";
             g_rdSubject.big = std::string(vhui::kBrandName) + " 0.7.1";
-            g_rdSubject.l1 = getGameVersion() == vhwallet::kGameBuild ? "Game build Scarlett 1.0.2.1 (verified)" : "Unknown game build";
+            g_rdSubject.l1 = vhcompat::known() ? "Game build Scarlett 1.0.2.1 (verified)" : "Unknown game build";
             g_rdSubject.l2 = g_labsEnabled ? "Labs ON: experimental rows unlocked" : "Labs OFF: all safe";
             g_rdSubject.colour = g_labsEnabled ? vhui::kAmber : vhui::kGreen;
             break;
@@ -1118,6 +1162,12 @@ void rdDrawContext(int page, int cursor) {
     if (leaf && !leaf->risk.empty()) chip("RISKY", vhui::kRed);
     if (leaf && !leaf->confirm.empty()) chip("ASKS FIRST", vhui::kSoft);
     if (rdPinned(page, cursor)) chip("PINNED", vhui::kAmber);
+    // 0.8.3, uniform tooltips: the maturity as in the wiki (read from the row's own text, as tools/list_features.py)
+    if (leaf && !rdLabOnly(it)) {
+        const char* m = rdMaturity(*leaf);
+        if (std::strcmp(m, "Released") != 0)
+            chip(m, std::strcmp(m, "Stable") == 0 ? vhui::kMint : std::strcmp(m, "Known gap") == 0 ? vhui::kRed : vhui::kBlue);
+    }
     if (cx > x) y += 32;
     // Description.
     std::string desc;
@@ -1133,6 +1183,11 @@ void rdDrawContext(int page, int cursor) {
     } else if (it.page >= 0) {
         desc = "Opens " + std::string(pageTabLabel(it.page)) + ": " + pageSubtitle(it.page);
     }
+    // A feature with a specification (specs/features.toml): its id, what it needs and what happens when it can't run.
+    std::string label = it.label;
+    if (!row.parts.empty()) label += " \xE2\x80\xBA " + row.parts[static_cast<size_t>(rdFocusFor(page, cursor, row))].text;
+    if (const RdSpec* spec = rdSpecFor(pageTabLabel(page), label))
+        desc += std::string("  [") + spec->id + "] Needs: " + spec->pre + " If it can't run: " + spec->failure;
     const float bottom = panel.y + panel.h - 96;
     const size_t maxLines = static_cast<size_t>(std::max(2.f, (bottom - y - 60) / 19.f));
     const auto lines = vhhub::wrapText(desc, 44, maxLines);
@@ -1579,7 +1634,8 @@ void rdSearch(const std::string& query) {
         if (containsInsensitive(shownLabel, query) || containsInsensitive(leaf.label, query) || containsInsensitive(path, query)) {
             g_searchResults.push_back({page, index});
             g_searchPaths.push_back(path);
-        } else if (containsInsensitive(leaf.description, query)) {
+        } else if (containsInsensitive(leaf.description, query) ||
+                   std::any_of(leaf.options.begin(), leaf.options.end(), [&](const std::string& o) { return containsInsensitive(o, query); })) {
             byDescription.push_back({page, index});
             descPaths.push_back(path);
         }
@@ -1605,6 +1661,29 @@ void rdSearch(const std::string& query) {
                 if (t && rdLocate(t, tp, ti)) add(tp, ti, it.label, path);
             } else {
                 add(page, static_cast<int>(i), it.label, path);
+            }
+        }
+    }
+    // 0.8.3: a feature id from the wiki (vehicle.repair) finds its row
+    for (const RdSpec& s : kRdSpecs) {
+        if (!containsInsensitive(s.id, query)) continue;
+        for (const RdTab& tb : g_rdTabs) {
+            if (pageTabLabel(tb.page) != std::string(s.tab)) continue;
+            const auto& items = g_pages[static_cast<size_t>(tb.page)].items;
+            for (size_t i = 0; i < items.size(); ++i) {
+                const Item& it = items[i];
+                const std::string row = s.row;
+                if (it.label == row) {
+                    const Item* t = rdLeaf(it);
+                    int tp = -1, ti = -1;
+                    if (t && rdLocate(t, tp, ti)) add(tp, ti, it.label + "  " + s.id, rdPathOf(tb.page));
+                }
+                for (const RdPart& part : it.parts) {
+                    if (part.kind == 3 || it.label + " \xE2\x80\xBA " + part.text != row) continue;
+                    const Item* t = rdPartTarget(part);
+                    int tp = -1, ti = -1;
+                    if (t && rdLocate(t, tp, ti)) add(tp, ti, it.label + " " + part.text + "  " + s.id, rdPathOf(tb.page));
+                }
             }
         }
     }

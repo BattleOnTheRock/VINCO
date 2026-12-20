@@ -53,8 +53,10 @@ uint32_t g_blockNext;  // asked during the current tick
 std::atomic<uint64_t> g_keyMask[4];
 uint64_t g_keyMaskNext[4];
 
+// 0.8.3: X, Y and the shoulders too - a plugin's menu driven by the pad (VINCO) uses them while it is open
 constexpr WORD kPadNav = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT |
-                         XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B;
+                         XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_X |
+                         XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER;
 
 bool blocked(uint32_t what) {
     // A block lapses when ticks stop (pause menu, loading): never strand the player.
@@ -208,17 +210,18 @@ DWORD WINAPI hkPad(DWORD slot, XINPUT_STATE* state) {
 // SDL_GetGamepadButton all the time) the moment it is enabled, and the detour calls through *original.
 // (ViceHook 0.9.0, 2026-12-13)
 template <typename F>
-bool hook(void* target, void* detour, F* original) {
-    if (!target) return false;
+bool hook(void* target, void* detour, F* original, const char* name) {
+    if (!target) return noteHook(name, nullptr, false), false;
     void* tramp = nullptr;
-    if (MH_CreateHook(target, detour, &tramp) != MH_OK) return false;
+    if (MH_CreateHook(target, detour, &tramp) != MH_OK) return noteHook(name, target, false), false;
     F before = *original;
     *original = reinterpret_cast<F>(tramp);
     if (MH_EnableHook(target) != MH_OK) {
         *original = before;
         MH_RemoveHook(target);
-        return false;
+        return noteHook(name, target, false), false;
     }
+    noteHook(name, target, true);
     return true;
 }
 
@@ -285,7 +288,10 @@ SdlSeen* sdlSlot(void* pad, ULONGLONG now) {
     return nullptr;  // more than kSdlMax pads: the rest still reach the game, just not plugins
 }
 
-bool sdlNav(int b) { return b == kSdlSouth || b == kSdlEast || (b >= kSdlUp && b <= kSdlRight); }
+bool sdlNav(int b) {
+    return b == kSdlSouth || b == kSdlEast || b == kSdlWest || b == kSdlNorth || b == kSdlLeftShoulder ||
+           b == kSdlRightShoulder || (b >= kSdlUp && b <= kSdlRight);
+}
 
 bool __cdecl hkSdlButton(void* pad, int b) {
     bool down = g_sdlButton(pad, b);
@@ -332,12 +338,12 @@ void sdlFind(ULONGLONG now) {
         vhLog("input: SDL3.dll is loaded but lacks SDL_GetGamepadButton: its pads are not read");
         return;
     }
-    if (!hook(button, reinterpret_cast<void*>(&hkSdlButton), &g_sdlButton)) {
+    if (!hook(button, reinterpret_cast<void*>(&hkSdlButton), &g_sdlButton, "SDL_GetGamepadButton")) {
         vhLog("input: SDL_GetGamepadButton not hooked: the layer's SDL pads are not read and cannot be blocked");
         return;
     }
     g_sdlTarget[0] = button;
-    bool sticks = axis && hook(axis, reinterpret_cast<void*>(&hkSdlAxis), &g_sdlAxis);
+    bool sticks = axis && hook(axis, reinterpret_cast<void*>(&hkSdlAxis), &g_sdlAxis, "SDL_GetGamepadAxis");
     if (sticks) g_sdlTarget[1] = axis;
     vhLog("input: SDL 3 loaded by the layer: the pads it reads are read too, from its own reads%s",
           sticks ? "" : " (SDL_GetGamepadAxis not hooked: no sticks or triggers from them)");
@@ -415,31 +421,31 @@ void pollPads() {
 
 void inputStart() {
     if (!hook(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState")),
-              reinterpret_cast<void*>(&hkKey), &g_key))
+              reinterpret_cast<void*>(&hkKey), &g_key, "GetAsyncKeyState"))
         vhLog("input: GetAsyncKeyState not hooked, blockGameInput cannot block the keyboard/mouse buttons");
     if (!hook(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetCursorPos")),
-              reinterpret_cast<void*>(&hkGetCursorPos), &g_cursorPos))
+              reinterpret_cast<void*>(&hkGetCursorPos), &g_cursorPos, "GetCursorPos"))
         vhLog("input: GetCursorPos not hooked, mouse look may continue behind the menu");
     if (!hook(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetCursorPos")),
-              reinterpret_cast<void*>(&hkSetCursorPos), &g_setCursorPos))
+              reinterpret_cast<void*>(&hkSetCursorPos), &g_setCursorPos, "SetCursorPos"))
         vhLog("input: SetCursorPos not hooked, game cursor warping may compete with the menu cursor");
     if (!hook(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "ClipCursor")),
-              reinterpret_cast<void*>(&hkClipCursor), &g_clipCursor))
+              reinterpret_cast<void*>(&hkClipCursor), &g_clipCursor, "ClipCursor"))
         vhLog("input: ClipCursor not hooked, game cursor clipping may compete with the menu cursor");
     if (!hook(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "ShowCursor")),
-              reinterpret_cast<void*>(&hkShowCursor), &g_showCursor))
+              reinterpret_cast<void*>(&hkShowCursor), &g_showCursor, "ShowCursor"))
         vhLog("input: ShowCursor not hooked, game cursor visibility may compete with the menu cursor");
     HMODULE user32 = GetModuleHandleW(L"user32.dll");
     if (!hook(reinterpret_cast<void*>(GetProcAddress(user32, "GetRawInputData")),
-              reinterpret_cast<void*>(&hkGetRawInputData), &g_rawInputData))
+              reinterpret_cast<void*>(&hkGetRawInputData), &g_rawInputData, "GetRawInputData"))
         vhLog("input: GetRawInputData not hooked, raw mouse motion may still reach the game");
     if (!hook(reinterpret_cast<void*>(GetProcAddress(user32, "GetRawInputBuffer")),
-              reinterpret_cast<void*>(&hkGetRawInputBuffer), &g_rawInputBuffer))
+              reinterpret_cast<void*>(&hkGetRawInputBuffer), &g_rawInputBuffer, "GetRawInputBuffer"))
         vhLog("input: GetRawInputBuffer not hooked, buffered raw mouse motion may still reach the game");
     HMODULE x = GetModuleHandleW(L"xinput1_4.dll");
     if (!x) x = LoadLibraryW(L"xinput1_4.dll");
     void* get = x ? reinterpret_cast<void*>(GetProcAddress(x, "XInputGetState")) : nullptr;
-    if (!hook(get, reinterpret_cast<void*>(&hkPad), &g_pad)) {
+    if (!hook(get, reinterpret_cast<void*>(&hkPad), &g_pad, "XInputGetState")) {
         g_pad = reinterpret_cast<PadFn>(get);
         vhLog("input: XInputGetState %s", get ? "not hooked, pads cannot be blocked" : "missing, no XInput pads");
     }

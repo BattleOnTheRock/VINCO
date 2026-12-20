@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -433,8 +434,16 @@ vh.notify("sandbox " .. table.concat(r, " "))
         std::string here = __FILE__;  // ...\tests\luatest.cpp
         here = here.substr(0, here.find_last_of("\\/"));
         here = here.substr(0, here.find_last_of("\\/"));
-        std::wstring builtin(here.begin(), here.end());
-        builtin += L"\\mods-builtin\\scripts";
+        std::wstring source(here.begin(), here.end());
+        source += L"\\mods-builtin\\scripts";
+        // 0.8.1: the mods run on a copy in the temp folder - their store.json must never land in the source (it did,
+        // and went into the 0.8.0 package)
+        const std::wstring builtin = g_root + L"\\builtin";
+        std::error_code copyErr;
+        std::filesystem::copy(source, builtin, std::filesystem::copy_options::recursive, copyErr);
+        for (auto& e : std::filesystem::recursive_directory_iterator(builtin, copyErr))
+            if (e.path().filename() == L"store.json") std::filesystem::remove(e.path(), copyErr);
+        check("built-in: copied to the temp folder", !copyErr && std::filesystem::exists(builtin + L"\\route-arrows\\main.lua"));
         FakeGame bg;
         bg.now = 5000;
         bg.ver = 0x000C00;  // VincoLuaGame::version()
@@ -489,6 +498,73 @@ vh.notify("sandbox " .. table.concat(r, " "))
         check("route arrows: none without a route, a 3D arrow per point ahead, the turn bigger",
               without == 0 && bg.arrows3d.size() == 3 && turns == 1 && bg.arrows3d[0].style == 0 && std::fabs(bg.arrows3d[0].heading) < 0.01f,
               std::to_string(without) + " / " + std::to_string(bg.arrows3d.size()) + " / " + std::to_string(turns));
+        check("route arrows: bigger and taller by default (0.8.1)",
+              !bg.arrows3d.empty() && std::fabs(bg.arrows3d[0].size - 1.2f) < 0.01f && std::fabs(bg.arrows3d[0].height - 2.5f) < 0.01f &&
+                  bg.arrows3d[0].lead == 0,
+              bg.arrows3d.empty() ? "none" : std::to_string(bg.arrows3d[0].size) + " / " + std::to_string(bg.arrows3d[0].height));
+        // Mod pages with sections and sliders (0.8.1): the route arrows page uses both
+        lh::Mod* ra = find(bh, "route-arrows");
+        int secs = 0, sliders = 0;
+        const lh::Item* size = nullptr;
+        size_t sizeAt = 0;
+        for (size_t i = 0; ra && !ra->pages.empty() && i < ra->pages[0].items.size(); i++) {
+            const lh::Item& it = ra->pages[0].items[i];
+            secs += it.kind == lh::Item::SECTION;
+            sliders += it.kind == lh::Item::SLIDER;
+            if (it.kind == lh::Item::SLIDER && it.label == "Size") size = &it, sizeAt = i;
+        }
+        check("mod page: sections and sliders", secs == 3 && sliders == 3, std::to_string(secs) + " / " + std::to_string(sliders));
+        check("slider: steps, start value and the shown text",
+              size && size->options.size() == 16 && size->options.front() == "50 %" && std::fabs(size->number() - 120.0) < 0.01,
+              size ? std::to_string(size->options.size()) + " / " + size->options.front() + " / " + std::to_string(size->number()) : "no Size slider");
+        if (size) {
+            *size->value = 15;  // 200 %
+            size_t mi = 0;
+            while (mi < bh.mods().size() && bh.mods()[mi].get() != ra) mi++;
+            bh.select(bh.generation(), mi, 0, sizeAt);
+            bg.arrows3d.clear();
+            bh.frame();
+            check("slider: the mod gets the value and uses it", !bg.arrows3d.empty() && std::fabs(bg.arrows3d[0].size - 2.0f) < 0.01f,
+                  bg.arrows3d.empty() ? "none" : std::to_string(bg.arrows3d[0].size));
+        }
+    }
+
+    // ---- VINCO 0.8.5: manifest permissions, the script manager's log, live reload
+    {
+        const std::wstring perm = g_root + L"\\perm";
+        CreateDirectoryW(perm.c_str(), nullptr);
+        put(L"perm\\limited\\manifest.ini", "name = Limited\npermissions = natives, wings\n");
+        put(L"perm\\limited\\main.lua", R"(
+local ok1, e1 = pcall(vh.cash_add, 100)
+local ok2, e2 = pcall(vh.spawn_vehicle, "x")
+local ok3 = pcall(vh.native, "PLAYER::PLAYER_PED_ID")
+vh.log("hello from limited")
+vh.notify("limited cash=" .. tostring(ok1) .. " spawn=" .. tostring(ok2) .. " native=" .. tostring(ok3) .. " | " .. tostring(e1))
+)");
+        put(L"perm\\open\\main.lua", "local ok = pcall(vh.cash, nil)\nvh.notify('open has cash_add=' .. tostring(vh.has('cash_add')))\n");
+        FakeGame pg;
+        pg.results[0x6471F11FF69D8A77ull] = {5, 6};
+        lh::Host ph(pg);
+        ph.loadAll(perm);
+        lh::Mod* lim = find(ph, "limited");
+        check("permissions: the manifest's list is read, unknown names are left out",
+              lim && lim->permsDeclared && lim->perms.size() == 1 && lim->perms[0] == "natives" && pg.logged("unknown permission 'wings'"));
+        check("permissions: a call it did not ask for fails with what to add",
+              pg.noted("limited cash=false spawn=false native=true") && pg.noted("needs \"permissions = cash\""));
+        check("permissions: without a permissions line everything stays allowed (older mods)",
+              pg.noted("open has cash_add=true") && pg.logged("open: no permissions line"));
+        check("script manager: vh.log lines are kept for the mod", lim && !lim->logTail.empty() && lim->logTail.back() == "hello from limited");
+        check("live reload: nothing changed right after the load", ph.changed().empty());
+        put(L"perm\\limited\\main.lua", "vh.notify('limited v2 runs')\nerror('second version breaks')\n");
+        const auto changed = ph.changed();
+        check("live reload: a saved main.lua is seen", changed.size() == 1 && ph.mods()[changed[0]]->folder == "limited");
+        if (changed.size() == 1) ph.setOn(changed[0], true);
+        lim = find(ph, "limited");
+        check("live reload: the new version runs, its error is in the manager's log with the trace",
+              pg.noted("limited v2 runs") && lim && !lim->on && lim->logTail.size() == 1 &&
+                  lim->logTail[0].find("ERROR: limited/main.lua:2: second version breaks") == 0 &&
+                  lim->error.find("stack traceback") != std::string::npos);
+        check("live reload: unchanged after the reload", ph.changed().empty());
     }
 
     // Tidy up the temp folder.

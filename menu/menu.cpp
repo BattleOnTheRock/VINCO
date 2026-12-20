@@ -26,6 +26,7 @@
 #include <functional>
 #include <iterator>
 #include <mutex>
+#include <thread>
 #include <new>
 #include <string>
 #include <vector>
@@ -50,6 +51,11 @@
 
 #include "../src/core.h"
 #include "../sdk/inc/natives.h"
+#include "compat.h"
+
+namespace vhcompat {  // the running game is one of the supported builds (compat.h)
+inline bool known() { return find(getGameVersion()) != nullptr; }
+}  // namespace vhcompat
 
 namespace {
 
@@ -324,7 +330,7 @@ constexpr uint64_t kRvaWaypointPlace = 0x076CFCE0;
 std::size_t copyGameMemory(uint64_t address, void* out, std::size_t bytes);
 bool gameCodeMatches(uint64_t address, const uint8_t* want, std::size_t size);
 bool readWaypointPlace(Vector3* out) {
-    if (getGameVersion() != vhwallet::kGameBuild) return false;
+    if (!vhcompat::known()) return false;
     float xyz[3] = {};
     if (copyGameMemory(reinterpret_cast<uintptr_t>(getGameBase()) + kRvaWaypointPlace, xyz, sizeof(xyz)) != sizeof(xyz))
         return false;
@@ -1856,6 +1862,13 @@ void setUnlockPersist(bool on);
 void saveSettings();
 void loadSettingsNow();
 void forgetSettings();
+int g_profile = 0;        // SETTINGS > System: the profile SAVE / LOAD acts on (0.8.3)
+bool g_padMenu = false;   // SETTINGS > Menu: the game pad drives the menu (0.8.3, off by default)
+void saveProfile();
+void loadProfile();
+void importSettings();
+void undoSettings();     // 0.9.0 rollback: the newest settings snapshot back
+namespace vhupdate { extern bool g_atStart, g_beta; void ask(bool quiet); }  // 0.9.0, upstream_features.inc
 void resetAllValues();
 // Panel colours, changelog, workshops and the round-18 rows (implemented after the settings code).
 void saveTheme();
@@ -1879,7 +1892,7 @@ namespace vhports::wfix { extern bool g_on, g_letGo, g_timedFix; extern int g_se
 // game_state.inc (2026-12-19): weather widget, density getters, field of view, teleport on map click.
 void arrangeStart();  // Arrange widgets, below handleInput
 namespace vhstats { void tick(); float drawHomeCard(float x, float y, float w); void resetAll(); }  // session_stats.inc
-namespace vhgs { extern int g_widget, g_widgetPos, g_unit, g_fovPick, g_densPick[2]; extern bool g_mapClickTp, g_densNative[2]; void densityChanged(int i); void fovPicked(int i); void mapClickRemember(); void labsOff(); float drawMenuCard(float x, float y, float w); extern bool g_radioKey; extern int g_unitPick; extern int g_navWidget; extern bool g_tripOn; void drawNav(bool speedoShown, bool preview); int widgetAt(float mx, float my); void moveWidget(int i, float x, float y); void widgetBox(int i, float& x, float& y, float& w, float& h); void savePlaces(); void drawArrange(int hot, int held); extern int g_sizePick[4]; extern int g_meters; extern int g_weightPick; void weightRelease(); void drawMeters(bool preview); void resizeWidget(int i, int step); void sizeChanged(int i); void arrangeBegin(); void arrangeCancel(); void resetPlace(int i); void resetPlaces(); extern int g_speedoLook, g_speedoPos; extern bool g_cruiseKeys; void drawSpeedo(bool shown); void cruiseToggle(); }
+namespace vhgs { extern bool g_widgetsHidden; extern int g_widget, g_widgetPos, g_unit, g_fovPick, g_densPick[2]; extern bool g_mapClickTp, g_densNative[2]; void densityChanged(int i); void fovPicked(int i); void mapClickRemember(); void labsOff(); float drawMenuCard(float x, float y, float w); extern bool g_radioKey; extern int g_unitPick; extern int g_navWidget; extern bool g_tripOn; void drawNav(bool speedoShown, bool preview); int widgetAt(float mx, float my); void moveWidget(int i, float x, float y); void widgetBox(int i, float& x, float& y, float& w, float& h); void savePlaces(); void drawArrange(int hot, int held); extern int g_sizePick[4]; extern int g_meters; extern int g_weightPick; void weightRelease(); void drawMeters(bool preview); void resizeWidget(int i, int step); void sizeChanged(int i); void arrangeBegin(); void arrangeCancel(); void resetPlace(int i); void resetPlaces(); extern int g_speedoLook, g_speedoPos; extern bool g_cruiseKeys; void drawSpeedo(bool shown); void cruiseToggle(); }
 void buildPeoplePages();
 void tickPeople(int activePage);
 void undoTeleport();
@@ -2119,11 +2132,12 @@ enum {
     ME_VITALS_P, ME_MOVES_P, ME_WANTED_P, ME_LOOK_P, ME_VIEW_P, INV_WEAPONS_P, INV_WORKSHOP_P, INV_ITEMS_P,
     VEH_THIS_P, VEH_HANDLING_P, VEH_GARAGE_P, VEH_WORKSHOP_P, GO_TO_P, PLACES_P, NEARBY_P, CROWD_P, GUARDS_P,
     TIME_WEATHER_P, CITY_P, BUILD_P, STORY_TAB_P, MODS_BUILTIN_P, RES_DISCOVERY_P, RES_LIBRARIES_P, RES_EXPLORER_P,
-    RES_SIGNALS_P, RES_GAPS_P, SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P, CHANGELOG_P
-};  // WEAPON_CUSTOM_P, ITEMS_P: round 41 (2026-12-18), ported from Kerosene 0.13 (menu/kerosene_ports.inc)  // the last 7 pages (2026-12-13) come from ViceHook 0.9
+    RES_SIGNALS_P, RES_GAPS_P, SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P, CHANGELOG_P,
+    DIAG_P
+};  // DIAG_P (0.9.0): SETTINGS > About > Diagnostic centre and rollback (upstream_features.inc)  // WEAPON_CUSTOM_P, ITEMS_P: round 41 (2026-12-18), ported from Kerosene 0.13 (menu/kerosene_ports.inc)  // the last 7 pages (2026-12-13) come from ViceHook 0.9
 // Menu redesign (2026-12-19): ME_VITALS_P .. CHANGELOG_P are the tabs of the new structure (menu/redesign_layout.inc).
 // Their rows point at the rows of the 17 storage pages (PLAYER_P, DRIVING_P, ...), which are no longer shown.
-constexpr size_t kPageCount = 74;
+constexpr size_t kPageCount = 75;
 constexpr int kFirstViewPage = ME_VITALS_P;
 // Ported from ViceHook 0.7.0-0.9.0 (menu/upstream_features.inc, included at the end of this file).
 std::atomic<bool> g_textEdit{false};   // a row is taking a typed name (keyboard thread -> textEditKey)
@@ -2211,6 +2225,7 @@ const char* pageTabLabel(int page) {
         case WEAPON_GIVE_P: return "Give Weapon";
         case KEYS_P: return "Menu Keys";
         case ABOUT_P: return "About";
+        case DIAG_P: return "Diagnostic centre";
         case MODS_P: return "Lua scripts";
         case LUA_P: return "Mod Page";
         case WEAPON_WORKSHOP_P: return "Weapon Workshop";
@@ -2356,8 +2371,10 @@ void buildLabsPage() {
                   "(Player) logs the slots first. Built since: freecam (Display), bodyguards (People), tuning (Garage > "
                   "Vehicle Workshop)."),
         described(unavailable("Blocked: cutscene skip, clothing, bank balance"),
-                  "No native in build 1794606036: the table skips cutscenes by editing the anim-scene manager directly; "
-                  "clothing and the bank balance have no known interface."),
+                  "Cutscene skip: no native in build 1794606036 - the table skips cutscenes by editing the anim-scene "
+                  "manager directly; not built. Clothing and the bank had no known interface when this row was written; "
+                  "both are built since through the game's own routines (ME > Look > Wardrobe, INVENTORY > Items & "
+                  "money > Bank). The research database in the wiki keeps the state of every topic."),
     }};
 }
 
@@ -2996,8 +3013,9 @@ void build() {
             notify(b);
         }),
         action("Explode", [] {
-            Vehicle v = myVehicle();
-            if (v.valid()) VEHICLE::EXPLODE_VEHICLE(v, TRUE, FALSE, Entity{});
+            Vehicle v = myVehicle();  // the same failure behaviour as every vehicle action (feature spec vehicle.explode)
+            if (!v.valid()) return notify("Not in a vehicle");
+            VEHICLE::EXPLODE_VEHICLE(v, TRUE, FALSE, Entity{});
         }),
     }};
     g_pages[DRIVING_P] = {"Driving", {
@@ -3028,8 +3046,9 @@ void build() {
             "Engine power above wins when it is set). Before 2026-12-16 only the limit was raised, which is not felt when "
             "the engine never gets there. Needs a long straight road; the log says how fast you went."),
         action("Jump", [] {
-            Vehicle v = myVehicle();
-            if (v.valid()) launch(v, ENTITY::GET_ENTITY_SPEED(v), 9.f);
+            Vehicle v = myVehicle();  // feature spec vehicle.jump
+            if (!v.valid()) return notify("Not in a vehicle");
+            launch(v, ENTITY::GET_ENTITY_SPEED(v), 9.f);
         }),
         action("Stop", [] { boost(0.f); }),
         action("Engine on", [] {
@@ -3429,6 +3448,10 @@ void build() {
             "60 to 160 % of the normal size. Kept in ViceMenu_Widgets.ini."),
         described(choice("Story meters size", &vhgs::g_sizePick[3], kWidgetSizes, [](int) { vhgs::sizeChanged(3); }),
             "60 to 160 % of the normal size. Kept in ViceMenu_Widgets.ini."),
+        described(toggle("Hide all widgets", &vhgs::g_widgetsHidden),
+            "Takes every widget off the screen at once - weather, speedometer (and cruise control), navigation banner and "
+            "story meters - for screenshots, videos or a clean screen. Their own settings stay as they are; OFF brings "
+            "them all back. Route arrows are a Lua mod: switch it off in MODS > Built-in."),
         described(action("Put all widgets back", [] { vhgs::resetPlaces(); notify("Widgets: all back at their default places and sizes"); }),
             "The weather widget, the speedometer and the navigation widget back at their default places and at 100 % "
             "(corner and position choices count again)."),
@@ -3636,6 +3659,12 @@ void build() {
                   "Switches at once. Full screen: this menu. Mini bar: a small bar at the left edge with the most used "
                   "functions in six tabs, the rest of the screen stays free. Back: FULL SCREEN on the bar or NUM *; MINI "
                   "BAR at the top of this menu does the same as this row. F4 opens the design you used last."),
+        described(toggle("Game pad drives the menu", &g_padMenu),
+                  "OFF by default (the menu is made for mouse and keyboard). ON: RB + d-pad left opens and closes the "
+                  "menu; d-pad up and down pick a row, left and right change a value, A runs, B goes back, LB and RB "
+                  "switch the page, Y pins the row to Home. While the menu is open the d-pad, A, B, X, Y and the "
+                  "shoulders do not reach the game. Works with Xbox pads and with the pads the layer reads through SDL "
+                  "(VODKA). In testing."),
         described(toggle("Mini bar: keep playing while it is open", &g_miniPlay, [](bool) { applyPanelStyle(); }),
                   "ON (normal): you walk, drive and look around while the bar is open, and use it with the menu keys: NUM 8/2 "
                   "row, 4/6 value, 5 run, 7/9 tab, 0 close; there is no mouse pointer. The numpad does not reach the game "
@@ -3657,6 +3686,34 @@ void build() {
                   "trying things out, or when the file was copied over while the game runs."),
         described(action("Forget saved settings", [] { forgetSettings(); }),
                   "Stops the restore at start: ViceMenu_Settings.ini is renamed to ViceMenu_Settings.ini.old (kept)."),
+        described(choice("Settings profile", &g_profile, {"Profile 1", "Profile 2", "Profile 3"}),
+                  "Three more sets of switches and choices besides the saved settings, e.g. one for driving, one for "
+                  "chaos, one for screenshots. Pick one here, then SAVE or LOAD on the row below. Each is a file beside "
+                  "the menu (ViceMenu_Profile_1.ini to _3.ini) that you can copy to another PC or give to a friend."),
+        described(action("Save to the profile", [] { saveProfile(); }),
+                  "Writes every switch and choice (the same rows as Save current settings) into the profile picked above. "
+                  "The saved settings at start are not changed."),
+        described(action("Load the profile", [] { loadProfile(); }),
+                  "Puts the profile's switches and choices back at once. Rows that can change the save are never in a "
+                  "profile; [Lab] rows come back only while Labs is on."),
+        described(action("Undo the last settings change", [] { undoSettings(); }),
+                  "Before Load saved settings now, a profile, an import or a reset, the menu keeps a snapshot of every switch "
+                  "and choice (ViceMenu_Backups, the newest 10). This puts the newest one back; press again to go one "
+                  "further back. SETTINGS > About > Diagnostic centre lists them all."),
+        described(toggle("Check for updates at start", &vhupdate::g_atStart),
+                  "OFF by default. ON: 30 s after you are in the game, the menu asks GitHub's public release list of VINCO "
+                  "once (api.github.com) and says when a newer version is out. It sends nothing about you or your PC - a "
+                  "plain request with a generic name - and it never downloads or installs anything: you update by hand."),
+        described(toggle("Beta channel (pre-releases)", &vhupdate::g_beta),
+                  "OFF by default. ON: the update check also tells you about pre-releases for testers (see BETA.md on "
+                  "GitHub). Pre-releases are not finished; keep a backup of your mods folder."),
+        described(action("Check for updates now", [] { vhupdate::ask(false); }),
+                  "Asks GitHub's public release list once now (the same request as at start, also with the switch off) and "
+                  "says whether a newer VINCO is out. Nothing is downloaded."),
+        described(action("Import settings (ViceMenu_Import.ini)", [] { importSettings(); }),
+                  "Reads ViceMenu_Import.ini beside the menu - a settings or profile file from another PC, a friend or a "
+                  "guide, renamed to that name - and puts its values back at once. Rows it names that do not exist in "
+                  "this version are skipped and counted. Nothing else is read."),
         described(action("Performance: the last minute", [] {
             const std::string& t = vhperf::g_last;
             notify(t.substr(0, t.find('\n')));
@@ -3764,7 +3821,8 @@ bool savablePage(size_t index) {
     return index != TELEPORT_P && index != CASH_P && index != STORY_P && index != EXPLORER_P && index != SIGNALS_P &&
            index != CANDIDATES_P && index != LOGGER_P && index != VEHICLE_WORKSHOP_P && index != WEAPON_WORKSHOP_P &&
            index != WEAPON_CUSTOM_P && index != ITEMS_P &&
-           index != PEOPLE_P && index != SQUAD_P && index != CREDITS_P && index != THANKS_P;
+           index != PEOPLE_P && index != SQUAD_P && index != CREDITS_P && index != THANKS_P &&
+           index != LUA_P;  // a mod keeps its own values (vh.store); its page is built at run time
 }
 // Rows that are never saved or restored: the unlock switch itself, the Labs master (the unlock switch owns it) and
 // rows that can change the rest of the game.
@@ -3848,11 +3906,15 @@ void loadUnlockAtStart() {
         }
 }
 
-void saveSettings() {
-    const auto path = menuFile(L"ViceMenu_Settings.ini");
+// 0.8.3: the settings file, a profile or an import - the same format (kind<TAB>page<TAB>row<TAB>value).
+void saveSettingsTo(const std::filesystem::path& path, bool own);
+bool g_quietSave = false;  // a snapshot (0.9.0 rollback): no notification
+void saveSettings() { saveSettingsTo(menuFile(L"ViceMenu_Settings.ini"), true); }
+void saveSettingsTo(const std::filesystem::path& path, bool own) {
+    const std::string fileName = path.filename().u8string();
     if (path.empty()) return notify("Settings: menu folder not found");
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out) return notify("Settings: ViceMenu_Settings.ini could not be written");
+    if (!out) return notify("Settings: " + fileName + " could not be written");
     out << "# ViceMenu saved settings: kind<TAB>page<TAB>row<TAB>value (toggle 0/1, choice index). Put back at start.\n";
     size_t n = 0;
     for (size_t pi = 0; pi < g_pages.size(); ++pi) {
@@ -3866,7 +3928,9 @@ void saveSettings() {
         }
     }
     out.close();
-    noteOwnSettingsWrite();
+    if (own) noteOwnSettingsWrite();
+    if (!own && g_quietSave) return;
+    if (!own) return notify(out ? fileName + ": " + std::to_string(n) + " switches and choices saved" : "Settings: writing " + fileName + " failed");
     notify(out ? "Settings saved: " + std::to_string(n) + " switches and choices (put back at every start, or with Load saved settings now)"
                : std::string("Settings: writing ViceMenu_Settings.ini failed"));
 }
@@ -3882,9 +3946,11 @@ void forgetSettings() {
     notify(ec ? "Settings: could not rename ViceMenu_Settings.ini" : "Saved settings forgotten (kept as ViceMenu_Settings.ini.old)");
 }
 
-void loadSettingsAtStart() {
+void readSettingsFile(const std::filesystem::path& path);
+void loadSettingsAtStart() { readSettingsFile(menuFile(L"ViceMenu_Settings.ini")); }
+void readSettingsFile(const std::filesystem::path& path) {
     g_pendingRestore.clear();
-    std::ifstream in(menuFile(L"ViceMenu_Settings.ini"), std::ios::binary);
+    std::ifstream in(path, std::ios::binary);
     std::string line;
     while (in && std::getline(in, line)) {
         if (line.empty() || line[0] == '#') continue;
@@ -3959,15 +4025,83 @@ void tickRestoreSettings() {
 }
 
 // The same restore as at start, right now (round 31).
+// Rollback (0.9.0, ROADMAP.md P2): a snapshot of every switch and choice before the menu changes many at once.
+std::filesystem::path backupDir() { return menuFile(L"ViceMenu_Backups"); }
+void snapshotSettings(const char* reason) {
+    std::error_code ec;
+    const auto dir = backupDir();
+    if (dir.empty()) return;
+    std::filesystem::create_directories(dir, ec);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    char name[96];
+    snprintf(name, sizeof(name), "Settings_%04u%02u%02u-%02u%02u%02u_%s.ini", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, reason);
+    g_quietSave = true;
+    saveSettingsTo(dir / name, false);
+    g_quietSave = false;
+    std::vector<std::filesystem::path> all;  // the newest 10 stay (names sort by time)
+    for (auto& e : std::filesystem::directory_iterator(dir, ec))
+        if (e.path().filename().u8string().rfind("Settings_", 0) == 0) all.push_back(e.path());
+    std::sort(all.begin(), all.end());
+    for (size_t i = 0; i + 10 < all.size(); ++i) std::filesystem::remove(all[i], ec);
+}
+std::vector<std::filesystem::path> settingsSnapshots() {  // newest first, without the ones already undone
+    std::vector<std::filesystem::path> all;
+    std::error_code ec;
+    for (auto& e : std::filesystem::directory_iterator(backupDir(), ec)) {
+        const std::string n = e.path().filename().u8string();
+        if (n.rfind("Settings_", 0) == 0 && e.path().extension() == ".ini") all.push_back(e.path());
+    }
+    std::sort(all.rbegin(), all.rend());
+    return all;
+}
+void restoreFrom(const std::filesystem::path& path, const std::string& what);
+void restoreSnapshot(const std::filesystem::path& p) {
+    restoreFrom(p, "Snapshot " + p.stem().u8string().substr(9));
+    std::error_code ec;
+    std::filesystem::rename(p, std::filesystem::path(p).concat(L".undone"), ec);  // the next undo goes one further back
+}
+void undoSettings() {
+    const auto list = settingsSnapshots();
+    if (list.empty()) return notify("Nothing to undo - no settings snapshot in ViceMenu_Backups yet");
+    restoreSnapshot(list.front());
+}
+
 void loadSettingsNow() {
     if (!me().valid()) return notify("Settings: load a save first");
+    snapshotSettings("before-load");
     loadSettingsAtStart();
     if (!g_restorePending) return notify("No saved settings");
     g_restoreAt = GetTickCount64();
     tickRestoreSettings();
 }
 
+// Profiles and import (0.8.3, ROADMAP.md P1): the same restore as Load saved settings now, from another file.
+std::filesystem::path profileFile() {
+    return menuFile((L"ViceMenu_Profile_" + std::to_wstring(std::clamp(g_profile, 0, 2) + 1) + L".ini").c_str());
+}
+void saveProfile() { saveSettingsTo(profileFile(), false); }
+void restoreFrom(const std::filesystem::path& path, const std::string& what) {
+    if (!me().valid()) return notify("Settings: load a save first");
+    std::error_code ec;
+    if (path.empty() || !std::filesystem::exists(path, ec)) return notify(what + ": " + path.filename().u8string() + " not found beside the menu");
+    readSettingsFile(path);
+    if (!g_restorePending) return notify(what + ": no switches or choices in " + path.filename().u8string());
+    g_restoreAt = GetTickCount64();
+    tickRestoreSettings();
+    logLine(("ViceMenu: " + what + " read from " + path.filename().u8string()).c_str());
+}
+void loadProfile() {
+    snapshotSettings("before-profile");
+    restoreFrom(profileFile(), "Profile " + std::to_string(std::clamp(g_profile, 0, 2) + 1));
+}
+void importSettings() {
+    snapshotSettings("before-import");
+    restoreFrom(menuFile(L"ViceMenu_Import.ini"), "Import");
+}
+
 void resetAllValues() {
+    snapshotSettings("before-reset");
     g_restorePending = false;
     size_t changed = 0;
     for (Page& page : g_pages)
@@ -4153,6 +4287,38 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-20  Release 0.9.0",
+        "The roadmap's P0, P1 and P2 are done. Released after 0.8.0: the steps 0.8.1 to 0.8.5 were never released on "
+        "their own, all their changes are in 0.9.0 (listed below). New ViceHook.dll: update both files."));
+    rows.push_back(note("2026-12-20  0.9.0 Product",
+        "Update check (off by default; the menu's only network access, it never downloads), beta channel, settings "
+        "snapshots with undo, install script with backup and rollback, Diagnostic centre (SETTINGS > About), the wiki "
+        "published from the source, a beta programme."));
+    rows.push_back(note("2026-12-20  0.8.5 (not released alone)",
+        "P0 and P1 of the roadmap: crash reports, hook register, build and native checks (new ViceHook.dll: update both "
+        "files); settings profiles and import, game pad (opt-in), search by feature id, history kept; widgets in one place; "
+        "research database; Lua permissions, script manager and live reload. Steps 0.8.2 to 0.8.4 below."));
+    rows.push_back(note("2026-12-20  0.8.5 Lua mods",
+        "Script manager in MODS > Lua scripts: state, version, permissions, memory, reload one mod, copy its error with "
+        "the Lua stack trace or its log. Live reload (off by default) reloads a mod you save. Mods can list their "
+        "permissions in manifest.ini (natives, spawn, cash, files); without the line everything stays allowed."));
+    rows.push_back(note("2026-12-20  0.8.4 Features",
+        "ME > View has every widget in one place and 'Hide all widgets'. Route arrows in five colours. Garage copy, remove "
+        "and 10 spots have specifications with save criteria. A research database (wiki) keeps every open topic."));
+    rows.push_back(note("2026-12-20  0.8.3 Menu",
+        "Three settings profiles and an import file (SETTINGS > System). Optional game pad control (SETTINGS > Menu, off "
+        "by default: RB + d-pad left opens). Search finds feature ids and choice values; Recent keeps 8 rows across "
+        "starts; the context panel shows maturity and the spec's needs."));
+    rows.push_back(note("2026-12-20  0.8.2 Stability",
+        "ViceHook.dll writes a crash report (where, which native, the last menu row) into ViceLogs; About shows it and the "
+        "hooks and native counts. Hooks come off cleanly on unload. Bug report forms on GitHub."));
+    rows.push_back(note("2026-12-20  0.8.1 (not released alone)",
+        "First step to 1.0 (see the roadmap): mod pages with real switches, sections and sliders; route arrows bigger, "
+        "taller and steadier; a wiki with feature specs; builds checked on GitHub and a release gate."));
+    rows.push_back(note("2026-12-20  Mod pages, route arrows",
+        "A Lua mod's page shows real switches and values with arrows, like the menu's own pages, plus sections and sliders "
+        "(page:section, page:slider). Route arrows: size and height as sliders, 20 % bigger and 2.5x taller by default, "
+        "a calmer projection check and an optional camera lead against jitter (in testing)."));
     rows.push_back(note("2026-12-20  Release 0.8.0",
         "3D route arrows on the road (new built-in mod), story meters widget, vehicle weight, quit game and save warning, "
         "guides skip with NUM ., mixed weather fixed, stutter fixes (new ViceHook.dll). Details below."));
@@ -4710,7 +4876,7 @@ bool wsExecutable(uint64_t address) {
 
 std::string wsForceFit(const Vehicle& v, uint32_t item) {
     if (wsraw::g_disabled) return "force fit switched off for this session after a fault";
-    if (getGameVersion() != vhwallet::kGameBuild) return "force fit only for game build 1794606036 - nothing called";
+    if (!vhcompat::known()) return "force fit only for game build 1794606036 - nothing called";
     const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
     if (!base || !wsExecutable(base + wsraw::kVehicleResolveRva) || !wsExecutable(base + wsraw::kModCompRva) ||
         !wsExecutable(base + wsraw::kAddPartRva))
@@ -5116,7 +5282,7 @@ int sehWeaponSubmit(vhwallet::WeaponSubmitFn fn, uint64_t weapons, uint32_t* txn
 std::string localInventory(const char* who, uint64_t& base, uint64_t& inventory) {
     using namespace vhwallet;
     const std::string tag = std::string(who) + ": ";
-    if (getGameVersion() != kGameBuild) return tag + "only for game build 1794606036 - nothing called";
+    if (!vhcompat::known()) return tag + "only for game build 1794606036 - nothing called";
     base = reinterpret_cast<uintptr_t>(getGameBase());
     if (!plausiblePointer(base)) return tag + "game image not found";
     if (!gameCodeMatches(base + kRvaBuildCheck, kBuildCheckBytes, sizeof(kBuildCheckBytes)) ||
@@ -5423,7 +5589,7 @@ constexpr PoolSite kPoolSites[] = {
 };
 
 std::string readEntityPools() {
-    if (getGameVersion() != vhwallet::kGameBuild) return "Pools: only for game build 1794606036";
+    if (!vhcompat::known()) return "Pools: only for game build 1794606036";
     const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
     std::string text = "Pools:";
     for (const PoolSite& ps : kPoolSites) {
@@ -5567,7 +5733,7 @@ std::string readGameWeatherList() {
         return vhwallet::plausiblePointer(address) && vhgaragegame::sehCopyBytes(address, out, bytes);
     };
     constexpr uint64_t kWeatherCountRva = 0x0AB45E80, kWeatherTableRva = 0x0AB45EB8, kWeatherStride = 0x38;
-    if (getGameVersion() != vhwallet::kGameBuild) return "Explorer: only for game build 1794606036";
+    if (!vhcompat::known()) return "Explorer: only for game build 1794606036";
     const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
     uint32_t count = 0;
     uint64_t table = 0;
@@ -7805,7 +7971,7 @@ bool bodyUsable() {
     if (bodyraw::g_state) return bodyraw::g_state > 0;
     bodyraw::g_state = -1;
     const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
-    if (getGameVersion() != vhwallet::kGameBuild) bodyraw::g_why = "needs game build 1.0.2.1";
+    if (!vhcompat::known()) bodyraw::g_why = "needs game build 1.0.2.1";
     else if (!base || !gameCodeMatches(base + bodyraw::kResolveRva, bodyraw::kResolveSig, sizeof(bodyraw::kResolveSig)) ||
              !gameCodeMatches(base + bodyraw::kEntityRva, bodyraw::kEntitySig, sizeof(bodyraw::kEntitySig)) ||
              !gameCodeMatches(base + bodyraw::kSetRva, bodyraw::kSetSig, sizeof(bodyraw::kSetSig)))
@@ -8753,7 +8919,29 @@ bool globalSearchKey(DWORD vk) {
     if (letter) { text.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(vk)))); return true; }
     if (vk == VK_SPACE) { text.push_back(' '); return true; }
     if (vk == VK_OEM_MINUS || vk == VK_SUBTRACT) { text.push_back('-'); return true; }
+    if (vk == VK_OEM_PERIOD || vk == VK_DECIMAL) { text.push_back('.'); return true; }  // feature ids: vehicle.repair
     return false;
+}
+
+// Game pad (0.8.3, opt-in): RB + d-pad left opens and closes; with the menu open the d-pad, A, B, LB, RB and Y are menu
+// keys (the menu keeps them from the game). Pad buttons reach here as VK_GAMEPAD_* from ViceHook (XInput and SDL pads).
+volatile LONG g_padRb = 0;
+Key padKeyOf(DWORD vk, bool up) {
+    if (vk == VK_GAMEPAD_RIGHT_SHOULDER) InterlockedExchange(&g_padRb, up ? 0 : 1);
+    if (vk == VK_GAMEPAD_DPAD_LEFT && g_padRb) return K_OPEN;  // RB + d-pad left, open or not
+    if (!g_open) return K_NONE;  // closed: the pad is the game's
+    switch (vk) {
+        case VK_GAMEPAD_DPAD_UP: return K_UP;
+        case VK_GAMEPAD_DPAD_DOWN: return K_DOWN;
+        case VK_GAMEPAD_DPAD_LEFT: return K_LEFT;
+        case VK_GAMEPAD_DPAD_RIGHT: return K_RIGHT;
+        case VK_GAMEPAD_A: return K_SELECT;
+        case VK_GAMEPAD_B: return K_BACK;
+        case VK_GAMEPAD_LEFT_SHOULDER: return K_TAB_PREV;
+        case VK_GAMEPAD_RIGHT_SHOULDER: return K_TAB_NEXT;
+        case VK_GAMEPAD_Y: return K_PIN;
+        default: return K_NONE;
+    }
 }
 
 std::string vkName(int vk);  // upstream_features.inc
@@ -8788,6 +8976,7 @@ void onKey(DWORD vk, WORD, BYTE scanCode, BOOL, BOOL, BOOL, BOOL isUpNow) {
         if (vk == VK_OEM_PERIOD || vk == VK_DECIMAL) { search->push_back('.'); rebuildSearchFilter(page); return; }
     }
     Key k = keyOf(vk);
+    if (k == K_NONE && g_padMenu) k = padKeyOf(vk, isUpNow != FALSE);
     if (k == K_NONE) return;
     g_held[k] = !isUpNow;
     if (!isUpNow) InterlockedIncrement(&g_pressed[k]);
@@ -10432,6 +10621,7 @@ void nameDialogClick(int arg) {
     else if (arg == 4) g_nameDialog.open = false;
 }
 
+void vhCrumb(const std::string& what);  // upstream_features.inc
 void activateOption(int pageIndex, int itemIndex, int direction = 0, bool confirmedByUser = false) {
     if (pageIndex < 0 || static_cast<size_t>(pageIndex) >= g_pages.size()) return;
     Page& page = g_pages[static_cast<size_t>(pageIndex)];
@@ -10448,6 +10638,7 @@ void activateOption(int pageIndex, int itemIndex, int direction = 0, bool confir
     }
     if (item.page >= 0) return isWorkspacePage(item.page) ? openWorkspace(item.page) : selectMenuPage(item.page);
     rdNoteUse(pageIndex, itemIndex);  // Home > Recent (rows of sub-pages; tab rows note themselves)
+    vhCrumb(page.title + " > " + item.label);  // into a crash report, if the game crashes now (0.8.2)
     if (item.flag) {
         *item.flag = !*item.flag;
         if (item.onToggle) item.onToggle(*item.flag);
@@ -11448,9 +11639,9 @@ void drawMainDashboard() {
     m[4] = {"Candidates", countText(c.candidatesValidated) + " ready", countText(c.candidatesPending) + " pending",
             c.candidatesValidated ? vhui::kAmber : vhui::kMuted};
     const unsigned build = getGameVersion();
-    m[5] = {"Game build", build == vhwallet::kGameBuild ? "Scarlett 1.0.2.1" : std::to_string(build),
-            build == vhwallet::kGameBuild ? "verified build  \xC2\xB7  ViceHook 0.3.4" : "unknown build: checks refuse writes",
-            build == vhwallet::kGameBuild ? vhui::kMuted : vhui::kRed};
+    m[5] = {"Game build", vhcompat::find(build) ? "Scarlett 1.0.2.1" : std::to_string(build),
+            vhcompat::find(build) ? "verified build  \xC2\xB7  ViceHook 0.3.4" : "unknown build: checks refuse writes",
+            vhcompat::find(build) ? vhui::kMuted : vhui::kRed};
     for (int i = 0; i < vhui::kMetricCount; ++i) {
         const vhhub::Rect r = vhui::metricRect(i);
         vhui::drawMetric(r, m[i], g_homeFocus == i);
@@ -11998,7 +12189,7 @@ void drawHubChrome(int activePage) {
     frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
     frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.8.0";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.9.0";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();

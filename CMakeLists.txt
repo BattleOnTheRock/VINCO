@@ -169,6 +169,12 @@ add_test(NAME signaltest COMMAND signaltest)
 add_executable(wallettest tests/wallettest.cpp)
 target_compile_options(wallettest PRIVATE /EHsc /W4)
 add_test(NAME wallettest COMMAND wallettest)
+# 0.8.2: plugin reload, the hook register and the crash report (ROADMAP.md P0 stability)
+add_test(NAME reloadtest COMMAND reloadtest $<TARGET_FILE:testplugin>)
+# 0.9.0: the update check's parsing and version compare (ROADMAP.md P2), no network
+add_executable(updatetest tests/updatetest.cpp)
+target_compile_options(updatetest PRIVATE /EHsc /W4)
+add_test(NAME updatetest COMMAND updatetest)
 
 # GUI design templates (sample data) rendered through the overlay paint code; not a test.
 add_executable(guimockup tests/guimockup.cpp)

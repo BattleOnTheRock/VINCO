@@ -1,0 +1,29 @@
+name: Lua mod or API problem
+description: A built-in Lua mod or the Lua API (vh.*) does not work as documented
+title: "[Lua] "
+labels: ["lua", "needs-triage"]
+body:
+  - type: input
+    id: mod
+    attributes:
+      label: Mod
+      description: Folder name in mods\scripts (e.g. route-arrows) or "my own mod"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the error from MODS › Script manager or the log line "Lua <mod>: ..."
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The smallest Lua code that shows it (optional)
+      render: lua
+  - type: textarea
+    id: about
+    attributes:
+      label: Copy for bug report
+      render: text

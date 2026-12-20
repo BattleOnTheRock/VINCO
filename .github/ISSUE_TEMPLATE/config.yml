@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Wiki and FAQ
+    url: https://github.com/BattleOnTheRock/VINCO/wiki
+    about: Installation, every menu row, known issues and the FAQ.
+  - name: ViceHook is not VINCO
+    url: https://github.com/BattleOnTheRock/VINCO#readme
+    about: VINCO is independent of ViceHook. Please never send VINCO reports to ViceHook or its author.

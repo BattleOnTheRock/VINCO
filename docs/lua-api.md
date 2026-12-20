@@ -51,7 +51,28 @@ version = 1.0.0
 author = Your name
 min_vicehook = 0.9.0   # an older ViceHook does not run the mod, and says why
 default = off          # VINCO: the mod stays off until the player switches it on (built-in mods use this)
+permissions = natives, spawn   # VINCO 0.8.5: what the mod may use (see Permissions); without the line: everything
 ```
+
+**Permissions (VINCO 0.8.5):** a mod says in `manifest.ini` what it needs. Without a `permissions` line it may use
+every function, as before, and the log says so once. With the line it may use only what it lists; any other call of
+the list below fails with an error that names the line to add (`vh.cash_add needs "permissions = cash" in this mod's
+manifest.ini`). `permissions = none` asks for nothing beyond the menu, timers, events, markers, the HUD and `vh.store`.
+Unknown names are logged and left out. The player sees each mod's permissions in *MODS › Lua scripts › Script manager*.
+
+| Permission | Opens |
+|---|---|
+| `natives` | `vh.native` – any game function |
+| `spawn` | `vh.spawn_vehicle`, `vh.spawn_ped`, `vh.spawn_object`, `vh.give_weapon`, `vh.add_part`, `vh.remove_part` |
+| `cash` | `vh.cash_add`, `vh.cash_take` |
+| `files` | `vh.read_file`, `vh.write_file` (own folder only; `vh.store` always works) |
+
+**Script manager, live reload and debugging (VINCO 0.8.5):** *MODS › Lua scripts › Script manager* shows one mod at a
+time: version, author, folder, state, memory, the ViceHook it needs and its permissions. *Reload this mod* loads only
+that mod fresh from its files. *Copy its error with the trace* copies the last error with the Lua stack trace (file and
+line of every call); *Copy its log* copies its last 20 `vh.log` lines and errors. *Live reload* (off by default) looks
+once a second at the dates of each running mod's `main.lua` and `manifest.ini` and reloads a mod when you save it in
+your editor. The full list of functions, generated from the source, is the wiki page *Lua API index*.
 
 **Switching mods on and off (VINCO):** MODS › Built-in (and MODS › Lua scripts) has a switch per mod. It works at once, with no restart: off
 closes the mod (its pages, hotkeys, timers and map markers go), on loads it fresh. The choice is kept in
@@ -132,13 +153,17 @@ Item labels are shown as they are.
 | `page:action(label, fn)` | An item. Enter runs `fn()`. A hotkey can be set on it, by the item's name `<mod name>: <label>`. |
 | `page:toggle(label, on, fn)` | An ON/OFF item that starts at `on`. Each change calls `fn(on)`; `fn` may be nil. It can have a hotkey, like an action. |
 | `page:choice(label, options, index, fn)` | An item with options (`{"Low", "High"}`) that starts at `index` (from 1). Left and Right change it and call `fn(index)`. |
+| `page:slider(label, min, max, step, value, fn, unit)` | A value from `min` to `max` in steps of `step` (at most 201 steps), starting at `value`; Left and Right move it and call `fn(value)` with the number. `unit` (optional) is shown after it, e.g. `"%"` or `"m"`. Since 0.8.1. |
+| `page:section(title)` | A heading that groups the items below it; the cursor skips it. Since 0.8.1. |
 | `page:link(label, other)` | Opens another page of this mod. |
 | `page:info(text)` | A line to read. Enter does nothing. |
 | `page:clear()` | Removes every item, to build the page again. |
 | `page:title(text)` | Gives the page a new title. |
 | `page:open()` | Shows the page. It opens the menu if it is closed. |
 
-The menu shows changes from the next frame.
+The menu shows changes from the next frame. Toggles, choices and sliders are the menu's own switches and value rows
+(since 0.8.1), so they work with the mouse, Enter and Left / Right like every other row. A mod for older menus can check
+`if page.slider then ... end` before it uses the new items.
 
 ### `vh.back()`
 
@@ -260,7 +285,7 @@ Use `vh.has("draw.rect")` to ask before you call something.
 | `vh.gps_route([ahead [, step]]) -> table or nil` | Since 2026-12-20. The player's GPS route ahead (default 120 m, at most 500; a point every `step` m, default 8): a list of `{x, y, z, h, d, turn}` with the point on the ground, the road's heading there (degrees as the game counts them: 0 north, growing to the left), the metres along the route from you, and `turn` (the navigation's turn kind) where the route turns. The points stay in place along the road while you drive. `nil` without a waypoint or route, and while the menu, the pause menu or a shop is open. Asking for it keeps the route read even with the navigation banner off. |
 | `vh.world_to_screen(x, y, z) -> sx, sy or nil` | Since 2026-12-20. Where a world point is on the screen, 0..1 from the top left (the game's `GET_SCREEN_COORD_FROM_WORLD_COORD`); `nil` behind the camera or off the screen. |
 | `vh.draw_arrow(x, y, size, angle [, opacity])`, `vh.draw_rect(x, y, w, h, rgba)`, `vh.draw_text(text, x, y, size, rgba [, align])` | Since 2026-12-20. Shapes on the screen for this frame, in screen fractions (`size` and text size: a fraction of the screen height; `angle`: degrees clockwise from straight up; `rgba`: `0xRRGGBBAA`; `align` 0 left, 1 centre, 2 right). Call them from `vh.on_frame` every frame: the list starts empty before each round. Never drawn over the menu, the pause menu or a shop; at most 400 shapes a frame. |
-| `vh.draw_arrow3d(x, y, z, heading [, opts])` | Since 2026-12-20. A solid 3D arrow lying on the road at that world point, drawn by the menu in perspective for this frame (top face, lit side walls, a glow and a shadow on the road; at most 40 a frame; left out where the player's own car is in front of it). `opts`: `size` (1 = about 3 m), `opacity`, `pitch` (degrees, up the slope), `turn` (bigger, brighter, pulsing), `style` (`"chevron"` or `"arrow"`), `hover` (raised and tilted towards the camera), `light` (the game's own light on the road under it, in testing). Needs the `ViceHook.dll` of 2026-12-20 or later for the bodies; with an older one flat arrows stand in. |
+| `vh.draw_arrow3d(x, y, z, heading [, opts])` | Since 2026-12-20. A solid 3D arrow lying on the road at that world point, drawn by the menu in perspective for this frame (top face, lit side walls, a glow and a shadow on the road; at most 40 a frame; left out where the player's own car is in front of it). `opts`: `size` (1 = about 3 m), `opacity`, `pitch` (degrees, up the slope), `turn` (bigger, brighter, pulsing), `style` (`"chevron"` or `"arrow"`), `hover` (raised and tilted towards the camera), `light` (the game's own light on the road under it, in testing), `height` (the body's thickness, 1 = 7 cm flat per size 1, up to 4; since 0.8.1), `lead` (0 to 2 frames of camera lead against overlay latency; since 0.8.1, in testing). Needs the `ViceHook.dll` of 2026-12-20 or later for the bodies; with an older one flat arrows stand in. |
 | `vh.key_down(key) -> bool` | Since 2026-12-19. The key is held now (names as for `vh.hotkey`), while the game window is in front. ViceHook 0.12's name. |
 
 ### The game's hint box, tips and toasts; guides

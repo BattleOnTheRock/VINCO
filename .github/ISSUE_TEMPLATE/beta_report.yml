@@ -1,0 +1,50 @@
+name: Beta test result
+description: The result of an in-game test of a pre-release (beta programme, see docs/BETA.md)
+title: "[Beta] "
+labels: ["beta", "in-game-test", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Pick the feature from the wiki's **In-game test matrix** and follow its steps.
+        **SETTINGS › About › Diagnostic centre › Copy the diagnostic report** gives versions, game build, layer and the checks.
+        Remove anything personal before you paste logs.
+  - type: input
+    id: version
+    attributes:
+      label: VINCO pre-release
+      placeholder: "0.9.1-beta.1"
+    validations:
+      required: true
+  - type: input
+    id: feature
+    attributes:
+      label: Feature id or row
+      description: As the test matrix names it, e.g. vehicle.repair, or the row's path in the menu
+      placeholder: "garage.ten-spots"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Works as the spec says, Works partly, Does not work, Game crashed]
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      options: [VODKA (Windows), VODKA (Linux / Proton), CNF-Larp, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What you did and what happened
+      description: The steps of the test, and what you saw. A screenshot helps.
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostic report
+      render: text

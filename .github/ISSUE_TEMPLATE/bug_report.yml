@@ -1,0 +1,76 @@
+name: Bug report
+description: Something in VINCO does not work as it should
+title: "[Bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! VINCO is independent of ViceHook: please report VINCO bugs only here.
+        Before you send it: **SETTINGS › About › Copy for bug report** puts versions, game build, layer, natives and hooks on the clipboard.
+        Remove anything personal (your Windows user name in paths, for example) before you paste logs.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of the menu?
+      options: [ME, INVENTORY, VEHICLE, TRAVEL, PEOPLE, WORLD, MODS / Lua, RESEARCH, SETTINGS, Widgets, Install / start, Other]
+    validations:
+      required: true
+  - type: input
+    id: row
+    attributes:
+      label: Menu row or feature
+      description: The row's name as the menu shows it, or its feature ID from the wiki (e.g. vehicle.repair)
+      placeholder: VEHICLE › This vehicle › Repair
+    validations:
+      required: true
+  - type: dropdown
+    id: maturity
+    attributes:
+      label: Maturity of the row
+      description: Shown in the wiki and in docs/FEATURES.md
+      options: [Stable, Released, Testing, Lab, Known gap, I don't know]
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Get into a car
+        2. Open the menu (F4), VEHICLE › This vehicle › Repair
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: crash
+    attributes:
+      label: Did the game crash?
+      options: ["No", "Yes - I attach the crash report (SETTINGS › About › Show the last crash report)", "Yes - there was no crash report"]
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: Copy for bug report
+      description: Paste the text from SETTINGS › About › Copy for bug report
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      options: [VODKA, Another layer, Linux (Wine / Proton), I don't know]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The ViceHook_*.log and ViceMenu_*.log of that session from mods\ViceLogs (drag the files in). Check them for personal data first.

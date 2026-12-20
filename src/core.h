@@ -43,6 +43,9 @@ const std::wstring& vhDir();       // folder of ViceHook.dll
 // loaded). Every game start gets new files; the folder is created on first use.
 std::wstring vhLogPath(const wchar_t* base);
 void requestReload();              // plugins reload at the end of this tick
+// 0.8.2 hook register: every hook ViceHook installs is noted here (name, target, on or off) for the log, the
+// menu's diagnostic centre (getHookReport) and a clean removal when ViceHook.dll is unloaded.
+void noteHook(const char* name, void* target, bool on);
 extern thread_local bool t_ours;   // set while ViceHook or a plugin is the caller: the tracer skips those calls
 int cellsOf(const char* type);     // cells a parameter or return type takes
 

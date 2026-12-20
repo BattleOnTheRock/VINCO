@@ -14,12 +14,21 @@
 
 </div>
 
-**VINCØ** is a free mouse-and-keyboard mod menu for GTA VI story mode. It started from the open-source
+**VINCØ** is a free mouse-and-keyboard mod menu and **mod loader** for GTA VI story mode. It started from the open-source
 [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich and brings together what is scattered across many
-menus and research projects: a Control Centre with ten groups, 31 tabs and 276 rows (plus the catalogues), model
-libraries with pictures, a clothing catalogue of 4,831 items, workshops for weapons and vehicles, a discovery
-logger, Lua mods and a native console. Each row's description says what the row does; experimental rows also name
+menus and research projects: a Control Centre with ten groups, 35 tabs and 421 rows (plus the catalogues), widgets
+for the game screen, model libraries with pictures, a clothing catalogue of 4,831 items, workshops for weapons and
+vehicles, a discovery logger, a native console and Lua mods with their own menu pages (twelve built in). Each row's description says what the row does; experimental rows also name
 the native or game function they use and where that knowledge comes from.
+
+> [!TIP]
+> **New in 0.9.0:** all of P0, P1 and P2 of the [roadmap to 1.0](ROADMAP.md) – crash reports, a hook register and a
+> **Diagnostic centre**, settings **profiles**, **import** and **undo**, optional **game pad** control, widgets in one
+> place, a **script manager**, **live reload** and **permissions** for Lua mods, an **install script with rollback**, a
+> [beta programme](docs/BETA.md) and an opt-in **update check** (the menu's first and only network access – see
+> [Privacy and safety](#privacy-and-safety)). New `ViceHook.dll`: update both files. *Why 0.9.0 after 0.8.0?* The steps
+> 0.8.1 to 0.8.5 were built and tested one by one but not released on their own; the
+> [changelog](CHANGELOG.md) lists each of them.
 
 > [!IMPORTANT]
 > **VINCØ is an independent project.** It is inspired by and built on the open-source ViceHook, but it is **not
@@ -51,6 +60,7 @@ the native or game function they use and where that knowledge comes from.
 - [Using the menu](#using-the-menu)
 - [All features](#all-features)
 - [Labs and risky rows](#labs-and-risky-rows)
+- [Roadmap and wiki](#roadmap-and-wiki)
 - [Known issues and work in progress](#known-issues-and-work-in-progress)
 - [How VINCØ was made](#how-vinc%C3%B8-was-made)
 - [Picture and name library](#picture-and-name-library)
@@ -76,7 +86,7 @@ the native or game function they use and where that knowledge comes from.
 | **World** | time, game speed and weather (with the weather fix), events, traffic and population, riots and civil war, interiors, props and the prop editor, story and relationship tools, mission timer freeze |
 | **Mods** | *in testing:* twelve built-in Lua mods as cards (switch, page, guide in the game's hint box), every Lua mod in `mods\scripts`, reload without a restart |
 | **Research** | the discovery logger and its candidates, library reloads, entity explorer and probes, signal recorder, known gaps |
-| **Widgets** | a weather widget and a speedometer with fuel, repair, nitrous and cruise control, in rounded glass ([more](#widgets)) |
+| **Widgets** | weather, a speedometer with fuel, repair, nitrous, cruise control and trip computer, the navigation banner, story meters and 3D route arrows on the road, in rounded glass ([more](#widgets)) |
 | **Settings** | panel design and the mini bar, second key bindings, Labs and library spawning, saved settings, the performance log, changelog, credits and About for bug reports |
 
 ## Widgets
@@ -92,9 +102,10 @@ menu or a shop is open; drag and resize them with *Arrange widgets* (see below).
 
 ### Route arrows on the road
 
-New in 0.8.0: the built-in Lua mod **Route arrows** (*MODS › Built-in*, off until you switch it on) puts the game's GPS
+The built-in Lua mod **Route arrows** (*MODS › Built-in*, off until you switch it on; since 0.8.0) puts the game's GPS
 route on the road as glowing 3D arrows while a waypoint is set, the next turn bigger and brighter – chevrons or arrows,
-flat on the road or floating, three sizes, the whole way or only near turns. Off, it costs nothing. In testing.
+flat on the road or floating, the whole way or only near turns. Since 0.8.1 its page has sliders for size and height
+(bigger and taller by default) and a camera lead against jitter. Off, it costs nothing. In testing.
 
 | Night | Day, in the rain |
 |---|---|
@@ -413,7 +424,7 @@ The menu as it looked up to release 0.4.1, before the new layout of 2026-12-19. 
 | Game | GTA VI, Xbox Series ("Scarlett") build **1.0.2.1** (`game_scarlett_master.exe`, PE timestamp **1794606036**) |
 | Other builds | not supported: natives are bound by id, and rows that use game addresses check the code bytes first and refuse on any other build |
 | Mode | offline story mode only; nothing here touches online play |
-| Input | mouse and keyboard; the menu cannot be driven with a game pad. On layers with SDL 3 (VODKA, Larp), ViceHook hands the pads the layer reads on to plugins and Lua mods |
+| Input | mouse and keyboard; since 0.8.5 a game pad can drive the menu too (opt-in: *SETTINGS › Menu › Game pad drives the menu*, RB + d-pad left opens it; in testing). On layers with SDL 3 (VODKA, Larp), ViceHook hands the pads the layer reads on to plugins and Lua mods |
 | Linux | confirmed through Wine / Proton, as long as the layer itself runs on Linux (VODKA does: see its Linux guide). VINCØ needs nothing extra there |
 
 ### Compatibility layers
@@ -535,8 +546,9 @@ and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Se
 
 Every row of the menu, generated from the source (`tools/list_features.py`, also in
 [docs/FEATURES.md](docs/FEATURES.md)). **Lab** = experimental, locked until Labs is on; **risky** = can change the
-rest of the playthrough (confirmation dialog); **confirmed** = the row records an in-game confirmation. Click a
-group to open it.
+rest of the playthrough (confirmation dialog); **Stable** = the row records an in-game confirmation; **Testing** = the
+row says it is in testing; rows without a mark are released. The [wiki](https://github.com/BattleOnTheRock/VINCO/wiki)
+has the same list with the feature specifications. Click a group to open it.
 
 <!-- features:start -->
 <details>
@@ -549,7 +561,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>ME</b> – 90 rows</summary>
+<summary><b>ME</b> – 105 rows</summary>
 
 **Vitals**
 
@@ -563,18 +575,18 @@ group to open it.
 
 *Protection*
 
-- Body armour › INFINITE — *confirmed*
-- Body armour › FILL — *confirmed*
-- Zero damage — *confirmed*
-- Full damage proofs — *confirmed*
+- Body armour › INFINITE — *Stable*
+- Body armour › FILL — *Stable*
+- Zero damage — *Stable*
+- Full damage proofs — *Stable*
 - No ragdoll
 
 *Skills*
 
 - Unlimited stamina
-- Infinite underwater breath — *confirmed*
+- Infinite underwater breath — *Stable*
 - Focus › Slot
-- Focus › INFINITE — *confirmed*
+- Focus › INFINITE — *Stable*
 - Train › Training of
 - Train › Skill
 - Training level › Level
@@ -591,7 +603,7 @@ group to open it.
 
 - Fast run › Speed
 - Fast run › ON
-- Run indoors (apartments) — *confirmed*
+- Run indoors (apartments) — *Stable*
 - Super jump
 
 *Powers*
@@ -599,8 +611,8 @@ group to open it.
 - Launch up
 - Shockwave › Radius
 - Shockwave › Strength
-- Shockwave › BLAST — *confirmed*
-- Stomp on landing — *confirmed*
+- Shockwave › BLAST — *Stable*
+- Stomp on landing — *Stable*
 
 *Stealth*
 
@@ -611,7 +623,7 @@ group to open it.
 *Emotes*
 
 - Emote › Emote
-- Emote › PLAY — *confirmed*
+- Emote › PLAY — *Stable*
 - Emote › STOP
 
 **Wanted**
@@ -622,7 +634,7 @@ group to open it.
 - Wanted level › Wanted level to set
 - Wanted level › SET
 - Wanted level › CLEAR
-- Allow six stars — *confirmed*
+- Allow six stars — *Stable*
 - Lock wanted level — *Lab*
 
 *Police*
@@ -636,9 +648,9 @@ group to open it.
 
 *Body*
 
-- Clean player (blood, dirt, wet, sweat) — *confirmed*
-- Body shape › Fat — *confirmed*
-- Body shape › Muscle — *confirmed*
+- Clean player (blood, dirt, wet, sweat) — *Stable*
+- Body shape › Fat — *Stable*
+- Body shape › Muscle — *Stable*
 - Body shape › RESET
 - Body parts › Chest
 - Body parts › Belly
@@ -657,10 +669,10 @@ group to open it.
 
 *Transform*
 
-- Hulk form › TRANSFORM — *risky, Lab*
+- Hulk form › TRANSFORM — *Lab, risky*
 - Hulk form › UNDO
-- Character replacer: Jason — *risky, Lab*
-- Character replacer: Lucia — *risky, Lab*
+- Character replacer: Jason — *Lab, risky*
+- Character replacer: Lucia — *Lab, risky*
 
 *Uniforms*
 
@@ -687,19 +699,37 @@ group to open it.
 
 - Show position
 
+*Widgets (all in one place)*
+
+- Hide all widgets
+- Weather widget
+- Weather widget position
+- Widget units
+- Speedometer
+- Speedometer look
+- Speedometer position
+- Navigation widget — *Testing*
+- Story meters widget — *Testing*
+- Arrange widgets on the screen
+- Widget sizes › Weather
+- Widget sizes › Speedo
+- Widget sizes › Nav
+- Widget sizes › Meters
+- Put all widgets back
+
 *Camera*
 
-- First-person view — *confirmed*
-- Freecam — *confirmed*
-- Ghost observer — *confirmed*
-- Field of view — *confirmed*
+- First-person view — *Stable*
+- Freecam — *Stable*
+- Ghost observer — *Stable*
+- Field of view — *Stable*
 - Wide field of view — *Lab*
 - Stop camera shake
 
 *Screen filters*
 
-- Vision filter — *confirmed*
-- Night vision — *Lab, confirmed*
+- Vision filter — *Stable*
+- Night vision — *Lab*
 - Clear screen effects
 - Vignette and screen effects off — *Lab*
 
@@ -722,18 +752,18 @@ group to open it.
 *Ammo*
 
 - Infinite ammo
-- Infinite reserve ammo — *confirmed*
+- Infinite reserve ammo — *Stable*
 - Explosive bullets
-- Explosive ammo cheat — *confirmed*
-- Fire ammo cheat — *confirmed*
-- Impact effect — *confirmed*
+- Explosive ammo cheat — *Stable*
+- Fire ammo cheat — *Stable*
+- Impact effect — *Stable*
 
 *Damage*
 
 - One-shot kills
 - Weapon damage — *Lab*
 - Weapon damage — *Lab*
-- NPC melee damage — *confirmed*
+- NPC melee damage — *Stable*
 
 **Workshop**
 
@@ -752,7 +782,7 @@ group to open it.
 *Bank*
 
 - Bank › Bank amount
-- Bank › DEPOSIT — *confirmed*
+- Bank › DEPOSIT — *Stable*
 
 *Items*
 
@@ -765,14 +795,14 @@ group to open it.
 </details>
 
 <details>
-<summary><b>VEHICLE</b> – 81 rows</summary>
+<summary><b>VEHICLE</b> – 82 rows</summary>
 
 **This vehicle**
 
 *Repair*
 
 - Repair › REPAIR
-- Repair › CLEAN — *confirmed*
+- Repair › CLEAN — *Stable*
 - Fix tyres
 - Flip upright
 - Auto repair
@@ -784,18 +814,18 @@ group to open it.
 - Seatbelt (never fall off)
 - No explosion on contact — *Lab*
 - Reinforced vehicle — *Lab*
-- Survives heavy explosions — *Lab, known gap*
+- Survives heavy explosions — *Known gap*
 - No homing-missile lock-on — *Lab*
 - Invisible vehicle
 
 *Doors, lights, engine*
 
 - Engine › START
-- Engine › KEEP OFF — *confirmed*
+- Engine › KEEP OFF — *Stable*
 - Police siren on / off
 - Locks › LOCK
 - Locks › UNLOCK
-- Locks › HOTWIRE — *confirmed*
+- Locks › HOTWIRE — *Stable*
 - Doors › OPEN
 - Doors › CLOSE
 - Lights › ON
@@ -811,13 +841,13 @@ group to open it.
 - Left click does not accelerate
 - Jump
 - Stop
-- No gravity — *confirmed*
+- No gravity — *Stable*
 
 *Speed*
 
 - Engine power
-- Power control
-- Vehicle weight
+- Power control — *Testing*
+- Vehicle weight — *Testing*
 - Speed boost
 - Top speed — *Lab*
 
@@ -829,21 +859,22 @@ group to open it.
 - Cruise control keys
 - Cruise control on / off
 - Trip computer (NUM 3)
-- Navigation widget
-- Story meters widget
+- Navigation widget — *Testing*
+- Story meters widget — *Testing*
 - Arrange widgets on the screen
 - Weather widget size
 - Speedometer size
 - Navigation widget size
 - Story meters size
+- Hide all widgets
 - Put all widgets back
 
 *Fuel and nitro*
 
-- Infinite fuel (tank never drops) — *confirmed*
-- Keep the tank full (refill) — *confirmed*
-- Nitrous capacity — *confirmed*
-- Infinite nitro — *confirmed*
+- Infinite fuel (tank never drops) — *Stable*
+- Keep the tank full (refill) — *Stable*
+- Nitrous capacity — *Stable*
+- Infinite nitro — *Stable*
 - Panel: Fuel and nitrous
 
 **Garage**
@@ -870,11 +901,11 @@ group to open it.
 
 *Garages*
 
-- All garages: 10 spots — *risky, Lab*
+- All garages: 10 spots — *Lab, risky*
 - Garage copy › Car
 - Garage copy › Into
-- Garage copy › COPY — *risky, confirmed*
-- Garage copy › REMOVE — *risky, Lab*
+- Garage copy › COPY — *Stable, risky*
+- Garage copy › REMOVE — *Lab, risky*
 
 *Saved cars*
 
@@ -882,7 +913,7 @@ group to open it.
 - Saved cars list (opens a page, built at run time)
 - Forget a saved car › Car to forget
 - Forget a saved car › FORGET
-- Panel: Garages and cars — *confirmed*
+- Panel: Garages and cars — *Stable*
 
 **Hangar**
 
@@ -893,8 +924,8 @@ group to open it.
 *Parts*
 
 - Prepare for the workshop (no tracker, registered)
-- Upgrade › Upgrade — *confirmed*
-- Upgrade › INSTALL — *confirmed*
+- Upgrade › Upgrade — *Stable*
+- Upgrade › INSTALL — *Stable*
 - Interior colour — *Lab*
 - Vehicle workshop (opens a page, built at run time)
 
@@ -908,7 +939,7 @@ group to open it.
 *Teleport*
 
 - Map waypoint › TELEPORT
-- Map waypoint › AUTO-DRIVE — *confirmed*
+- Map waypoint › AUTO-DRIVE — *Stable*
 - Teleport on map click
 - Undo last teleport
 - Place › Place
@@ -918,9 +949,9 @@ group to open it.
 
 *Auto-drive*
 
-- Auto-drive: cruise around — *confirmed*
-- Auto-drive style — *confirmed*
-- Auto-drive speed — *confirmed*
+- Auto-drive: cruise around — *Stable*
+- Auto-drive style — *Stable*
+- Auto-drive speed — *Stable*
 - Stop auto-drive
 
 *Short moves*
@@ -928,14 +959,14 @@ group to open it.
 - Step 5 m › FORWARD
 - Step 5 m › UP
 - Step 5 m › DOWN
-- Onto the ground ahead › Ground teleport distance — *confirmed*
-- Onto the ground ahead › GO — *confirmed*
+- Onto the ground ahead › Ground teleport distance — *Stable*
+- Onto the ground ahead › GO — *Stable*
 - No-clip (W/S, Space/Ctrl, Shift)
 
 *Map*
 
 - Show the whole map (fog hidden)
-- Reveal the whole map — *confirmed*
+- Reveal the whole map — *Stable*
 
 **Places**
 
@@ -990,7 +1021,7 @@ group to open it.
 
 - Everyone ignores you
 - Animals ignore me (hunting) — *Lab*
-- Calm bystanders (no shocking events) — *confirmed*
+- Calm bystanders (no shocking events) — *Stable*
 - Pedestrians flee
 
 *Everyone in the radius*
@@ -1071,7 +1102,7 @@ group to open it.
 *Events*
 
 - Lightning › FLASH
-- Lightning › STRIKE — *confirmed*
+- Lightning › STRIKE — *Stable*
 - Gravity
 - Clear the area (50 m)
 - Explosion ahead
@@ -1101,7 +1132,7 @@ group to open it.
 
 - Interior sets › SCAN — *Lab*
 - Interior set › Interior set — *Lab*
-- Interior set › ON / OFF — *risky, Lab*
+- Interior set › ON / OFF — *Lab, risky*
 
 *Spawned by you*
 
@@ -1147,17 +1178,17 @@ group to open it.
 - Lucia criminal status now
 - Bring the other character here
 - Relationship › Relationship target
-- Relationship › SET — *confirmed*
+- Relationship › SET — *Stable*
 - Jason's criminal status › Jason target
-- Jason's criminal status › SET — *confirmed*
+- Jason's criminal status › SET — *Stable*
 - Lucia's criminal status › Lucia target
-- Lucia's criminal status › SET — *confirmed*
-- Hold both criminal statuses at the targets — *risky, confirmed*
+- Lucia's criminal status › SET — *Stable*
+- Hold both criminal statuses at the targets — *Stable, risky*
 
 *Missions*
 
-- Freeze mission timers — *risky, Lab*
-- Force mission fail — *risky, Lab*
+- Freeze mission timers — *Lab, risky*
+- Force mission fail — *Lab, risky*
 - Panel: Story status
 
 </details>
@@ -1191,7 +1222,7 @@ group to open it.
 - Repeated after
 - Validated after
 - Validated needs
-- Prop sweep (find props without aiming) — *Lab, confirmed*
+- Prop sweep (find props without aiming) — *Lab*
 
 *Candidates*
 
@@ -1266,7 +1297,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>SETTINGS</b> – 16 rows</summary>
+<summary><b>SETTINGS</b> – 25 rows</summary>
 
 **Menu**
 
@@ -1275,6 +1306,10 @@ group to open it.
 - Panel colours
 - Panel style
 - Mini bar: keep playing while it is open
+
+*Game pad*
+
+- Game pad drives the menu — *Testing*
 
 *Second keys*
 
@@ -1298,6 +1333,17 @@ group to open it.
 - Saved settings › SAVE
 - Saved settings › LOAD
 - Saved settings › FORGET
+- Settings profile › Settings profile
+- Settings profile › SAVE
+- Settings profile › LOAD
+- Import settings (ViceMenu_Import.ini)
+- Undo the last settings change
+
+*Updates*
+
+- Check for updates at start
+- Beta channel (pre-releases)
+- Check for updates now
 - Reset the session stats
 - Reset all values
 
@@ -1317,6 +1363,7 @@ group to open it.
 - Copy for bug report
 - Bugs and wishes (GitHub issues)
 - Versions, build, layer, log path (opens a page, built at run time)
+- Diagnostic centre and rollback (opens a page, built at run time)
 
 *Changelog and goals*
 
@@ -1341,6 +1388,19 @@ relationships, mission timers and mission fail, map reveal, interior sets, becom
 replacer, registering a personal vehicle, fitting parts without the kit check, Freeze world AI and the garage
 experiment. A risky row has a red line under it, a red box in the inspector and a confirmation dialog. **Back up your save before you try them.** The garage experiment backs up the
 save folder by itself before it writes.
+
+## Roadmap and wiki
+
+VINCØ is on its way to **1.0**, which has to run smoothly. The plan, in three priorities (quality and stability
+first, then the menu, features and the Lua ecosystem, then product maturity), is in [ROADMAP.md](ROADMAP.md).
+
+The **[wiki](https://github.com/BattleOnTheRock/VINCO/wiki)** is built from this repository (`tools/build_wiki.py`):
+every menu group with each row's maturity, the [feature specifications](specs/features.toml) with acceptance criteria,
+the in-game test matrix, the Lua API and the FAQ. The same pages are in [`docs/wiki`](docs/wiki/Home.md).
+
+**Maturity**, the same everywhere: *Stable* (confirmed in game), *Released*, *Testing*, *Lab* (experimental, locked
+until Labs is on) and *Known gap*; *risky* rows ask first. Each release passes `tools/release_gate.py` (tests, feature
+list, specs and wiki, version, privacy), and every push is built and tested by GitHub Actions.
 
 ## Known issues and work in progress
 
@@ -1483,8 +1543,14 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 ## Privacy and safety
 
-- **No internet.** The menu and ViceHook contain no network code: they connect to nothing, send no telemetry and
-  have no update check. Only the build goes online: it downloads its two libraries (MinHook from GitHub, Lua from
+- **One opt-in network access, nothing else.** Since 0.9.0 the menu has an **update check**, its only network
+  code. It is **off by default**: only with *Check for updates at start* switched on, or when you press *Check for
+  updates now* (*SETTINGS › System › Updates*), does it make one HTTPS request to GitHub's public release list of
+  VINCØ (`api.github.com/repos/BattleOnTheRock/VINCO/releases`). The request carries no data about you or your PC –
+  a plain GET with the generic name `VINCO-update-check`; like every web request, GitHub sees your IP address. It
+  reads only the version names, never downloads or installs anything, and the result goes into the log. There is
+  **no telemetry**: logs and reports leave your PC only when you copy them yourself. `ViceHook.dll` has no network
+  code. Only the build goes online: it downloads its two libraries (MinHook from GitHub, Lua from
   lua.org), the setup script checks that github.com can be reached, and it installs tools with `winget` only after
   you type *Y*.
 - **No personal data.** VINCØ reads the game's memory and its own files beside the menu; it does not read your

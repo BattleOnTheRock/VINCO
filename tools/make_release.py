@@ -9,6 +9,7 @@ SETUP-AND-BUILD.bat does (VINCO-LICENSE, VINCO-NOTICE.md, VINCO-LICENSE-MinHook.
   RELEASE-NOTES.md            text for the GitHub release page
 """
 import argparse
+import subprocess
 import hashlib
 import pathlib
 import sys
@@ -24,7 +25,12 @@ INSTALL = """VINCO {version} - a ViceHook inspired Modmenu
 Install
 1. Copy everything in the "mods" folder of this zip into your layer's mods folder
    (CNF-Larp: the "mods" folder beside larp.exe).
+   Or, with a backup of the version you have (game closed):
+   powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "<your layer>\mods"
 2. Start the game and press F4.
+
+Go back to the version before (rollback, game closed):
+   powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "<your layer>\mods" -Rollback
 
 Game build: GTA VI Xbox Series 1.0.2.1 (PE timestamp 1794606036). Single-player only. Use at your own risk and back up
 your saves. Free software - please never pay for it. Bugs and wishes: {repo}/issues (not to ViceHook or its author).
@@ -102,8 +108,13 @@ def main():
     ap.add_argument("--tests", default="11")
     ap.add_argument("--rows", default="262")
     ap.add_argument("--news", type=pathlib.Path, help="Markdown for a \"What's new\" section (optional)")
+    ap.add_argument("--no-gate", action="store_true", help="skip tools/release_gate.py (never for a public release)")
     args = ap.parse_args()
     root, out = args.root.resolve(), args.out.resolve()
+    if not args.no_gate:  # the release gate (ROADMAP.md, P0 quality): tests, features, specs and wiki, version, privacy
+        gate = subprocess.run([sys.executable, "-I", str(root / "tools" / "release_gate.py"), "--version", args.version, "--root", str(root)])
+        if gate.returncode:
+            sys.exit("release gate failed - no release built")
     if out == root or root in out.parents:
         sys.exit("--out must be outside the repository")
     bin_dir = root / "package" / "bin"
@@ -114,7 +125,8 @@ def main():
 
     files = []  # (name in zip, source)
     for f in sorted(bin_dir.rglob("*")):
-        if f.is_file():
+        # a mod's saved settings (store.json, .bad) are the player's, never part of a package (0.8.0 shipped one)
+        if f.is_file() and f.name not in ("store.json", "store.json.bad"):
             files.append(("mods/" + f.relative_to(bin_dir).as_posix(), f))
     for lic in LICENCES:
         files.append(("mods/VINCO-" + pathlib.Path(lic).name, root / lic))
@@ -123,6 +135,8 @@ def main():
     zip_path = out / f"VINCO-{args.version}-win64.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.writestr("INSTALL.txt", install.replace("\n", "\r\n"))
+        z.writestr("mods/VINCO-VERSION.txt", args.version + "\r\n")  # read by install-vinco.ps1 for its backups
+        z.write(root / "tools" / "install-vinco.ps1", "install-vinco.ps1")
         for name, src in files:
             z.write(src, name)
 

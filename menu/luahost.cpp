@@ -249,6 +249,34 @@ int pageChoice(lua_State* L) {
     it.fn = f;
     return 0;
 }
+// page:section(title): a heading that groups the items below it (2026-12-20, mod pages with sections).
+int pageSection(lua_State* L) {
+    addItem(L, Item::SECTION);
+    return 0;
+}
+// page:slider(label, min, max, step, value, fn [, unit]): a value in steps; Left and Right move it, fn(value) after
+// each change. At most 201 steps, so a slider never builds a huge list.
+int pageSlider(lua_State* L) {
+    const double lo = luaL_checknumber(L, 3), hi = luaL_checknumber(L, 4), step = luaL_checknumber(L, 5);
+    if (!(step > 0) || !(hi >= lo) || !std::isfinite(lo) || !std::isfinite(hi)) return luaL_error(L, "a slider needs min <= max and step > 0");
+    const double count = std::floor((hi - lo) / step + 1e-9) + 1;
+    if (count > 201) return luaL_error(L, "a slider has at most 201 steps");
+    const double at = luaL_optnumber(L, 6, lo);
+    int f = lua_isnoneornil(L, 7) ? LUA_NOREF : ref(L, 7);
+    const std::string unit = luaL_optstring(L, 8, "");
+    Item& it = addItem(L, Item::SLIDER);
+    it.low = lo, it.step = step, it.fn = f;
+    const bool whole = std::floor(lo) == lo && std::floor(step) == step;
+    for (int i = 0; i < static_cast<int>(count); i++) {
+        char buf[48];
+        const double v = lo + i * step;
+        if (whole) std::snprintf(buf, sizeof buf, "%.0f", v);
+        else std::snprintf(buf, sizeof buf, step >= 0.1 ? "%.1f" : "%.2f", v);
+        it.options.push_back(unit.empty() ? std::string(buf) : std::string(buf) + " " + unit);
+    }
+    it.value = std::make_shared<int>(static_cast<int>(std::clamp(std::round((at - lo) / step), 0.0, count - 1)));
+    return 0;
+}
 int pageLink(lua_State* L) {
     size_t to;
     checkPage(L, 3, &to);
@@ -323,8 +351,15 @@ std::string joined(lua_State* L) {
 }
 int vhLog(lua_State* L) {
     Mod& m = modOf(L);
-    m.host->game().log("Lua " + m.folder + ": " + joined(L));
+    const std::string text = joined(L);
+    m.note(text);
+    m.host->game().log("Lua " + m.folder + ": " + text);
     return 0;
+}
+// VINCO 0.8.5: a vh function the manifest did not ask for. Upvalues: its name, the permission it needs.
+int vhDenied(lua_State* L) {
+    return luaL_error(L, "vh.%s needs \"permissions = %s\" in this mod's manifest.ini", lua_tostring(L, lua_upvalueindex(1)),
+                      lua_tostring(L, lua_upvalueindex(2)));
 }
 int vhTicks(lua_State* L) {
     lua_pushinteger(L, static_cast<lua_Integer>(gameOf(L).ticks()));
@@ -1126,7 +1161,16 @@ int vhDrawArrow3d(lua_State* L) {
             lua_pop(L, 1);
             return v;
         };
-        a.size = num("size", 1.f), a.opacity = num("opacity", 1.f), a.pitch = num("pitch", 0.f);
+        a.size = num("size", 1.f), a.opacity = num("opacity", 1.f), a.pitch = num("pitch", 0.f), a.height = num("height", 1.f);
+        a.lead = static_cast<int>(std::clamp(num("lead", 0.f), 0.f, 2.f));
+        lua_getfield(L, 5, "color");
+        if (lua_isstring(L, -1)) {
+            static const char* const kColors[] = {"mint", "blue", "amber", "pink", "white"};
+            const std::string c = lua_tostring(L, -1);
+            for (int i = 0; i < 5; ++i)
+                if (c == kColors[i]) a.color = i;
+        }
+        lua_pop(L, 1);
         a.turn = flag("turn"), a.hover = flag("hover"), a.light = flag("light");
         lua_getfield(L, 5, "style");
         a.style = lua_isstring(L, -1) && std::string(lua_tostring(L, -1)) == "arrow" ? 1 : 0;
@@ -1209,6 +1253,7 @@ void openApi(lua_State* L, Mod& m) {
     lua_pushcfunction(L, entityText), lua_setfield(L, -2, "__tostring");
     lua_pop(L, 1);
     static const luaL_Reg page[] = {{"action", pageAction}, {"toggle", pageToggle}, {"choice", pageChoice},
+                                    {"section", pageSection}, {"slider", pageSlider},
                                     {"link", pageLink},     {"info", pageInfo},     {"clear", pageClear},
                                     {"title", pageTitle},   {"open", pageOpen},     {nullptr, nullptr}};
     luaL_newmetatable(L, kPage);
@@ -1245,6 +1290,17 @@ void openApi(lua_State* L, Mod& m) {
         {"draw_arrow", vhDrawArrow},  {"draw_rect", vhDrawRect},  {"draw_text", vhDrawText},  {"draw_arrow3d", vhDrawArrow3d},
         {nullptr, nullptr}};
     luaL_newlib(L, vh);
+    // VINCO 0.8.5: permissions. Each function the manifest did not ask for is replaced by one that says what to add.
+    if (m.permsDeclared)
+        for (const Permission& p : permissions()) {
+            if (m.may(p.name)) continue;
+            for (const char* const* f = p.functions; *f; ++f) {
+                lua_pushstring(L, *f);
+                lua_pushstring(L, p.name);
+                lua_pushcclosure(L, vhDenied, 2);
+                lua_setfield(L, -2, *f);
+            }
+        }
     static const luaL_Reg json[] = {{"encode", vhJsonEncode}, {"decode", vhJsonDecode}, {nullptr, nullptr}};
     luaL_newlib(L, json);
     lua_setfield(L, -2, "json");
@@ -1272,6 +1328,30 @@ std::string trim(std::string s) {
 }
 
 }  // namespace
+
+const std::vector<Permission>& permissions() {
+    static const char* const natives[] = {"native", nullptr};
+    static const char* const spawn[] = {"spawn_vehicle", "spawn_ped", "spawn_object", "give_weapon", "add_part", "remove_part", nullptr};
+    static const char* const cash[] = {"cash_add", "cash_take", nullptr};
+    static const char* const files[] = {"read_file", "write_file", nullptr};
+    static const std::vector<Permission> list = {
+        {"natives", "calls any game function (vh.native)", natives},
+        {"spawn", "spawns vehicles, people, objects and weapons, changes vehicle parts", spawn},
+        {"cash", "pays money in or takes it from the wallet", cash},
+        {"files", "reads and writes files in its own folder (vh.store always works)", files},
+    };
+    return list;
+}
+
+uint64_t fileStamp(const std::wstring& dir) {
+    uint64_t sum = 0;
+    for (const wchar_t* f : {L"\\main.lua", L"\\manifest.ini"}) {
+        WIN32_FILE_ATTRIBUTE_DATA d{};
+        if (!GetFileAttributesExW((dir + f).c_str(), GetFileExInfoStandard, &d)) continue;
+        sum += (static_cast<uint64_t>(d.ftLastWriteTime.dwHighDateTime) << 32 | d.ftLastWriteTime.dwLowDateTime) + d.nFileSizeLow;
+    }
+    return sum;
+}
 
 uint32_t parseVersion(const std::string& s) {
     unsigned a, b, c;
@@ -1348,8 +1428,24 @@ bool Host::load(Mod& m) {
             else if (k == "author") m.author = v;
             else if (k == "min_vicehook") m.minVersion = v;
             else if (k == "default") m.offByDefault = v == "off";  // VINCO: built-in mods ship switched off
+            else if (k == "permissions") {  // VINCO 0.8.5: "natives, spawn" - unknown names are logged and left out
+                m.permsDeclared = true;
+                size_t from = 0;
+                while (from <= v.size()) {
+                    size_t comma = v.find(',', from);
+                    std::string p = trim(v.substr(from, comma == std::string::npos ? std::string::npos : comma - from));
+                    from = comma == std::string::npos ? v.size() + 1 : comma + 1;
+                    if (p.empty() || p == "none") continue;
+                    bool known = false;
+                    for (const Permission& q : permissions()) known = known || p == q.name;
+                    if (known) m.perms.push_back(p);
+                    else game_.log("Lua mod " + m.folder + ": manifest asks for an unknown permission '" + p + "' (left out)");
+                }
+            }
         }
     }
+    m.stamp = fileStamp(m.dir);
+    if (!m.permsDeclared) game_.log("Lua mod " + m.folder + ": no permissions line in manifest.ini - it may use every vh function");
     // VINCO: the player's choice on the Lua mods page wins; without one, the manifest's default.
     auto chosen = choices_.find(m.folder);
     m.switchedOff = chosen != choices_.end() ? !chosen->second : m.offByDefault;
@@ -1404,6 +1500,7 @@ bool Host::run(Mod& m, int nargs) {
 void Host::fail(Mod& m, const std::string& why) {
     m.on = false;
     m.error = why;
+    m.note("ERROR: " + why);
     m.frameFns.clear();
     m.keys.clear();
     m.pages.clear();  // the Lua state stays until the next load: a callback may still be on its stack
@@ -1437,6 +1534,18 @@ bool Host::setOn(size_t i, bool on) {
     if (ok) event("mod_loaded", "{\"mod\":\"" + m.folder + "\"}");
     game_.log("Lua mod " + m.folder + (on ? (ok ? " switched on" : " switched on, but it failed: " + m.error) : " switched off"));
     return ok;
+}
+
+std::vector<size_t> Host::changed() {
+    std::vector<size_t> out;
+    for (size_t i = 0; i < mods_.size(); ++i) {
+        Mod& m = *mods_[i];
+        if (m.switchedOff) continue;
+        const uint64_t now = fileStamp(m.dir);
+        if (now != 0 && m.stamp != 0 && now != m.stamp) out.push_back(i);
+        if (now != 0) m.stamp = now;
+    }
+    return out;
 }
 
 void Host::event(const std::string& name, const std::string& json) {
@@ -1568,6 +1677,12 @@ void Host::select(uint32_t gen, size_t mod, size_t page, size_t item) {
     int n = 0;
     if (it.kind == Item::TOGGLE) lua_pushboolean(m.L, *it.on), n = 1;
     if (it.kind == Item::CHOICE) lua_pushinteger(m.L, *it.value + 1), n = 1;
+    if (it.kind == Item::SLIDER) {
+        const double v = it.number();
+        if (std::floor(v) == v && std::fabs(v) < 1e15) lua_pushinteger(m.L, static_cast<lua_Integer>(v));
+        else lua_pushnumber(m.L, v);
+        n = 1;
+    }
     run(m, n);
 }
 

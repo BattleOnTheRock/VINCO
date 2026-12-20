@@ -115,7 +115,7 @@ void say(const std::string& text) {
 // The vest's key for this body: the model's own body type decides, the sex native only which vest is tried first.
 bool buildKey(const Ped& p) {
     const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
-    if (g_liveOff || getGameVersion() != vhwallet::kGameBuild || !base || !nativeExists(kWearPiece)) return false;
+    if (g_liveOff || !vhcompat::known() || !base || !nativeExists(kWearPiece)) return false;
     if (!gameCodeMatches(base + kRvaResolve, kResolveSig, sizeof(kResolveSig)) ||
         !gameCodeMatches(base + kRvaKey, kKeySig, sizeof(kKeySig)) ||
         !gameCodeMatches(base + kRvaResident, kResidentSig, sizeof(kResidentSig)) ||

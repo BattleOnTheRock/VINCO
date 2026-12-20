@@ -847,6 +847,64 @@ std::string layerName() {
     return name;
 }
 
+// ---- Diagnostics (0.8.2, ROADMAP.md P0 stability): native validation, hook register, crash report, breadcrumb ----
+namespace vhdiag {
+const std::vector<std::pair<uint64_t, const char*>> kUsedNatives = {
+#include "used_natives.inc"
+};
+// Every native the menu calls, checked once against the game: one summary line in the log, the missing ones by name.
+const vhcompat::NativeReport& nativeReport() {
+    static const vhcompat::NativeReport r = [] {
+        auto rep = vhcompat::checkNatives(kUsedNatives, [](uint64_t id) { return nativeExists(id) != FALSE; });
+        std::string line = "ViceMenu: natives: " + std::to_string(rep.used) + " used by the menu, " + std::to_string(rep.bound) +
+                           " in this game";
+        for (size_t i = 0; i < rep.missing.size() && i < 12; ++i) line += (i ? ", " : "; missing: ") + rep.missing[i];
+        if (rep.missing.size() > 12) line += " and " + std::to_string(rep.missing.size() - 12) + " more";
+        logLine(line.c_str());
+        return rep;
+    }();
+    return r;
+}
+std::string fromExport(const char* name) {
+    using Fn = uint32_t (*)(char*, uint32_t);
+    const Fn f = vhExport<Fn>(name);
+    if (!f) return {};
+    const uint32_t need = f(nullptr, 0);
+    if (!need) return {};
+    std::string s(need, '\0');
+    f(s.data(), need);
+    s.resize(need ? need - 1 : 0);
+    return s;
+}
+bool hasHookRegister() { return vhExport<uint32_t (*)(char*, uint32_t)>("getHookReport") != nullptr; }
+// "Hooks: 13 of 14 on (off: SDL_GetGamepadAxis)"
+std::string hookLine() {
+    if (!hasHookRegister()) return "Hooks: this ViceHook.dll has no hook register (older than 0.8.2)";
+    const std::string rep = fromExport("getHookReport");
+    int on = 0, all = 0;
+    std::string off;
+    size_t start = 0;
+    for (size_t nl; start < rep.size(); start = nl + 1) {
+        nl = rep.find('\n', start);
+        if (nl == std::string::npos) nl = rep.size();
+        const std::string line = rep.substr(start, nl - start);
+        const size_t tab = line.find('\t');
+        if (tab == std::string::npos) continue;
+        ++all;
+        if (line.compare(tab + 1, 2, "on") == 0 && line.compare(tab + 1, 3, "off") != 0) ++on;
+        else off += (off.empty() ? "" : ", ") + line.substr(0, tab);
+    }
+    return "Hooks: " + std::to_string(on) + " of " + std::to_string(all) + " on" + (off.empty() ? "" : " (off: " + off + ")");
+}
+std::string lastCrash() { return fromExport("getLastCrashReport"); }
+void crumb(const std::string& what) {
+    using Fn = void (*)(const char*);
+    static const Fn f = vhExport<Fn>("setBreadcrumb");
+    if (f) f(what.c_str());
+}
+}  // namespace vhdiag
+void vhCrumb(const std::string& what) { vhdiag::crumb(what); }
+
 // Privacy: only the log's file name goes into the text (no Windows user folder), because users paste it publicly.
 std::string aboutText() {
     const uint32_t hook = getHookVersion();
@@ -855,12 +913,104 @@ std::string aboutText() {
              "VINCO (ViceMenu) build %s %s\nViceHook %u.%u.%u\nGame build %u%s\nLayer: %s\nLog: %s\n"
              "ViceHook 0.9 exports: giveWeapon %s, vehicle parts %s, script clock %s",
              __DATE__, __TIME__, (hook >> 16) & 0xFF, (hook >> 8) & 0xFF, hook & 0xFF, getGameVersion(),
-             getGameVersion() == 1794606036u ? " (Xbox Series 1.0.2.1)" : " (unknown)", layerName().c_str(),
+             vhcompat::known() ? " (Xbox Series 1.0.2.1, supported)" : " (not supported)", layerName().c_str(),
              ("<mods folder>\\ViceLogs\\" + runLogPath("ViceMenu").filename().u8string()).c_str(), vhExport<GiveWeaponFn>("giveWeapon") ? "yes" : "no",
              vhExport<GetPartsFn>("getVehicleParts") ? "yes" : "no",
              vhExport<BOOL (*)(BOOL)>("setScriptClockFrozen") ? "yes" : "no");
-    return b;
+    // 0.8.2: the compatibility layer, the native check, the hook register and the last crash in one place
+    std::string s = b;
+    s += "\n" + vhcompat::describe(getGameVersion());
+    const auto& nat = vhdiag::nativeReport();
+    s += "\nNatives: " + std::to_string(nat.bound) + " of the " + std::to_string(nat.used) + " the menu uses are in this game";
+    for (size_t i = 0; i < nat.missing.size() && i < 6; ++i) s += (i ? ", " : " (missing: ") + nat.missing[i];
+    if (!nat.missing.empty()) s += nat.missing.size() > 6 ? ", ...)" : ")";
+    s += "\n" + vhdiag::hookLine();
+    const std::string crash = vhdiag::lastCrash();
+    s += "\nLast crash report: " + (crash.empty() ? std::string("none") : crash.substr(6, crash.find('\n') - 6));
+    return s;
 }
+
+#include "update_check.h"
+#include <shellapi.h>
+#include <winhttp.h>
+#pragma comment(lib, "winhttp.lib")
+namespace vhupdate {
+bool g_atStart = false, g_beta = false;   // SETTINGS > System > Updates, both off by default
+std::atomic<int> g_state{0};              // 0 idle, 1 asking (worker thread), 2 answer ready for the script thread
+std::mutex g_lock;
+std::string g_answer, g_last = "not checked in this session";
+bool g_quiet = false, g_found = false, g_startDone = false;
+uint64_t g_inWorldSince = 0;
+
+// One HTTPS GET of the public release list. No cookies, no data about the player; 10 s at most.
+std::string fetch(std::string* why) {
+    std::string body;
+    HINTERNET s = WinHttpOpen(L"VINCO-update-check", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!s) return *why = "no internet library", body;
+    WinHttpSetTimeouts(s, 5000, 5000, 5000, 10000);
+    HINTERNET c = WinHttpConnect(s, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
+    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", L"/repos/BattleOnTheRock/VINCO/releases?per_page=20", nullptr,
+                                         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)
+                    : nullptr;
+    DWORD status = 0, size = sizeof(status);
+    if (r && WinHttpAddRequestHeaders(r, L"Accept: application/vnd.github+json", static_cast<DWORD>(-1), WINHTTP_ADDREQ_FLAG_ADD) &&
+        WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr) &&
+        WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
+        char buf[8192];
+        DWORD got = 0;
+        while (body.size() < (1u << 20) && WinHttpReadData(r, buf, sizeof(buf), &got) && got) body.append(buf, got);
+        if (status != 200) *why = "GitHub answered " + std::to_string(status), body.clear();
+    } else {
+        *why = "GitHub could not be reached (error " + std::to_string(GetLastError()) + ")";
+    }
+    if (r) WinHttpCloseHandle(r);
+    if (c) WinHttpCloseHandle(c);
+    WinHttpCloseHandle(s);
+    return body;
+}
+void ask(bool quiet) {
+    int idle = 0;
+    if (!g_state.compare_exchange_strong(idle, 1)) {
+        if (!quiet) notify("Update check: already asking");
+        return;
+    }
+    g_quiet = quiet;
+    const bool beta = g_beta;
+    if (!quiet) notify("Update check: asking GitHub...");
+    std::thread([beta] {
+        std::string why;
+        const std::string body = fetch(&why);
+        const std::string tag = why.empty() ? newer(parseReleases(body), vhcompat::kVersion, beta) : std::string();
+        std::lock_guard<std::mutex> lock(g_lock);
+        g_found = !tag.empty();
+        if (!why.empty()) g_answer = "Update check: " + why;
+        else if (tag.empty()) g_answer = std::string("VINCO ") + vhcompat::kVersion + " is up to date" + (beta ? " (beta channel on)" : "");
+        else g_answer = "VINCO " + tag + " is out (you have " + vhcompat::kVersion + "): github.com/BattleOnTheRock/VINCO/releases";
+        g_last = g_answer;
+        g_state = 2;
+    }).detach();
+}
+void tick() {
+    if (g_state == 2) {
+        std::string text;
+        bool say;
+        {
+            std::lock_guard<std::mutex> lock(g_lock);
+            text = g_answer;
+            say = !g_quiet || g_found;  // at start: only when there is something new
+        }
+        logLine(("ViceMenu: " + text).c_str());
+        if (say) notify(text);
+        g_state = 0;
+    }
+    if (!g_atStart || g_startDone) return;
+    if (!me().valid()) { g_inWorldSince = 0; return; }
+    if (!g_inWorldSince) g_inWorldSince = GetTickCount64();
+    if (GetTickCount64() - g_inWorldSince < 30000) return;  // after the saved settings are back (the switch is one)
+    g_startDone = true;
+    ask(true);
+}
+}  // namespace vhupdate
 
 bool copyToClipboard(const std::string& utf8) {
     const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
@@ -877,6 +1027,8 @@ bool copyToClipboard(const std::string& utf8) {
     CloseClipboard();
     return ok;
 }
+
+void buildDiagPage();  // below tickLua: it reads the Lua mods
 
 void buildAboutPage() {
     std::vector<Item> items;
@@ -898,6 +1050,13 @@ void buildAboutPage() {
     }), "Puts the lines above on the clipboard as plain text. Report VINCO bugs only at "
         "github.com/BattleOnTheRock/VINCO/issues - VINCO is independent of ViceHook, so please never send VINCO "
         "reports to ViceHook or its author."));
+    items.push_back(described(action("Show the last crash report", [] {
+        const std::string crash = vhdiag::lastCrash();
+        if (crash.empty()) return notify("No crash report - the game has not crashed with this ViceHook.dll");
+        notify(copyToClipboard(crash) ? "Crash report copied - paste it into a bug report with the logs"
+                                      : "The clipboard refused it");
+    }), "If the game crashed in an earlier run, ViceHook.dll (0.8.2 or later) wrote a crash report into ViceLogs: the "
+        "error, where it happened, the native that ran and the menu row you used last. This copies it for a bug report."));
     items.push_back(described(action("Refresh", [] { buildAboutPage(); }), "Reads the values again."));
     g_pages[ABOUT_P] = {"About", std::move(items)};
 }
@@ -1159,21 +1318,45 @@ PolygonFn polygonFn() {
 struct Cam { Vector3 pos{}, f{}, r{}, u{}; float t = 1.f; bool ok = false; };
 float g_rx = 0.5f * 9.f / 16.f, g_ry = 0.5f;  // screen scale per unit of tan(fov/2): kept true against the game
 int g_calibLogs = 0;
-Cam camNow() {
+// Camera lead (2026-12-20, against the arrows' jitter): the overlay shows a frame later than the game samples the
+// camera, so a moving camera leaves the arrows a step behind the road. LEAD frames of the camera's own movement since
+// the last frame are added (0 = off); a jump (cut, teleport) is never extrapolated.
+Vector3 g_lastPos{};
+float g_lastP = 0.f, g_lastY = 0.f;
+bool g_haveLast = false;
+Cam camNow(int lead = 0, Cam* rawCam = nullptr) {
     Cam c;
     c.pos = CAM::GET_FINAL_RENDERED_CAM_COORD();
     const Vector3 rot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
     const float fov = CAM::GET_FINAL_RENDERED_CAM_FOV();
-    if (!std::isfinite(c.pos.x) || !std::isfinite(rot.x) || !(fov > 5.f && fov < 140.f)) return c;
+    if (!std::isfinite(c.pos.x) || !std::isfinite(rot.x) || !(fov > 5.f && fov < 140.f)) return g_haveLast = false, c;
     // This build gives camera rotations in radians (learnRotationUnits finds it in every session's log); degrees only
     // once that check says so.
     const float k = g_rotUnits == 1 ? 0.0174533f : 1.f;
-    const float p = rot.x * k, y = rot.z * k;
-    c.f = Vector3{-std::sin(y) * std::cos(p), std::cos(y) * std::cos(p), std::sin(p)};
-    c.r = Vector3{std::cos(y), std::sin(y), 0.f};
-    c.u = Vector3{std::sin(y) * std::sin(p), -std::cos(y) * std::sin(p), std::cos(p)};
-    c.t = std::tan(fov * 0.5f * 0.0174533f);
-    c.ok = true;
+    float p = rot.x * k, y = rot.z * k;
+    const Vector3 raw = c.pos;
+    const float rawP = p, rawY = y;
+    if (lead > 0 && g_haveLast) {
+        const float dx = raw.x - g_lastPos.x, dy = raw.y - g_lastPos.y, dz = raw.z - g_lastPos.z;
+        float dyaw = rawY - g_lastY;
+        while (dyaw > 3.14159265f) dyaw -= 6.2831853f;
+        while (dyaw < -3.14159265f) dyaw += 6.2831853f;
+        const float dp = rawP - g_lastP;
+        if (dx * dx + dy * dy + dz * dz < 4.f * 4.f && std::fabs(dyaw) < 0.35f && std::fabs(dp) < 0.35f) {
+            c.pos = Vector3{raw.x + dx * lead, raw.y + dy * lead, raw.z + dz * lead};
+            y = rawY + dyaw * lead, p = rawP + dp * lead;
+        }
+    }
+    g_lastPos = raw, g_lastP = rawP, g_lastY = rawY, g_haveLast = true;
+    auto axes = [fov](Cam& o, float p, float y) {
+        o.f = Vector3{-std::sin(y) * std::cos(p), std::cos(y) * std::cos(p), std::sin(p)};
+        o.r = Vector3{std::cos(y), std::sin(y), 0.f};
+        o.u = Vector3{std::sin(y) * std::sin(p), -std::cos(y) * std::sin(p), std::cos(p)};
+        o.t = std::tan(fov * 0.5f * 0.0174533f);
+        o.ok = true;
+    };
+    axes(c, p, y);
+    if (rawCam) rawCam->pos = raw, axes(*rawCam, rawP, rawY);  // the game's own camera: for the projection check
     return c;
 }
 // Camera space: x right, y up, z ahead (metres).
@@ -1219,7 +1402,10 @@ void calibrate(const Cam& c, const Vector3& w) {
     if (std::fabs(nx) > 0.08f) rx = (gx - 0.5f) / nx;
     if (std::fabs(ny) > 0.04f) ry = (0.5f - gy) / ny;
     if (!(rx > 0.15f && rx < 0.9f) || !(ry > 0.15f && ry < 0.9f)) return;  // not plausible: keep the old ones
-    g_rx += (rx - g_rx) * 0.2f, g_ry += (ry - g_ry) * 0.2f;
+    // 2026-12-20: the scale only follows slowly and ignores single odd readings - a fast follow (20 % a frame) made
+    // every arrow breathe with the noise of the game's own projection, which looked like jitter
+    if (std::fabs(rx - g_rx) > 0.05f * g_rx || std::fabs(ry - g_ry) > 0.05f * g_ry) return;
+    g_rx += (rx - g_rx) * 0.02f, g_ry += (ry - g_ry) * 0.02f;
     if (g_calibLogs < 4 && GetTickCount64() % 3000 < 40) {
         ++g_calibLogs;
         char b[200];
@@ -1263,8 +1449,10 @@ void drawOne(const Cam& c, const lh::Arrow3d& a, PolygonFn poly, float pulse, co
     const float (*shape)[2] = a.style == 1 ? kArrow : kChevron;
     const float s = std::clamp(a.size, 0.2f, 4.f), op = std::clamp(a.opacity, 0.f, 1.f);
     const float h = a.heading * 0.0174533f, pitch = std::clamp(a.pitch, -30.f, 30.f) * 0.0174533f;
-    // flat: flush on the road (no tilt, 3 cm up, a thin body); hover: raised and tilted towards the camera
-    const float tilt = (a.hover ? 32.f : 0.f) * 0.0174533f, lift = a.hover ? 0.55f : 0.03f, thick = (a.hover ? 0.16f : 0.07f) * s;
+    // flat: flush on the road (no tilt, 3 cm up); hover: raised and tilted towards the camera. The body's height is
+    // the mod's choice (height 1 = 7 cm flat, 16 cm floating, per size 1; 2026-12-20: up to 4x for a taller body)
+    const float tilt = (a.hover ? 32.f : 0.f) * 0.0174533f, lift = a.hover ? 0.55f : 0.03f;
+    const float thick = (a.hover ? 0.16f : 0.07f) * s * std::clamp(a.height, 0.3f, 4.f);
     const Vector3 fw{-std::sin(h) * std::cos(pitch), std::cos(h) * std::cos(pitch), std::sin(pitch)}, rt{std::cos(h), std::sin(h), 0.f};
     // a corner: along U and V, raised to H above the base; the front rises with the tilt
     auto corner = [&](float u, float v, float hgt) {
@@ -1294,8 +1482,12 @@ void drawOne(const Cam& c, const lh::Arrow3d& a, PolygonFn poly, float pulse, co
             ax0 = std::min({ax0, top[i][0], bot[i][0]}), ax1 = std::max({ax1, top[i][0], bot[i][0]}), low = std::max({low, top[i][1], bot[i][1]});
         if (z > car.depth - 1.f && ax1 > car.x0 && ax0 < car.x1 && low > car.y0 + 0.01f) return;
     }
-    if (a.light && op > 0.3f)  // the game's own light on the road (mint), only for the nearest ones
-        GRAPHICS::DRAW_LIGHT_WITH_RANGE(Vector3{a.x, a.y, a.z + 0.6f}, 80, 230, 190, 4.5f * s, a.turn ? 3.f : 1.6f);
+    // 0.8.4: the arrows' colour (route arrows' page): mint as before, blue, amber, pink or white
+    static const float kBase[5][3] = {{0.30f, 0.95f, 0.78f}, {0.35f, 0.70f, 1.00f}, {1.00f, 0.74f, 0.25f}, {1.00f, 0.45f, 0.78f}, {0.92f, 0.95f, 0.98f}};
+    const float* base = kBase[std::clamp(a.color, 0, 4)];
+    if (a.light && op > 0.3f)  // the game's own light on the road, in the arrows' colour, only for the nearest ones
+        GRAPHICS::DRAW_LIGHT_WITH_RANGE(Vector3{a.x, a.y, a.z + 0.6f}, static_cast<int>(base[0] * 255), static_cast<int>(base[1] * 240),
+                                        static_cast<int>(base[2] * 240), 4.5f * s, a.turn ? 3.f : 1.6f);
     if (!poly) {  // older ViceHook.dll: the flat heading arrow, pointing from the tail to the tip
         const float ang = std::atan2((top[0][0] - cx) * 16.f / 9.f, -(top[0][1] - cy)) * 57.29578f;
         LuaGameImpl_drawArrow(cx, cy, std::clamp(std::fabs(top[0][1] - cy) * 4.f + 0.02f, 0.02f, 0.12f), ang, op);
@@ -1308,10 +1500,10 @@ void drawOne(const Cam& c, const lh::Arrow3d& a, PolygonFn poly, float pulse, co
         poly(buf, count, col);
     };
     // on the road: a soft mint glow, two layers, and a dark shadow under the body (contrast on bright concrete)
-    fill(glow, n, rgba(0.30f, 0.95f, 0.78f, (0.10f + boost * 0.3f) * op));
+    fill(glow, n, rgba(base[0], base[1], base[2], (0.10f + boost * 0.3f) * op));
     float inner[8][2];
     for (int i = 0; i < n; ++i) inner[i][0] = (glow[i][0] + shade[i][0]) * 0.5f, inner[i][1] = (glow[i][1] + shade[i][1]) * 0.5f;
-    fill(inner, n, rgba(0.30f, 0.95f, 0.78f, (0.16f + boost * 0.3f) * op));
+    fill(inner, n, rgba(base[0], base[1], base[2], (0.16f + boost * 0.3f) * op));
     fill(shade, n, rgba(0.f, 0.06f, 0.05f, 0.34f * op));
     // side walls, the far ones first; lit from the sky in the north-west, darker away from it
     struct Wall { float depth, shade; int i; };
@@ -1337,10 +1529,12 @@ void drawOne(const Cam& c, const lh::Arrow3d& a, PolygonFn poly, float pulse, co
         const int i = walls[k].i, j = (i + 1) % n;
         float q[4][2] = {{bot[i][0], bot[i][1]}, {bot[j][0], bot[j][1]}, {top[j][0], top[j][1]}, {top[i][0], top[i][1]}};
         const float sh = std::clamp(walls[k].shade, 0.2f, 1.f);
-        fill(q, 4, rgba(0.05f + 0.10f * sh, 0.38f + 0.30f * sh + boost * 0.3f, 0.32f + 0.22f * sh, 0.92f * op));
+        const float kShade = 0.35f + 0.40f * sh;
+        fill(q, 4, rgba(base[0] * kShade + boost * 0.2f, base[1] * kShade + boost * 0.3f, base[2] * kShade + boost * 0.2f, 0.92f * op));
     }
     // the top face, and a lighter sheen towards its front
-    fill(top, n, rgba(0.36f + boost * 0.4f, 0.90f + boost * 0.1f, 0.76f + boost * 0.2f, 0.95f * op));
+    const float lift2 = 0.08f + boost * 0.4f;  // the top a little lighter than the colour, brighter at a turn
+    fill(top, n, rgba(base[0] + (1.f - base[0]) * lift2, base[1] + (1.f - base[1]) * lift2, base[2] + (1.f - base[2]) * lift2, 0.95f * op));
     float sheen[8][2];
     const float fx = top[0][0], fy = top[0][1];
     for (int i = 0; i < n; ++i) sheen[i][0] = fx + (top[i][0] - fx) * 0.62f, sheen[i][1] = fy + (top[i][1] - fy) * 0.62f;
@@ -1348,7 +1542,8 @@ void drawOne(const Cam& c, const lh::Arrow3d& a, PolygonFn poly, float pulse, co
 }
 void drawAll() {
     if (g_luaArrows.empty() || g_open || vhgs::screen()) return;
-    const Cam c = camNow();
+    Cam raw;
+    const Cam c = camNow(g_luaArrows.front().lead, &raw);
     if (!c.ok) return;
     const PolygonFn poly = polygonFn();
     std::vector<Body> bodies;
@@ -1361,7 +1556,7 @@ void drawAll() {
     if (bodies.empty()) return;
     std::sort(bodies.begin(), bodies.end(), [](const Body& l, const Body& r) { return l.depth > r.depth; });  // far first
     // the check point: the nearest arrow (on the screen almost always, and off its centre)
-    calibrate(c, Vector3{bodies.back().a.x, bodies.back().a.y, bodies.back().a.z});
+    calibrate(raw, Vector3{bodies.back().a.x, bodies.back().a.y, bodies.back().a.z});  // the game's camera, not the led one
     const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 100000) * 0.006f);
     const Occluder car = carOnScreen(c);
     for (const auto& b : bodies) drawOne(c, b.a, poly, pulse, car);
@@ -1435,6 +1630,10 @@ void drawLuaDim() {
 lh::Host g_lua(g_luaGame);
 size_t g_luaMod = 0, g_luaPage = 0;
 bool g_luaLoaded = false, g_luaReload = false;
+// Script manager (0.8.5, ROADMAP.md P1 Lua): the mod it shows, and live reload (off by default: a mod author's switch).
+int g_smPick = 0;
+bool g_luaLive = false;
+uint64_t g_luaLiveAt = 0;
 std::mutex g_luaKeyLock;
 std::vector<DWORD> g_luaKeys;  // key presses while the menu is closed, for the mods' hotkeys (keyboard thread -> tick)
 
@@ -1468,8 +1667,11 @@ void writeLuaChoices() {
 }
 
 void rebuildLuaModsPage();
+std::vector<std::shared_ptr<void>> g_luaHeld;  // the values the shown mod page's rows point at
 void rebuildLuaPage() {
     std::vector<Item> items;
+    std::vector<std::shared_ptr<void>> held;
+    held.swap(g_luaHeld);  // the old rows keep theirs until the new page replaces them
     auto& mods = g_lua.mods();
     const uint32_t gen = g_lua.generation();
     if (g_luaMod >= mods.size() || !mods[g_luaMod]->on || g_luaPage >= mods[g_luaMod]->pages.size()) {
@@ -1488,28 +1690,24 @@ void rebuildLuaPage() {
             case lh::Item::ACTION:
                 items.push_back(action(it.label, [gen, mi, pi, ii] { g_lua.select(gen, mi, pi, ii); }));
                 break;
+            // Mod pages as real menu rows (2026-12-20): a switch, a value with arrows, a slider, sections - the same
+            // controls as the menu's own pages. The menu row points at the mod's value; g_luaHeld keeps it alive
+            // while the page is shown, even when the mod clears the page.
             case lh::Item::TOGGLE:
-                items.push_back(action(std::string(it.on && *it.on ? "[ON]  " : "[OFF]  ") + it.label, [gen, mi, pi, ii] {
-                    auto& mm = g_lua.mods();
-                    if (gen != g_lua.generation() || mi >= mm.size() || pi >= mm[mi]->pages.size() || ii >= mm[mi]->pages[pi].items.size()) return;
-                    auto& t = mm[mi]->pages[pi].items[ii];
-                    if (t.on) *t.on = !*t.on;
-                    g_lua.select(gen, mi, pi, ii);
-                    rebuildLuaPage();
-                }));
+                if (!it.on) break;
+                g_luaHeld.push_back(it.on);
+                items.push_back(toggle(it.label, it.on.get(), [gen, mi, pi, ii](bool) { g_lua.select(gen, mi, pi, ii); }));
                 break;
-            case lh::Item::CHOICE: {
-                std::string shown = it.value && *it.value >= 0 && static_cast<size_t>(*it.value) < it.options.size() ? it.options[static_cast<size_t>(*it.value)] : "?";
-                items.push_back(action(it.label + ":  " + shown, [gen, mi, pi, ii] {
-                    auto& mm = g_lua.mods();
-                    if (gen != g_lua.generation() || mi >= mm.size() || pi >= mm[mi]->pages.size() || ii >= mm[mi]->pages[pi].items.size()) return;
-                    auto& c = mm[mi]->pages[pi].items[ii];
-                    if (c.value && !c.options.empty()) *c.value = (*c.value + 1) % static_cast<int>(c.options.size());
-                    g_lua.select(gen, mi, pi, ii);
-                    rebuildLuaPage();
-                }));
+            case lh::Item::CHOICE:
+            case lh::Item::SLIDER:
+                if (!it.value || it.options.empty()) break;
+                g_luaHeld.push_back(it.value);
+                *it.value = std::clamp(*it.value, 0, static_cast<int>(it.options.size()) - 1);
+                items.push_back(choice(it.label, it.value.get(), it.options, [gen, mi, pi, ii](int) { g_lua.select(gen, mi, pi, ii); }));
                 break;
-            }
+            case lh::Item::SECTION:
+                items.push_back(section(it.label));
+                break;
             case lh::Item::LINK: {
                 const int to = it.page;
                 items.push_back(action(it.label + "  >", [to] { g_luaPage = static_cast<size_t>(std::max(0, to)); rebuildLuaPage(); }));
@@ -1520,7 +1718,7 @@ void rebuildLuaPage() {
         }
     }
     if (page.items.empty()) items.push_back(described(action("(empty page)", [] {}), "The mod added no items here."));
-    replacePageItems(LUA_P, std::move(items));
+    replacePageItems(LUA_P, std::move(items));  // held (the old page's values) is released after this
 }
 
 // ---- In-game guides for Lua mods (2026-12-19) ----
@@ -1693,6 +1891,66 @@ void rebuildLuaModsPage() {
                 "Switches this mod on or off at once, no restart; the choice is kept in ViceMenu_LuaMods.ini. Its map "
                 "markers go when it is switched off; what it saved in its folder stays."));
     }
+    // Script manager (0.8.5): one mod at a time - state, version, permissions, its log and errors, reload alone.
+    if (!mods.empty()) {
+        items.push_back(section("Script manager"));
+        std::vector<std::string> names;
+        for (auto& m : mods) names.push_back(m->name);
+        g_smPick = std::clamp(g_smPick, 0, static_cast<int>(mods.size()) - 1);
+        const lh::Mod& s = *mods[static_cast<size_t>(g_smPick)];
+        std::string perms;
+        if (!s.permsDeclared) perms = "everything (no permissions line in manifest.ini)";
+        for (const auto& p : s.perms) perms += (perms.empty() ? "" : ", ") + p;
+        if (s.permsDeclared && perms.empty()) perms = "none beyond the menu, timers, markers, the HUD and vh.store";
+        char mem[32];
+        snprintf(mem, sizeof(mem), "%.0f KB", s.mem / 1024.0);
+        const std::string state = s.on ? "running" : s.switchedOff ? "switched off" : "stopped by an error";
+        items.push_back(described(choice("Mod", &g_smPick, names, [](int) { rebuildLuaModsPage(); }),
+            s.name + (s.version.empty() ? "" : " " + s.version) + (s.author.empty() ? "" : " by " + s.author) + ". Folder: scripts\\" +
+                s.folder + ". State: " + state + ". Memory: " + mem + ". Needs ViceHook " +
+                (s.minVersion.empty() ? "any" : s.minVersion) + ". Permissions: " + perms + "." +
+                (s.error.empty() ? "" : " Last error: " + shorten(s.error.substr(0, s.error.find('\n')), 160))));
+        const std::string folder = s.folder;
+        auto pickIndex = [folder]() -> long {
+            auto& mm = g_lua.mods();
+            for (size_t i = 0; i < mm.size(); ++i)
+                if (mm[i]->folder == folder) return static_cast<long>(i);
+            return -1;
+        };
+        items.push_back(described(action("Reload this mod", [pickIndex] {
+            const long i = pickIndex();
+            if (i < 0) return notify("Script manager: the mod is gone - Reload Lua mods");
+            auto& mm = g_lua.mods();
+            if (mm[static_cast<size_t>(i)]->switchedOff) return notify("This mod is switched off - switch it on above");
+            const bool ok = g_lua.setOn(static_cast<size_t>(i), true);
+            liftLuaDim();
+            notify("Lua mod " + mm[static_cast<size_t>(i)]->name + (ok ? ": reloaded" : ": failed - " + shorten(mm[static_cast<size_t>(i)]->error, 80)));
+            rebuildLuaModsPage();
+            rebuildLuaPage();
+        }), "Loads only this mod fresh from its files - main.lua and manifest.ini - without touching the other mods. What "
+            "it saved (vh.store, its files) is kept."));
+        items.push_back(described(action("Copy its error with the trace", [pickIndex] {
+            const long i = pickIndex();
+            if (i < 0) return;
+            const std::string& e = g_lua.mods()[static_cast<size_t>(i)]->error;
+            if (e.empty()) return notify("No error - the mod runs or was switched off by you");
+            notify(copyToClipboard(e) ? "Error and Lua stack trace copied (file:line of every call)" : "The clipboard refused it");
+        }), "The debugger part: the full error with the Lua stack trace - each line names the file and line of a call - "
+            "copied for the mod's author or a bug report."));
+        items.push_back(described(action("Copy its log", [pickIndex] {
+            const long i = pickIndex();
+            if (i < 0) return;
+            const auto& tail = g_lua.mods()[static_cast<size_t>(i)]->logTail;
+            if (tail.empty()) return notify("Nothing logged yet (vh.log and errors show here)");
+            std::string text;
+            for (const auto& l : tail) text += l + "\r\n";
+            notify(copyToClipboard(text) ? std::to_string(tail.size()) + " log lines copied" : "The clipboard refused it");
+        }), "The mod's last 20 vh.log lines and errors (all of them are in ViceLogs\\ViceHook.log, marked 'Lua <folder>')."));
+        items.push_back(described(toggle("Live reload (watch the mod files)", &g_luaLive),
+            "OFF by default. ON: once a second the menu looks at the date of each running mod's main.lua and manifest.ini "
+            "(two file reads per mod, nothing else) and reloads a mod you saved in your editor - write, save, see it in the "
+            "game. A mod stopped by an error is tried again after the next save. For mod authors."));
+    }
     items.push_back(section("Guides"));
     vhguide::readSeen();
     items.push_back(described(action("How Lua mods work", [] { vhguide::play("Lua mods", vhguide::kLuaGuide); }),
@@ -1837,6 +2095,13 @@ void tickLua() {
         keys.swap(g_luaKeys);
     }
     for (DWORD vk : keys) g_lua.hotkey(static_cast<int>(vk));
+    if (g_luaLive && GetTickCount64() - g_luaLiveAt >= 1000) {  // live reload (0.8.5): file dates only, once a second
+        g_luaLiveAt = GetTickCount64();
+        for (size_t i : g_lua.changed()) {
+            const bool ok = g_lua.setOn(i, true);
+            notify("Live reload: " + g_lua.mods()[i]->name + (ok ? " reloaded" : " failed - " + shorten(g_lua.mods()[i]->error, 80)));
+        }
+    }
     VH_PERF_CALL("lua.tickLuaEvents", tickLuaEvents());
     VH_PERF_CALL("lua.vhguide.tick", vhguide::tick());
     g_luaShapes.clear(), g_luaArrows.clear();  // a mod draws again every frame; switched off or failed, its shapes go at once
@@ -1878,6 +2143,7 @@ void buildUpstreamPages() {
     rebuildKeysPage();
     g_pages[KEYS_P].title = "Menu Keys";
     buildAboutPage();
+    buildDiagPage();
     rebuildLuaModsPage();
     g_pages[MODS_P].title = "Lua Mods";
     rebuildLuaPage();
@@ -1945,7 +2211,115 @@ void quitGame() {
     if (!best.first) TerminateProcess(GetCurrentProcess(), 0);
 }
 
+// ---- Diagnostic centre and rollback (0.9.0, ROADMAP.md P2) --------------------------------------------------------
+// One page that checks what usually goes wrong and lists what can be put back. Built when it is opened, not in a loop.
+std::vector<std::filesystem::path> settingsSnapshots();
+void restoreSnapshot(const std::filesystem::path& p);
+std::string g_diagReport;
+uint64_t folderBytes(const std::filesystem::path& dir, size_t* files) {
+    uint64_t sum = 0;
+    std::error_code ec;
+    for (auto& e : std::filesystem::directory_iterator(dir, ec))
+        if (e.is_regular_file(ec)) sum += e.file_size(ec), ++*files;
+    return sum;
+}
+void buildDiagPage() {
+    std::vector<Item> items;
+    std::string report = std::string("VINCO diagnostic report, ") + vhcompat::kVersion + "\n";
+    int warn = 0;
+    auto line = [&](const char* state, const std::string& what, const std::string& detail) {
+        if (std::strcmp(state, "OK") != 0) ++warn;
+        report += std::string(state) + "  " + what + ": " + detail + "\n";
+        items.push_back(described(action(std::string(state) + "  " + what, [] {}), detail));
+    };
+    items.push_back(section("Checks"));
+    line(vhcompat::known() ? "OK" : "WARN", "Game build", vhcompat::describe(getGameVersion()));
+    const uint32_t hv = getHookVersion();
+    char dll[32];
+    snprintf(dll, sizeof(dll), "%u.%u.%u", (hv >> 16) & 0xFF, (hv >> 8) & 0xFF, hv & 0xFF);
+    line(vhdiag::hasHookRegister() ? "OK" : "WARN", "ViceHook.dll",
+         std::string("version ") + dll + (vhdiag::hasHookRegister() ? ", crash reports and hook register present"
+                                                                    : " is older than this menu: update ViceMenu.asi and ViceHook.dll together"));
+    const auto& nat = vhdiag::nativeReport();
+    std::string miss;
+    for (size_t i = 0; i < nat.missing.size() && i < 8; ++i) miss += (i ? ", " : " Missing: ") + nat.missing[i];
+    line(nat.missing.empty() ? "OK" : "WARN", "Natives",
+         std::to_string(nat.bound) + " of the " + std::to_string(nat.used) + " the menu uses are in this game." + miss);
+    line("OK", "Hooks", vhdiag::hookLine());
+    const std::string crash = vhdiag::lastCrash();
+    line(crash.empty() ? "OK" : "WARN", "Crash reports",
+         crash.empty() ? std::string("none from an earlier run") : "an earlier run crashed - About > Show the last crash report copies it");
+    line("OK", "Layer", layerName());
+    size_t on = 0, failed = 0;
+    std::string bad;
+    for (auto& m : g_lua.mods()) {
+        on += m->on;
+        if (!m->on && !m->switchedOff) ++failed, bad += (bad.empty() ? " Stopped: " : ", ") + m->name;
+    }
+    line(failed ? "WARN" : "OK", "Lua mods", std::to_string(on) + " running, " + std::to_string(failed) + " stopped by an error." + bad +
+         (failed ? " MODS > Lua scripts > Script manager shows why." : ""));
+    std::error_code ec;
+    const bool speedo = std::filesystem::exists(menuFile(L"VINCO_Speedo.png"), ec);
+    const bool thumbs = std::filesystem::exists(menuFile(L"ViceHook_Thumbs.tsv"), ec) && std::filesystem::exists(menuFile(L"thumbs"), ec);
+    line(speedo && thumbs ? "OK" : "WARN", "Menu files", std::string(speedo ? "" : "VINCO_Speedo.png missing (no gauges). ") +
+         (thumbs ? "" : "thumbs or ViceHook_Thumbs.tsv missing (no pictures). ") + (speedo && thumbs ? "pictures and gauges present" : "Copy the whole release."));
+    size_t logFiles = 0;
+    const uint64_t logBytes = folderBytes(moduleDirectory() / L"ViceLogs", &logFiles);
+    line(logBytes < (200ull << 20) ? "OK" : "WARN", "Logs", std::to_string(logFiles) + " files, " + std::to_string(logBytes >> 20) +
+         " MB in ViceLogs" + (logBytes < (200ull << 20) ? "" : " - old logs can be deleted by hand"));
+    line(std::filesystem::exists(menuFile(L"ViceMenu_Settings.ini"), ec) ? "OK" : "OK", "Saved settings",
+         std::filesystem::exists(menuFile(L"ViceMenu_Settings.ini"), ec) ? "ViceMenu_Settings.ini is there (put back at start)" : "none saved (defaults at start)");
+    {
+        std::lock_guard<std::mutex> lock(vhupdate::g_lock);
+        line("OK", "Update check", vhupdate::g_last + (vhupdate::g_atStart ? " (checks at start)" : " (off at start)"));
+    }
+    items.insert(items.begin(), section(warn ? std::to_string(warn) + " point(s) to look at" : "Everything looks fine"));
+    items.push_back(described(action("Run the checks again", [] { buildDiagPage(); }), "Reads everything again (once, no loop)."));
+    items.push_back(described(action("Copy the diagnostic report", [] {
+        notify(copyToClipboard(g_diagReport + "\n" + aboutText()) ? "Diagnostic report copied - paste it into a bug report"
+                                                                  : "The clipboard refused it");
+    }), "The checks above plus the About lines, as plain text for an issue on GitHub. No personal data: versions, the "
+        "game build, the layer's file name and counts."));
+    items.push_back(described(action("Open the logs folder", [] {
+        ShellExecuteW(nullptr, L"open", (moduleDirectory() / L"ViceLogs").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }), "Opens ViceLogs in Explorer (the game keeps running)."));
+    // Rollback: the settings snapshots, the save backups and the menu files.
+    items.push_back(section("Rollback"));
+    const auto snaps = settingsSnapshots();
+    if (snaps.empty())
+        items.push_back(described(action("No settings snapshots yet", [] {}),
+            "A snapshot of every switch and choice is kept before Load saved settings now, a profile, an import or a reset."));
+    for (const auto& p : snaps) {
+        const std::string name = p.stem().u8string().substr(9);
+        items.push_back(described(action("Put back: " + name, [p] { restoreSnapshot(p); buildDiagPage(); }),
+            "Puts every switch and choice of this snapshot back (ViceMenu_Backups\\" + p.filename().u8string() + "). A "
+            "snapshot of the current state is not taken first - use Save to the profile if you want to keep it."));
+    }
+    size_t saveCopies = 0;
+    const auto data = moduleDirectory().parent_path() / L"data";
+    for (auto& title : std::filesystem::directory_iterator(data, ec))
+        for (auto& e : std::filesystem::directory_iterator(title.path(), ec))
+            if (e.path().filename().u8string().rfind("saves.before-vinco-", 0) == 0) ++saveCopies;
+    items.push_back(described(action("Save backups: " + std::to_string(saveCopies) + " (game's data folder)", [] {}),
+        "Before a row changes the save (bank, garage, 10 spots) the save folder is copied to saves.before-vinco-<what>-<time> "
+        "beside it. To go back: quit the game, rename the saves folder, rename the backup to saves. The menu never "
+        "does this itself."));
+    items.push_back(described(action("Menu version: tools\\install-vinco.ps1 -Rollback", [] {}),
+        "The release's install script copies the old ViceMenu.asi, ViceHook.dll and scripts to mods\\VINCO-backups before "
+        "an update; with -Rollback it puts the newest backup back (game closed)."));
+    g_diagReport = report;
+    replacePageItems(DIAG_P, std::move(items));
+    g_pages[DIAG_P].title = "Diagnostic centre";
+}
+
 void tickUpstream() {
+    VH_PERF_CALL("up.vhupdate.tick", vhupdate::tick());
+    {  // the diagnostic centre is read when it is opened (0.9.0)
+        static bool wasDiag = false;
+        const bool diag = g_open && !g_stack.empty() && g_stack.back() == DIAG_P;
+        if (diag && !wasDiag) buildDiagPage();
+        wasDiag = diag;
+    }
     VH_PERF_CALL("up.tickSaveWarning", tickSaveWarning());
     VH_PERF_CALL("up.tickTextEdit", tickTextEdit());
     VH_PERF_CALL("up.tickKeyCapture", tickKeyCapture());

@@ -18,7 +18,7 @@
 // and passes them to these checks. Calls happen only when every check passed.
 namespace vhwallet {
 
-constexpr std::uint32_t kGameBuild = 1794606036u;
+constexpr std::uint32_t kGameBuild = 1794606036u;  // the build these RVAs belong to; which builds are supported at all: menu/compat.h
 
 constexpr std::uintptr_t kRvaBuildCheck = 0x01BAE8BD;  // the table's "is this the right DLL" bytes
 constexpr std::uintptr_t kRvaLocalPed = 0x0AB56E38;    // CPed* of the local player

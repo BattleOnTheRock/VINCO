@@ -5,6 +5,7 @@
 // The host knows nothing of the game: the game side (ViceMenu, or the stand-in in tests/luatest.cpp) is a Game.
 // Script thread only.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -26,7 +27,8 @@ struct RoutePoint { float x = 0, y = 0, z = 0, heading = 0, dist = 0; int turn =
 // VINCO 2026-12-20: a 3D arrow lying on the road (vh.draw_arrow3d), drawn by the menu as a solid body in perspective.
 // heading/pitch in degrees as the game counts them; size 1 = about 3 m long; style 0 chevron, 1 arrow; hover: raised
 // and tilted towards the camera; light: the game's own light on the road under it.
-struct Arrow3d { float x = 0, y = 0, z = 0, heading = 0, pitch = 0, size = 1, opacity = 1; bool turn = false, hover = false, light = false; int style = 0; };
+// height: the body's thickness (1 = the standard); lead: frames the camera is run ahead against overlay latency (0-2)
+struct Arrow3d { float x = 0, y = 0, z = 0, heading = 0, pitch = 0, size = 1, opacity = 1, height = 1; bool turn = false, hover = false, light = false; int style = 0, lead = 0, color = 0; };  // color: 0 mint, 1 blue, 2 amber, 3 pink, 4 white (0.8.4)
 
 struct Game {
     virtual ~Game() = default;
@@ -84,13 +86,15 @@ struct Game {
 };
 
 struct Item {
-    enum Kind { ACTION, TOGGLE, CHOICE, LINK, INFO } kind = INFO;
+    enum Kind { ACTION, TOGGLE, CHOICE, LINK, INFO, SECTION, SLIDER } kind = INFO;
     std::string label;
     int fn = -2;                  // a Lua function in the registry (LUA_NOREF: none)
     std::shared_ptr<bool> on;     // TOGGLE
     std::shared_ptr<int> value;   // CHOICE: 0-based here, 1-based in Lua
     std::vector<std::string> options;
     int page = -1;                // LINK: index into the mod's pages
+    double low = 0, step = 1;     // SLIDER: value = low + *value * step; options hold the shown texts
+    double number() const { return low + (value ? *value : 0) * step; }
 };
 
 struct Page {
@@ -124,7 +128,25 @@ struct Mod {
     std::vector<int> markers;  // the game's ids of this mod's map markers
     // VINCO: switched off on the Lua mods page, or a built-in mod (manifest "default = off") not switched on yet.
     bool switchedOff = false, offByDefault = false;
+    // VINCO 0.8.5 (ROADMAP.md P1 Lua): the manifest's "permissions = natives, spawn, cash, files". Without the line a
+    // mod may use everything, as before (logged once); with it, only what it lists - other calls fail with a clear error.
+    bool permsDeclared = false;
+    std::vector<std::string> perms;
+    uint64_t stamp = 0;               // main.lua and manifest.ini, last written: live reload
+    std::vector<std::string> logTail; // its last vh.log lines and errors, for the script manager (20 at most)
+    void note(const std::string& line) {
+        logTail.push_back(line);
+        if (logTail.size() > 20) logTail.erase(logTail.begin());
+    }
+    bool may(const std::string& perm) const {
+        return !permsDeclared || std::find(perms.begin(), perms.end(), perm) != perms.end();
+    }
 };
+// The permissions a manifest can ask for, and the vh functions each one opens (docs/lua-api.md, "Permissions").
+struct Permission { const char* name; const char* what; const char* const* functions; };
+const std::vector<Permission>& permissions();
+// main.lua and manifest.ini of a mod folder, last written (0: not there). No memory scans: two file attribute reads.
+uint64_t fileStamp(const std::wstring& dir);
 
 class Host {
 public:
@@ -142,6 +164,9 @@ public:
     // VINCO: switches one mod on (loads it fresh) or off (closes it, its markers go) at once, and keeps the choice.
     // Not from inside a Lua callback. Returns whether it runs now.
     bool setOn(size_t index, bool on);
+    // VINCO 0.8.5: the mods whose main.lua or manifest.ini changed since they were loaded (live reload). Switched-off
+    // mods are skipped. Call about once a second at most.
+    std::vector<size_t> changed();
     // VINCO: an event for the mods' vh.on (JSON value), handed out at the next frame().
     void event(const std::string& name, const std::string& json);
     bool wantsEvent(const std::string& name) const;

@@ -622,7 +622,7 @@ bool writeCode(uint32_t rva, const uint8_t* bytes, size_t n) {
 bool ready() {
     if (g_state) return g_state > 0;
     g_state = -1;
-    if (getGameVersion() != vhwallet::kGameBuild) { g_why = "only for game build 1794606036"; return false; }
+    if (!vhcompat::known()) { g_why = "only for game build 1794606036"; return false; }
     g_base = static_cast<uint8_t*>(getGameBase());
     if (!g_base) { g_why = "game image not found"; return false; }
     for (const Ref& r : kRefs) {

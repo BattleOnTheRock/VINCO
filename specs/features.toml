@@ -1,0 +1,231 @@
+# VINCO feature specifications: short, with clear acceptance criteria (see ROADMAP.md, "Feature specifications").
+# One table per feature; tools/build_wiki.py renders them into the wiki and checks them (release gate):
+#   tab, row   - where the row is in the menu: tab name and row label as docs/FEATURES.md lists them
+#   mod        - instead of tab and row: a built-in Lua mod (its folder in mods-builtin/scripts)
+#   expected   - what it does            pre      - what must be true before it runs
+#   success    - how to see it worked    failure  - what happens when it cannot run (never a crash)
+#   side       - what else may change    risk     - "normal" or "risky"
+#   builds     - game builds it was made and tested for
+#   save       - true when it changes the save; then save_writes, save_reload and save_undo are required
+#   test       - the in-game test, step by step     reviewed - date the spec was checked against the code
+# Rows without a spec are listed in the wiki as "not specified yet".
+
+[defaults]
+builds = ["1.0.2.1"]
+risk = "normal"
+
+[vehicle.repair]
+tab = "This vehicle"
+row = "Repair › REPAIR"
+expected = "Repairs the vehicle you are using completely: body, engine and petrol tank to full health, dirt cleaned off."
+pre = "You are in a vehicle (driving or as a passenger) or getting into one."
+success = "Dents and broken parts are gone, the engine runs smoothly, the note 'Vehicle repaired' shows."
+failure = "Not in a vehicle: the note 'Not in a vehicle', nothing else happens."
+side = "Only the vehicle you are using; other vehicles, the player and the world are unchanged."
+test = "Crash a car until it smokes, open the menu, VEHICLE › This vehicle › REPAIR. Then try it on foot."
+reviewed = "2026-12-20"
+
+[vehicle.fix-tyres]
+tab = "This vehicle"
+row = "Fix tyres"
+expected = "Repairs all tyres (up to eight) of the vehicle you are using."
+pre = "You are in a vehicle."
+success = "Burst or shot tyres are whole again; the car drives straight."
+failure = "Not in a vehicle: the note 'Not in a vehicle'."
+side = "Only the tyres; damage elsewhere stays."
+test = "Shoot a tyre, get in, VEHICLE › This vehicle › Fix tyres."
+reviewed = "2026-12-20"
+
+[vehicle.flip-upright]
+tab = "This vehicle"
+row = "Flip upright"
+expected = "Puts the vehicle you are using back on its wheels, keeping its heading."
+pre = "You are in a vehicle."
+success = "The vehicle stands upright, facing the way it faced before."
+failure = "Not in a vehicle: the note 'Not in a vehicle'."
+side = "Only the vehicle's tilt and roll; its place and damage stay."
+test = "Roll a car onto its roof, stay in it, VEHICLE › This vehicle › Flip upright."
+reviewed = "2026-12-20"
+
+[vehicle.explode]
+tab = "This vehicle"
+row = "Explode"
+expected = "Blows up the vehicle you are using."
+pre = "You are in a vehicle."
+success = "The vehicle explodes as in the game."
+failure = "Not in a vehicle: the note 'Not in a vehicle', nothing explodes."
+side = "The explosion can hurt or kill you and people and cars nearby, as any explosion in the game does."
+test = "Sit in a car you do not need, VEHICLE › This vehicle › Explode. Then try it on foot."
+reviewed = "2026-12-20"
+
+[vehicle.clean]
+tab = "This vehicle"
+row = "Repair › CLEAN"
+expected = "Makes the vehicle yours: not stolen, owned by you, unlocked, and the six tracker parts removed."
+pre = "You are in a vehicle."
+success = "Workshops accept the car and the police do not react to it as stolen."
+failure = "Not in a vehicle: nothing changes."
+side = "Changes the vehicle's state for the rest of the playthrough when it is kept (garage)."
+save = true
+save_writes = "The vehicle's owner, stolen flag and tracker parts, when the vehicle is stored in a garage and the game saves."
+save_reload = "Kept after a save and reload for a vehicle in a garage (confirmed in game 2026-12-08)."
+save_undo = "None in the menu; a vehicle you did not keep is not in the save."
+test = "Steal a car, VEHICLE › This vehicle › CLEAN, drive into a workshop."
+reviewed = "2026-12-20"
+
+[vehicle.indestructible]
+tab = "This vehicle"
+row = "Indestructible"
+expected = "The vehicle you are using takes no damage while the switch is on."
+pre = "You are in a vehicle."
+success = "Crashes, bullets and fire do not damage it."
+failure = "Not in a vehicle: the switch stays on and acts on the next vehicle you use."
+side = "Leaving the vehicle for another one gives the first one its own state back."
+test = "Switch on, crash into a wall at speed, shoot the car; then switch off and repeat."
+reviewed = "2026-12-20"
+
+[vehicle.speed-boost]
+tab = "Handling"
+row = "Speed boost"
+expected = "Adds about 15 m/s (54 kph) to the vehicle's forward speed at once."
+pre = "You are in a vehicle."
+success = "The vehicle jumps forward faster."
+failure = "Not in a vehicle: the note 'Not in a vehicle'."
+side = "Only the vehicle's speed."
+test = "Drive slowly on a straight road, VEHICLE › Handling › Speed boost."
+reviewed = "2026-12-20"
+
+[vehicle.stop]
+tab = "Handling"
+row = "Stop"
+expected = "Stops the vehicle you are using at once."
+pre = "You are in a vehicle."
+success = "The vehicle stands still."
+failure = "Not in a vehicle: the note 'Not in a vehicle'."
+side = "Only the vehicle's speed; passengers stay in."
+test = "Drive fast, VEHICLE › Handling › Stop."
+reviewed = "2026-12-20"
+
+[vehicle.jump]
+tab = "Handling"
+row = "Jump"
+expected = "Throws the vehicle you are using up into the air, keeping its speed."
+pre = "You are in a vehicle."
+success = "The vehicle jumps about 9 m/s upwards."
+failure = "Not in a vehicle: the note 'Not in a vehicle'."
+side = "The landing can damage the vehicle as any jump does."
+test = "Drive on an open road, VEHICLE › Handling › Jump."
+reviewed = "2026-12-20"
+
+[vehicle.vehicle-weight]
+tab = "Handling"
+row = "Vehicle weight"
+expected = "Holds the mass of the car you drive at x1.25, x1.5 or x2 of its own; Normal puts its own weight back."
+pre = "You drive a vehicle; the game build matches (the code bytes are checked before use)."
+success = "The log says 'vehicle weight: X kg -> Y kg'; the car spins its wheels less under a lot of engine power."
+failure = "Another game build or unreadable memory: the row does nothing and the log says why; no crash (guarded reads and writes)."
+side = "Only the car you drive; leaving it gives it its own weight back."
+test = "Engine power x10, Vehicle weight x2, accelerate from standing; compare with Normal. Read the log line."
+reviewed = "2026-12-20"
+
+[vehicle.infinite-fuel]
+tab = "Handling"
+row = "Infinite fuel (tank never drops)"
+expected = "The fuel level of the vehicle you use cannot drop below a full tank while the switch is on."
+pre = "You are in a vehicle with a fuel tank."
+success = "The fuel arc of the speedometer stays full on a long drive."
+failure = "Not in a vehicle: nothing happens until you get into one."
+side = "Switching off lets the tank drain normally again."
+test = "Switch on, drive a few miles, watch the fuel arc. Confirmed in game 2026-12-20."
+reviewed = "2026-12-20"
+
+[hud.speedometer]
+tab = "Handling"
+row = "Speedometer"
+expected = "A round gauge at the bottom while you drive: speed, fuel and repair arcs, NOS badge, cruise control and trip computer."
+pre = "You are in a vehicle; the menu, the pause menu and shops are closed."
+success = "The gauge shows and its speed follows the car."
+failure = "VINCO_Speedo.png missing: the gauge is not drawn and nothing else breaks."
+side = "None: it only reads values."
+test = "Switch on, drive, open and close the pause menu (the gauge hides there)."
+reviewed = "2026-12-20"
+
+[hud.story-meters]
+tab = "Handling"
+row = "Story meters widget"
+expected = "Three bars: Jason & Lucia's relationship and each one's criminal profile, read once a second."
+pre = "In the world (not on a loading screen)."
+success = "The bars show; a changed value is green when it rose and red when it fell."
+failure = "Values the game does not give: the bar stays empty; no crash."
+side = "None: it only reads values."
+test = "Set to Always; do something that changes a profile (a chase) and watch the bars."
+reviewed = "2026-12-20"
+
+[mods.route-arrows]
+mod = "route-arrows"
+expected = "With a waypoint set, glowing 3D arrows show the game's GPS route on the road ahead; the next turn bigger and brighter."
+pre = "The built-in mod Route arrows is switched on; a waypoint with a road route is set; you drive (or 'On foot too')."
+success = "Arrows lie on the lane ahead, follow the route through turns and disappear within 20 m of the waypoint."
+failure = "No route: no arrows. Projection checks that disagree with the game's: the game's own projection is used. Older ViceHook.dll: flat arrows."
+side = "None in the game: it only draws on the overlay. Switched off it costs nothing."
+test = "Switch on in MODS › Built-in, set a waypoint, drive through two turns; check the log for 'projection check'."
+reviewed = "2026-12-20"
+
+[garage.copy]
+tab = "Garage"
+row = "Garage copy › COPY"
+expected = "Copies the chosen car with its parts into a free spot of the chosen garage."
+pre = "The car stands in one of your garages; the chosen garage has a free spot; build 1.0.2.1."
+success = "The copy stands in the garage and stays after a save and a reload."
+failure = "No free spot, car not found or unknown build: a notification, nothing is written."
+side = "None beyond the new car in the garage."
+risk = "risky"
+save = true
+save_writes = "A new car entry in your vehicle inventory."
+save_reload = "Kept after a save and reload (confirmed in game 2026-12-17)."
+save_undo = "Garage copy › REMOVE, or the save backup made before the first change of a session."
+test = "Park a car in a garage, VEHICLE › Garage › Garage copy: pick car and garage, COPY, save, reload, look in the garage."
+reviewed = "2026-12-20"
+
+[garage.remove-copy]
+tab = "Garage"
+row = "Garage copy › REMOVE"
+expected = "Removes the chosen car from its garage while an exact copy is parked in another spot."
+pre = "An exact copy (same car, same parts) stands in another spot; build 1.0.2.1."
+success = "One copy fewer in the garage; the last one always stays."
+failure = "No exact copy: a notification, nothing is removed."
+side = "None."
+risk = "risky"
+save = true
+save_writes = "Removes one car entry from your vehicle inventory."
+save_reload = "Not yet tested in game."
+save_undo = "The save backup made before the first change of a session."
+test = "Make a copy with COPY, then REMOVE the original choice, save, reload: one car left."
+reviewed = "2026-12-20"
+
+[garage.ten-spots]
+tab = "Garage"
+row = "All garages: 10 spots"
+expected = "Every garage you own uses the game's own 10-spot list; the count of spots grows with it."
+pre = "Labs on; build 1.0.2.1; you own a garage."
+success = "The garage page of the game shows 10 spots; more cars can be registered."
+failure = "Unknown build or list not found: a notification, nothing changes."
+side = "Within 250 m of a garage its own count is used, so no car is placed in a wall."
+risk = "risky"
+save = true
+save_writes = "The type of every garage you own."
+save_reload = "Re-applied after each load; garages already changed keep 10 spots in the save."
+save_undo = "OFF brings the original count back at once; the save backup made first."
+test = "Labs on, switch on, call a car by phone, register a 14th car, save, reload, check the count."
+reviewed = "2026-12-20"
+
+[hud.hide-all]
+tab = "Handling"
+row = "Hide all widgets"
+expected = "Takes every widget off the screen at once; their own settings stay."
+pre = "None."
+success = "No weather, speedometer, navigation or story-meter widget is drawn; OFF brings them back."
+failure = "None: it only stops drawing."
+side = "Cruise control keeps working; only its display is hidden."
+test = "Switch on the speedometer and weather widget, then Hide all widgets: both gone; OFF: both back."
+reviewed = "2026-12-20"

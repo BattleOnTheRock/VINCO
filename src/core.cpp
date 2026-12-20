@@ -35,6 +35,8 @@ std::mutex g_logLock;
 uint8_t* g_base;
 uint32_t g_build;
 std::unordered_map<uint64_t, void*> g_natives;
+char g_crumb[256] = "";                  // what a plugin said it is doing (setBreadcrumb)
+std::atomic<uint64_t> g_inNative{0};     // the native running now, 0 when none
 
 // The NativeDB's names, parameter types and confidence, for the console and the tracer.
 const NativeInfo kTable[] = {
@@ -579,8 +581,9 @@ void hookModuleNames() {
         MH_CreateHook(a, reinterpret_cast<void*>(&hkModNameA), &ta) == MH_OK) {
         g_modNameW = reinterpret_cast<ModNameW>(tw);
         g_modNameA = reinterpret_cast<ModNameA>(ta);
-        if (MH_EnableHook(w) != MH_OK || MH_EnableHook(a) != MH_OK)
-            vhLog("GetModuleFileName: a hook did not enable; plugins may see their copy's path");
+        const bool ok = MH_EnableHook(w) == MH_OK && MH_EnableHook(a) == MH_OK;
+        noteHook("GetModuleFileName", w, ok);
+        if (!ok) vhLog("GetModuleFileName: a hook did not enable; plugins may see their copy's path");
         return;
     }
     // Nothing is hooked, so nothing reads g_shadowRoot on another thread.
@@ -689,14 +692,162 @@ void reloadPlugins() {
             catch (...) { vhLog("plugin %p shutdown callback raised an exception", p.module); }
         }
     }
-    for (auto& p : g_plugins) FreeLibrary(p.module);
+    std::vector<std::pair<uintptr_t, uintptr_t>> ranges;
+    for (auto& p : g_plugins) ranges.push_back({p.lo, p.hi}), FreeLibrary(p.module);
     g_plugins.clear();
+    // 0.8.2, safe lifecycle: nothing of the old plugins may stay behind - a frozen script clock, a breadcrumb
+    if (g_timerFrozen.exchange(false)) vhLog("reload: a plugin left the script clock frozen - running again");
+    g_crumb[0] = 0;
+    {
+        size_t left = 0;
+        std::lock_guard<std::mutex> lock(g_kbLock);
+        for (auto k : g_keyboard)
+            for (auto& r : ranges) left += reinterpret_cast<uintptr_t>(k) >= r.first && reinterpret_cast<uintptr_t>(k) < r.second;
+        vhLog("reload: %zu keyboard handlers of the old plugins left (0 expected)", left);
+    }
     vhLog("plugins unloaded (%zu), loading them again", before);
     size_t after = loadPlugins();
     char msg[96];
     snprintf(msg, sizeof(msg), "Plugins reloaded: %zu unloaded, %zu loaded", before, after);
     showNotification(msg);
 }
+
+// ---------------------------------------------------------------------------
+// Hook register and crash report (VINCO 0.8.2, roadmap P0 stability)
+// ---------------------------------------------------------------------------
+namespace {
+struct HookRec { std::string name; void* target; bool on; };
+std::mutex g_hooksLock;
+std::vector<HookRec> g_hooks;
+std::atomic<bool> g_crashWritten{false};
+LPTOP_LEVEL_EXCEPTION_FILTER g_prevFilter = nullptr;
+bool g_filterSet = false;
+wchar_t g_crashPath[MAX_PATH] = L"";
+
+// "module+0xOFFSET" for an address, from the loader's list (no heap: safe in a crash).
+void whereIs(const void* addr, char* out, size_t n) {
+    HMODULE m = nullptr;
+    if (addr && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                   static_cast<LPCWSTR>(addr), &m) && m) {
+        char name[MAX_PATH] = "?";
+        if (reinterpret_cast<uint8_t*>(m) == g_base) snprintf(name, sizeof(name), "game");
+        else GetModuleBaseNameA(GetCurrentProcess(), m, name, MAX_PATH);
+        snprintf(out, n, "%s+0x%llX", name,
+                 static_cast<unsigned long long>(static_cast<const uint8_t*>(addr) - reinterpret_cast<uint8_t*>(m)));
+    } else {
+        snprintf(out, n, "0x%p (no module)", addr);
+    }
+}
+const char* codeName(DWORD c) {
+    switch (c) {
+        case EXCEPTION_ACCESS_VIOLATION: return "access violation";
+        case EXCEPTION_STACK_OVERFLOW: return "stack overflow";
+        case EXCEPTION_ILLEGAL_INSTRUCTION: return "illegal instruction";
+        case EXCEPTION_INT_DIVIDE_BY_ZERO: return "division by zero";
+        case EXCEPTION_PRIV_INSTRUCTION: return "privileged instruction";
+        case 0xE06D7363: return "C++ exception";
+        case 0xC0000409: return "stack buffer overrun / fail fast";
+        default: return "other";
+    }
+}
+struct Report {
+    char buf[6144];
+    int n = 0;
+    void add(const char* fmt, ...) {
+        if (n >= static_cast<int>(sizeof(buf)) - 1) return;
+        va_list ap;
+        va_start(ap, fmt);
+        const int w = vsnprintf(buf + n, sizeof(buf) - n, fmt, ap);
+        va_end(ap);
+        if (w > 0) n = std::min<int>(n + w, static_cast<int>(sizeof(buf)) - 1);
+    }
+};
+void stackOf(const CONTEXT* c, Report& rep) {
+    int found = 0;
+    __try {
+        const uint64_t* sp = reinterpret_cast<const uint64_t*>(c->Rsp);
+        for (int i = 0; i < 512 && found < 16; ++i) {
+            HMODULE m = nullptr;
+            const void* v = reinterpret_cast<const void*>(sp[i]);
+            if (sp[i] < 0x10000 || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                                        static_cast<LPCWSTR>(v), &m))
+                continue;
+            char w[160];
+            whereIs(v, w, sizeof(w));
+            rep.add("  %s\r\n", w);
+            ++found;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        rep.add("  (the stack is not readable further)\r\n");
+    }
+}
+void writeCrash(EXCEPTION_POINTERS* e) {
+    if (!g_crashPath[0] || g_crashWritten.exchange(true)) return;
+    static Report rep;  // static: a stack overflow leaves little stack
+    rep.n = 0;
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    const EXCEPTION_RECORD* r = e ? e->ExceptionRecord : nullptr;
+    char where[160] = "?";
+    whereIs(r ? r->ExceptionAddress : nullptr, where, sizeof(where));
+    rep.add("VINCO / ViceHook crash report\r\n");
+    rep.add("Time: %04u-%02u-%02u %02u:%02u:%02u\r\n", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+    rep.add("ViceHook %d.%d.%d, game build %u%s\r\n", kHookVersion >> 16, (kHookVersion >> 8) & 0xFF, kHookVersion & 0xFF,
+            g_build, g_build == kKnownBuild ? " (1.0.2.1)" : " (unknown)");
+    if (r) {
+        rep.add("Exception: 0x%08X (%s) at %s\r\n", static_cast<unsigned>(r->ExceptionCode), codeName(r->ExceptionCode), where);
+        if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2)
+            rep.add("Access: %s address 0x%llX\r\n",
+                    r->ExceptionInformation[0] == 1 ? "writing" : r->ExceptionInformation[0] == 8 ? "executing" : "reading",
+                    static_cast<unsigned long long>(r->ExceptionInformation[1]));
+    }
+    rep.add("Thread: %s\r\n", GetCurrentThreadId() == g_tickThread ? "the game's script thread (plugins run here)" : "another thread");
+    const uint64_t nat = g_inNative.load();
+    const NativeInfo* info = nat ? nativeInfo(nat) : nullptr;
+    if (nat) rep.add("Native running: 0x%016llX %s\r\n", static_cast<unsigned long long>(nat), info ? info->name : "");
+    else rep.add("Native running: none\r\n");
+    rep.add("Last action (breadcrumb): %s\r\n", g_crumb[0] ? g_crumb : "-");
+    if (e && e->ContextRecord) {
+        const CONTEXT* c = e->ContextRecord;
+        rep.add("Registers: rip 0x%llX rsp 0x%llX rcx 0x%llX rdx 0x%llX\r\n", c->Rip, c->Rsp, c->Rcx, c->Rdx);
+        rep.add("Stack (code addresses found on it, newest first):\r\n");
+        stackOf(c, rep);
+    }
+    rep.add("Please attach this file and the ViceHook / ViceMenu logs of the same time to a bug report.\r\n");
+    HANDLE f = CreateFileW(g_crashPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f != INVALID_HANDLE_VALUE) {
+        DWORD done = 0;
+        WriteFile(f, rep.buf, static_cast<DWORD>(rep.n), &done, nullptr);
+        FlushFileBuffers(f);
+        CloseHandle(f);
+    }
+    if (g_log) {  // one line in the log too (no lock: the crashing thread may hold it)
+        const wchar_t* file = wcsrchr(g_crashPath, L'\\');
+        fprintf(g_log, "CRASH 0x%08X at %s - report: ViceLogs\\%ls\n", r ? static_cast<unsigned>(r->ExceptionCode) : 0u, where,
+                file ? file + 1 : g_crashPath);
+        fflush(g_log);
+    }
+}
+LONG WINAPI crashFilter(EXCEPTION_POINTERS* e) {
+    writeCrash(e);
+    return g_prevFilter ? g_prevFilter(e) : EXCEPTION_CONTINUE_SEARCH;
+}
+void installCrashReport() {
+    const std::wstring path = vhLogPath(L"ViceHook_crash");
+    wcsncpy_s(g_crashPath, path.c_str(), _TRUNCATE);
+    g_prevFilter = SetUnhandledExceptionFilter(&crashFilter);
+    g_filterSet = true;
+    vhLog("crash report: armed (written to ViceLogs only if the game crashes)");
+}
+void logHooks() {
+    std::lock_guard<std::mutex> lock(g_hooksLock);
+    size_t on = 0;
+    for (auto& h : g_hooks) on += h.on;
+    vhLog("hooks: %zu of %zu on", on, g_hooks.size());
+    for (auto& h : g_hooks)
+        if (!h.on) vhLog("hooks: %s is off", h.name.c_str());
+}
+}  // namespace
 
 DWORD WINAPI start(void*) {
     for (int i = 0; !(g_base = findGameImage()); i++) {
@@ -736,6 +887,7 @@ DWORD WINAPI start(void*) {
     if (st != MH_OK) { vhLog("MinHook did not start (%s): ViceHook stays off", MH_StatusToString(st)); return 0; }
     st = MH_CreateHook(target, reinterpret_cast<void*>(&hkPlayerPedId), reinterpret_cast<void**>(&g_origPlayerPedId));
     if (st == MH_OK) st = MH_EnableHook(target);
+    noteHook("tick (PLAYER_PED_ID)", target, st == MH_OK);
     if (st != MH_OK) { vhLog("hooking the tick failed (%s): ViceHook stays off", MH_StatusToString(st)); return 0; }
     ped->second = reinterpret_cast<void*>(g_origPlayerPedId);  // plugins' own calls skip the detour
     vhLog("tick on PLAYER_PED_ID at game+0x%llX", static_cast<unsigned long long>(static_cast<uint8_t*>(target) - g_base));
@@ -744,9 +896,11 @@ DWORD WINAPI start(void*) {
         if (MH_CreateHook(t, reinterpret_cast<void*>(&hkGameTimer), reinterpret_cast<void**>(&g_origGameTimer)) == MH_OK &&
             MH_EnableHook(t) == MH_OK) {
             timer->second = reinterpret_cast<void*>(g_origGameTimer);  // plugins keep the real clock
+            noteHook("GET_GAME_TIMER", t, true);
             vhLog("GET_GAME_TIMER hooked for Freeze mission timers (off until a plugin asks)");
         } else {
             g_origGameTimer = nullptr;
+            noteHook("GET_GAME_TIMER", t, false);
             vhLog("GET_GAME_TIMER not hooked: Freeze mission timers unavailable");
         }
     }
@@ -754,6 +908,7 @@ DWORD WINAPI start(void*) {
     inputStart();
     overlayStart();
     consoleStart();
+    installCrashReport();
     wchar_t temp[MAX_PATH];
     if (GetTempPathW(MAX_PATH, temp)) {
         g_shadowRoot = std::wstring(temp) + L"ViceHook";
@@ -762,11 +917,21 @@ DWORD WINAPI start(void*) {
     }
     AddDllDirectory(g_dir.c_str());
     loadPlugins();
+    logHooks();
     vhLog("ready: ` opens the console, Insert reloads the plugins");
     return 0;
 }
 
 }  // namespace
+
+void noteHook(const char* name, void* target, bool on) {
+    std::lock_guard<std::mutex> lock(g_hooksLock);
+    const std::string n = name ? name : "?";
+    for (auto& h : g_hooks)
+        if (h.name == n) { h.target = target, h.on = on; return; }
+    g_hooks.push_back({n, target, on});
+}
+
 
 // ---------------------------------------------------------------------------
 // Exports
@@ -865,10 +1030,14 @@ uint64_t* callNative(bool counted) {
     int& run = g_faultRun[g_id];
     if (counted && run >= kFaultCutoff) return g_ret;
     NativeContext ctx{g_args, g_ret, g_argc, 4};
+    g_inNative = g_id;
     int code = callHandler(it->second, &ctx);
+    g_inNative = 0;
     if (code) {
-        char msg[64];
-        snprintf(msg, sizeof(msg), "faulted (0x%08X)", static_cast<unsigned>(code));
+        char msg[200];
+        const NativeInfo* info = nativeInfo(g_id);
+        snprintf(msg, sizeof(msg), "%s faulted (0x%08X)%s%s", info ? info->name : "", static_cast<unsigned>(code),
+                 g_crumb[0] ? " - last action: " : "", g_crumb);
         warnOnce(g_id, msg);
         memset(g_ret, 0, sizeof(g_ret));
         g_lastFault = code;
@@ -911,8 +1080,63 @@ VH_API uint32_t getRunLogPath(const char* baseName, char* out, uint32_t size) {
     return static_cast<uint32_t>(need);
 }
 VH_API void* getGameBase() { return g_base; }
+VH_API uint32_t getHookReport(char* out, uint32_t size) {
+    std::string s;
+    {
+        std::lock_guard<std::mutex> lock(g_hooksLock);
+        for (auto& h : g_hooks) {
+            char where[160] = "-";
+            if (h.target) whereIs(h.target, where, sizeof(where));
+            s += h.name + "\t" + (h.on ? "on" : "off") + "\t" + where + "\n";
+        }
+    }
+    const uint32_t need = static_cast<uint32_t>(s.size() + 1);
+    if (out && size >= need) memcpy(out, s.c_str(), need);
+    return need;
+}
+VH_API void setBreadcrumb(const char* utf8) {
+    if (!utf8) { g_crumb[0] = 0; return; }
+    strncpy_s(g_crumb, utf8, _TRUNCATE);
+}
+VH_API uint32_t getLastCrashReport(char* out, uint32_t size) {
+    // the newest ViceHook_crash_*.log of an earlier run (this run's own path is skipped)
+    const std::wstring dir = g_dir + L"\\ViceLogs\\";
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"ViceHook_crash_*.log").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    std::wstring best;
+    FILETIME bestTime{};
+    do {
+        if ((dir + fd.cFileName) == g_crashPath) continue;
+        if (best.empty() || CompareFileTime(&fd.ftLastWriteTime, &bestTime) > 0) best = fd.cFileName, bestTime = fd.ftLastWriteTime;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    if (best.empty()) return 0;
+    FILE* f = _wfsopen((dir + best).c_str(), L"rb", _SH_DENYNO);
+    if (!f) return 0;
+    std::string text(8192, '\0');
+    text.resize(fread(text.data(), 1, text.size(), f));
+    fclose(f);
+    char name[MAX_PATH * 3] = "";
+    WideCharToMultiByte(CP_UTF8, 0, best.c_str(), -1, name, sizeof(name), nullptr, nullptr);
+    text = "File: ViceLogs\\" + std::string(name) + "\n" + text;
+    const uint32_t need = static_cast<uint32_t>(text.size() + 1);
+    if (out && size >= need) memcpy(out, text.c_str(), need);
+    return need;
+}
 
-BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
+BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void* reserved) {
+    if (reason == DLL_PROCESS_DETACH) {
+        // 0.8.2, safe lifecycle: unloaded while the game runs (FreeLibrary, reserved == null) - take every hook out
+        // and give the crash filter back. At process exit (reserved != null) nothing may be touched.
+        if (!reserved) {
+            MH_DisableHook(MH_ALL_HOOKS);
+            MH_Uninitialize();
+            if (g_filterSet) SetUnhandledExceptionFilter(g_prevFilter);
+            vhLog("ViceHook unloaded: all hooks removed");
+        }
+        return TRUE;
+    }
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     g_self = inst;
     DisableThreadLibraryCalls(inst);

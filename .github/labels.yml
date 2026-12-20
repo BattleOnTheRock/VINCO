@@ -1,0 +1,29 @@
+# Labels of the bug tracker (ROADMAP.md, P0 quality). tools/sync_labels.py creates or updates them with the GitHub CLI.
+# Kind
+- {name: bug, color: d73a4a, description: Something does not work as it should}
+- {name: enhancement, color: a2eeef, description: A wish or an idea}
+- {name: crash, color: b60205, description: The game crashed}
+- {name: needs-triage, color: fbca04, description: Not looked at yet}
+- {name: confirmed, color: 0e8a16, description: Reproduced}
+- {name: needs-info, color: fef2c0, description: Waiting for logs or steps}
+- {name: in-game-test, color: 5319e7, description: Needs a check in the game}
+# Area (as the menu groups)
+- {name: "area: me", color: c5def5, description: ME group}
+- {name: "area: inventory", color: c5def5, description: INVENTORY group}
+- {name: "area: vehicle", color: c5def5, description: VEHICLE group}
+- {name: "area: travel", color: c5def5, description: TRAVEL group}
+- {name: "area: people", color: c5def5, description: PEOPLE group}
+- {name: "area: world", color: c5def5, description: WORLD group}
+- {name: "area: settings", color: c5def5, description: SETTINGS group}
+- {name: "area: widgets", color: c5def5, description: Widgets on the game screen}
+- {name: lua, color: 1d76db, description: Lua mods and the Lua API}
+- {name: "area: install", color: c5def5, description: Install, start, layers}
+# Maturity (as in the wiki)
+- {name: "maturity: stable", color: 0e8a16, description: The row is confirmed in game}
+- {name: "maturity: testing", color: fbca04, description: The row is in testing}
+- {name: "maturity: lab", color: e99695, description: Experimental Lab row}
+- {name: "priority: P0", color: b60205, description: Quality and stability}
+- {name: "priority: P1", color: d93f0b, description: Menu, features, Lua}
+- {name: "priority: P2", color: fbca04, description: Product maturity}
+# Beta programme (docs/BETA.md, since 0.9.0)
+- {name: beta, color: 1d76db, description: Found or checked in a pre-release by a beta tester}

@@ -31,8 +31,8 @@ weapon = (ROOT / "menu/weapon_catalog.h").read_text(encoding="utf-8")
 page_enum = re.search(r"enum \{(.*?)\};", menu, re.S)
 assert page_enum, "page enum missing"
 pages = [x.strip() for x in page_enum.group(1).replace("\n", " ").split(",") if x.strip()]
-assert len(pages) == 74, f"expected 74 pages, got {len(pages)}"
-assert "constexpr size_t kPageCount = 74;" in menu and "g_pages.resize(kPageCount)" in menu
+assert len(pages) == 75, f"expected 75 pages, got {len(pages)}"
+assert "constexpr size_t kPageCount = 75;" in menu and "g_pages.resize(kPageCount)" in menu
 _upstream_raw = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
 _upstream_inc = unwrap_perf(_upstream_raw)
 _upstream_inc += (ROOT / "menu" / "kerosene_ports.inc").read_text(encoding="utf-8")
@@ -186,7 +186,12 @@ assert "VH_BLOCK_MOUSE" in input_cpp and "VH_BLOCK_MOUSE" in menu
 key_map = menu[menu.index("Key keyOfPrimary(DWORD vk)"):menu.index("// \"Identify model\" dialog")]
 assert "case VK_F4: return K_OPEN;" in key_map and "VK_F3" not in menu, "F4 (only) opens the menu"
 assert 'TC("F4", f4 - 27, cy - 13, 26, 12.5f, kMint, 1);' in (ROOT / "menu/vice_ui.h").read_text(encoding="utf-8"), "footer shows F4"
-assert "VK_GAMEPAD" not in menu and "padButtonsRaw" not in menu, "the menu must not read pad buttons"
+# 0.8.3 (roadmap P1, better controller use): the pad is a menu key only through padKeyOf, only while the opt-in switch
+# "Game pad drives the menu" is ON (OFF by default); keyOfPrimary stays keyboard only.
+assert "VK_GAMEPAD" not in key_map and "padButtonsRaw" not in menu, "keyOfPrimary must not map pad buttons"
+_pad = menu[menu.index("// Game pad (0.8.3, opt-in)"):menu.index("std::string vkName(int vk);  // upstream_features.inc")]
+assert menu.count("VK_GAMEPAD") == _pad.count("VK_GAMEPAD"), "pad buttons are read in padKeyOf only"
+assert "bool g_padMenu = false;" in menu and "if (k == K_NONE && g_padMenu) k = padKeyOf(vk, isUpNow != FALSE);" in menu
 assert "case VK_ESCAPE: return K_BACK;" in key_map
 main_loop = menu[menu.index("        handleInput();\n        tickHeld();"):]
 main_loop = main_loop[:main_loop.index("WAIT(0);")]
@@ -245,7 +250,7 @@ assert "max $65,535" in cash
 wallet = menu[menu.index("std::string walletAddCash(int64_t requested) {"):menu.index("struct IndirectOutcome {")]
 # The shared player-inventory resolve does build, code-byte and ped-pool checks before INV_GET.
 inv = menu[menu.index("std::string localInventory(const char* who"):menu.index("int64_t readWalletBalance(")]
-checks = [inv.index(x) for x in ("getGameVersion() != kGameBuild", "kInvGetBytes", "pedSlot(ped, pool)",
+checks = [inv.index(x) for x in ("!vhcompat::known()", "kInvGetBytes", "pedSlot(ped, pool)",
                                  "slotAlive(", "reinterpret_cast<InvGetFn>", "plausiblePointer(inventory)")]
 assert checks == sorted(checks), "every check must come before the inventory lookup"
 checks = [wallet.index(x) for x in ('localInventory("Wallet"', "kInvAddItemsBytes", "plausiblePointer(inner)", "sehInvAddCash(")]
@@ -357,7 +362,7 @@ assert "rva + 11 + static_cast<int64_t>(disp) == vhwallet::kRvaLocalPed" in bal
 order = [bal.index(x) for x in ("localInventory(\"Balances\"", "balanceGetterOk(base, g.rva)", "sehBalance(reinterpret_cast")]
 assert order == sorted(order), "balances: checks before the call"
 wp = menu[menu.index("bool readWaypointPlace(Vector3* out) {"):menu.index("void tickWaypointTeleport() {")]
-assert "copyGameMemory(" in wp and "getGameVersion() != vhwallet::kGameBuild" in wp
+assert "copyGameMemory(" in wp and "!vhcompat::known()" in wp
 assert 'confirmed(described(action("Register as personal vehicle"' in menu and 'described(unavailable("Radio: choose station / off")' in menu
 print("round5 checks PASS")
 
@@ -747,7 +752,7 @@ assert "p == me() || p == g_bodyOriginal" in dp, "the story character is never d
 assert "tickBodyChange();  // also with Labs OFF" in r20
 # body shape: build and code bytes checked before any call; SEH around both game calls; Jason / Lucia only
 bu = r20[r20.index("bool bodyUsable() {"):r20.index("void bodyFault(")]
-assert "getGameVersion() != vhwallet::kGameBuild" in bu and bu.count("gameCodeMatches(") == 3
+assert "!vhcompat::known()" in bu and bu.count("gameCodeMatches(") == 3
 assert "__try { *out = reinterpret_cast<bodyraw::EntityFn>(fn)(ecs); return 0; }" in r20
 assert "__try { reinterpret_cast<bodyraw::SetFn>(fn)(store, id, value); return 0; }" in r20
 assert "if (!p.valid() || transformed()) return -1;" in r20
@@ -1246,7 +1251,7 @@ _uni = (ROOT / "menu" / "uniforms.inc").read_text(encoding="utf-8")
 for _sig in ("kModelSig", "kLookSig", "kRecordSig", "kDressSig"):
     assert "gameCodeMatches(g_base + kRva" in _uni and _sig + ", sizeof(" + _sig + ")" in _uni, _sig + " checked before use"
 assert _uni.count("__except (EXCEPTION_EXECUTE_HANDLER)") >= 4, "every game routine under SEH"
-assert "getGameVersion() != vhwallet::kGameBuild" in _uni, "build 1.0.2.1 only"
+assert "!vhcompat::known()" in _uni, "build 1.0.2.1 only"
 assert "if (x.pin[0]) continue;" in _uni, "only catalogue pieces go into the wardrobe"
 assert _uni.count("    {") > 756 and "0x44E21C90u" in _uni
 assert "if (what == \"vehicle\") noKeyWatch(e);" in menu and "g_noKeySpawned = true" in menu
@@ -1266,7 +1271,7 @@ _hud = (ROOT / "menu" / "hud.inc").read_text(encoding="utf-8")
 for _sig in ("kObjectiveSetSig", "kHintBuilderSig", "kTipSig", "kToastSig"):
     assert _sig + ", sizeof(" + _sig + ")" in _hud, _sig + " checked before use"
 assert _hud.count("__except (EXCEPTION_EXECUTE_HANDLER)") >= 3, "every game call under SEH"
-assert "getGameVersion() != vhwallet::kGameBuild" in _hud and "notify(" in _hud, "build 1.0.2.1 only, notification otherwise"
+assert "!vhcompat::known()" in _hud and "notify(" in _hud, "build 1.0.2.1 only, notification otherwise"
 assert "f.unlock)(f.nativeLock)" in _hud, "the UI lock is always released"
 assert '{"hint", vhHudHint}' in _lh and '{"guide", vhGuide}' in _lh and 'lua_setfield(L, -2, "hud")' in _lh
 assert "vhguide::firstTime(*mm[i]);" in _upstream_inc and "vhguide::tick();" in _upstream_inc
@@ -1284,7 +1289,7 @@ _tr = (ROOT / "menu" / "training.inc").read_text(encoding="utf-8")
 assert "replaceBytes(field, &old, &desired, bytes)" in _tr and "!memcmp(before, current, size)" in _tr, "writes compare first"
 assert "g_checked.base == a.base && g_checked.size == a.size" in _tr, "VirtualQuery once per arena, not per check"
 assert "batch < 16" in _tr and "g_nextCheck = now + 1000" in _tr, "bounded search, a check a second"
-assert "getGameVersion() != vhwallet::kGameBuild" in _tr and "ViceMenu_Training.ini" in _tr
+assert "!vhcompat::known()" in _tr and "ViceMenu_Training.ini" in _tr
 assert '"Set max (level 4)"' in menu and '"Set low (level 1)"' in menu and '"Freeze training (never drops)"' in menu
 assert "vhtrain::tick();" in menu and '#include "training.inc"' in menu and '#include "hud.inc"' in menu
 print("hud, guides and training checks PASS")
@@ -1434,14 +1439,14 @@ assert "enable_language(ASM_MASM)" in cm and "menu/fov_stub.asm" in cm
 assert "$<$<COMPILE_LANGUAGE:CXX>:/EHa>" in cm, "C++-only flags must not reach ml64"
 assert '#include "game_state.inc"' in menu and "    vhgs::tick();\n    vhgs::drawWidget();\n" in menu
 # only build 1.0.2.1, SEH-guarded reads, no VirtualQuery in the widget / screen path
-assert "getGameVersion() == vhwallet::kGameBuild" in gs and "__try {" in gs and "VirtualQuery(" not in gs
+assert "vhcompat::known()" in gs and "__try {" in gs and "VirtualQuery(" not in gs
 assert "if (now - g_screenAt < 250) return g_screen;" in gs and "if (now - g_wtAt < 1000) return;" in gs
 for rva in ("0x09848C01", "0x0ABBE2E0", "0x0ABBE2E1", "0x07446278", "0x0999ABD8", "0x04DF8430", "0x01C46AD2",
             "0x0AB45E80", "0x0AB45EB8", "0x0AB46190", "0x0AB46194", "0x0AB46198", "0x000E9F40", "0x04F566A0",
             "0x053AFAC5", "0x053D3CD0"):
     assert rva in gs, rva
 # the widget hides over game screens and the menu; the temperature is called an estimate in the row text
-assert "if (!inGame() || g_open || screen()) return;" in gs
+assert "if (!inGame() || g_open || screen() || g_widgetsHidden) return;" in gs
 # 2026-12-19: widget in game / in the menu / both; in the corner; on Home; density through natives where VODKA holds the getter
 assert '{"Off", "In game", "In the menu", "Both"}' in menu and 'choice("Widget position", &vhgs::g_widgetPos' in menu
 assert "x = right ? 1.f - kWeatherW * s - mx : mx;" in gs and "    y = bottom ? (right ? 1.f - kWeatherH * s - my : 0.58f) : my;" in gs
@@ -1653,7 +1658,7 @@ print("guide skip checks PASS")
 # 2026-12-20: 3D route arrows - filled polygons in ViceHook.dll, looked up at run time; our projection checked against the game's
 _ov = (ROOT / "src" / "overlay.cpp").read_text(encoding="utf-8")
 assert "VH_API void drawPolygon(const float* xy, int count, uint32_t rgba)" in _ov and "count > 32" in _ov and "CreatePathGeometry" in _ov
-assert 'GetProcAddress(dll, "drawPolygon")' in _up and "calibrate(c, Vector3{" in _up and "if (z < 0.5f) return false;" in _up
+assert 'GetProcAddress(dll, "drawPolygon")' in _up and "calibrate(raw, Vector3{" in _up and "if (z < 0.5f) return false;" in _up
 assert "g_luaArrows.size() < 40" in _up and '{"draw_arrow3d", vhDrawArrow3d}' in (ROOT / "menu/luahost.cpp").read_text(encoding="utf-8")
 assert "drawPolygon(" not in _up.replace('"drawPolygon"', "").replace("(drawPolygon)", ""), "never linked directly: an older ViceHook.dll must still load the menu"
 print("3D route arrows checks PASS")
@@ -1662,3 +1667,59 @@ print("3D route arrows checks PASS")
 assert "const float k = g_rotUnits == 1 ? 0.0174533f : 1.f;" in _up and "if (g_useGame) return z > 0.5f && vhgs::worldToScreen(w, sx, sy);" in _up
 assert "GET_GAMEPLAY_CAM_ROT(2).z * (g_rotUnits == 1 ? 1.f : 57.29578f)" in (ROOT / "menu" / "game_state.inc").read_text(encoding="utf-8")
 print("arrow projection fix checks PASS")
+
+# 0.8.1: mod pages with real switches, sections and sliders; arrows taller, steadier (slow calibration, camera lead)
+_lh = (ROOT / "menu/luahost.cpp").read_text(encoding="utf-8")
+assert '{"section", pageSection}, {"slider", pageSlider},' in _lh and "a slider has at most 201 steps" in _lh
+assert "case lh::Item::SECTION:" in _up and "items.push_back(toggle(it.label, it.on.get()," in _up and "g_luaHeld.push_back(it.value);" in _up
+assert "index != LUA_P;" in (ROOT / "menu/menu.cpp").read_text(encoding="utf-8"), "mod page rows are never saved by the menu"
+assert "g_rx += (rx - g_rx) * 0.02f" in _up and "std::clamp(a.height, 0.3f, 4.f)" in _up and "Cam camNow(int lead = 0, Cam* rawCam = nullptr)" in _up
+_ra = (ROOT / "mods-builtin/scripts/route-arrows/main.lua").read_text(encoding="utf-8")
+assert "cfg.heightPct = 250" in _ra and 'section("Steadiness (in testing)")' in _ra
+print("mod page and arrow steadiness checks PASS")
+
+# 0.8.1: the wiki, the feature specs, the release gate and the CI workflow
+assert (ROOT / "specs/features.toml").exists() and (ROOT / "tools/build_wiki.py").exists() and (ROOT / "tools/release_gate.py").exists()
+assert (ROOT / ".github/workflows/build.yml").exists() and "release_gate.py" in (ROOT / "tools/make_release.py").read_text(encoding="utf-8")
+assert "[vehicle.repair]" in (ROOT / "specs/features.toml").read_text(encoding="utf-8")
+print("wiki and release gate checks PASS")
+
+# 0.8.2-0.8.5 (ROADMAP.md P0 stability, P1 UI, features and Lua)
+_core = (ROOT / "src/core.cpp").read_text(encoding="utf-8")
+_input = (ROOT / "src/input.cpp").read_text(encoding="utf-8")
+_up = (ROOT / "menu/upstream_features.inc").read_text(encoding="utf-8")
+_view = (ROOT / "menu/redesign_view.inc").read_text(encoding="utf-8")
+_lh = (ROOT / "menu/luahost.cpp").read_text(encoding="utf-8")
+_gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+assert "SetUnhandledExceptionFilter" in _core and "ViceHook_crash_" in _core and "getLastCrashReport" in _core, "crash report"
+assert "MH_DisableHook(MH_ALL_HOOKS)" in _core and "MH_Uninitialize()" in _core, "hooks come off on unload"
+assert _input.count("noteHook(") >= 1 and "XINPUT_GAMEPAD_LEFT_SHOULDER" in _input[:_input.index("sdlNav")], "hook register, pad block"
+assert "VirtualQuery" not in _lh, "live reload reads file dates only"
+assert (ROOT / "menu/compat.h").exists() and "vhcompat::known()" in menu and "getGameVersion() != vhwallet::kGameBuild" not in menu
+assert '#include "used_natives.inc"' in _up and "Show the last crash report" in _up, "native report, crash row"
+assert "ViceMenu_Profile_" in menu and "ViceMenu_Import.ini" in menu and "saveSettingsTo(" in menu, "profiles and import"
+assert "ViceMenu_Recent.ini" in _view and "g_rdRecent.size() > 8" in _view, "history kept across starts"
+assert '#include "feature_specs.inc"' in _view and "rdMaturity(" in _view and "kRdSpecs" in _view, "specs in the context panel, search by id"
+assert "g_widgetsHidden" in _gs and _gs.count("g_widgetsHidden") >= 5, "one switch hides every widget"
+assert "permissions = " in (ROOT / "mods-builtin/scripts/route-arrows/manifest.ini").read_text(encoding="utf-8")
+assert "vhDenied" in _lh and "Host::changed()" in _lh and "g_luaLive" in _up and "Reload this mod" in _up, "Lua manager"
+assert "bool g_luaLive = false;" in _up and "bool g_padMenu = false;" in menu, "author and pad switches are off by default"
+assert (ROOT / "specs/research.toml").exists() and (ROOT / "specs/runtime.toml").exists()
+print("0.8.2-0.8.5 checks PASS")
+
+# 0.9.0 (ROADMAP.md P2): update check opt-in and read-only, rollback, diagnostic centre, beta programme
+_up = (ROOT / "menu/upstream_features.inc").read_text(encoding="utf-8")
+assert "bool g_atStart = false, g_beta = false;" in _up, "the update check and the beta channel are off by default"
+assert _up.count("WinHttpOpen(") == 1 and "api.github.com" in _up and "/repos/BattleOnTheRock/VINCO/releases" in _up
+for banned in ("URLDownloadToFile", "WinHttpWriteData", "CreateProcess", "ShellExecuteW(nullptr, L\"open\", url"):
+    assert banned not in _up, f"the update check never downloads, uploads or starts anything ({banned})"
+assert "WinHttp" not in (ROOT / "src/core.cpp").read_text(encoding="utf-8"), "ViceHook.dll has no network code"
+_readme = (ROOT / "README.md").read_text(encoding="utf-8")
+assert "One opt-in network access, nothing else." in _readme and "no telemetry" in _readme, "the README names the network access"
+assert "snapshotSettings(\"before-import\")" in menu and "void undoSettings()" in menu and "ViceMenu_Backups" in menu
+assert "void buildDiagPage()" in _up and "Copy the diagnostic report" in _up and "VirtualQuery" not in _up[_up.index("void buildDiagPage()"):_up.index("void tickUpstream()")]
+assert (ROOT / "tools/install-vinco.ps1").exists() and "-Rollback" in (ROOT / "tools/install-vinco.ps1").read_text(encoding="utf-8")
+assert "install-vinco.ps1" in (ROOT / "tools/make_release.py").read_text(encoding="utf-8")
+assert (ROOT / "docs/BETA.md").exists() and (ROOT / ".github/ISSUE_TEMPLATE/beta_report.yml").exists() and (ROOT / "tools/publish_wiki.py").exists()
+assert 'kVersion[] = "' in (ROOT / "menu/compat.h").read_text(encoding="utf-8")
+print("0.9.0 checks PASS")

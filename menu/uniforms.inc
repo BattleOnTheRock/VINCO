@@ -894,7 +894,7 @@ bool ready() {
     if (g_state) return g_state > 0;
     g_state = -1;
     g_base = reinterpret_cast<uintptr_t>(getGameBase());
-    if (!g_base || getGameVersion() != vhwallet::kGameBuild || !nativeExists(vharmour::kWearPiece)) return false;
+    if (!g_base || !vhcompat::known() || !nativeExists(vharmour::kWearPiece)) return false;
     const bool ok = gameCodeMatches(g_base + vharmour::kRvaResolve, vharmour::kResolveSig, sizeof(vharmour::kResolveSig)) &&
                     gameCodeMatches(g_base + vharmour::kRvaKey, vharmour::kKeySig, sizeof(vharmour::kKeySig)) &&
                     gameCodeMatches(g_base + vharmour::kRvaResident, vharmour::kResidentSig, sizeof(vharmour::kResidentSig)) &&

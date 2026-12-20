@@ -19,7 +19,7 @@ bool ready() {
     static int state = 0;
     if (state == 0) {
         state = -1;
-        if (getGameVersion() == vhwallet::kGameBuild && getGameBase()) {
+        if (vhcompat::known() && getGameBase()) {
             g_image = static_cast<uint8_t*>(getGameBase());
             state = 1;
         }
@@ -443,8 +443,9 @@ void weatherBox(float& x, float& y) {
 }
 int speedoTexture();
 void drawWeatherBody();
+bool g_widgetsHidden = false;  // ME > View > Hide all widgets (0.8.4): every widget off at once, settings kept
 void drawWidget() {
-    if (!inGame() || g_open || screen()) return;  // hidden in the pause menu, shops and while the menu is open
+    if (!inGame() || g_open || screen() || g_widgetsHidden) return;  // hidden in the pause menu, shops, the menu
     drawWeatherBody();
 }
 void drawWeatherBody() {
@@ -701,7 +702,7 @@ void speedoBox(float& x, float& y, float& w, float& h) {
     x = cx - Dw / 2; y = cy - D / 2;
 }
 void drawSpeedo(bool shown) {
-    if (g_open || screen()) return;
+    if (g_open || screen() || g_widgetsHidden) return;
     const Vehicle v = myVehicle();
     const int tex = speedoTexture();
     constexpr float D = 0.215f, aspect = 9.f / 16.f, Dw = D * aspect, k = D / vhspeedo::kDial, kx = Dw / vhspeedo::kDial;
@@ -920,7 +921,7 @@ void findTurns() {
 }
 // Copies the waypoint's route: the slot whose route ends at the waypoint (slot 0 first).
 bool readGpsRoute() {
-    if (getGameVersion() != vhwallet::kGameBuild) return false;
+    if (!vhcompat::known()) return false;
     GpsSlot best;
     int bestIndex = -1;
     for (int i = 0; i < 4; ++i) {
@@ -1144,7 +1145,7 @@ void drawHead(int tex, int index, float x, float y, float h, float opacity) {
 }
 
 void drawNav(bool, bool preview) {
-    if (!preview && (!g_navWidget || !g_nav.on || g_open || screen())) return;
+    if (!preview && (!g_navWidget || !g_nav.on || g_open || screen() || g_widgetsHidden)) return;
     const int tex = speedoTexture();
     if (tex < 0) return;  // the banner is all art from VINCO_Speedo.png
     float x, y;
@@ -1491,7 +1492,7 @@ void metersBox(float& x, float& y, float& w, float& h) {
 void drawMeters(bool preview) {
     if (!preview) {
         tickMeters();
-        if (!g_meters || !g_mt.ok || g_open || screen()) return;
+        if (!g_meters || !g_mt.ok || g_open || screen() || g_widgetsHidden) return;
         if (g_meters == 1 && GetTickCount64() - g_mt.changedAt > 6000) return;
     }
     float x, y, w, h;

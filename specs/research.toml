@@ -1,0 +1,95 @@
+# Research database (ROADMAP.md, P1 features): every open or closed research topic in one structured place.
+# status: "open" (being researched), "blocked" (no known way in this build), "solved" (built; see the rows),
+#         "rejected" (possible, left out on purpose).
+# area: the menu group. sources: open projects or methods (facts only from GPL projects, never their code).
+# Rendered into the wiki (Research database) by tools/build_wiki.py.
+
+[[topic]]
+id = "cutscene-skip"
+area = "WORLD"
+title = "Skip cutscenes"
+status = "blocked"
+known = "No native in build 1.0.2.1. A table skips cutscenes by editing the anim-scene manager in memory directly."
+next = "Look for a script-side way (a native the game's own skip uses) before any memory write."
+sources = "Cheat-table research notes"
+
+[[topic]]
+id = "character-height"
+area = "ME"
+title = "Character height / scale"
+status = "blocked"
+known = "RDR2's _SET_PED_SCALE (0x25ACFC650B65C538) is not in the 1.0.2.1 native table; the NativeDB has no other ped-scale setter. Body shape rows change proportions only."
+next = "Watch new NativeDB releases."
+sources = "GTA VI NativeDB (CC BY 4.0)"
+
+[[topic]]
+id = "radio-station"
+area = "VEHICLE"
+title = "Choose a radio station / radio off"
+status = "open"
+known = "0xBB4785FF35F169D8 was GIVE_WEAPON_COMPONENT_TO_ENTITY, not a radio call (removed). SKIP_RADIO_FORWARD works for 'next' (Lab)."
+next = "Confirm SKIP_RADIO_FORWARD in the log; look for a set-station native."
+sources = "NativeDB; in-game log"
+
+[[topic]]
+id = "friendly-factions"
+area = "PEOPLE"
+title = "Friendly factions, damage proofs, police dispatch"
+status = "open"
+known = "Relationship groups and damage multipliers go through functions whose argument values are not all visible; SET_ENTITY_PROOFS takes a flag word with unknown bits."
+next = "Log the proof bits one at a time with an in-game test; never guess."
+sources = "Cheat-table research notes"
+
+[[topic]]
+id = "object-pool"
+area = "RESEARCH"
+title = "Full object-pool scan"
+status = "blocked"
+known = "No verified object iterator for this build; the discovery sweep covers what the rays hit."
+next = "Verify a pool iterator against two sources before use."
+sources = "KillianG/gta6-mod-sdk pools (MIT), checked for peds and vehicles only"
+
+[[topic]]
+id = "clothing"
+area = "ME"
+title = "Clothing and the wardrobe"
+status = "solved"
+known = "Built through the game's own look and dressing routines (build 1.0.2.1 only, every routine's first bytes checked); 4,831 catalogue items, 4,701 with pictures."
+next = "-"
+sources = "Kerosene (MIT); own analysis"
+
+[[topic]]
+id = "bank"
+area = "INVENTORY"
+title = "Bank balance"
+status = "solved"
+known = "Deposits go through the game's own transaction (out of Labs after the save test); DEPOSIT confirmed in game."
+next = "-"
+sources = "oakboat/gta6master (MIT, same build); save-garage (GPL, facts only: the bank model)"
+
+[[topic]]
+id = "garage-size"
+area = "VEHICLE"
+title = "Garage size beyond the limit"
+status = "solved"
+known = "Every garage can use the game's own 10-spot list in place (Lab, risky); a car copy into a free spot is confirmed; enlarged garages survive save and load."
+next = "In-game check of All garages: 10 spots after more loads."
+sources = "Own analysis; save-garage (GPL, facts only)"
+
+[[topic]]
+id = "weapon-wheel"
+area = "INVENTORY"
+title = "Weapon-wheel items and phone contacts"
+status = "rejected"
+known = "Looked at (VISE notes) and left out on purpose on 2026-12-19."
+next = "-"
+sources = "VISE notes (MIT)"
+
+[[topic]]
+id = "engine-revs"
+area = "VEHICLE"
+title = "Engine revs and gear for the speedometer"
+status = "open"
+known = "No native known for revs or the current gear in this build; the gauge uses the speed against the car's top speed."
+next = "Look for the values in the vehicle's handling data with a read-only probe."
+sources = "NativeDB"

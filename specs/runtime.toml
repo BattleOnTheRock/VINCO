@@ -1,0 +1,67 @@
+# Runtime matrix (ROADMAP.md, P0 stability): where VINCO runs, game build x layer x system, and how sure we are.
+# status: "confirmed" (in-game, by the maintainer or a user's log), "expected" (should work, not tested),
+#         "unsupported" (known not to work). Rendered into the wiki by tools/build_wiki.py.
+# Add a line when someone reports a result (issue with the first lines of ViceHook_<date>.log).
+
+[[run]]
+build = "1.0.2.1"
+layer = "VODKA 0.8.x"
+system = "Windows 11"
+status = "confirmed"
+since = "2026-12-19"
+versions = "0.5.0 to 0.8.1"
+notes = "Main test setup since 2026-12-19. VODKA loads ViceHook.dll; ViceMenu.asi is loaded by ViceHook."
+
+[[run]]
+build = "1.0.2.1"
+layer = "VODKA"
+system = "Linux (Wine / Proton)"
+status = "confirmed"
+since = "2026-12-19"
+versions = "0.5.x"
+notes = "Through VODKA's own Linux guide; VINCO needs nothing extra. Any window of the game process counts as in front."
+
+[[run]]
+build = "1.0.2.1"
+layer = "CNF-Larp"
+system = "Windows 11"
+status = "confirmed"
+since = "2026-12-08"
+versions = "0.3.4 to 0.5.0"
+notes = "The test setup until 2026-12-19; not tested first any more."
+
+[[run]]
+build = "1.0.2.1"
+layer = "Other Larp forks"
+system = "Windows"
+status = "expected"
+since = ""
+versions = ""
+notes = "Same loader as Larp; not tested."
+
+[[run]]
+build = "1.0.2.1"
+layer = "VIctory"
+system = "Windows"
+status = "expected"
+since = ""
+versions = ""
+notes = "ViceHook itself is tested there by its author; VINCO is not."
+
+[[run]]
+build = "1.0.2.1"
+layer = "darner, foxhound and other VIctory forks"
+system = "Windows"
+status = "expected"
+since = ""
+versions = ""
+notes = "ViceHook finds the game image by its debug record; not tested."
+
+[[run]]
+build = "any other build"
+layer = "any"
+system = "any"
+status = "unsupported"
+since = ""
+versions = ""
+notes = "Natives still bind by id, so many rows may work; every row that reads or writes game memory checks the code first and stays off (menu/compat.h)."

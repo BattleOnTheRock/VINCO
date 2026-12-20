@@ -113,7 +113,7 @@ bool ready() {
     if (g_state) return g_state > 0;
     g_state = -1;
     const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
-    if (!base || getGameVersion() != vhwallet::kGameBuild) return false;
+    if (!base || !vhcompat::known()) return false;
     if (!gameCodeMatches(base + kRvaObjectiveSet, kObjectiveSetSig, sizeof(kObjectiveSetSig)) ||
         !gameCodeMatches(base + kRvaHintBuilder, kHintBuilderSig, sizeof(kHintBuilderSig)) ||
         !gameCodeMatches(base + kRvaTipCtor, kTipSig, sizeof(kTipSig)) ||

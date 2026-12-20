@@ -55,18 +55,34 @@ def rows_of(block):
         text = " ".join(STR.findall(block[m.end():end]))
         if label.startswith("Changelog") or kind == "link":
             continue
-        state = []
+        state = [maturity(wrap, label, text)]
         if "risky(" in wrap:
             state.append("risky")
-        if "lab(" in wrap or "[Lab]" in label:
-            state.append("Lab")
-        if re.search(r"[Cc]onfirmed in game", text):
-            state.append("confirmed")
-        elif re.search(r"no effect|did not work|does not work|not working|changed nothing", text):
-            state.append("known gap")
         clean = label.replace("\\xC3\\x98", "Ø").replace("  [Lab]", "").replace(" [Lab]", "")
-        out.append((clean, kind, ", ".join(state) or "-"))
+        out.append((clean, kind, ", ".join(state) or "-", c_text(text)))
     return out
+
+
+# One set of maturity levels for the menu list, the README and the wiki (ROADMAP.md, P0 quality), strongest first:
+LEVELS = [
+    ("Known gap", "the row text says it had no effect in game"),
+    ("Lab", "experimental, locked until SETTINGS › Labs › Experimental features is ON"),
+    ("Stable", "confirmed in game (the row text records the date)"),
+    ("Testing", "released, the row text says it is in testing"),
+    ("Released", "released, no in-game confirmation recorded yet"),
+]
+
+
+def maturity(wrap, label, text):
+    if re.search(r"no effect|did not work|does not work|not working|changed nothing", text):
+        return "Known gap"
+    if "lab(" in wrap or "[Lab]" in label:
+        return "Lab"
+    if re.search(r"[Cc]onfirmed in game", text):
+        return "Stable"
+    if re.search(r"[Ii]n testing", text):
+        return "Testing"
+    return "Released"
 
 
 def c_text(s):
@@ -77,10 +93,9 @@ def c_text(s):
     return raw.replace("  [Lab]", "").replace(" [Lab]", "")
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", default=str(ROOT / "docs" / "FEATURES.md"))
-    args = ap.parse_args()
+def collect():
+    """The menu as built in the source: [(group, [(tab name, page, entries or None, sub-pages)])], entries being
+    ("sec", name), ("row", label, row) or ("open", label, page); a row is (label, kind, state, text)."""
     menu = (ROOT / "menu" / "menu.cpp").read_text(encoding="utf-8")
     src = menu + (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
     layout = (ROOT / "menu" / "redesign_layout.inc").read_text(encoding="utf-8")
@@ -140,28 +155,37 @@ def main():
         elif m := re.match(rf"RD_LIVE\((\w+_P), {STRL}, {STRL}\)", s):
             cur.append(("row", "Panel: " + c_text(m.group(3)), find(m.group(1), m.group(2))))
 
+    out = []
+    for group, pages in zip(group_names, group_pages):
+        out.append((group, [(tab_names.get(page, page), page, tabs.get(page)) for page in pages]))
+    return out, rows_by_page
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", default=str(ROOT / "docs" / "FEATURES.md"))
+    args = ap.parse_args()
+    groups, rows_by_page = collect()
     total = confirmed = lab = risky = gaps = 0
     seen = set()
     lines = []
 
     def emit(label, row):
         nonlocal total, confirmed, lab, risky, gaps
-        kind, state = (row[1], row[2]) if row else ("row", "-")  # built outside the page's own block: plain row
+        kind, state = (row[1], row[2]) if row else ("row", "Released")  # built outside the page's own block: plain row
         lines.append(f"| {label} | {kind} | {state} |")
         key = id(row) if row else label
         if key not in seen:
             seen.add(key)
             total += 1
-            confirmed += "confirmed" in state
+            confirmed += "Stable" in state
             lab += "Lab" in state
             risky += "risky" in state
-            gaps += "known gap" in state
+            gaps += "Known gap" in state
 
-    for group, pages in zip(group_names, group_pages):
+    for group, pages in groups:
         lines.append(f"## {group}\n")
-        for page in pages:
-            name = tab_names.get(page, page)
-            entries = tabs.get(page)
+        for name, page, entries in pages:
             if not entries:
                 lines.append(f"### {name}\n\nBuilt at run time (catalogue, list or cards): see the menu.\n")
                 continue
@@ -169,11 +193,11 @@ def main():
             table_open = False
             for e in entries:
                 if e[0] == "sec":
-                    lines.append(f"\n**{e[1]}**\n\n| Row | Kind | State |\n|---|---|---|")
+                    lines.append(f"\n**{e[1]}**\n\n| Row | Kind | Maturity |\n|---|---|---|")
                     table_open = True
                     continue
                 if not table_open:
-                    lines.append("| Row | Kind | State |\n|---|---|---|")
+                    lines.append("| Row | Kind | Maturity |\n|---|---|---|")
                     table_open = True
                 if e[0] == "row":
                     emit(e[1], e[2])
@@ -189,17 +213,15 @@ def main():
         "Generated by `tools/list_features.py` from the menu source, grouped like the menu (groups, tabs and their",
         "sections; *A › B* is control B of the merged row A). Do not edit by hand.",
         "",
-        "**State:** *confirmed* = the row text records an in-game confirmation; *Lab* = experimental, locked until",
-        "*SETTINGS › Labs › Experimental features* is ON; *risky* = can change the rest of the playthrough (confirmation",
-        "dialog); *known gap* = the row text says it had no effect in game; *-* = a regular row (released, no explicit",
-        "note in its text).",
+        "**Maturity** (read from each row's own text in the menu; the same levels here, in the README and in the wiki): " + "; ".join(f"*{n}* = {d}" for n, d in LEVELS) + ".",
+        "**risky** = can change the rest of the playthrough (confirmation dialog).",
         "",
-        f"Rows listed: {total}. Confirmed in their text: {confirmed}. Lab: {lab}. Risky: {risky}. Known gaps: {gaps}.",
+        f"Rows listed: {total}. Stable: {confirmed}. Lab: {lab}. Risky: {risky}. Known gaps: {gaps}.",
         "",
     ]
     pathlib.Path(args.out).write_text("\n".join(head + lines) + "\n", encoding="utf-8")
     write_readme(lines)
-    print(f"list_features: {total} rows, {confirmed} confirmed, {lab} Lab, {risky} risky, {gaps} known gaps -> {args.out}")
+    print(f"list_features: {total} rows, {confirmed} stable, {lab} Lab, {risky} risky, {gaps} known gaps -> {args.out}")
 
 
 def write_readme(lines):
@@ -213,7 +235,7 @@ def write_readme(lines):
     for line in "\n".join(lines).splitlines():
         if line.startswith("## "):
             groups.append([line[3:], 0, []])
-        elif not groups or not line.strip() or line.startswith("| Row |") or line.startswith("|---"):
+        elif not groups or not line.strip() or line.startswith("| Row |") or line.startswith("|---") or line.startswith("**Maturity**"):
             continue
         elif line.startswith("### "):
             groups[-1][2] += ["", f"**{line[4:]}**", ""]
@@ -225,7 +247,8 @@ def write_readme(lines):
                 groups[-1][2].append(f"- {label} (opens a page{', built at run time' if state != '-' else ''})")
                 continue
             groups[-1][1] += 1
-            groups[-1][2].append(f"- {label}" + (f" — *{state}*" if state != "-" else ""))
+            shown = ", ".join(s for s in state.split(", ") if s != "Released")  # Released is the default: not repeated
+            groups[-1][2].append(f"- {label}" + (f" — *{shown}*" if shown else ""))
         else:
             groups[-1][2].append(f"- {line.strip()}")
     out = []

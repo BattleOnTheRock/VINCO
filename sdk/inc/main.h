@@ -47,8 +47,8 @@ VH_API void keyboardHandlerRegister(KeyboardHandler handler);
 VH_API void keyboardHandlerUnregister(KeyboardHandler handler);
 // Keeps input from the game for this frame: call it every frame you need it
 // (it lapses on its own). The game reads the keyboard through VIctory, which
-// is blocked for every key; for pads only the d-pad, A and B are blocked, and
-// only for Xbox pads read through XInput.
+// is blocked for every key; for pads the d-pad, A, B, X, Y and the shoulders are blocked (X, Y and the
+// shoulders since VINCO 0.8.3), for Xbox pads read through XInput and pads the layer reads through SDL 3.
 #define VH_BLOCK_KEYBOARD 1
 #define VH_BLOCK_PAD_NAV 2
 #define VH_BLOCK_MOUSE 4
@@ -141,3 +141,12 @@ VH_API void logLine(const char* utf8);
 VH_API uint32_t getRunLogPath(const char* baseName, char* out, uint32_t size);
 // Address of the mapped game image (for advanced plugins).
 VH_API void* getGameBase();
+
+// Since VINCO 0.8.2 (look them up with GetProcAddress: older ViceHook.dll files lack them).
+// getHookReport: one line per hook ViceHook installed ("name<TAB>on|off<TAB>where"), UTF-8; returns the bytes
+// needed including the 0, copies only when SIZE is enough. setBreadcrumb: what the plugin is doing now (a menu
+// row, a Lua mod), written into a crash report if the game crashes. getCrashReportPath: the last crash report of
+// an earlier run beside the logs (empty when there is none).
+VH_API uint32_t getHookReport(char* out, uint32_t size);
+VH_API void setBreadcrumb(const char* utf8);
+VH_API uint32_t getLastCrashReport(char* out, uint32_t size);

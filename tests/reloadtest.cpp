@@ -77,6 +77,44 @@ int wmain(int argc, wchar_t** argv) {
     HANDLE h = FindFirstFileW((g_shadowRoot + L"\\*-*").c_str(), &fd);
     expect(h == INVALID_HANDLE_VALUE, "copies swept once unloaded");
     if (h != INVALID_HANDLE_VALUE) FindClose(h);
+    // 0.8.2: a frozen script clock does not survive a reload; the hook register; the crash report
+    g_timerFrozen = true;
+    reloadPlugins();
+    expect(!g_timerFrozen.load(), "a reload runs a frozen script clock again");
+    for (auto& p : g_plugins) FreeLibrary(p.module);
+    g_plugins.clear();
+    noteHook("test hook", reinterpret_cast<void*>(&dummyKeys), true);
+    noteHook("test off", nullptr, false);
+    char hooks[2048] = {};
+    const uint32_t need = getHookReport(hooks, sizeof(hooks));
+    expect(need > 0 && strstr(hooks, "test hook\ton\treloadtest.exe+0x") && strstr(hooks, "test off\toff\t-"), "hook register lists name, state and place");
+    setBreadcrumb("VEHICLE > Repair");
+    const std::wstring crashFile = g_dir + L"\\crash-test.log";
+    wcsncpy_s(g_crashPath, crashFile.c_str(), _TRUNCATE);
+    EXCEPTION_RECORD rec{};
+    rec.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
+    rec.ExceptionAddress = reinterpret_cast<void*>(&dummyKeys);
+    rec.NumberParameters = 2;
+    rec.ExceptionInformation[0] = 1;
+    rec.ExceptionInformation[1] = 0x10;
+    CONTEXT ctx{};
+    RtlCaptureContext(&ctx);
+    EXCEPTION_POINTERS ep{&rec, &ctx};
+    g_inNative = 0x562E51A9867EED7Dull;  // SET_VEHICLE_FIXED
+    indexTable();
+    writeCrash(&ep);
+    g_inNative = 0;
+    FILE* cf = _wfopen(crashFile.c_str(), L"rb");
+    std::string crash(8192, '\0');
+    crash.resize(cf ? fread(crash.data(), 1, crash.size(), cf) : 0);
+    if (cf) fclose(cf);
+    expect(crash.find("Exception: 0xC0000005 (access violation) at reloadtest.exe+0x") != std::string::npos &&
+               crash.find("Access: writing address 0x10") != std::string::npos &&
+               crash.find("Native running: 0x562E51A9867EED7D SET_VEHICLE_FIXED") != std::string::npos &&
+               crash.find("Last action (breadcrumb): VEHICLE > Repair") != std::string::npos &&
+               crash.find("Stack (code addresses") != std::string::npos,
+           "crash report: error, place, native, last action, stack");
+    DeleteFileW(crashFile.c_str());
     DeleteFileW(original.c_str());
     RemoveDirectoryW(g_dir.c_str());
     RemoveDirectoryW(g_shadowRoot.c_str());
