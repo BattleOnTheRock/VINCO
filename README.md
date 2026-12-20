@@ -536,7 +536,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>ME</b> – 90 rows</summary>
+<summary><b>ME</b> – 91 rows</summary>
 
 **Vitals**
 
@@ -679,14 +679,15 @@ group to open it.
 - First-person view — *confirmed*
 - Freecam — *confirmed*
 - Ghost observer — *confirmed*
-- Field of view — *Lab*
+- Field of view — *confirmed*
 - Wide field of view — *Lab*
 - Stop camera shake
 
 *Screen filters*
 
-- Vision filter — *Lab*
+- Vision filter — *confirmed*
 - Night vision — *Lab*
+- Minimap override (test) — *Lab*
 - Clear screen effects
 - Vignette and screen effects off — *Lab*
 
@@ -752,7 +753,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>VEHICLE</b> – 77 rows</summary>
+<summary><b>VEHICLE</b> – 78 rows</summary>
 
 **This vehicle**
 
@@ -803,6 +804,7 @@ group to open it.
 *Speed*
 
 - Engine power
+- Power control
 - Speed boost
 - Top speed — *Lab*
 
@@ -823,7 +825,7 @@ group to open it.
 
 *Fuel and nitro*
 
-- Infinite fuel (tank never drops) — *Lab, confirmed*
+- Infinite fuel (tank never drops) — *confirmed*
 - Keep the tank full (refill) — *confirmed*
 - Nitrous capacity — *confirmed*
 - Infinite nitro — *confirmed*
@@ -901,7 +903,7 @@ group to open it.
 
 *Auto-drive*
 
-- Auto-drive: cruise around — *Lab*
+- Auto-drive: cruise around — *confirmed*
 - Auto-drive style — *confirmed*
 - Auto-drive speed — *confirmed*
 - Stop auto-drive
@@ -1012,7 +1014,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>WORLD</b> – 84 rows</summary>
+<summary><b>WORLD</b> – 83 rows</summary>
 
 **Time & weather**
 
@@ -1045,7 +1047,6 @@ group to open it.
 - Timed weather ends properly — *Lab*
 - Rain
 - Wind speed
-- Snow — *Lab*
 - Game weather list › Game weather list
 - Game weather list › APPLY
 - Panel: Weather fix — *Lab*
@@ -1160,7 +1161,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>RESEARCH</b> – 53 rows</summary>
+<summary><b>RESEARCH</b> – 50 rows</summary>
 
 **Discovery**
 
@@ -1214,9 +1215,6 @@ group to open it.
 - Weather reads › WEATHERS
 - Weather reads › POOLS
 - Weather reads › STATE
-- Snow experiment › Candidate
-- Snow experiment › Value
-- Snow experiment › TRY — *Lab*
 
 **Signals**
 
@@ -1332,7 +1330,8 @@ save folder by itself before it writes.
 |---|---|
 | Weapon damage multiplier | no effect in game; a second Lab row tries another native, its effect is unknown |
 | Radio station select | removed: no working native found |
-| Snow [Lab] | the game's own snow switch is set, but build 1.0.2.1 draws hail instead of snow |
+| Snow | removed 2026-12-20: build 1.0.2.1 draws hail instead of snow |
+| Hiding the game's HUD (health, stamina, minimap) | this build has no DISPLAY_HUD, DISPLAY_RADAR or HIDE_HUD_COMPONENT native; [Lab] *Minimap override (test)* tries the closest one |
 | Character height | no native known; shown as unavailable |
 
 **Work in progress**

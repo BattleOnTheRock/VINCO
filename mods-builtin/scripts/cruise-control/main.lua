@@ -11,6 +11,7 @@ local MIN_KMH, MAX_KMH, STEP = 20, 280, 10
 local target = vh.store.get("target_kmh", 80)
 local limiter = vh.store.get("limiter", false)
 local on, car, last = false, nil, 0
+local at = nil  -- os.clock() of the last frame that set the speed
 
 local function n(name, ...) return vh.native(name, ...) end
 -- The speedometer handles cruise control: then this mod does nothing (older VINCO builds lack the function).
@@ -42,7 +43,7 @@ local function toggle()
   local now = kmh(v)
   if now >= MIN_KMH then target = math.min(MAX_KMH, math.floor(now + 0.5)) end
   vh.store.set("target_kmh", target)
-  on, car, last = true, v, now
+  on, car, last, at = true, v, now, nil
   vh.notify("Cruise control on: " .. shown(target))
 end
 
@@ -64,9 +65,18 @@ vh.on_frame(function()
     if vh.key_down("S") or vh.key_down("SPACE") then return stop("brake") end
     if speed < last - 25 then return stop("crash") end  -- a hard stop in one frame
     last = speed
+    -- 2026-12-20: accelerates at a normal rate (the car's top speed / 12 s, 2.5 to 6 m/s^2), slows gently and never
+    -- asks for more than the car's own top speed. Before, it eased 15 % of the gap per frame: at once.
+    local clock = os.clock()
+    local dt = at and math.min(0.1, math.max(0, clock - at)) or 0
+    at = clock
     if n("VEHICLE::IS_VEHICLE_ON_ALL_WHEELS", v) then
-      local want = speed + (target - speed) * 0.15
-      n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", v, want / 3.6, false)
+      local ms, top = speed / 3.6, n("VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED", v) or 0
+      local known = top == top and top > 5
+      local want = math.min(target / 3.6, known and top or 1000)
+      local accel = math.max(2.5, math.min(6, (known and top or 50) / 12))
+      local nxt = ms < want and math.min(want, ms + accel * dt) or math.max(want, ms - 3 * dt)
+      n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", v, nxt, false)
     end
   elseif limiter and speed > target and n("VEHICLE::IS_VEHICLE_ON_ALL_WHEELS", v) then
     n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", v, (speed + (target - speed) * 0.4) / 3.6, false)

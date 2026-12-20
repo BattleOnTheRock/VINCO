@@ -82,6 +82,28 @@ void nudgeCursor() {
     setCursorPosRaw(p.x, p.y);
 }
 
+}  // namespace
+// The game counts as in front when the foreground window is any window of this process: the game's own or the menu's
+// overlay. Under Wine / Proton on Linux the compositor may hand the focus to the overlay once it takes the mouse (Sway
+// focuses the window under the cursor), or Wine reports no foreground window at all; both closed the menu at once
+// (issue #5, 2026-12-20). Here, not in core.cpp, so the test programs that link only the
+// overlay find them too. On Windows a window of another program still counts as "not in front".
+bool runningUnderWine() {
+    static const bool wine = [] {
+        const HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        return nt && GetProcAddress(nt, "wine_get_version") != nullptr;
+    }();
+    return wine;
+}
+bool gameHasFocus() {
+    HWND fg = GetForegroundWindow();
+    if (!fg) return runningUnderWine();
+    DWORD pid = 0;
+    GetWindowThreadProcessId(fg, &pid);
+    return pid == GetCurrentProcessId();
+}
+namespace {
+
 // While settling (1.5 s after closing): if the game wants no cursor but one is still drawn over the game's client
 // area, the cursor shape is cleared on the game's input queue (AttachThreadInput + SetCursor(nullptr)). No display
 // counter is touched, so a game screen that wants a cursor (pause map) gets it back with its next WM_SETCURSOR.
@@ -429,6 +451,9 @@ DWORD WINAPI overlayThread(void*) {
                 vhLog("overlay: the layer hides the cursor by an empty shape (VODKA): the menu sets an arrow while open");
             }
         } else if (!wantedMouseMode && mouseMode) {
+            // Under Wine / Proton the compositor may have given the overlay the focus: hand it back to the game, or the
+            // game would get no keys after the menu closes (issue #5).
+            if (overlay && GetForegroundWindow() == overlay) SetForegroundWindow(owner);
             if (overlay) {
                 LONG_PTR ex = GetWindowLongPtrW(overlay, GWL_EXSTYLE);
                 SetWindowLongPtrW(overlay, GWL_EXSTYLE, ex | WS_EX_TRANSPARENT);
@@ -487,7 +512,7 @@ DWORD WINAPI overlayThread(void*) {
             shown = false;
             vhLog("overlay: on window %p", owner);
         }
-        if (IsIconic(owner) || GetForegroundWindow() != owner) {
+        if (IsIconic(owner) || !gameHasFocus()) {
             if (mouseMode) {
                 if (overlay) {
                     LONG_PTR ex = GetWindowLongPtrW(overlay, GWL_EXSTYLE);

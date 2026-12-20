@@ -261,12 +261,11 @@ const struct { WORD bit; BYTE vk; } kPadKeys[] = {
     {XINPUT_GAMEPAD_RIGHT_THUMB, VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON},
 };
 
-bool gameHasFocus() {
-    HWND fg = GetForegroundWindow();
-    DWORD pid = 0;
-    GetWindowThreadProcessId(fg, &pid);
-    return fg && pid == GetCurrentProcessId();
-}
+}  // namespace
+
+bool gameHasFocus();      // overlay.cpp: any window of this process in front (issue #5: Wine / Proton)
+bool runningUnderWine();  // overlay.cpp
+namespace {
 
 void pollKeyboard() {
     std::vector<KeyboardHandler> hs;
@@ -929,6 +928,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     g_runStamp = stamp;
     g_log = _wfsopen(vhLogPath(L"ViceHook").c_str(), L"w", _SH_DENYNO);  // one file per run, readable while it runs
     vhLog("ViceHook %d.%d.%d", kHookVersion >> 16, (kHookVersion >> 8) & 0xFF, kHookVersion & 0xFF);
+    if (runningUnderWine()) vhLog("running under Wine / Proton: any window of the game process counts as in front");
     if (HANDLE t = CreateThread(nullptr, 0, start, nullptr, 0, nullptr)) CloseHandle(t);
     return TRUE;
 }

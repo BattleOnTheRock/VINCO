@@ -457,6 +457,7 @@ int g_speedoPos = 0;     // 0 bottom right, 1 bottom centre, 2 right, middle
 bool g_cruiseKeys = true;
 struct Cruise {
     bool on = false; Vehicle car{}; float target = 80.f, last = 0.f; bool keys[3] = {};
+    ULONGLONG at = 0;  // the last frame it set the speed (for the rate)
     std::string say; ULONGLONG sayUntil = 0; bool sayOff = false;  // the last message, shown in the widget for 2.5 s
 } g_cruise;
 struct SpeedoCar {
@@ -484,14 +485,20 @@ void cruiseToggle() {
     const float now = ENTITY::GET_ENTITY_SPEED(v) * unitPerMs(), least = g_unit ? 15.f : 20.f;
     if (now >= least) g_cruise.target = std::floor(now + 0.5f);
     g_cruise.target = std::max(g_cruise.target, least);
+    const float top = VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v) * unitPerMs();  // not above the car's top speed
+    if (std::isfinite(top) && top > least) g_cruise.target = std::min(g_cruise.target, std::floor(top));
     g_cruise.on = true;
     g_cruise.car = v;
     g_cruise.last = now;
+    g_cruise.at = 0;
     g_cruise.sayUntil = 0;
 }
 void cruiseChange(float by) {
     const float least = g_unit ? 15.f : 20.f, most = g_unit ? 180.f : 290.f;
     g_cruise.target = std::clamp(g_cruise.target + by, least, most);
+    const Vehicle v = g_cruise.on ? g_cruise.car : myVehicle();  // not above the car's top speed
+    const float top = v.valid() ? VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v) * unitPerMs() : 0.f;
+    if (std::isfinite(top) && top > least) g_cruise.target = std::min(g_cruise.target, std::floor(top));
     if (!g_cruise.on) {
         char b[48];
         snprintf(b, sizeof(b), "CRUISE SET  %.0f %s", g_cruise.target, unitName());
@@ -518,8 +525,19 @@ void tickCruise() {
     if (speed < g_cruise.last - (g_unit ? 16.f : 25.f)) return cruiseStop("CRASH");
     g_cruise.last = speed;
     if (keyDown('W') && speed > g_cruise.target) return;  // overtaking: back to the set speed when W is let go
+    const ULONGLONG now = GetTickCount64();
+    const float dt = g_cruise.at ? std::clamp((now - g_cruise.at) / 1000.f, 0.f, 0.1f) : 0.f;
+    g_cruise.at = now;
     if (!VEHICLE::IS_VEHICLE_ON_ALL_WHEELS(v)) return;
-    VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, (speed + (g_cruise.target - speed) * 0.15f) / unitPerMs(), FALSE);
+    // 2026-12-20: like a real cruise control - it accelerates at a normal rate (faster cars a little faster: their top
+    // speed / 12 s, 2.5 to 6 m/s^2, about 0-60 mph in 5 to 11 s), slows gently (3 m/s^2) and never asks for more than
+    // the car's own top speed (GET_VEHICLE_ESTIMATED_MAX_SPEED). Before, it eased 15 % of the gap per frame: at once.
+    const float ms = ENTITY::GET_ENTITY_SPEED(v), top = VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v);
+    const bool topKnown = std::isfinite(top) && top > 5.f;
+    const float want = std::min(g_cruise.target / unitPerMs(), topKnown ? top : 1000.f);
+    const float accel = std::clamp((topKnown ? top : 50.f) / 12.f, 2.5f, 6.f);
+    const float next = ms < want ? std::min(want, ms + accel * dt) : std::max(want, ms - 3.f * dt);
+    VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, next, FALSE);
 }
 
 void tripFuel(const Vehicle& v, float fuel);
@@ -1482,9 +1500,8 @@ void tickMapClick() {
     startWaypointTeleport();
 }
 
-// Labs OFF: the Lab rows here go back (field of view eases to normal, density getters read the game's value again).
-void labsOff() {
-    g_fovPick = 0;
+// Labs OFF: the Lab rows here go back (density getters read the game's value again).
+void labsOff() {  // Field of view left Labs 2026-12-20 (confirmed in game): it stays
     for (int i = 0; i < 2; ++i) { g_densPick[i] = 0; g_densNative[i] = false; densityUnpatch(i); }
 }
 // The game's weather list, once per game start: 10 s after the world is first shown (no pause menu, no loading), so

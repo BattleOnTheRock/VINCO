@@ -8,7 +8,7 @@ sections; *A › B* is control B of the merged row A). Do not edit by hand.
 dialog); *known gap* = the row text says it had no effect in game; *-* = a regular row (released, no explicit
 note in its text).
 
-Rows listed: 409. Confirmed in their text: 48. Lab: 49. Risky: 14. Known gaps: 1.
+Rows listed: 407. Confirmed in their text: 51. Lab: 44. Risky: 14. Known gaps: 1.
 
 ## HOME
 
@@ -196,7 +196,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | First-person view | toggle | confirmed |
 | Freecam | toggle | confirmed |
 | Ghost observer | toggle | confirmed |
-| Field of view | choice | Lab |
+| Field of view | choice | confirmed |
 | Wide field of view | choice | Lab |
 | Stop camera shake | action | - |
 
@@ -204,8 +204,9 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | State |
 |---|---|---|
-| Vision filter | choice | Lab |
+| Vision filter | choice | confirmed |
 | Night vision | toggle | Lab |
+| Minimap override (test) | toggle | Lab |
 | Clear screen effects | action | - |
 | Vignette and screen effects off | toggle | Lab |
 
@@ -345,6 +346,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | State |
 |---|---|---|
 | Engine power | choice | - |
+| Power control | choice | - |
 | Speed boost | action | - |
 | Top speed | choice | Lab |
 
@@ -369,7 +371,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | State |
 |---|---|---|
-| Infinite fuel (tank never drops) | toggle | Lab, confirmed |
+| Infinite fuel (tank never drops) | toggle | confirmed |
 | Keep the tank full (refill) | toggle | confirmed |
 | Nitrous capacity | choice | confirmed |
 | Infinite nitro | toggle | confirmed |
@@ -461,7 +463,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | State |
 |---|---|---|
-| Auto-drive: cruise around | action | Lab |
+| Auto-drive: cruise around | action | confirmed |
 | Auto-drive style | choice | confirmed |
 | Auto-drive speed | choice | confirmed |
 | Stop auto-drive | action | - |
@@ -628,7 +630,6 @@ Built at run time (catalogue, list or cards): see the menu.
 | Timed weather ends properly | toggle | Lab |
 | Rain | choice | - |
 | Wind speed | choice | - |
-| Snow | choice | Lab |
 | Game weather list › Game weather list | choice | - |
 | Game weather list › APPLY | action | - |
 | Panel: Weather fix | action | Lab |
@@ -825,9 +826,6 @@ Built at run time (catalogue, list or cards): see the menu.
 | Weather reads › WEATHERS | action | - |
 | Weather reads › POOLS | action | - |
 | Weather reads › STATE | action | - |
-| Snow experiment › Candidate | choice | - |
-| Snow experiment › Value | choice | - |
-| Snow experiment › TRY | action | Lab |
 
 ### Signals
 

@@ -324,19 +324,10 @@ tick_story = story[story.index("void tickStory() {"):story.index("void buildStor
 assert "g_story.pendingRel < 0" in tick_story, "tickStory does nothing unless a set is pending"
 print("story checks PASS")
 
-# Snow ([Lab]): one float in the game's data, only after build + code-byte + value checks, old value
-# restored on Off and when the Labs master goes OFF; the only memory write besides none elsewhere.
-snow = menu[menu.index("constexpr uint64_t kRvaSnowReader"):menu.index("void applyGameWeather() {")]
-assert "static_assert(kRvaSnowReader + 12 + 0x08BD93DCull == kRvaSnowOverride" in snow
-ap = snow[snow.index("void applySnowPreset(int index) {"):]
-order = [ap.index(x) for x in ("g_labsEnabled", "getGameVersion()", "gameCodeMatches(base + kRvaSnowReader",
-                               "g_snowState.old = current", "writeGameFloat(base + kRvaSnowOverride, preset.snow)")]
-assert order == sorted(order), "snow: every check before the write"
-assert "reinterpret_cast<uintptr_t>(mbi.AllocationBase) != base" in snow, "writes only inside the game image"
-assert menu.count("WriteProcessMemory(") == 2 and menu.count("writeGameFloat(") == 3  # snow + garage experiment car record (round 31: no bank write)
-assert "restoreSnow();\n" in labs_page.replace("\r\n", "\n")
-assert '"am_drizzle"' in menu and '"w_mod_misc_hail"' in menu
-print("snow checks PASS")
+# Snow was removed 2026-12-20 (the game draws hail, not snow): no snow rows, no write into the game's data left.
+assert "applySnowPreset" not in menu and "kRvaSnowOverride" not in menu and "trySnowCandidate" not in menu
+assert menu.count("WriteProcessMemory(") == 1 and "writeGameFloat(" not in menu  # the garage experiment car record only
+print("snow removal checks PASS")
 
 # Cheat table re-check: CE assembler numbers are hex (mov ecx,131 = 305 columns, 305 x 305 = 0x16B59 cells).
 assert "kFowCells = 0x16B59, kFowColumns = 0x131," in menu
@@ -615,9 +606,6 @@ assert "moreRestoreVehicle(kMoreTopSpeed | kMoreContact);" in menu
 assert "std::vector<AimedDamage> g_moreAimedPeds;" in menu and "g_moreAimedPeds.clear();" in menu
 mra = menu[menu.index("void moreRestoreAll() {"):menu.index("void moreLogWeaponDamage(")]
 assert mra.index("_0xBD98CF676638B3A1(FALSE)") < mra.index("if (p.valid()) {"), "police restore outside the ped check"
-rs = menu[menu.index("void restoreSnow() {"):menu.index("void applySnowPreset(int index) {")]
-assert "if (!S.holdWeather) MISC::CLEAR_WEATHER_TYPE_PERSIST();" in rs and "if (g_visionMode) moreSetVision(g_visionMode);" in rs
-assert "MISC::SET_WIND_SPEED(-1.f);\n}" not in rs and "if (g_snowState.wind)" in rs
 assert "first-person view they changed" not in menu and "ViceHook_Discovery.log" not in menu and "ViceTrace.log" not in menu
 assert "ViceTrace.log" not in (ROOT / "src" / "trace.cpp").read_text(encoding="utf-8")
 assert "row->options.empty() ? 0 : std::clamp(g_intSetIndex" in menu
@@ -695,7 +683,7 @@ assert "if (raw.fault) return;" in people and "if (stats.changedBeyondExpected) 
 assert "e == self || e == other" in people and "PED::IS_PED_A_PLAYER(e)" in people, "never you, the other character or a player"
 guards = (ROOT / "menu" / "guards.inc").read_text(encoding="utf-8")
 assert 'joaat("COP")' in guards and guards.count("if (policePed(p)) {") == 2, "police are never recruited"
-assert "if (g_labsEnabled) tickFreezeAi(self, now);" in people, "round 26: people out of Labs, Freeze world AI stays Lab"
+assert "    tickFreezeAi(self, now);  // Freeze world AI left Labs 2026-12-20" in people, "Freeze world AI out of Labs 2026-12-20"
 assert "if (!g_impactMode) return;  // confirmed in game 2026-12-11" in people, "round 23: impact effects out of Labs"
 assert "distanceBetween(at, mc) < 3.f" in people, "explosions/fire never at arm's length"
 assert "e != p && e != myVehicle() && e != otherCharacter()" in people, "delete gun never deletes you, your car or the other character"
@@ -711,7 +699,7 @@ print("round 19 checks PASS")
 r20 = menu[menu.index("// ===================================================================== Round 20 (2026-12-11)"):menu.index("std::string hexCells(const uint64_t* cells")]
 # every new row is a Lab row; the save-changing ones are risky as well
 for row in ('described(toggle("Freecam", &g_freecam', 'described(toggle("Ghost observer", &g_ghost', 'lab(choice("Wide field of view", &g_wideFov',
-            'described(action("Auto-drive to the waypoint"', 'lab(action("Auto-drive: cruise around"', 'described(action("Stop auto-drive"',
+            'described(action("Auto-drive to the waypoint"', 'described(action("Auto-drive: cruise around"', 'described(action("Stop auto-drive"',
             'risky(described(action("Become the person you aim at"', 'risky(lab(action("Hulk form (Kyle\'s monster)"',
             'described(action("Back to my character"', 'described(action("Shockwave now"', 'described(toggle("Stomp on landing"',
             'described(choice("Body fat", &g_bodyFat', 'described(choice("Body muscle", &g_bodyMuscle', 'described(action("Body shape: back to own"',
@@ -817,9 +805,9 @@ assert "TASK::TASK_STAND_STILL(p, -1)" in fz and "ENTITY::FREEZE_ENTITY_POSITION
 assert "v == myVehicle()" in fz and "isGuard(" in fz and "PED::IS_PED_A_PLAYER(driver)" in fz, "never you, your car, guards"
 assert "kFreezeAiMax" in fz and "ENTITY::FREEZE_ENTITY_POSITION(p, FALSE)" in fz and "ENTITY::FREEZE_ENTITY_POSITION(v, FALSE)" in fz
 assert "tickFreezeAi(self, now);" in menu
-assert 'risky(lab(toggle("Freeze world AI", &g_freezeAi' in menu, "Freeze world AI is a risky Lab row"
+assert 'risky(described(toggle("Freeze world AI", &g_freezeAi' in menu, "Freeze world AI is a risky row (out of Labs 2026-12-20)"
 lo = menu[menu.index("void peopleLabsOff() {"):menu.index("void undoTeleport() {")]
-assert "freezeAiRelease();" in lo, "Labs OFF releases the frozen people"
+assert "freezeAiRelease();" not in lo, "Freeze world AI left Labs 2026-12-20: Labs OFF leaves it on"
 print("round 22 checks PASS")
 
 # Rebrand 2026-12-11: VINCØ, a ViceHook inspired Modmenu; Credits & Legal page with the rights notice and the
@@ -928,7 +916,7 @@ print("round 25 checks PASS")
 
 # round 26 (2026-12-12): People Nearby + Bodyguards out of Labs (Freeze world AI stays a Lab row)
 _pp = menu[menu.index("void buildPeoplePages() {"):menu.index("g_pages[SQUAD_P] = ")]
-assert _pp.count("lab(") == 5 and 'risky(lab(toggle("Freeze world AI"' in _pp and 'lab(choice("Freeze world AI radius"' in _pp
+assert _pp.count("lab(") == 3 and 'risky(described(toggle("Freeze world AI"' in _pp and 'described(choice("Freeze world AI radius"' in _pp
 assert "if (!g_markSelected && !g_markGuards) {" in menu
 print("round 26 checks PASS")
 assert 'note("Clothing pictures - viced.gg and GTA Fits"' in menu, "clothing picture sources are credited"
@@ -1470,7 +1458,7 @@ for part in ("pushfq", "popfq", "and rsp, -16", "movdqu xmmword ptr [rsp+160], x
     assert part in asm, part
 # new code-changing rows are Lab rows, Labs OFF undoes them
 for row in ('lab(choice("Parked cars", &vhgs::g_densPick[1]', 'lab(choice("Scenario people", &vhgs::g_densPick[0]',
-            'lab(choice("Field of view (game camera)", &vhgs::g_fovPick'):
+            'described(choice("Field of view (game camera)", &vhgs::g_fovPick'):
     assert row in menu, row
 assert "vhgs::labsOff();" in menu and "densityUnpatch(i);" in gs
 assert 'described(choice("Weather widget", &vhgs::g_widget' in menu and 'described(toggle("Teleport on map click", &vhgs::g_mapClickTp' in menu
@@ -1570,7 +1558,7 @@ assert "if (page == MAIN) y += vhstats::drawHomeCard(x, y, w);" in _rv
 _gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
 assert "CLOCK::GET_CLOCK_DAY_OF_WEEK()" in _gs and "if (dow >= 0 && dow < 7)" in _gs
 assert "if (!g_radioKey || !g_labsEnabled || g_open) return;" in _gs
-assert "if (!g_noScreenEffects || g_visionMode || g_labs.nightVision || g_snowState.saved) return;" in menu
+assert "if (!g_noScreenEffects || g_visionMode || g_labs.nightVision) return;" in menu
 assert 'lab(toggle("Vignette and screen effects off"' in menu
 print("session stats checks PASS")
 

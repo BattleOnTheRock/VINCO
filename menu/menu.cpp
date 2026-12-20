@@ -134,19 +134,26 @@ bool groundZ(Vector3 at, float* z) {
     return true;
 }
 
-bool keyDown(int vk) {
+// Any window of this process in front (the game's or the menu overlay's); under Wine / Proton also no foreground window
+// at all, which the compositor's focus can mean there (issue #5, 2026-12-20).
+bool gameInFront() {
+    static const bool wine = [] {
+        const HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        return nt && GetProcAddress(nt, "wine_get_version") != nullptr;
+    }();
     HWND fg = GetForegroundWindow();
+    if (!fg) return wine;
     DWORD pid = 0;
     GetWindowThreadProcessId(fg, &pid);
-    return pid == GetCurrentProcessId() && GetAsyncKeyState(vk) < 0;
+    return pid == GetCurrentProcessId();
+}
+bool keyDown(int vk) {
+    return gameInFront() && GetAsyncKeyState(vk) < 0;
 }
 // The same, but read past ViceHook's input block (keyDownRaw): for features that block the game's keyboard
 // themselves (freecam) and still need the keys. GetAsyncKeyState answers "up" to plugins while a block is on.
 bool keyHeld(int vk) {
-    HWND fg = GetForegroundWindow();
-    DWORD pid = 0;
-    GetWindowThreadProcessId(fg, &pid);
-    return pid == GetCurrentProcessId() && keyDownRaw(vk);
+    return gameInFront() && keyDownRaw(vk);
 }
 
 // ---------------------------------------------------------------------------
@@ -573,6 +580,7 @@ struct LabsState {
     bool armour = false;       // refill every worn armour slot (VI_GET_PED_VITAL_MAX + 0xD4074D363491668F)
     bool fuel = false;         // 0x27AF2B2CB362AC7B(vehicle, 1.0): _SET_PETROL_LEVEL_FRACTION (vi-natives), refill
     bool nightVision = false;  // 0x2F40D851A5AE175E(TRUE/FALSE): the table's native night vision
+    bool minimap = false;      // 0xA1EA197B49682366 = _SET_SHOW_MINIMAP_OVERRIDE (rage.tools), test 2026-12-20
     // From oakboat/gta6master (MIT, same build):
     bool proofs = false;       // SET_ENTITY_PROOFS(ped, 0xFF, FALSE), the old mask is read first and put back
     bool nitro = false;        // 0xF8608BD96BB7A1E7(vehicle, 1.0): nitro refill per gta6master (the table calls it fuel)
@@ -709,9 +717,25 @@ void labsApplyProofs(Ped p) {
     ENTITY::SET_ENTITY_PROOFS(p, 0xFF, FALSE);
 }
 
+// 0x2F40D851A5AE175E is the game's SET_NIGHTVISION (2026-12-20, read from the game code: its handler starts or stops
+// the screen effect 0xBA6F5E18 with priority 20, the same effect GET_USINGNIGHTVISION asks for). It was called every
+// 0.5 s, and each start begins the effect's fade-in again, so nothing showed: now it is started once and only again
+// when GET_USINGNIGHTVISION says it is off (a cutscene or a script stopped it).
+int g_nightVisionChecks = 0;
 void labsSetNightVision(bool on) {
     _UNNAMED::_0x2F40D851A5AE175E(on ? TRUE : FALSE);
     if (!on) GRAPHICS::CLEAR_TIMECYCLE_MODIFIER();  // the table clears the filter when switching off
+    g_nightVisionChecks = on ? 3 : 0;
+    logLine(on ? "ViceMenu: night vision: started (effect 0xBA6F5E18)" : "ViceMenu: night vision: stopped");
+}
+void tickNightVision() {  // every 0.5 s while the row is ON
+    const bool using_ = GRAPHICS::GET_USINGNIGHTVISION() != FALSE;
+    if (g_nightVisionChecks > 0) {
+        --g_nightVisionChecks;
+        logLine(using_ ? "ViceMenu: night vision: GET_USINGNIGHTVISION = 1 (the game shows it)"
+                       : "ViceMenu: night vision: GET_USINGNIGHTVISION = 0");
+    }
+    if (!using_) _UNNAMED::_0x2F40D851A5AE175E(TRUE);
 }
 
 void tickLabsFrame() {
@@ -739,6 +763,26 @@ const float kWeaponMults[] = {1.f, 2.f, 5.f, 10.f, 50.f, 100.f};
 const float kAiMeleeMults[] = {1.f, 0.f, 0.25f, 0.5f, 2.f, 5.f};  // index 0 = Off (reset native)
 const float kTopSpeeds[] = {0.f, -50.f, 25.f, 50.f, 75.f, 100.f};
 const float kTopSpeedPower[] = {1.f, 1.f, 2.f, 4.f, 6.f, 10.f};  // engine power to reach the raised limit
+// Power control (2026-12-20): with a lot of engine power the wheels spin and the car hardly steers. The game has no
+// named grip or handling native in this build, so the extra power is shaped instead, as a traction control does:
+// less of it while you steer (A / D or the arrow keys) and while the car pulls away, eased in and out (0.25 s).
+// 0 off (full power always), 1 gentle, 2 strong.
+int g_powerControl = 1;
+float powerShaped(float full, const Vehicle& v) {
+    static float factor = 1.f;
+    static ULONGLONG at = 0;
+    if (full <= 1.f || g_powerControl == 0) { factor = 1.f; return full; }
+    const bool steering = keyDown('A') || keyDown('D') || keyDown(VK_LEFT) || keyDown(VK_RIGHT);
+    const float speed = ENTITY::GET_ENTITY_SPEED(v);
+    const float steerKeep = g_powerControl == 2 ? 0.2f : 0.5f, launchKeep = g_powerControl == 2 ? 0.25f : 0.5f;
+    float want = steering ? steerKeep : 1.f;
+    if (std::isfinite(speed) && speed < 10.f) want *= launchKeep + (1.f - launchKeep) * std::max(0.f, speed) / 10.f;
+    const ULONGLONG now = GetTickCount64();
+    const float dt = at ? std::clamp((now - at) / 1000.f, 0.f, 0.1f) : 0.f;
+    at = now;
+    factor += (want - factor) * std::min(1.f, dt * 4.f);
+    return 1.f + (full - 1.f) * factor;
+}
 constexpr int kDamageTypes = 19;  // the table loops type 0..0x12
 Hash g_moreWeapon = 0;            // weapon the multiplier was set on
 Vehicle g_moreVehicle;            // vehicle the vehicle rows were applied to
@@ -852,7 +896,7 @@ void moreRestoreAll() {
     if (g_swapOriginalModel) playerModelRestore(true);
     // Kill engine and No gravity are confirmed rows (not Lab): they stay as they are; only the Lab vehicle rows go back.
     moreRestoreVehicle(kMoreTopSpeed | kMoreContact);
-    if (g_visionMode) moreSetVision(0);
+    // Vision filter left Labs 2026-12-20 (confirmed in game): it stays.
     // Zero damage and NPC melee damage left Labs 2026-12-19 (confirmed on VODKA): they stay as well.
     const bool killEngine = g_more.killEngine, noGravity = g_more.noGravity, zeroDamage = g_more.zeroDamage;
     const int aiMelee = g_more.aiMelee;
@@ -861,7 +905,6 @@ void moreRestoreAll() {
     g_more.noGravity = noGravity;
     g_more.zeroDamage = zeroDamage;
     g_more.aiMelee = aiMelee;
-    g_visionMode = 0;
 }
 
 // In game 2026-12-08 the multiplier showed no effect. Its sibling 0x3E81CFC1C0233E07(ped, type, x) ("Zero damage")
@@ -1012,7 +1055,7 @@ void tickTopSpeed() {
         s_normal = VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v);
     }
     s_best = std::max(s_best, ENTITY::GET_ENTITY_SPEED(v));
-    if (!S.power && kTopSpeedPower[index] > 1.f) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, kTopSpeedPower[index]);
+    if (!S.power && kTopSpeedPower[index] > 1.f) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, powerShaped(kTopSpeedPower[index], v));
 }
 
 // Radio: station ids are 32-bit hashes; GET_RADIO_STATION_NAME(index) returns the hash in this build.
@@ -1324,7 +1367,7 @@ std::vector<std::string> presetNames() {
 }
 
 void armourKeep(Ped p);
-void tickNoScreenEffects();  // below restoreSnow()
+void tickNoScreenEffects();  // with the screen filters below
 extern bool g_noScreenEffects;
 extern int g_noFxLastIndex;
 void tickLabsSlow() {
@@ -1357,7 +1400,8 @@ void tickLabsSlow() {
     if (!g_labsEnabled) return;
     const Ped p = me();
     if (p.valid()) {
-        if (g_labs.nightVision) labsSetNightVision(true);
+        if (g_labs.nightVision) tickNightVision();
+        if (g_labs.minimap) vh::invoke<void>(0xA1EA197B49682366ull, TRUE);  // MAP::_SET_SHOW_MINIMAP_OVERRIDE
     }
     tickNoScreenEffects();
     moreTick(p);
@@ -1601,7 +1645,7 @@ void tickHeld() {
     if (g_labsEnabled && g_more.weaponMult > 0) moreTickAimedDamage(p);
     if (S.power) {
         Vehicle v = myVehicle();
-        if (v.valid()) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, kPower[S.power]);
+        if (v.valid()) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, powerShaped(kPower[S.power], v));
     }
     VH_PERF_CALL("held.tickTopSpeed", tickTopSpeed());
     VH_PERF_CALL("held.tickWaypointTeleport", tickWaypointTeleport());
@@ -1974,11 +2018,6 @@ uint32_t weaponItemKey(const std::string& modelName);          // upstream_featu
 void giveLibraryWeapon(Hash weapon, const char* modelName);  // upstream_features.inc
 std::string readGameWeatherList();
 std::string readWeatherProbe();
-void trySnowCandidate();
-void applySnowPreset(int index);
-void restoreSnow();
-extern int g_snowPreset;
-int g_snowCandidate = 0, g_snowValue = 2;
 void buildStoryPage();
 constexpr int kPedMoneyFieldMax = 0xFFFF;  // SET_PED_MONEY wraps above this (in-game read-back, 2026-12-08)
 
@@ -2232,7 +2271,7 @@ const char* pageSubtitle(int page) {
         case LOGGER_P: return "Scanner switches, intervals and the diagnostics of the last scan.";
         case TELEPORT_P: return "Waypoint, saved places and preset locations.";
         case TIME_P: return "Clock, time of day and time scale.";
-        case WEATHER_P: return "Weather type, transitions and snow.";
+        case WEATHER_P: return "Weather type, transitions, rain and wind.";
         case WORLD_P: return "Traffic, police presence, trains, boats and the map.";
         case STORY_P: return "Relationship and criminal status read-outs, one-time setters.";
         case MISC_P: return "On-screen read-outs and display options.";
@@ -2282,10 +2321,10 @@ void setLabsEnabled(bool on) {
     if (!on) {
         labsRestoreVehicle(kLabsStrong | kLabsExplode | kLabsLockon);
         if (g_labs.nightVision) labsSetNightVision(false);
+        if (g_labs.minimap) vh::invoke<void>(0xA1EA197B49682366ull, FALSE);
+        g_labs.minimap = false;
         moreRestoreAll();  // player proofs left Labs 2026-12-19: they stay
         vhgs::labsOff();   // field of view and density getters
-        restoreSnow();
-        g_snowPreset = 0;
         const bool fuel = g_labs.fuel, nitro = g_labs.nitro, armour = g_labs.armour, proofs = g_labs.proofs;  // confirmed rows, not Lab any more: they stay
         g_labs = LabsState{};
         g_labs.fuel = fuel;
@@ -2306,7 +2345,7 @@ void buildLabsPage() {
         described(toggle("Experimental features", &g_labsEnabled, [](bool on) { setLabsEnabled(on); }),
                   "Master switch, OFF at every start. It unlocks the rows marked [Lab] on the topic pages. While OFF no [Lab] "
                   "native is called. Turning it OFF puts back what they changed: vehicle flags and proofs, "
-                  "night vision, vision filter, snow, weapon damage, police and vehicle Lab rows. [Lab] natives are "
+                  "night vision, weapon damage, police and vehicle Lab rows. [Lab] natives are "
                   "corroborated by name or taken from the cheat table gta6_v6.5.CT with its argument values; none is "
                   "verified in game yet."),
         described(unavailable("Research: friendly factions, damage proofs, police dispatch"),
@@ -2973,6 +3012,11 @@ void build() {
             Vehicle v = myVehicle();
             if (i == 0 && v.valid()) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, 1.0f);
         }),
+        described(choice("Power control", &g_powerControl, {"Off (full power always)", "Gentle", "Strong"}),
+            "With a lot of Engine power (or Top speed) the wheels spin and the car hardly steers. The game has no grip or "
+            "handling native in this build, so this works like a traction control: while you steer (A / D or the arrow "
+            "keys) the extra power drops to half (Gentle) or a fifth (Strong), and it comes in gradually while the car "
+            "pulls away (below 36 kph / 22 mph); eased in and out. Off: full power always, as before. In testing."),
         action("Speed boost", [] { boost(15.f); }),
         lab(choice("Top speed", &g_more.topSpeed, {"Off", "-50%", "+25%", "+50%", "+75%", "+100%"},
                    [](int i) { topSpeedPicked(i); }),
@@ -3001,12 +3045,13 @@ void build() {
         described(action("Show fuel and nitrous", [] { showFuelLevel(); }),
             "Reads VEHICLE _GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL 0x9D3825FF88C2ACF0(vehicle, &capacity, &level), _HAS_NITROUS "
             "0xCAC43A3DF62352DD and IS_NITROUS_ACTIVE 0x6A3A984C13B3B0E7 (vi-natives). Nothing is changed."),
-        lab(toggle("Infinite fuel (tank never drops)", &g_fuelFloor, [](bool on) {
+        described(toggle("Infinite fuel (tank never drops)", &g_fuelFloor, [](bool on) {
                 const Vehicle v = myVehicle();
                 if (!on && v.valid()) vh::invoke<void>(0x6B5AE56CDDA2D72Aull, v, 0.f);
             }),
             "VEHICLE _SET_MIN_PETROL_LEVEL_FRACTION 0x6B5AE56CDDA2D72A(vehicle, 1.0) every 0.5 s: the level cannot drop "
-            "below a full tank; OFF sets 0.0 (scripts pass 0.05, 1.0 and 0). Confirmed in game by Kerosene 0.10.1."),
+            "below a full tank; OFF sets 0.0 (scripts pass 0.05, 1.0 and 0). Confirmed in game by Kerosene 0.10.1 and "
+            "here 2026-12-20."),
         described(toggle("Keep the tank full (refill)", &g_labs.fuel),
             "Every 0.5 s: _SET_PETROL_LEVEL_FRACTION 0x27AF2B2CB362AC7B(current vehicle, 1.0) refills the tank (named in "
             "ragetools vi-natives; Kerosene checked the fuel natives in game). 'Infinite fuel (tank never drops)' instead "
@@ -3028,8 +3073,9 @@ void build() {
             "TASK_VEHICLE_DRIVE_TO_COORD(you, car, waypoint, speed, style, 0, 0, 15 m, 0) - you must sit in the driver's "
             "seat. Stops at the waypoint, when it is removed, when you leave the wheel, or when you press W or S. A moved "
             "waypoint is followed. Cookie Trainer's Auto-Drive. Confirmed in game 2026-12-17."),
-        lab(action("Auto-drive: cruise around", [] { driveStart(2); }),
-            "TASK_VEHICLE_DRIVE_WANDER(you, car, speed, style, FALSE): drives anywhere until you press W or S."),
+        described(action("Auto-drive: cruise around", [] { driveStart(2); }),
+            "TASK_VEHICLE_DRIVE_WANDER(you, car, speed, style, FALSE): drives anywhere until you press W or S. "
+            "Confirmed in game 2026-12-20."),
         described(choice("Auto-drive style", &g_driveStyle, names(kDriveStyleNames, 4), [](int) { driveRetune(); }),
             "GTA V's driving-style flags: Careful 786468, Normal 786603, Rushed 1074528293, Ignore lights 2883621. "
             "Works at once, also while the car is driving. Confirmed in game 2026-12-17."),
@@ -3282,13 +3328,6 @@ void build() {
             "Season now, the story's season, whether a script holds the weather, and what the fix did."),
         choice("Rain", &g_rain, floats(kRain, "%.2f"), [](int i) { MISC::SET_RAIN(kRain[i]); }),
         choice("Wind speed", &g_wind, floats(kWind, "%.0f m/s"), [](int i) { MISC::SET_WIND_SPEED(kWind[i]); }),
-        lab(choice("Snow", &g_snowPreset, {"Off", "Flurries", "Light", "Medium", "Heavy", "Blizzard"},
-                   [](int i) { applySnowPreset(i); }),
-            "Falling snow without a snow weather (1.0.2.1 has none): rain-type weather + timecycle w_mod_misc_hail + "
-            "the game's own snow override float (RVA 0x0AB46408, read by its snow function 0x01F6D020 - code bytes and "
-            "value are checked, the old value is restored on Off / Labs OFF). Blizzard adds wind 12. No snow on the "
-            "ground. Method and presets: ACDevkit/Kerosene (MIT, same build). Tested in game 2026-12-08: shows hail, not "
-            "snow - the override is written, but the game draws no snow."),
         described(choice("Game weather list", &g_gameWeatherIndex, {"(read on the Explorer page)"}),
                   "Weather types the game has loaded, read from its own table (RESEARCH > Explorer > Read the game's "
                   "weather list). Names come from matching hashes; unknown ones show as 0x..."),
@@ -3401,30 +3440,39 @@ void build() {
         described(toggle("Ghost observer", &g_ghost, [](bool on) { ghostSet(on); }),
             "Freeze, invisible, everyone and the police ignore you, freecam on - one switch. OFF gives each row back the "
             "state it had before. Cookie Trainer's Ghost Observer. Confirmed in game 2026-12-19 (VODKA)."),
-        lab(choice("Field of view (game camera)", &vhgs::g_fovPick, {"Normal", "+10%", "+20%", "+30%", "+40%", "+60%"},
+        described(choice("Field of view (game camera)", &vhgs::g_fovPick, {"Normal", "+10%", "+20%", "+30%", "+40%", "+60%"},
                    [](int i) { vhgs::fovPicked(i); }),
             "Widens the game's own camera lens, on foot and in vehicles, eased in and out. One instruction of the game "
             "(the camera's view-angle store at 0x053AFAC5) jumps to a small stub of the menu that widens only the final "
             "frame. Method as in VI-FirstPerson (erfet, MIT) and gta6-fov-wheel (MIT), our own code. Cutscenes are widened "
-            "as well. Normal lets the values pass unchanged. It switches the script-camera row below off."),
+            "as well. Normal lets the values pass unchanged. It switches the script-camera row below off. Confirmed in game "
+            "2026-12-20."),
         lab(choice("Wide field of view", &g_wideFov, {"Off", "+10%", "+25%", "+40%", "+60%"}, [](int i) { if (!i) fovRelease(); }),
             "The game has no native for the gameplay camera's FOV, so a script camera takes its place every frame: where "
             "the gameplay camera is, turned the same way, with a wider lens (the view's width x1.1 to x1.6). It steps "
             "aside while the freecam runs. Cutscenes may take the camera back: switch it OFF and ON again then."),
         action("Stop camera shake", [] { CAM::STOP_GAMEPLAY_CAM_SHAKING(TRUE); }),
         section("Screen filters"),
-        lab(choice("Vision filter", &g_visionMode, {"Off", "Tactical night vision", "Night vision grade", "Full bright (+2 EV)"},
+        described(choice("Vision filter", &g_visionMode, {"Off", "Tactical night vision", "Night vision grade", "Full bright (+2 EV)"},
                    [](int i) { moreSetVision(i); }),
             "GRAPHICS 0xDF6B189FEBC2F881(timecycle hash) + SET_TIMECYCLE_MODIFIER_STRENGTH(1.0), the table's vision "
-            "modes 1-3; Off clears the timecycle modifier (also clears the snow filter)."),
+            "modes 1-3; Off clears the timecycle modifier. Confirmed in game 2026-12-20."),
         lab(toggle("Night vision", &g_labs.nightVision, [](bool on) { labsSetNightVision(on); }),
-            "Native night vision 0x2F40D851A5AE175E(TRUE), re-applied every 0.5 s; OFF calls it with FALSE and clears "
-            "the screen filter, as the cheat table does."),
+            "The game's night vision (0x2F40D851A5AE175E: its handler starts the screen effect 0xBA6F5E18). Started once "
+            "and again only when GET_USINGNIGHTVISION says the game stopped it; before 2026-12-20 it was restarted every "
+            "0.5 s, so its fade-in began anew and nothing showed. OFF stops it and clears the screen filter. The log "
+            "says whether the game reports it on."),
+        lab(toggle("Minimap override (test)", &g_labs.minimap,
+                   [](bool on) { vh::invoke<void>(0xA1EA197B49682366ull, on ? TRUE : FALSE); }),
+            "Test for hiding the game's own panels. This build has no DISPLAY_HUD, DISPLAY_RADAR or HIDE_HUD_COMPONENT "
+            "native; the closest is MAP::_SET_SHOW_MINIMAP_OVERRIDE (0xA1EA197B49682366, one flag in the minimap "
+            "manager that the game's scripts switch during scripted scenes). ON sets it every 0.5 s, OFF clears it. "
+            "Tell us whether the minimap hides, shows or does nothing."),
         action("Clear screen effects", [] { GRAPHICS::CLEAR_TIMECYCLE_MODIFIER(); }),
         lab(toggle("Vignette and screen effects off", &g_noScreenEffects, [](bool on) { g_noFxLastIndex = -2; if (on) tickNoScreenEffects(); }),
             "Every 0.5 s clears the timecycle modifier the game's scripts set (darker or tinted screen, CLEAR_TIMECYCLE_"
             "MODIFIER) and stops the animated screen effects (ANIMPOSTFX_STOP_ALL: blur, flashes, the wasted and "
-            "drunk looks). Waits while Vision, Night vision or the snow preset is on. The weather's own dark screen "
+            "drunk looks). Waits while Vision or Night vision is on. The weather's own dark screen "
             "edges are no modifier: VODKA's F10 menu has Vignette and Dark screen edges for those. The log says "
             "which modifier was cleared."),
     }};
@@ -3660,13 +3708,6 @@ void build() {
         described(action("Read weather & world state", [] { notify(readWeatherProbe()); }),
                   "Read only: current/next weather (named via the name list), snow, rain and wind level, game date, "
                   "clock speed and four unnamed getters next to the weather code. Line goes to the ViceHook log (ViceLogs)."),
-        described(choice("Snow experiment: candidate", &g_snowCandidate, {"MISC 0xB95D6C05", "MISC 0xE9A47BB4", "MISC 0x67051301", "0x6A9F030D (before SET_RAIN)"}),
-                  "Unnamed (float) setters placed where a snow/precipitation setter would be by name order (NativeDB "
-                  "handler order). Only a hint - their effect is unknown."),
-        described(choice("Snow experiment: value", &g_snowValue, {"0.0", "0.5", "1.0"}), "Value for the candidate."),
-        lab(action("Try snow candidate", [] { trySnowCandidate(); }),
-            "Logs the probe, calls the chosen candidate once with the value, then press 'Read weather & world state'. "
-            "Set 0.0 to undo, or change the weather. Unknown native: may do nothing or something unrelated."),
         described(action("Reload ViceHook_NameGuesses.txt", [] { notify(loadNameGuesses()); }),
                   "One name per line beside ViceMenu.asi (e.g. snow, xmas, blizzard). Every name is hashed (joaat) and "
                   "matched against the lists read here, so a guess is only shown when its hash really is in the game."),
@@ -3843,6 +3884,11 @@ void loadSettingsAtStart() {
         // spelling, so the US names of rounds 20-27 map to the UK ones).
         static const std::pair<const char*, const char*> kRenamedRows[] = {
             {"Infinite fuel  [Lab]", "Keep the tank full (refill)"},
+            {"Infinite fuel (tank never drops)  [Lab]", "Infinite fuel (tank never drops)"},  // left Labs 2026-12-20
+            {"Field of view (game camera)  [Lab]", "Field of view (game camera)"},
+            {"Vision filter  [Lab]", "Vision filter"},
+            {"Freeze world AI  [Lab]", "Freeze world AI"},
+            {"Freeze world AI radius  [Lab]", "Freeze world AI radius"},
             {"Keep the tank full (refill)  [Lab]", "Keep the tank full (refill)"},  // left Labs 2026-12-16
             {"Nitrous capacity  [Lab]", "Nitrous capacity"},
             {"Infinite nitro (needs a nitro kit)  [Lab]", "Infinite nitro (needs a nitro kit)"},
@@ -4085,6 +4131,15 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-20  Release 0.7.1",
+        "Cruise control that accelerates normally, Power control, five rows out of Labs, night vision fixed, snow "
+        "removed, the Linux / Wine menu fix (issue #5; new ViceHook.dll). Details below."));
+    rows.push_back(note("2026-12-20  Cruise control, power control, Labs, Linux",
+        "The cruise control (speedometer and built-in mod) accelerates at a normal rate and never above the car's top "
+        "speed. New Power control (VEHICLE > Driving): less extra engine power while you steer and pull away. Out of "
+        "Labs: Infinite fuel, Auto-drive: cruise around, Freeze world AI, Field of view, Vision filter. Night vision "
+        "fixed (it was restarted every 0.5 s). Snow removed. Linux / Wine: the menu no longer closes when the mouse "
+        "mode starts (issue #5; ViceHook.dll changed too). [Lab] Minimap override (test)."));
     rows.push_back(note("2026-12-20  Release 0.7.0",
         "Navigation banner with the next turn from the game's own route, trip computer, arranging and resizing the "
         "widgets, session stats on Home, day of the week and sun showers in the weather widget, units like the game. "
@@ -4858,7 +4913,7 @@ void tickRoundVehicle() {
         vh::invoke<void>(0x6B5AE56CDDA2D72Aull, g_roundVehicle, 0.f);  // floor off on the vehicle left behind
         g_roundVehicle = Vehicle{};
     }
-    if (!v.valid() || !g_labsEnabled) return;
+    if (!v.valid()) return;  // Infinite fuel left Labs 2026-12-20 (confirmed in game)
     if (g_fuelFloor) { vh::invoke<void>(0x6B5AE56CDDA2D72Aull, v, 1.f); g_roundVehicle = v; }
 }
 
@@ -5732,82 +5787,15 @@ std::string readWeatherProbe() {
     return b;
 }
 
-// [Lab] experiment: unnamed (float) setters that sit in the handler table where a snow/precipitation
-// setter would be by name order. Effect unknown; the probe before and after shows what changed.
-const char* kSnowCandidates[] = {"MISC 0xB95D6C05", "MISC 0xE9A47BB4", "MISC 0x67051301", "0x6A9F030D (before SET_RAIN)"};
-const float kSnowValues[] = {0.0f, 0.5f, 1.0f};
-void trySnowCandidate() {
-    if (!g_labsEnabled) return notify("Explorer: turn on SETTINGS > Labs first");
-    const float v = kSnowValues[std::clamp(g_snowValue, 0, 2)];
-    const int c = std::clamp(g_snowCandidate, 0, 3);
-    logLine((std::string("ViceMenu: experiment before: ") + readWeatherProbe()).c_str());
-    switch (c) {
-        case 0: MISC::_0xB95D6C052D41C9D1(v); break;
-        case 1: MISC::_0xE9A47BB4FEA07BFB(v); break;
-        case 2: MISC::_0x670513015E5CCC78(v); break;
-        default: _UNNAMED::_0x6A9F030D8D984D25(v); break;
-    }
-    char b[160];
-    snprintf(b, sizeof(b), "Experiment: %s(%.1f) called - look around, then 'Read weather & world state'", kSnowCandidates[c], v);
-    notify(b);
-}
-
-// ---- Snow ([Lab]) ----
-// No native sets snow in 1.0.2.1 and the game has no snow weather type. The game's snow function
-// (RVA 0x01F6D020) loads a float override every frame; if it is >= 0 it becomes the snow level that
-// GET_SNOW_LEVEL reads (0x0AB46208), otherwise the weather type decides. Static scan of this image:
-// no code writes the override, the game only reads it. Method and presets: ACDevkit/Kerosene (MIT).
-constexpr uint64_t kRvaSnowReader = 0x01F6D020, kRvaSnowOverride = 0x0AB46408;
-constexpr uint8_t kSnowReaderBytes[] = {0x48, 0x83, 0xEC, 0x28, 0xC5, 0xFA, 0x10, 0x05, 0xDC, 0x93, 0xBD, 0x08};
-// The reader's vmovss displacement (bytes 8..11) must point exactly at the override.
-static_assert(kRvaSnowReader + 12 + 0x08BD93DCull == kRvaSnowOverride, "snow override address");
-struct SnowPreset { const char* label; const char* weather; float hail, snow, wind; };
-const SnowPreset kSnowPresets[] = {{"Off", nullptr, 0.f, 0.f, -1.f},
-                                   {"Flurries", "am_drizzle", 0.6f, 0.4f, -1.f},
-                                   {"Light", "am_drizzle", 1.0f, 0.6f, -1.f},
-                                   {"Medium", "am_rain", 1.0f, 0.8f, -1.f},
-                                   {"Heavy", "am_heavyrain", 1.0f, 1.0f, -1.f},
-                                   {"Blizzard", "am_heavyrain", 1.0f, 1.0f, 12.f}};
-int g_snowPreset = 0;
-struct { bool saved = false; float old = 0.f; bool wind = false; } g_snowState;
-
-// Writes one float in the game image's writable data, after the same checks as a read.
-bool writeGameFloat(uint64_t address, float value) {
-    const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<LPCVOID>(static_cast<uintptr_t>(address)), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT || reinterpret_cast<uintptr_t>(mbi.AllocationBase) != base ||
-        !(mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY)) || (mbi.Protect & PAGE_GUARD))
-        return false;
-    SIZE_T done = 0;
-    return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<LPVOID>(static_cast<uintptr_t>(address)), &value,
-                              sizeof(value), &done) && done == sizeof(value);
-}
-
-void restoreSnow() {
-    if (!g_snowState.saved) return;
-    const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
-    writeGameFloat(base + kRvaSnowOverride, g_snowState.old);
-    g_snowState.saved = false;
-    // Round 14: the preset persisted its rain weather (SET_WEATHER_TYPE ..., TRUE, TRUE, ...); release it unless the
-    // Weather page's "Keep this weather" holds one. Wind goes back to the Weather page's choice only if the preset
-    // changed it, and an active Vision filter is put back after the hail timecycle is cleared.
-    if (!S.holdWeather) MISC::CLEAR_WEATHER_TYPE_PERSIST();
-    GRAPHICS::CLEAR_TIMECYCLE_MODIFIER();
-    if (g_visionMode) moreSetVision(g_visionMode);
-    if (g_snowState.wind) MISC::SET_WIND_SPEED(g_wind > 0 ? kWind[std::clamp(g_wind, 0, 3)] : -1.f);
-    g_snowState.wind = false;
-}
-
 // Vignette and screen effects off (2026-12-19, Lab): every 0.5 s the scripts' timecycle modifier is cleared
 // (CLEAR_TIMECYCLE_MODIFIER, when GET_TIMECYCLE_MODIFIER_INDEX says one is set) and the animated screen effects are
-// stopped (ANIMPOSTFX_STOP_ALL). Left alone while the menu's own Vision filter, night vision or snow preset is on.
+// stopped (ANIMPOSTFX_STOP_ALL). Left alone while the menu's own Vision filter or night vision is on.
 // The darker screen edges of the weather itself are not a modifier: the layer's own Vignette / Dark screen edges
 // options (VODKA F10 menu) take those out in the shaders.
 bool g_noScreenEffects = false;
 int g_noFxLastIndex = -2;
 void tickNoScreenEffects() {
-    if (!g_noScreenEffects || g_visionMode || g_labs.nightVision || g_snowState.saved) return;
+    if (!g_noScreenEffects || g_visionMode || g_labs.nightVision) return;
     const int index = GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX();
     if (index != g_noFxLastIndex) {
         g_noFxLastIndex = index;
@@ -5816,42 +5804,6 @@ void tickNoScreenEffects() {
     }
     if (index >= 0) GRAPHICS::CLEAR_TIMECYCLE_MODIFIER();
     GRAPHICS::ANIMPOSTFX_STOP_ALL();
-}
-
-void applySnowPreset(int index) {
-    index = std::clamp(index, 0, static_cast<int>(std::size(kSnowPresets)) - 1);
-    if (index == 0) {
-        restoreSnow();
-        return notify(S.holdWeather ? "Snow off: override restored (Keep this weather stays on)"
-                                    : "Snow off: override restored, weather decides again");
-    }
-    if (!g_labsEnabled) { g_snowPreset = 0; return notify("Snow: turn on SETTINGS > Labs first"); }
-    if (getGameVersion() != vhwallet::kGameBuild) { g_snowPreset = 0; return notify("Snow: only for game build 1794606036"); }
-    const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
-    float current = 0.f;
-    if (!gameCodeMatches(base + kRvaSnowReader, kSnowReaderBytes, sizeof(kSnowReaderBytes)) ||
-        !readGame(base + kRvaSnowOverride, current) || !(current > -2.f && current <= 1.f)) {
-        g_snowPreset = 0;
-        return notify("Snow: game code or value differs - nothing written");
-    }
-    if (!g_snowState.saved) { g_snowState.old = current; g_snowState.saved = true; }
-    const SnowPreset& preset = kSnowPresets[index];
-    MISC::SET_WEATHER_TYPE(joaat(preset.weather), TRUE, TRUE, FALSE, 0.0f, 2, FALSE);
-    GRAPHICS::SET_TRANSITION_TIMECYCLE_MODIFIER(static_cast<int>(joaat("w_mod_misc_hail")), 2.0f);
-    GRAPHICS::SET_TIMECYCLE_MODIFIER_STRENGTH(preset.hail);
-    if (preset.wind >= 0.f) {
-        MISC::SET_WIND_SPEED(preset.wind);
-        g_snowState.wind = true;
-    } else if (g_snowState.wind) {
-        MISC::SET_WIND_SPEED(g_wind > 0 ? kWind[std::clamp(g_wind, 0, 3)] : -1.f);
-        g_snowState.wind = false;
-    }
-    const bool ok = writeGameFloat(base + kRvaSnowOverride, preset.snow);
-    char b[200];
-    snprintf(b, sizeof(b), "Snow %s: %s, hail %.1f, override %.2f (was %.2f) - %s; GET_SNOW_LEVEL %.2f", preset.label,
-             preset.weather, preset.hail, preset.snow, g_snowState.old, ok ? "written" : "write refused",
-             MISC::GET_SNOW_LEVEL());
-    notify(b);
 }
 
 void applyGameWeather() {
@@ -6547,7 +6499,7 @@ void tickPeople(int activePage) {
     const ULONGLONG now = GetTickCount64();  // People Nearby and Bodyguards left Labs 2026-12-12 (confirmed in game)
     const Ped self = me();
     if (!self.valid()) return;
-    if (g_labsEnabled) tickFreezeAi(self, now);  // Freeze world AI stays a Lab row (missions can stall)
+    tickFreezeAi(self, now);  // Freeze world AI left Labs 2026-12-20 (confirmed in game); still risky: missions can stall
     VH_PERF_CALL("people.tickAnimalsIgnore", tickAnimalsIgnore(now));
     VH_PERF_CALL("people.tickArm", tickArm(now));
     VH_PERF_CALL("people.tickFighting", tickFighting(self, now));  // Riot and Civil war (riot.inc)
@@ -6639,7 +6591,7 @@ void buildPeoplePages() {
         "Remove the selected person from the world?", true));
     rows.push_back(info("--- Everyone near me ---", "Crowd actions on everyone in the scan radius (not your bodyguards)."));
     rows.push_back(section("Everyone in the radius"));
-    rows.push_back(risky(lab(toggle("Freeze world AI", &g_freezeAi, [](bool on) {
+    rows.push_back(risky(described(toggle("Freeze world AI", &g_freezeAi, [](bool on) {
             g_nextFreezeAi = 0;
             if (on) notify("Freeze world AI: ON");
             else freezeAiRelease();
@@ -6647,11 +6599,11 @@ void buildPeoplePages() {
         "Every second the people around you stand still and stop reacting (no fleeing, no fighting back); cars with a "
         "driver, race opponents too, are frozen in place. FREEZE_ENTITY_POSITION + SET_BLOCKING_OF_NON_TEMPORARY_EVENTS "
         "+ TASK_STAND_STILL. Never you, your car, the other character or your bodyguards. OFF releases everyone it "
-        "pinned. Stops neither mission timers nor shots already fired."),
+        "pinned. Stops neither mission timers nor shots already fired. Confirmed in game 2026-12-20."),
         "A mission that waits for a person or car to arrive somewhere can stall while this is ON; switch it OFF and the "
         "mission goes on.",
         "Freeze the people and cars around you? Missions that wait for them can stall until you switch it OFF."));
-    rows.push_back(lab(choice("Freeze world AI radius", &g_freezeAiRadius, {"15 m", "30 m", "60 m", "120 m"}),
+    rows.push_back(described(choice("Freeze world AI radius", &g_freezeAiRadius, {"15 m", "30 m", "60 m", "120 m"}),
         "How far Freeze world AI reaches. Beyond about 20 m the lists of the three nearest people are read too."));
     rows.push_back(section("Riot and war"));
     rows.push_back(info(fightState(), "Who is fighting right now. Riot and Civil war exclude each other: switching one on ends the other."));
@@ -6766,10 +6718,6 @@ void peopleLabsOff() {
     if (g_animalsIgnore) {
         g_animalsIgnore = false;
         animalsIgnoreRelease();
-    }
-    if (g_freezeAi) {
-        g_freezeAi = false;
-        freezeAiRelease();
     }
     if (!g_war) return;  // Riot is no Lab row: it goes on
     g_war = false;
@@ -10993,10 +10941,13 @@ void handleConfirmInput() {
 }
 
 bool gameWindowFocused() {
-    HWND foreground = GetForegroundWindow();
-    DWORD pid = 0;
-    if (foreground) GetWindowThreadProcessId(foreground, &pid);
-    return pid == GetCurrentProcessId();
+    // Lost only when it stays lost for half a second: a compositor that moves the focus for a moment while the
+    // overlay takes the mouse no longer closes the menu (issue #5).
+    static ULONGLONG lostAt = 0;
+    if (gameInFront()) { lostAt = 0; return true; }
+    const ULONGLONG now = GetTickCount64();
+    if (!lostAt) lostAt = now;
+    return now - lostAt < 500;
 }
 
 // ---- Arrange widgets (2026-12-19): the menu stays open for its mouse cursor and input block, but instead of the panel
@@ -11944,7 +11895,7 @@ void drawHubChrome(int activePage) {
     frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
     frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.7.0";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.7.1";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();
