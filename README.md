@@ -12,6 +12,10 @@
 ![Price](https://img.shields.io/badge/price-free%2C%20no%20sale-red)
 ![Mode](https://img.shields.io/badge/single--player-only-lightgrey)
 
+<a href="https://github.com/BattleOnTheRock/VINCO/releases/latest"><img alt="Stable release" height="40" src="https://img.shields.io/github/v/release/BattleOnTheRock/VINCO?label=stable&color=2ea44f&style=for-the-badge"></a>
+&nbsp;
+<a href="https://github.com/BattleOnTheRock/VINCO/releases"><img alt="Pre-release for testers" height="40" src="https://img.shields.io/github/v/release/BattleOnTheRock/VINCO?include_prereleases&label=pre-release%20for%20testers&color=orange&style=for-the-badge"></a>
+
 </div>
 
 **VINCØ** is a free mouse-and-keyboard mod menu and **mod loader** for GTA VI story mode. It started from the open-source
@@ -22,7 +26,10 @@ vehicles, a discovery logger, a native console and Lua mods with their own menu 
 the native or game function they use and where that knowledge comes from.
 
 > [!WARNING]
-> **0.10.0 is a pre-release for testers; 0.9.0 stays the stable release.** 0.10.0 (2026-12-20) brings five new
+> **0.10.0 is a pre-release for testers; 0.9.0 stays the stable release.**
+> **Downloads:** [stable 0.9.0](https://github.com/BattleOnTheRock/VINCO/releases/tag/v0.9.0) · [pre-release 0.10.0 for testers](https://github.com/BattleOnTheRock/VINCO/releases/tag/v0.10.0) · [all releases](https://github.com/BattleOnTheRock/VINCO/releases)
+>
+> 0.10.0 (2026-12-20) brings five new
 > built-in Lua mods – Photo mode, Train driver, Street race, World events and Hardcore – that are **untested in game**,
 > plus tester tools. If you just want to play, stay on 0.9.0. Testers: see the [beta programme](docs/BETA.md); the plans
 > for the mods are in [docs/MOD-PLANS.md](docs/MOD-PLANS.md). VINCØ gets a daily update (content, mods, planning; see the
@@ -461,6 +468,8 @@ If you run VINCØ on another layer, please [open an issue](https://github.com/Ba
 ### Option A: prebuilt download
 
 1. Open [Releases](https://github.com/BattleOnTheRock/VINCO/releases/latest) and download `VINCO-<version>-win64.zip`.
+   That link is the stable release. Testers find the newer pre-releases (marked *Pre-release*, untested in game) in
+   the [full release list](https://github.com/BattleOnTheRock/VINCO/releases) and in [docs/BETA.md](docs/BETA.md).
 2. Optional: check it against `SHA256SUMS.txt` from the same release
    (PowerShell: `Get-FileHash .\VINCO-<version>-win64.zip`).
 3. Unzip it and copy everything in its `mods` folder into your layer's mods folder (see the table above).

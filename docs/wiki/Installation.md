@@ -35,6 +35,8 @@ If you run VINCØ on another layer, please [open an issue](https://github.com/Ba
 ### Option A: prebuilt download
 
 1. Open [Releases](https://github.com/BattleOnTheRock/VINCO/releases/latest) and download `VINCO-<version>-win64.zip`.
+   That link is the stable release. Testers find the newer pre-releases (marked *Pre-release*, untested in game) in
+   the [full release list](https://github.com/BattleOnTheRock/VINCO/releases) and in [docs/BETA.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/BETA.md).
 2. Optional: check it against `SHA256SUMS.txt` from the same release
    (PowerShell: `Get-FileHash .\VINCO-<version>-win64.zip`).
 3. Unzip it and copy everything in its `mods` folder into your layer's mods folder (see the table above).
