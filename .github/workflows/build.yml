@@ -15,7 +15,16 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      # The repository uses SHA-256 object names; actions/checkout cannot fetch such a commit by its id, so the ref
+      # (refs/heads/main, refs/pull/N/merge) is fetched by name. Public repository: no token needed.
+      - name: Check out
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 --no-tags origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
