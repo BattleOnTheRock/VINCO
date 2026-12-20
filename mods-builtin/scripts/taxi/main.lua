@@ -23,6 +23,12 @@ local ride        -- {passenger, mark, place, state, fare, due, started}
 local nextTick = 0
 
 local function n(name, ...) return vh.native(name, ...) end
+-- Units as the menu shows them (vh.units, since 2026-12-20; older builds: metric).
+local function imperial() return vh.has("units") and vh.units() == "imperial" end
+local function distText(d) -- metres in the menu's units
+  if imperial() then return d < 320 and string.format("%d yd", math.floor(d * 1.0936)) or string.format("%.1f mi", d / 1609.344) end
+  return d < 1000 and string.format("%d m", math.floor(d)) or string.format("%.1f km", d / 1000)
+end
 local function myPed() return n("PLAYER::PLAYER_PED_ID") end
 local function posOf(e) return n("ENTITY::GET_ENTITY_COORDS", e, true) end
 local function flat(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
@@ -88,7 +94,7 @@ vh.on_frame(function()
       if ride.mark then vh.marker_remove(ride.mark) end
       ride.mark = vh.marker_add({x = ride.place[2], y = ride.place[3], z = ride.place[4]}, "objective")
       if ride.mark then vh.marker_colour(ride.mark, "yellow") end
-      vh.notify(string.format("Taxi: \"Take me to %s.\" %.1f km, $%d", ride.place[1], d / 1000, ride.fare))
+      vh.notify(string.format("Taxi: \"Take me to %s.\" %s, $%d", ride.place[1], distText(d), ride.fare))
     end
     return
   end

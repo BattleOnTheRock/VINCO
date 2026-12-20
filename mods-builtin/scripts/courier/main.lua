@@ -25,20 +25,27 @@ local function finish(text)
   vh.notify(text)
 end
 
+-- Units as the menu shows them (vh.units, since 2026-12-20; older builds: metric).
+local function imperial() return vh.has("units") and vh.units() == "imperial" end
+local function distText(d) -- metres in the menu's units
+  if imperial() then return d < 320 and string.format("%d yd", math.floor(d * 1.0936)) or string.format("%.1f mi", d / 1609.344) end
+  return d < 1000 and string.format("%d m", math.floor(d)) or string.format("%.1f km", d / 1000)
+end
+
 local function start()
   if job then return vh.notify("Courier: you already have a parcel - deliver it or give up") end
   local w = n("MAP::_GET_WAYPOINT_COORDS")
   if not w or (w.x == 0 and w.y == 0) then return vh.notify("Courier: set a waypoint on the map first") end
   local p = posOf(myPed())
   local d = flat(p, w)
-  if d < 200 then return vh.notify("Courier: the waypoint is too close (at least 200 m)") end
+  if d < 200 then return vh.notify("Courier: the waypoint is too close (at least " .. distText(200) .. ")") end
   local pay = math.min(2000, 100 + math.floor(d / 10))
   local seconds = math.floor(60 + d / 10)
   job = {x = w.x, y = w.y, z = w.z, pay = pay, due = vh.ticks() + seconds * 1000}
   job.mark = vh.marker_add({x = w.x, y = w.y, z = w.z}, "objective")
   if job.mark then vh.marker_colour(job.mark, "yellow") end
-  vh.notify(string.format("Courier: parcel for %.1f km away - $%d if you are there within %d:%02d",
-    d / 1000, pay, seconds // 60, seconds % 60))
+  vh.notify(string.format("Courier: parcel for %s away - $%d if you are there within %d:%02d",
+    distText(d), pay, seconds // 60, seconds % 60))
 end
 
 local function giveUp()

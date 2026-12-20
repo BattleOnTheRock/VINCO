@@ -27,7 +27,13 @@ local function n(name, ...) return vh.native(name, ...) end
 local function myPed() return n("PLAYER::PLAYER_PED_ID") end
 local function posOf(e) return n("ENTITY::GET_ENTITY_COORDS", e, true) end
 local function flat(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
-local function far(d) return d < 1000 and string.format("%d m", math.floor(d)) or string.format("%.1f km", d / 1000) end
+-- Units as the menu shows them (vh.units, since 2026-12-20; older builds: metric).
+local function imperial() return vh.has("units") and vh.units() == "imperial" end
+local function distText(d) -- metres in the menu's units
+  if imperial() then return d < 320 and string.format("%d yd", math.floor(d * 1.0936)) or string.format("%.1f mi", d / 1609.344) end
+  return d < 1000 and string.format("%d m", math.floor(d)) or string.format("%.1f km", d / 1000)
+end
+local function far(d) return distText(d) end
 local function wanted(me) return n("PLAYER::GET_PLAYER_WANTED_LEVEL", me) > 0 end
 
 -- A retired home that was bought: its price is owed back once.

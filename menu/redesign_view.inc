@@ -992,7 +992,7 @@ void rdReadSubject(int group) {
         }
         case 9:  // SETTINGS
             g_rdSubject.kick = "This build";
-            g_rdSubject.big = std::string(vhui::kBrandName) + " 0.6.0";
+            g_rdSubject.big = std::string(vhui::kBrandName) + " 0.7.0";
             g_rdSubject.l1 = getGameVersion() == vhwallet::kGameBuild ? "Game build Scarlett 1.0.2.1 (verified)" : "Unknown game build";
             g_rdSubject.l2 = g_labsEnabled ? "Labs ON: experimental rows unlocked" : "Labs OFF: all safe";
             g_rdSubject.colour = g_labsEnabled ? vhui::kAmber : vhui::kGreen;
@@ -1071,6 +1071,7 @@ void rdDrawContext(int page, int cursor) {
     if (!g_rdSubject.l2.empty()) vhhub::T(vhui::clip(g_rdSubject.l2, 44), x, y + 80, 12, vhui::kMuted);
     y += 110;
     if (page == MAIN) y += vhgs::drawMenuCard(x, y, w);  // Home: the weather card (Weather widget: In the menu / Both)
+    if (page == MAIN) y += vhstats::drawHomeCard(x, y, w);  // Home: session stats (session_stats.inc)
     if (const RdTab* t = rdTab(rdNavTab(page)); t && !t->lives.empty()) {  // read-outs that used to be rows
         float bx = x;
         for (size_t i = 0; i < t->lives.size(); ++i) {

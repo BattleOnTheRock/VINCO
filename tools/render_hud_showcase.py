@@ -1,6 +1,6 @@
 """Renders the README showcase of the in-game HUD (2026-12-19): docs/images/hud-speedometer.webp, 1600 x 900.
 
-The speedometer and the weather widget are composed from the same atlas the menu draws in game
+The speedometer, the navigation banner (2026-12-20) and the weather widget are composed from the same atlas the menu draws in game
 (assets/brand/VINCO_Speedo.png, menu/speedo_atlas.h) with the same layout numbers as menu/game_state.inc and the same
 font as ViceHook's overlay (Segoe UI Semibold), on a plain dusk background; the values are a sample drive
 (148 kph on a 240 scale, fuel 62 %, repair 86 %, nitrous burning, cruise control at 150 kph).
@@ -120,17 +120,56 @@ def main() -> None:
     put(atlas, cruise_p, cx - pw / 2, py, pw, ph)
     text("CRUISE  150 kph", cx, py + ph / 2 - 0.0095 * 0.58 * vh, 0.0095 * vh, 0x7CF0B4FF)
 
-    # ---- the weather widget, top right, at the same scale
-    ww, wh = 0.135 * 16 / 9 * vh * 0.5, 0.098 * vh * 0.5   # half size: it is a small corner card in game
+    # ---- the weather widget, top right: the layout of game_state.inc drawWidget at 1.2 x a 1080p screen
+    k = 1080 * 1.2                        # pixels per screen height
+    kx = k * 16 / 9                       # pixels per screen width
+    ww, wh = 0.135 * kx, 0.108 * k
     wx, wy = W - ww - 40, 40
     put(atlas, panel_p, wx, wy, ww, wh)
-    k = wh / 0.098
-    draw.rectangle((wx + 0.004 * k / 0.5625 * 0.5625, wy + 0.020 * k, wx + 0.004 * k + 0.0022 * k, wy + wh - 0.020 * k), fill=rgba(0xFFD54AFF))
-    text("\u2600", wx + 0.012 * k, wy + 0.008 * k, 0.040 * k, 0xFFD54AFF, "la", ImageFont.truetype(SYMBOL, round(0.040 * k)))
-    text("27 \u00b0C", wx + ww - 0.010 * k, wy + 0.006 * k, 0.030 * k, 0xF2F5F8FF, "ra")
-    text("Clear sky", wx + 0.012 * k, wy + 0.050 * k, 0.015 * k, 0xF2F5F8FF, "la")
-    text("\u2192 Partly cloudy  35 %", wx + 0.012 * k, wy + 0.066 * k, 0.013 * k, 0xAEB6C2FF, "la")
-    text("18:40  \u00b7  wind 12 kph", wx + 0.012 * k, wy + 0.081 * k, 0.012 * k, 0x8C95A3FF, "la")
+    inset = 0.0105 * kx
+    text("\u2600", wx + inset, wy + 0.010 * k, 0.036 * k, 0xFFD54AFF, "la", ImageFont.truetype(SYMBOL, round(0.036 * k)))
+    text("27 \u00b0C", wx + ww - inset, wy + 0.012 * k, 0.031 * k, 0xF2F5F8FF, "ra")
+    text("Clear sky", wx + inset, wy + 0.0535 * k, 0.0155 * k, 0xF2F5F8FF, "la")
+    text("\u2192 Partly cloudy  35 %", wx + inset, wy + 0.0705 * k, 0.0125 * k, 0xAEB6C2FF, "la")
+    text("18:40  \u00b7  wind 12 kph", wx + inset, wy + 0.0850 * k, 0.0115 * k, 0x8C95A3FF, "la")
+
+    # ---- the navigation banner, top centre: game_state.inc drawNav at the same 1.2 x 1080p scale
+    hdr = (ROOT / "menu" / "speedo_atlas.h").read_text(encoding="utf-8")
+    def quad4(name):
+        return tuple(map(int, re.search(name + r"\[4\] = \{(\d+), (\d+), (\d+), (\d+)\}", hdr).groups()))
+    def num(name):
+        return int(re.search(name + r" = (\d+)", hdr).group(1))
+    cap, badge, track, fillp = quad4("kCap"), quad4("kBadge"), quad4("kBarTrack"), quad4("kBarFill")
+    capM, capR, badgeM, ICON, HEAD = num("kCapMargin"), num("kCapRadius"), num("kBadgeMargin"), num("kIcon"), num("kHead")
+    icons = [tuple(map(int, m)) for m in re.findall(r"\{(\d+), (\d+)\}", hdr.split("kIconAt")[1].split(";")[0])]
+    heads = [tuple(map(int, m)) for m in re.findall(r"\{(\d+), (\d+)\}", hdr.split("kHeadAt")[1].split(";")[0])]
+    navW, navH = 0.235, 0.066
+    Dn, Hn = navH * 1.16, navH
+    nx, ny = (W / kx - navW) / 2, 40 / k
+    ncy = ny + Dn / 2
+    def nput(box, x, y, w, h, opacity=1.0):
+        put(atlas, box, x * kx, y * k, w * kx, h * k, opacity)
+    sc = Hn / (cap[3] - 2 * capM); m = capM * sc; end = (capM + capR) * sc * 9 / 16
+    x0, x1 = nx + Dn * 0.12 * 9 / 16 - m * 9 / 16, nx + navW + m * 9 / 16
+    top, hh, glass = ncy - Hn / 2 - m, Hn + 2 * m, 0.62
+    nput((cap[0], cap[1], capM + capR, cap[3]), x0, top, end, hh, glass)
+    nput((cap[0] + capM + capR, cap[1], cap[2] - 2 * (capM + capR), cap[3]), x0 + end, top, x1 - x0 - 2 * end, hh, glass)
+    nput((cap[0] + cap[2] - capM - capR, cap[1], capM + capR, cap[3]), x1 - end, top, end, hh, glass)
+    bs = Dn / (badge[3] - 2 * badgeM); outer = badge[3] * bs; bcx = nx + Dn / 2 * 9 / 16
+    nput(badge, bcx - outer / 2 * 9 / 16, ncy - outer / 2, outer * 9 / 16, outer, 0.42)
+    ih = Dn * 0.58
+    nput(icons[2] + (ICON, ICON), bcx - ih * 9 / 32, ncy - ih / 2, ih * 9 / 16, ih)  # turn right
+    div = bcx + (Dn / 2 + 0.012) * 9 / 16
+    draw.rectangle((div * kx, (ncy - Hn * 0.27) * k, (div + 0.0011) * kx, (ncy + Hn * 0.27) * k), fill=(255, 255, 255, 64))
+    tx, row1, row2, hs = div + 0.011, ncy - Hn * 0.43, ncy + Hn * 0.08, Hn * 0.30
+    nput(heads[3] + (HEAD, HEAD), tx, row1 + Hn * 0.05, hs * 9 / 16, hs)
+    text("180 m", (tx + hs * 9 / 16 + 0.005) * kx, row1 * k + 1.079 * Hn * 0.40 * k, Hn * 0.40 * k, 0xF4F7FAFF, "ls")
+    text("Turn right  \u00b7  3.1 km left", tx * kx, row2 * k + 1.079 * Hn * 0.205 * k, Hn * 0.205 * k, 0xE6EBF1FF, "ls")
+    rx = nx + navW - 0.016
+    text("4 min", rx * kx, (row1 + Hn * 0.07) * k + 1.079 * Hn * 0.22 * k, Hn * 0.22 * k, 0xC9D1DBFF, "rs")
+    bh, bx, byb = Hn * 0.085, rx - 0.052, row2 + Hn * 0.07
+    nput(track, bx, byb, 0.052, bh, 0.22)
+    nput(fillp, bx, byb, 0.052 * 0.6, bh)
 
     # ---- caption, left
     text("VINC\u00d8  \u00b7  in-game HUD", 90, 250, 26, 0x7CF0B4FF, "la")
@@ -138,9 +177,10 @@ def main() -> None:
     text("cruise control", 90, 362, 64, 0xF2F5F8FF, "la")
     lines = ["Glass dial, speed ring up to the car's top speed",
              "Fuel and repair arcs, NOS badge while it burns",
-             "Cruise control: NUM 9, NUM + / NUM \u2212",
-             "kph or mph, three positions, the old line as an option",
-             "Weather widget in the same rounded glass"]
+             "Cruise control: NUM 9, NUM + / NUM \u2212, trip computer: NUM 3",
+             "Navigation banner: next turn from the game's own route",
+             "Weather widget in the same rounded glass",
+             "Drag and resize them anywhere on the screen"]
     for i, line in enumerate(lines):
         y = 470 + i * 44
         draw.ellipse((92, y + 10, 102, y + 20), fill=rgba(0x7CF0B4FF))

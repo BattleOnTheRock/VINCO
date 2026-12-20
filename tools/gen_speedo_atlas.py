@@ -28,7 +28,7 @@ OUT_PNG = ROOT / "assets" / "brand" / "VINCO_Speedo.png"
 OUT_H = ROOT / "menu" / "speedo_atlas.h"
 
 S = 2                # twice the size it has on a 1080p screen: sharp on 1440p and 4K too
-W, H = 1024 * S, 512 * S
+W, H = 1024 * S, 1024 * S  # the lower half (2026-12-20): the navigation banner's art
 DIAL = 384 * S       # dial tile, its centre in its middle
 C = DIAL / 2
 RC = 170.0 * S       # centre line of the rings
@@ -231,6 +231,142 @@ def panel(x0: int, y0: int, w: int, h: int, rad: float) -> None:
             over(i, 1.0, 1.0, 1.0, 0.13 * cov(1.4 * S - abs(d - 1.2 * S)))
 
 
+N_HEADS, HEAD = 72, 24 * S  # navigation: the small heading arrow in 72 directions (5 degrees apart)
+HEAD_SHAPE = [(0.0, -0.36), (0.28, 0.30), (0.0, 0.15), (-0.28, 0.30)]
+ICON = 64 * S               # turn symbols in the badge and on the right of the banner
+CAP_W, CAP_H, CAP_M = 160 * S, 64 * S, 8 * S   # the banner capsule (stretched in the middle) and its glow margin
+BADGE_D, BADGE_M = 84 * S, 10 * S              # the round badge on its left end, with a mint ring and glow
+BAR_W, BAR_H = 32 * S, 8 * S                   # progress bar pieces (white track, mint fill), stretched
+
+
+def poly_dist(x: float, y: float, pts) -> float:
+    """Signed distance to a polygon: positive inside."""
+    d = min(seg_dist(x, y, *pts[i], *pts[(i + 1) % len(pts)]) for i in range(len(pts)))
+    inside = False
+    for i in range(len(pts)):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % len(pts)]
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return d if inside else -d
+
+
+def head(x0: int, y0: int, deg: float) -> None:
+    """The small heading arrow: mint with a dark rim and a soft shadow, readable on bright sky and dark street."""
+    a = math.radians(deg)
+    c, s = math.cos(a), math.sin(a)
+    pts = [(HEAD / 2 + (px * c - py * s) * HEAD, HEAD / 2 + (px * s + py * c) * HEAD) for px, py in HEAD_SHAPE]
+    rim, soft = 1.6 * S, 3.0 * S
+    for yy in range(HEAD):
+        for xx in range(HEAD):
+            d = poly_dist(xx + 0.5, yy + 0.5, pts)
+            if d < -(rim + soft):
+                continue
+            i = (y0 + yy) * W + x0 + xx
+            over(i, 0.0, 0.0, 0.0, 0.35 * max(0.0, min(1.0, (d + rim + soft) / soft)))
+            over(i, 0.03, 0.05, 0.08, 0.9 * cov(d + rim))
+            over(i, *MINT, cov(d))
+
+
+def capsule(x0: int, y0: int) -> None:
+    """The banner: dark glass capsule, a thin light rim and a faint mint glow, inside a CAP_M margin."""
+    w, h, r = CAP_W, CAP_H, CAP_H / 2
+    for yy in range(h + 2 * CAP_M):
+        for xx in range(w + 2 * CAP_M):
+            x, y = xx + 0.5 - CAP_M, yy + 0.5 - CAP_M
+            cx = min(max(x, r), w - r)
+            d = r - math.hypot(x - cx, y - r)  # inside distance
+            i = (y0 + yy) * W + x0 + xx
+            if d < 0:
+                over(i, *MINT, 0.10 * max(0.0, 1.0 + d / CAP_M) ** 2)
+                continue
+            base = mix((26 / 255, 32 / 255, 42 / 255), (10 / 255, 13 / 255, 18 / 255), y / h)
+            over(i, *base, 0.72 * cov(d))
+            over(i, 1.0, 1.0, 1.0, 0.16 * cov(1.2 * S - abs(d - 1.0 * S)))
+
+
+def badge(x0: int, y0: int) -> None:
+    """The round badge: dark glass, a bright mint ring and a soft mint glow around it."""
+    size = BADGE_D + 2 * BADGE_M
+    R = BADGE_D / 2
+    for yy in range(size):
+        for xx in range(size):
+            dist = math.hypot(xx + 0.5 - size / 2, yy + 0.5 - size / 2)
+            d = R - dist
+            i = (y0 + yy) * W + x0 + xx
+            if d < 0:
+                over(i, *MINT, 0.42 * max(0.0, 1.0 + d / BADGE_M) ** 2)
+                continue
+            over(i, 0.04, 0.06, 0.08, 0.86 * cov(d))
+            over(i, *MINT, 0.22 * max(0.0, 1.0 - abs(d - 6 * S) / (5 * S)))      # inner glow
+            over(i, *MINT, cov(2.2 * S - abs(d - 3.0 * S)))                       # the ring
+
+
+def pill_bar(x0: int, y0: int, colour) -> None:
+    r = BAR_H / 2
+    for yy in range(BAR_H):
+        for xx in range(BAR_W):
+            x, y = xx + 0.5, yy + 0.5
+            cx = min(max(x, r), BAR_W - r)
+            over((y0 + yy) * W + x0 + xx, *colour, cov(r - math.hypot(x - cx, y - r)))
+
+
+def stroke_dist(x, y, path, half):
+    segs = [i for i in range(len(path) - 1) if path[i] != path[i + 1]]
+    return half - min(seg_dist(x, y, *path[i], *path[i + 1]) for i in segs)
+
+
+def arc(cx, cy, r, a0, a1, n=8):
+    return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]
+
+
+def icon(x0: int, y0: int, kind: str) -> None:
+    """A white turn symbol (unit square, y down): a rounded stroke ending in an arrowhead, with a soft shadow."""
+    def flip(pts):
+        return [(1 - x, y) for x, y in pts]
+    paths, heads = [], []  # heads: (tip x, tip y, direction degrees: 0 = right, 90 = down)
+    if kind in ("right", "left"):
+        p = [(0.36, 0.86), (0.36, 0.56)] + arc(0.50, 0.56, 0.14, 180, 270) + [(0.62, 0.42)]
+        paths, heads = [p], [(0.86, 0.42, 0)]
+    elif kind == "straight":
+        paths, heads = [[(0.5, 0.86), (0.5, 0.36)]], [(0.5, 0.12, 270)]
+    elif kind in ("slight_right", "slight_left"):
+        p = [(0.40, 0.86), (0.40, 0.58)] + arc(0.62, 0.58, 0.22, 180, 225)
+        paths, heads = [p + [(0.60, 0.36)]], [(0.76, 0.20, 315)]
+    elif kind in ("sharp_right", "sharp_left"):
+        p = [(0.36, 0.86), (0.36, 0.40)] + arc(0.50, 0.40, 0.14, 180, 315)
+        paths, heads = [p + [(0.60, 0.50)]], [(0.78, 0.68, 45)]
+    elif kind == "uturn":
+        p = [(0.64, 0.86), (0.64, 0.44)] + arc(0.50, 0.44, 0.14, 0, -180) + [(0.36, 0.56)]
+        paths, heads = [p], [(0.36, 0.84, 90)]
+    if kind.endswith("left"):
+        paths = [flip(q) for q in paths]
+        heads = [(1 - x, y, 180 - a) for x, y, a in heads]
+    half = 0.075
+    tris = []
+    for tx, ty, a in heads:
+        dx, dy = math.cos(math.radians(a)), math.sin(math.radians(a))
+        bx, by = tx - dx * 0.26, ty - dy * 0.26
+        tris.append([(tx, ty), (bx - dy * 0.19, by + dx * 0.19), (bx + dy * 0.19, by - dx * 0.19)])
+    for yy in range(ICON):
+        for xx in range(ICON):
+            x, y = (xx + 0.5) / ICON, (yy + 0.5) / ICON
+            if kind == "arrive":  # a map pin: a ring on a point
+                d1 = 0.22 - math.hypot(x - 0.5, y - 0.40)
+                d2 = poly_dist(x, y, [(0.31, 0.48), (0.69, 0.48), (0.5, 0.88)])
+                d = max(d1, d2)
+                hole = 0.085 - math.hypot(x - 0.5, y - 0.40)
+                d = min(d, -hole)
+            else:
+                d = max([stroke_dist(x, y, q, half) for q in paths] + [poly_dist(x, y, tr) for tr in tris])
+            dp = d * ICON  # in pixels
+            i = (y0 + yy) * W + x0 + xx
+            over(i, 0.0, 0.0, 0.0, 0.45 * max(0.0, min(1.0, (dp + 5 * S) / (5 * S))))  # shadow
+            over(i, 0.97, 0.98, 0.99, cov(dp))
+
+
+ICONS = ["straight", "slight_right", "right", "sharp_right", "uturn", "slight_left", "left", "sharp_left", "arrive"]
+
+
 def write_png(path: pathlib.Path) -> None:
     raw = bytearray()
     for yy in range(H):
@@ -259,12 +395,37 @@ def main() -> None:
     CP = (DIAL, py, 240 * S, 40 * S)
     NA = (DIAL + 250 * S, py, 84 * S, 30 * S)
     NF = (DIAL + 340 * S, py, 84 * S, 30 * S)
-    PN = (DIAL, py + 48 * S, 588 * S, 200 * S)
+    # The weather panel in the widget's own aspect (0.135 x 0.108 of a 16:9 screen = 2.22 : 1), so its corners stay
+    # round circles when drawn; a tile of another aspect is stretched and the corners turn into ellipses.
+    PN = (DIAL, py + 48 * S, 480 * S, 216 * S)
     pill(*CP, (14 / 255, 58 / 255, 38 / 255), 0.86, MINT, 0.7)
     pill(*NA, (24 / 255, 70 / 255, 140 / 255), 0.92, BLUE, 0.9)
     pill(*NF, (40 / 255, 46 / 255, 58 / 255), 0.65, (1.0, 1.0, 1.0), 0.25)
     assert PN[1] + PN[3] <= H and PN[0] + PN[2] <= W
     panel(*PN, 30.0 * S)
+    # The lower half (2026-12-20): the navigation banner - capsule, badge, bar pieces, turn symbols, heading arrows.
+    NY = 512 * S
+    CAPT = (0, NY, CAP_W + 2 * CAP_M, CAP_H + 2 * CAP_M)
+    capsule(CAPT[0], CAPT[1])
+    BADGET = (CAPT[2] + 8 * S, NY, BADGE_D + 2 * BADGE_M, BADGE_D + 2 * BADGE_M)
+    badge(BADGET[0], BADGET[1])
+    BARW = (BADGET[0] + BADGET[2] + 8 * S, NY, BAR_W, BAR_H)
+    BARM = (BARW[0], NY + BAR_H + 4 * S, BAR_W, BAR_H)
+    pill_bar(BARW[0], BARW[1], (1.0, 1.0, 1.0))
+    pill_bar(BARM[0], BARM[1], MINT)
+    IY = NY + BADGET[3] + 8 * S
+    IC = []
+    for n, kind in enumerate(ICONS):
+        icon(n * ICON, IY, kind)
+        IC.append((n * ICON, IY))
+    HY = IY + ICON + 8 * S
+    HD = []
+    per = W // HEAD
+    for n in range(N_HEADS):
+        hx, hy = (n % per) * HEAD, HY + (n // per) * HEAD
+        assert hy + HEAD <= H
+        head(hx, hy, n * 360.0 / N_HEADS)
+        HD.append((hx, hy))
     OUT_PNG.parent.mkdir(parents=True, exist_ok=True)
     write_png(OUT_PNG)
 
@@ -288,6 +449,14 @@ def main() -> None:
         "constexpr int kNosActive[4] = {" + ", ".join(map(str, NA)) + "};\n"
         "constexpr int kNosFitted[4] = {" + ", ".join(map(str, NF)) + "};\n"
         "constexpr int kPanel[4] = {" + ", ".join(map(str, PN)) + "};  // the weather widget's glass panel\n"
+        "// The navigation banner (2026-12-20): x, y, w, h of each piece; the capsule has a glow margin of kCapMargin.\n"
+        "constexpr int kCap[4] = {" + ", ".join(map(str, CAPT)) + f"}}, kCapMargin = {CAP_M}, kCapRadius = {CAP_H // 2};\n"
+        "constexpr int kBadge[4] = {" + ", ".join(map(str, BADGET)) + f"}}, kBadgeMargin = {BADGE_M};\n"
+        "constexpr int kBarTrack[4] = {" + ", ".join(map(str, BARW)) + "}, kBarFill[4] = {" + ", ".join(map(str, BARM)) + "};\n"
+        f"constexpr int kIcon = {ICON};  // turn symbols: " + ", ".join(ICONS) + "\n"
+        f"constexpr int kIconAt[{len(ICONS)}][2] = {{" + ", ".join(f"{{{x}, {y}}}" for x, y in IC) + "};\n"
+        f"constexpr int kHead = {HEAD}, kHeads = {N_HEADS};  // heading arrows, clockwise from straight up\n"
+        f"constexpr int kHeadAt[{N_HEADS}][2] = {{" + ", ".join(f"{{{x}, {y}}}" for x, y in HD) + "};\n"
         "}  // namespace vhspeedo\n",
         encoding="utf-8", newline="\n")
     print(f"{OUT_PNG.relative_to(ROOT)}: {W}x{H}, {len(cells)} segments; {OUT_H.relative_to(ROOT)}")

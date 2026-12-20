@@ -1042,14 +1042,14 @@ void tickRadioReadback() {
     g_radioReadbackAt = 0;
     logLine((std::string("ViceMenu: Radio ") + g_radioReadbackWhat + " +1.5 s: " + radioState()).c_str());
 }
-void moreRadioSkip() {
+void moreRadioSkip(bool quiet = false) {  // quiet: the NUM * key (game_state.inc), no notification
     const Vehicle v = myVehicle();
-    if (!v.valid()) return notify("Get into a vehicle first");
+    if (!v.valid()) return quiet ? void() : notify("Get into a vehicle first");
     const std::string before = radioState();
     AUDIO::SKIP_RADIO_FORWARD();
     logLine(("ViceMenu: Radio skip forward (SKIP_RADIO_FORWARD) | before: " + before + " | after: " + radioState()).c_str());
     radioScheduleReadback("skip forward");
-    notify("Radio: skip forward sent - result in the ViceHook log (ViceLogs)");
+    if (!quiet) notify("Radio: skip forward sent - result in the ViceHook log (ViceLogs)");
 }
 
 // ---- Research round 3 follow-ups (2026-12-08). All natives below are in the NativeDB with the cell counts used.
@@ -1324,6 +1324,9 @@ std::vector<std::string> presetNames() {
 }
 
 void armourKeep(Ped p);
+void tickNoScreenEffects();  // below restoreSnow()
+extern bool g_noScreenEffects;
+extern int g_noFxLastIndex;
 void tickLabsSlow() {
     // Confirmed rows (no longer Lab): run with or without the Labs switch.
     moreTickVehicle();
@@ -1356,6 +1359,7 @@ void tickLabsSlow() {
     if (p.valid()) {
         if (g_labs.nightVision) labsSetNightVision(true);
     }
+    tickNoScreenEffects();
     moreTick(p);
     if (g_labsVehicle.valid() && v != g_labsVehicle) labsRestoreVehicle(kLabsStrong | kLabsExplode | kLabsLockon);
     if (!v.valid()) return;
@@ -1828,7 +1832,9 @@ bool g_fastRegen = false;  // Player & Vitals: Kerosene's fast health regenerati
 namespace siren { void toggleOnMyVehicle(); }
 namespace vhports::wfix { extern bool g_on, g_letGo, g_timedFix; extern int g_seasonPick; void changed(); std::string statusText(); void letGo(const char* why); bool ready(); bool busy(); uint64_t lockKey(); }
 // game_state.inc (2026-12-19): weather widget, density getters, field of view, teleport on map click.
-namespace vhgs { extern int g_widget, g_widgetPos, g_unit, g_fovPick, g_densPick[2]; extern bool g_mapClickTp, g_densNative[2]; void densityChanged(int i); void fovPicked(int i); void mapClickRemember(); void labsOff(); float drawMenuCard(float x, float y, float w); extern int g_speedoLook, g_speedoPos; extern bool g_cruiseKeys; void drawSpeedo(bool shown); void cruiseToggle(); }
+void arrangeStart();  // Arrange widgets, below handleInput
+namespace vhstats { void tick(); float drawHomeCard(float x, float y, float w); void resetAll(); }  // session_stats.inc
+namespace vhgs { extern int g_widget, g_widgetPos, g_unit, g_fovPick, g_densPick[2]; extern bool g_mapClickTp, g_densNative[2]; void densityChanged(int i); void fovPicked(int i); void mapClickRemember(); void labsOff(); float drawMenuCard(float x, float y, float w); extern bool g_radioKey; extern int g_unitPick; extern int g_navWidget; extern bool g_tripOn; void drawNav(bool speedoShown, bool preview); int widgetAt(float mx, float my); void moveWidget(int i, float x, float y); void widgetBox(int i, float& x, float& y, float& w, float& h); void savePlaces(); void drawArrange(int hot, int held); extern int g_sizePick[3]; void resizeWidget(int i, int step); void sizeChanged(int i); void arrangeBegin(); void arrangeCancel(); void resetPlace(int i); void resetPlaces(); extern int g_speedoLook, g_speedoPos; extern bool g_cruiseKeys; void drawSpeedo(bool shown); void cruiseToggle(); }
 void buildPeoplePages();
 void tickPeople(int activePage);
 void undoTeleport();
@@ -1980,6 +1986,7 @@ Item action(std::string l, std::function<void()> f) { Item i; i.label = std::mov
 Item toggle(std::string l, bool* b, std::function<void(bool)> f = nullptr) {
     Item i; i.label = std::move(l); i.flag = b; i.onToggle = std::move(f); return i;
 }
+const std::vector<std::string> kWidgetSizes = {"60 %", "70 %", "80 %", "90 %", "100 %", "110 %", "120 %", "130 %", "140 %", "150 %", "160 %"};
 Item choice(std::string l, int* v, std::vector<std::string> o, std::function<void(int)> f = nullptr) {
     Item i; i.label = std::move(l); i.value = v; i.options = std::move(o); i.onChoice = std::move(f); return i;
 }
@@ -3175,6 +3182,9 @@ void build() {
         described(unavailable("Radio: choose station / off"),
             "Removed: the call used for it (0xBB4785FF35F169D8) is GIVE_WEAPON_COMPONENT_TO_ENTITY on hexm, "
             "not a radio call - the game refused it on the vehicle. No radio-set native is known for this build yet."),
+        lab(toggle("Radio: next track on NUM *", &vhgs::g_radioKey),
+            "In a vehicle with the menu closed, NUM * asks the game for the next track or station (SKIP_RADIO_FORWARD, the "
+            "row below), without a notification; the station index goes into the log. Lab until the log shows it works."),
         lab(action("Radio: skip forward", [] { moreRadioSkip(); }),
             "AUDIO SKIP_RADIO_FORWARD() (0x71D163DA92244226, no arguments, NativeDB corroborated): the game's own "
             "'next track/station' call. Logs DOES_PLAYER_VEH_HAVE_RADIO, the station index and IS_RADIO_RETUNING "
@@ -3249,8 +3259,9 @@ void build() {
             "sky (Miami-like values). Weather state addresses: facts from VODKA's notes."),
         described(choice("Widget position", &vhgs::g_widgetPos, {"Top right", "Top left", "Bottom right", "Bottom left"}),
             "Where the weather widget sits over the game (In game or Both)."),
-        described(choice("Widget units", &vhgs::g_unit, {"\xC2\xB0" "C, kph", "\xC2\xB0" "F, mph"}),
-            "Temperature and wind units of the weather widget."),
+        described(choice("Widget units", &vhgs::g_unitPick, {"Like the game", "\xC2\xB0" "C, kph, km", "\xC2\xB0" "F, mph, miles"}),
+            "Units of the weather widget, the speedometer, the trip computer, the navigation widget, the session stats and "
+            "the built-in Lua mods. Like the game: the game's own setting (Vice City is in the US, so it says miles)."),
         section("Fix game weather"),
         lab(toggle("Fix game weather", &vhports::wfix::g_on, [](bool) { vhports::wfix::changed(); }),
             "The 1.0.2.1 weather is stuck: always early winter, and weather a mission sets stays for hours. On: the season "
@@ -3342,6 +3353,33 @@ void build() {
             "letting go returns to the set speed. Shown inside the speedometer, never as a notification. The built-in Lua mod Cruise control "
             "stands aside while these keys are on. Method of VISE's cruise control (MIT)."),
         described(action("Cruise control on / off", [] { vhgs::cruiseToggle(); }), "The same as NUM 9."),
+        described(toggle("Trip computer (NUM 3)", &vhgs::g_tripOn),
+            "Inside the speedometer, in the pill under the speed while the cruise control is off: NUM 3 steps through trip "
+            "distance, average speed, driving time and range; NUM 3 held for a second starts a new trip. Counted from the "
+            "vehicle's speed five times a second, only while it moves. Range is an estimate (distance per fuel used since "
+            "the fuel was last higher); the game has no consumption value."),
+        described(choice("Navigation widget", &vhgs::g_navWidget, {"Off", "On"}),
+            "A banner at the top of the screen while a waypoint is set: the next turn as a symbol in a glowing badge, the "
+            "distance to it, the instruction and the distance left, a small arrow that points where the road takes you (in "
+            "a vehicle from the car's nose) and a bar that fills as the turn comes closer; the time to the waypoint or the "
+            "turn after it on the right. The route is the game's own, read from its GPS data (a fixed read path, a few "
+            "times a second, at most 256 points); it is there within moments of setting the waypoint. Without a route: "
+            "the direct distance. In testing. Dark glass a little denser by day, white text with a soft rim. The arrow "
+            "moves every frame, worked out from the copied route; nothing without a waypoint."),
+        described(action("Arrange widgets on the screen", [] { arrangeStart(); }),
+            "Shows the weather widget, the speedometer and the navigation widget with frames instead of the menu: drag them "
+            "with the mouse wherever you like. R puts the one under the mouse back to its default place, ENTER or F4 keeps, "
+            "ESC cancels. The places are kept in ViceMenu_Widgets.ini beside the menu (keep it when you update)."),
+        described(choice("Weather widget size", &vhgs::g_sizePick[0], kWidgetSizes, [](int) { vhgs::sizeChanged(0); }),
+            "60 to 160 % of the normal size, text and art alike. Kept in ViceMenu_Widgets.ini. Also + / - while arranging "
+            "the widgets, on the one under the mouse."),
+        described(choice("Speedometer size", &vhgs::g_sizePick[1], kWidgetSizes, [](int) { vhgs::sizeChanged(1); }),
+            "60 to 160 % of the normal size, the cruise control and trip pill with it. Kept in ViceMenu_Widgets.ini."),
+        described(choice("Navigation widget size", &vhgs::g_sizePick[2], kWidgetSizes, [](int) { vhgs::sizeChanged(2); }),
+            "60 to 160 % of the normal size. Kept in ViceMenu_Widgets.ini."),
+        described(action("Put all widgets back", [] { vhgs::resetPlaces(); notify("Widgets: all back at their default places and sizes"); }),
+            "The weather widget, the speedometer and the navigation widget back at their default places and at 100 % "
+            "(corner and position choices count again)."),
         action("Log position", [] {
             Vector3 p = ENTITY::GET_ENTITY_COORDS(mover(), FALSE);
             char b[96];
@@ -3383,6 +3421,12 @@ void build() {
             "Native night vision 0x2F40D851A5AE175E(TRUE), re-applied every 0.5 s; OFF calls it with FALSE and clears "
             "the screen filter, as the cheat table does."),
         action("Clear screen effects", [] { GRAPHICS::CLEAR_TIMECYCLE_MODIFIER(); }),
+        lab(toggle("Vignette and screen effects off", &g_noScreenEffects, [](bool on) { g_noFxLastIndex = -2; if (on) tickNoScreenEffects(); }),
+            "Every 0.5 s clears the timecycle modifier the game's scripts set (darker or tinted screen, CLEAR_TIMECYCLE_"
+            "MODIFIER) and stops the animated screen effects (ANIMPOSTFX_STOP_ALL: blur, flashes, the wasted and "
+            "drunk looks). Waits while Vision, Night vision or the snow preset is on. The weather's own dark screen "
+            "edges are no modifier: VODKA's F10 menu has Vignette and Dark screen edges for those. The log says "
+            "which modifier was cleared."),
     }};
 
     g_pages[VEHICLE_HANGAR_P] = {"Vehicle Hangar", {action("Open the vehicle model catalogue", [] {})}};
@@ -3564,6 +3608,9 @@ void build() {
         }), "What the menu cost the game in the last full minute: menu ticks a second, how long the game ran between "
             "two ticks (its frame) and how often it stood over 100 ms, and what the menu took per tick. The log has a "
             "line every minute, the parts that cost most, and a line for each stall with what the menu did just before."),
+        confirmed(described(action("Reset the session stats", [] { vhstats::resetAll(); }),
+            "Sets the all-time totals of the Session stats card on Home back to zero (ViceMenu_Stats.ini beside the menu). "
+            "Keep that file when you update: without it the totals start again."), "Reset the all-time session stats?"),
         confirmed(described(action("Reset all values", [] { resetAllValues(); }),
                             "Puts every switch and choice back to its value at game start and undoes what it changed (same "
                             "as switching each one off). Labs goes OFF unless 'Keep Labs and spawning unlocked' is ON. "
@@ -4038,6 +4085,31 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-20  Release 0.7.0",
+        "Navigation banner with the next turn from the game's own route, trip computer, arranging and resizing the "
+        "widgets, session stats on Home, day of the week and sun showers in the weather widget, units like the game. "
+        "Details below."));
+    rows.push_back(note("2026-12-20  Widget sizes",
+        "Weather widget, speedometer and navigation banner each 60 to 160 % (rows under Speedometer, trip and "
+        "navigation, or + / - while arranging), kept in ViceMenu_Widgets.ini. The banner sits under the game's compass."));
+    rows.push_back(note("2026-12-20  Navigation banner with turns",
+        "The navigation widget is a banner at the top now: the next turn, the distance to it, the distance left and a "
+        "bar, from the game's own route (read from its GPS data) right after you set the waypoint; the arrow follows "
+        "the road smoothly. In testing."));
+    rows.push_back(note("2026-12-20  Units like the game, navigation arrow",
+        "Widget units: like the game by default (miles in Vice City), also for the built-in Lua mods. The navigation "
+        "arrow turns each frame and points from the car's nose."));
+    rows.push_back(note("2026-12-19  Trip computer, navigation widget, arranging widgets",
+        "Trip computer in the speedometer (NUM 3). Navigation widget while a waypoint is set, nearly see-through. Arrange "
+        "widgets on the screen: drag them with the mouse, kept in ViceMenu_Widgets.ini (keep it when you update). Sun "
+        "shower in the weather widget."));
+    rows.push_back(note("2026-12-19  Session stats, day of the week, radio key",
+        "Home: Session stats (play time, distance driven and on foot, top speed, money earned and spent, wanted levels "
+        "shaken off, deaths; this session and all time, kept in ViceMenu_Stats.ini - keep it when you update). Weather "
+        "widget with the day of the week. [Lab] Radio: next track on NUM *. [Lab] Vignette and screen effects off."));
+    rows.push_back(note("2026-12-19  Weather widget, round and consistent",
+        "Round corners (the glass panel had another aspect than the widget), the weather that dominates names the card "
+        "and picks the symbol (no more \"Sunny\" beside a rain cloud), Steady from 97 %, a cleaner layout."));
     rows.push_back(note("2026-12-19  Release 0.6.0",
         "Two widgets: the weather widget and the speedometer with cruise control, in rounded glass; field of view, "
         "density, map-click teleport, spawn and get in, real explosions, more chaos in riots and civil war, the pause "
@@ -5725,6 +5797,25 @@ void restoreSnow() {
     if (g_visionMode) moreSetVision(g_visionMode);
     if (g_snowState.wind) MISC::SET_WIND_SPEED(g_wind > 0 ? kWind[std::clamp(g_wind, 0, 3)] : -1.f);
     g_snowState.wind = false;
+}
+
+// Vignette and screen effects off (2026-12-19, Lab): every 0.5 s the scripts' timecycle modifier is cleared
+// (CLEAR_TIMECYCLE_MODIFIER, when GET_TIMECYCLE_MODIFIER_INDEX says one is set) and the animated screen effects are
+// stopped (ANIMPOSTFX_STOP_ALL). Left alone while the menu's own Vision filter, night vision or snow preset is on.
+// The darker screen edges of the weather itself are not a modifier: the layer's own Vignette / Dark screen edges
+// options (VODKA F10 menu) take those out in the shaders.
+bool g_noScreenEffects = false;
+int g_noFxLastIndex = -2;
+void tickNoScreenEffects() {
+    if (!g_noScreenEffects || g_visionMode || g_labs.nightVision || g_snowState.saved) return;
+    const int index = GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX();
+    if (index != g_noFxLastIndex) {
+        g_noFxLastIndex = index;
+        logLine(("ViceMenu: screen effects off: timecycle modifier index " + std::to_string(index) +
+                 (index >= 0 ? " (cleared)" : " (none set)")).c_str());
+    }
+    if (index >= 0) GRAPHICS::CLEAR_TIMECYCLE_MODIFIER();
+    GRAPHICS::ANIMPOSTFX_STOP_ALL();
 }
 
 void applySnowPreset(int index) {
@@ -10908,16 +10999,74 @@ bool gameWindowFocused() {
     return pid == GetCurrentProcessId();
 }
 
+// ---- Arrange widgets (2026-12-19): the menu stays open for its mouse cursor and input block, but instead of the panel
+// the widgets are shown with frames (game_state.inc drawArrange); drag them with the left button.
+bool g_arrange = false;
+int g_arrangeHeld = -1, g_arrangeHot = -1;
+float g_arrangeGrabX = 0.f, g_arrangeGrabY = 0.f;
+bool g_arrangeMouse = false, g_arrangeEnter = false, g_arrangeR = false, g_arrangePlus = false, g_arrangeMinus = false;
+void arrangeStart() {
+    vhgs::arrangeBegin();
+    g_arrange = true;
+    g_arrangeHeld = -1;
+    g_arrangeMouse = keyDownRaw(VK_LBUTTON);  // the click on the row itself is no grab
+    g_arrangeEnter = keyDownRaw(VK_RETURN);
+    logLine("ViceMenu: arrange widgets: started");
+}
+void arrangeEnd(bool keep) {
+    if (!g_arrange) return;
+    g_arrange = false;
+    g_arrangeHeld = -1;
+    if (keep) vhgs::savePlaces();
+    else vhgs::arrangeCancel();
+    logLine(keep ? "ViceMenu: arrange widgets: kept (ViceMenu_Widgets.ini)" : "ViceMenu: arrange widgets: cancelled");
+    notify(keep ? "Widgets: places kept" : "Widgets: back where they were");
+}
+void handleArrangeInput() {
+    if (take(K_BACK)) return arrangeEnd(false);
+    const bool enter = keyDownRaw(VK_RETURN);
+    if ((enter && !g_arrangeEnter) || take(K_SELECT)) { g_arrangeEnter = enter; return arrangeEnd(true); }
+    g_arrangeEnter = enter;
+    float mx = 0.f, my = 0.f;
+    const bool have = overlayMousePosition(&mx, &my);
+    g_arrangeHot = have ? vhgs::widgetAt(mx, my) : -1;
+    const bool r = keyDownRaw('R');
+    if (r && !g_arrangeR && g_arrangeHot >= 0 && g_arrangeHeld < 0) vhgs::resetPlace(g_arrangeHot);
+    g_arrangeR = r;
+    // + / - (main keys or numpad): the widget under the mouse (or in hand) a size step bigger or smaller.
+    const int target = g_arrangeHeld >= 0 ? g_arrangeHeld : g_arrangeHot;
+    const bool plus = keyDownRaw(VK_OEM_PLUS) || keyDownRaw(VK_ADD), minus = keyDownRaw(VK_OEM_MINUS) || keyDownRaw(VK_SUBTRACT);
+    if (plus && !g_arrangePlus && target >= 0) vhgs::resizeWidget(target, 1);
+    if (minus && !g_arrangeMinus && target >= 0) vhgs::resizeWidget(target, -1);
+    g_arrangePlus = plus;
+    g_arrangeMinus = minus;
+    const bool down = keyDownRaw(VK_LBUTTON);
+    if (down && !g_arrangeMouse && have && g_arrangeHot >= 0) {
+        float x, y, w, h;
+        vhgs::widgetBox(g_arrangeHot, x, y, w, h);
+        g_arrangeHeld = g_arrangeHot;
+        g_arrangeGrabX = mx - x;
+        g_arrangeGrabY = my - y;
+    }
+    if (down && have && g_arrangeHeld >= 0) vhgs::moveWidget(g_arrangeHeld, mx - g_arrangeGrabX, my - g_arrangeGrabY);
+    if (!down) g_arrangeHeld = -1;
+    g_arrangeMouse = down;
+    for (auto& p : g_pressed) InterlockedExchange(&p, 0);  // no other menu key acts while arranging
+}
+
 void handleInput() {
     if (take(K_OPEN)) setMenuOpen(!g_open);
+    if (!g_open && g_arrange) arrangeEnd(true);  // F4 keeps the places and closes the menu
     if (!g_open) {
         for (auto& p : g_pressed) InterlockedExchange(&p, 0);
         return;
     }
     if (!gameWindowFocused()) {
+        if (g_arrange) arrangeEnd(true);
         setMenuOpen(false);
         return;
     }
+    if (g_arrange) return handleArrangeInput();
     if (g_nameDialog.open) handleNameDialogInput();
     else if (g_confirm.open) handleConfirmInput();
     else if (miniShown()) handleMiniInput();
@@ -11795,7 +11944,7 @@ void drawHubChrome(int activePage) {
     frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
     frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.6.0";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.7.0";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();
@@ -11940,6 +12089,7 @@ void drawConfirmDialog() {
 
 void draw() {
     g_hitRegions.clear();
+    if (g_arrange) return vhgs::drawArrange(g_arrangeHot, g_arrangeHeld);  // Arrange widgets: no panel
     if (g_stack.empty()) selectMenuPage(MAIN);
     if (miniShown()) {
         drawMiniBar();
@@ -11970,6 +12120,7 @@ void draw() {
 void drawHud() {
     vhgs::tick();
     vhgs::drawWidget();
+    vhstats::tick();  // Home: session stats (session_stats.inc), once a second
     if (S.showCoords) {
         Entity e = mover();
         Vector3 p = ENTITY::GET_ENTITY_COORDS(e, FALSE);
@@ -11979,6 +12130,7 @@ void drawHud() {
         vhtheme::text(b, 0.50f, 0.009f, 0.018f, kText, 1);
     }
     vhgs::drawSpeedo(S.showSpeed);  // 2026-12-19: a round gauge while driving (game_state.inc); cruise control shows there
+    vhgs::drawNav(S.showSpeed, false);  // 2026-12-19: the navigation widget, only with a waypoint
 }
 
 // With ViceMenu.selftest beside the .asi: once in the world, check reads and
@@ -12198,6 +12350,7 @@ void shutdownMenuPlugin() {
     g_signalsEnabled = false;
 }
 
+#include "session_stats.inc"
 #include "upstream_features.inc"
 
 }  // namespace

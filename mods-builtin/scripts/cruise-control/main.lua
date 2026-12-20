@@ -1,5 +1,5 @@
--- Cruise control: numpad 9 holds the speed you drive at (at least 20 km/h); braking (S or Space), leaving the car or
--- a crash turns it off. Numpad + and - change the speed by 10 km/h. Also a speed limiter: the car never goes faster
+-- Cruise control: numpad 9 holds the speed you drive at (at least 20 kph); braking (S or Space), leaving the car or
+-- a crash turns it off. Numpad + and - change the speed by 10 kph or 10 mph (as the menu's units). Also a speed limiter: the car never goes faster
 -- than the set speed. Built-in mod of VINCO (MIT), off until you switch it on in MODS > Built-in.
 -- After VISE's vehicle_cruise_control.luau (github.com/letilav0/VISE, MIT): SET_VEHICLE_FORWARD_SPEED eased towards the
 -- target on all four wheels, off on brake.
@@ -20,6 +20,13 @@ local function myCar()
   return me and n("PED::GET_VEHICLE_PED_IS_USING", me, false)
 end
 local function kmh(v) return n("ENTITY::GET_ENTITY_SPEED", v) * 3.6 end
+-- Units as the menu shows them (vh.units, since 2026-12-20; older builds: metric).
+local function imperial() return vh.has("units") and vh.units() == "imperial" end
+local function shown(k) -- the set speed (kept in kph) in the menu's units
+  if imperial() then return math.floor(k * 0.621371 + 0.5) .. " mph" end
+  return math.floor(k + 0.5) .. " kph"
+end
+local function step() return imperial() and 16.09344 or STEP end  -- 10 mph or 10 kph
 
 local function stop(why)
   if not on then return end
@@ -36,14 +43,14 @@ local function toggle()
   if now >= MIN_KMH then target = math.min(MAX_KMH, math.floor(now + 0.5)) end
   vh.store.set("target_kmh", target)
   on, car, last = true, v, now
-  vh.notify("Cruise control on: " .. target .. " km/h")
+  vh.notify("Cruise control on: " .. shown(target))
 end
 
 local function change(by)
   if aside() then return end
   target = math.max(MIN_KMH, math.min(MAX_KMH, target + by))
   vh.store.set("target_kmh", target)
-  vh.notify("Cruise control: " .. target .. " km/h")
+  vh.notify("Cruise control: " .. shown(target))
 end
 
 vh.on_frame(function()
@@ -67,12 +74,12 @@ vh.on_frame(function()
 end)
 
 vh.hotkey("NUMPAD9", toggle)
-vh.hotkey("ADD", function() change(STEP) end)
-vh.hotkey("SUBTRACT", function() change(-STEP) end)
+vh.hotkey("ADD", function() change(step()) end)
+vh.hotkey("SUBTRACT", function() change(-step()) end)
 local page = vh.page("Cruise control")
 page:action("Cruise control on / off", toggle)
-page:action("Faster (+10 km/h)", function() change(STEP) end)
-page:action("Slower (-10 km/h)", function() change(-STEP) end)
+page:action("Faster (+10 kph / mph)", function() change(step()) end)
+page:action("Slower (-10 kph / mph)", function() change(-step()) end)
 page:toggle("Speed limiter (never faster than the set speed)", limiter, function(x)
   limiter = x
   vh.store.set("limiter", x)

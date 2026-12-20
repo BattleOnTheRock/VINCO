@@ -1456,7 +1456,7 @@ for rva in ("0x09848C01", "0x0ABBE2E0", "0x0ABBE2E1", "0x07446278", "0x0999ABD8"
 assert "if (!inGame() || g_open || screen()) return;" in gs
 # 2026-12-19: widget in game / in the menu / both; in the corner; on Home; density through natives where VODKA holds the getter
 assert '{"Off", "In game", "In the menu", "Both"}' in menu and 'choice("Widget position", &vhgs::g_widgetPos' in menu
-assert "const float x = right ? 1.f - w - mx : mx;" in gs and "    const float y = bottom ? (right ? 1.f - h - my : 0.58f) : my;" in gs
+assert "x = right ? 1.f - kWeatherW * s - mx : mx;" in gs and "    y = bottom ? (right ? 1.f - kWeatherH * s - my : 0.58f) : my;" in gs
 assert "if (page == MAIN) y += vhgs::drawMenuCard(x, y, w);" in (ROOT / "menu/redesign_view.inc").read_text(encoding="utf-8") and "if (!inMenu()) return 0.f;" in gs
 assert "g_densNative[i] = true;" in gs and "if (!vhgs::g_densNative[1]) VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME" in menu
 assert "The game has no temperature: it is an estimate" in menu
@@ -1548,3 +1548,73 @@ assert "assets/brand/VINCO_Speedo.png" in (ROOT / "CMakeLists.txt").read_text(en
 if (ROOT / "tools/export_public_repo.py").exists():  # maintainer-only, not in the public repository
     assert "assets/brand/VINCO_Speedo.png" in (ROOT / "tools/export_public_repo.py").read_text(encoding="utf-8")
 print("speedometer atlas checks PASS")
+
+# 2026-12-19: the weather panel tile has the widget's aspect (round corners, not ellipses); the card names the weather
+# that dominates, so the symbol and the name never disagree
+import re as _re
+_h = (ROOT / "menu/speedo_atlas.h").read_text(encoding="utf-8")
+_pw, _ph = map(int, _re.search(r"kPanel\[4\] = \{\d+, \d+, (\d+), (\d+)\}", _h).groups())
+_gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+_ww, _wh = map(float, _re.search(r"constexpr float kWeatherW = ([0-9.]+)f, kWeatherH = ([0-9.]+)f;", _gs).groups())
+assert abs(_pw / _ph - _ww * 16 / 9 / _wh) < 0.03, ("weather panel aspect", _pw / _ph, _ww * 16 / 9 / _wh)
+assert "t.sky = nextRules ? nextName : prevName;" in _gs and "Sky shown = nextRules ? nextSky : prevSky;" in _gs and "t.icon = skyIcon(shown, night);" in _gs
+print("weather widget checks PASS")
+
+# 2026-12-19: session stats on Home (kept in ViceMenu_Stats.ini, the card says to keep it), day of week, radio key
+_ss = (ROOT / "menu/session_stats.inc").read_text(encoding="utf-8")
+assert 'menuFile(L"ViceMenu_Stats.ini")' in _ss and "Keep this file when you update" in _ss
+assert "d > 350.0" in _ss and "g_lastCash = -1;" in _ss, "teleports and loads must not count"
+assert "VirtualQuery(" not in _ss
+_rv = (ROOT / "menu/redesign_view.inc").read_text(encoding="utf-8")
+assert "if (page == MAIN) y += vhstats::drawHomeCard(x, y, w);" in _rv
+_gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+assert "CLOCK::GET_CLOCK_DAY_OF_WEEK()" in _gs and "if (dow >= 0 && dow < 7)" in _gs
+assert "if (!g_radioKey || !g_labsEnabled || g_open) return;" in _gs
+assert "if (!g_noScreenEffects || g_visionMode || g_labs.nightVision || g_snowState.saved) return;" in menu
+assert 'lab(toggle("Vignette and screen effects off"' in menu
+print("session stats checks PASS")
+
+# 2026-12-19: trip computer, navigation widget, sun shower, arrange widgets
+_gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+assert "const bool down = keyDown(VK_NUMPAD3);" in _gs and "now - g_trip.downAt > 1000" in _gs, "NUM 3 steps, held resets"
+assert "} else if (hint && g_tripOn) {" in _gs, "the trip value only when the cruise control has nothing to say"
+assert "g_nav.on && !g_nav.haveRoute && now - g_nav.setAt < 8000 ? 150 : 300" in _gs and "ENTITY::GET_ENTITY_HEADING(v) : CAM::GET_GAMEPLAY_CAM_ROT(2).z" in _gs, "route reads stay rare; the arrow from the car's nose"
+assert "HUD::IS_WAYPOINT_ACTIVE() && readWaypointPlace(&g_nav.dest)" in _gs
+assert "void rimText(" in _gs and "const float glass = 0.62f + 0.28f * light;" in _gs, "navigation: glass denser by day, rimmed text"
+assert "VirtualQuery(" not in _gs.split("// ---- Navigation banner")[1].split("// The same card in the menu")[0]
+assert 'has(n, "shower_clear")' in _gs and "return SUNSHOWER;" in _gs and "shown = SUNSHOWER;" in _gs
+assert 'menuFile(L"ViceMenu_Widgets.ini")' in _gs and "void moveWidget(int i, float x, float y)" in _gs
+_sa = (ROOT / "menu/speedo_atlas.h").read_text(encoding="utf-8")
+assert "constexpr int kHead = " in _sa and "kHeadAt[72][2]" in _sa and "kIconAt[9][2]" in _sa and "constexpr int kCap[4]" in _sa
+assert "if (g_arrange) return vhgs::drawArrange(g_arrangeHot, g_arrangeHeld);" in menu
+assert "if (g_arrange) return handleArrangeInput();" in menu and "arrangeEnd(false)" in menu
+assert 'action("Arrange widgets on the screen", [] { arrangeStart(); })' in menu
+print("trip, navigation and arrange checks PASS")
+
+# 2026-12-20: units like the game, also for the Lua mods
+assert "MISC::SHOULD_USE_METRIC_MEASUREMENTS()" in _gs and "if (g_tempF) snprintf(temp" in _gs
+assert '{"units", vhUnits}' in (ROOT / "menu/luahost.cpp").read_text(encoding="utf-8")
+for _m in ("cruise-control", "speed-records", "courier", "taxi", "houses"):
+    _src = (ROOT / "mods-builtin/scripts" / _m / "main.lua").read_text(encoding="utf-8")
+    assert "km/h" not in _src and 'vh.units() == "imperial"' in _src, _m
+print("units checks PASS")
+
+# 2026-12-20: the waypoint's own route from the game's GPS slots (fixed read path, few points, twice a second)
+assert "constexpr uint64_t kRvaGpsSlots = 0x07BC7E88;" in _gs and "kGpsSlotSize = 0x2FB90" in _gs and "kGpsReadPoints = kRoutePts" in _gs and "constexpr int kRoutePts = 256;" in _gs
+assert "readGpsRoute() && g_nav.length >= g_nav.straight * 0.8f" in _gs, "a GPS length only when plausible"
+assert "void trackRoute(const Vector3& p)" in _gs and "1.f - std::exp(-dt * 9.f)" in _gs, "the arrow every frame, eased by time"
+assert "g_nav.slowAt = now + 150;" in _gs, "a new waypoint is read at once"
+assert "kNavW = 0.235f, kNavH = 0.066f" in _gs and "y = 0.1f;" in _gs, "smaller, under the game's compass (2026-12-20)"
+assert "VirtualQuery(" not in _gs
+print("gps route checks PASS")
+
+# 2026-12-20: widget sizes (menu rows and + / - while arranging), drawn through the scaling helpers
+_gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
+for _f in ("void drawWeatherBody() {", "void drawSpeedo(bool shown) {", "void drawNav(bool, bool preview) {"):
+    _b = _gs[_gs.index(_f):]; _b = _b[:_b.index("\n}\n")]
+    assert "vhtheme::" not in _b and "drawImageRegion(" not in _b and "WidgetScale scaled(" in _b, _f
+assert 'snprintf(b, sizeof(b), "%s_size=%d\\n", keys[i], 60 + 10 * g_sizePick[i]);' in _gs
+for _r in ("Weather widget size", "Speedometer size", "Navigation widget size"):
+    assert f'choice("{_r}", &vhgs::g_sizePick[' in menu, _r
+assert "vhgs::resizeWidget(target, 1)" in menu
+print("widget size checks PASS")

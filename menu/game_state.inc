@@ -172,7 +172,7 @@ const std::string& weatherName(Hash h) {
     return g_wxNames.emplace(h, nameForHash(h, kWeatherNameGuesses, std::size(kWeatherNameGuesses))).first->second;
 }
 
-enum Sky { CLEAR, PARTLY, CLOUDY, HAZE, FOG, DRIZZLE, RAIN, HEAVY, STORM, HURRICANE, HAIL, SAND, UNKNOWN };
+enum Sky { CLEAR, PARTLY, CLOUDY, HAZE, FOG, DRIZZLE, RAIN, HEAVY, STORM, HURRICANE, HAIL, SAND, SUNSHOWER, UNKNOWN };
 bool has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
 Sky skyOf(const std::string& n) {
     if (n.empty()) return UNKNOWN;
@@ -180,6 +180,8 @@ Sky skyOf(const std::string& n) {
     if (has(n, "tropical") || has(n, "thunder") || has(n, "storm") || has(n, "lightning")) return has(n, "sandstorm") ? SAND : STORM;
     if (has(n, "hail")) return HAIL;
     if (has(n, "heavyrain") || has(n, "heavyshower")) return HEAVY;
+    // Rain with the sun out (2026-12-19): the game's am_shower_clear / _thin / _mixed; _mixedh and _thick are plain rain.
+    if (has(n, "shower_clear") || has(n, "shower_thin") || (has(n, "shower_mixed") && !has(n, "shower_mixedh"))) return SUNSHOWER;
     if (has(n, "drizzle")) return DRIZZLE;
     if (has(n, "rain") || has(n, "shower")) return RAIN;
     if (has(n, "fog") || has(n, "mist")) return FOG;
@@ -204,6 +206,8 @@ std::string friendlyName(std::string n, Hash h) {
         {"highpressure", "high pressure"}, {"heavyrain", "heavy rain"}, {"heavyshowera", "heavy showers"},
         {"heavyshowerb", "heavy showers"}, {"veryfoggy", "very foggy"}, {"veryhaze", "very hazy"}, {"seafog", "sea fog"},
         {"patchymist", "patchy mist"}, {"thunder_lightning", "thunder and lightning"}, {"thunder_storm", "thunderstorm"},
+        {"shower_clear", "sun shower"}, {"shower_thin", "light sun shower"}, {"shower_mixedh", "sun and heavy showers"},
+        {"shower_mixed", "sun and showers"}, {"shower_thick", "heavy showers"},
         {"cooln", "cool"}, {"mixedh", "mixed"}, {"overcastdark", "dark overcast"}};
     for (const auto& w : kWords) {
         const size_t p = n.find(w.first);
@@ -226,6 +230,7 @@ const char* skyIcon(Sky s, bool night) {
         case HURRICANE: return "\xF0\x9F\x8C\x80";                           // cyclone
         case HAIL: return "\xE2\x9D\x84";                                    // snowflake
         case SAND: return "\xF0\x9F\x92\xA8";                                // dash (wind)
+        case SUNSHOWER: return night ? "\xF0\x9F\x8C\xA7" : "\xF0\x9F\x8C\xA6";  // rain cloud / sun behind rain cloud
         default: return "\xE2\x98\x81";
     }
 }
@@ -234,6 +239,7 @@ uint32_t skyColour(Sky s, bool night) {
         case CLEAR: return night ? 0xC9D4FFFF : 0xFFD54AFF;
         case PARTLY: return 0xFFE08AFF;
         case DRIZZLE: case RAIN: case HEAVY: return 0x6FB7FFFF;
+        case SUNSHOWER: return night ? 0x6FB7FFFF : 0xB8DCA0FF;  // between sun yellow and rain blue
         case STORM: case HURRICANE: return 0xC9A2FFFF;
         default: return 0xD6DCE5FF;
     }
@@ -245,7 +251,7 @@ float temperatureC(int month, float hour, Sky sky) {
     static const float kLow[12] = {16.f, 17.f, 18.5f, 20.5f, 23.f, 24.5f, 25.f, 25.5f, 25.f, 23.f, 20.f, 17.5f};
     struct Mod { float swing, offset; };
     static const Mod kMods[] = {{1.0f, 0.5f}, {0.9f, 0.f}, {0.6f, -0.5f}, {0.9f, 0.5f}, {0.4f, -0.5f}, {0.5f, -1.5f},
-                                {0.35f, -2.5f}, {0.25f, -3.5f}, {0.3f, -3.5f}, {0.2f, -4.f}, {0.3f, -6.f}, {1.f, 1.f}, {0.8f, 0.f}};
+                                {0.35f, -2.5f}, {0.25f, -3.5f}, {0.3f, -3.5f}, {0.2f, -4.f}, {0.3f, -6.f}, {1.f, 1.f}, {0.6f, -1.f} /* sun shower */, {0.8f, 0.f}};
     month = std::clamp(month, 0, 11);
     constexpr float kPi = 3.14159265f;
     float curve;
@@ -260,7 +266,30 @@ int g_widget = 0;     // 0 off, 1 in game, 2 in the menu (Home), 3 both
 int g_widgetPos = 0;  // in game: 0 top right, 1 top left, 2 bottom right, 3 bottom left
 bool inGame() { return g_widget == 1 || g_widget == 3; }
 bool inMenu() { return g_widget == 2 || g_widget == 3; }
-int g_unit = 0;    // 0 Celsius and kph, 1 Fahrenheit and mph
+int g_unitPick = 0;  // Widget units: 0 like the game, 1 Celsius and kph, 2 Fahrenheit and mph
+int g_unit = 0;      // in use for speed and distance: 0 kph and km, 1 mph and miles
+bool g_tempF = false;  // in use for temperature: Fahrenheit
+// Like the game (2026-12-20): the game's own settings, SHOULD_USE_METRIC_MEASUREMENTS (speed, distance) and
+// _SHOULD_USE_METRIC_TEMPERATURE; Vice City is in the US, so the game itself says miles. Read every two seconds and
+// logged when they change.
+ULONGLONG g_unitAt = 0;
+int g_unitLogged = -1;
+void tickUnits() {
+    if (g_unitPick == 1) { g_unit = 0; g_tempF = false; return; }
+    if (g_unitPick == 2) { g_unit = 1; g_tempF = true; return; }
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_unitAt < 2000 || !ready()) return;
+    g_unitAt = now;
+    const bool metric = MISC::SHOULD_USE_METRIC_MEASUREMENTS() != FALSE, celsius = MISC::_SHOULD_USE_METRIC_TEMPERATURE() != FALSE;
+    g_unit = metric ? 0 : 1;
+    g_tempF = !celsius;
+    const int state = (metric ? 1 : 0) | (celsius ? 2 : 0);
+    if (state != g_unitLogged) {
+        g_unitLogged = state;
+        logLine((std::string("ViceMenu: units like the game: ") + (metric ? "metric" : "miles") + ", " +
+                 (celsius ? "Celsius" : "Fahrenheit")).c_str());
+    }
+}
 struct WidgetText { bool valid = false; std::string icon, temp, sky, next, extra; uint32_t iconColour = 0xFFFFFFFF; } g_wt;
 ULONGLONG g_wtAt = 0;
 Hash g_lastPrev = 0, g_lastNext = 0;
@@ -275,24 +304,31 @@ void updateWidget() {
     const Weather w = readWeather();
     WidgetText t;
     Sky prevSky = UNKNOWN, nextSky = UNKNOWN;
+    // The weather that dominates names the card and picks the symbol: past half way the next weather is the one you see,
+    // and from 97 % on the change is done (the game can sit at 100 % for a long time before it swaps the pair).
+    const bool nextRules = w.ok && w.blending && w.interp >= 0.5f, done = w.ok && w.blending && w.interp >= 0.97f;
     if (w.ok) {
         const std::string& pn = weatherName(w.prev);
         prevSky = skyOf(pn);
-        t.sky = friendlyName(pn, w.prev);
-        if (w.blending) {
-            const std::string& nn = weatherName(w.next);
-            nextSky = skyOf(nn);
-            char b[96];
-            snprintf(b, sizeof(b), "\xE2\x86\x92 %s  %d %%", friendlyName(nn, w.next).c_str(), static_cast<int>(w.interp * 20.f + 0.5f) * 5);
-            t.next = b;
-        } else {
+        if (w.blending) nextSky = skyOf(weatherName(w.next));
+        const std::string prevName = friendlyName(pn, w.prev);
+        const std::string nextName = w.blending ? friendlyName(weatherName(w.next), w.next) : std::string();
+        t.sky = nextRules ? nextName : prevName;
+        char line[96];
+        if (!w.blending || done) {
             t.next = "Steady";
+        } else if (!nextRules) {  // turning into the next one
+            snprintf(line, sizeof(line), "\xE2\x86\x92 %s  %d %%", nextName.c_str(), static_cast<int>(w.interp * 20.f + 0.5f) * 5);
+            t.next = line;
+        } else {  // mostly the next one already, the last of the old one fading
+            snprintf(line, sizeof(line), "after %s  %d %%", prevName.c_str(), static_cast<int>(w.interp * 20.f + 0.5f) * 5);
+            t.next = line;
         }
         if (w.prev != g_lastPrev || w.next != g_lastNext) {
             g_lastPrev = w.prev;
             g_lastNext = w.next;
             char b[160];
-            snprintf(b, sizeof(b), "ViceMenu: weather now %s (0x%08X)%s%s", t.sky.c_str(), w.prev, w.blending ? " turning into " : "",
+            snprintf(b, sizeof(b), "ViceMenu: weather now %s (0x%08X)%s%s", prevName.c_str(), w.prev, w.blending ? " turning into " : "",
                      w.blending ? friendlyName(weatherName(w.next), w.next).c_str() : "");
             logLine(b);
         }
@@ -305,42 +341,103 @@ void updateWidget() {
     if (w.ok && w.blending) c = c + (temperatureC(month, hour, nextSky) - c) * w.interp;
     const float wind = MISC::GET_WIND_SPEED();  // m/s
     char temp[32], extra[64];
-    if (g_unit == 1) snprintf(temp, sizeof(temp), "%d \xC2\xB0" "F", static_cast<int>(std::lround(c * 1.8f + 32.f)));
+    if (g_tempF) snprintf(temp, sizeof(temp), "%d \xC2\xB0" "F", static_cast<int>(std::lround(c * 1.8f + 32.f)));
     else snprintf(temp, sizeof(temp), "%d \xC2\xB0" "C", static_cast<int>(std::lround(c)));
     const int shownWind = std::isfinite(wind) && wind >= 0.f ? static_cast<int>(std::lround(wind * (g_unit == 1 ? 2.237f : 3.6f))) : -1;
-    if (shownWind >= 0) snprintf(extra, sizeof(extra), "%02d:%02d  \xC2\xB7  wind %d %s", hours, minutes / 10 * 10, shownWind, g_unit == 1 ? "mph" : "kph");
-    else snprintf(extra, sizeof(extra), "%02d:%02d", hours, minutes / 10 * 10);
-    t.icon = skyIcon(w.blending && w.interp > 0.5f ? nextSky : prevSky, night);
-    t.iconColour = skyColour(w.blending && w.interp > 0.5f ? nextSky : prevSky, night);
+    // The day of the week (2026-12-19): GET_CLOCK_DAY_OF_WEEK, 0 = Sunday as in GTA V; logged once with the date to
+    // check that in this build. Left out when the value is not 0..6.
+    static const char* const kDays[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    const int dow = CLOCK::GET_CLOCK_DAY_OF_WEEK();
+    static bool dowLogged = false;
+    if (!dowLogged) {
+        dowLogged = true;
+        char b[128];
+        snprintf(b, sizeof(b), "ViceMenu: weather widget: day of week %d (%s) on day %d of month %d", dow,
+                 dow >= 0 && dow < 7 ? kDays[dow] : "?", CLOCK::GET_CLOCK_DAY_OF_MONTH(), month);
+        logLine(b);
+    }
+    char when[24];
+    if (dow >= 0 && dow < 7) snprintf(when, sizeof(when), "%s %02d:%02d", kDays[dow], hours, minutes / 10 * 10);
+    else snprintf(when, sizeof(when), "%02d:%02d", hours, minutes / 10 * 10);
+    if (shownWind >= 0) snprintf(extra, sizeof(extra), "%s  \xC2\xB7  wind %d %s", when, shownWind, g_unit == 1 ? "mph" : "kph");
+    else snprintf(extra, sizeof(extra), "%s", when);
+    // Half way between sun and rain both are out: the sun-shower symbol while the change is in its middle.
+    Sky shown = nextRules ? nextSky : prevSky;
+    auto sunny = [](Sky s) { return s == CLEAR || s == PARTLY || s == SUNSHOWER; };
+    auto wet = [](Sky s) { return s == DRIZZLE || s == RAIN || s == SUNSHOWER; };
+    if (w.ok && w.blending && !done && w.interp >= 0.2f && w.interp <= 0.8f &&
+        ((sunny(prevSky) && wet(nextSky)) || (wet(prevSky) && sunny(nextSky))))
+        shown = SUNSHOWER;
+    t.icon = skyIcon(shown, night);
+    t.iconColour = skyColour(shown, night);
     t.temp = temp;
     t.extra = extra;
     t.valid = true;
     g_wt = std::move(t);
 }
 
+// Where a widget sits: its own default, or where it was moved to (Arrange widgets).
+struct Place { float x = -1.f, y = -1.f; };  // top left in screen fractions, -1 = default
+Place g_place[3];                             // 0 weather, 1 speedometer, 2 navigation
+bool placed(int i) { return g_place[i].x >= 0.f && g_place[i].y >= 0.f; }
+
+// ---- Widget sizes (2026-12-20): each widget 60 to 160 % (menu rows, or + / - while arranging), kept in
+// ViceMenu_Widgets.ini. The widgets draw at their normal size around their top left; wText / wRect / wImg scale that
+// drawing while a WidgetScale is alive (nothing else changes, no extra cost).
+int g_sizePick[3] = {4, 4, 4};  // index into 60, 70 ... 160 %: weather, speedometer, navigation
+float widgetScale(int i) { return 0.6f + 0.1f * std::clamp(g_sizePick[i], 0, 10); }
+struct Xf { bool on = false; float ox = 0.f, oy = 0.f, s = 1.f; } g_xf;
+struct WidgetScale {
+    WidgetScale(float ox, float oy, float s) { g_xf = Xf{s != 1.f, ox, oy, s}; }
+    ~WidgetScale() { g_xf = Xf{}; }
+};
+float xfX(float x) { return g_xf.on ? g_xf.ox + (x - g_xf.ox) * g_xf.s : x; }
+float xfY(float y) { return g_xf.on ? g_xf.oy + (y - g_xf.oy) * g_xf.s : y; }
+float xfL(float l) { return g_xf.on ? l * g_xf.s : l; }
+void wText(const char* s, float x, float y, float size, uint32_t c, int align) { vhtheme::text(s, xfX(x), xfY(y), xfL(size), c, align); }
+void wRect(float x, float y, float w, float h, uint32_t c) { vhtheme::rect(xfX(x), xfY(y), xfL(w), xfL(h), c); }
+void wImg(int tex, float x, float y, float w, float h, int sx, int sy, int sw, int sh, float opacity) {
+    drawImageRegion(tex, xfX(x), xfY(y), xfL(w), xfL(h), sx, sy, sw, sh, opacity);
+}
+
+constexpr float kWeatherW = 0.135f, kWeatherH = 0.108f;  // h: the panel tile's aspect (2.22 : 1)
+void weatherBox(float& x, float& y) {
+    if (placed(0)) { x = g_place[0].x; y = g_place[0].y; return; }
+    // In the corner: the same gap to both edges on a 16:9 screen (0.012 of the width = 0.021 of the height).
+    constexpr float mx = 0.012f, my = 0.021f;
+    const bool right = g_widgetPos == 0 || g_widgetPos == 2, bottom = g_widgetPos >= 2;
+    const float s = widgetScale(0);
+    x = right ? 1.f - kWeatherW * s - mx : mx;
+    y = bottom ? (right ? 1.f - kWeatherH * s - my : 0.58f) : my;  // bottom left stays above the minimap
+}
 int speedoTexture();
+void drawWeatherBody();
 void drawWidget() {
     if (!inGame() || g_open || screen()) return;  // hidden in the pause menu, shops and while the menu is open
+    drawWeatherBody();
+}
+void drawWeatherBody() {
     updateWidget();
     if (!g_wt.valid) return;
-    // In the corner: the same gap to both edges on a 16:9 screen (0.012 of the width = 0.021 of the height).
-    constexpr float w = 0.135f, h = 0.098f, mx = 0.012f, my = 0.021f;
-    const bool right = g_widgetPos == 0 || g_widgetPos == 2, bottom = g_widgetPos >= 2;
-    const float x = right ? 1.f - w - mx : mx;
-    const float y = bottom ? (right ? 1.f - h - my : 0.58f) : my;  // bottom left stays above the minimap
+    constexpr float w = kWeatherW, h = kWeatherH;
+    float x, y;
+    weatherBox(x, y);
+    WidgetScale scaled(x, y, widgetScale(0));
     const int tex = speedoTexture();  // the rounded glass panel (2026-12-19: more see-through), the old box without it
     if (tex >= 0) {
-        drawImageRegion(tex, x, y, w, h, vhspeedo::kPanel[0], vhspeedo::kPanel[1], vhspeedo::kPanel[2], vhspeedo::kPanel[3], 1.f);
-        vhtheme::rect(x + 0.004f, y + 0.020f, 0.0022f, h - 0.040f, g_wt.iconColour);
+        wImg(tex, x, y, w, h, vhspeedo::kPanel[0], vhspeedo::kPanel[1], vhspeedo::kPanel[2], vhspeedo::kPanel[3], 1.f);
     } else {
-        vhtheme::rect(x, y, w, h, 0x0E111890);
-        vhtheme::rect(x, y, 0.003f, h, g_wt.iconColour);
+        wRect(x, y, w, h, 0x0E111890);
+        wRect(x, y, 0.003f, h, g_wt.iconColour);
     }
-    vhtheme::text(g_wt.icon.c_str(), x + 0.012f, y + 0.008f, 0.040f, g_wt.iconColour, 0);
-    vhtheme::text(g_wt.temp.c_str(), x + w - 0.010f, y + 0.006f, 0.030f, 0xF2F5F8FF, 2);
-    vhtheme::text(g_wt.sky.c_str(), x + 0.012f, y + 0.050f, 0.015f, 0xF2F5F8FF, 0);
-    if (!g_wt.next.empty()) vhtheme::text(g_wt.next.c_str(), x + 0.012f, y + 0.066f, 0.013f, 0xAEB6C2FF, 0);
-    vhtheme::text(g_wt.extra.c_str(), x + 0.012f, y + 0.081f, 0.012f, 0x8C95A3FF, 0);
+    // Symbol and temperature on one line at the top, then the weather, what it turns into, time and wind, with the
+    // same inset on every side of the rounded panel.
+    constexpr float in = 0.0105f;
+    wText(g_wt.icon.c_str(), x + in, y + 0.010f, 0.036f, g_wt.iconColour, 0);
+    wText(g_wt.temp.c_str(), x + w - in, y + 0.012f, 0.031f, 0xF2F5F8FF, 2);
+    wText(g_wt.sky.c_str(), x + in, y + 0.0535f, 0.0155f, 0xF2F5F8FF, 0);
+    if (!g_wt.next.empty()) wText(g_wt.next.c_str(), x + in, y + 0.0705f, 0.0125f, 0xAEB6C2FF, 0);
+    wText(g_wt.extra.c_str(), x + in, y + 0.0850f, 0.0115f, 0x8C95A3FF, 0);
 }
 
 // ---- Speedometer and cruise control (2026-12-19) ------------------------------------------------------------------
@@ -425,6 +522,7 @@ void tickCruise() {
     VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, (speed + (g_cruise.target - speed) * 0.15f) / unitPerMs(), FALSE);
 }
 
+void tripFuel(const Vehicle& v, float fuel);
 void readCarGauges(const Vehicle& v) {  // fuel, repair and nitrous five times a second, not every frame
     const ULONGLONG now = GetTickCount64();
     if (now < g_speedoCar.nextRead) return;
@@ -432,11 +530,84 @@ void readCarGauges(const Vehicle& v) {  // fuel, repair and nitrous five times a
     alignas(16) Vector3 capacity{}, level{};
     vh::invoke<void>(0x9D3825FF88C2ACF0ull, v, reinterpret_cast<Any>(&capacity), reinterpret_cast<Any>(&level));
     g_speedoCar.fuel = capacity.x > 0.f && std::isfinite(level.x) ? std::clamp(level.x / capacity.x, 0.f, 1.f) : -1.f;
+    tripFuel(v, g_speedoCar.fuel);
     auto norm = [](float h) { return std::isfinite(h) ? std::clamp(h > 1.5f ? h / 1000.f : h, 0.f, 1.f) : 1.f; };
     // This build keeps vehicle health in 0..1 (VISE re-deep); a 0..1000 value is scaled for safety.
     g_speedoCar.repair = std::min(norm(VEHICLE::GET_VEHICLE_ENGINE_HEALTH(v)), norm(VEHICLE::GET_VEHICLE_BODY_HEALTH(v)));
     g_speedoCar.nos = vh::invoke<BOOL>(0xCAC43A3DF62352DDull, v) != FALSE;
     g_speedoCar.nosOn = g_speedoCar.nos && vh::invoke<BOOL>(0x6A3A984C13B3B0E7ull, v) != FALSE;
+}
+
+// ---- Trip computer (2026-12-19): one value in the pill under the speed while the cruise control is off; NUM 3 steps
+// trip -> average -> time -> range, NUM 3 held for a second resets the trip. Counted five times a second from the
+// vehicle's speed (GET_ENTITY_SPEED), only while it moves. Range: the distance driven in this car since the fuel was
+// last higher, divided by the fuel it used (from 2 % on), times the fuel left - an estimate, the game has no
+// consumption value.
+bool g_tripOn = true;
+struct Trip {
+    double dist = 0, moveS = 0, fuelDist = 0;
+    ULONGLONG at = 0, downAt = 0;
+    int page = 0;
+    bool down = false, resetDone = false;
+    Vehicle fuelCar{};
+    float fuelStart = -1.f;
+} g_trip;
+void cruiseSay(const std::string& what, bool off);
+void tickTrip() {
+    if (!ready()) return;
+    const ULONGLONG now = GetTickCount64();
+    if (g_tripOn && !g_open) {
+        const bool down = keyDown(VK_NUMPAD3);
+        if (down && !g_trip.down) { g_trip.downAt = now; g_trip.resetDone = false; }
+        if (down && !g_trip.resetDone && now - g_trip.downAt > 1000) {
+            g_trip.dist = g_trip.moveS = 0;
+            g_trip.resetDone = true;
+            cruiseSay("TRIP RESET", false);
+        }
+        if (!down && g_trip.down && !g_trip.resetDone) g_trip.page = (g_trip.page + 1) % 4;
+        g_trip.down = down;
+    }
+    if (now - g_trip.at < 200) return;
+    const double dt = g_trip.at ? std::min(1.0, (now - g_trip.at) / 1000.0) : 0.0;
+    g_trip.at = now;
+    const Vehicle v = myVehicle();
+    if (!v.valid() || screen()) return;
+    if (v != g_trip.fuelCar) { g_trip.fuelCar = v; g_trip.fuelStart = -1.f; g_trip.fuelDist = 0; }
+    const float s = ENTITY::GET_ENTITY_SPEED(v);
+    if (std::isfinite(s) && s > 0.5f && s < 150.f) {
+        g_trip.dist += s * dt;
+        g_trip.moveS += dt;
+        g_trip.fuelDist += s * dt;
+    }
+}
+void tripFuel(const Vehicle& v, float fuel) {  // from readCarGauges: a higher level (filled up) starts the measure again
+    if (v != g_trip.fuelCar || fuel < 0.f) return;
+    if (g_trip.fuelStart < 0.f || fuel > g_trip.fuelStart + 0.02f) { g_trip.fuelStart = fuel; g_trip.fuelDist = 0; }
+}
+std::string tripText(float fuel) {
+    char b[64];
+    const double perKm = g_unit ? 1609.344 : 1000.0;
+    const char* unitFar = g_unit ? "mi" : "km";
+    switch (g_trip.page) {
+        case 0: snprintf(b, sizeof(b), "TRIP  %.1f %s", g_trip.dist / perKm, unitFar); break;
+        case 1:
+            if (g_trip.moveS < 5) snprintf(b, sizeof(b), "AVERAGE  \xE2\x80\x93");
+            else snprintf(b, sizeof(b), "AVERAGE  %.0f %s", g_trip.dist / g_trip.moveS * (g_unit ? 2.23694 : 3.6), g_unit ? "mph" : "kph");
+            break;
+        case 2: {
+            const long m = static_cast<long>(g_trip.moveS / 60);
+            if (m >= 60) snprintf(b, sizeof(b), "TIME  %ld h %02ld min", m / 60, m % 60);
+            else snprintf(b, sizeof(b), "TIME  %ld min", m);
+            break;
+        }
+        default: {
+            const float used = g_trip.fuelStart - fuel;
+            if (fuel >= 0.f && g_trip.fuelStart >= 0.f && used >= 0.02f && g_trip.fuelDist > 500)
+                snprintf(b, sizeof(b), "RANGE  ~%.0f %s", g_trip.fuelDist / used * fuel / perKm, unitFar);
+            else snprintf(b, sizeof(b), "RANGE  measuring");
+        }
+    }
+    return b;
 }
 
 // The cruise control inside the gauge, under the speed: a green pill while it holds a speed, a dim pill for 2.5 s after
@@ -447,13 +618,17 @@ void drawCruise(float cx, float y, float h, float size, int tex, bool hint) {
     char b[64];
     if (g_cruise.on) {
         snprintf(b, sizeof(b), "CRUISE  %.0f %s", g_cruise.target, unitName());
-        drawImageRegion(tex, cx - w / 2, y, w, h, p[0], p[1], p[2], p[3], 1.f);
-        vhtheme::text(b, cx, y + h * 0.5f - size * 0.58f, size, 0x7CF0B4FF, 1);
+        wImg(tex, cx - w / 2, y, w, h, p[0], p[1], p[2], p[3], 1.f);
+        wText(b, cx, y + h * 0.5f - size * 0.58f, size, 0x7CF0B4FF, 1);
     } else if (GetTickCount64() < g_cruise.sayUntil) {
-        drawImageRegion(tex, cx - w * 0.65f, y, w * 1.3f, h, p[0], p[1], p[2], p[3], 0.45f);
-        vhtheme::text(g_cruise.say.c_str(), cx, y + h * 0.5f - size * 0.52f, size * 0.88f, g_cruise.sayOff ? 0xF2C4A0FF : 0xF2F5F8FF, 1);
+        wImg(tex, cx - w * 0.65f, y, w * 1.3f, h, p[0], p[1], p[2], p[3], 0.45f);
+        wText(g_cruise.say.c_str(), cx, y + h * 0.5f - size * 0.52f, size * 0.88f, g_cruise.sayOff ? 0xF2C4A0FF : 0xF2F5F8FF, 1);
+    } else if (hint && g_tripOn) {  // the trip computer (NUM 3)
+        wImg(tex, cx - w / 2, y, w, h, p[0], p[1], p[2], p[3], 0.5f);
+        wText(tripText(g_speedoCar.car == myVehicle() ? g_speedoCar.fuel : -1.f).c_str(), cx, y + h * 0.5f - size * 0.58f,
+                      size, 0x8FD3FFFF, 1);
     } else if (hint && g_cruiseKeys) {
-        vhtheme::text("CRUISE OFF  \xC2\xB7  NUM 9", cx, y + h * 0.5f - size * 0.45f, size * 0.78f, 0x8C95A3D0, 1);
+        wText("CRUISE OFF  \xC2\xB7  NUM 9", cx, y + h * 0.5f - size * 0.45f, size * 0.78f, 0x8C95A3D0, 1);
     }
 }
 
@@ -467,25 +642,38 @@ int speedoTexture() {  // VINCO_Speedo.png beside ViceHook.dll, loaded once; -1 
     return tex;
 }
 
+// The speedometer's box (top left, size) as drawSpeedo places it.
+void speedoBox(float& x, float& y, float& w, float& h) {
+    const float D = 0.215f * widgetScale(1), Dw = D * 9.f / 16.f;
+    w = Dw; h = D;
+    if (placed(1)) { x = std::min(g_place[1].x, 1.f - Dw); y = std::min(g_place[1].y, 1.f - D); return; }
+    const float cx = g_speedoPos == 1 ? 0.5f : 1.f - 0.012f - Dw / 2;
+    const float cy = g_speedoPos == 2 ? 0.52f : 1.f - 0.021f - D / 2;
+    x = cx - Dw / 2; y = cy - D / 2;
+}
 void drawSpeedo(bool shown) {
     if (g_open || screen()) return;
     const Vehicle v = myVehicle();
     const int tex = speedoTexture();
     constexpr float D = 0.215f, aspect = 9.f / 16.f, Dw = D * aspect, k = D / vhspeedo::kDial, kx = Dw / vhspeedo::kDial;
-    const float cx = g_speedoPos == 1 ? 0.5f : 1.f - 0.012f - Dw / 2;
-    const float cy = g_speedoPos == 2 ? 0.52f : 1.f - 0.021f - D / 2;
+    float boxX, boxY, boxW, boxH;
+    speedoBox(boxX, boxY, boxW, boxH);
+    const float cx = boxX + Dw / 2, cy = boxY + D / 2;  // drawn at the normal size, scaled around the box's top left
+    (void)boxW; (void)boxH;
+    WidgetScale scaled(boxX, boxY, widgetScale(1));
     if (!shown) {  // speedometer off: the cruise control still shows itself where the gauge would be
         if (tex >= 0 && (g_cruise.on || GetTickCount64() < g_cruise.sayUntil)) drawCruise(cx, cy + D / 2 - 0.030f, 0.026f, 0.0145f, tex, false);
         return;
     }
     if (g_speedoLook == 1 || tex < 0) {  // the old look: one line, on foot too
+        g_xf = Xf{};
         char b[48];
         snprintf(b, sizeof(b), "%.0f %s", ENTITY::GET_ENTITY_SPEED(v.valid() ? Entity(v) : Entity(me())) * unitPerMs(), unitName());
-        vhtheme::rect(0.86f, 0.86f, 0.12f, 0.05f, 0x0E1118A0);
-        vhtheme::text(b, 0.92f, 0.866f, 0.030f, 0x7CF0B4FF, 1);
+        wRect(0.86f, 0.86f, 0.12f, 0.05f, 0x0E1118A0);
+        wText(b, 0.92f, 0.866f, 0.030f, 0x7CF0B4FF, 1);
         if (g_cruise.on) {
             snprintf(b, sizeof(b), "CRUISE %.0f", g_cruise.target);
-            vhtheme::text(b, 0.92f, 0.835f, 0.016f, 0x7CF0B4FF, 1);
+            wText(b, 0.92f, 0.835f, 0.016f, 0x7CF0B4FF, 1);
         }
         return;
     }
@@ -500,10 +688,10 @@ void drawSpeedo(bool shown) {
     readCarGauges(v);
     const float speed = ENTITY::GET_ENTITY_SPEED(v) * unitPerMs();
     auto tile = [&](const vhspeedo::Seg& s, float opacity) {
-        drawImageRegion(tex, cx + s.ox * kx, cy + s.oy * k, vhspeedo::kCell * kx, vhspeedo::kCell * k, s.sx, s.sy,
+        wImg(tex, cx + s.ox * kx, cy + s.oy * k, vhspeedo::kCell * kx, vhspeedo::kCell * k, s.sx, s.sy,
                         vhspeedo::kCell, vhspeedo::kCell, opacity);
     };
-    drawImageRegion(tex, cx - Dw / 2, cy - D / 2, Dw, D, 0, 0, vhspeedo::kDial, vhspeedo::kDial, 1.f);
+    wImg(tex, cx - Dw / 2, cy - D / 2, Dw, D, 0, 0, vhspeedo::kDial, vhspeedo::kDial, 1.f);
     // The speed ring: whole segments, the last one faded in by how far it is reached.
     const float lit = std::clamp(speed / g_speedoCar.scale, 0.f, 1.f) * vhspeedo::kMainSegments;
     for (int i = 0; i < vhspeedo::kMainSegments && i < lit; ++i) tile(vhspeedo::kMain[i], std::min(1.f, lit - i));
@@ -525,19 +713,19 @@ void drawSpeedo(bool shown) {
         const float rr = 0.328f * vhspeedo::kDial;  // inside the ticks
         char n[8];
         snprintf(n, sizeof(n), "%.0f", g_speedoCar.scale * f / (tens ? 10.f : 1.f));
-        vhtheme::text(n, cx + std::cos(a) * rr * kx, cy - std::sin(a) * rr * k - 0.0062f, 0.0105f,
+        wText(n, cx + std::cos(a) * rr * kx, cy - std::sin(a) * rr * k - 0.0062f, 0.0105f,
                       f * g_speedoCar.scale <= speed ? 0xF2F5F8FF : 0x8C95A3FF, 1);
     }
     char b[48];
     snprintf(b, sizeof(b), "%.0f", speed);
-    vhtheme::text(b, cx, cy - 0.034f, 0.046f, 0xF2F5F8FF, 1);
+    wText(b, cx, cy - 0.034f, 0.046f, 0xF2F5F8FF, 1);
     snprintf(b, sizeof(b), tens ? "%s  \xC2\xB7  x10" : "%s", unitName());
-    vhtheme::text(b, cx, cy + 0.014f, 0.0110f, 0xAEB6C2FF, 1);
+    wText(b, cx, cy + 0.014f, 0.0110f, 0xAEB6C2FF, 1);
     if (g_speedoCar.nos) {  // the NOS badge above the speed
         const int* p = g_speedoCar.nosOn ? vhspeedo::kNosActive : vhspeedo::kNosFitted;
         const float bw = p[2] * kx, bh = p[3] * k, by = cy - 0.064f;
-        drawImageRegion(tex, cx - bw / 2, by, bw, bh, p[0], p[1], p[2], p[3], 1.f);
-        vhtheme::text("NOS", cx, by + bh * 0.5f - 0.0058f, 0.0095f, g_speedoCar.nosOn ? 0xFFFFFFFF : 0xAEB6C2FF, 1);
+        wImg(tex, cx - bw / 2, by, bw, bh, p[0], p[1], p[2], p[3], 1.f);
+        wText("NOS", cx, by + bh * 0.5f - 0.0058f, 0.0095f, g_speedoCar.nosOn ? 0xFFFFFFFF : 0xAEB6C2FF, 1);
     }
     // Labels of the small arcs, just inside them.
     auto pct = [](const char* what, float f) {
@@ -548,11 +736,544 @@ void drawSpeedo(bool shown) {
         return s[which];
     };
     if (g_speedoCar.fuel >= 0.f)
-        vhtheme::text(pct("FUEL", g_speedoCar.fuel), cx - Dw * 0.17f, cy + D * 0.285f, 0.0090f,
+        wText(pct("FUEL", g_speedoCar.fuel), cx - Dw * 0.17f, cy + D * 0.285f, 0.0090f,
                       g_speedoCar.fuel < 0.2f ? 0xFF7A7AFF : 0xAEB6C2FF, 1);
-    vhtheme::text(pct("CAR", g_speedoCar.repair), cx + Dw * 0.17f, cy + D * 0.285f, 0.0090f,
+    wText(pct("CAR", g_speedoCar.repair), cx + Dw * 0.17f, cy + D * 0.285f, 0.0090f,
                   g_speedoCar.repair < 0.3f ? 0xFF7A7AFF : 0xAEB6C2FF, 1);
     drawCruise(cx, cy + 0.031f, 0.0165f, 0.0095f, tex, true);  // under the speed, inside the dial
+}
+
+// ---- Navigation banner (2026-12-19; new look and the game's own route 2026-12-20): only while a waypoint is set.
+// A capsule at the top of the screen with a glowing round badge: the next turn as a symbol, the distance to it, the
+// instruction and the distance left, a small arrow that points where the road takes you, and a bar that fills as the
+// turn comes closer. The route is the game's own (read from its GPS data, see below); without one: the direct distance.
+// Resource-friendly: the route is copied a few times a second (at most 256 points, 4 KB), where you are on it and the
+// arrow are worked out every frame from that copy (a few dozen segments, no game calls), nothing without a waypoint.
+// Readable in any light: dark glass a little denser by day, white text with a soft rim, the mint ring and arrow.
+int g_navWidget = 1;  // 0 off, 1 on
+constexpr int kRoutePts = 256;
+enum NavTurnKind { T_STRAIGHT, T_SLIGHT_RIGHT, T_RIGHT, T_SHARP_RIGHT, T_UTURN, T_SLIGHT_LEFT, T_LEFT, T_SHARP_LEFT, T_ARRIVE };  // = atlas icons
+struct NavTurn { float along = 0.f; int kind = T_STRAIGHT; Vector3 at{}; };
+struct Nav {
+    bool on = false, byRoad = false, haveRoute = false, offRoute = false;
+    Vector3 dest{};
+    float straight = 0.f, route = 0.f, speed = 0.f, light = 0.f, bearing = 0.f, angle = 0.f;
+    int head = 0, logs = 0, slot = -1, slotLogs = 0;
+    ULONGLONG slowAt = 0, setAt = 0, frameAt = 0;
+    bool foundLogged = false;
+    // The route as last copied (from you to the waypoint, as the game keeps it) and where you are on it.
+    int n = 0, seg = 0;
+    Vector3 pts[kRoutePts]{};
+    float cum[kRoutePts]{};
+    float length = 0.f, along = 0.f;
+    NavTurn turns[4];
+    int turnCount = 0;
+    // What the banner shows.
+    int turn = -1, then = -1;
+    float turnIn = -1.f, turnFrom = 0.f, remaining = 0.f;
+    Vector3 turnAt{};
+} g_nav;
+
+// ---- The game's GPS route (2026-12-20, own research on build 1.0.2.1, read from the game code) -----------------
+// GET_GPS_BLIP_ROUTE_LENGTH (handler 0x445E060 -> 0x4484A30) reads slot 1 of the game's GPS slots; the slots sit at
+// [[image+0x7BC7E88]+0x30], four of them (0x936C78 walks slots 0..3), 0x2FB90 bytes each. In a slot: +0x10 the number
+// of route points (int), +0xA0 + i*16 point i (x, y, z, w floats), +0x2FA78 the route length (float, metres),
+// +0x2FA7C the index of a point kept apart at +0x2FA90 (0x2A77A00 swaps it in the same way). Your waypoint's route is
+// slot 0 and starts a few metres from you (checked in game 2026-12-20). Copied with copyGameMemory, never dereferenced.
+constexpr uint64_t kRvaGpsSlots = 0x07BC7E88;
+constexpr uint64_t kGpsSlotSize = 0x2FB90, kGpsCount = 0x10, kGpsPoints = 0xA0, kGpsLength = 0x2FA78, kGpsApartIndex = 0x2FA7C,
+                   kGpsApartPoint = 0x2FA90;
+constexpr int kGpsMaxPoints = 5800, kGpsReadPoints = kRoutePts;
+template <class T> bool gameRead(uint64_t address, T& out) { return copyGameMemory(address, &out, sizeof(T)) == sizeof(T); }
+struct GpsSlot { bool ok = false; int count = 0; float length = 0.f; uint64_t at = 0; };
+GpsSlot gpsSlot(int i) {
+    GpsSlot s;
+    uint64_t gps = 0, slots = 0;
+    if (!gameRead(reinterpret_cast<uintptr_t>(getGameBase()) + kRvaGpsSlots, gps) || !gps) return s;
+    if (!gameRead(gps + 0x30, slots) || !slots) return s;
+    s.at = slots + static_cast<uint64_t>(i) * kGpsSlotSize;
+    if (!gameRead(s.at + kGpsCount, s.count) || !gameRead(s.at + kGpsLength, s.length)) return s;
+    s.ok = s.count >= 2 && s.count <= kGpsMaxPoints && std::isfinite(s.length) && s.length > 0.f && s.length < 100000.f;
+    return s;
+}
+int gpsPoints(const GpsSlot& s, Vector3* out, int most) {  // the first points of a slot's route
+    const int n = std::min(s.count, most);
+    static float raw[kGpsReadPoints][4];
+    if (n <= 0 || copyGameMemory(s.at + kGpsPoints, raw, sizeof(float) * 4 * n) != sizeof(float) * 4 * static_cast<std::size_t>(n)) return 0;
+    int apart = -1;
+    gameRead(s.at + kGpsApartIndex, apart);
+    for (int i = 0; i < n; ++i) {
+        if (i == apart) {
+            float pt[4];
+            if (copyGameMemory(s.at + kGpsApartPoint, pt, sizeof(pt)) == sizeof(pt)) for (int k = 0; k < 4; ++k) raw[i][k] = pt[k];
+        }
+        if (!std::isfinite(raw[i][0]) || !std::isfinite(raw[i][1]) || std::fabs(raw[i][0]) > 20000.f || std::fabs(raw[i][1]) > 20000.f) return i;
+        out[i] = Vector3{raw[i][0], raw[i][1], raw[i][2]};
+    }
+    return n;
+}
+float flat(const Vector3& a, const Vector3& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
+Vector3 routeAt(float a) {  // the point a metres along the copied route
+    const int n = g_nav.n;
+    if (n < 2 || a <= 0.f) return g_nav.pts[0];
+    if (a >= g_nav.cum[n - 1]) return g_nav.pts[n - 1];
+    int i = std::clamp(g_nav.seg, 0, n - 2);
+    while (i > 0 && g_nav.cum[i] > a) --i;
+    while (i + 2 < n && g_nav.cum[i + 1] <= a) ++i;
+    const float len = g_nav.cum[i + 1] - g_nav.cum[i], t = len > 0.01f ? (a - g_nav.cum[i]) / len : 0.f;
+    const Vector3& p = g_nav.pts[i];
+    const Vector3& q = g_nav.pts[i + 1];
+    return Vector3{p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t};
+}
+// The turns on the first 1.5 km: the route sampled every 8 m, a bend is a run of samples turning the same way; a
+// short bend of 30 degrees or more is a turn (long gentle curves of the road are not). Left: counter-clockwise.
+void findTurns() {
+    g_nav.turnCount = 0;
+    constexpr float kStep = 8.f;
+    constexpr int kMax = 190;
+    const float upTo = std::min(g_nav.cum[g_nav.n - 1], 1500.f);
+    float heading[kMax];
+    int m = 0;
+    g_nav.seg = 0;
+    Vector3 prev = routeAt(0.f);
+    for (float a = kStep; a <= upTo && m < kMax; a += kStep) {
+        const Vector3 q = routeAt(a);
+        heading[m++] = std::atan2(q.y - prev.y, q.x - prev.x) * 57.29578f;
+        prev = q;
+    }
+    g_nav.seg = 0;
+    float d[kMax] = {};
+    for (int k = 1; k < m; ++k) d[k] = std::fmod(heading[k] - heading[k - 1] + 540.f, 360.f) - 180.f;
+    int k = 1;
+    while (k < m && g_nav.turnCount < 4) {
+        if (std::fabs(d[k]) < 4.f) { ++k; continue; }
+        const float sign = d[k] > 0.f ? 1.f : -1.f;
+        float total = 0.f;
+        int start = k, end = k, quiet = 0;
+        for (; k < m; ++k) {
+            if (d[k] * sign > 1.5f) { total += d[k]; end = k; quiet = 0; }
+            else if (++quiet > 1) break;
+        }
+        const float a = std::fabs(total), bendLen = (end - start + 1) * kStep;
+        if (a < 30.f || (a < 70.f && bendLen > 64.f) || (a < 120.f && bendLen > 120.f)) continue;  // a curve of the road
+        const bool left = total > 0.f;
+        const int kind = a > 165.f ? T_UTURN : a > 125.f ? (left ? T_SHARP_LEFT : T_SHARP_RIGHT)
+                       : a > 60.f ? (left ? T_LEFT : T_RIGHT) : (left ? T_SLIGHT_LEFT : T_SLIGHT_RIGHT);
+        const float at = (start + end) * 0.5f * kStep;
+        g_nav.turns[g_nav.turnCount++] = NavTurn{at, kind, routeAt(at)};
+    }
+}
+// Copies the waypoint's route: the slot whose route ends at the waypoint (slot 0 first).
+bool readGpsRoute() {
+    if (getGameVersion() != vhwallet::kGameBuild) return false;
+    GpsSlot best;
+    int bestIndex = -1;
+    for (int i = 0; i < 4; ++i) {
+        const GpsSlot s = gpsSlot(i);
+        if (!s.ok) continue;
+        float last[4] = {};
+        const bool readLast = copyGameMemory(s.at + kGpsPoints + static_cast<uint64_t>(s.count - 1) * 16, last, sizeof(last)) == sizeof(last);
+        const float toDest = readLast ? flat(Vector3{last[0], last[1], last[2]}, g_nav.dest) : 1e9f;
+        if (g_nav.slotLogs < 16 && i != g_nav.slot && toDest < 150.f) {
+            char b[200];
+            snprintf(b, sizeof(b), "ViceMenu: GPS slot %d: %d points, length %.0f m, last point %.0f m from the waypoint, you %.0f m from it",
+                     i, s.count, s.length, toDest, g_nav.straight);
+            logLine(b);
+            ++g_nav.slotLogs;
+        }
+        if (toDest < 150.f) { best = s; bestIndex = i; break; }
+    }
+    g_nav.slot = bestIndex;
+    if (bestIndex < 0) return false;
+    const int n = gpsPoints(best, g_nav.pts, kGpsReadPoints);
+    if (n < 2) return false;
+    g_nav.n = n;
+    g_nav.length = best.length;
+    g_nav.cum[0] = 0.f;
+    for (int i = 1; i < n; ++i) g_nav.cum[i] = g_nav.cum[i - 1] + flat(g_nav.pts[i - 1], g_nav.pts[i]);
+    findTurns();
+    g_nav.seg = 0;
+    return true;
+}
+// Every frame: where you are on the copied route (the nearest piece near the last one), what is next.
+void trackRoute(const Vector3& p) {
+    const int n = g_nav.n;
+    if (n < 2) return;
+    float bestD = 1e9f, bestA = 0.f;
+    int best = g_nav.seg;
+    const int from = std::max(0, g_nav.seg - 4), to = std::min(n - 2, g_nav.seg + 48);
+    for (int i = from; i <= to; ++i) {
+        const Vector3& a = g_nav.pts[i];
+        const Vector3& b = g_nav.pts[i + 1];
+        const float vx = b.x - a.x, vy = b.y - a.y, len2 = vx * vx + vy * vy;
+        const float t = len2 > 0.0001f ? std::clamp(((p.x - a.x) * vx + (p.y - a.y) * vy) / len2, 0.f, 1.f) : 0.f;
+        const float qx = a.x + vx * t - p.x, qy = a.y + vy * t - p.y, dd = qx * qx + qy * qy;
+        if (dd < bestD) { bestD = dd; best = i; bestA = g_nav.cum[i] + t * std::sqrt(len2); }
+    }
+    g_nav.seg = best;
+    g_nav.along = bestA;
+    g_nav.offRoute = bestD > 60.f * 60.f;
+    g_nav.remaining = std::max(0.f, g_nav.length - g_nav.along);
+    g_nav.turn = g_nav.then = -1;
+    for (int i = 0; i < g_nav.turnCount; ++i) {
+        const float in = g_nav.turns[i].along - g_nav.along;
+        if (in < -4.f) continue;
+        g_nav.turn = i;
+        g_nav.turnIn = std::max(0.f, in);
+        if (i + 1 < g_nav.turnCount && g_nav.turns[i + 1].along - g_nav.turns[i].along < 250.f) g_nav.then = i + 1;
+        break;
+    }
+    if (g_nav.turn >= 0) {  // the bar: from when this turn became the next one
+        const NavTurn& t = g_nav.turns[g_nav.turn];
+        if (flat(t.at, g_nav.turnAt) > 30.f || g_nav.turnIn > g_nav.turnFrom) {
+            g_nav.turnAt = t.at;
+            g_nav.turnFrom = std::max(g_nav.turnIn, 120.f);
+        }
+    }
+}
+
+bool g_navLastByRoad = false;
+void tickNav() {
+    if (!g_navWidget || !ready()) { g_nav.on = false; return; }
+    const ULONGLONG now = GetTickCount64();
+    if (now >= g_nav.slowAt) {
+        // Quick while the game is still working out a new route, then a few times a second.
+        g_nav.slowAt = now + (g_nav.on && !g_nav.haveRoute && now - g_nav.setAt < 8000 ? 150 : 300);
+        const Vector3 before = g_nav.dest;
+        const bool was = g_nav.on;
+        g_nav.on = !screen() && HUD::IS_WAYPOINT_ACTIVE() && readWaypointPlace(&g_nav.dest);
+        if (!g_nav.on) { g_nav.haveRoute = false; g_nav.n = 0; return; }
+        if (!was || flat(before, g_nav.dest) > 5.f) {  // a new waypoint: start over at once
+            g_nav.setAt = now;
+            g_nav.haveRoute = false;
+            g_nav.n = 0;
+            g_nav.turnFrom = 0.f;
+            g_nav.foundLogged = false;
+            g_nav.slowAt = now + 150;
+        }
+        const Vector3 p = ENTITY::GET_ENTITY_COORDS(me(), FALSE);
+        g_nav.straight = flat(p, g_nav.dest);
+        const bool found = PATHFIND::GET_GPS_BLIP_ROUTE_FOUND() != FALSE;
+        const int len = found ? PATHFIND::GET_GPS_BLIP_ROUTE_LENGTH() : 0;
+        // The waypoint's own route from the game's GPS slots; a route only when it is plausible for this waypoint (at
+        // least most of the straight line, not absurd). The blip-route native stays as a fallback for the length.
+        const bool gps = readGpsRoute() && g_nav.length >= g_nav.straight * 0.8f && g_nav.length < g_nav.straight * 6.f + 500.f;
+        if (!gps) { g_nav.n = 0; g_nav.turnCount = 0; }
+        g_nav.haveRoute = gps;
+        if (gps) trackRoute(p);
+        g_nav.byRoad = gps || (len > 0 && len >= g_nav.straight * 0.8f && len < g_nav.straight * 6.f + 500.f);
+        g_nav.route = gps ? g_nav.remaining : g_nav.byRoad ? static_cast<float>(len) : g_nav.straight;
+        if (gps && !g_nav.foundLogged) {
+            g_nav.foundLogged = true;
+            char b[200];
+            snprintf(b, sizeof(b), "ViceMenu: navigation: route from GPS slot %d %llu ms after the waypoint: %d points, %.0f m, %d turns on the first 1.5 km",
+                     g_nav.slot, static_cast<unsigned long long>(now - g_nav.setAt), g_nav.n, g_nav.length, g_nav.turnCount);
+            logLine(b);
+        }
+        if (g_nav.logs < 12 && (g_nav.logs == 0 || g_nav.byRoad != g_navLastByRoad)) {
+            ++g_nav.logs;
+            char b[160];
+            snprintf(b, sizeof(b), "ViceMenu: navigation widget: route found %d, route length %d m, straight line %.0f m -> %s",
+                     found ? 1 : 0, len, g_nav.straight, g_nav.byRoad ? "by road" : "straight line");
+            logLine(b);
+        }
+        g_navLastByRoad = g_nav.byRoad;
+        const int hr = CLOCK::GET_CLOCK_HOURS();  // 1 by day, 0 by night, ramps at dawn and dusk
+        g_nav.light = hr >= 8 && hr < 18 ? 1.f : hr >= 20 || hr < 5 ? 0.f : hr < 8 ? (hr - 5) / 3.f : (20 - hr) / 2.f;
+    }
+    if (!g_nav.on) return;
+    // Every frame: in a vehicle from the car's nose, as a car navigation does; on foot from where the camera looks.
+    const Vehicle v = myVehicle();
+    const Vector3 p = ENTITY::GET_ENTITY_COORDS(me(), FALSE);
+    const float s = ENTITY::GET_ENTITY_SPEED(v.valid() ? Entity(v) : Entity(me()));
+    g_nav.speed = std::isfinite(s) ? s : 0.f;
+    g_nav.straight = flat(p, g_nav.dest);
+    if (g_nav.haveRoute) {
+        trackRoute(p);
+        g_nav.route = g_nav.remaining;
+    }
+    const float facing = v.valid() ? ENTITY::GET_ENTITY_HEADING(v) : CAM::GET_GAMEPLAY_CAM_ROT(2).z;
+    // Headings as the game counts them: 0 = north, growing to the left (west = 90). The arrow aims a little ahead on
+    // the road (further at speed), back to the road when you left it, straight at the waypoint without a route.
+    const Vector3 aim = !g_nav.haveRoute ? g_nav.dest
+                        : g_nav.offRoute ? routeAt(g_nav.along)
+                                         : routeAt(g_nav.along + std::clamp(g_nav.speed * 2.2f, 25.f, 70.f));
+    const float toAim = std::atan2(-(aim.x - p.x), aim.y - p.y) * 57.29578f;
+    const float target = std::atan2(-(g_nav.dest.x - p.x), g_nav.dest.y - p.y) * 57.29578f;
+    float cw = std::fmod(-(toAim - facing), 360.f);  // clockwise on screen from straight ahead
+    if (cw < 0.f) cw += 360.f;
+    float diff = std::fmod(cw - g_nav.angle + 540.f, 360.f) - 180.f;  // the shorter way round
+    if (!std::isfinite(diff)) diff = 0.f;
+    // Smooth at any frame rate: about 90 % of the way in a quarter of a second.
+    const float dt = std::clamp((now - g_nav.frameAt) / 1000.f, 0.f, 0.25f);
+    g_nav.frameAt = now;
+    const float k = std::fabs(diff) > 150.f ? 1.f : 1.f - std::exp(-dt * 9.f);
+    g_nav.angle = std::fmod(g_nav.angle + diff * k + 360.f, 360.f);
+    g_nav.head = static_cast<int>(g_nav.angle / (360.f / vhspeedo::kHeads) + 0.5f) % vhspeedo::kHeads;
+    g_nav.bearing = std::fmod(360.f - target, 360.f);  // clockwise from north, as on a compass
+    if (g_nav.bearing < 0.f) g_nav.bearing += 360.f;
+}
+
+// Text with a dark rim (four shadows, then the text): readable on any background.
+void rimText(const char* s, float x, float y, float size, uint32_t colour, int align, uint32_t rimAlpha) {
+    const float oy = std::max(0.0007f, size * 0.045f), ox = oy * 9.f / 16.f;
+    const uint32_t rim = rimAlpha & 0xFF;
+    const float dx[4] = {-ox, ox, -ox, ox}, dy[4] = {-oy, -oy, oy, oy};
+    for (int i = 0; i < 4; ++i) wText(s, x + dx[i], y + dy[i], size, rim, align);
+    wText(s, x, y, size, colour, align);
+}
+
+std::string navDistance(float m) {
+    char b[32];
+    if (g_unit) {
+        if (m < 320.f) snprintf(b, sizeof(b), "%.0f yd", std::round(m * 1.0936f / 10.f) * 10.f);
+        else snprintf(b, sizeof(b), "%.1f mi", m / 1609.344f);
+    } else {
+        if (m < 1000.f) snprintf(b, sizeof(b), "%.0f m", std::round(m / 10.f) * 10.f);
+        else snprintf(b, sizeof(b), "%.1f km", m / 1000.f);
+    }
+    return b;
+}
+
+// The banner's box: kNavW wide, kNavBoxH high (the badge; the capsule is kNavH high, centred on it). Top centre, just
+// under the game's compass and its waypoint distance, unless it was moved (Arrange widgets).
+constexpr float kNavW = 0.235f, kNavH = 0.066f, kNavBoxH = kNavH * 1.16f;
+void navBox(bool, float& x, float& y) {
+    const float s = widgetScale(2);
+    if (placed(2)) {
+        x = std::clamp(g_place[2].x, 0.f, 1.f - kNavW * s);
+        y = std::clamp(g_place[2].y, 0.f, 1.f - kNavBoxH * s);
+        return;
+    }
+    x = 0.5f - kNavW * s / 2;
+    y = 0.1f;
+}
+
+const char* navInstruction(int kind) {
+    static const char* const k[9] = {"Straight on", "Bear right", "Turn right", "Sharp right", "Make a U-turn",
+                                     "Bear left", "Turn left", "Sharp left", "You have arrived"};
+    return k[std::clamp(kind, 0, 8)];
+}
+void drawIcon(int tex, int kind, float cx, float cy, float h, float opacity) {
+    const float w = h * 9.f / 16.f;
+    const int* a = vhspeedo::kIconAt[std::clamp(kind, 0, 8)];
+    wImg(tex, cx - w / 2, cy - h / 2, w, h, a[0], a[1], vhspeedo::kIcon, vhspeedo::kIcon, opacity);
+}
+void drawHead(int tex, int index, float x, float y, float h, float opacity) {
+    const int* a = vhspeedo::kHeadAt[((index % vhspeedo::kHeads) + vhspeedo::kHeads) % vhspeedo::kHeads];
+    wImg(tex, x, y, h * 9.f / 16.f, h, a[0], a[1], vhspeedo::kHead, vhspeedo::kHead, opacity);
+}
+
+void drawNav(bool, bool preview) {
+    if (!preview && (!g_navWidget || !g_nav.on || g_open || screen())) return;
+    const int tex = speedoTexture();
+    if (tex < 0) return;  // the banner is all art from VINCO_Speedo.png
+    float x, y;
+    navBox(true, x, y);
+    WidgetScale scaled(x, y, widgetScale(2));
+    constexpr float ax = 9.f / 16.f;  // height units to width units
+    const float light = preview ? 1.f : g_nav.light, D = kNavBoxH, H = kNavH, cy = y + D / 2;
+    // The state: arrived, a turn ahead, follow the road, the game still finding the route, or the direct line.
+    const ULONGLONG now = GetTickCount64();
+    const bool here = !preview && (g_nav.straight < 40.f || (g_nav.haveRoute && g_nav.remaining < 25.f));
+    const bool route = preview || g_nav.haveRoute;
+    const bool turnShown = preview || (route && g_nav.turn >= 0 && g_nav.turnIn < 1500.f);
+    const bool finding = !preview && !route && !g_nav.byRoad && now - g_nav.setAt < 4000;
+    const int kind = preview ? T_RIGHT : here ? T_ARRIVE : turnShown ? g_nav.turns[g_nav.turn].kind : T_STRAIGHT;
+    const float turnIn = preview ? 184.f : g_nav.turnIn;
+    const float left = preview ? 3060.f : g_nav.byRoad ? g_nav.route : g_nav.straight;
+    // The capsule, three slices so its round ends keep their shape; the badge covers its left end.
+    const int* c = vhspeedo::kCap;
+    const float sc = H / (c[3] - 2 * vhspeedo::kCapMargin), m = vhspeedo::kCapMargin * sc;
+    const float end = (vhspeedo::kCapMargin + vhspeedo::kCapRadius) * sc * ax;
+    const float x0 = x + D * 0.12f * ax - m * ax, x1 = x + kNavW + m * ax, top = cy - H / 2 - m, hh = H + 2 * m;
+    const float glass = 0.62f + 0.28f * light;
+    wImg(tex, x0, top, end, hh, c[0], c[1], vhspeedo::kCapMargin + vhspeedo::kCapRadius, c[3], glass);
+    wImg(tex, x0 + end, top, std::max(0.f, x1 - x0 - 2 * end), hh, c[0] + vhspeedo::kCapMargin + vhspeedo::kCapRadius, c[1],
+                    c[2] - 2 * (vhspeedo::kCapMargin + vhspeedo::kCapRadius), c[3], glass);
+    wImg(tex, x1 - end, top, end, hh, c[0] + c[2] - vhspeedo::kCapMargin - vhspeedo::kCapRadius, c[1],
+                    vhspeedo::kCapMargin + vhspeedo::kCapRadius, c[3], glass);
+    // The badge: dark glass, a mint ring with a glow; the turn symbol (or, without a route, the arrow) inside.
+    const int* bd = vhspeedo::kBadge;
+    const float bs = D / (bd[3] - 2 * vhspeedo::kBadgeMargin), outer = bd[3] * bs, bcx = x + D / 2 * ax;
+    wImg(tex, bcx - outer / 2 * ax, cy - outer / 2, outer * ax, outer, bd[0], bd[1], bd[2], bd[3], 0.42f + 0.18f * light);
+    if (route || here) drawIcon(tex, kind, bcx, cy, D * 0.58f, 1.f);
+    else drawHead(tex, g_nav.head, bcx - D * 0.3f * ax, cy - D * 0.3f, D * 0.6f, finding ? 0.5f : 1.f);
+    // A thin divider, then the text: the small arrow and the big distance, the instruction below.
+    const float div = bcx + (D / 2 + 0.012f) * ax;
+    wRect(div, cy - H * 0.27f, 0.0011f, H * 0.54f, 0xFFFFFF40);
+    const float tx = div + 0.011f, row1 = cy - H * 0.43f, row2 = cy + H * 0.08f;
+    const uint32_t rim = 0x30 + static_cast<uint32_t>((1.f - light) * 0x30);
+    std::string big, line;
+    if (here) { big = "Here"; line = navInstruction(T_ARRIVE); }
+    else if (finding) { big = navDistance(g_nav.straight); line = "Finding the route\xE2\x80\xA6"; }
+    else if (turnShown) { big = navDistance(turnIn); line = std::string(navInstruction(kind)) + "  \xC2\xB7  " + navDistance(left) + " left"; }
+    else if (route || g_nav.byRoad) { big = navDistance(left); line = "Follow the road"; }
+    else {
+        static const char* const kCompass[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+        big = navDistance(g_nav.straight);
+        line = std::string("Direct  \xC2\xB7  towards ") + kCompass[static_cast<int>(g_nav.bearing / 45.f + 0.5f) % 8];
+    }
+    const float hs = H * 0.30f;
+    if (!here) drawHead(tex, preview ? 0 : g_nav.head, tx, row1 + H * 0.05f, hs, 1.f);
+    rimText(big.c_str(), tx + (here ? 0.f : hs * ax + 0.005f), row1, H * 0.40f, 0xF4F7FAFF, 0, rim);
+    rimText(line.c_str(), tx, row2, H * 0.205f, 0xE6EBF1FF, 0, rim);
+    // On the right: the turn after this one when it follows closely, else the time to the waypoint; the bar fills as
+    // the turn comes closer.
+    const float rx = x + kNavW - 0.016f, barW = 0.052f;
+    const int then = preview ? -1 : g_nav.then;
+    if (then >= 0 && turnShown && !here) {
+        wText("then", rx - H * 0.36f * ax - 0.003f, row1 + H * 0.12f, H * 0.15f, 0xC9D1DBFF, 2);
+        drawIcon(tex, g_nav.turns[then].kind, rx - H * 0.18f * ax, row1 + H * 0.20f, H * 0.36f, 0.95f);
+    } else if (!here) {
+        const float speed = preview ? 17.f : g_nav.speed;
+        char b[32] = "";
+        if (speed >= 2.f) {
+            const long s = static_cast<long>(left / speed);
+            if (s >= 3600) snprintf(b, sizeof(b), "%ld h %02ld", s / 3600, s / 60 % 60);
+            else if (s >= 60) snprintf(b, sizeof(b), "%ld min", (s + 30) / 60);
+            else snprintf(b, sizeof(b), "%ld s", s);
+        }
+        rimText(b, rx, row1 + H * 0.07f, H * 0.22f, 0xC9D1DBFF, 2, rim);
+    }
+    if (turnShown && !here) {
+        const float frac = preview ? 0.6f : std::clamp(1.f - turnIn / std::max(g_nav.turnFrom, 1.f), 0.f, 1.f);
+        const float bh = H * 0.085f, by = row2 + H * 0.07f, bx = rx - barW;
+        const int* t = vhspeedo::kBarTrack;
+        const int* f = vhspeedo::kBarFill;
+        wImg(tex, bx, by, barW, bh, t[0], t[1], t[2], t[3], 0.22f);
+        if (frac > 0.02f) wImg(tex, bx, by, std::max(barW * frac, bh * ax), bh, f[0], f[1], f[2], f[3], 1.f);
+    }
+}
+
+// ---- Arrange widgets (2026-12-19): the weather widget, the speedometer and the navigation widget can be dragged with
+// the mouse anywhere on the screen (Arrange widgets: menu.cpp drives the mode, here are the boxes, the drawing and the
+// file). The places are kept in ViceMenu_Widgets.ini beside the menu, as screen fractions, so they fit any resolution.
+const char* const kWidgetNames[3] = {"Weather", "Speedometer", "Navigation"};
+void widgetBox(int i, float& x, float& y, float& w, float& h) {
+    if (i == 0) { weatherBox(x, y); w = kWeatherW * widgetScale(0); h = kWeatherH * widgetScale(0); return; }
+    if (i == 1) { speedoBox(x, y, w, h); return; }
+    navBox(true, x, y);
+    w = kNavW * widgetScale(2); h = kNavBoxH * widgetScale(2);
+}
+int widgetAt(float mx, float my) {  // the topmost under the mouse: navigation, speedometer, weather
+    for (int i = 2; i >= 0; --i) {
+        float x, y, w, h;
+        widgetBox(i, x, y, w, h);
+        if (mx >= x && mx <= x + w && my >= y && my <= y + h) return i;
+    }
+    return -1;
+}
+void moveWidget(int i, float x, float y) {
+    float bx, by, w, h;
+    widgetBox(i, bx, by, w, h);
+    g_place[i].x = std::clamp(x, 0.f, 1.f - w);
+    g_place[i].y = std::clamp(y, 0.f, 1.f - h);
+}
+void savePlaces() {
+    std::ofstream out(menuFile(L"ViceMenu_Widgets.ini"), std::ios::trunc);
+    if (!out) return logLine("ViceMenu: widgets: ViceMenu_Widgets.ini could not be written");
+    out << "; VINCO widget places (screen fractions, top left; -1 = the default place). Keep it when you update.\n[places]\n";
+    static const char* const keys[3] = {"weather", "speedometer", "navigation"};
+    char b[96];
+    for (int i = 0; i < 3; ++i) {
+        snprintf(b, sizeof(b), "%s=%.4f,%.4f\n", keys[i], g_place[i].x, g_place[i].y);
+        out << b;
+    }
+    out << "[sizes]\n";  // percent, 60 to 160
+    for (int i = 0; i < 3; ++i) {
+        snprintf(b, sizeof(b), "%s_size=%d\n", keys[i], 60 + 10 * g_sizePick[i]);
+        out << b;
+    }
+}
+void loadPlaces() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    std::ifstream in(menuFile(L"ViceMenu_Widgets.ini"));
+    std::string line;
+    static const char* const keys[3] = {"weather", "speedometer", "navigation"};
+    while (std::getline(in, line)) {
+        for (int i = 0; i < 3; ++i) {
+            const std::string k = std::string(keys[i]) + "=";
+            if (line.rfind(k, 0) != 0) continue;
+            float x = -1.f, y = -1.f;
+            if (sscanf_s(line.c_str() + k.size(), "%f,%f", &x, &y) == 2 && x >= 0.f && x <= 1.f && y >= 0.f && y <= 1.f)
+                g_place[i] = {x, y};
+        }
+        for (int i = 0; i < 3; ++i) {
+            const std::string k = std::string(keys[i]) + "_size=";
+            int pct = 0;
+            if (line.rfind(k, 0) == 0 && sscanf_s(line.c_str() + k.size(), "%d", &pct) == 1 && pct >= 60 && pct <= 160)
+                g_sizePick[i] = (pct - 60 + 5) / 10;
+        }
+    }
+}
+Place g_placeBefore[3];  // the places when Arrange widgets started, for ESC
+void arrangeBegin() { for (int i = 0; i < 3; ++i) g_placeBefore[i] = g_place[i]; }
+void arrangeCancel() { for (int i = 0; i < 3; ++i) g_place[i] = g_placeBefore[i]; }
+void resetPlace(int i) { if (i >= 0 && i < 3) g_place[i] = Place{}; }
+// + / - while arranging, and the menu's size rows: keeps the widget on screen and the file current.
+void resizeWidget(int i, int step) {
+    if (i < 0 || i > 2) return;
+    g_sizePick[i] = std::clamp(g_sizePick[i] + step, 0, 10);
+    if (placed(i)) moveWidget(i, g_place[i].x, g_place[i].y);
+}
+void sizeChanged(int i) {
+    if (i >= 0 && i <= 2 && placed(i)) moveWidget(i, g_place[i].x, g_place[i].y);
+    savePlaces();
+}
+void resetPlaces() {
+    for (auto& p : g_place) p = Place{};
+    for (int& s : g_sizePick) s = 4;  // 100 %
+    savePlaces();
+}
+void frameBox(float x, float y, float w, float h, uint32_t c) {
+    const float t = 0.0022f, tx = t * 9.f / 16.f;
+    vhtheme::rect(x, y, w, t, c);
+    vhtheme::rect(x, y + h - t, w, t, c);
+    vhtheme::rect(x, y, tx, h, c);
+    vhtheme::rect(x + w - tx, y, tx, h, c);
+}
+// The arrange screen: every widget with sample values, a frame and its name; the one under the mouse or in hand mint.
+void drawArrange(int hot, int held) {
+    const int tex = speedoTexture();
+    drawWeatherBody();
+    if (!g_wt.valid) {
+        float x, y;
+        weatherBox(x, y);
+        vhtheme::rect(x, y, kWeatherW * widgetScale(0), kWeatherH * widgetScale(0), 0x0E111880);
+    }
+    float x, y, w, h;
+    speedoBox(x, y, w, h);
+    if (tex >= 0) {
+        drawImageRegion(tex, x, y, w, h, 0, 0, vhspeedo::kDial, vhspeedo::kDial, 1.f);
+        const float k = h / vhspeedo::kDial, kx = w / vhspeedo::kDial, cx = x + w / 2, cy = y + h / 2;
+        for (int i = 0; i < vhspeedo::kMainSegments * 45 / 100; ++i) {
+            const auto& s = vhspeedo::kMain[i];
+            drawImageRegion(tex, cx + s.ox * kx, cy + s.oy * k, vhspeedo::kCell * kx, vhspeedo::kCell * k, s.sx, s.sy,
+                            vhspeedo::kCell, vhspeedo::kCell, 1.f);
+        }
+        const float s = widgetScale(1);
+        vhtheme::text("112", cx, cy - 0.034f * s, 0.046f * s, 0xF2F5F8FF, 1);
+        vhtheme::text(unitName(), cx, cy + 0.014f * s, 0.0110f * s, 0xAEB6C2FF, 1);
+    } else {
+        vhtheme::rect(x, y, w, h, 0x0E111880);
+    }
+    drawNav(true, true);
+    for (int i = 0; i < 3; ++i) {
+        widgetBox(i, x, y, w, h);
+        const bool on = i == hot || i == held;
+        frameBox(x, y, w, h, on ? 0x7CF0B4FF : 0xFFFFFF70);
+        const float ly = y > 0.03f ? y - 0.024f : y + h + 0.004f;
+        rimText(placed(i) ? kWidgetNames[i] : (std::string(kWidgetNames[i]) + "  \xC2\xB7  default place").c_str(), x, ly,
+                0.0140f, on ? 0x7CF0B4FF : 0xF2F5F8FF, 0, 0xA0);
+    }
+    vhtheme::rect(0.30f, 0.020f, 0.40f, 0.074f, 0x0E1118D8);
+    vhtheme::text("Arrange widgets", 0.50f, 0.028f, 0.020f, 0x7CF0B4FF, 1);
+    vhtheme::text("Drag a widget with the mouse  \xC2\xB7  + / - size  \xC2\xB7  R puts the one under the mouse back", 0.50f, 0.054f,
+                  0.0125f, 0xF2F5F8FF, 1);
+    vhtheme::text("ENTER or F4 keeps  \xC2\xB7  ESC cancels", 0.50f, 0.073f, 0.0125f, 0xAEB6C2FF, 1);
 }
 
 // The same card in the menu: Home's right column (redesign_view.inc), in the menu's pixel layout.
@@ -780,12 +1501,28 @@ void tickWeatherListAtStart() {
     logLine(("ViceMenu: at start: " + readGameWeatherList()).c_str());
 }
 
+// Radio: next track on NUM * (2026-12-19, Lab like the row it uses): in a vehicle with the menu closed, the game's own
+// SKIP_RADIO_FORWARD, quietly (the game shows the station itself); the station index goes into the log as the row does.
+bool g_radioKey = false;
+bool g_radioKeyDown = false;
+void tickRadioKey() {
+    if (!g_radioKey || !g_labsEnabled || g_open) return;
+    const bool down = keyDown(VK_MULTIPLY);
+    if (down && !g_radioKeyDown && myVehicle().valid()) moreRadioSkip(true);
+    g_radioKeyDown = down;
+}
+
 void tick() {
     tickDensity();
     tickFov();
+    tickRadioKey();
     tickMapClick();
     tickWeatherListAtStart();
+    loadPlaces();
+    tickUnits();
     tickCruise();
+    tickTrip();
+    tickNav();
 }
 }  // namespace vhgs
 

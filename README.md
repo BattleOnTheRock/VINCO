@@ -81,17 +81,18 @@ the native or game function they use and where that knowledge comes from.
 
 ## Widgets
 
-Two small displays for the game screen, each switched on on its own, both in the same rounded, see-through glass and
-drawn from one anti-aliased image (`VINCO_Speedo.png`, rendered by `tools/gen_speedo_atlas.py`). Both hide while the
-menu, the pause menu or a shop is open.
+Three small displays for the game screen, each switched on on its own, all in the same rounded, see-through glass and
+drawn from one anti-aliased image (`VINCO_Speedo.png`, rendered by `tools/gen_speedo_atlas.py`): the speedometer with
+cruise control and trip computer, the navigation banner and the weather widget. They hide while the menu, the pause
+menu or a shop is open; drag and resize them with *Arrange widgets* (see below).
 
-![Speedometer with cruise control and the weather widget](docs/images/hud-speedometer.webp)
+![Speedometer with cruise control, the navigation banner and the weather widget](docs/images/hud-speedometer.webp)
 
 <sub>Composed from the widgets' own image with the game's layout (`tools/render_hud_showcase.py`), values of a sample drive.</sub>
 
 ### Speedometer with cruise control
 
-*VEHICLE › Handling › Speedometer and cruise control*
+*VEHICLE › Handling › Speedometer, trip and navigation*
 
 - A round glass dial while you drive: the ring fills with your speed up to **the car's own top speed** and turns from
   mint to white to red; above 200 the scale reads in tens, like a rev counter.
@@ -101,6 +102,9 @@ menu, the pause menu or a shop is open.
 - **Cruise control inside the gauge:** NUM 9 holds the speed you drive at, NUM + / NUM − change it by 10; braking (S or
   Space), leaving the car or a crash end it, W overtakes and letting go returns to the set speed. Its messages appear in
   the gauge, never as notifications.
+- **Trip computer** in the same pill while the cruise control is off: NUM 3 steps through trip distance, average speed,
+  driving time and range (an estimate from the fuel used; the game has no consumption value); NUM 3 held for a second
+  starts a new trip.
 - Three positions (bottom right, bottom centre, right middle); the old one-line speed stays as *Speedometer look*.
 - The game has no known native for engine revs or the gear, so the ring shows speed rather than a guess.
 
@@ -109,9 +113,55 @@ menu, the pause menu or a shop is open.
 *WORLD › Time & weather › Weather widget*
 
 - A symbol for the sky, an **estimated temperature** (the game has none: from the in-game month, hour and sky), the
-  weather now, what it turns into and how far along, the time and the wind.
-- In the game, in the menu (a card on *Home*) or both; any of the four corners; °C and kph or °F and mph.
+  weather now, what it turns into and how far along, the day of the week, the time and the wind.
+- In the game, in the menu (a card on *Home*) or both; any of the four corners.
+- **Units like the game** by default (Vice City is in the US: °F, mph and miles unless the game is set to metric), or
+  °C, kph and km, or °F, mph and miles; the speedometer, the trip computer, the navigation widget, the session stats
+  and the built-in Lua mods follow (`vh.units()`).
+- Rain with the sun out (the game's *shower clear*) has its own symbol, and so has the middle of a change between sun
+  and rain.
 - Reads once a second and repaints only when a shown value changes.
+
+### Navigation widget
+
+*VEHICLE › Handling › Speedometer, trip and navigation*
+
+- A **banner at the top of the screen** while a waypoint is set: the **next turn** as a symbol in a glowing badge, the
+  **distance to the turn**, the instruction (*Turn right*, *Bear left*, *Make a U-turn* …) with the **distance left**,
+  and a bar that fills as the turn comes closer. On the right: the **time to the waypoint** at your current speed, or
+  the turn right after this one when it follows closely.
+- A small **arrow** points where the road takes you, from the car's nose in a vehicle (from the camera on foot), and
+  moves smoothly every frame.
+- **The game's own route:** the game's route natives answer only for mission routes, so the widget reads your
+  waypoint's route from the game's GPS data (a fixed read path found in the game code; a few times a second, at most
+  256 route points). It is there within moments of setting the waypoint. Turns are worked out from the route's shape;
+  street names are not available. Without a route it shows the direct distance. *In testing.*
+- Readable in any light: dark glass, a little denser by day, white text with a soft rim, the mint ring and arrow.
+- Can be moved with *Arrange widgets*. Resource-friendly: nothing without a waypoint; the arrow is worked out from the
+  copied route without extra game calls.
+
+### Arrange widgets
+
+*VEHICLE › Handling › Arrange widgets on the screen*
+
+- Shows the weather widget, the speedometer and the navigation widget with frames instead of the menu: **drag them with
+  the mouse** wherever you like. **+ / -** make the one under the mouse bigger or smaller, R puts it back, ENTER or F4
+  keeps, ESC cancels.
+- **Sizes:** *Weather widget size*, *Speedometer size* and *Navigation widget size* (60 to 160 %, text and art alike)
+  in the same section, or + / - while arranging.
+- Places and sizes are kept in `ViceMenu_Widgets.ini` beside the menu, as screen fractions (any resolution). **Keep
+  that file when you update.** *Put all widgets back* returns them to their default places and sizes.
+
+### Session stats
+
+*Home*, under the weather card
+
+- Play time (in the world only), distance driven and on foot, top speed, money earned and spent, wanted levels shaken
+  off and deaths, for **this session** and **all time**.
+- Read once a second; nothing in the game changes. Teleports, loads and arrests count neither as distance nor as an
+  escape; money the menu pays in counts as earned.
+- The all-time totals are kept in `ViceMenu_Stats.ini` beside the menu. **Keep that file when you update**, or they
+  start again at zero. *SETTINGS › System › Reset the session stats* sets them back.
 
 ## Gallery
 
@@ -406,9 +456,11 @@ One script does everything.
 
 `SETUP-AND-BUILD.bat /check` only checks the PC and lists what is missing, without installing or building.
 To update later: download the new release (option A), or pull the repository and run `SETUP-AND-BUILD.bat` again
-(option B). Your settings (`ViceMenu_*.ini`) and the libraries the Discovery Logger filled stay as they are.
+(option B). Your settings (`ViceMenu_*.ini`) and the libraries the Discovery Logger filled stay as they are; when
+you copy files over by hand, keep them, above all `ViceMenu_Stats.ini` (session stats) and `ViceMenu_Widgets.ini`
+(widget places and sizes).
 
-To uninstall, delete `ViceHook.dll`, `ViceMenu.asi`, `VINCO_Logo.png`, the `ViceHook_*.tsv` files, the `VINCO-*`
+To uninstall, delete `ViceHook.dll`, `ViceMenu.asi`, `VINCO_Logo.png`, `VINCO_Speedo.png`, the `ViceHook_*.tsv` files, the `VINCO-*`
 licence files and the `thumbs` folder from the mods folder (and `ViceLogs` and the `ViceMenu_*.ini` settings if you
 like). File names keep their
 ViceHook names, so existing guides and plugins keep working.
@@ -484,7 +536,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>ME</b> – 89 rows</summary>
+<summary><b>ME</b> – 90 rows</summary>
 
 **Vitals**
 
@@ -636,6 +688,7 @@ group to open it.
 - Vision filter — *Lab*
 - Night vision — *Lab*
 - Clear screen effects
+- Vignette and screen effects off — *Lab*
 
 </details>
 
@@ -699,7 +752,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>VEHICLE</b> – 69 rows</summary>
+<summary><b>VEHICLE</b> – 77 rows</summary>
 
 **This vehicle**
 
@@ -734,6 +787,7 @@ group to open it.
 - Doors › CLOSE
 - Lights › ON
 - Lights › NORMAL
+- Radio: next track on NUM * — *Lab*
 - Radio: skip forward — *Lab*
 - Panel: Model ID
 
@@ -752,13 +806,20 @@ group to open it.
 - Speed boost
 - Top speed — *Lab*
 
-*Speedometer and cruise control*
+*Speedometer, trip and navigation*
 
 - Speedometer
 - Speedometer look
 - Speedometer position
 - Cruise control keys
 - Cruise control on / off
+- Trip computer (NUM 3)
+- Navigation widget
+- Arrange widgets on the screen
+- Weather widget size
+- Speedometer size
+- Navigation widget size
+- Put all widgets back
 
 *Fuel and nitro*
 
@@ -1192,7 +1253,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>SETTINGS</b> – 13 rows</summary>
+<summary><b>SETTINGS</b> – 14 rows</summary>
 
 **Menu**
 
@@ -1224,6 +1285,7 @@ group to open it.
 - Saved settings › SAVE
 - Saved settings › LOAD
 - Saved settings › FORGET
+- Reset the session stats
 - Reset all values
 
 *Performance*
@@ -1362,7 +1424,7 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | six.mics.dev, gta6.house | none stated | crawled 2026-12-08 to 2026-12-14 | vehicle, ped, animal, prop and weapon preview pictures in `thumbs/`; model classes | `ViceHook_Thumbs.tsv` `f63837210aa493b0cd9c87d593b6bc97a5836ba83745ff4dfa346fab587069d7`; every picture page in `LIBRARY-SHA256SUMS.txt` |
 | viced.gg (WAN Interactive Network), gtafits.com (Akrew) | free use with credit (cleared 2026-12-12) | crawled 2026-12-12 to 2026-12-14 | clothing product pictures in `thumbs/` | see `LIBRARY-SHA256SUMS.txt` |
 | SixStarMods wiki | none stated | read 2026-12-09 | model names and classes in `ViceHook_ModelNames.tsv` | see above |
-| VINCØ's own widget art | MIT (part of VINCØ) | rendered 2026-12-19 by `tools/gen_speedo_atlas.py` (no outside images) | `assets/brand/VINCO_Speedo.png`: speedometer dial, ring, pills and the weather panel | `89382a9595b568a4…` |
+| VINCØ's own widget art | MIT (part of VINCØ) | rendered 2026-12-19, navigation art added 2026-12-20, by `tools/gen_speedo_atlas.py` (no outside images) | `assets/brand/VINCO_Speedo.png`: speedometer dial, ring, pills, the weather panel and the navigation banner (capsule, badge, turn symbols, arrows) | `a9f1586be57de3fe…` |
 
 ### Methods and facts learned (no code copied unless stated)
 

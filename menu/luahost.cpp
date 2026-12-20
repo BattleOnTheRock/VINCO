@@ -1066,6 +1066,10 @@ int vhKeyDown(lua_State* L) {  // ViceHook 0.12's vh.key_down(name) (MIT): the k
     return lua_pushboolean(L, gameOf(L).keyDown(vk)), 1;
 }
 
+int vhUnits(lua_State* L) {  // VINCO 2026-12-20: the units the menu shows (Widget units, by default like the game)
+    return lua_pushstring(L, gameOf(L).imperialUnits() ? "imperial" : "metric"), 1;
+}
+
 int vhSpeedometerCruise(lua_State* L) {  // VINCO 2026-12-19: the speedometer's cruise control owns NUM 9 / NUM + / NUM -
     return lua_pushboolean(L, gameOf(L).speedometerCruise()), 1;
 }
@@ -1160,6 +1164,7 @@ void openApi(lua_State* L, Mod& m) {
         {"dim", vhDim},
         {"key_down", vhKeyDown},
         {"speedometer_cruise", vhSpeedometerCruise},
+        {"units", vhUnits},
         {"guide", vhGuide},
         {nullptr, nullptr}};
     luaL_newlib(L, vh);

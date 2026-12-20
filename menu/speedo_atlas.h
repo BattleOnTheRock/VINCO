@@ -4,7 +4,7 @@
 #pragma once
 
 namespace vhspeedo {
-constexpr int kAtlasW = 2048, kAtlasH = 1024, kDial = 768, kCell = 64, kMainSegments = 80, kSubSegments = 12;
+constexpr int kAtlasW = 2048, kAtlasH = 2048, kDial = 768, kCell = 64, kMainSegments = 80, kSubSegments = 12;
 constexpr float kRingRadius = 340.0f, kMainFrom = 210.0f, kMainSweep = 240.0f;
 struct Seg { int sx, sy, ox, oy; };
 constexpr Seg kMain[80] = {
@@ -142,5 +142,13 @@ constexpr int kPillY = 464;
 constexpr int kCruisePill[4] = {768, 464, 480, 80};
 constexpr int kNosActive[4] = {1268, 464, 168, 60};
 constexpr int kNosFitted[4] = {1448, 464, 168, 60};
-constexpr int kPanel[4] = {768, 560, 1176, 400};  // the weather widget's glass panel
+constexpr int kPanel[4] = {768, 560, 960, 432};  // the weather widget's glass panel
+// The navigation banner (2026-12-20): x, y, w, h of each piece; the capsule has a glow margin of kCapMargin.
+constexpr int kCap[4] = {0, 1024, 352, 160}, kCapMargin = 16, kCapRadius = 64;
+constexpr int kBadge[4] = {368, 1024, 208, 208}, kBadgeMargin = 20;
+constexpr int kBarTrack[4] = {592, 1024, 64, 16}, kBarFill[4] = {592, 1048, 64, 16};
+constexpr int kIcon = 128;  // turn symbols: straight, slight_right, right, sharp_right, uturn, slight_left, left, sharp_left, arrive
+constexpr int kIconAt[9][2] = {{0, 1248}, {128, 1248}, {256, 1248}, {384, 1248}, {512, 1248}, {640, 1248}, {768, 1248}, {896, 1248}, {1024, 1248}};
+constexpr int kHead = 48, kHeads = 72;  // heading arrows, clockwise from straight up
+constexpr int kHeadAt[72][2] = {{0, 1392}, {48, 1392}, {96, 1392}, {144, 1392}, {192, 1392}, {240, 1392}, {288, 1392}, {336, 1392}, {384, 1392}, {432, 1392}, {480, 1392}, {528, 1392}, {576, 1392}, {624, 1392}, {672, 1392}, {720, 1392}, {768, 1392}, {816, 1392}, {864, 1392}, {912, 1392}, {960, 1392}, {1008, 1392}, {1056, 1392}, {1104, 1392}, {1152, 1392}, {1200, 1392}, {1248, 1392}, {1296, 1392}, {1344, 1392}, {1392, 1392}, {1440, 1392}, {1488, 1392}, {1536, 1392}, {1584, 1392}, {1632, 1392}, {1680, 1392}, {1728, 1392}, {1776, 1392}, {1824, 1392}, {1872, 1392}, {1920, 1392}, {1968, 1392}, {0, 1440}, {48, 1440}, {96, 1440}, {144, 1440}, {192, 1440}, {240, 1440}, {288, 1440}, {336, 1440}, {384, 1440}, {432, 1440}, {480, 1440}, {528, 1440}, {576, 1440}, {624, 1440}, {672, 1440}, {720, 1440}, {768, 1440}, {816, 1440}, {864, 1440}, {912, 1440}, {960, 1440}, {1008, 1440}, {1056, 1440}, {1104, 1440}, {1152, 1440}, {1200, 1440}, {1248, 1440}, {1296, 1440}, {1344, 1440}, {1392, 1440}};
 }  // namespace vhspeedo

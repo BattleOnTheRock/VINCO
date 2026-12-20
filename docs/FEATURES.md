@@ -8,7 +8,7 @@ sections; *A › B* is control B of the merged row A). Do not edit by hand.
 dialog); *known gap* = the row text says it had no effect in game; *-* = a regular row (released, no explicit
 note in its text).
 
-Rows listed: 399. Confirmed in their text: 48. Lab: 47. Risky: 14. Known gaps: 1.
+Rows listed: 409. Confirmed in their text: 48. Lab: 49. Risky: 14. Known gaps: 1.
 
 ## HOME
 
@@ -207,6 +207,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Vision filter | choice | Lab |
 | Night vision | toggle | Lab |
 | Clear screen effects | action | - |
+| Vignette and screen effects off | toggle | Lab |
 
 ## INVENTORY
 
@@ -323,6 +324,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Doors › CLOSE | action | - |
 | Lights › ON | action | - |
 | Lights › NORMAL | action | - |
+| Radio: next track on NUM * | toggle | Lab |
 | Radio: skip forward | action | Lab |
 | Panel: Model ID | action | - |
 
@@ -346,7 +348,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Speed boost | action | - |
 | Top speed | choice | Lab |
 
-**Speedometer and cruise control**
+**Speedometer, trip and navigation**
 
 | Row | Kind | State |
 |---|---|---|
@@ -355,6 +357,13 @@ Built at run time (catalogue, list or cards): see the menu.
 | Speedometer position | choice | - |
 | Cruise control keys | toggle | - |
 | Cruise control on / off | action | - |
+| Trip computer (NUM 3) | toggle | - |
+| Navigation widget | choice | - |
+| Arrange widgets on the screen | action | - |
+| Weather widget size | choice | - |
+| Speedometer size | choice | - |
+| Navigation widget size | choice | - |
+| Put all widgets back | action | - |
 
 **Fuel and nitro**
 
@@ -905,6 +914,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Saved settings › SAVE | action | - |
 | Saved settings › LOAD | action | - |
 | Saved settings › FORGET | action | - |
+| Reset the session stats | action | - |
 | Reset all values | action | - |
 
 **Performance**

@@ -1117,6 +1117,7 @@ struct VincoLuaGame : lh::Game {
     }
     void dim(float alpha, uint32_t ms, const std::string& caption) override;
     bool keyDown(int vk) override { return keyHeld(vk); }  // only while the game window is in front
+    bool imperialUnits() override { return vhgs::g_unit == 1; }  // vh.units()
     bool speedometerCruise() override { return vhgs::g_cruiseKeys; }  // VEHICLE > Handling > Cruise control keys
 } g_luaGame;
 

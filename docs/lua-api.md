@@ -254,6 +254,7 @@ Use `vh.has("draw.rect")` to ask before you call something.
 | `vh.marker_move(id, pos)`, `vh.marker_remove(id)`, `vh.marker_name(id, label)` | Move, remove, or name one of the mod's own markers. A mod's markers go when it reloads or is switched off. |
 | `vh.marker_sprite(id, sprite)`, `vh.marker_colour(id, colour)`, `vh.marker_scale(id, scale)` | Since 2026-12-19, as ViceHook 0.18.0's. A marker's icon (a sprite hash, or its name such as `"BLIP_BANK"`), its colour (`"red"`, `"green"`, `"light_blue"`, `"yellow"`, `"gold"`, `"orange"`, `"purple"`, `"pink"`, `"white"`, `"grey"`, a blip modifier hash, or `nil` for the style's own) and its size (above 0, up to 10). `false` for a marker that isn't the mod's own. |
 | `vh.has(path) -> bool` | That function or table is there (`"store.keys"`). |
+| `vh.units() -> string` | Since 2026-12-20. `"metric"` or `"imperial"`: the units the menu shows (*Widget units*, by default like the game, which says miles). Mods show speeds and distances in them. |
 | `vh.speedometer_cruise() -> bool` | Since 2026-12-19. The menu's speedometer handles cruise control (NUM 9, NUM + / NUM -; *VEHICLE › Handling › Cruise control keys*). The built-in mod Cruise control then stands aside. |
 | `vh.key_down(key) -> bool` | Since 2026-12-19. The key is held now (names as for `vh.hotkey`), while the game window is in front. ViceHook 0.12's name. |
 
