@@ -8,13 +8,23 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Select everyone nearby | row | Released | normal | – |
-| Scan radius | row | Released | normal | – |
-| Select person › AIM | row | Released | normal | – |
-| Select person › NEXT | row | Released | normal | – |
-| Select person › PREV | row | Released | normal | – |
-| Select person › SCAN | row | Released | normal | – |
-| Mark the selected person on the map | row | Released | normal | – |
+| Select everyone nearby | toggle | Released | normal | – |
+| Scan radius | choice | Released | normal | – |
+| Select person › AIM | action | Released | normal | – |
+| Select person › NEXT | action | Released | normal | – |
+| Select person › PREV | action | Released | normal | – |
+| Select person › SCAN | action | Released | normal | – |
+| Mark the selected person on the map | toggle | Released | normal | – |
+
+**Saved people**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Save the selected person | action | Testing | normal | – |
+| Saved person › Saved person | choice | Released | normal | – |
+| Saved person › SPAWN | action | Testing | normal | – |
+| Saved person › BECOME | action | Testing | risky | – |
+| Saved person › FORGET | action | Released | normal | – |
 
 **Commands**
 
@@ -49,12 +59,12 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Freeze world AI › Radius | row | Released | normal | – |
-| Freeze world AI › ON | row | Released | normal | – |
-| Everyone › HANDS UP | row | Released | normal | – |
-| Everyone › FLEE | row | Released | normal | – |
-| Everyone › FREEZE | row | Released | normal | – |
-| Everyone › CALM | row | Released | normal | – |
+| Freeze world AI › Radius | choice | Released | normal | – |
+| Freeze world AI › ON | toggle | Stable | risky | – |
+| Everyone › HANDS UP | action | Released | normal | – |
+| Everyone › FLEE | action | Released | normal | – |
+| Everyone › FREEZE | action | Released | normal | – |
+| Everyone › CALM | action | Released | normal | – |
 
 ## Bodyguards
 
@@ -63,7 +73,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Bodyguards | row | Released | normal | – |
-| Mark bodyguards on the map | row | Released | normal | – |
+| Mark bodyguards on the map | toggle | Released | normal | – |
 | Hire guards › Guards | row | Released | normal | – |
 | Hire guards › HIRE | row | Released | normal | – |
 | Recruit › NEAREST | row | Released | normal | – |

@@ -7,15 +7,22 @@ VINCØ loads Lua mods from `mods\scripts` (one folder each, `main.lua` + `manife
 | Bounty | `bounty` | Nothing to switch: get wanted, keep the police on your tail for at least 20 s, then lose them. | – |
 | Courier jobs | `courier` | Set a waypoint on the map at least 200 m away, then the mod's page > Take a parcel to my waypoint. | – |
 | Cruise control | `cruise-control` | In a car, numpad 9 (menu closed) holds your speed. Numpad + and - change it by 10 (kph or mph, as the menu's units). | – |
+| Hardcore | `hardcore` | Pick a level on the mod's page: Realistic or Hardcore. Custom keeps your own choice of the parts below. | – |
 | Buy a home | `houses` | Four homes are for sale, marked green on the map: from the Starlet Motel ($2,500) to the Y Hotel ($14,000). | – |
 | Map markers | `map-markers` | Drop your own markers on the map: the mod's page > Mark this spot. Up to 20, kept between sessions. | – |
 | Partner | `partner` | A companion of your own. Numpad 0 calls them to you, or sends them home. | – |
 | Pet dog | `pet` | Your own dog: the mod's page > Call my dog. Eight breeds; a new breed counts from the next call. | – |
+| Photo mode | `photo-mode` | Press Home (or the key on the mod's page): the world stops, everything VINCO draws goes and the free camera starts. | – |
 | Police duty | `police-duty` | Wear a uniform first if you like: ME > Look > Uniforms. Then the mod's page > On duty. | – |
 | Route arrows | `route-arrows` | Set a waypoint on the map: glowing 3D arrows show the game's GPS route on the road ahead, the next turn brighter. | [`mods.route-arrows`](Feature-specifications#modsroute-arrows) |
+| Sandbox guns | `sandbox-guns` | Pick a gun on the mod's page (MODS > Built-in > Sandbox guns > OPEN). Experimental: switch the mod off if anything misbehaves. | – |
 | Sleep | `sleep` | Sleep anywhere, even in your car: numpad 7 (menu closed) or the mod's page > Sleep now. | – |
 | Speed records | `speed-records` | Just drive: the mod keeps your top speed, your 0-100 kph (or 0-60 mph) time and your longest jump, overall and per vehicle. | – |
+| Street race | `street-race` | Make a track: "Record a new track" on the mod's page, then drive it. A checkpoint is set every 120 m and in sharp bends. | – |
 | Taxi fares | `taxi` | Get into any car, then the mod's page > Ask for a fare. A passenger waits about 30 m away (yellow marker). | – |
+| Threat arrows | `threat-arrows` | Arrows at the edge of the screen point to people who fight you and are out of sight, with their distance. | – |
+| Train driver | `train-driver` | Get on a train, or use "Take me to the nearest train" on the mod's page (a train must be within 120 m). | – |
+| World events | `world-events` | Now and then something happens near you, with people already in the street. The person is marked on the map, the task shows at the top. You have 90 seconds. | – |
 
 # Lua API reference
 
@@ -82,10 +89,11 @@ Unknown names are logged and left out. The player sees each mod's permissions in
 
 | Permission | Opens |
 |---|---|
-| `natives` | `vh.native` – any game function |
+| `natives` | `vh.native` – any game function; `vh.throw` |
 | `spawn` | `vh.spawn_vehicle`, `vh.spawn_ped`, `vh.spawn_object`, `vh.give_weapon`, `vh.add_part`, `vh.remove_part` |
 | `cash` | `vh.cash_add`, `vh.cash_take` |
 | `files` | `vh.read_file`, `vh.write_file` (own folder only; `vh.store` always works) |
+| `menu` | `vh.row` – switches and runs rows of the menu (never risky or confirmed rows); since 2026-12-20 |
 
 **Script manager, live reload and debugging (VINCO 0.8.5):** *MODS › Lua scripts › Script manager* shows one mod at a
 time: version, author, folder, state, memory, the ViceHook it needs and its permissions. *Reload this mod* loads only
@@ -99,7 +107,7 @@ closes the mod (its pages, hotkeys, timers and map markers go), on loads it fres
 `ViceMenu_LuaMods.ini` beside ViceMenu.asi (`folder=on` / `folder=off`). A mod not listed there runs, unless its
 manifest says `default = off`. The files a mod saved in its folder stay either way.
 
-**Built-in mods (VINCO), in testing:** the release brings twelve mods in `scripts\`, all off until you switch them on. All of them are in testing: the interfaces they use are not confirmed in game yet.
+**Built-in mods (VINCO), in testing:** the release brings nineteen mods in `scripts\`, all off until you switch them on. All of them are in testing: the interfaces they use are not confirmed in game yet.
 
 | Mod | What it does |
 |---|---|
@@ -115,6 +123,13 @@ manifest says `default = off`. The files a mod saved in its folder stay either w
 | `speed-records` | Your best top speed, 0-100 km/h time and longest jump, overall and per vehicle model; a note when you beat one. Read-only. VINCØ, MIT; idea after VISE's `speed_trap`. Untested in game. |
 | `route-arrows` | Since 2026-12-20. With a waypoint set: the game's GPS route as glowing 3D arrows on the road ahead (chevrons or arrows, flat on the road or floating, three sizes), the next turn bigger and brighter; the whole way or only near turns, 80 / 140 / 200 m ahead, on foot too if you like. Off, it costs nothing. VINCØ, MIT. Untested in game. |
 | `cruise-control` | Numpad 9 holds your speed; S or Space, leaving the car or a crash turns it off; numpad + / - change it by 10 km/h; a speed limiter. After VISE's `vehicle_cruise_control.luau` (MIT). Untested in game. |
+| `sandbox-guns` | Since 2026-12-20, experimental. Ragdoll gun (people you shoot fall over), freeze gun (what you shoot stops; shoot again to let go) and gravity gun (numpad . grabs what you aim at, numpad . again throws it where you look). Uses `vh.aimed_entity` and `vh.throw`, so it never touches you, your car, the other character or your bodyguards. A mod rather than a menu row, so it can be switched off if it misbehaves. VINCØ, MIT; idea after Riptide's sandbox guns (MIT). Untested in game. |
+| `threat-arrows` | Since 2026-12-20. Arrows at the edge of the screen point to people fighting you outside your view, with their distance; the game's own combat state decides (`PED::IS_PED_IN_COMBAT`), the people come from `vh.nearby_people` every 400 ms. VINCØ, MIT; idea after Riptide's off-screen threat arrows (MIT). Untested in game. |
+| `photo-mode` | Since 2026-12-20. Home (or Page Down / End, on its page) stops the world (game speed 0, in testing; "Slow" x0.25 is the fallback), freezes the clock, starts the free camera and turns on *Clean recording mode*; Page Down steps through the screen filters; the same key puts every row back as it was. It runs the menu's own rows through `vh.row` (`permissions = natives, menu`). VINCØ, MIT. Untested in game. |
+| `train-driver` | Since 2026-12-20. On a train: Page Up / Page Down set its speed (eased, at most 45 m/s), End sounds the whistle; stop at stations or run through, leave the station now, an indestructible train. "Take me to the nearest train" (within 120 m) and "Look for trains around me" (writes what it finds to the log: whether trains run in this build is not confirmed yet). The trains are the eight models the catalogue files as trains; `vh.nearby_vehicles` finds them. VINCØ, MIT. Untested in game. |
+| `street-race` | Since 2026-12-20. Record a track by driving it (a checkpoint every 120 m and in sharp bends, up to 100), then race it: stop at the start, a 3 s countdown, glowing 3D arrows (`vh.draw_arrow3d`) and a map marker show the next checkpoint, the timer shows how far ahead or behind your best you are. Best time and splits per track, laps on a track that ends near its start, up to 20 tracks. Nothing is spawned. VINCØ, MIT. Untested in game. |
+| `world-events` | Since 2026-12-20. Every 1 to 7 minutes (Rare / Normal / Often) something happens near you with people who are already in the street: a purse snatcher runs (catch them on foot), a car breaks down (stand by it for 5 s), two people fight (aim at one to break it up), a driver gets out and comes at you, a mugger walks up (aim at them, or they take $100), a hitchhiker waits (stop next to them, drive 400 m), a car thief races off (stop the car), someone lost a wallet (find it at the marker, bring it back). 90 s per event, a marker and a line at the top; $50 to $400 through the game's own pay-in for helping; each kind can be switched off. Never while you are wanted. Bigger events (an arena, camping) follow. VINCØ, MIT. Untested in game. |
+| `hardcore` | Since 2026-12-20. The realism and difficulty wishes in one mod, each part its own switch, the levels Realistic and Hardcore set them all: health regeneration slow or off, more damage taken (x1.5 / x2, in Lua), limping below 35 % health, 20 s or 10 s of breath under water, headshots kill (people around you, in testing), shot cars stall instead of exploding, a hospital bill after dying, a seatbelt (Delete in a car; config flag 32, in testing), police that remember the car you fled in for 30 minutes (a star when an officer sees you in it; other parts clear it), speeding fines past police. Off puts the game's values back. VINCØ, MIT. Untested in game. |
 
 ## Values
 
@@ -306,6 +321,12 @@ Use `vh.has("draw.rect")` to ask before you call something.
 | `vh.world_to_screen(x, y, z) -> sx, sy or nil` | Since 2026-12-20. Where a world point is on the screen, 0..1 from the top left (the game's `GET_SCREEN_COORD_FROM_WORLD_COORD`); `nil` behind the camera or off the screen. |
 | `vh.draw_arrow(x, y, size, angle [, opacity])`, `vh.draw_rect(x, y, w, h, rgba)`, `vh.draw_text(text, x, y, size, rgba [, align])` | Since 2026-12-20. Shapes on the screen for this frame, in screen fractions (`size` and text size: a fraction of the screen height; `angle`: degrees clockwise from straight up; `rgba`: `0xRRGGBBAA`; `align` 0 left, 1 centre, 2 right). Call them from `vh.on_frame` every frame: the list starts empty before each round. Never drawn over the menu, the pause menu or a shop; at most 400 shapes a frame. |
 | `vh.draw_arrow3d(x, y, z, heading [, opts])` | Since 2026-12-20. A solid 3D arrow lying on the road at that world point, drawn by the menu in perspective for this frame (top face, lit side walls, a glow and a shadow on the road; at most 40 a frame; left out where the player's own car is in front of it). `opts`: `size` (1 = about 3 m), `opacity`, `pitch` (degrees, up the slope), `turn` (bigger, brighter, pulsing), `style` (`"chevron"` or `"arrow"`), `hover` (raised and tilted towards the camera), `light` (the game's own light on the road under it, in testing), `height` (the body's thickness, 1 = 7 cm flat per size 1, up to 4; since 0.8.1), `lead` (0 to 2 frames of camera lead against overlay latency; since 0.8.1, in testing). Needs the `ViceHook.dll` of 2026-12-20 or later for the bodies; with an older one flat arrows stand in. |
+| `vh.aimed_entity([within_ms]) -> entity or nil` | Since 2026-12-20. The person, vehicle or object the player aims at now (free aim), never the player. With `within_ms` (up to 60000) also the last one aimed at that long ago, if it still exists. |
+| `vh.nearby_people([radius [, max]]) -> {entity, ...}` | Since 2026-12-20. The living people around the player, nearest first: never the player, the other story character or a player ped. `radius` above 0 up to 120 m (default 60), `max` 1 to 48 (default 24). The menu's People scan, at most every 250 ms: asked more often, it gives the last answer. |
+| `vh.nearby_vehicles([radius [, max]]) -> {entity, ...}` | Since 2026-12-20. The vehicles around the player, nearest first: the game's nearby-vehicle list of the player and, beyond 30 m, of the three nearest people (the same guarded scan as People). `radius` above 0 up to 120 m (default 60), `max` 1 to 32 (default 16). At most every 250 ms: asked more often, it gives the last answer. |
+| `vh.row(tab, row [, value]) -> ok, state` or `nil, why` | Since 2026-12-20, needs `permissions = menu`. Runs a row of the menu the way a click does: `tab` is the tab's name as the menu shows it (`"View"`, `"Time & weather"`), `row` the row's label (a part of a combined row as `"Freeze world AI › ON"`). A switch flips, or is set with `true` / `false`; a choice steps on, or is set with its number from 1; a button runs. `state` is the switch's new value, the choice's number or `nil`. Rows marked risky or asking for a confirmation, locked rows and Lab rows with Labs off are refused (`why` says so); each run is logged. |
+| `vh.row_state(tab, row) -> ok, state` or `nil, why` | Since 2026-12-20. Reads a switch (`true` / `false`) or a choice (its number from 1) without changing it; no permission needed. |
+| `vh.throw(entity, vx, vy, vz) -> ok` | Since 2026-12-20, needs `permissions = natives`. Throws a person or thing at that speed (m/s, at most 80), the way *Shockwave* does it: a person is knocked over first. `false` for the player, their car, the other character, bodyguards and people sitting in a vehicle. |
 | `vh.key_down(key) -> bool` | Since 2026-12-19. The key is held now (names as for `vh.hotkey`), while the game window is in front. ViceHook 0.12's name. |
 
 ### The game's hint box, tips and toasts; guides

@@ -14,6 +14,7 @@ What still needs an in-game test, by group: every *Testing* and *Lab* row, and e
 | ME | Look | Hulk form › TRANSFORM | Lab | hulk form The same change into cs_kyle_monster (spawn key 0x4C602B0FD4B9212B), Riptide's Hulk Mode body. |
 | ME | Look | Character replacer: Jason | Lab | Plays Jason as the chosen person, kept permanently: there is no native that swaps a story character's  model, so the body change above is used and re-applied wh |
 | ME | Look | Character replacer: Lucia | Lab | As the Jason row, for Lucia - for example Lucia as Mandy. |
+| ME | View | Clean recording mode | Testing | ViceMenu: clean recording mode ON ViceMenu: clean recording mode OFF For screenshots and videos: with the menu closed nothing VINCO draws is on screen - no widg |
 | ME | View | Navigation widget | Testing | Off On A banner at the top of the screen while a waypoint is set (hidden once you arrive, back with the next waypoint): the next turn as a symbol in a glowing b |
 | ME | View | Story meters widget | Testing | Off When a value changes Always Three bars: Jason & Lucia's relationship (0 to 100) and the criminal profile of each (Psycho, Violent,  Hardened, Professional;  |
 | ME | View | Wide field of view | Lab | Off +10% +25% +40% +60% The game has no native for the gameplay camera's FOV, so a script camera takes its place every frame: where  the gameplay camera is, tur |
@@ -27,6 +28,7 @@ What still needs an in-game test, by group: every *Testing* and *Lab* row, and e
 | VEHICLE | This vehicle | [Flip upright](Feature-specifications#vehicleflip-upright) | Released | Roll a car onto its roof, stay in it, VEHICLE › This vehicle › Flip upright. |
 | VEHICLE | This vehicle | [Explode](Feature-specifications#vehicleexplode) | Released | Sit in a car you do not need, VEHICLE › This vehicle › Explode. Then try it on foot. |
 | VEHICLE | This vehicle | [Indestructible](Feature-specifications#vehicleindestructible) | Released | Switch on, crash into a wall at speed, shoot the car; then switch off and repeat. |
+| VEHICLE | This vehicle | Car alarms off | Testing | The alarm of the car you are in or getting into is switched off the moment it sounds (IS_VEHICLE_ALARM_ACTIVATED,  then SET_VEHICLE_ALARM FALSE; checked four ti |
 | VEHICLE | This vehicle | No explosion on contact | Lab | SET_ALLOW_VEHICLE_EXPLODES_ON_CONTACT(vehicle, FALSE), TRUE when OFF - second half of the table's  'Anti-Lockon & No Explode on Contact'. |
 | VEHICLE | This vehicle | Reinforced vehicle | Lab | SET_VEHICLE_STRONG(TRUE) on the current vehicle every 0.5 s. |
 | VEHICLE | This vehicle | Survives heavy explosions | Known gap | The explode flag alone had no effect in game. |
@@ -34,6 +36,7 @@ What still needs an in-game test, by group: every *Testing* and *Lab* row, and e
 | VEHICLE | This vehicle | Radio: next track on NUM * | Lab | In a vehicle with the menu closed, NUM * asks the game for the next track or station (SKIP_RADIO_FORWARD, the  row below), without a notification; the station i |
 | VEHICLE | This vehicle | Radio: skip forward | Lab | AUDIO SKIP_RADIO_FORWARD() (0x71D163DA92244226, no arguments, NativeDB corroborated): the game's own  'next track/station' call. |
 | VEHICLE | Handling | [Jump](Feature-specifications#vehiclejump) | Released | Drive on an open road, VEHICLE › Handling › Jump. |
+| VEHICLE | Handling | Vehicle jump key | Testing | Off NUM / Page Up Page Down With the menu closed this key makes the vehicle you drive hop up, keeping its speed (the same push as Jump  above). |
 | VEHICLE | Handling | [Stop](Feature-specifications#vehiclestop) | Released | Drive fast, VEHICLE › Handling › Stop. |
 | VEHICLE | Handling | Power control | Testing | Off (full power always) Gentle Strong With a lot of Engine power (or Top speed) the wheels spin and the car hardly steers. |
 | VEHICLE | Handling | [Vehicle weight](Feature-specifications#vehiclevehicle-weight) | Testing | Engine power x10, Vehicle weight x2, accelerate from standing; compare with Normal. Read the log line. |
@@ -49,6 +52,9 @@ What still needs an in-game test, by group: every *Testing* and *Lab* row, and e
 | VEHICLE | Garage | [Garage copy › COPY](Feature-specifications#garagecopy) | Stable | Park a car in a garage, VEHICLE › Garage › Garage copy: pick car and garage, COPY, save, reload, look in the garage. |
 | VEHICLE | Garage | [Garage copy › REMOVE](Feature-specifications#garageremove-copy) | Lab | Make a copy with COPY, then REMOVE the original choice, save, reload: one car left. |
 | VEHICLE | Workshop | Interior colour | Lab | Unchanged Black White Red Tan Blue Interior colour:  VEHICLE _SET_INTERIOR_DIRT_COLOUR 0xF572D40E6E37C972(vehicle, r, g, b) (vi-natives; VISE: values up to 255, |
+| PEOPLE | Nearby | Save the selected person | Testing | Saves the model of the selected person (or of the person you aimed at in the last 30 s) by name to  ViceMenu_People.txt beside the menu: type a name, Enter save |
+| PEOPLE | Nearby | Saved person › SPAWN | Testing | Spawns the saved person 4 m in front of you, the same way as the people catalogue (needs SETTINGS > Labs >  experimental spawning). |
+| PEOPLE | Nearby | Saved person › BECOME | Testing | You take the saved person's body, the same way as 'Become the person you aim at' (ME > Look); 'Back to my  character' returns. |
 | PEOPLE | Crowd | Animals ignore me (hunting) | Lab | Every 0.5 s each animal within 60 m (IS_PED_HUMAN false, never your bodyguards) gets  SET_BLOCKING_OF_NON_TEMPORARY_EVENTS and SET_PED_FLEE_ATTRIBUTES(0): it sh |
 | WORLD | Time & weather | Fix game weather | Lab | The 1.0.2.1 weather is stuck: always early winter, and weather a mission sets stays for hours. |
 | WORLD | Time & weather | Season | Lab | Follow the story Early winter Late winter Early spring Late spring Early summer Late summer Early autumn Late autumn Follow the story moves the season to where  |
@@ -57,9 +63,13 @@ What still needs an in-game test, by group: every *Testing* and *Lab* row, and e
 | WORLD | Time & weather | Panel: Weather fix | Lab | Weather fix:  Season now, the story's season, whether a script holds the weather, and what the fix did. |
 | WORLD | City | Parked cars | Lab | Game's own x0 (none) x0.25 x0.5 x0.75 x1.25 x1.5 Scales the game's parked-car density live, on top of Traffic: the game's density getter (0x04F566A0) reads a va |
 | WORLD | City | Scenario people | Lab | Game's own x0 (none) x0.25 x0.5 x0.75 x1.25 x1.5 Scales the people the game places in scenes (sitting, working, chatting; getter 0x000E9F40), as Parked cars  do |
+| WORLD | City | Civil war › Size | Lab | Skirmish (10 troops) Battle (20 troops) War (32 troops) All-out war (48 troops) Apocalypse (60 troops) How many troops the menu keeps alive around you, on top o |
+| WORLD | City | Civil war › Shelling | Lab | Off Rare Often Heavy Barrage Salvos of real shells (tank shells, rockets, now and then a dynamite stack; explosion tags of 1.0.2.1 from VISE's  notes, MIT - bef |
+| WORLD | City | Civil war › ON | Lab | Two sides fight around you: the state (police and tactical units) against armed rebels from the people around you. |
 | WORLD | Build | Interior sets › SCAN | Lab | Finds the interior you stand in (GET_INTERIOR_LOCATION_AND_NAMEHASH) in the local list of 687 interiors  with entity sets and reads every set's state (IS_INTERI |
 | WORLD | Build | Interior set › Interior set | Lab | scan an interior first Entity sets of the scanned interior with their state. |
 | WORLD | Build | Interior set › ON / OFF | Lab | Switches the selected set: ACTIVATE_INTERIOR_ENTITY_SET(id, set, 0, TRUE) or  DEACTIVATE_INTERIOR_ENTITY_SET(id, set, TRUE), with the game scripts' values; the  |
+| WORLD | Build | Spawned by you › AGAIN | Testing | Spawns the last vehicle, person, animal or prop you spawned from a catalogue once more, the same way  (with Spawn and get in you are seated again). |
 | WORLD | Build | Spawned by you › DELETE | Lab | DELETE_ENTITY (1 cell) with a pointer to each remembered entity, the convention of earlier GTA titles -  not confirmed for VI; DOES_ENTITY_EXIST is read back an |
 | WORLD | Story | Freeze mission timers | Lab | Freeze mission timers: this ViceHook.dll cannot freeze the clock (update it) Mission timers frozen Mission timers run again (no time is caught up) ViceHook stop |
 | WORLD | Story | Force mission fail | Lab | God mode, Zero damage and Full damage proofs go OFF, then SET_ENTITY_HEALTH(you, 0). |
@@ -70,15 +80,22 @@ What still needs an in-game test, by group: every *Testing* and *Lab* row, and e
 | MODS | Built-in | Bounty | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Courier jobs | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Cruise control | Testing | Switch it on in MODS › Built-in and follow its guide. |
+| MODS | Built-in | Hardcore | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Buy a home | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Map markers | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Partner | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Pet dog | Testing | Switch it on in MODS › Built-in and follow its guide. |
+| MODS | Built-in | Photo mode | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Police duty | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | [Route arrows](Feature-specifications#modsroute-arrows) | Testing | Switch on in MODS › Built-in, set a waypoint, drive through two turns; check the log for 'projection check'. |
+| MODS | Built-in | Sandbox guns | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Sleep | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Speed records | Testing | Switch it on in MODS › Built-in and follow its guide. |
+| MODS | Built-in | Street race | Testing | Switch it on in MODS › Built-in and follow its guide. |
 | MODS | Built-in | Taxi fares | Testing | Switch it on in MODS › Built-in and follow its guide. |
+| MODS | Built-in | Threat arrows | Testing | Switch it on in MODS › Built-in and follow its guide. |
+| MODS | Built-in | Train driver | Testing | Switch it on in MODS › Built-in and follow its guide. |
+| MODS | Built-in | World events | Testing | Switch it on in MODS › Built-in and follow its guide. |
 
 ---
 <sub>Generated from the repository by `tools/build_wiki.py`; edit the sources there, not this page.</sub>

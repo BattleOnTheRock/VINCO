@@ -1129,6 +1129,66 @@ int vhGpsRoute(lua_State* L) {  // vh.gps_route([ahead = 120 [, step = 8]]) -> {
     }
     return 1;
 }
+int vhAimedEntity(lua_State* L) {  // vh.aimed_entity([within_ms = 0]) -> entity or nil (2026-12-20)
+    const lua_Integer within = luaL_optinteger(L, 1, 0);
+    Entity e{};
+    if (within < 0 || within > 60000) return luaL_error(L, "aimed_entity: within_ms must be 0 to 60000");
+    if (!gameOf(L).aimedEntity(static_cast<uint32_t>(within), &e)) return lua_pushnil(L), 1;
+    pushEntity(L, e);
+    return 1;
+}
+int vhNearbyPeople(lua_State* L) {  // vh.nearby_people([radius = 60 [, max = 24]]) -> {entity, ...} (2026-12-20)
+    const double radius = luaL_optnumber(L, 1, 60.0);
+    const lua_Integer max = luaL_optinteger(L, 2, 24);
+    if (!(radius > 0.0) || radius > 120.0) return luaL_error(L, "nearby_people: radius must be above 0, up to 120 m");
+    if (max < 1 || max > 48) return luaL_error(L, "nearby_people: max must be 1 to 48");
+    std::vector<Entity> found;
+    gameOf(L).nearbyPeople(static_cast<float>(radius), static_cast<int>(max), &found);
+    lua_createtable(L, static_cast<int>(found.size()), 0);
+    for (size_t i = 0; i < found.size(); i++) pushEntity(L, found[i]), lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+    return 1;
+}
+int vhNearbyVehicles(lua_State* L) {  // vh.nearby_vehicles([radius = 60 [, max = 16]]) -> {entity, ...} (2026-12-20)
+    const double radius = luaL_optnumber(L, 1, 60.0);
+    const lua_Integer max = luaL_optinteger(L, 2, 16);
+    if (!(radius > 0.0) || radius > 120.0) return luaL_error(L, "nearby_vehicles: radius must be above 0, up to 120 m");
+    if (max < 1 || max > 32) return luaL_error(L, "nearby_vehicles: max must be 1 to 32");
+    std::vector<Entity> found;
+    gameOf(L).nearbyVehicles(static_cast<float>(radius), static_cast<int>(max), &found);
+    lua_createtable(L, static_cast<int>(found.size()), 0);
+    for (size_t i = 0; i < found.size(); i++) pushEntity(L, found[i]), lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+    return 1;
+}
+int vhThrow(lua_State* L) {  // vh.throw(entity, vx, vy, vz) -> ok (2026-12-20; needs "permissions = natives")
+    const Entity e = checkEntity(L, 1);
+    Vector3 v{};
+    v.x = static_cast<float>(luaL_checknumber(L, 2)), v.y = static_cast<float>(luaL_checknumber(L, 3)), v.z = static_cast<float>(luaL_checknumber(L, 4));
+    const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    if (!(speed <= 80.f)) return luaL_error(L, "throw: at most 80 m/s");
+    lua_pushboolean(L, gameOf(L).throwEntity(e, v));
+    return 1;
+}
+// vh.row(tab, row [, value]) -> ok, state or nil, why (2026-12-20; needs "permissions = menu"). value: true/false for a
+// switch, a number from 1 for a choice; without it a switch flips, a button runs, a choice moves on. vh.row_state reads.
+int rowCall(lua_State* L, bool readOnly) {
+    const std::string tab = luaL_checkstring(L, 1), row = luaL_checkstring(L, 2);
+    int mode = readOnly ? 2 : 0, value = 0;
+    if (!readOnly && !lua_isnoneornil(L, 3)) {
+        mode = 1;
+        if (lua_isboolean(L, 3)) value = lua_toboolean(L, 3) ? 1 : 0;
+        else value = static_cast<int>(luaL_checkinteger(L, 3)) - 1;
+    }
+    int state = -1;
+    std::string why;
+    if (!gameOf(L).runRow(tab, row, mode, value, &state, &why)) return lua_pushnil(L), lua_pushstring(L, why.c_str()), 2;
+    lua_pushboolean(L, 1);
+    if (state < 0) lua_pushnil(L);
+    else if (state <= 1 && why == "switch") lua_pushboolean(L, state == 1);
+    else lua_pushinteger(L, state + 1);
+    return 2;
+}
+int vhRow(lua_State* L) { return rowCall(L, false); }
+int vhRowState(lua_State* L) { return rowCall(L, true); }
 int vhWorldToScreen(lua_State* L) {  // vh.world_to_screen(x, y, z) -> sx, sy (0..1) or nil
     Vector3 p{};
     p.x = static_cast<float>(luaL_checknumber(L, 1)), p.y = static_cast<float>(luaL_checknumber(L, 2)), p.z = static_cast<float>(luaL_checknumber(L, 3));
@@ -1288,6 +1348,7 @@ void openApi(lua_State* L, Mod& m) {
         // VINCO 2026-12-20
         {"gps_route", vhGpsRoute},    {"world_to_screen", vhWorldToScreen},
         {"draw_arrow", vhDrawArrow},  {"draw_rect", vhDrawRect},  {"draw_text", vhDrawText},  {"draw_arrow3d", vhDrawArrow3d},
+        {"aimed_entity", vhAimedEntity}, {"nearby_people", vhNearbyPeople}, {"nearby_vehicles", vhNearbyVehicles}, {"throw", vhThrow}, {"row", vhRow}, {"row_state", vhRowState},
         {nullptr, nullptr}};
     luaL_newlib(L, vh);
     // VINCO 0.8.5: permissions. Each function the manifest did not ask for is replaced by one that says what to add.
@@ -1330,15 +1391,17 @@ std::string trim(std::string s) {
 }  // namespace
 
 const std::vector<Permission>& permissions() {
-    static const char* const natives[] = {"native", nullptr};
+    static const char* const natives[] = {"native", "throw", nullptr};
     static const char* const spawn[] = {"spawn_vehicle", "spawn_ped", "spawn_object", "give_weapon", "add_part", "remove_part", nullptr};
     static const char* const cash[] = {"cash_add", "cash_take", nullptr};
     static const char* const files[] = {"read_file", "write_file", nullptr};
+    static const char* const menu[] = {"row", nullptr};
     static const std::vector<Permission> list = {
         {"natives", "calls any game function (vh.native)", natives},
         {"spawn", "spawns vehicles, people, objects and weapons, changes vehicle parts", spawn},
         {"cash", "pays money in or takes it from the wallet", cash},
         {"files", "reads and writes files in its own folder (vh.store always works)", files},
+        {"menu", "switches and runs rows of the menu (vh.row; never risky or confirmed rows)", menu},
     };
     return list;
 }

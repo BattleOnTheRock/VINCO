@@ -38,7 +38,7 @@ and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Se
   and *Keep Labs and spawning unlocked* are saved at once. The files (`ViceMenu_*.ini`) sit beside the menu.
 - **Lua mods** can add their own pages and hotkeys; their hotkeys work while the menu is closed. *MODS › Built-in* and
   *MODS › Lua scripts* switch each mod on or off at once (kept in `ViceMenu_LuaMods.ini`).
-- **Built-in mods (in testing):** the release brings twelve Lua mods in `mods\scripts`, all **off** until you switch them on in
+- **Built-in mods (in testing):** the release brings nineteen Lua mods in `mods\scripts`, all **off** until you switch them on in
   *MODS › Built-in*: **Partner** (a companion who follows, waits, attacks or holds the person you aimed at; an
   emergency call; self-defence; saved vehicle spots; numpad keys; needs experimental spawning), **Map markers** (up to
   20 markers on the map, kept between sessions; ViceHook 0.16's example), **Sleep** (skip hours anywhere, wake up
@@ -47,7 +47,7 @@ and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Se
   any spot of your own, bought with your wallet's cash; rest, go home, sell), **Cruise control** (with a speed limiter), **Police duty** (callouts nearby:
   make running or armed suspects give up and cuff them), **Taxi fares** (pick up a passenger, drive them where they
   ask, tips for speed), **Speed records** (top speed, 0-100 kph, jumps) and **Route arrows** (the GPS route as glowing
-  3D arrows on the road ahead, the next turn brighter; the whole way or only near turns). Each mod has a card on *MODS › Built-in*
+  3D arrows on the road ahead, the next turn brighter; the whole way or only near turns), and, experimental, **Sandbox guns** (ragdoll, freeze and gravity gun) and **Threat arrows** (arrows at the screen's edge to people fighting you out of sight). Since 2026-12-20 also **Photo mode** (one key stops the world, hides everything VINCØ draws and starts the free camera; again puts it all back), **Train driver** (set a train's speed, stop at stations or run through, whistle, an indestructible train), **Street race** (record your own track, race it through 3D-arrow checkpoints, best time and splits per track, laps on a loop), **World events** (eight small events with the people already in the street: a purse snatcher, a broken-down car, a street fight, road rage, a mugger, a hitchhiker, a car thief, a lost wallet; small rewards) and **Hardcore** (the realism wishes in one mod: slow or no healing, more damage, limping, short breath, deadly headshots, shot cars stall instead of exploding, hospital bills, a seatbelt, police that remember your car, speeding fines; levels Realistic and Hardcore or each part on its own). Each mod has a card on *MODS › Built-in*
   with its switch, its page and a short guide in the game's hint box (NUM . shows the next step at once). **All Lua mods are in testing:** the menu's
   interfaces they use are not confirmed in game yet, so they may not work as described; please report what you see. See
   [docs/lua-api.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/lua-api.md).

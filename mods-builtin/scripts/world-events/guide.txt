@@ -1,0 +1,6 @@
+title: World events
+Now and then something happens near you, with people already in the street. The person is marked on the map, the task shows at the top. You have 90 seconds.
+Purse snatcher: catch them on foot. Broken-down car: stand by it for 5 s. Street fight: aim at a fighter. Road rage: the driver comes at you.
+Mugger: aim at them before they reach you, or they take $100. Car thief: stop the car (hit it hard or get the thief out).
+Hitchhiker: stop your car next to them, drive at least 400 m, stop. Lost wallet: go to the marker, then back to the owner.
+How often and which events: the mod's page. Never while you are wanted. Helping pays $50 to $400.

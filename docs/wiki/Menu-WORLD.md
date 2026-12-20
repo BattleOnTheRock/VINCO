@@ -70,13 +70,13 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Riot › Intensity | row | Released | normal | – |
-| Riot › ON | row | Released | normal | – |
-| Crowd (riot and war) | row | Released | normal | – |
-| Fighters may attack me | row | Released | normal | – |
-| Civil war › Size | row | Released | normal | – |
-| Civil war › Shelling | row | Released | normal | – |
-| Civil war › ON | row | Released | normal | – |
+| Riot › Intensity | choice | Released | normal | – |
+| Riot › ON | toggle | Released | normal | – |
+| Crowd (riot and war) | choice | Released | normal | – |
+| Fighters may attack me | toggle | Released | normal | – |
+| Civil war › Size | choice | Lab | normal | – |
+| Civil war › Shelling | choice | Lab | normal | – |
+| Civil war › ON | toggle | Lab | risky | – |
 
 ## Build
 
@@ -92,6 +92,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
+| Spawned by you › AGAIN | action | Testing | normal | – |
 | Spawned by you › LIST | action | Released | normal | – |
 | Spawned by you › DELETE | action | Lab | normal | – |
 

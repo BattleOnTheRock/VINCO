@@ -6,6 +6,7 @@ Every function a Lua mod can call, generated from the registrations in [`menu/lu
 |---|---|
 | `vh.add_part` | spawn |
 | `vh.after` | – |
+| `vh.aimed_entity` | – |
 | `vh.ask_text` | – |
 | `vh.back` | – |
 | `vh.cancel` | – |
@@ -41,6 +42,8 @@ Every function a Lua mod can call, generated from the registrations in [`menu/lu
 | `vh.model_key` | – |
 | `vh.model_name` | – |
 | `vh.native` | natives |
+| `vh.nearby_people` | – |
+| `vh.nearby_vehicles` | – |
 | `vh.notify` | – |
 | `vh.off` | – |
 | `vh.on` | – |
@@ -48,11 +51,14 @@ Every function a Lua mod can call, generated from the registrations in [`menu/lu
 | `vh.page` | – |
 | `vh.read_file` | files |
 | `vh.remove_part` | spawn |
+| `vh.row` | menu |
+| `vh.row_state` | – |
 | `vh.session` | – |
 | `vh.spawn_object` | spawn |
 | `vh.spawn_ped` | spawn |
 | `vh.spawn_vehicle` | spawn |
 | `vh.speedometer_cruise` | – |
+| `vh.throw` | natives |
 | `vh.ticks` | – |
 | `vh.units` | – |
 | `vh.vehicle_parts` | – |
@@ -82,7 +88,7 @@ Every function a Lua mod can call, generated from the registrations in [`menu/lu
 | `vh.hud.tip` | – |
 | `vh.hud.toast` | – |
 
-77 functions.
+83 functions.
 
 ---
 <sub>Generated from the repository by `tools/build_wiki.py`; edit the sources there, not this page.</sub>

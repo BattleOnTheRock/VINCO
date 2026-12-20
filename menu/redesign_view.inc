@@ -91,6 +91,7 @@ int rdParentTab(int page) {
         case CREDITS_P:
         case THANKS_P:
         case DIAG_P:
+        case TEST_P:
         case CHANGELOG_P: return SET_ABOUT_P;
         default: return -1;
     }

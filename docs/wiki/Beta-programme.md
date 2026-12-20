@@ -3,6 +3,11 @@
 Since 0.9.0 new versions can come out as **pre-releases** first, so testers can check them in the game before
 everyone gets them. Being a tester is free and needs no sign-up.
 
+**Now:** **0.9.0 is the stable release.** **0.10.0 (2026-12-20) is the first pre-release** for testers: it adds five
+built-in Lua mods (Photo mode, Train driver, Street race, World events, Hardcore) that are **untested in game**. Pre-
+releases come with the daily update (see the [roadmap](https://github.com/BattleOnTheRock/VINCO/blob/main/ROADMAP.md)); where the mods are going is in
+[MOD-PLANS.md](https://github.com/BattleOnTheRock/VINCO/blob/main/MOD-PLANS.md).
+
 ## How to take part
 
 1. Turn on **SETTINGS › System › Updates › Beta channel (pre-releases)**. With *Check for updates at start* or
@@ -11,11 +16,14 @@ everyone gets them. Being a tester is free and needs no sign-up.
 2. Download the pre-release from [GitHub Releases](https://github.com/BattleOnTheRock/VINCO/releases) (marked
    *Pre-release*) and install it with `install-vinco.ps1`, which keeps a backup of the version you have. Going back:
    `install-vinco.ps1 -Rollback` (both with the game closed).
-3. Pick features from the wiki's **In-game test matrix**: each feature with a specification lists its test step by
-   step, what must be true first and how to see it worked. Rows marked *Testing* or *Lab* need it most.
-4. Report each result with the **Beta test result** form in the
-   [issues](https://github.com/BattleOnTheRock/VINCO/issues/new/choose); add the diagnostic report from
-   *SETTINGS › About › Diagnostic centre*.
+3. Open **SETTINGS › About › Test list for testers**: every row not confirmed in game yet, with what to check, and
+   *Works*, *Does not work* or *Skipped* per row (kept in `ViceMenu_TestResults.ini`). Rows marked *[log proof]* did
+   something in this session that only shows when they work: check them first. The wiki's **In-game test matrix**
+   has the specified features step by step.
+4. **Write the test report** (last row group of the test list): it writes `ViceLogs\VINCO-Test-<date>_<time>.md` and
+   copies it to the clipboard – version, layer, game build, your results, the proving log lines and the diagnostic
+   report, with paths and your Windows user name replaced. Nothing is sent: paste it into the **Beta test result**
+   form in the [issues](https://github.com/BattleOnTheRock/VINCO/issues/new/choose) yourself (read it first).
 
 ## What happens with the results
 

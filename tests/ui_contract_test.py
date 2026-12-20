@@ -31,11 +31,12 @@ weapon = (ROOT / "menu/weapon_catalog.h").read_text(encoding="utf-8")
 page_enum = re.search(r"enum \{(.*?)\};", menu, re.S)
 assert page_enum, "page enum missing"
 pages = [x.strip() for x in page_enum.group(1).replace("\n", " ").split(",") if x.strip()]
-assert len(pages) == 75, f"expected 75 pages, got {len(pages)}"
-assert "constexpr size_t kPageCount = 75;" in menu and "g_pages.resize(kPageCount)" in menu
+assert len(pages) == 76, f"expected 76 pages, got {len(pages)}"
+assert "constexpr size_t kPageCount = 76;" in menu and "g_pages.resize(kPageCount)" in menu
 _upstream_raw = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
 _upstream_inc = unwrap_perf(_upstream_raw)
 _upstream_inc += (ROOT / "menu" / "kerosene_ports.inc").read_text(encoding="utf-8")
+_upstream_inc += (ROOT / "menu" / "tester_tools.inc").read_text(encoding="utf-8")
 for page in pages:
     assert f"g_pages[{page}]" in menu or f"g_pages[{page}]" in _upstream_inc or f"replacePageItems({page}," in _upstream_inc \
         or f"RD_TAB({page}," in layout or f"rdTabBegin({page}," in redesign, f"page {page} has no page definition"
@@ -392,7 +393,7 @@ pools = menu[menu.index("std::string readEntityPools() {"):menu.index("std::stri
 assert "WriteProcessMemory" not in pools and "ps.site + 7 + static_cast<int64_t>(disp) != ps.global" in pools
 dele = menu[menu.index("void deleteMySpawns() {"):menu.index("void spawnCopyOfMyVehicle() {")]
 assert "for (auto& s : g_spawned)" in dele and 'lab(action("Delete my spawned entities"' in menu
-assert menu.count("rememberSpawn(created,") == 6, "round 24: My vehicles spawn is remembered too (2026-12-19: + the library spawn without waiting)"
+assert menu.count("rememberSpawn(created,") == 7, "round 24: My vehicles spawn is remembered too (2026-12-19: + the library spawn without waiting; 2026-12-20: + saved people)"
 print("round6 checks PASS")
 
 # Round 7 (Control Center redesign): opaque backdrop, confirm before save-changing rows, modal order,
@@ -1278,7 +1279,7 @@ assert "vhguide::firstTime(*mm[i]);" in _upstream_inc and "vhguide::tick();" in 
 assert "ViceMenu_Guides.ini" in _upstream_inc and '"How Lua mods work"' in _upstream_inc
 _builtin = ROOT / "mods-builtin" / "scripts"
 _mods = sorted(p.name for p in _builtin.iterdir() if (p / "main.lua").exists())
-assert len(_mods) == 12, _mods
+assert len(_mods) == 19, _mods
 for _m in _mods:
     _g = (_builtin / _m / "guide.txt").read_bytes()
     _lines = [l for l in _g.decode("utf-8").splitlines() if l and not l.startswith("#") and not l.startswith("title:")]
@@ -1723,3 +1724,23 @@ assert "install-vinco.ps1" in (ROOT / "tools/make_release.py").read_text(encodin
 assert (ROOT / "docs/BETA.md").exists() and (ROOT / ".github/ISSUE_TEMPLATE/beta_report.yml").exists() and (ROOT / "tools/publish_wiki.py").exists()
 assert 'kVersion[] = "' in (ROOT / "menu/compat.h").read_text(encoding="utf-8")
 print("0.9.0 checks PASS")
+
+# 2026-12-20: tester tools, saved people, car extras, clean recording mode
+_tt = (ROOT / "menu" / "tester_tools.inc").read_text(encoding="utf-8")
+assert '#include "tester_tools.inc"' in _upstream_raw and "vhtest::tick()" in _upstream_raw
+assert 'menuFile(L"ViceMenu_TestResults.ini")' in _tt and "VINCO-Test-%04u" in _tt and "copyToClipboard(text)" in _tt
+assert "WinHttp" not in _tt and "ShellExecute" not in _tt, "the test report never goes to the network"
+assert '"<game folder>"' in _tt and '"<user folder>"' in _tt and '"<user>"' in _tt, "paths and the user name are replaced"
+assert "(16 << 20)" in _tt and "std::regex" in _tt and "line.find(kRules[k].needle)" in _tt, "one bounded read, cheap filter first"
+assert 'm == "Stable" || m == "Known gap"' in _tt, "only rows not confirmed yet"
+assert "index != TEST_P" in menu, "the test list's choices are not saved settings"
+assert 'RD_OPEN("Test list for testers", TEST_P)' in layout
+assert "if (g_cleanMode) return;" in menu and "if (!g_cleanMode) showNotification" in menu
+assert "if (item.flag == &g_cleanMode) return false;" in menu, "clean mode never comes back at start"
+assert "VEHICLE::SET_VEHICLE_ALARM(v, FALSE);" in menu and "nextAlarm = now + 250;" in menu
+assert "GET_PED_IN_VEHICLE_SEAT(v, -1) != me()" in menu and "nextJump = now + 1000;" in menu
+assert 'menuFile(L"ViceMenu_People.txt")' in menu and "g_savedPeople.size() >= 200" in menu
+assert "aimablePerson(p)" in menu and "p == otherCharacter()" in menu, "never the player or the other character"
+assert '"Spawn the last one again"' in menu and "g_lastSpawnGotIn = g_seatInSpawn" in menu
+assert '"Update it with the car I\'m in"' in _upstream_raw and '"Spawn it and get in"' in _upstream_raw
+print("2026-12-20 tester tools and extras checks PASS")

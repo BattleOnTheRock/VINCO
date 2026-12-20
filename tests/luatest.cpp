@@ -467,11 +467,11 @@ vh.notify("sandbox " .. table.concat(r, " "))
         check("built-in: partner and map-markers are there", find(bh, "partner") && find(bh, "map-markers"));
         check("built-in: partner has its page and 7 keys", find(bh, "partner") && !find(bh, "partner")->pages.empty() &&
                                                              find(bh, "partner")->keys.size() == 7);
-        const char* const kAll[] = {"partner", "map-markers", "sleep", "pet", "courier", "bounty", "houses", "cruise-control", "police-duty", "taxi", "speed-records", "route-arrows"};
+        const char* const kAll[] = {"partner", "map-markers", "sleep", "pet", "courier", "bounty", "houses", "cruise-control", "police-duty", "taxi", "speed-records", "route-arrows", "sandbox-guns", "threat-arrows", "photo-mode", "train-driver", "street-race", "world-events", "hardcore"};
         std::string missing;
         for (const char* f : kAll)
             if (!find(bh, f) || find(bh, f)->pages.empty()) missing += std::string(f) + " ";
-        check("built-in: all twelve are there, each with its page", missing.empty() && bh.mods().size() == 12, missing);
+        check("built-in: all nineteen are there, each with its page", missing.empty() && bh.mods().size() == 19, missing);
         std::map<int, std::string> taken;
         std::string clash;
         for (auto& m : bh.mods())

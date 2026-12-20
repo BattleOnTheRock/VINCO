@@ -1,6 +1,6 @@
 # VINCØ wiki
 
-VINCØ is a mouse-and-keyboard mod menu and **mod loader** for GTA VI (story mode, game build 1.0.2.1): about 436 menu rows, widgets for the game screen and Lua mods with their own pages. This wiki is built from the repository, so it matches the release it was made with.
+VINCØ is a mouse-and-keyboard mod menu and **mod loader** for GTA VI (story mode, game build 1.0.2.1): about 449 menu rows, widgets for the game screen and Lua mods with their own pages. This wiki is built from the repository, so it matches the release it was made with.
 
 ## Start here
 
@@ -24,7 +24,7 @@ One page per menu group, every row with its maturity and, where written, its spe
 - [[RESEARCH|Menu-RESEARCH]]
 - [[SETTINGS|Menu-SETTINGS]]
 
-Maturity of the 436 rows: 1 Known gap, 42 Lab, 58 Stable, 7 Testing, 328 Released. See [[Feature maturity|Feature-maturity]].
+Maturity of the 449 rows: 1 Known gap, 45 Lab, 59 Stable, 14 Testing, 330 Released. See [[Feature maturity|Feature-maturity]].
 
 ## Quality
 

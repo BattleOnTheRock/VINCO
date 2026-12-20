@@ -1,0 +1,4 @@
+title: Train driver
+Get on a train, or use "Take me to the nearest train" on the mod's page (a train must be within 120 m).
+On the train: Page Up and Page Down set the speed, End sounds the whistle. The bar at the bottom shows set and real speed.
+On the page: stop at stations or not, leave the station now, an indestructible train. Nothing changes off the train.

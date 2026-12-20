@@ -53,7 +53,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Item category | row | Released | normal | – |
+| Item category | choice | Released | normal | – |
 | Item amount | row | Released | normal | – |
 | Panel: Cash, bank, stash | action | Released | normal | – |
 | Panel: Wallet | action | Released | normal | – |

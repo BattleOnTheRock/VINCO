@@ -2,7 +2,7 @@
 
 Each feature gets a short specification with clear acceptance criteria. Source: [`specs/features.toml`](https://github.com/BattleOnTheRock/VINCO/blob/main/specs/features.toml). Features that change the save carry three more criteria (what is written, after a reload, undo).
 
-18 of 436 menu rows (and built-in mods) are specified so far; the rest show *–* on the menu pages. Every new feature gets one.
+18 of 449 menu rows (and built-in mods) are specified so far; the rest show *–* on the menu pages. Every new feature gets one.
 
 ## garage.copy
 

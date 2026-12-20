@@ -1,0 +1,4 @@
+title: Photo mode
+Press Home (or the key on the mod's page): the world stops, everything VINCO draws goes and the free camera starts.
+Fly with the freecam keys, Page Down changes the screen filter. Take the picture with your own screenshot key.
+Press Home again: the camera, the clock, the game speed and the filter are back as they were.

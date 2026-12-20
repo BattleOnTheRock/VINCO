@@ -10,7 +10,7 @@
 namespace vhcompat {
 
 // VINCO's own version: the update check compares it with GitHub's releases (tools/release_gate.py checks it).
-inline constexpr const char kVersion[] = "0.9.0";
+inline constexpr const char kVersion[] = "0.10.0";
 
 struct Build {
     std::uint32_t stamp;   // the game image's PE time stamp (getGameVersion)

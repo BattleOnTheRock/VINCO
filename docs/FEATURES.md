@@ -6,7 +6,7 @@ sections; *A › B* is control B of the merged row A). Do not edit by hand.
 **Maturity** (read from each row's own text in the menu; the same levels here, in the README and in the wiki): *Known gap* = the row text says it had no effect in game; *Lab* = experimental, locked until SETTINGS › Labs › Experimental features is ON; *Stable* = confirmed in game (the row text records the date); *Testing* = released, the row text says it is in testing; *Released* = released, no in-game confirmation recorded yet.
 **risky** = can change the rest of the playthrough (confirmation dialog).
 
-Rows listed: 421. Stable: 58. Lab: 42. Risky: 14. Known gaps: 1.
+Rows listed: 434. Stable: 59. Lab: 45. Risky: 17. Known gaps: 1.
 
 ## HOME
 
@@ -187,6 +187,13 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Show position | toggle | Released |
 
+**Clean recording**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Clean recording mode | toggle | Testing |
+| Clean recording key | choice | Released |
+
 **Widgets (all in one place)**
 
 | Row | Kind | Maturity |
@@ -294,7 +301,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Item category | row | Released |
+| Item category | choice | Released |
 | Item amount | row | Released |
 | Item list | opens a page | built at run time |
 | Panel: Cash, bank, stash | action | Released |
@@ -322,6 +329,7 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Indestructible | toggle | Released |
 | Seatbelt (never fall off) | toggle | Released |
+| Car alarms off | toggle | Testing |
 | No explosion on contact | toggle | Lab |
 | Reinforced vehicle | toggle | Lab |
 | Survives heavy explosions | toggle | Known gap |
@@ -355,6 +363,7 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Left click does not accelerate | toggle | Released |
 | Jump | action | Released |
+| Vehicle jump key | choice | Testing |
 | Stop | action | Released |
 | No gravity | toggle | Stable |
 
@@ -440,6 +449,9 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Save this car with its parts | row | Released |
+| Saved car › Saved car | row | Released |
+| Saved car › SPAWN + GET IN | row | Released |
+| Saved car › UPDATE | row | Released |
 | Saved cars list | opens a page | built at run time |
 | Forget a saved car › Car to forget | row | Released |
 | Forget a saved car › FORGET | row | Released |
@@ -535,13 +547,23 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Select everyone nearby | row | Released |
-| Scan radius | row | Released |
-| Select person › AIM | row | Released |
-| Select person › NEXT | row | Released |
-| Select person › PREV | row | Released |
-| Select person › SCAN | row | Released |
-| Mark the selected person on the map | row | Released |
+| Select everyone nearby | toggle | Released |
+| Scan radius | choice | Released |
+| Select person › AIM | action | Released |
+| Select person › NEXT | action | Released |
+| Select person › PREV | action | Released |
+| Select person › SCAN | action | Released |
+| Mark the selected person on the map | toggle | Released |
+
+**Saved people**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Save the selected person | action | Testing |
+| Saved person › Saved person | choice | Released |
+| Saved person › SPAWN | action | Testing |
+| Saved person › BECOME | action | Testing, risky |
+| Saved person › FORGET | action | Released |
 
 **Commands**
 
@@ -577,12 +599,12 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Freeze world AI › Radius | row | Released |
-| Freeze world AI › ON | row | Released |
-| Everyone › HANDS UP | row | Released |
-| Everyone › FLEE | row | Released |
-| Everyone › FREEZE | row | Released |
-| Everyone › CALM | row | Released |
+| Freeze world AI › Radius | choice | Released |
+| Freeze world AI › ON | toggle | Stable, risky |
+| Everyone › HANDS UP | action | Released |
+| Everyone › FLEE | action | Released |
+| Everyone › FREEZE | action | Released |
+| Everyone › CALM | action | Released |
 
 ### Bodyguards
 
@@ -592,7 +614,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Bodyguards | row | Released |
-| Mark bodyguards on the map | row | Released |
+| Mark bodyguards on the map | toggle | Released |
 | Hire guards › Guards | row | Released |
 | Hire guards › HIRE | row | Released |
 | Recruit › NEAREST | row | Released |
@@ -683,13 +705,13 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Riot › Intensity | row | Released |
-| Riot › ON | row | Released |
-| Crowd (riot and war) | row | Released |
-| Fighters may attack me | row | Released |
-| Civil war › Size | row | Released |
-| Civil war › Shelling | row | Released |
-| Civil war › ON | row | Released |
+| Riot › Intensity | choice | Released |
+| Riot › ON | toggle | Released |
+| Crowd (riot and war) | choice | Released |
+| Fighters may attack me | toggle | Released |
+| Civil war › Size | choice | Lab |
+| Civil war › Shelling | choice | Lab |
+| Civil war › ON | toggle | Lab, risky |
 
 ### Build
 
@@ -706,6 +728,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
+| Spawned by you › AGAIN | action | Testing |
 | Spawned by you › LIST | action | Released |
 | Spawned by you › DELETE | action | Lab |
 
@@ -979,6 +1002,12 @@ Built at run time (catalogue, list or cards): see the menu.
 | Bugs and wishes (GitHub issues) | row | Released |
 | Versions, build, layer, log path | opens a page | built at run time |
 | Diagnostic centre and rollback | opens a page | built at run time |
+
+**Testing**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Test list for testers | opens a page | built at run time |
 
 **Changelog and goals**
 

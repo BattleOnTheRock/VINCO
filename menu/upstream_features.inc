@@ -448,6 +448,7 @@ struct SavedCar { std::string name; uint64_t model; std::vector<uint32_t> parts;
 std::vector<SavedCar> g_cars;
 bool g_carsRead = false;
 int g_carForget = 0;
+int g_carPick = 0;  // 2026-12-20: "Saved car" for Spawn and get in / Update it with the car I'm in
 void rebuildSavedCarsPage();
 
 void readCars() {
@@ -536,6 +537,23 @@ void spawnSavedCar(size_t i) {
     notify(c.name + " is here (" + std::to_string(c.parts.size()) + " parts" + (missing ? ", " + std::to_string(missing) + " not taken" : "") + ")");
 }
 
+// 2026-12-20: the chosen saved car gets the model and part list of the car you sit in (same name).
+void updateSavedCar(size_t i) {
+    if (i >= g_cars.size()) return;
+    const auto getParts = vhExport<GetPartsFn>("getVehicleParts");
+    if (!getParts) return notifyNeedsHook("Saved cars");
+    const Vehicle v = myVehicle();
+    if (!v.valid()) return notify("Saved cars: sit in the car first");
+    std::vector<uint32_t> parts(4096);
+    const int n = getParts(v, parts.data(), static_cast<int>(parts.size()));
+    if (n < 0) return notify("Saved cars: the part list is not readable (ViceHook log says why)");
+    parts.resize(static_cast<size_t>(std::min(n, 4096)));
+    g_cars[i].model = ENTITY::GET_ENTITY_MODEL(v);
+    g_cars[i].parts = std::move(parts);
+    notify(writeCars() ? "Updated " + g_cars[i].name + " (" + std::to_string(n) + " parts)" : std::string("Saved cars: writing failed"));
+    rebuildSavedCarsPage();
+}
+
 void rebuildSavedCarsPage() {
     if (!g_carsRead) readCars();
     std::vector<Item> items;
@@ -552,6 +570,24 @@ void rebuildSavedCarsPage() {
         items.push_back(described(action(g_cars[i].name + "  (" + std::to_string(g_cars[i].parts.size()) + " parts)", [i] { spawnSavedCar(i); }),
             "Spawns the car 5 m in front of you and makes it exactly the saved one: parts it came with that the saved "
             "car didn't have come off, every saved part goes on (needs SETTINGS > Labs > experimental spawning)."));
+    {  // 2026-12-20: one chosen car for the Garage tab
+        items.push_back(section("Chosen car"));
+        std::vector<std::string> names;
+        for (const auto& c : g_cars) names.push_back(c.name);
+        if (names.empty()) names.push_back("(no saved cars yet)");
+        g_carPick = std::clamp(g_carPick, 0, static_cast<int>(names.size()) - 1);
+        items.push_back(described(choice("Saved car", &g_carPick, names), "The saved car the two rows below use."));
+        items.push_back(described(action("Spawn it and get in", [] {
+            if (static_cast<size_t>(g_carPick) >= g_cars.size()) return notify("Saved cars: save a car first");
+            spawnAndGetIn([] { spawnSavedCar(static_cast<size_t>(g_carPick)); });
+        }), "Spawns the chosen saved car with all its parts and seats you at the wheel (needs SETTINGS > Labs > "
+            "experimental spawning). In testing."));
+        items.push_back(confirmed(described(action("Update it with the car I'm in", [] {
+            if (static_cast<size_t>(g_carPick) >= g_cars.size()) return notify("Saved cars: save a car first");
+            updateSavedCar(static_cast<size_t>(g_carPick));
+        }), "The chosen saved car takes the model, paint and parts of the car you sit in; its name stays. For a car you "
+            "tuned further after saving it. In testing."), "Overwrite the chosen saved car with the car you sit in?", true));
+    }
     if (!g_cars.empty()) {
         items.push_back(section("Forget"));
         std::vector<std::string> names;
@@ -1285,6 +1321,134 @@ struct VincoLuaGame : lh::Game {
     void drawArrow3d(const lh::Arrow3d& a) override;
     void drawRect(float x, float y, float w, float h, uint32_t rgba) override;
     void drawText(const std::string& text, float x, float y, float size, uint32_t rgba, int align) override;
+    // 2026-12-20 (sandbox guns, threat arrows): the aim target, the people nearby (the People scan, at most every
+    // 250 ms: a mod asking each frame gets the last answer) and a throw on Shockwave's path.
+    bool aimedEntity(uint32_t within, Entity* out) override {
+        Entity target;
+        if (PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(PLAYER::GET_PLAYER_INDEX(), reinterpret_cast<Any>(&target)) &&
+            target.valid() && ENTITY::DOES_ENTITY_EXIST(target) && target != me()) {
+            g_luaAimed = target, g_luaAimedAt = GetTickCount64();
+            return *out = target, true;
+        }
+        if (within && g_luaAimedAt && GetTickCount64() - g_luaAimedAt <= within && ENTITY::DOES_ENTITY_EXIST(g_luaAimed))
+            return *out = g_luaAimed, true;
+        return false;
+    }
+    bool nearbyPeople(float radius, int max, std::vector<Entity>* out) override {
+        const ULONGLONG now = GetTickCount64();
+        if (now >= g_luaPeopleAt + 250 || radius != g_luaPeopleRadius) {
+            g_luaPeople.clear();
+            for (const Ped& p : peopleNearby(radius, 48)) g_luaPeople.push_back(p);
+            g_luaPeopleAt = now, g_luaPeopleRadius = radius;
+        }
+        out->assign(g_luaPeople.begin(), g_luaPeople.begin() + std::min<size_t>(g_luaPeople.size(), static_cast<size_t>(max)));
+        return true;
+    }
+    // vh.nearby_vehicles (2026-12-20): the game's nearby-vehicle list of the player and of the three nearest people
+    // (the same guarded scan as People), nearest first, cached 250 ms.
+    bool nearbyVehicles(float radius, int max, std::vector<Entity>* out) override {
+        const ULONGLONG now = GetTickCount64();
+        if (now >= g_luaCarsAt + 250 || radius != g_luaCarsRadius) {
+            g_luaCars.clear();
+            const Ped self = me();
+            if (!self.valid()) return false;
+            const Vector3 at = ENTITY::GET_ENTITY_COORDS(self, FALSE);
+            std::vector<Entity> raw;
+            nearbyListOf(self, raw, false);
+            if (radius > 30.f) {
+                const auto people = peopleNearby(std::min(radius, 60.f), 3);
+                for (const Ped& p : people) nearbyListOf(p, raw, false);
+            }
+            std::vector<std::pair<float, Entity>> found;
+            for (const Entity& e : raw) {
+                if (!e.valid() || !ENTITY::DOES_ENTITY_EXIST(e) || !ENTITY::IS_ENTITY_A_VEHICLE(e)) continue;
+                bool dup = false;
+                for (const auto& f : found) dup = dup || f.second == e;
+                if (dup) continue;
+                const float d = distanceBetween(ENTITY::GET_ENTITY_COORDS(e, FALSE), at);
+                if (d <= radius) found.push_back({d, e});
+            }
+            std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (const auto& f : found) g_luaCars.push_back(f.second);
+            g_luaCarsAt = now, g_luaCarsRadius = radius;
+        }
+        out->assign(g_luaCars.begin(), g_luaCars.begin() + std::min<size_t>(g_luaCars.size(), static_cast<size_t>(max)));
+        return true;
+    }
+    ULONGLONG g_luaCarsAt = 0;
+    float g_luaCarsRadius = 0.f;
+    std::vector<Entity> g_luaCars;
+    bool throwEntity(Entity e, Vector3 v) override {
+        if (!throwable(e)) return false;
+        if (ENTITY::IS_ENTITY_A_PED(e) && PED::IS_PED_IN_ANY_VEHICLE(e, FALSE, FALSE, FALSE)) return false;
+        ::throwEntity(e, v);
+        return true;
+    }
+    // vh.row (2026-12-20): a row of a tab as the menu shows it ("View", "Clean recording mode"; a merged row's control as
+    // "Mix › PART"). Never a risky row or one with a question, Lab rows only with Labs on, the same switch as the menu.
+    bool runRow(const std::string& tab, const std::string& row, int mode, int value, int* state, std::string* why) override {
+        Item* leaf = nullptr;
+        for (const RdTab& t : g_rdTabs) {
+            if (t.name != tab || t.page < 0 || static_cast<size_t>(t.page) >= g_pages.size()) continue;
+            for (const Item& it : g_pages[static_cast<size_t>(t.page)].items) {
+                if (it.header) continue;
+                if (!it.parts.empty()) {
+                    for (const RdPart& p : it.parts)
+                        if (p.kind != 3 && (it.label + " \xE2\x80\xBA " + (p.text.empty() ? p.label : p.text) == row || vhui::stripLab(p.label) == row))
+                            leaf = rdPartTarget(p);
+                } else if (it.refPage >= 0 && vhui::stripLab(it.label) == row) {
+                    leaf = rdRefTarget(it);
+                }
+                if (leaf) break;
+            }
+            if (leaf) break;
+        }
+        if (!leaf) return *why = "no row \"" + row + "\" in the tab \"" + tab + "\"", false;
+        if (!leaf->risk.empty() || !leaf->confirm.empty()) return *why = "risky or confirmed rows can only be used in the menu", false;
+        if (leaf->disabled && !leaf->lab) return *why = "the row is not available", false;
+        if (leaf->lab && !g_labsEnabled) return *why = "a Lab row: SETTINGS > Labs > Experimental features is OFF", false;
+        if (leaf->flag) {
+            if (mode != 2) {
+                const bool want = mode == 1 ? value != 0 : !*leaf->flag;
+                if (want != *leaf->flag) {
+                    *leaf->flag = want;
+                    if (leaf->onToggle) leaf->onToggle(want);
+                    logLine(("ViceMenu: lua: row " + tab + " > " + row + (want ? " = ON" : " = OFF")).c_str());
+                }
+            }
+            *state = *leaf->flag ? 1 : 0;
+            *why = "switch";
+            return true;
+        }
+        if (leaf->value && !leaf->options.empty()) {
+            const int count = static_cast<int>(leaf->options.size());
+            if (mode != 2) {
+                const int next = mode == 1 ? value : (*leaf->value + 1) % count;
+                if (next < 0 || next >= count) return *why = "option " + std::to_string(next + 1) + " is not there (1 to " + std::to_string(count) + ")", false;
+                if (next != *leaf->value) {
+                    *leaf->value = next;
+                    if (leaf->onChoice) leaf->onChoice(next);
+                    logLine(("ViceMenu: lua: row " + tab + " > " + row + " = " + leaf->options[static_cast<size_t>(next)]).c_str());
+                }
+            }
+            *state = std::clamp(*leaf->value, 0, count - 1);
+            *why = "choice";
+            return true;
+        }
+        if (leaf->action) {
+            if (mode != 2) {
+                logLine(("ViceMenu: lua: row " + tab + " > " + row + " runs").c_str());
+                leaf->action();
+            }
+            *state = -1;
+            return true;
+        }
+        return *why = "the row has nothing to run", false;
+    }
+    Entity g_luaAimed{};
+    ULONGLONG g_luaAimedAt = 0, g_luaPeopleAt = 0;
+    float g_luaPeopleRadius = 0.f;
+    std::vector<Entity> g_luaPeople;
 } g_luaGame;
 
 // Shapes of the Lua mods for one frame: the list is emptied before every vh.on_frame round and drawn by the HUD pass,
@@ -1625,7 +1789,7 @@ void drawLuaDim() {
     if (a <= 0.f && g_luaDim.to <= 0.f && now - g_luaDim.start >= g_luaDim.ms) return void(g_luaDim.start = 0);
     const uint32_t alpha = static_cast<uint32_t>(std::clamp(a, 0.f, 1.f) * 255.f);
     if (alpha) drawRect(0.f, 0.f, 1.f, 1.f, alpha);  // 0x000000AA
-    if (!g_luaDim.caption.empty() && a > 0.5f) vhtheme::text(g_luaDim.caption.c_str(), 0.5f, 0.47f, 0.032f, 0xF2F2F7FFu, 1);
+    if (!g_luaDim.caption.empty() && a > 0.5f && !g_cleanMode) vhtheme::text(g_luaDim.caption.c_str(), 0.5f, 0.47f, 0.032f, 0xF2F2F7FFu, 1);
 }
 lh::Host g_lua(g_luaGame);
 size_t g_luaMod = 0, g_luaPage = 0;
@@ -1826,7 +1990,7 @@ void firstTime(const lh::Mod& m) {
     }
 }
 const std::vector<std::string> kLuaGuide = {
-    "Lua mods are small add-ons in mods\\scripts, each in its own folder. VINCO brings twelve; they stay off until you switch them on.",
+    "Lua mods are small add-ons in mods\\scripts, each in its own folder. VINCO brings nineteen; they stay off until you switch them on.",
     "All Lua mods are still in testing: what they do is not confirmed in game yet. Tell us what works and what does not.",
     "Open the menu (F4), go to MODS > Built-in. Each mod has an ON switch there that works at once (the same as on MODS > Lua scripts).",
     "The first time a mod is switched on, its guide plays here; NUM . shows the next step at once. GUIDE on its card replays it.",
@@ -1988,13 +2152,15 @@ void rebuildLuaModsPage() {
     rebuildBuiltinModsPage();
 }
 
-// MODS > Built-in (menu redesign, draft 2): the eleven mods that come with VINCO as cards in three groups, each with its
+// MODS > Built-in (menu redesign, draft 2): the mods that come with VINCO as cards in three groups, each with its
 // switch, OPEN (its page) and GUIDE. The parts run the Lua scripts tab's own rows (one switch, one place).
 void rebuildBuiltinModsPage() {
     struct Group { const char* title; std::vector<const char*> folders; };
     static const Group kGroups[] = {{"Jobs", {"courier", "taxi", "police-duty", "bounty"}},
-                                    {"Life", {"partner", "pet", "sleep", "houses"}},
-                                    {"Driving & map", {"cruise-control", "speed-records", "map-markers"}}};
+                                    {"Life", {"partner", "pet", "sleep", "houses", "world-events"}},
+                                    {"Driving & map", {"cruise-control", "speed-records", "map-markers", "street-race", "train-driver"}},
+                                    {"Camera & challenge", {"photo-mode", "hardcore"}},
+                                    {"Action (experimental)", {"sandbox-guns", "threat-arrows"}}};
     std::vector<Item> items;
     auto& mods = g_lua.mods();
     std::vector<bool> used(mods.size(), false);
@@ -2040,7 +2206,7 @@ void rebuildBuiltinModsPage() {
     if (items.empty()) {  // before the mods load (no character in the world yet), or mods\scripts is missing: a plain note
         Item note;
         note.label = g_luaLoaded ? "No built-in mods found" : "The mods start once you are in the game";
-        note.description = g_luaLoaded ? "The eleven mods that come with VINC\xC3\x98 belong in mods\\scripts, each in its own folder beside "
+        note.description = g_luaLoaded ? "The mods that come with VINC\xC3\x98 belong in mods\\scripts, each in its own folder beside "
                           "ViceMenu.asi. Copy them from the release again, then MODS > Lua scripts > Reload Lua mods."
                         : "The mods load as soon as your character is in the world (a few seconds after a save has loaded); "
                           "their cards appear here then.";
@@ -2312,8 +2478,11 @@ void buildDiagPage() {
     g_pages[DIAG_P].title = "Diagnostic centre";
 }
 
+#include "tester_tools.inc"
+
 void tickUpstream() {
     VH_PERF_CALL("up.vhupdate.tick", vhupdate::tick());
+    VH_PERF_CALL("up.vhtest.tick", vhtest::tick());  // the test list is built when it is opened (2026-12-20)
     {  // the diagnostic centre is read when it is opened (0.9.0)
         static bool wasDiag = false;
         const bool diag = g_open && !g_stack.empty() && g_stack.back() == DIAG_P;

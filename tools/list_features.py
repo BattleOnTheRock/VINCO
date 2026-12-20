@@ -114,10 +114,26 @@ def collect():
             if len(label) > 4 and k.startswith(label):
                 return r
         # A row for the selected person or vehicle (act("label", fn, "text")), built outside the page's own block.
-        if m := re.search(r'act\("' + re.escape(label) + r'",', src):
-            end = src.find("));", m.end())
+        if m := re.search(r'rows\.push_back\(((?:\w+\()*)(act|toggle|choice|action)\("' + re.escape(label) + r'",', src):
+            depth, k, end = 1, m.start() + len("rows.push_back("), len(src)  # the push_back's closing bracket
+            while k < len(src):
+                c = src[k]
+                if c == '"':
+                    k += 1
+                    while src[k] != '"':
+                        k += 2 if src[k] == "\\" else 1
+                elif c == "(":
+                    depth += 1
+                elif c == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = k
+                        break
+                k += 1
             text = " ".join(STR.findall(src[m.end():end]))
-            return (label, "row", maturity("", label, text), c_text(text))
+            state = [maturity(m.group(1), label, text)] + (["risky"] if "risky(" in m.group(1) else [])
+            kind = {"act": "row", "action": "action"}.get(m.group(2), m.group(2))
+            return (label, kind, ", ".join(state), c_text(text))
         return None
 
     # The sidebar: groups and their tabs (menu/menu.cpp g_groups), tab names from the layout and pageTabLabel.

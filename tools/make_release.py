@@ -41,7 +41,7 @@ Built-in Lua mods (scripts folder) are off until you switch them on in MODS > Bu
 the interfaces they use are not confirmed in game yet.
 
 Uninstall: delete ViceHook.dll, ViceMenu.asi, VINCO_Logo.png, VINCO_Speedo.png, the ViceHook_*.tsv files, the VINCO-* files and the
-thumbs folder from the mods folder, and the twelve built-in mods in scripts\\ (and ViceLogs and ViceMenu_*.ini if you like).
+thumbs folder from the mods folder, and the nineteen built-in mods in scripts\\ (and ViceLogs and ViceMenu_*.ini if you like).
 """
 
 NOTES = """**VINCØ {version}** – a free, mouse-and-keyboard mod menu for GTA VI story mode,
@@ -69,8 +69,8 @@ Logger filled stay as they are.
   (Release, all {tests} tests passed)
 - the picture and name library: `thumbs/` ({pages} atlas pages), `ViceHook_Thumbs.tsv`, `ViceHook_ModelNames.tsv`,
   `ViceHook_Clothing.tsv`, `ViceHook_Workshop.tsv`
-- `scripts/`: twelve built-in Lua mods (Partner, Map markers, Sleep, Pet dog, Courier jobs, Bounty, Buy a home,
-  Cruise control, Police duty, Taxi fares, Speed records, Route arrows), off until you switch them on in MODS › Built-in.
+- `scripts/`: nineteen built-in Lua mods (Partner, Map markers, Sleep, Pet dog, Courier jobs, Bounty, Buy a home,
+  Cruise control, Police duty, Taxi fares, Speed records, Route arrows, Sandbox guns, Threat arrows, Photo mode, Train driver, Street race, World events, Hardcore), off until you switch them on in MODS › Built-in.
   **In testing:** the interfaces they use are not confirmed in game yet
 - `VINCO_Logo.png`, `VINCO_Speedo.png` (speedometer and widget art) and the licence files (`VINCO-LICENSE`, `VINCO-NOTICE.md`, MinHook, Lua and Kerosene licences)
 

@@ -21,6 +21,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | Indestructible | toggle | Released | normal | [`vehicle.indestructible`](Feature-specifications#vehicleindestructible) |
 | Seatbelt (never fall off) | toggle | Released | normal | – |
+| Car alarms off | toggle | Testing | normal | – |
 | No explosion on contact | toggle | Lab | normal | – |
 | Reinforced vehicle | toggle | Lab | normal | – |
 | Survives heavy explosions | toggle | Known gap | normal | – |
@@ -53,6 +54,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | Left click does not accelerate | toggle | Released | normal | – |
 | Jump | action | Released | normal | [`vehicle.jump`](Feature-specifications#vehiclejump) |
+| Vehicle jump key | choice | Testing | normal | – |
 | Stop | action | Released | normal | [`vehicle.stop`](Feature-specifications#vehiclestop) |
 | No gravity | toggle | Stable | normal | – |
 
@@ -137,6 +139,9 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Save this car with its parts | row | Released | normal | – |
+| Saved car › Saved car | row | Released | normal | – |
+| Saved car › SPAWN + GET IN | row | Released | normal | – |
+| Saved car › UPDATE | row | Released | normal | – |
 | Forget a saved car › Car to forget | row | Released | normal | – |
 | Forget a saved car › FORGET | row | Released | normal | – |
 | Panel: Garages and cars | action | Stable | normal | – |

@@ -22,6 +22,7 @@
 #include <fstream>
 #include <map>
 #include <limits>
+#include <regex>
 #include <set>
 #include <functional>
 #include <iterator>
@@ -90,8 +91,12 @@ void logForNotify(const std::string& text) {
     g_loggedForNotify = text;
 }
 
+// 2026-12-20: clean recording mode - one key hides everything VINCO draws (widgets, Lua shapes, notifications); the
+// menu still shows when it is opened. Notifications go on into the log and the activity list.
+bool g_cleanMode = false;
+
 void notify(const std::string& s) {
-    showNotification(s.c_str());
+    if (!g_cleanMode) showNotification(s.c_str());
     if (s != g_loggedForNotify) logLine(("ViceMenu: " + s).c_str());
     g_loggedForNotify.clear();
     SYSTEMTIME t;
@@ -2010,6 +2015,24 @@ void myVehiclesRefreshRow();
 void myVehiclesAddCurrent(const char* source, bool quiet);
 void myVehiclesSpawnSelected();
 bool g_seatInSpawn = false;  // Spawn and get in: set for one spawn (seatIfAsked below)
+// 2026-12-20: "Spawn the last one again" - the last library spawn (page, record, got in or not); -1 = none yet.
+int g_lastSpawnPage = -1, g_lastSpawnRecord = -1;
+bool g_lastSpawnGotIn = false;
+void spawnLastAgain();
+// 2026-12-20: car extras on DRIVING_P (tickCarExtras below): alarms off, vehicle jump key.
+bool g_noCarAlarm = false;
+int g_vehJumpKey = 0;  // 0 Off, 1 NUM /, 2 Page Up, 3 Page Down
+void tickCarExtras();
+int g_cleanKey = 0;  // Clean recording mode key: 0 Off, 1 Pause, 2 Scroll Lock, 3 End (g_cleanMode: top of the file)
+void tickCleanMode();
+void spawnLibraryRecord(int page, int recordIndex);
+// 2026-12-20: saved people (ViceMenu_People.txt: name|0xMODEL), on PEOPLE_P; implemented below tickPendingLibrarySpawns.
+int g_savedPersonIndex = 0;
+std::vector<std::string> savedPeopleNames();
+void savedPersonSaveSelected();
+void savedPersonSpawn();
+void savedPersonBecome();
+void savedPersonForget();
 template <typename Fn>
 void spawnAndGetIn(Fn&& spawn) {
     g_seatInSpawn = true;
@@ -2133,11 +2156,11 @@ enum {
     VEH_THIS_P, VEH_HANDLING_P, VEH_GARAGE_P, VEH_WORKSHOP_P, GO_TO_P, PLACES_P, NEARBY_P, CROWD_P, GUARDS_P,
     TIME_WEATHER_P, CITY_P, BUILD_P, STORY_TAB_P, MODS_BUILTIN_P, RES_DISCOVERY_P, RES_LIBRARIES_P, RES_EXPLORER_P,
     RES_SIGNALS_P, RES_GAPS_P, SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P, CHANGELOG_P,
-    DIAG_P
-};  // DIAG_P (0.9.0): SETTINGS > About > Diagnostic centre and rollback (upstream_features.inc)  // WEAPON_CUSTOM_P, ITEMS_P: round 41 (2026-12-18), ported from Kerosene 0.13 (menu/kerosene_ports.inc)  // the last 7 pages (2026-12-13) come from ViceHook 0.9
+    DIAG_P, TEST_P
+};  // TEST_P (2026-12-20): SETTINGS > About > Test list (menu/tester_tools.inc)  // DIAG_P (0.9.0): SETTINGS > About > Diagnostic centre and rollback (upstream_features.inc)  // WEAPON_CUSTOM_P, ITEMS_P: round 41 (2026-12-18), ported from Kerosene 0.13 (menu/kerosene_ports.inc)  // the last 7 pages (2026-12-13) come from ViceHook 0.9
 // Menu redesign (2026-12-19): ME_VITALS_P .. CHANGELOG_P are the tabs of the new structure (menu/redesign_layout.inc).
 // Their rows point at the rows of the 17 storage pages (PLAYER_P, DRIVING_P, ...), which are no longer shown.
-constexpr size_t kPageCount = 75;
+constexpr size_t kPageCount = 76;
 constexpr int kFirstViewPage = ME_VITALS_P;
 // Ported from ViceHook 0.7.0-0.9.0 (menu/upstream_features.inc, included at the end of this file).
 std::atomic<bool> g_textEdit{false};   // a row is taking a typed name (keyboard thread -> textEditKey)
@@ -2226,6 +2249,7 @@ const char* pageTabLabel(int page) {
         case KEYS_P: return "Menu Keys";
         case ABOUT_P: return "About";
         case DIAG_P: return "Diagnostic centre";
+        case TEST_P: return "Test list";
         case MODS_P: return "Lua scripts";
         case LUA_P: return "Mod Page";
         case WEAPON_WORKSHOP_P: return "Weapon Workshop";
@@ -3220,6 +3244,14 @@ void build() {
         described(action("Garage: list garages and cars", [] { garageList(); }),
             "Read only. Writes every garage with its spots and the cars in it to the ViceHook log, also saved cars that stand "
             "in no garage, and shows the sums. Confirmed in game 2026-12-17."),
+        described(toggle("Car alarms off", &g_noCarAlarm),
+            "The alarm of the car you are in or getting into is switched off the moment it sounds (IS_VEHICLE_ALARM_ACTIVATED, "
+            "then SET_VEHICLE_ALARM FALSE; checked four times a second, the log says when). Idea: Riptide's Auto Remove Car "
+            "Alarms (MIT). In testing."),
+        described(choice("Vehicle jump key", &g_vehJumpKey, {"Off", "NUM /", "Page Up", "Page Down"}),
+            "With the menu closed this key makes the vehicle you drive hop up, keeping its speed (the same push as Jump "
+            "above). Only the driver, not in the air or in water, once a second at most. Idea: Riptide's Vehicle Jump, from "
+            "Gamen0ut's pull request #72 (MIT). Off by default. In testing."),
         described(toggle("No key needed for spawned vehicles", &g_noKeySpawned),
             "Every vehicle the menu spawns (libraries, My vehicles, police and service versions) starts without the Key "
             "Cloner: unlocked and its immobilizer cleared, again 1 s and 4 s later. Kerosene's 'No Key Needed' (MIT, "
@@ -3454,6 +3486,14 @@ void build() {
             "60 to 160 % of the normal size. Kept in ViceMenu_Widgets.ini."),
         described(choice("Story meters size", &vhgs::g_sizePick[3], kWidgetSizes, [](int) { vhgs::sizeChanged(3); }),
             "60 to 160 % of the normal size. Kept in ViceMenu_Widgets.ini."),
+        described(toggle("Clean recording mode", &g_cleanMode, [](bool on) {
+                logLine(on ? "ViceMenu: clean recording mode ON" : "ViceMenu: clean recording mode OFF");
+            }),
+            "For screenshots and videos: with the menu closed nothing VINCO draws is on screen - no widgets, no position, "
+            "no Lua mod shapes or arrows, no notifications (they still go into the log). Opening the menu shows the menu "
+            "as usual. The key below switches it without opening the menu. Not kept after a restart on purpose. In testing."),
+        described(choice("Clean recording key", &g_cleanKey, {"Off", "Pause", "Scroll Lock", "End"}),
+            "Switches Clean recording mode on and off, also with the menu closed. Off by default; the choice is kept."),
         described(toggle("Hide all widgets", &vhgs::g_widgetsHidden),
             "Takes every widget off the screen at once - weather, speedometer (and cruise control), navigation banner and "
             "story meters - for screenshots, videos or a clean screen. Their own settings stay as they are; OFF brings "
@@ -3751,6 +3791,9 @@ void build() {
         described(action("Spawn a copy of my vehicle", [] { spawnCopyOfMyVehicle(); }),
                   "Same experimental spawn path as the libraries (needs the switch above), with the model of the vehicle "
                   "you sit in, 6 m ahead. The new entity is remembered for the delete row below."),
+        described(action("Spawn the last one again", [] { spawnLastAgain(); }),
+                  "Spawns the last vehicle, person, animal or prop you spawned from a catalogue once more, the same way "
+                  "(with Spawn and get in you are seated again). Needs the experimental spawning switch above. In testing."),
         described(action("List my spawned entities", [] { notify(mySpawnsText()); }),
                   "Entities this menu spawned in this session, and whether they still exist."),
         confirmed(lab(action("Delete my spawned entities", [] { deleteMySpawns(); }),
@@ -3830,6 +3873,7 @@ bool savablePage(size_t index) {
            index != CANDIDATES_P && index != LOGGER_P && index != VEHICLE_WORKSHOP_P && index != WEAPON_WORKSHOP_P &&
            index != WEAPON_CUSTOM_P && index != ITEMS_P &&
            index != PEOPLE_P && index != SQUAD_P && index != CREDITS_P && index != THANKS_P &&
+           index != TEST_P &&  // the test list keeps its results in ViceMenu_TestResults.ini
            index != LUA_P;  // a mod keeps its own values (vh.store); its page is built at run time
 }
 // Rows that are never saved or restored: the unlock switch itself, the Labs master (the unlock switch owns it) and
@@ -3838,8 +3882,10 @@ bool savableItem(const Item& item) {
     if (!item.risk.empty() || (item.disabled && !item.lab)) return false;
     if (item.flag == &g_unlockPersist || item.flag == &g_labsEnabled) return false;
     if (item.flag == &g_freecam || item.flag == &g_ghost) return false;
+    if (item.flag == &g_cleanMode) return false;  // clean recording mode: never hidden at start
     if (item.value == &g_bankAmountIndex) return false;  // an amount of money is chosen afresh every session  // live camera states, never at start
     if (item.value == &g_myVehIndex) return false;  // options come from ViceMenu_MyVehicles.tsv
+    if (item.value == &g_savedPersonIndex) return false;  // options come from ViceMenu_People.txt
     if (item.value == &g_garageCarIndex || item.value == &g_garageIndex) return false;  // options come from the loaded save
     if (item.flag == &g_freezeTimers) return false;  // never frozen again by a restore at start
     if (item.page < 0 && item.value && item.onChoice == nullptr && item.label.rfind("Position to forget", 0) == 0) return false;
@@ -4295,9 +4341,24 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-20  Release 0.10.0",
+        "The first pre-release for testers; 0.9.0 stays the stable release. Everything new is untested in game: five "
+        "built-in mods, World events with eight events (mugger, hitchhiker, car thief, lost wallet are new), the tester "
+        "tools. A daily update from now on: content, mods, planning (ROADMAP.md, docs/MOD-PLANS.md)."));
+    rows.push_back(note("2026-12-20  Five new built-in mods",
+        "Photo mode (one key: the world stops, the free camera starts, everything VINCO draws goes; again: all back), "
+        "Train driver (speed, stations, whistle), Street race (your own tracks, 3D-arrow checkpoints, best times), World "
+        "events (small events in the street, small rewards) and Hardcore (the realism wishes in one mod, each part its "
+        "own switch). New for mods: vh.row, vh.row_state and vh.nearby_vehicles. All in testing."));
+    rows.push_back(note("2026-12-20  Tester tools and new rows",
+        "SETTINGS > About > Test list: every row not confirmed yet with what to check, Works / Does not work / Skipped, "
+        "rows with log proof first, and a test report in ViceLogs (also on the clipboard, nothing is sent). Clean "
+        "recording mode, Car alarms off, Vehicle jump key, Spawn the last one again, saved people, saved car: spawn and "
+        "get in / update. Two new built-in mods: Sandbox guns and Threat arrows. All in testing."));
     rows.push_back(note("2026-12-20  Quality data from the logs",
         "Eight rows the logs prove working are marked Confirmed in game: To map waypoint, Teleport on map click, Fast "
-        "run, Recruit as bodyguard, Warn when the game saves, Recording, Save and Load saved settings (tools/log_evidence.py)."));
+        "run, Recruit as bodyguard, Warn when the game saves, Recording, Save and Load saved settings (tools/log_evidence.py); "
+        "Freeze world AI confirmed by an in-game test."));
     rows.push_back(note("2026-12-20  Release 0.9.0",
         "The roadmap's P0, P1 and P2 are done. Released after 0.8.0: the steps 0.8.1 to 0.8.5 were never released on "
         "their own, all their changes are in 0.9.0 (listed below). New ViceHook.dll: update both files."));
@@ -5119,6 +5180,8 @@ Vehicle g_roundVehicle;
 ULONGLONG g_roundNext = 0;
 
 void tickRoundVehicle() {
+    tickCarExtras();
+    tickCleanMode();
     const ULONGLONG now = GetTickCount64();
     if (g_lockWanted && g_labsEnabled && !S.neverWanted && now >= g_nextWantedLock) {
         g_nextWantedLock = now + 1000;
@@ -5138,6 +5201,57 @@ void tickRoundVehicle() {
     }
     if (!v.valid()) return;  // Infinite fuel left Labs 2026-12-20 (confirmed in game)
     if (g_fuelFloor) { vh::invoke<void>(0x6B5AE56CDDA2D72Aull, v, 1.f); g_roundVehicle = v; }
+}
+
+// Car alarms off and the vehicle jump key (2026-12-20). The alarm is read four times a second on the car you use only;
+// the key on its edge, with the menu closed. Nothing is scanned.
+void tickCarExtras() {
+    static ULONGLONG nextAlarm = 0, nextJump = 0;
+    static bool keyWas = false;
+    const ULONGLONG now = GetTickCount64();
+    if (g_noCarAlarm && now >= nextAlarm) {
+        nextAlarm = now + 250;
+        const Vehicle v = myVehicle();
+        if (v.valid() && VEHICLE::IS_VEHICLE_ALARM_ACTIVATED(v)) {
+            VEHICLE::SET_VEHICLE_ALARM(v, FALSE);
+            logLine("ViceMenu: car alarm switched off (Car alarms off)");
+        }
+    }
+    static const int kJumpVk[] = {0, VK_DIVIDE, VK_PRIOR, VK_NEXT};
+    const int vk = g_vehJumpKey > 0 && g_vehJumpKey < 4 ? kJumpVk[g_vehJumpKey] : 0;
+    const bool down = vk && !g_open && keyDown(vk);
+    if (down && !keyWas) {
+        const Vehicle v = myVehicle();
+        if (!v.valid()) notify("Vehicle jump: get in a vehicle first");
+        else if (VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) != me()) notify("Vehicle jump: only the driver can jump it");
+        else if (now < nextJump || ENTITY::IS_ENTITY_IN_AIR(v)) {}  // the one-second wait or still in the air: quiet
+        else if (ENTITY::IS_ENTITY_IN_WATER(v)) notify("Vehicle jump: not in water");
+        else {
+            nextJump = now + 1000;
+            launch(v, ENTITY::GET_ENTITY_SPEED(v), 9.f);
+            logLine("ViceMenu: vehicle jump (key)");
+        }
+    }
+    keyWas = down;
+}
+
+void tickCleanMode() {
+    static bool keyWas = false;
+    static const int kVk[] = {0, VK_PAUSE, VK_SCROLL, VK_END};
+    const int vk = g_cleanKey > 0 && g_cleanKey < 4 ? kVk[g_cleanKey] : 0;
+    const bool down = vk && keyDown(vk);
+    if (down && !keyWas) {
+        g_cleanMode = !g_cleanMode;
+        logLine(g_cleanMode ? "ViceMenu: clean recording mode ON (key)" : "ViceMenu: clean recording mode OFF (key)");
+        if (!g_cleanMode) notify("Clean recording mode off");
+    }
+    keyWas = down;
+}
+
+void spawnLastAgain() {
+    if (g_lastSpawnPage < 0) return notify("Nothing spawned from a catalogue yet in this session");
+    if (g_lastSpawnGotIn) spawnAndGetIn([] { spawnLibraryRecord(g_lastSpawnPage, g_lastSpawnRecord); });
+    else spawnLibraryRecord(g_lastSpawnPage, g_lastSpawnRecord);
 }
 
 void showFuelLevel() {
@@ -6893,6 +7007,24 @@ void buildPeoplePages() {
             TASK::CLEAR_PED_TASKS(p, FALSE, FALSE);
         });
     }), "Undoes freeze and commands for everyone in the radius."));
+    rows.push_back(section("Saved people"));
+    rows.push_back(described(action("Save the selected person", [] { savedPersonSaveSelected(); }),
+        "Saves the model of the selected person (or of the person you aimed at in the last 30 s) by name to "
+        "ViceMenu_People.txt beside the menu: type a name, Enter saves. Only people of the world - never you or the other "
+        "character. What is saved is the model; the game picks the clothes of a model afresh at every spawn, so the exact "
+        "outfit is not kept. In testing."));
+    rows.push_back(described(choice("Saved person", &g_savedPersonIndex, savedPeopleNames()),
+        "The saved person the three rows below use."));
+    rows.push_back(described(action("Spawn the saved person", [] { savedPersonSpawn(); }),
+        "Spawns the saved person 4 m in front of you, the same way as the people catalogue (needs SETTINGS > Labs > "
+        "experimental spawning). In testing."));
+    rows.push_back(risky(described(action("Become the saved person", [] { savedPersonBecome(); }),
+        "You take the saved person's body, the same way as 'Become the person you aim at' (ME > Look); 'Back to my "
+        "character' returns. In testing."),
+        "Missions, the save and the phone expect Jason or Lucia: never open the phone, go back before you save or start a mission.",
+        "Take the saved person's body? Never open the phone while borrowed; go back before you save."));
+    rows.push_back(confirmed(action("Forget the saved person", [] { savedPersonForget(); }),
+        "Forget the chosen saved person?", true));
     rows.push_back(section("Map"));
     rows.push_back(described(toggle("Mark the selected person on the map", &g_markSelected),
         "A pink blip (blip_style_objective) pinned to the selected person (BLIP_ADD_FOR_COORDS, then "
@@ -10445,6 +10577,108 @@ void tickPendingLibrarySpawns() {
     }
 }
 
+// ---- Saved people (2026-12-20) ----
+// ViceMenu_People.txt beside the menu: "name|0xMODEL" per line, at most 200. Read once, written whole (atomic).
+struct SavedPerson { std::string name; uint64_t model; };
+std::vector<SavedPerson> g_savedPeople;
+bool g_savedPeopleRead = false;
+bool writeFileAtomic(const std::filesystem::path& path, const std::string& text);  // upstream_features.inc
+std::string cleanTypedName(std::string s);                                         // upstream_features.inc
+void readSavedPeople() {
+    g_savedPeopleRead = true;
+    g_savedPeople.clear();
+    std::ifstream in(menuFile(L"ViceMenu_People.txt"), std::ios::binary);
+    std::string line;
+    while (in && std::getline(in, line) && g_savedPeople.size() < 200) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        const size_t bar = line.rfind('|');
+        if (bar == std::string::npos || bar == 0) continue;
+        const uint64_t key = std::strtoull(line.c_str() + bar + 1, nullptr, 16);
+        if (key) g_savedPeople.push_back({line.substr(0, bar), key});
+    }
+}
+bool writeSavedPeople() {
+    std::string text = "# VINCO saved people: name|0xMODEL (64-bit model key)\n";
+    char b[32];
+    for (const auto& p : g_savedPeople) {
+        snprintf(b, sizeof(b), "0x%016llX", static_cast<unsigned long long>(p.model));
+        text += p.name + "|" + b + "\n";
+    }
+    return writeFileAtomic(menuFile(L"ViceMenu_People.txt"), text);
+}
+std::vector<std::string> savedPeopleNames() {
+    if (!g_savedPeopleRead) readSavedPeople();
+    std::vector<std::string> o;
+    for (const auto& p : g_savedPeople) o.push_back(p.name);
+    if (o.empty()) o.push_back("(nobody saved yet)");
+    return o;
+}
+void savedPeopleRefreshRow() {
+    if (Item* row = pageRow(PEOPLE_P, "Saved person")) {
+        row->options = savedPeopleNames();
+        g_savedPersonIndex = std::clamp(g_savedPersonIndex, 0, static_cast<int>(row->options.size()) - 1);
+    }
+}
+const SavedPerson* chosenSavedPerson() {
+    if (!g_savedPeopleRead) readSavedPeople();
+    if (g_savedPersonIndex < 0 || static_cast<size_t>(g_savedPersonIndex) >= g_savedPeople.size()) {
+        notify("Saved people: nobody saved yet - select a person and use 'Save the selected person'");
+        return nullptr;
+    }
+    return &g_savedPeople[static_cast<size_t>(g_savedPersonIndex)];
+}
+void savedPersonSaveSelected() {
+    Ped p = g_peopleSel;
+    if (!alivePed(p) || !aimablePerson(p)) {  // else the person aimed at in the last 30 s
+        if (g_lastAimedAt && GetTickCount64() - g_lastAimedAt <= 30000 && aimablePerson(g_lastAimed)) p = g_lastAimed;
+        else return notify("Saved people: select a person first (Scan, Next or aim at them)");
+    }
+    if (!aimablePerson(p) || p == otherCharacter()) return notify("Saved people: only people of the world can be saved");
+    const uint64_t key = ENTITY::GET_ENTITY_MODEL(p);
+    if (!key) return notify("Saved people: the model of this person is not readable");
+    const std::string suggested = personName(p);
+    startTextEdit(PEOPLE_P, "Save the selected person", [key, suggested](std::string name) {
+        if (!g_savedPeopleRead) readSavedPeople();
+        if (g_savedPeople.size() >= 200) return notify("Saved people: 200 is the limit - forget someone first");
+        name = cleanTypedName(name);
+        if (name.empty()) name = suggested;
+        g_savedPeople.push_back({name, key});
+        notify(writeSavedPeople() ? "Saved person " + name : std::string("Saved people: writing failed"));
+        g_savedPersonIndex = static_cast<int>(g_savedPeople.size()) - 1;
+        savedPeopleRefreshRow();
+    }, nullptr);
+}
+void savedPersonSpawn() {
+    const SavedPerson* sp = chosenSavedPerson();
+    if (!sp) return;
+    if (!g_allowLibrarySpawn) return notify("Experimental spawning is OFF; enable it in Settings first");
+    const Vector3 position = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me(), vec(0.f, 4.f, 0.f));
+    const float heading = ENTITY::GET_ENTITY_HEADING(me());
+    char hex[24];
+    snprintf(hex, sizeof(hex), "0x%016llX", static_cast<unsigned long long>(sp->model));
+    if (const uint32_t ticket = spawnPersonSoon(sp->model, position, heading)) {
+        if (g_libraryPeds.size() >= 8) return notify("Spawn: eight people are still on their way, wait a moment");
+        g_libraryPeds.push_back({ticket, sp->model, false, hex, GetTickCount64()});
+        return notify("Spawn requested: " + sp->name + " appears in a moment");
+    }
+    Ped created{};
+    const bool ok = spawnPed(sp->model, position, heading, &created);
+    if (ok) rememberSpawn(created, "ped", sp->model);
+    logLine((std::string("ViceMenu: saved person ") + sp->name + " " + hex + (ok ? " spawned" : " failed")).c_str());
+    notify(ok ? sp->name + " is here" : std::string("Spawn failed; see the ViceHook log (ViceLogs)"));
+}
+void savedPersonBecome() {
+    if (const SavedPerson* sp = chosenSavedPerson()) becomeModel(sp->model, "saved person");
+}
+void savedPersonForget() {
+    if (!chosenSavedPerson()) return;
+    const std::string name = g_savedPeople[static_cast<size_t>(g_savedPersonIndex)].name;
+    g_savedPeople.erase(g_savedPeople.begin() + g_savedPersonIndex);
+    notify(writeSavedPeople() ? "Forgot " + name : std::string("Saved people: writing failed"));
+    savedPeopleRefreshRow();
+}
+
 void spawnLibraryRecord(int page, int recordIndex) {
     if (!g_allowLibrarySpawn) return notify("Experimental spawning is OFF; enable it in Settings first");
     auto& records = libraryRecords(page);
@@ -10453,6 +10687,7 @@ void spawnLibraryRecord(int page, int recordIndex) {
     if (record.model_id_kind != "spawn_key64") return notify("This record is not a 64-bit spawn key");
     const uint64_t key = parseModelKey(record.model_hash);
     if (!key) return notify("Invalid model key");
+    g_lastSpawnPage = page, g_lastSpawnRecord = recordIndex, g_lastSpawnGotIn = g_seatInSpawn;  // Spawn the last one again
     const Vector3 position = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me(), vec(0.f, 4.f, 0.f));
     const float heading = ENTITY::GET_ENTITY_HEADING(me());
     BOOL ok = FALSE;
@@ -12201,7 +12436,7 @@ void drawHubChrome(int activePage) {
     frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
     frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.9.0";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.10.0";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();
@@ -12378,6 +12613,7 @@ void drawHud() {
     vhgs::tick();
     vhgs::drawWidget();
     vhstats::tick();  // Home: session stats (session_stats.inc), once a second
+    if (g_cleanMode) return;  // clean recording mode: nothing of ours on screen (the Lua shapes are cleared each frame)
     if (S.showCoords) {
         Entity e = mover();
         Vector3 p = ENTITY::GET_ENTITY_COORDS(e, FALSE);

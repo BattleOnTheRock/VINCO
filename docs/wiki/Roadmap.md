@@ -6,6 +6,18 @@ game and safe to switch on. The 0.8.x and 0.9.x releases lead there.
 
 Each item is ticked when it is in a release. Dates, not promises.
 
+## Daily update
+
+From 2026-12-20 VINCØ gets **at least one update every day**. Each daily update has three parts:
+
+- **Content** – new or improved menu rows, fixes and documentation.
+- **Mod** – work on the built-in Lua mods (new mods or new parts of existing ones).
+- **Planning** – the plans in [docs/MOD-PLANS.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/MOD-PLANS.md) and this roadmap are brought up to date.
+
+New work comes out as a **pre-release** for testers first and is marked **untested** until it has been seen working in
+the game. A version becomes the stable release only after testing. **Now:** 0.9.0 is the stable release; 0.10.0 is the
+first pre-release (five new, untested built-in mods).
+
 ## P0 · Quality
 
 - [x] GitHub Actions: every push is built and tested on Windows (0.8.1)

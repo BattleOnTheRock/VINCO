@@ -83,6 +83,18 @@ struct Game {
     virtual void drawArrow3d(const Arrow3d& /*a*/) {}
     virtual void drawRect(float /*x*/, float /*y*/, float /*w*/, float /*h*/, uint32_t /*rgba*/) {}
     virtual void drawText(const std::string& /*text*/, float /*x*/, float /*y*/, float /*size*/, uint32_t /*rgba*/, int /*align*/) {}
+    // VINCO 2026-12-20 (sandbox guns, threat arrows): what the player aims at now, or aimed at within WITHIN ms (a
+    // person, vehicle or object; never the player); the living people around the player, nearest first (never the
+    // player, the other story character or a player ped); a throw at VELOCITY (m/s) the way Shockwave does it (false
+    // for the player, their car, the other character, bodyguards and people in vehicles).
+    virtual bool aimedEntity(uint32_t /*within*/, Entity* /*out*/) { return false; }
+    virtual bool nearbyPeople(float /*radius*/, int /*max*/, std::vector<Entity>* /*out*/) { return false; }
+    virtual bool throwEntity(Entity /*e*/, Vector3 /*velocity*/) { return false; }
+    virtual bool nearbyVehicles(float /*radius*/, int /*max*/, std::vector<Entity>* /*out*/) { return false; }
+    // vh.row (2026-12-20): runs a row of a menu tab. mode 0 = toggle / run / next option, 1 = set to value (switch:
+    // 0/1, choice: index from 0), 2 = only read. state: the switch (0/1) or the choice index after it; -1 for a button.
+    virtual bool runRow(const std::string& /*tab*/, const std::string& /*row*/, int /*mode*/, int /*value*/, int* /*state*/,
+                        std::string* why) { if (why) *why = "not available"; return false; }
 };
 
 struct Item {

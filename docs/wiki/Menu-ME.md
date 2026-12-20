@@ -167,6 +167,13 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | Show position | toggle | Released | normal | – |
 
+**Clean recording**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Clean recording mode | toggle | Testing | normal | – |
+| Clean recording key | choice | Released | normal | – |
+
 **Widgets (all in one place)**
 
 | Row | Kind | Maturity | Risk | Spec |

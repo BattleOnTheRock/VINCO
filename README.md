@@ -16,10 +16,17 @@
 
 **VINCØ** is a free mouse-and-keyboard mod menu and **mod loader** for GTA VI story mode. It started from the open-source
 [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich and brings together what is scattered across many
-menus and research projects: a Control Centre with ten groups, 35 tabs and 421 rows (plus the catalogues), widgets
+menus and research projects: a Control Centre with ten groups, 35 tabs and 434 rows (plus the catalogues), widgets
 for the game screen, model libraries with pictures, a clothing catalogue of 4,831 items, workshops for weapons and
-vehicles, a discovery logger, a native console and Lua mods with their own menu pages (twelve built in). Each row's description says what the row does; experimental rows also name
+vehicles, a discovery logger, a native console and Lua mods with their own menu pages (nineteen built in). Each row's description says what the row does; experimental rows also name
 the native or game function they use and where that knowledge comes from.
+
+> [!WARNING]
+> **0.10.0 is a pre-release for testers; 0.9.0 stays the stable release.** 0.10.0 (2026-12-20) brings five new
+> built-in Lua mods – Photo mode, Train driver, Street race, World events and Hardcore – that are **untested in game**,
+> plus tester tools. If you just want to play, stay on 0.9.0. Testers: see the [beta programme](docs/BETA.md); the plans
+> for the mods are in [docs/MOD-PLANS.md](docs/MOD-PLANS.md). VINCØ gets a daily update (content, mods, planning; see the
+> [roadmap](ROADMAP.md)).
 
 > [!TIP]
 > **New in 0.9.0:** all of P0, P1 and P2 of the [roadmap to 1.0](ROADMAP.md) – crash reports, a hook register and a
@@ -84,10 +91,10 @@ the native or game function they use and where that knowledge comes from.
 | **Travel** | waypoint teleport that lands on the ground, auto-drive, short moves, unlimited named saved positions, the 149 mission start points as landmarks |
 | **People** | people nearby (commands for single peds), how the crowd reacts and commands for everyone around, up to 20 bodyguards, the people and animal catalogue |
 | **World** | time, game speed and weather (with the weather fix), events, traffic and population, riots and civil war, interiors, props and the prop editor, story and relationship tools, mission timer freeze |
-| **Mods** | *in testing:* twelve built-in Lua mods as cards (switch, page, guide in the game's hint box), every Lua mod in `mods\scripts`, reload without a restart |
+| **Mods** | *in testing:* nineteen built-in Lua mods as cards (switch, page, guide in the game's hint box), every Lua mod in `mods\scripts`, reload without a restart |
 | **Research** | the discovery logger and its candidates, library reloads, entity explorer and probes, signal recorder, known gaps |
 | **Widgets** | weather, a speedometer with fuel, repair, nitrous, cruise control and trip computer, the navigation banner, story meters and 3D route arrows on the road, in rounded glass ([more](#widgets)) |
-| **Settings** | panel design and the mini bar, second key bindings, Labs and library spawning, saved settings, the performance log, changelog, credits and About for bug reports |
+| **Settings** | panel design and the mini bar, second key bindings, Labs and library spawning, saved settings, the performance log, changelog, credits and About for bug reports; the **test list** for testers with a test report file (no network) |
 
 ## Widgets
 
@@ -528,7 +535,7 @@ and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Se
   and *Keep Labs and spawning unlocked* are saved at once. The files (`ViceMenu_*.ini`) sit beside the menu.
 - **Lua mods** can add their own pages and hotkeys; their hotkeys work while the menu is closed. *MODS › Built-in* and
   *MODS › Lua scripts* switch each mod on or off at once (kept in `ViceMenu_LuaMods.ini`).
-- **Built-in mods (in testing):** the release brings twelve Lua mods in `mods\scripts`, all **off** until you switch them on in
+- **Built-in mods (in testing):** the release brings nineteen Lua mods in `mods\scripts`, all **off** until you switch them on in
   *MODS › Built-in*: **Partner** (a companion who follows, waits, attacks or holds the person you aimed at; an
   emergency call; self-defence; saved vehicle spots; numpad keys; needs experimental spawning), **Map markers** (up to
   20 markers on the map, kept between sessions; ViceHook 0.16's example), **Sleep** (skip hours anywhere, wake up
@@ -537,7 +544,7 @@ and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Se
   any spot of your own, bought with your wallet's cash; rest, go home, sell), **Cruise control** (with a speed limiter), **Police duty** (callouts nearby:
   make running or armed suspects give up and cuff them), **Taxi fares** (pick up a passenger, drive them where they
   ask, tips for speed), **Speed records** (top speed, 0-100 kph, jumps) and **Route arrows** (the GPS route as glowing
-  3D arrows on the road ahead, the next turn brighter; the whole way or only near turns). Each mod has a card on *MODS › Built-in*
+  3D arrows on the road ahead, the next turn brighter; the whole way or only near turns), and, experimental, **Sandbox guns** (ragdoll, freeze and gravity gun) and **Threat arrows** (arrows at the screen's edge to people fighting you out of sight). Since 2026-12-20 also **Photo mode** (one key stops the world, hides everything VINCØ draws and starts the free camera; again puts it all back), **Train driver** (set a train's speed, stop at stations or run through, whistle, an indestructible train), **Street race** (record your own track, race it through 3D-arrow checkpoints, best time and splits per track, laps on a loop), **World events** (eight small events with the people already in the street: a purse snatcher, a broken-down car, a street fight, road rage, a mugger, a hitchhiker, a car thief, a lost wallet; small rewards) and **Hardcore** (the realism wishes in one mod: slow or no healing, more damage, limping, short breath, deadly headshots, shot cars stall instead of exploding, hospital bills, a seatbelt, police that remember your car, speeding fines; levels Realistic and Hardcore or each part on its own). Each mod has a card on *MODS › Built-in*
   with its switch, its page and a short guide in the game's hint box (NUM . shows the next step at once). **All Lua mods are in testing:** the menu's
   interfaces they use are not confirmed in game yet, so they may not work as described; please report what you see. See
   [docs/lua-api.md](docs/lua-api.md).
@@ -561,7 +568,7 @@ has the same list with the feature specifications. Click a group to open it.
 </details>
 
 <details>
-<summary><b>ME</b> – 105 rows</summary>
+<summary><b>ME</b> – 107 rows</summary>
 
 **Vitals**
 
@@ -699,6 +706,11 @@ has the same list with the feature specifications. Click a group to open it.
 
 - Show position
 
+*Clean recording*
+
+- Clean recording mode — *Testing*
+- Clean recording key
+
 *Widgets (all in one place)*
 
 - Hide all widgets
@@ -795,7 +807,7 @@ has the same list with the feature specifications. Click a group to open it.
 </details>
 
 <details>
-<summary><b>VEHICLE</b> – 82 rows</summary>
+<summary><b>VEHICLE</b> – 87 rows</summary>
 
 **This vehicle**
 
@@ -812,6 +824,7 @@ has the same list with the feature specifications. Click a group to open it.
 
 - Indestructible
 - Seatbelt (never fall off)
+- Car alarms off — *Testing*
 - No explosion on contact — *Lab*
 - Reinforced vehicle — *Lab*
 - Survives heavy explosions — *Known gap*
@@ -840,6 +853,7 @@ has the same list with the feature specifications. Click a group to open it.
 
 - Left click does not accelerate
 - Jump
+- Vehicle jump key — *Testing*
 - Stop
 - No gravity — *Stable*
 
@@ -910,6 +924,9 @@ has the same list with the feature specifications. Click a group to open it.
 *Saved cars*
 
 - Save this car with its parts
+- Saved car › Saved car
+- Saved car › SPAWN + GET IN
+- Saved car › UPDATE
 - Saved cars list (opens a page, built at run time)
 - Forget a saved car › Car to forget
 - Forget a saved car › FORGET
@@ -985,7 +1002,7 @@ has the same list with the feature specifications. Click a group to open it.
 </details>
 
 <details>
-<summary><b>PEOPLE</b> – 45 rows</summary>
+<summary><b>PEOPLE</b> – 50 rows</summary>
 
 **Nearby**
 
@@ -998,6 +1015,14 @@ has the same list with the feature specifications. Click a group to open it.
 - Select person › PREV
 - Select person › SCAN
 - Mark the selected person on the map
+
+*Saved people*
+
+- Save the selected person — *Testing*
+- Saved person › Saved person
+- Saved person › SPAWN — *Testing*
+- Saved person › BECOME — *Testing, risky*
+- Saved person › FORGET
 
 *Commands*
 
@@ -1027,7 +1052,7 @@ has the same list with the feature specifications. Click a group to open it.
 *Everyone in the radius*
 
 - Freeze world AI › Radius
-- Freeze world AI › ON
+- Freeze world AI › ON — *Stable, risky*
 - Everyone › HANDS UP
 - Everyone › FLEE
 - Everyone › FREEZE
@@ -1060,7 +1085,7 @@ has the same list with the feature specifications. Click a group to open it.
 </details>
 
 <details>
-<summary><b>WORLD</b> – 83 rows</summary>
+<summary><b>WORLD</b> – 84 rows</summary>
 
 **Time & weather**
 
@@ -1122,9 +1147,9 @@ has the same list with the feature specifications. Click a group to open it.
 - Riot › ON
 - Crowd (riot and war)
 - Fighters may attack me
-- Civil war › Size
-- Civil war › Shelling
-- Civil war › ON
+- Civil war › Size — *Lab*
+- Civil war › Shelling — *Lab*
+- Civil war › ON — *Lab, risky*
 
 **Build**
 
@@ -1136,6 +1161,7 @@ has the same list with the feature specifications. Click a group to open it.
 
 *Spawned by you*
 
+- Spawned by you › AGAIN — *Testing*
 - Spawned by you › LIST
 - Spawned by you › DELETE — *Lab*
 
@@ -1365,6 +1391,10 @@ has the same list with the feature specifications. Click a group to open it.
 - Versions, build, layer, log path (opens a page, built at run time)
 - Diagnostic centre and rollback (opens a page, built at run time)
 
+*Testing*
+
+- Test list for testers (opens a page, built at run time)
+
 *Changelog and goals*
 
 - Changelog and goals (opens a page, built at run time)
@@ -1431,8 +1461,8 @@ list, specs and wiki, version, privacy), and every push is built and tested by G
 for bugs, ideas, Lua mods and beta results, with labels by area and maturity. The [roadmap](ROADMAP.md) lists everything done.
 
 **Not yet confirmed in game** (rows that work in theory and need testers): top speed with engine power, the reworked riot
-and Civil war, Prop sweep, the garage experiment, Freeze mission timers, Freeze world AI, the character replacer and
-Survives heavy explosions (the first version had no effect; reworked). Overall 42 rows are Lab rows and 58 rows record an
+and Civil war, Prop sweep, the garage experiment, Freeze mission timers, the character replacer and
+Survives heavy explosions (the first version had no effect; reworked). Overall 45 rows are Lab rows and 59 rows record an
 in-game confirmation; [docs/FEATURES.md](docs/FEATURES.md) shows the state of each row. Reports with the log lines are very welcome.
 
 ## How VINCØ was made
