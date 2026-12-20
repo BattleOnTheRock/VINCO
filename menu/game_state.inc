@@ -361,13 +361,41 @@ void updateWidget() {
     else snprintf(when, sizeof(when), "%02d:%02d", hours, minutes / 10 * 10);
     if (shownWind >= 0) snprintf(extra, sizeof(extra), "%s  \xC2\xB7  wind %d %s", when, shownWind, g_unit == 1 ? "mph" : "kph");
     else snprintf(extra, sizeof(extra), "%s", when);
-    // Half way between sun and rain both are out: the sun-shower symbol while the change is in its middle.
+    // Symbol and words from one rule (2026-12-20, "the symbols sometimes do not fit the words"): before, the symbol
+    // switched to sun shower at 20 % of a sun-to-rain change while the words still named the old weather.
     Sky shown = nextRules ? nextSky : prevSky;
     auto sunny = [](Sky s) { return s == CLEAR || s == PARTLY || s == SUNSHOWER; };
-    auto wet = [](Sky s) { return s == DRIZZLE || s == RAIN || s == SUNSHOWER; };
+    auto wet = [](Sky s) { return s == DRIZZLE || s == RAIN || s == SUNSHOWER || s == HEAVY || s == STORM || s == HURRICANE || s == HAIL; };
     if (w.ok && w.blending && !done && w.interp >= 0.2f && w.interp <= 0.8f &&
-        ((sunny(prevSky) && wet(nextSky)) || (wet(prevSky) && sunny(nextSky))))
+        ((sunny(prevSky) && wet(nextSky) && nextSky != STORM && nextSky != HURRICANE) ||
+         (wet(prevSky) && prevSky != STORM && prevSky != HURRICANE && sunny(nextSky)))) {
         shown = SUNSHOWER;
+        t.sky = "Sun and showers";  // both are out in the middle of the change: the words say it too
+    }
+    // What falls now (GET_RAIN_LEVEL, 0..1): a shower weather is not wet all the time, and a change brings rain before
+    // its name. Used once the game has reported rain at all this session (a build that always says 0 changes nothing).
+    const float rainRaw = MISC::GET_RAIN_LEVEL();
+    const float rain = std::isfinite(rainRaw) ? std::clamp(rainRaw, 0.f, 1.f) : 0.f;
+    static bool rainSeen = false;
+    static int rainLogged = -1;
+    if (rain > 0.02f && !rainSeen) { rainSeen = true; logLine("ViceMenu: weather widget: the game reports rain - the symbol follows it now"); }
+    const int rainState = rain < 0.02f ? 0 : rain < 0.5f ? 1 : 2;
+    if (rainState != rainLogged) {
+        rainLogged = rainState;
+        char b[96];
+        snprintf(b, sizeof(b), "ViceMenu: weather widget: rain level %.2f (%s)", rain, rainState == 0 ? "dry" : rainState == 1 ? "light" : "heavy");
+        logLine(b);
+    }
+    if (w.ok && rainSeen) {
+        const bool falling = rain >= 0.05f, dry = rain < 0.02f;
+        if (falling && !wet(shown)) {
+            shown = sunny(shown) && !night ? SUNSHOWER : rain >= 0.5f ? HEAVY : RAIN;
+            t.next = (!w.blending || done) ? std::string("Steady \xC2\xB7 raining now") : t.next + "  \xC2\xB7 raining";
+        } else if (dry && (shown == RAIN || shown == DRIZZLE || shown == SUNSHOWER)) {
+            shown = shown == SUNSHOWER ? PARTLY : CLOUDY;
+            t.next = (!w.blending || done) ? std::string("Steady \xC2\xB7 dry spell") : t.next + "  \xC2\xB7 dry now";
+        }
+    }
     t.icon = skyIcon(shown, night);
     t.iconColour = skyColour(shown, night);
     t.temp = temp;
@@ -376,15 +404,18 @@ void updateWidget() {
     g_wt = std::move(t);
 }
 
+bool routeAhead(float ahead, float step, std::vector<lh::RoutePoint>* out);
+bool worldToScreen(Vector3 p, float* sx, float* sy);
 // Where a widget sits: its own default, or where it was moved to (Arrange widgets).
 struct Place { float x = -1.f, y = -1.f; };  // top left in screen fractions, -1 = default
-Place g_place[3];                             // 0 weather, 1 speedometer, 2 navigation
+constexpr int kWidgets = 4;
+Place g_place[kWidgets];                      // 0 weather, 1 speedometer, 2 navigation, 3 story meters
 bool placed(int i) { return g_place[i].x >= 0.f && g_place[i].y >= 0.f; }
 
 // ---- Widget sizes (2026-12-20): each widget 60 to 160 % (menu rows, or + / - while arranging), kept in
 // ViceMenu_Widgets.ini. The widgets draw at their normal size around their top left; wText / wRect / wImg scale that
 // drawing while a WidgetScale is alive (nothing else changes, no extra cost).
-int g_sizePick[3] = {4, 4, 4};  // index into 60, 70 ... 160 %: weather, speedometer, navigation
+int g_sizePick[kWidgets] = {4, 4, 4, 4};  // index into 60, 70 ... 160 %: weather, speedometer, navigation, story meters
 float widgetScale(int i) { return 0.6f + 0.1f * std::clamp(g_sizePick[i], 0, 10); }
 struct Xf { bool on = false; float ox = 0.f, oy = 0.f, s = 1.f; } g_xf;
 struct WidgetScale {
@@ -797,12 +828,18 @@ struct Nav {
 // [[image+0x7BC7E88]+0x30], four of them (0x936C78 walks slots 0..3), 0x2FB90 bytes each. In a slot: +0x10 the number
 // of route points (int), +0xA0 + i*16 point i (x, y, z, w floats), +0x2FA78 the route length (float, metres),
 // +0x2FA7C the index of a point kept apart at +0x2FA90 (0x2A77A00 swaps it in the same way). Your waypoint's route is
-// slot 0 and starts a few metres from you (checked in game 2026-12-20). Copied with copyGameMemory, never dereferenced.
+// slot 0 and starts a few metres from you (checked in game 2026-12-20). Copied under SEH (navCopy), never dereferenced.
 constexpr uint64_t kRvaGpsSlots = 0x07BC7E88;
 constexpr uint64_t kGpsSlotSize = 0x2FB90, kGpsCount = 0x10, kGpsPoints = 0xA0, kGpsLength = 0x2FA78, kGpsApartIndex = 0x2FA7C,
                    kGpsApartPoint = 0x2FA90;
 constexpr int kGpsMaxPoints = 5800, kGpsReadPoints = kRoutePts;
-template <class T> bool gameRead(uint64_t address, T& out) { return copyGameMemory(address, &out, sizeof(T)) == sizeof(T); }
+// Reads under SEH without asking Windows about the region first (2026-12-20): copyGameMemory's VirtualQuery is slow
+// under the layer, and with no route the poll read all four slots three times a second - the log showed the HUD
+// drawing taking about 50 ms each time. The same guarded copy as the garage and inventory reads.
+bool navCopy(uint64_t address, void* out, std::size_t bytes) {
+    return vhwallet::plausiblePointer(address) && vhgaragegame::sehCopyBytes(address, out, bytes);
+}
+template <class T> bool gameRead(uint64_t address, T& out) { return navCopy(address, &out, sizeof(T)); }
 struct GpsSlot { bool ok = false; int count = 0; float length = 0.f; uint64_t at = 0; };
 GpsSlot gpsSlot(int i) {
     GpsSlot s;
@@ -817,13 +854,13 @@ GpsSlot gpsSlot(int i) {
 int gpsPoints(const GpsSlot& s, Vector3* out, int most) {  // the first points of a slot's route
     const int n = std::min(s.count, most);
     static float raw[kGpsReadPoints][4];
-    if (n <= 0 || copyGameMemory(s.at + kGpsPoints, raw, sizeof(float) * 4 * n) != sizeof(float) * 4 * static_cast<std::size_t>(n)) return 0;
+    if (n <= 0 || !navCopy(s.at + kGpsPoints, raw, sizeof(float) * 4 * static_cast<std::size_t>(n))) return 0;
     int apart = -1;
     gameRead(s.at + kGpsApartIndex, apart);
     for (int i = 0; i < n; ++i) {
         if (i == apart) {
             float pt[4];
-            if (copyGameMemory(s.at + kGpsApartPoint, pt, sizeof(pt)) == sizeof(pt)) for (int k = 0; k < 4; ++k) raw[i][k] = pt[k];
+            if (navCopy(s.at + kGpsApartPoint, pt, sizeof(pt))) for (int k = 0; k < 4; ++k) raw[i][k] = pt[k];
         }
         if (!std::isfinite(raw[i][0]) || !std::isfinite(raw[i][1]) || std::fabs(raw[i][0]) > 20000.f || std::fabs(raw[i][1]) > 20000.f) return i;
         out[i] = Vector3{raw[i][0], raw[i][1], raw[i][2]};
@@ -890,7 +927,7 @@ bool readGpsRoute() {
         const GpsSlot s = gpsSlot(i);
         if (!s.ok) continue;
         float last[4] = {};
-        const bool readLast = copyGameMemory(s.at + kGpsPoints + static_cast<uint64_t>(s.count - 1) * 16, last, sizeof(last)) == sizeof(last);
+        const bool readLast = navCopy(s.at + kGpsPoints + static_cast<uint64_t>(s.count - 1) * 16, last, sizeof(last));
         const float toDest = readLast ? flat(Vector3{last[0], last[1], last[2]}, g_nav.dest) : 1e9f;
         if (g_nav.slotLogs < 16 && i != g_nav.slot && toDest < 150.f) {
             char b[200];
@@ -951,15 +988,25 @@ void trackRoute(const Vector3& p) {
 }
 
 bool g_navLastByRoad = false;
+bool g_navArrived = false;
+Vector3 g_navArrivedAt{};
+constexpr float kNavArrive = 20.f;  // metres to the waypoint that count as arrived
+ULONGLONG g_routeWantedAt = 0;  // a Lua mod asked for the route (vh.gps_route): it is read even with the banner off
 void tickNav() {
-    if (!g_navWidget || !ready()) { g_nav.on = false; return; }
+    if ((!g_navWidget && GetTickCount64() - g_routeWantedAt > 2000) || !ready()) { g_nav.on = false; return; }
     const ULONGLONG now = GetTickCount64();
     if (now >= g_nav.slowAt) {
         // Quick while the game is still working out a new route, then a few times a second.
         g_nav.slowAt = now + (g_nav.on && !g_nav.haveRoute && now - g_nav.setAt < 8000 ? 150 : 300);
         const Vector3 before = g_nav.dest;
         const bool was = g_nav.on;
-        g_nav.on = !screen() && HUD::IS_WAYPOINT_ACTIVE() && readWaypointPlace(&g_nav.dest);
+        const bool waypoint = HUD::IS_WAYPOINT_ACTIVE() != FALSE;
+        if (!waypoint) g_navArrived = false;  // the waypoint is gone: the next one shows again, even at the same spot
+        g_nav.on = !screen() && waypoint && readWaypointPlace(&g_nav.dest);
+        // Arrived (2026-12-20): the game keeps the waypoint, the banner goes and stays away until a new waypoint
+        // (more than 5 m from the reached one, or one set again after it was removed).
+        if (g_nav.on && g_navArrived && flat(g_navArrivedAt, g_nav.dest) <= 5.f) g_nav.on = false;
+        if (g_nav.on && g_navArrived) g_navArrived = false;
         if (!g_nav.on) { g_nav.haveRoute = false; g_nav.n = 0; return; }
         if (!was || flat(before, g_nav.dest) > 5.f) {  // a new waypoint: start over at once
             g_nav.setAt = now;
@@ -971,11 +1018,15 @@ void tickNav() {
         }
         const Vector3 p = ENTITY::GET_ENTITY_COORDS(me(), FALSE);
         g_nav.straight = flat(p, g_nav.dest);
-        const bool found = PATHFIND::GET_GPS_BLIP_ROUTE_FOUND() != FALSE;
-        const int len = found ? PATHFIND::GET_GPS_BLIP_ROUTE_LENGTH() : 0;
+        bool found = false;
+        int len = 0;
+        VH_PERF_CALL("nav.routeNatives", found = PATHFIND::GET_GPS_BLIP_ROUTE_FOUND() != FALSE;
+                     len = found ? PATHFIND::GET_GPS_BLIP_ROUTE_LENGTH() : 0);
         // The waypoint's own route from the game's GPS slots; a route only when it is plausible for this waypoint (at
         // least most of the straight line, not absurd). The blip-route native stays as a fallback for the length.
-        const bool gps = readGpsRoute() && g_nav.length >= g_nav.straight * 0.8f && g_nav.length < g_nav.straight * 6.f + 500.f;
+        bool read = false;
+        VH_PERF_CALL("nav.readGpsRoute", read = readGpsRoute());
+        const bool gps = read && g_nav.length >= g_nav.straight * 0.8f && g_nav.length < g_nav.straight * 6.f + 500.f;
         if (!gps) { g_nav.n = 0; g_nav.turnCount = 0; }
         g_nav.haveRoute = gps;
         if (gps) trackRoute(p);
@@ -1006,11 +1057,21 @@ void tickNav() {
     const float s = ENTITY::GET_ENTITY_SPEED(v.valid() ? Entity(v) : Entity(me()));
     g_nav.speed = std::isfinite(s) ? s : 0.f;
     g_nav.straight = flat(p, g_nav.dest);
+    if (g_nav.straight < kNavArrive) {  // there: hide until the next waypoint
+        g_navArrived = true;
+        g_navArrivedAt = g_nav.dest;
+        g_nav.on = false;
+        g_nav.haveRoute = false;
+        g_nav.n = 0;
+        logLine("ViceMenu: navigation: arrived - the banner hides until the next waypoint");
+        return;
+    }
     if (g_nav.haveRoute) {
         trackRoute(p);
         g_nav.route = g_nav.remaining;
     }
-    const float facing = v.valid() ? ENTITY::GET_ENTITY_HEADING(v) : CAM::GET_GAMEPLAY_CAM_ROT(2).z;
+    // on foot the camera's yaw: radians in this build (degrees only when the rotation check found degrees)
+    const float facing = v.valid() ? ENTITY::GET_ENTITY_HEADING(v) : CAM::GET_GAMEPLAY_CAM_ROT(2).z * (g_rotUnits == 1 ? 1.f : 57.29578f);
     // Headings as the game counts them: 0 = north, growing to the left (west = 90). The arrow aims a little ahead on
     // the road (further at speed), back to the road when you left it, straight at the waypoint without a route.
     const Vector3 aim = !g_nav.haveRoute ? g_nav.dest
@@ -1167,15 +1228,17 @@ void drawNav(bool, bool preview) {
 // ---- Arrange widgets (2026-12-19): the weather widget, the speedometer and the navigation widget can be dragged with
 // the mouse anywhere on the screen (Arrange widgets: menu.cpp drives the mode, here are the boxes, the drawing and the
 // file). The places are kept in ViceMenu_Widgets.ini beside the menu, as screen fractions, so they fit any resolution.
-const char* const kWidgetNames[3] = {"Weather", "Speedometer", "Navigation"};
+const char* const kWidgetNames[kWidgets] = {"Weather", "Speedometer", "Navigation", "Story meters"};
+void metersBox(float& x, float& y, float& w, float& h);
 void widgetBox(int i, float& x, float& y, float& w, float& h) {
     if (i == 0) { weatherBox(x, y); w = kWeatherW * widgetScale(0); h = kWeatherH * widgetScale(0); return; }
     if (i == 1) { speedoBox(x, y, w, h); return; }
+    if (i == 3) { metersBox(x, y, w, h); return; }
     navBox(true, x, y);
     w = kNavW * widgetScale(2); h = kNavBoxH * widgetScale(2);
 }
 int widgetAt(float mx, float my) {  // the topmost under the mouse: navigation, speedometer, weather
-    for (int i = 2; i >= 0; --i) {
+    for (int i = kWidgets - 1; i >= 0; --i) {
         float x, y, w, h;
         widgetBox(i, x, y, w, h);
         if (mx >= x && mx <= x + w && my >= y && my <= y + h) return i;
@@ -1192,14 +1255,14 @@ void savePlaces() {
     std::ofstream out(menuFile(L"ViceMenu_Widgets.ini"), std::ios::trunc);
     if (!out) return logLine("ViceMenu: widgets: ViceMenu_Widgets.ini could not be written");
     out << "; VINCO widget places (screen fractions, top left; -1 = the default place). Keep it when you update.\n[places]\n";
-    static const char* const keys[3] = {"weather", "speedometer", "navigation"};
+    static const char* const keys[kWidgets] = {"weather", "speedometer", "navigation", "meters"};
     char b[96];
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < kWidgets; ++i) {
         snprintf(b, sizeof(b), "%s=%.4f,%.4f\n", keys[i], g_place[i].x, g_place[i].y);
         out << b;
     }
     out << "[sizes]\n";  // percent, 60 to 160
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < kWidgets; ++i) {
         snprintf(b, sizeof(b), "%s_size=%d\n", keys[i], 60 + 10 * g_sizePick[i]);
         out << b;
     }
@@ -1210,16 +1273,16 @@ void loadPlaces() {
     done = true;
     std::ifstream in(menuFile(L"ViceMenu_Widgets.ini"));
     std::string line;
-    static const char* const keys[3] = {"weather", "speedometer", "navigation"};
+    static const char* const keys[kWidgets] = {"weather", "speedometer", "navigation", "meters"};
     while (std::getline(in, line)) {
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < kWidgets; ++i) {
             const std::string k = std::string(keys[i]) + "=";
             if (line.rfind(k, 0) != 0) continue;
             float x = -1.f, y = -1.f;
             if (sscanf_s(line.c_str() + k.size(), "%f,%f", &x, &y) == 2 && x >= 0.f && x <= 1.f && y >= 0.f && y <= 1.f)
                 g_place[i] = {x, y};
         }
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < kWidgets; ++i) {
             const std::string k = std::string(keys[i]) + "_size=";
             int pct = 0;
             if (line.rfind(k, 0) == 0 && sscanf_s(line.c_str() + k.size(), "%d", &pct) == 1 && pct >= 60 && pct <= 160)
@@ -1227,18 +1290,18 @@ void loadPlaces() {
         }
     }
 }
-Place g_placeBefore[3];  // the places when Arrange widgets started, for ESC
-void arrangeBegin() { for (int i = 0; i < 3; ++i) g_placeBefore[i] = g_place[i]; }
-void arrangeCancel() { for (int i = 0; i < 3; ++i) g_place[i] = g_placeBefore[i]; }
-void resetPlace(int i) { if (i >= 0 && i < 3) g_place[i] = Place{}; }
+Place g_placeBefore[kWidgets];  // the places when Arrange widgets started, for ESC
+void arrangeBegin() { for (int i = 0; i < kWidgets; ++i) g_placeBefore[i] = g_place[i]; }
+void arrangeCancel() { for (int i = 0; i < kWidgets; ++i) g_place[i] = g_placeBefore[i]; }
+void resetPlace(int i) { if (i >= 0 && i < kWidgets) g_place[i] = Place{}; }
 // + / - while arranging, and the menu's size rows: keeps the widget on screen and the file current.
 void resizeWidget(int i, int step) {
-    if (i < 0 || i > 2) return;
+    if (i < 0 || i >= kWidgets) return;
     g_sizePick[i] = std::clamp(g_sizePick[i] + step, 0, 10);
     if (placed(i)) moveWidget(i, g_place[i].x, g_place[i].y);
 }
 void sizeChanged(int i) {
-    if (i >= 0 && i <= 2 && placed(i)) moveWidget(i, g_place[i].x, g_place[i].y);
+    if (i >= 0 && i < kWidgets && placed(i)) moveWidget(i, g_place[i].x, g_place[i].y);
     savePlaces();
 }
 void resetPlaces() {
@@ -1253,8 +1316,13 @@ void frameBox(float x, float y, float w, float h, uint32_t c) {
     vhtheme::rect(x, y, tx, h, c);
     vhtheme::rect(x + w - tx, y, tx, h, c);
 }
+void drawMeters(bool preview);
 // The arrange screen: every widget with sample values, a frame and its name; the one under the mouse or in hand mint.
 void drawArrange(int hot, int held) {
+    // A faint veil over the whole screen (2026-12-20). The overlay is a layered window, and Windows sends the mouse
+    // through every fully transparent pixel to the game below, whose layer (VODKA) hides the pointer: with only the
+    // widgets drawn, the pointer vanished everywhere else. Any pixel with some alpha keeps the mouse on the overlay.
+    vhtheme::rect(0.f, 0.f, 1.f, 1.f, 0x0000001C);
     const int tex = speedoTexture();
     drawWeatherBody();
     if (!g_wt.valid) {
@@ -1279,7 +1347,8 @@ void drawArrange(int hot, int held) {
         vhtheme::rect(x, y, w, h, 0x0E111880);
     }
     drawNav(true, true);
-    for (int i = 0; i < 3; ++i) {
+    drawMeters(true);
+    for (int i = 0; i < kWidgets; ++i) {
         widgetBox(i, x, y, w, h);
         const bool on = i == hot || i == held;
         frameBox(x, y, w, h, on ? 0x7CF0B4FF : 0xFFFFFF70);
@@ -1309,6 +1378,156 @@ float drawMenuCard(float x, float y, float w) {
     if (!g_wt.next.empty()) vhhub::T(vhui::clip(g_wt.next, 24), x + w - 150, y + 52, 12, vhui::kSoft);
     vhhub::T(g_wt.extra, x + 6, y + 80, 11.5f, vhui::kMuted);
     return card.h + 12.f;
+}
+
+// ---- Route arrows (2026-12-20): what the built-in Lua mod Route arrows asks for --------------------------------------
+// The route is the navigation's copy (read a few times a second from the game's GPS slot). Points are spaced from the
+// route's end, so they stay put while the route is read again (it starts at the player each time). Each point stands on
+// the ground: GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD from 3 m above the route, once per 2 m cell (kept), and only when it
+// lies within 4 m of the route's own height (bridges, tunnels: the route's height then).
+std::unordered_map<int64_t, float> g_groundCache;
+float routeGround(const Vector3& p) {
+    const int64_t key = (static_cast<int64_t>(std::lround(p.x / 2.f)) << 32) ^ static_cast<int64_t>(static_cast<uint32_t>(std::lround(p.y / 2.f)));
+    const auto it = g_groundCache.find(key);
+    if (it != g_groundCache.end()) return std::fabs(it->second - p.z) < 4.f ? it->second : p.z;
+    if (g_groundCache.size() > 4000) g_groundCache.clear();
+    alignas(16) float normal[4] = {};
+    alignas(16) float found[4] = {};
+    Vector3 from = p;
+    from.z = p.z + 3.f;
+    float z = p.z;
+    if (MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(from, reinterpret_cast<Any>(found), reinterpret_cast<Any>(normal)) &&
+        std::isfinite(found[0]))
+        z = found[0];
+    g_groundCache[key] = z;
+    return std::fabs(z - p.z) < 4.f ? z : p.z;
+}
+bool routeAhead(float ahead, float step, std::vector<lh::RoutePoint>* out) {
+    g_routeWantedAt = GetTickCount64();
+    if (!g_nav.on || !g_nav.haveRoute || g_nav.n < 2 || g_open || screen()) return false;
+    const float end = g_nav.cum[g_nav.n - 1];
+    const float leftNow = end - g_nav.along;
+    // the first point: the next multiple of STEP counted back from the route's end
+    float a = end - std::floor(std::max(0.f, leftNow - 0.5f) / step) * step;
+    for (int k = 0; k < 64 && a <= g_nav.along + ahead && a < end; ++k, a += step) {
+        const Vector3 at = routeAt(a), back = routeAt(std::max(0.f, a - 2.f)), fwd = routeAt(a + 2.f);
+        lh::RoutePoint r;
+        r.x = at.x, r.y = at.y, r.z = routeGround(at);
+        r.heading = std::atan2(-(fwd.x - back.x), fwd.y - back.y) * 57.29578f;
+        r.dist = a - g_nav.along;
+        for (int i = 0; i < g_nav.turnCount; ++i)
+            if (std::fabs(g_nav.turns[i].along - a) <= step * 0.5f) r.turn = g_nav.turns[i].kind;
+        out->push_back(r);
+    }
+    return true;
+}
+// GET_SCREEN_COORD_FROM_WORLD_COORD (0x3374F13934AF2850, corroborated: a vector and two out values). The first calls
+// are logged with the raw values, to see whether this build gives 0..1 (as GTA V) or pixels.
+bool worldToScreen(Vector3 p, float* sx, float* sy) {
+    static const bool has = nativeExists(0x3374F13934AF2850ull) != FALSE;
+    if (!has) return false;
+    alignas(16) float x[4] = {}, y[4] = {};
+    const bool ok = GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD(p, reinterpret_cast<Any>(x), reinterpret_cast<Any>(y)) != FALSE;
+    static int logs = 0;
+    if (logs < 6) {
+        ++logs;
+        char b[160];
+        snprintf(b, sizeof(b), "ViceMenu: world to screen: (%.1f, %.1f, %.1f) -> %s %.4f, %.4f", p.x, p.y, p.z, ok ? "on screen" : "off screen", x[0], y[0]);
+        logLine(b);
+    }
+    if (!ok || !std::isfinite(x[0]) || !std::isfinite(y[0]) || x[0] < -0.05f || x[0] > 1.05f || y[0] < -0.05f || y[0] > 1.05f) return false;
+    *sx = x[0], *sy = y[0];
+    return true;
+}
+
+// ---- Story meters (2026-12-20): the Jason & Lucia relationship and both criminal profiles, live --------------------
+// Idea: the mod "HUD Meters". Values: the game's own story natives, as VISE 0.9.1 (MIT) reads them, credit there to
+// Kerosene's temperament research (MIT): relationship value 0..100 (0x90E741FD01D39097, no arguments, float),
+// temperament score per character -100..+10 (0xDBC5FD94E329B1B7, joaat("jason") / joaat("lucia"), float); score bands
+// Professional above -11, Hardened above -41, Violent above -71, else Psycho. Read once a second, nothing is written.
+int g_meters = 0;  // 0 off, 1 when a value changes (6 s), 2 always
+struct Meters { bool ok = false; float rel = -1.f, crim[2] = {0.f, 0.f}; bool crimOk[2] = {false, false}; ULONGLONG changedAt = 0; int flash[3] = {0, 0, 0}; } g_mt;
+const char* crimBand(float s) { return s > -11.f ? "Professional" : s > -41.f ? "Hardened" : s > -71.f ? "Violent" : "Psycho"; }
+void tickMeters() {
+    static ULONGLONG at = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (!g_meters || now - at < 1000) return;
+    at = now;
+    static const bool hasRel = nativeExists(0x90E741FD01D39097ull) != FALSE, hasCrim = nativeExists(0xDBC5FD94E329B1B7ull) != FALSE;
+    Meters m = g_mt;
+    const float rel = hasRel ? PLAYER::_0x90E741FD01D39097() : NAN;
+    m.rel = std::isfinite(rel) && rel >= 0.f && rel <= 100.5f ? rel : -1.f;
+    static const Hash kKeys[2] = {0x257E5BACu, 0x2FE5AF54u};  // joaat("jason"), joaat("lucia")
+    for (int c = 0; c < 2; ++c) {
+        const float s = hasCrim ? PLAYER::_0xDBC5FD94E329B1B7(static_cast<int>(kKeys[c])) : NAN;
+        m.crimOk[c] = std::isfinite(s) && s >= -100.5f && s <= 10.5f;
+        m.crim[c] = m.crimOk[c] ? s : 0.f;
+    }
+    m.ok = m.rel >= 0.f || m.crimOk[0] || m.crimOk[1];
+    if (g_mt.ok) {  // what moved: green up, red down, for 6 s
+        const float before[3] = {g_mt.rel, g_mt.crim[0], g_mt.crim[1]}, after[3] = {m.rel, m.crim[0], m.crim[1]};
+        for (int i = 0; i < 3; ++i)
+            if (std::fabs(after[i] - before[i]) >= 0.5f) { m.flash[i] = after[i] > before[i] ? 1 : -1; m.changedAt = now; }
+    }
+    if (now - m.changedAt > 6000) m.flash[0] = m.flash[1] = m.flash[2] = 0;
+    static bool logged = false;
+    if ((!logged && m.ok) || m.changedAt == now) {
+        logged = true;
+        char b[200];
+        snprintf(b, sizeof(b), "ViceMenu: story meters: relationship %.1f, Jason %.1f (%s), Lucia %.1f (%s)", m.rel, m.crim[0],
+                 m.crimOk[0] ? crimBand(m.crim[0]) : "n/a", m.crim[1], m.crimOk[1] ? crimBand(m.crim[1]) : "n/a");
+        logLine(b);
+    }
+    if (!g_mt.ok && m.ok) m.changedAt = now;  // shown once at the start in the "when it changes" mode
+    g_mt = m;
+}
+constexpr float kMetersW = 0.150f, kMetersH = 0.098f;
+void metersBox(float& x, float& y, float& w, float& h) {
+    const float s = widgetScale(3);
+    w = kMetersW * s; h = kMetersH * s;
+    if (placed(3)) { x = std::min(g_place[3].x, 1.f - w); y = std::min(g_place[3].y, 1.f - h); return; }
+    x = 0.012f; y = 0.24f;  // left, above the minimap and clear of the mini bar's top
+}
+void drawMeters(bool preview) {
+    if (!preview) {
+        tickMeters();
+        if (!g_meters || !g_mt.ok || g_open || screen()) return;
+        if (g_meters == 1 && GetTickCount64() - g_mt.changedAt > 6000) return;
+    }
+    float x, y, w, h;
+    metersBox(x, y, w, h);
+    WidgetScale scaled(x, y, widgetScale(3));
+    w = kMetersW; h = kMetersH;
+    const int tex = speedoTexture();
+    if (tex >= 0) wImg(tex, x, y, w, h, vhspeedo::kPanel[0], vhspeedo::kPanel[1], vhspeedo::kPanel[2], vhspeedo::kPanel[3], 1.f);
+    else wRect(x, y, w, h, 0x0E111890);
+    const Meters m = preview && !g_mt.ok ? Meters{true, 72.f, {-18.f, 4.f}, {true, true}, 0, {0, 1, 0}} : g_mt;
+    constexpr float in = 0.0105f, rowH = 0.027f;
+    const float barX = x + 0.060f, barW = w - 0.060f - in - 0.030f, ax = 9.f / 16.f;
+    const char* labels[3] = {"Together", "Jason", "Lucia"};
+    for (int i = 0; i < 3; ++i) {
+        const float ry = y + 0.010f + rowH * i;
+        const bool have = i == 0 ? m.rel >= 0.f : m.crimOk[i - 1];
+        const float v = i == 0 ? m.rel : m.crim[i - 1];
+        const float frac = !have ? 0.f : i == 0 ? v / 100.f : (v + 100.f) / 110.f;
+        const uint32_t flash = m.flash[i] > 0 ? 0x7CF0B4FF : m.flash[i] < 0 ? 0xFF7A7AFF : 0xF2F5F8FF;
+        wText(labels[i], x + in, ry + 0.001f, 0.0125f, flash, 0);
+        char val[40];
+        if (!have) snprintf(val, sizeof(val), "-");
+        else if (i == 0) snprintf(val, sizeof(val), "%d", static_cast<int>(std::lround(v)));
+        else snprintf(val, sizeof(val), "%s", crimBand(v));
+        wText(val, x + w - in, ry + 0.012f, 0.0105f, 0xAEB6C2FF, 2);
+        const float bh = 0.0075f, by = ry + 0.004f;
+        if (tex >= 0) {
+            const int* tr = vhspeedo::kBarTrack;
+            const int* fi = vhspeedo::kBarFill;
+            wImg(tex, barX, by, barW, bh, tr[0], tr[1], tr[2], tr[3], 0.22f);
+            if (frac > 0.02f) wImg(tex, barX, by, std::max(barW * std::clamp(frac, 0.f, 1.f), bh * ax), bh, fi[0], fi[1], fi[2], fi[3], 1.f);
+        } else {
+            wRect(barX, by, barW, bh, 0xFFFFFF30);
+            wRect(barX, by, barW * std::clamp(frac, 0.f, 1.f), bh, flash);
+        }
+    }
 }
 
 // ---- Parked cars and scenario people: the game's density getters (VODKA hooks.rs Population) ----------------------
@@ -1529,17 +1748,95 @@ void tickRadioKey() {
     g_radioKeyDown = down;
 }
 
-void tick() {
-    tickDensity();
-    tickFov();
-    tickRadioKey();
-    tickMapClick();
-    tickWeatherListAtStart();
-    loadPlaces();
-    tickUnits();
-    tickCruise();
-    tickTrip();
-    tickNav();
+// ---- Vehicle weight (2026-12-20): the car's own mass, from ViceHook 0.26's vehicleHandlingSet (MIT, src/handling.cpp)
+// The way to a vehicle's handling component is the one GET_VEHICLE_ESTIMATED_MAX_SPEED's handler takes (build 1.0.2.1:
+// body 0x4AABD90 calls the entity lookup 0xD35050 with the 16-byte handle, reads the object id at +0x9C, asks 0x42E6B0
+// whether it has the component and gets it from 0x5056860). The body's bytes are checked before any call. The mass sits
+// in the car's physics, component+0x8 -> +0x38 -> +0x22C, its inverse 0x10 further; written only when the two multiply
+// to 1, and again each frame (the game puts its own back a few seconds into a drive). A heavier car spins its wheels
+// less under a lot of engine power and is pushed around less.
+int g_weightPick = 0;  // 0 normal, then x1.25, x1.5, x2
+const float kWeightFactors[] = {1.f, 1.25f, 1.5f, 2.f};
+struct WeightHold { Vehicle car{}; float stock = 0.f; bool held = false; } g_weight;
+int g_weightState = 0;  // 0 not checked, 1 usable, -1 not this build
+using LookupFn = uint8_t* (*)(const Vehicle*);
+using HasFn = bool (*)(uint32_t);
+using CompFn = uint8_t* (*)(uint32_t);
+bool weightUsable() {
+    if (g_weightState) return g_weightState > 0;
+    g_weightState = -1;
+    if (!ready()) return false;
+    const uint64_t b = at(0x4AABD90);
+    static const uint8_t kLookupCall[] = {0x48, 0x8D, 0x4C, 0x24, 0x20, 0xE8};           // lea rcx, [rsp+0x20]; call lookup
+    static const uint8_t kId[] = {0x8B, 0xB8, 0x9C, 0x00, 0x00, 0x00};                    // mov edi, [rax+0x9C]
+    static const uint8_t kHasCall[] = {0x89, 0xF9, 0xE8};                                 // mov ecx, edi; call has
+    static const uint8_t kData[] = {0x48, 0x8B, 0x48, 0x18};                               // mov rcx, [rax+0x18]
+    static const uint8_t kMul[] = {0xC5, 0xFA, 0x59, 0x81, 0x9C, 0x00, 0x00, 0x00};       // vmulss xmm0, [rcx+0x9C]
+    auto target = [&](uint64_t call) -> uint64_t { int32_t rel = 0; return rd(call + 1, rel) ? call + 5 + rel : 0; };
+    if (!bytesAt(b + 0x20, kLookupCall, 6) || !bytesAt(b + 0x2F, kId, 6) || !bytesAt(b + 0x38, kHasCall, 3) ||
+        !bytesAt(b + 0x43, kHasCall, 3) || !bytesAt(b + 0x4A, kData, 4) || !bytesAt(b + 0x5B, kMul, 8) ||
+        target(b + 0x25) != at(0xD35050) || target(b + 0x3A) != at(0x42E6B0) || target(b + 0x45) != at(0x5056860)) {
+        logLine("ViceMenu: vehicle weight: not available in this build (the max-speed function's bytes differ)");
+        return false;
+    }
+    g_weightState = 1;
+    return true;
+}
+// The mass and its inverse of a vehicle, or null; under SEH (game calls and pointer chain).
+float* massOfGuarded(const Vehicle* v) {
+    __try {
+        uint8_t* obj = reinterpret_cast<LookupFn>(at(0xD35050))(v);
+        if (!obj) return nullptr;
+        const uint32_t id = *reinterpret_cast<uint32_t*>(obj + 0x9C);
+        if (!reinterpret_cast<HasFn>(at(0x42E6B0))(id)) return nullptr;
+        uint8_t* comp = reinterpret_cast<CompFn>(at(0x5056860))(id);
+        uint8_t* a = comp ? *reinterpret_cast<uint8_t**>(comp + 0x8) : nullptr;
+        uint8_t* b = a ? *reinterpret_cast<uint8_t**>(a + 0x38) : nullptr;
+        float* m = b ? reinterpret_cast<float*>(b + 0x22C) : nullptr;
+        if (!m || !(m[0] > 1.f && m[0] < 1e6f) || std::fabs(m[0] * m[4] - 1.f) >= 0.01f) return nullptr;
+        return m;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+bool writeMassGuarded(float* m, float v) {
+    __try { m[0] = v; m[4] = 1.f / v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void weightRelease() {
+    if (g_weight.held && g_weight.car.valid() && ENTITY::DOES_ENTITY_EXIST(g_weight.car)) {
+        if (float* m = massOfGuarded(&g_weight.car)) writeMassGuarded(m, g_weight.stock);
+    }
+    g_weight = WeightHold{};
+}
+void tickWeight() {
+    const Vehicle v = myVehicle();
+    if (g_weightPick == 0 || !v.valid()) { if (g_weight.held) weightRelease(); return; }
+    if (!weightUsable()) return;
+    if (g_weight.held && g_weight.car != v) weightRelease();
+    float* m = massOfGuarded(&v);
+    if (!m) return;
+    if (!g_weight.held) {
+        g_weight = WeightHold{v, m[0], true};
+        char b[128];
+        snprintf(b, sizeof(b), "ViceMenu: vehicle weight: %.0f kg -> %.0f kg", m[0], m[0] * kWeightFactors[std::clamp(g_weightPick, 0, 3)]);
+        logLine(b);
+    }
+    const float want = g_weight.stock * kWeightFactors[std::clamp(g_weightPick, 0, 3)];
+    if (m[0] != want) writeMassGuarded(m, want);
+}
+
+void tick() {  // each part measured in the performance log (2026-12-20)
+    VH_PERF_CALL("gs.weight", tickWeight());
+    VH_PERF_CALL("gs.density", tickDensity());
+    VH_PERF_CALL("gs.fov", tickFov());
+    VH_PERF_CALL("gs.radioKey", tickRadioKey());
+    VH_PERF_CALL("gs.mapClick", tickMapClick());
+    VH_PERF_CALL("gs.weatherListAtStart", tickWeatherListAtStart());
+    VH_PERF_CALL("gs.loadPlaces", loadPlaces());
+    VH_PERF_CALL("gs.units", tickUnits());
+    VH_PERF_CALL("gs.cruise", tickCruise());
+    VH_PERF_CALL("gs.trip", tickTrip());
+    VH_PERF_CALL("gs.nav", tickNav());
 }
 }  // namespace vhgs
 

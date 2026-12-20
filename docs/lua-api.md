@@ -58,7 +58,7 @@ closes the mod (its pages, hotkeys, timers and map markers go), on loads it fres
 `ViceMenu_LuaMods.ini` beside ViceMenu.asi (`folder=on` / `folder=off`). A mod not listed there runs, unless its
 manifest says `default = off`. The files a mod saved in its folder stay either way.
 
-**Built-in mods (VINCO), in testing:** the release brings eleven mods in `scripts\`, all off until you switch them on. All of them are in testing: the interfaces they use are not confirmed in game yet.
+**Built-in mods (VINCO), in testing:** the release brings twelve mods in `scripts\`, all off until you switch them on. All of them are in testing: the interfaces they use are not confirmed in game yet.
 
 | Mod | What it does |
 |---|---|
@@ -72,6 +72,7 @@ manifest says `default = off`. The files a mod saved in its folder stay either w
 | `police-duty` | On duty, the radio sends you after a suspect 45-70 m away (marked red): aim at them or catch them on foot and they put their hands up; walk up to cuff them. Some are armed and fight. $300-$800 an arrest. Needs experimental spawning. VINCØ, MIT. Untested in game. |
 | `taxi` | Ask for a fare in any car: a passenger waits 30 m away, gets in when you stop next to them, and names one of 14 places; $50 plus $1 per 20 m (at most $1,500) and a quarter more on time. Needs experimental spawning. VINCØ, MIT; flow after VISE's `delivery_flow_demo`. Untested in game. |
 | `speed-records` | Your best top speed, 0-100 km/h time and longest jump, overall and per vehicle model; a note when you beat one. Read-only. VINCØ, MIT; idea after VISE's `speed_trap`. Untested in game. |
+| `route-arrows` | Since 2026-12-20. With a waypoint set: the game's GPS route as glowing 3D arrows on the road ahead (chevrons or arrows, flat on the road or floating, three sizes), the next turn bigger and brighter; the whole way or only near turns, 80 / 140 / 200 m ahead, on foot too if you like. Off, it costs nothing. VINCØ, MIT. Untested in game. |
 | `cruise-control` | Numpad 9 holds your speed; S or Space, leaving the car or a crash turns it off; numpad + / - change it by 10 km/h; a speed limiter. After VISE's `vehicle_cruise_control.luau` (MIT). Untested in game. |
 
 ## Values
@@ -256,6 +257,10 @@ Use `vh.has("draw.rect")` to ask before you call something.
 | `vh.has(path) -> bool` | That function or table is there (`"store.keys"`). |
 | `vh.units() -> string` | Since 2026-12-20. `"metric"` or `"imperial"`: the units the menu shows (*Widget units*, by default like the game, which says miles). Mods show speeds and distances in them. |
 | `vh.speedometer_cruise() -> bool` | Since 2026-12-19. The menu's speedometer handles cruise control (NUM 9, NUM + / NUM -; *VEHICLE › Handling › Cruise control keys*). The built-in mod Cruise control then stands aside. |
+| `vh.gps_route([ahead [, step]]) -> table or nil` | Since 2026-12-20. The player's GPS route ahead (default 120 m, at most 500; a point every `step` m, default 8): a list of `{x, y, z, h, d, turn}` with the point on the ground, the road's heading there (degrees as the game counts them: 0 north, growing to the left), the metres along the route from you, and `turn` (the navigation's turn kind) where the route turns. The points stay in place along the road while you drive. `nil` without a waypoint or route, and while the menu, the pause menu or a shop is open. Asking for it keeps the route read even with the navigation banner off. |
+| `vh.world_to_screen(x, y, z) -> sx, sy or nil` | Since 2026-12-20. Where a world point is on the screen, 0..1 from the top left (the game's `GET_SCREEN_COORD_FROM_WORLD_COORD`); `nil` behind the camera or off the screen. |
+| `vh.draw_arrow(x, y, size, angle [, opacity])`, `vh.draw_rect(x, y, w, h, rgba)`, `vh.draw_text(text, x, y, size, rgba [, align])` | Since 2026-12-20. Shapes on the screen for this frame, in screen fractions (`size` and text size: a fraction of the screen height; `angle`: degrees clockwise from straight up; `rgba`: `0xRRGGBBAA`; `align` 0 left, 1 centre, 2 right). Call them from `vh.on_frame` every frame: the list starts empty before each round. Never drawn over the menu, the pause menu or a shop; at most 400 shapes a frame. |
+| `vh.draw_arrow3d(x, y, z, heading [, opts])` | Since 2026-12-20. A solid 3D arrow lying on the road at that world point, drawn by the menu in perspective for this frame (top face, lit side walls, a glow and a shadow on the road; at most 40 a frame; left out where the player's own car is in front of it). `opts`: `size` (1 = about 3 m), `opacity`, `pitch` (degrees, up the slope), `turn` (bigger, brighter, pulsing), `style` (`"chevron"` or `"arrow"`), `hover` (raised and tilted towards the camera), `light` (the game's own light on the road under it, in testing). Needs the `ViceHook.dll` of 2026-12-20 or later for the bodies; with an older one flat arrows stand in. |
 | `vh.key_down(key) -> bool` | Since 2026-12-19. The key is held now (names as for `vh.hotkey`), while the game window is in front. ViceHook 0.12's name. |
 
 ### The game's hint box, tips and toasts; guides

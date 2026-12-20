@@ -2,9 +2,9 @@
 
 Thanks for helping. A few rules keep the project safe and redistributable.
 
-**Ask before you fork or send code.** For now the publisher asks that nobody forks VINCØ or publishes copies of it
-(README, *Forks and redistribution*). If you want to contribute code, open an issue first and describe the change;
-the publisher will tell you how to send it. Security problems go privately through [SECURITY.md](SECURITY.md).
+**Open an issue before you send code.** Forks are welcome (README, *Forks and redistribution*). If you want to
+contribute code to this repository, open an issue first and describe the change; the publisher will tell you how to
+send it. Security problems go privately through [SECURITY.md](SECURITY.md).
 
 **Bugs and wishes go to [this repository's issues](https://github.com/BattleOnTheRock/VINCO/issues).** VINCØ is independent of ViceHook: please never send
 VINCØ reports to ViceHook or its author. Add the lines of *SYSTEM › About › Copy for bug report* and the newest

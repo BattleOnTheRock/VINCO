@@ -580,7 +580,6 @@ struct LabsState {
     bool armour = false;       // refill every worn armour slot (VI_GET_PED_VITAL_MAX + 0xD4074D363491668F)
     bool fuel = false;         // 0x27AF2B2CB362AC7B(vehicle, 1.0): _SET_PETROL_LEVEL_FRACTION (vi-natives), refill
     bool nightVision = false;  // 0x2F40D851A5AE175E(TRUE/FALSE): the table's native night vision
-    bool minimap = false;      // 0xA1EA197B49682366 = _SET_SHOW_MINIMAP_OVERRIDE (rage.tools), test 2026-12-20
     // From oakboat/gta6master (MIT, same build):
     bool proofs = false;       // SET_ENTITY_PROOFS(ped, 0xFF, FALSE), the old mask is read first and put back
     bool nitro = false;        // 0xF8608BD96BB7A1E7(vehicle, 1.0): nitro refill per gta6master (the table calls it fuel)
@@ -1401,7 +1400,6 @@ void tickLabsSlow() {
     const Ped p = me();
     if (p.valid()) {
         if (g_labs.nightVision) tickNightVision();
-        if (g_labs.minimap) vh::invoke<void>(0xA1EA197B49682366ull, TRUE);  // MAP::_SET_SHOW_MINIMAP_OVERRIDE
     }
     tickNoScreenEffects();
     moreTick(p);
@@ -1530,6 +1528,8 @@ void tickAimMemory();
 void tickWeaponGive();
 void tickWardrobeCheck();
 void tickUpstream();
+extern bool g_saveWarn;
+void quitGame();
 int giveWeaponSetGame(int set);  // upstream_features.inc: the set's weapon groups through giveWeapon
 void giveWeaponSet() {
     if (!me().valid()) return;
@@ -1557,6 +1557,7 @@ void tickGarageExperiment();
 void tickStory();
 namespace vhgaragegame { void guardLotsForLoads(); }
 void drawLuaDim();  // upstream_features.inc
+void drawLuaShapes();  // upstream_features.inc: vh.draw_* of the Lua mods, this frame
 namespace svc {  // service_vehicles.inc
 extern int g_index;
 std::vector<std::string> names();
@@ -1878,7 +1879,7 @@ namespace vhports::wfix { extern bool g_on, g_letGo, g_timedFix; extern int g_se
 // game_state.inc (2026-12-19): weather widget, density getters, field of view, teleport on map click.
 void arrangeStart();  // Arrange widgets, below handleInput
 namespace vhstats { void tick(); float drawHomeCard(float x, float y, float w); void resetAll(); }  // session_stats.inc
-namespace vhgs { extern int g_widget, g_widgetPos, g_unit, g_fovPick, g_densPick[2]; extern bool g_mapClickTp, g_densNative[2]; void densityChanged(int i); void fovPicked(int i); void mapClickRemember(); void labsOff(); float drawMenuCard(float x, float y, float w); extern bool g_radioKey; extern int g_unitPick; extern int g_navWidget; extern bool g_tripOn; void drawNav(bool speedoShown, bool preview); int widgetAt(float mx, float my); void moveWidget(int i, float x, float y); void widgetBox(int i, float& x, float& y, float& w, float& h); void savePlaces(); void drawArrange(int hot, int held); extern int g_sizePick[3]; void resizeWidget(int i, int step); void sizeChanged(int i); void arrangeBegin(); void arrangeCancel(); void resetPlace(int i); void resetPlaces(); extern int g_speedoLook, g_speedoPos; extern bool g_cruiseKeys; void drawSpeedo(bool shown); void cruiseToggle(); }
+namespace vhgs { extern int g_widget, g_widgetPos, g_unit, g_fovPick, g_densPick[2]; extern bool g_mapClickTp, g_densNative[2]; void densityChanged(int i); void fovPicked(int i); void mapClickRemember(); void labsOff(); float drawMenuCard(float x, float y, float w); extern bool g_radioKey; extern int g_unitPick; extern int g_navWidget; extern bool g_tripOn; void drawNav(bool speedoShown, bool preview); int widgetAt(float mx, float my); void moveWidget(int i, float x, float y); void widgetBox(int i, float& x, float& y, float& w, float& h); void savePlaces(); void drawArrange(int hot, int held); extern int g_sizePick[4]; extern int g_meters; extern int g_weightPick; void weightRelease(); void drawMeters(bool preview); void resizeWidget(int i, int step); void sizeChanged(int i); void arrangeBegin(); void arrangeCancel(); void resetPlace(int i); void resetPlaces(); extern int g_speedoLook, g_speedoPos; extern bool g_cruiseKeys; void drawSpeedo(bool shown); void cruiseToggle(); }
 void buildPeoplePages();
 void tickPeople(int activePage);
 void undoTeleport();
@@ -2321,8 +2322,6 @@ void setLabsEnabled(bool on) {
     if (!on) {
         labsRestoreVehicle(kLabsStrong | kLabsExplode | kLabsLockon);
         if (g_labs.nightVision) labsSetNightVision(false);
-        if (g_labs.minimap) vh::invoke<void>(0xA1EA197B49682366ull, FALSE);
-        g_labs.minimap = false;
         moreRestoreAll();  // player proofs left Labs 2026-12-19: they stay
         vhgs::labsOff();   // field of view and density getters
         const bool fuel = g_labs.fuel, nitro = g_labs.nitro, armour = g_labs.armour, proofs = g_labs.proofs;  // confirmed rows, not Lab any more: they stay
@@ -3017,6 +3016,11 @@ void build() {
             "handling native in this build, so this works like a traction control: while you steer (A / D or the arrow "
             "keys) the extra power drops to half (Gentle) or a fifth (Strong), and it comes in gradually while the car "
             "pulls away (below 36 kph / 22 mph); eased in and out. Off: full power always, as before. In testing."),
+        described(choice("Vehicle weight", &vhgs::g_weightPick, {"Normal", "x1.25", "x1.5", "x2"}, [](int i) { if (i == 0) vhgs::weightRelease(); }),
+            "The mass of the car you drive, held every frame: a heavier car spins its wheels less under a lot of Engine "
+            "power, leans on the road and is pushed around less (it also pulls away a bit slower). Normal puts the "
+            "car's own weight back; leaving the car does too. The log says the weight before and after. Method: "
+            "ViceHook 0.26's vehicle handling (MIT), checked against this game build before use. In testing."),
         action("Speed boost", [] { boost(15.f); }),
         lab(choice("Top speed", &g_more.topSpeed, {"Off", "-50%", "+25%", "+50%", "+75%", "+100%"},
                    [](int i) { topSpeedPicked(i); }),
@@ -3070,9 +3074,11 @@ void build() {
             "Confirmed in game 2026-12-16."),
         section("Auto-drive"),
         described(action("Auto-drive to the waypoint", [] { driveStart(1); }),
-            "TASK_VEHICLE_DRIVE_TO_COORD(you, car, waypoint, speed, style, 0, 0, 15 m, 0) - you must sit in the driver's "
+            "Follows the game's GPS route, the line on the map, turns included (the cruise task with the GPS-route flag "
+            "0x4000000, Kerosene 0.14, MIT); without a route, or past its end, the road by the waypoint "
+            "(TASK_VEHICLE_DRIVE_TO_COORD(you, car, waypoint, speed, style, 0, 0, 15 m, 0)) - you must sit in the driver's "
             "seat. Stops at the waypoint, when it is removed, when you leave the wheel, or when you press W or S. A moved "
-            "waypoint is followed. Cookie Trainer's Auto-Drive. Confirmed in game 2026-12-17."),
+            "waypoint is followed. Cookie Trainer's Auto-Drive. The road-node way confirmed in game 2026-12-17; the GPS route in testing."),
         described(action("Auto-drive: cruise around", [] { driveStart(2); }),
             "TASK_VEHICLE_DRIVE_WANDER(you, car, speed, style, FALSE): drives anywhere until you press W or S. "
             "Confirmed in game 2026-12-20."),
@@ -3398,13 +3404,18 @@ void build() {
             "vehicle's speed five times a second, only while it moves. Range is an estimate (distance per fuel used since "
             "the fuel was last higher); the game has no consumption value."),
         described(choice("Navigation widget", &vhgs::g_navWidget, {"Off", "On"}),
-            "A banner at the top of the screen while a waypoint is set: the next turn as a symbol in a glowing badge, the "
+            "A banner at the top of the screen while a waypoint is set (hidden once you arrive, back with the next waypoint): the next turn as a symbol in a glowing badge, the "
             "distance to it, the instruction and the distance left, a small arrow that points where the road takes you (in "
             "a vehicle from the car's nose) and a bar that fills as the turn comes closer; the time to the waypoint or the "
             "turn after it on the right. The route is the game's own, read from its GPS data (a fixed read path, a few "
             "times a second, at most 256 points); it is there within moments of setting the waypoint. Without a route: "
             "the direct distance. In testing. Dark glass a little denser by day, white text with a soft rim. The arrow "
             "moves every frame, worked out from the copied route; nothing without a waypoint."),
+        described(choice("Story meters widget", &vhgs::g_meters, {"Off", "When a value changes", "Always"}),
+            "Three bars: Jason & Lucia's relationship (0 to 100) and the criminal profile of each (Psycho, Violent, "
+            "Hardened, Professional; the score runs from -100 to +10). When a value changes: shown for 6 s, the moved "
+            "bar's name green (up) or red (down). The game's own story values, read once a second, nothing written; "
+            "the log has each change. Natives as VISE 0.9.1 reads them (MIT); idea: the mod HUD Meters. In testing."),
         described(action("Arrange widgets on the screen", [] { arrangeStart(); }),
             "Shows the weather widget, the speedometer and the navigation widget with frames instead of the menu: drag them "
             "with the mouse wherever you like. R puts the one under the mouse back to its default place, ENTER or F4 keeps, "
@@ -3415,6 +3426,8 @@ void build() {
         described(choice("Speedometer size", &vhgs::g_sizePick[1], kWidgetSizes, [](int) { vhgs::sizeChanged(1); }),
             "60 to 160 % of the normal size, the cruise control and trip pill with it. Kept in ViceMenu_Widgets.ini."),
         described(choice("Navigation widget size", &vhgs::g_sizePick[2], kWidgetSizes, [](int) { vhgs::sizeChanged(2); }),
+            "60 to 160 % of the normal size. Kept in ViceMenu_Widgets.ini."),
+        described(choice("Story meters size", &vhgs::g_sizePick[3], kWidgetSizes, [](int) { vhgs::sizeChanged(3); }),
             "60 to 160 % of the normal size. Kept in ViceMenu_Widgets.ini."),
         described(action("Put all widgets back", [] { vhgs::resetPlaces(); notify("Widgets: all back at their default places and sizes"); }),
             "The weather widget, the speedometer and the navigation widget back at their default places and at 100 % "
@@ -3458,16 +3471,10 @@ void build() {
             "GRAPHICS 0xDF6B189FEBC2F881(timecycle hash) + SET_TIMECYCLE_MODIFIER_STRENGTH(1.0), the table's vision "
             "modes 1-3; Off clears the timecycle modifier. Confirmed in game 2026-12-20."),
         lab(toggle("Night vision", &g_labs.nightVision, [](bool on) { labsSetNightVision(on); }),
-            "The game's night vision (0x2F40D851A5AE175E: its handler starts the screen effect 0xBA6F5E18). Started once "
-            "and again only when GET_USINGNIGHTVISION says the game stopped it; before 2026-12-20 it was restarted every "
-            "0.5 s, so its fade-in began anew and nothing showed. OFF stops it and clears the screen filter. The log "
-            "says whether the game reports it on."),
-        lab(toggle("Minimap override (test)", &g_labs.minimap,
-                   [](bool on) { vh::invoke<void>(0xA1EA197B49682366ull, on ? TRUE : FALSE); }),
-            "Test for hiding the game's own panels. This build has no DISPLAY_HUD, DISPLAY_RADAR or HIDE_HUD_COMPONENT "
-            "native; the closest is MAP::_SET_SHOW_MINIMAP_OVERRIDE (0xA1EA197B49682366, one flag in the minimap "
-            "manager that the game's scripts switch during scripted scenes). ON sets it every 0.5 s, OFF clears it. "
-            "Tell us whether the minimap hides, shows or does nothing."),
+            "The game's night vision (0x2F40D851A5AE175E: its handler starts the screen effect 0xBA6F5E18, as VISE's notes "
+            "say too). Tested 2026-12-20: the game reports it off at once (GET_USINGNIGHTVISION = 0), so this build's "
+            "story data seem to lack the effect. For the look, use Vision filter > Tactical night vision above "
+            "(confirmed in game). OFF stops it and clears the screen filter."),
         action("Clear screen effects", [] { GRAPHICS::CLEAR_TIMECYCLE_MODIFIER(); }),
         lab(toggle("Vignette and screen effects off", &g_noScreenEffects, [](bool on) { g_noFxLastIndex = -2; if (on) tickNoScreenEffects(); }),
             "Every 0.5 s clears the timecycle modifier the game's scripts set (darker or tinted screen, CLEAR_TIMECYCLE_"
@@ -3664,6 +3671,16 @@ void build() {
                             "as switching each one off). Labs goes OFF unless 'Keep Labs and spawning unlocked' is ON. "
                             "Saved settings are not touched."),
                   "Reset every switch and choice to its start value?", true),
+        section("Game"),
+        described(toggle("Warn when the game saves with mods on", &g_saveWarn),
+                  "ON (normal): when the game starts saving (its own save-in-progress native, polled twice a second) "
+                  "while Lua mods are on, a notice names up to three of them - a save made with mods may need them to "
+                  "load as it was. Each save is logged either way. Idea: ViceHook 0.24 and VISE 0.9.1 (MIT)."),
+        confirmed(described(action("Quit game", [] { quitGame(); }),
+                  "Closes the game to the desktop: the game window is asked to close, and if the game still runs 10 s "
+                  "later it is ended. Never while the game is saving. Unsaved progress is lost - save first. Idea: "
+                  "VISE 0.9.1 and Vice Patch."),
+                  "Quit the game now? Unsaved progress is lost.", true),
         section("Spawning"),
         toggle("Enable experimental library spawning", &g_allowLibrarySpawn),
         described(action("Spawn a copy of my vehicle", [] { spawnCopyOfMyVehicle(); }),
@@ -4043,6 +4060,11 @@ void buildCreditsPage() {
         "the built-in Courier jobs and Cruise control mods and the speedometer's cruise control follow VISE's delivery flow and "
         "cruise control examples; the explosion tags of 1.0.2.1 and vehicle health in 0..1 come from VISE's research notes, "
         "Bounty follows Kerosene's Bounties example."));
+    rows.push_back(note("2026-12-20: Kerosene 0.14, VISE 0.9.1, ViceHook 0.26 - MIT",
+        "Run indoors with the game's default movement profile and auto-drive along the GPS route (Kerosene 0.14; "
+        "D-E-N-U, chendaleiQ); Quit game, the save-in-progress native and the story values of Story meters (VISE 0.9.1, "
+        "letilav0); Vehicle weight after ViceHook 0.26's vehicle handling and the save warning idea of ViceHook 0.24 "
+        "(Ethan Aldrich). Methods, rewritten; the idea of Story meters comes from the mod HUD Meters."));
     rows.push_back(note("ragetools vi-data and vi-natives",
         "Mod item categories and weapon part slots (Vehicle and Weapon Workshop), native research."));
     rows.push_back(note("Clothing pictures - viced.gg and GTA Fits",
@@ -4131,6 +4153,28 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-20  Release 0.8.0",
+        "3D route arrows on the road (new built-in mod), story meters widget, vehicle weight, quit game and save warning, "
+        "guides skip with NUM ., mixed weather fixed, stutter fixes (new ViceHook.dll). Details below."));
+    rows.push_back(note("2026-12-20  3D route arrows",
+        "Route arrows are solid 3D bodies on the road now (chevrons or arrows, floating or flat, three sizes), with a glow "
+        "and a shadow; arrows behind your car are left out. New ViceHook.dll (filled polygons): update both files."));
+    rows.push_back(note("2026-12-20  Route arrows",
+        "New built-in Lua mod Route arrows (MODS > Built-in, off by default): with a waypoint set, glowing arrows show "
+        "the GPS route on the road ahead, the next turn brighter. New Lua functions vh.gps_route, vh.world_to_screen "
+        "and vh.draw_arrow / draw_rect / draw_text. In testing. Guides: NUM . shows the next step at once."));
+    rows.push_back(note("2026-12-20  Quit game, story meters, vehicle weight",
+        "Quit game and a save warning (SETTINGS > System), Story meters widget and Vehicle weight (VEHICLE > Handling), "
+        "auto-drive along the GPS route, run indoors with the game's own movement. Weather widget: symbol and words "
+        "agree in mixed weather. All in testing; ideas from VISE 0.9.1, Kerosene 0.14 and ViceHook 0.26 (MIT)."));
+    rows.push_back(note("2026-12-20  Stutter fixes",
+        "No more 50 ms hitches while the navigation banner has no road route, and no 0.9 s hold when the weather list "
+        "is read at start (guarded copies instead of slow memory queries). Night vision: the game's effect does not "
+        "start in this build; Vision filter gives the look."));
+    rows.push_back(note("2026-12-20  Mouse while arranging, navigation arrival",
+        "Arrange widgets: the mouse pointer no longer vanishes (a faint veil keeps the mouse on the menu's layer). "
+        "Minimap tests removed: the override had no visible effect and the minimap's own layouts only change its zoom. "
+        "The navigation banner hides once you arrive and comes back with the next waypoint."));
     rows.push_back(note("2026-12-20  Release 0.7.1",
         "Cruise control that accelerates normally, Power control, five rows out of Labs, night vision fixed, snow "
         "removed, the Linux / Wine menu fix (issue #5; new ViceHook.dll). Details below."));
@@ -4462,6 +4506,8 @@ void appendChangelogRows(std::vector<Item>& rows) {
         "Props without the long wait that can hang the menu; NPC and vehicle spawns without invisible results."));
     rows.push_back(note("Goal: names and pictures for every logged ID",
         "Close the remaining unnamed keys (mostly streamed character kits) and fill the picture atlas."));
+    rows.push_back(note("Goal (later): a GitHub wiki",
+        "A wiki on the GitHub page: install, every menu page, the widgets, Lua mods and their API, known issues, FAQ."));
     rows.push_back(note("Goal: smooth and stable",
         "60 fps panel, no flicker, no slowdown over long sessions, nothing that can harm a save without a warning."));
 }
@@ -5014,6 +5060,7 @@ bool readGame(uint64_t address, T& out) {
     return copyGameMemory(address, &out, sizeof(T)) == sizeof(T);
 }
 
+
 bool gameCodeMatches(uint64_t address, const uint8_t* want, std::size_t size) {
     uint8_t got[32] = {};
     if (size > sizeof(got)) return false;
@@ -5499,13 +5546,26 @@ std::string loadNameGuesses() {
 }
 
 std::string nameForHash(Hash hash, const char* const* builtIn, size_t builtInCount) {
-    for (size_t i = 0; i < builtInCount; ++i)
-        if (joaat(builtIn[i]) == hash) return builtIn[i];
+    // The built-in names hashed once per list (2026-12-20: 168 weather types x 240 names were hashed again each time).
+    static const char* const* cachedFor = nullptr;
+    static std::unordered_map<Hash, const char*> builtInByHash;
+    if (cachedFor != builtIn || builtInByHash.empty()) {
+        builtInByHash.clear();
+        for (size_t i = 0; i < builtInCount; ++i) builtInByHash.emplace(joaat(builtIn[i]), builtIn[i]);
+        cachedFor = builtIn;
+    }
+    if (const auto f = builtInByHash.find(hash); f != builtInByHash.end()) return f->second;
     if (const auto f = g_guessByHash.find(hash); f != g_guessByHash.end()) return g_nameGuesses[f->second];
     return {};
 }
 
+namespace vhgaragegame { bool sehCopyBytes(uint64_t address, void* out, std::size_t bytes); }  // a plain copy under SEH
 std::string readGameWeatherList() {
+    // 2026-12-20: the table rows are copied under SEH without asking Windows first (672 VirtualQuery calls held the game
+    // 864 ms at start under the layer, log of 2026-12-20); each row once as a block.
+    auto row = [](uint64_t address, void* out, std::size_t bytes) {
+        return vhwallet::plausiblePointer(address) && vhgaragegame::sehCopyBytes(address, out, bytes);
+    };
     constexpr uint64_t kWeatherCountRva = 0x0AB45E80, kWeatherTableRva = 0x0AB45EB8, kWeatherStride = 0x38;
     if (getGameVersion() != vhwallet::kGameBuild) return "Explorer: only for game build 1794606036";
     const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
@@ -5522,14 +5582,15 @@ std::string readGameWeatherList() {
     std::string lines;
     lines.reserve(count * 64);
     for (uint32_t i = 0; i < count; ++i) {
+        uint8_t record[kWeatherStride] = {};
+        if (!row(table + i * kWeatherStride, record, sizeof(record))) break;
         Hash hash = 0;
-        if (!readGame(table + i * kWeatherStride, hash)) break;
+        memcpy(&hash, record, sizeof(hash));
         // Per-type snow amount, as the game's snow function reads it: record+0x28 -> data, float at +0x1C.
         uint64_t params = 0;
+        memcpy(&params, record + 0x28, sizeof(params));
         float snow = -1.f;
-        if (!readGame(table + i * kWeatherStride + 0x28, params) || !vhwallet::plausiblePointer(params) ||
-            !readGame(params + 0x1C, snow))
-            snow = -1.f;
+        if (!row(params + 0x1C, &snow, sizeof(snow))) snow = -1.f;
         if (!hash || std::find(g_gameWeathers.begin(), g_gameWeathers.end(), hash) != g_gameWeathers.end()) continue;
         g_gameWeathers.push_back(hash);
         std::string name = nameForHash(hash, kWeatherNameGuesses, std::size(kWeatherNameGuesses));
@@ -7051,6 +7112,15 @@ Vector3 g_driveDest{};
 bool g_driveSlow = false;
 ULONGLONG g_driveStill = 0;
 int g_driveRetries = 0;
+// 2026-12-20, from Kerosene 0.14's Auto Drive (MIT; D-E-N-U's #229, recovery idea from chendaleiQ's #181): to a waypoint
+// the car follows the game's GPS route, the line the map draws, turns included: the cruise task with driving flag
+// 0x4000000 drives along the player's GPS route (the game's own auto drive). When there is no route (a pin no road
+// reaches) or the car drives past the route's end, it keeps moving without getting closer: then it goes to the road
+// node by the waypoint the old way for the rest of the trip. Only time spent moving counts (queues and red lights don't).
+constexpr int kDriveGpsFlag = 0x4000000;
+bool g_driveGpsOff = false;
+float g_driveClosest = 1e9f;
+ULONGLONG g_driveProgressAt = 0, g_driveMovingMs = 0, g_driveLastTick = 0;
 Vector3 driveRoadNear(const Vector3& wp, float carZ) {
     if (!nativeExists(0x34DBCCABDC3002B3ull)) return wp;
     Vector3 best = wp;
@@ -7071,8 +7141,16 @@ void driveIssue(const Vehicle& v) {
     const int mph = g_driveSlow ? std::min(25, kDriveMph[std::clamp(g_driveSpeed, 0, 4)]) : kDriveMph[std::clamp(g_driveSpeed, 0, 4)];
     const float mps = mph * 0.44704f;
     const int style = kDriveStyles[std::clamp(g_driveStyle, 0, 3)];
-    if (g_driveMode == 1) TASK::TASK_VEHICLE_DRIVE_TO_COORD(me(), v, g_driveDest, mps, style, 0, 0, 15.f, 0.f);
-    else TASK::TASK_VEHICLE_DRIVE_WANDER(me(), v, mps, static_cast<Hash>(style), FALSE);
+    if (g_driveMode == 1 && !g_driveGpsOff && !g_driveSlow) {  // along the GPS route (the last 80 m by the old way, to stop)
+        const int flags = style | kDriveGpsFlag;
+        TASK::TASK_VEHICLE_DRIVE_WANDER(me(), v, mps, static_cast<Hash>(flags), TRUE);
+        TASK::SET_DRIVE_TASK_DRIVING_STYLE(me(), static_cast<Hash>(flags));
+        TASK::SET_DRIVE_TASK_CRUISE_SPEED(me(), mps);
+    } else if (g_driveMode == 1) {
+        TASK::TASK_VEHICLE_DRIVE_TO_COORD(me(), v, g_driveDest, mps, style, 0, 0, 15.f, 0.f);
+    } else {
+        TASK::TASK_VEHICLE_DRIVE_WANDER(me(), v, mps, static_cast<Hash>(style), FALSE);
+    }
 }
 // Style or speed changed on the menu: the running auto-drive gets the same task again with the new values.
 void driveRetune() {
@@ -7097,12 +7175,16 @@ void driveStart(int mode) {
     g_driveSlow = false;
     g_driveStill = 0;
     g_driveRetries = 0;
+    g_driveGpsOff = false;
+    g_driveClosest = 1e9f;
+    g_driveProgressAt = g_driveMovingMs = 0;
+    g_driveLastTick = GetTickCount64();
     g_driveMode = mode;
     g_driveCar = v;
     g_driveSince = GetTickCount64();
     driveIssue(v);
     char b[128];
-    snprintf(b, sizeof(b), "ViceMenu: auto-drive %s at %d mph, %s", mode == 1 ? "to the waypoint" : "wander",
+    snprintf(b, sizeof(b), "ViceMenu: auto-drive %s at %d mph, %s", mode == 1 ? "to the waypoint along the GPS route" : "wander",
              kDriveMph[std::clamp(g_driveSpeed, 0, 4)], kDriveStyleNames[std::clamp(g_driveStyle, 0, 3)]);
     logLine(b);
     notify(mode == 1 ? "Auto-drive: on the way to your waypoint (W or S takes over)" : "Auto-drive: cruising (W or S takes over)");
@@ -7125,8 +7207,28 @@ void tickAutoDrive() {
         g_driveTo = w;
         g_driveDest = driveRoadNear(w, at.z);
         g_driveSlow = false;
+        g_driveGpsOff = false;
+        g_driveClosest = 1e9f;
+        g_driveMovingMs = g_driveProgressAt = 0;
         driveIssue(v);
         return;
+    }
+    // GPS route progress: 45 s of driving without getting 25 m closer, or 40 m further again than the closest it came
+    // on the last 150 m: no route to follow from here, the road node by the waypoint instead.
+    {
+        const ULONGLONG step = now - g_driveLastTick;
+        g_driveLastTick = now;
+        if (ENTITY::GET_ENTITY_SPEED(v) > 3.f) g_driveMovingMs += step;
+        if (left < g_driveClosest - 25.f || g_driveClosest > 1e8f) { g_driveClosest = left; g_driveMovingMs = 0; }
+        else if (left < g_driveClosest) g_driveClosest = left;
+        const bool stalled = g_driveMovingMs > 45000, past = g_driveClosest < 150.f && left > g_driveClosest + 40.f;
+        if (!g_driveGpsOff && !g_driveSlow && (stalled || past)) {
+            g_driveGpsOff = true;
+            logLine(stalled ? "ViceMenu: auto-drive: the GPS route is not taking the car closer - to the road by the waypoint instead"
+                            : "ViceMenu: auto-drive: past the end of the GPS route - to the road by the waypoint instead");
+            driveIssue(v);
+            return;
+        }
     }
     if (!g_driveSlow && left < 80.f) {  // the last stretch: slow down so it can stop
         g_driveSlow = true;
@@ -9408,6 +9510,7 @@ int sehRemoveItem(uint64_t base, uint64_t inventory, const uint64_t* guid, int64
         return static_cast<int>(GetExceptionCode());
     }
 }
+
 
 // Plain copy under SEH, no C++ objects here. copyGameMemory asks the system about the memory region before every read,
 // which costs about 0.2 ms in the game's large heap: 13,000 reads held the game for 2.4 s a scan (log of 2026-12-17).
@@ -11895,7 +11998,7 @@ void drawHubChrome(int activePage) {
     frame.activeGroup = g_groups.groupOf(rdNavTab(activePage));
     frame.pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2832f));
     frame.loggerState = !g_loggerReady ? 0 : g_loggerToggle ? 2 : 1;
-    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.7.1";
+    frame.build = std::string("BUILD 1.0.2.1  \xC2\xB7  ") + vhui::kBrandName + " 0.8.0";
     const int logo = brandLogoTexture();
     frame.logo = logo >= 0;
     frame.searchText = globalSearchQuery();
@@ -12082,6 +12185,8 @@ void drawHud() {
     }
     vhgs::drawSpeedo(S.showSpeed);  // 2026-12-19: a round gauge while driving (game_state.inc); cruise control shows there
     vhgs::drawNav(S.showSpeed, false);  // 2026-12-19: the navigation widget, only with a waypoint
+    vhgs::drawMeters(false);            // 2026-12-20: story meters (relationship, criminal profiles)
+    drawLuaShapes();                    // 2026-12-20: shapes of the Lua mods (Route arrows)
 }
 
 // With ViceMenu.selftest beside the .asi: once in the world, check reads and

@@ -1119,7 +1119,286 @@ struct VincoLuaGame : lh::Game {
     bool keyDown(int vk) override { return keyHeld(vk); }  // only while the game window is in front
     bool imperialUnits() override { return vhgs::g_unit == 1; }  // vh.units()
     bool speedometerCruise() override { return vhgs::g_cruiseKeys; }  // VEHICLE > Handling > Cruise control keys
+    // 2026-12-20 (route arrows): the route, the screen position and shapes for this frame (drawn by drawLuaShapes).
+    bool gpsRoute(float ahead, float step, std::vector<lh::RoutePoint>* out) override { return vhgs::routeAhead(ahead, step, out); }
+    bool worldToScreen(Vector3 p, float* sx, float* sy) override { return vhgs::worldToScreen(p, sx, sy); }
+    void drawArrow(float x, float y, float size, float angle, float opacity) override;
+    void drawArrow3d(const lh::Arrow3d& a) override;
+    void drawRect(float x, float y, float w, float h, uint32_t rgba) override;
+    void drawText(const std::string& text, float x, float y, float size, uint32_t rgba, int align) override;
 } g_luaGame;
+
+// Shapes of the Lua mods for one frame: the list is emptied before every vh.on_frame round and drawn by the HUD pass,
+// never over the menu, the pause menu or a shop. At most 400 shapes a frame.
+struct LuaShape { int kind; float x, y, w, h, angle, opacity; uint32_t rgba; int align; std::string text; };
+std::vector<LuaShape> g_luaShapes;
+void luaShape(LuaShape s) { if (g_luaShapes.size() < 400) g_luaShapes.push_back(std::move(s)); }
+void LuaGameImpl_drawArrow(float x, float y, float size, float angle, float opacity);
+std::vector<lh::Arrow3d> g_luaArrows;  // 3D arrows of this frame (at most 40), drawn by drawLuaArrows
+
+// ---- 3D route arrows (2026-12-20) ------------------------------------------------------------------------------
+// Solid bodies lying on the road: a top face, side walls lit from the sky and a soft glow under them, all filled
+// polygons in perspective (drawPolygon, new in ViceHook.dll; an older ViceHook.dll gets the flat heading arrows).
+// Projection: the camera once a frame (GET_FINAL_RENDERED_CAM_COORD / ROT / FOV) and our own maths for every corner,
+// kept true by one GET_SCREEN_COORD_FROM_WORLD_COORD a frame: its answer corrects the two scale factors (they hold
+// the screen's aspect and whether the game's FOV is vertical), so the drawing matches the game's own projection.
+namespace vharrow3d {
+using PolygonFn = void (*)(const float*, int, uint32_t);
+PolygonFn polygonFn() {
+    static const PolygonFn fn = [] {
+        HMODULE dll = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCWSTR>(&drawRect), &dll) || !dll)
+            return PolygonFn{};
+        const PolygonFn f = reinterpret_cast<PolygonFn>(GetProcAddress(dll, "drawPolygon"));
+        logLine(f ? "ViceMenu: route arrows: 3D bodies (drawPolygon)" : "ViceMenu: route arrows: this ViceHook.dll has no drawPolygon - flat arrows");
+        return f;
+    }();
+    return fn;
+}
+struct Cam { Vector3 pos{}, f{}, r{}, u{}; float t = 1.f; bool ok = false; };
+float g_rx = 0.5f * 9.f / 16.f, g_ry = 0.5f;  // screen scale per unit of tan(fov/2): kept true against the game
+int g_calibLogs = 0;
+Cam camNow() {
+    Cam c;
+    c.pos = CAM::GET_FINAL_RENDERED_CAM_COORD();
+    const Vector3 rot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+    const float fov = CAM::GET_FINAL_RENDERED_CAM_FOV();
+    if (!std::isfinite(c.pos.x) || !std::isfinite(rot.x) || !(fov > 5.f && fov < 140.f)) return c;
+    // This build gives camera rotations in radians (learnRotationUnits finds it in every session's log); degrees only
+    // once that check says so.
+    const float k = g_rotUnits == 1 ? 0.0174533f : 1.f;
+    const float p = rot.x * k, y = rot.z * k;
+    c.f = Vector3{-std::sin(y) * std::cos(p), std::cos(y) * std::cos(p), std::sin(p)};
+    c.r = Vector3{std::cos(y), std::sin(y), 0.f};
+    c.u = Vector3{std::sin(y) * std::sin(p), -std::cos(y) * std::sin(p), std::cos(p)};
+    c.t = std::tan(fov * 0.5f * 0.0174533f);
+    c.ok = true;
+    return c;
+}
+// Camera space: x right, y up, z ahead (metres).
+void toCam(const Cam& c, const Vector3& w, float* x, float* y, float* z) {
+    const float dx = w.x - c.pos.x, dy = w.y - c.pos.y, dz = w.z - c.pos.z;
+    *x = dx * c.r.x + dy * c.r.y + dz * c.r.z;
+    *y = dx * c.u.x + dy * c.u.y + dz * c.u.z;
+    *z = dx * c.f.x + dy * c.f.y + dz * c.f.z;
+}
+// Safety net: when our maths and the game's own projection disagree for a while, every corner goes through the game's
+// GET_SCREEN_COORD_FROM_WORLD_COORD instead (slower, always right); a good match again brings our maths back.
+int g_bad = 0;
+bool g_useGame = false;
+bool project(const Cam& c, const Vector3& w, float* sx, float* sy) {
+    float x, y, z;
+    toCam(c, w, &x, &y, &z);
+    if (g_useGame) return z > 0.5f && vhgs::worldToScreen(w, sx, sy);
+    if (z < 0.5f) return false;
+    *sx = 0.5f + g_rx * x / (z * c.t);
+    *sy = 0.5f - g_ry * y / (z * c.t);
+    return true;
+}
+// One point a frame through the game's own projection: corrects g_rx / g_ry (slowly, and only from points well off
+// the centre, where the factor can be read).
+void calibrate(const Cam& c, const Vector3& w) {
+    float gx, gy;
+    float x, y, z;
+    toCam(c, w, &x, &y, &z);
+    if (!vhgs::worldToScreen(w, &gx, &gy)) {  // the game: not on screen
+        if (z > 2.f && std::fabs(x / (z * c.t)) < 0.8f && std::fabs(y / (z * c.t)) < 0.8f) ++g_bad;  // ours: well on it
+        if (g_bad > 30 && !g_useGame) { g_useGame = true; logLine("ViceMenu: route arrows: our projection disagrees with the game's - using the game's"); }
+        return;
+    }
+    if (z < 2.f) { ++g_bad; return; }
+    const float nx = x / (z * c.t), ny = y / (z * c.t);
+    const float err = std::fabs(0.5f + g_rx * nx - gx) + std::fabs(0.5f - g_ry * ny - gy);
+    if (err > 0.08f) ++g_bad;
+    else if (g_bad > 0) --g_bad;
+    if (g_bad > 30 && !g_useGame) { g_useGame = true; logLine("ViceMenu: route arrows: our projection disagrees with the game's - using the game's"); }
+    g_bad = std::min(g_bad, 60);
+    if (g_useGame && g_bad == 0) { g_useGame = false; logLine("ViceMenu: route arrows: our projection matches the game's again"); }
+    float rx = g_rx, ry = g_ry;
+    if (std::fabs(nx) > 0.08f) rx = (gx - 0.5f) / nx;
+    if (std::fabs(ny) > 0.04f) ry = (0.5f - gy) / ny;
+    if (!(rx > 0.15f && rx < 0.9f) || !(ry > 0.15f && ry < 0.9f)) return;  // not plausible: keep the old ones
+    g_rx += (rx - g_rx) * 0.2f, g_ry += (ry - g_ry) * 0.2f;
+    if (g_calibLogs < 4 && GetTickCount64() % 3000 < 40) {
+        ++g_calibLogs;
+        char b[200];
+        snprintf(b, sizeof(b), "ViceMenu: route arrows: projection check - game %.3f, %.3f / ours %.3f, %.3f (scale %.3f, %.3f)", gx, gy,
+                 0.5f + g_rx * nx, 0.5f - g_ry * ny, g_rx, g_ry);
+        logLine(b);
+    }
+}
+uint32_t rgba(float r, float g, float b, float a) {
+    auto c = [](float v) { return static_cast<uint32_t>(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
+    return c(r) << 24 | c(g) << 16 | c(b) << 8 | c(a);
+}
+// The outline in the arrow's own frame (u ahead, v right), 1 = size 1 (about 3 m long), centred.
+const float kChevron[6][2] = {{1.25f, 0.f}, {-0.35f, 1.15f}, {-1.15f, 1.15f}, {0.35f, 0.f}, {-1.15f, -1.15f}, {-0.35f, -1.15f}};
+const float kArrow[7][2] = {{1.5f, 0.f}, {0.2f, 1.1f}, {0.2f, 0.42f}, {-1.5f, 0.42f}, {-1.5f, -0.42f}, {0.2f, -0.42f}, {0.2f, -1.1f}};
+struct Body { float depth = 0.f; lh::Arrow3d a; };
+// The player's vehicle on the screen (a box of 2.4 x 5.2 x 1.7 m around it) and how far from the camera: the overlay
+// has no depth, so an arrow behind the car would be drawn over it - those are left out.
+struct Occluder { bool on = false; float x0 = 0, y0 = 0, x1 = 0, y1 = 0, depth = 0; };
+Occluder carOnScreen(const Cam& c) {
+    Occluder o;
+    const Vehicle v = myVehicle();
+    if (!v.valid()) return o;
+    const Vector3 at = ENTITY::GET_ENTITY_COORDS(v, FALSE);
+    const float h = ENTITY::GET_ENTITY_HEADING(v) * 0.0174533f;
+    const Vector3 fw{-std::sin(h), std::cos(h), 0.f}, rt{std::cos(h), std::sin(h), 0.f};
+    o.x0 = o.y0 = 9.f, o.x1 = o.y1 = -9.f;
+    for (int i = 0; i < 8; ++i) {
+        const float u = (i & 1 ? 2.6f : -2.6f), w = (i & 2 ? 1.2f : -1.2f), z = (i & 4 ? 1.2f : -0.5f);
+        float sx, sy;
+        if (!project(c, Vector3{at.x + fw.x * u + rt.x * w, at.y + fw.y * u + rt.y * w, at.z + z}, &sx, &sy)) return o;
+        o.x0 = std::min(o.x0, sx), o.y0 = std::min(o.y0, sy), o.x1 = std::max(o.x1, sx), o.y1 = std::max(o.y1, sy);
+    }
+    float x, y, z;
+    toCam(c, at, &x, &y, &z);
+    o.depth = z, o.on = true;
+    return o;
+}
+void drawOne(const Cam& c, const lh::Arrow3d& a, PolygonFn poly, float pulse, const Occluder& car) {
+    const int n = a.style == 1 ? 7 : 6;
+    const float (*shape)[2] = a.style == 1 ? kArrow : kChevron;
+    const float s = std::clamp(a.size, 0.2f, 4.f), op = std::clamp(a.opacity, 0.f, 1.f);
+    const float h = a.heading * 0.0174533f, pitch = std::clamp(a.pitch, -30.f, 30.f) * 0.0174533f;
+    // flat: flush on the road (no tilt, 3 cm up, a thin body); hover: raised and tilted towards the camera
+    const float tilt = (a.hover ? 32.f : 0.f) * 0.0174533f, lift = a.hover ? 0.55f : 0.03f, thick = (a.hover ? 0.16f : 0.07f) * s;
+    const Vector3 fw{-std::sin(h) * std::cos(pitch), std::cos(h) * std::cos(pitch), std::sin(pitch)}, rt{std::cos(h), std::sin(h), 0.f};
+    // a corner: along U and V, raised to H above the base; the front rises with the tilt
+    auto corner = [&](float u, float v, float hgt) {
+        const float uu = u * s * std::cos(tilt), up = (u + 1.5f) * s * std::sin(tilt) * 0.5f;
+        return Vector3{a.x + fw.x * uu + rt.x * v * s, a.y + fw.y * uu + rt.y * v * s, a.z + lift + fw.z * uu + up + hgt};
+    };
+    // its footprint on the road (no lift, no tilt): the glow and the shadow
+    auto ground = [&](float u, float v, float k) {
+        const float uu = u * s * std::cos(tilt) * k, vv = v * s * k;
+        return Vector3{a.x + fw.x * uu + rt.x * vv, a.y + fw.y * uu + rt.y * vv, a.z + fw.z * uu + 0.03f};
+    };
+    float top[8][2], bot[8][2], glow[8][2], shade[8][2];
+    for (int i = 0; i < n; ++i) {
+        if (!project(c, corner(shape[i][0], shape[i][1], thick), &top[i][0], &top[i][1])) return;
+        if (!project(c, corner(shape[i][0], shape[i][1], 0.f), &bot[i][0], &bot[i][1])) return;
+        if (!project(c, ground(shape[i][0], shape[i][1], 1.32f), &glow[i][0], &glow[i][1])) return;
+        if (!project(c, ground(shape[i][0], shape[i][1], 1.04f), &shade[i][0], &shade[i][1])) return;
+    }
+    float cx = 0, cy = 0;  // a corrupt projection (all on one spot or far off) is not drawn
+    for (int i = 0; i < n; ++i) cx += top[i][0] / n, cy += top[i][1] / n;
+    if (cx < -0.3f || cx > 1.3f || cy < -0.3f || cy > 1.3f) return;
+    if (car.on) {  // behind the player's car from the camera and on it on the screen: hidden by the car
+        float x, y, z;
+        toCam(c, Vector3{a.x, a.y, a.z}, &x, &y, &z);
+        float ax0 = 9, ax1 = -9, low = -9;  // the body's sides and its lowest point on the screen
+        for (int i = 0; i < n; ++i)
+            ax0 = std::min({ax0, top[i][0], bot[i][0]}), ax1 = std::max({ax1, top[i][0], bot[i][0]}), low = std::max({low, top[i][1], bot[i][1]});
+        if (z > car.depth - 1.f && ax1 > car.x0 && ax0 < car.x1 && low > car.y0 + 0.01f) return;
+    }
+    if (a.light && op > 0.3f)  // the game's own light on the road (mint), only for the nearest ones
+        GRAPHICS::DRAW_LIGHT_WITH_RANGE(Vector3{a.x, a.y, a.z + 0.6f}, 80, 230, 190, 4.5f * s, a.turn ? 3.f : 1.6f);
+    if (!poly) {  // older ViceHook.dll: the flat heading arrow, pointing from the tail to the tip
+        const float ang = std::atan2((top[0][0] - cx) * 16.f / 9.f, -(top[0][1] - cy)) * 57.29578f;
+        LuaGameImpl_drawArrow(cx, cy, std::clamp(std::fabs(top[0][1] - cy) * 4.f + 0.02f, 0.02f, 0.12f), ang, op);
+        return;
+    }
+    const float boost = a.turn ? 0.25f + 0.15f * pulse : 0.f;
+    float buf[16];
+    auto fill = [&](float (*pts)[2], int count, uint32_t col) {
+        for (int i = 0; i < count; ++i) buf[i * 2] = pts[i][0], buf[i * 2 + 1] = pts[i][1];
+        poly(buf, count, col);
+    };
+    // on the road: a soft mint glow, two layers, and a dark shadow under the body (contrast on bright concrete)
+    fill(glow, n, rgba(0.30f, 0.95f, 0.78f, (0.10f + boost * 0.3f) * op));
+    float inner[8][2];
+    for (int i = 0; i < n; ++i) inner[i][0] = (glow[i][0] + shade[i][0]) * 0.5f, inner[i][1] = (glow[i][1] + shade[i][1]) * 0.5f;
+    fill(inner, n, rgba(0.30f, 0.95f, 0.78f, (0.16f + boost * 0.3f) * op));
+    fill(shade, n, rgba(0.f, 0.06f, 0.05f, 0.34f * op));
+    // side walls, the far ones first; lit from the sky in the north-west, darker away from it
+    struct Wall { float depth, shade; int i; };
+    Wall walls[8];
+    int wn = 0;
+    for (int i = 0; i < n; ++i) {
+        const int j = (i + 1) % n;
+        const float eu = shape[j][0] - shape[i][0], ev = shape[j][1] - shape[i][1];
+        float nu = ev, nv = -eu;  // outward for a clockwise outline in (u, v)
+        const float len = std::sqrt(nu * nu + nv * nv);
+        if (len < 1e-4f) continue;
+        nu /= len, nv /= len;
+        const Vector3 mid = corner((shape[i][0] + shape[j][0]) * 0.5f, (shape[i][1] + shape[j][1]) * 0.5f, thick * 0.5f);
+        const Vector3 nw{fw.x * nu + rt.x * nv, fw.y * nu + rt.y * nv, 0.f};
+        const float toCamX = c.pos.x - mid.x, toCamY = c.pos.y - mid.y;
+        if (nw.x * toCamX + nw.y * toCamY <= 0.f) continue;  // faces away from the camera
+        float x, y, z;
+        toCam(c, mid, &x, &y, &z);
+        walls[wn++] = {z, 0.55f + 0.35f * (nw.x * -0.6f + nw.y * 0.8f), i};
+    }
+    std::sort(walls, walls + wn, [](const Wall& l, const Wall& r) { return l.depth > r.depth; });
+    for (int k = 0; k < wn; ++k) {
+        const int i = walls[k].i, j = (i + 1) % n;
+        float q[4][2] = {{bot[i][0], bot[i][1]}, {bot[j][0], bot[j][1]}, {top[j][0], top[j][1]}, {top[i][0], top[i][1]}};
+        const float sh = std::clamp(walls[k].shade, 0.2f, 1.f);
+        fill(q, 4, rgba(0.05f + 0.10f * sh, 0.38f + 0.30f * sh + boost * 0.3f, 0.32f + 0.22f * sh, 0.92f * op));
+    }
+    // the top face, and a lighter sheen towards its front
+    fill(top, n, rgba(0.36f + boost * 0.4f, 0.90f + boost * 0.1f, 0.76f + boost * 0.2f, 0.95f * op));
+    float sheen[8][2];
+    const float fx = top[0][0], fy = top[0][1];
+    for (int i = 0; i < n; ++i) sheen[i][0] = fx + (top[i][0] - fx) * 0.62f, sheen[i][1] = fy + (top[i][1] - fy) * 0.62f;
+    fill(sheen, n, rgba(0.80f, 1.f, 0.94f, (0.30f + boost * 0.4f) * op));
+}
+void drawAll() {
+    if (g_luaArrows.empty() || g_open || vhgs::screen()) return;
+    const Cam c = camNow();
+    if (!c.ok) return;
+    const PolygonFn poly = polygonFn();
+    std::vector<Body> bodies;
+    bodies.reserve(g_luaArrows.size());
+    for (const auto& a : g_luaArrows) {
+        float x, y, z;
+        toCam(c, Vector3{a.x, a.y, a.z}, &x, &y, &z);
+        if (z > 1.f) bodies.push_back({z, a});
+    }
+    if (bodies.empty()) return;
+    std::sort(bodies.begin(), bodies.end(), [](const Body& l, const Body& r) { return l.depth > r.depth; });  // far first
+    // the check point: the nearest arrow (on the screen almost always, and off its centre)
+    calibrate(c, Vector3{bodies.back().a.x, bodies.back().a.y, bodies.back().a.z});
+    const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 100000) * 0.006f);
+    const Occluder car = carOnScreen(c);
+    for (const auto& b : bodies) drawOne(c, b.a, poly, pulse, car);
+}
+}  // namespace vharrow3d
+void LuaGameImpl_drawArrow(float x, float y, float size, float angle, float opacity) {
+    if (std::isfinite(x) && std::isfinite(y) && size > 0.f && size < 0.5f) luaShape({0, x, y, size, size, angle, std::clamp(opacity, 0.f, 1.f), 0, 0, {}});
+}
+void VincoLuaGame::drawArrow(float x, float y, float size, float angle, float opacity) { LuaGameImpl_drawArrow(x, y, size, angle, opacity); }
+void VincoLuaGame::drawArrow3d(const lh::Arrow3d& a) {
+    if (g_luaArrows.size() < 40 && std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z) && std::isfinite(a.heading)) g_luaArrows.push_back(a);
+}
+void VincoLuaGame::drawRect(float x, float y, float w, float h, uint32_t rgba) {
+    if (std::isfinite(x) && std::isfinite(y) && w > 0.f && h > 0.f) luaShape({1, x, y, w, h, 0.f, 1.f, rgba, 0, {}});
+}
+void VincoLuaGame::drawText(const std::string& text, float x, float y, float size, uint32_t rgba, int align) {
+    if (std::isfinite(x) && std::isfinite(y) && size > 0.f && size < 0.2f && !text.empty())
+        luaShape({2, x, y, 0.f, size, 0.f, 1.f, rgba, std::clamp(align, 0, 2), text.substr(0, 120)});
+}
+void drawLuaShapes() {
+    VH_PERF_CALL("lua.arrows3d", vharrow3d::drawAll());
+    if (g_luaShapes.empty() || g_open || vhgs::screen()) return;
+    const int tex = vhgs::speedoTexture();
+    for (const LuaShape& s : g_luaShapes) {
+        if (s.kind == 0 && tex >= 0) {  // the navigation's heading arrows: 72 steps of 5 degrees, clockwise from up
+            int i = static_cast<int>(std::lround(s.angle / 5.f)) % vhspeedo::kHeads;
+            if (i < 0) i += vhspeedo::kHeads;
+            const float h = s.w, w = h * 9.f / 16.f;  // square on a 16:9 screen
+            drawImageRegion(tex, s.x - w / 2, s.y - h / 2, w, h, vhspeedo::kHeadAt[i][0], vhspeedo::kHeadAt[i][1], vhspeedo::kHead,
+                            vhspeedo::kHead, s.opacity);
+        } else if (s.kind == 1) {
+            vhtheme::rect(s.x, s.y, s.w, s.h, s.rgba);
+        } else if (s.kind == 2) {
+            vhtheme::text(s.text.c_str(), s.x, s.y, s.h, s.rgba, s.align);
+        }
+    }
+}
 
 // vh.dim: a black layer over the game (under the menu) that fades to the mod's alpha. It lifts by itself 30 s after
 // the last call, so a mod that stops or fails never leaves the screen dark; turning mods off or reloading lifts it too.
@@ -1254,6 +1533,7 @@ struct Step { std::string title, body; float seconds; };
 std::deque<Step> g_queue;
 ULONGLONG g_next = 0;
 int g_shown = 0;  // the hint on screen now (taken down when another guide starts)
+ULONGLONG g_shownUntil = 0;  // when it goes by itself
 bool g_auto = true;
 int g_pick = 0;
 std::set<std::string> g_seen;
@@ -1266,23 +1546,37 @@ void play(const std::string& title, const std::vector<std::string>& lines) {
     g_shown = 0;
     const int n = static_cast<int>(lines.size());
     for (int i = 0; i < n; ++i)
-        g_queue.push_back({n > 1 ? title + " (" + std::to_string(i + 1) + "/" + std::to_string(n) + ")" : title, lines[static_cast<size_t>(i)],
+        g_queue.push_back({(n > 1 ? title + " (" + std::to_string(i + 1) + "/" + std::to_string(n) + ")" : title) + "  -  NUM . next", lines[static_cast<size_t>(i)],
                            secondsFor(lines[static_cast<size_t>(i)])});
     g_next = 0;
 }
 void stop() {
     g_queue.clear();
     vhhud::hintClear(g_shown);
-    g_shown = 0;
+    g_shown = 0, g_shownUntil = 0;
 }
+// NUM . confirms the step on screen (2026-12-20): the next one comes at once, after the last the hint goes. Only while
+// a guide shows and the menu is closed (in the menu NUM . is its secondary action); a press counts once, held or not.
+constexpr int kGuideNextKey = VK_DECIMAL;
+bool g_keyWasDown = false;
 void tick() {
-    if (g_queue.empty()) return;
     const ULONGLONG now = GetTickCount64();
+    const bool showing = g_shown > 0 && now < g_shownUntil;
+    const bool down = (showing || !g_queue.empty()) && !g_open && keyHeld(kGuideNextKey);
+    const bool pressed = down && !g_keyWasDown;
+    g_keyWasDown = down;
+    if (pressed && showing) {
+        vhhud::hintClear(g_shown);
+        g_shown = 0, g_shownUntil = 0;
+        g_next = now;  // the next step, if there is one, at once
+    }
+    if (g_queue.empty()) return;
     if (now < g_next || DLC::GET_IS_LOADING_SCREEN_ACTIVE()) return;
     const Step s = g_queue.front();
     g_queue.pop_front();
     g_shown = vhhud::hint(s.title, s.body, s.seconds);
-    g_next = now + static_cast<ULONGLONG>(s.seconds * 1000.f) + 600;
+    g_shownUntil = now + static_cast<ULONGLONG>(s.seconds * 1000.f);
+    g_next = g_shownUntil + 600;
 }
 // guide.txt of a mod: its title (default: the mod's name) and its steps.
 bool readFile(const std::wstring& dir, const std::string& name, std::string* title, std::vector<std::string>* lines) {
@@ -1334,10 +1628,10 @@ void firstTime(const lh::Mod& m) {
     }
 }
 const std::vector<std::string> kLuaGuide = {
-    "Lua mods are small add-ons in mods\\scripts, each in its own folder. VINCO brings eleven; they stay off until you switch them on.",
+    "Lua mods are small add-ons in mods\\scripts, each in its own folder. VINCO brings twelve; they stay off until you switch them on.",
     "All Lua mods are still in testing: what they do is not confirmed in game yet. Tell us what works and what does not.",
     "Open the menu (F4), go to MODS > Built-in. Each mod has an ON switch there that works at once (the same as on MODS > Lua scripts).",
-    "The first time a mod is switched on, its guide plays here. GUIDE on its card replays it, any time.",
+    "The first time a mod is switched on, its guide plays here; NUM . shows the next step at once. GUIDE on its card replays it.",
     "OPEN on a running mod's card shows its own page: its actions, switches and notes.",
     "Some mods have numpad keys (Partner, Sleep, Pet, Cruise control); their pages and guides name them.",
     "Mods that bring people or cars (Partner, Pet, Courier, Police duty, Taxi) need SETTINGS > Labs > experimental spawning ON.",
@@ -1545,6 +1839,7 @@ void tickLua() {
     for (DWORD vk : keys) g_lua.hotkey(static_cast<int>(vk));
     VH_PERF_CALL("lua.tickLuaEvents", tickLuaEvents());
     VH_PERF_CALL("lua.vhguide.tick", vhguide::tick());
+    g_luaShapes.clear(), g_luaArrows.clear();  // a mod draws again every frame; switched off or failed, its shapes go at once
     VH_PERF_CALL("lua.frame", g_lua.frame());
     VH_PERF_CALL("lua.tickLuaMarkers", tickLuaMarkers());
     if (g_lua.takeDirty()) { rebuildLuaModsPage(); rebuildLuaPage(); }
@@ -1588,7 +1883,70 @@ void buildUpstreamPages() {
     rebuildLuaPage();
 }
 
+// ---- Quit game and the save warning (2026-12-20; ideas from VISE 0.9.1 pause_quit_logic and save protection, MIT,
+// and ViceHook 0.24's save warning) ----
+// The game saves while _IS_SAVE_IN_PROGRESS (0xF5B05E48C919637E, no arguments, BOOL; named in VISE's native list) is
+// TRUE. Polled twice a second; the native is used only when the table has it.
+bool g_saveWarn = true;
+bool gameIsSaving() {
+    static const bool has = nativeExists(0xF5B05E48C919637Eull) != FALSE;
+    return has && _UNNAMED::_0xF5B05E48C919637E() != FALSE;
+}
+void tickSaveWarning() {
+    static ULONGLONG at = 0;
+    static bool was = false;
+    const ULONGLONG now = GetTickCount64();
+    if (now - at < 500) return;
+    at = now;
+    const bool saving = gameIsSaving();
+    if (saving == was) return;
+    was = saving;
+    if (!saving) return logLine("ViceMenu: save warning: the game finished saving");
+    std::vector<std::string> on;
+    int count = 0;
+    for (const auto& m : g_lua.mods())
+        if (m->on) { if (on.size() < 3) on.push_back(m->folder); ++count; }
+    std::string list;
+    for (const auto& n : on) list += (list.empty() ? "" : ", ") + n;
+    if (count > 3) list += " and " + std::to_string(count - 3) + " more";
+    logLine(("ViceMenu: save warning: the game is saving; Lua mods on: " + (list.empty() ? std::string("none") : list)).c_str());
+    if (g_saveWarn && count > 0)
+        notify("The game is saving with Lua mods on (" + list + "). The save may need them to load as it was.");
+}
+
+// Quit game: the window is asked to close (the game's own way out); if the game still runs 10 s later the process
+// ends. Never while the game saves.
+BOOL CALLBACK quitFindWindow(HWND h, LPARAM p) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    wchar_t cls[64] = {};
+    GetClassNameW(h, cls, 64);
+    if (wcscmp(cls, L"ConsoleWindowClass") == 0 || wcscmp(cls, L"ViceHookOverlay") == 0) return TRUE;
+    RECT r{};
+    GetClientRect(h, &r);
+    auto best = reinterpret_cast<std::pair<HWND, long>*>(p);
+    const long area = (r.right - r.left) * (r.bottom - r.top);
+    if (area > best->second) *best = {h, area};
+    return TRUE;
+}
+void quitGame() {
+    if (gameIsSaving()) return notify("The game is saving - quit again in a few seconds.");
+    std::pair<HWND, long> best{nullptr, 0};
+    EnumWindows(quitFindWindow, reinterpret_cast<LPARAM>(&best));
+    logLine(best.first ? "ViceMenu: quit game: the game window was asked to close" : "ViceMenu: quit game: no game window found, ending the game");
+    if (best.first) PostMessageW(best.first, WM_CLOSE, 0, 0);
+    // The fallback runs on its own thread: if the game closes in time, Windows ends it with the process.
+    CloseHandle(CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+        Sleep(10000);
+        TerminateProcess(GetCurrentProcess(), 0);
+        return 0;
+    }, nullptr, 0, nullptr));
+    if (!best.first) TerminateProcess(GetCurrentProcess(), 0);
+}
+
 void tickUpstream() {
+    VH_PERF_CALL("up.tickSaveWarning", tickSaveWarning());
     VH_PERF_CALL("up.tickTextEdit", tickTextEdit());
     VH_PERF_CALL("up.tickKeyCapture", tickKeyCapture());
     VH_PERF_CALL("up.tickSettingsWatch", tickSettingsWatch());

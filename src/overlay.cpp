@@ -30,7 +30,7 @@
 
 namespace {
 
-enum Kind { RECT_, TEXT_, IMAGE_ };
+enum Kind { RECT_, TEXT_, IMAGE_, POLY_ };
 struct Item {
     Kind kind;
     float x, y, w, h;  // text: x, y, -, size
@@ -39,9 +39,10 @@ struct Item {
     std::wstring str;
     // image only: source rectangle in texture pixels; sw <= 0 draws the whole texture.
     float sx = 0, sy = 0, sw = 0, sh = 0;
+    std::vector<float> pts;  // polygon only: x0, y0, x1, y1, ... (0..1 of the window)
     bool operator==(const Item& o) const {
         return kind == o.kind && x == o.x && y == o.y && w == o.w && h == o.h && rgba == o.rgba && align == o.align &&
-               str == o.str && sx == o.sx && sy == o.sy && sw == o.sw && sh == o.sh;
+               str == o.str && sx == o.sx && sy == o.sy && sw == o.sw && sh == o.sh && pts == o.pts;
     }
 };
 
@@ -342,6 +343,25 @@ void paint(ID2D1RenderTarget* rt, IDWriteFactory* dw, IWICImagingFactory* wic, c
             continue;
         }
         brush->SetColor(colour(it.rgba));
+        if (it.kind == POLY_) {  // a filled polygon, anti-aliased (2026-12-20: 3D route arrows)
+            ID2D1Factory* factory = nullptr;
+            rt->GetFactory(&factory);
+            ID2D1PathGeometry* geo = nullptr;
+            if (factory && SUCCEEDED(factory->CreatePathGeometry(&geo)) && geo) {
+                ID2D1GeometrySink* sink = nullptr;
+                if (SUCCEEDED(geo->Open(&sink)) && sink) {
+                    sink->SetFillMode(D2D1_FILL_MODE_WINDING);
+                    sink->BeginFigure(D2D1::Point2F(it.pts[0] * w, it.pts[1] * h), D2D1_FIGURE_BEGIN_FILLED);
+                    for (size_t i = 2; i + 1 < it.pts.size(); i += 2) sink->AddLine(D2D1::Point2F(it.pts[i] * w, it.pts[i + 1] * h));
+                    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                    if (SUCCEEDED(sink->Close())) rt->FillGeometry(geo, brush);
+                    sink->Release();
+                }
+                geo->Release();
+            }
+            if (factory) factory->Release();
+            continue;
+        }
         if (it.kind == RECT_) {
             // Normalized layout coordinates often land between physical pixels
             // (especially at the panel's bottom edge). Snap fills to the pixel
@@ -718,6 +738,15 @@ VH_API void drawRect(float x, float y, float w, float h, uint32_t rgba) {
 VH_API void drawText(const char* utf8, float x, float y, float size, uint32_t rgba, int align) {
     if (!utf8 || (rgba & 0xFF) == 0) return;
     g_building.push_back({TEXT_, x, y, 0, size, rgba, align, wide(utf8)});
+}
+
+VH_API void drawPolygon(const float* xy, int count, uint32_t rgba) {
+    if (!xy || count < 3 || count > 32 || (rgba & 0xFF) == 0) return;
+    Item item{POLY_, 0, 0, 0, 0, rgba, 0, {}};
+    item.pts.assign(xy, xy + count * 2);
+    for (float v : item.pts)
+        if (!std::isfinite(v) || v < -4.f || v > 5.f) return;  // far off the window: a broken projection, not drawn
+    g_building.push_back(std::move(item));
 }
 
 VH_API int createTexture(const char* utf8Path) {

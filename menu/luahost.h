@@ -19,6 +19,15 @@ namespace lh {
 
 enum ModelKind { VEHICLE, PED, OBJECT };
 
+// VINCO 2026-12-20: a point of the player's GPS route ahead (vh.gps_route): x, y, z on the ground, the road's heading
+// there (degrees as the game counts them: 0 north, growing to the left), metres from the player along the route, and
+// whether the route turns there (KIND as the navigation widget's turn symbols, -1 none).
+struct RoutePoint { float x = 0, y = 0, z = 0, heading = 0, dist = 0; int turn = -1; };
+// VINCO 2026-12-20: a 3D arrow lying on the road (vh.draw_arrow3d), drawn by the menu as a solid body in perspective.
+// heading/pitch in degrees as the game counts them; size 1 = about 3 m long; style 0 chevron, 1 arrow; hover: raised
+// and tilted towards the camera; light: the game's own light on the road under it.
+struct Arrow3d { float x = 0, y = 0, z = 0, heading = 0, pitch = 0, size = 1, opacity = 1; bool turn = false, hover = false, light = false; int style = 0; };
+
 struct Game {
     virtual ~Game() = default;
     // Calls native ID with CELLS; the first 4 result cells go to RET. False, with WHY, when the game hasn't it.
@@ -62,6 +71,16 @@ struct Game {
     virtual bool keyDown(int /*vk*/) { return false; }  // vh.key_down (ViceHook 0.12): the key is held now
     virtual bool imperialUnits() { return false; }     // vh.units(): "imperial" when the menu shows mph and miles
     virtual bool speedometerCruise() { return false; }  // vh.speedometer_cruise(): the menu's speedometer has cruise keys on
+    // VINCO 2026-12-20 (route arrows): the GPS route ahead, every STEP metres up to AHEAD; false without a route.
+    virtual bool gpsRoute(float /*ahead*/, float /*step*/, std::vector<RoutePoint>* /*out*/) { return false; }
+    // A world point on the screen (0..1 from the top left); false behind the camera or off the screen.
+    virtual bool worldToScreen(Vector3 /*p*/, float* /*sx*/, float* /*sy*/) { return false; }
+    // Shapes drawn by the menu for this frame (the list starts empty before every vh.on_frame round). ANGLE: degrees
+    // clockwise from straight up on the screen; RGBA 0xRRGGBBAA.
+    virtual void drawArrow(float /*x*/, float /*y*/, float /*size*/, float /*angle*/, float /*opacity*/) {}
+    virtual void drawArrow3d(const Arrow3d& /*a*/) {}
+    virtual void drawRect(float /*x*/, float /*y*/, float /*w*/, float /*h*/, uint32_t /*rgba*/) {}
+    virtual void drawText(const std::string& /*text*/, float /*x*/, float /*y*/, float /*size*/, uint32_t /*rgba*/, int /*align*/) {}
 };
 
 struct Item {

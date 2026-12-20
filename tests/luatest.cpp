@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -88,6 +89,23 @@ struct FakeGame : lh::Game {
         guides.back().insert(guides.back().begin(), t);
         return true;
     }
+
+    // VINCO 2026-12-20: route arrows - a straight route north, the screen: x right, further north higher up
+    std::vector<lh::RoutePoint> route;
+    int arrows = 0;
+    float lastAngle = -1.f;
+    bool gpsRoute(float ahead, float, std::vector<lh::RoutePoint>* out) override {
+        for (auto& r : route)
+            if (r.dist <= ahead) out->push_back(r);
+        return !route.empty();
+    }
+    bool worldToScreen(Vector3 p, float* sx, float* sy) override {
+        if (p.y < 0.f) return false;  // behind the camera
+        return *sx = 0.5f + p.x / 100.f, *sy = 0.9f - p.y / 400.f, true;
+    }
+    void drawArrow(float, float, float, float angle, float) override { ++arrows, lastAngle = angle; }
+    std::vector<lh::Arrow3d> arrows3d;
+    void drawArrow3d(const lh::Arrow3d& a) override { arrows3d.push_back(a); }
 
     bool noted(const std::string& s) const {
         for (auto& n : notes)
@@ -440,11 +458,11 @@ vh.notify("sandbox " .. table.concat(r, " "))
         check("built-in: partner and map-markers are there", find(bh, "partner") && find(bh, "map-markers"));
         check("built-in: partner has its page and 7 keys", find(bh, "partner") && !find(bh, "partner")->pages.empty() &&
                                                              find(bh, "partner")->keys.size() == 7);
-        const char* const kAll[] = {"partner", "map-markers", "sleep", "pet", "courier", "bounty", "houses", "cruise-control", "police-duty", "taxi", "speed-records"};
+        const char* const kAll[] = {"partner", "map-markers", "sleep", "pet", "courier", "bounty", "houses", "cruise-control", "police-duty", "taxi", "speed-records", "route-arrows"};
         std::string missing;
         for (const char* f : kAll)
             if (!find(bh, f) || find(bh, f)->pages.empty()) missing += std::string(f) + " ";
-        check("built-in: all eleven are there, each with its page", missing.empty() && bh.mods().size() == 11, missing);
+        check("built-in: all twelve are there, each with its page", missing.empty() && bh.mods().size() == 12, missing);
         std::map<int, std::string> taken;
         std::string clash;
         for (auto& m : bh.mods())
@@ -453,6 +471,24 @@ vh.notify("sandbox " .. table.concat(r, " "))
                 taken[k.first] = m->folder;
             }
         check("built-in: no two built-in mods share a hotkey", clash.empty(), clash);
+        // Route arrows: nothing without a route; with one, an arrow and its glow per point ahead, pointing up the road.
+        bg.results[0x6471F11FF69D8A77ull] = {5, 6};  // PLAYER_PED_ID
+        bg.results[0xE5D157829F6B52FEull] = {7, 9};  // GET_VEHICLE_PED_IS_USING
+        bg.arrows = 0;
+        bh.frame();
+        const int without = bg.arrows + static_cast<int>(bg.arrows3d.size());
+        for (int i = 0; i < 4; i++) {
+            lh::RoutePoint r;
+            r.y = 4.f + 8.f * i, r.z = 1.f, r.dist = r.y;  // the first one is under the car: not drawn
+            if (i == 2) r.turn = 2;
+            bg.route.push_back(r);
+        }
+        bh.frame();
+        int turns = 0;
+        for (auto& a : bg.arrows3d) turns += a.turn && a.size > 1.2f ? 1 : 0;
+        check("route arrows: none without a route, a 3D arrow per point ahead, the turn bigger",
+              without == 0 && bg.arrows3d.size() == 3 && turns == 1 && bg.arrows3d[0].style == 0 && std::fabs(bg.arrows3d[0].heading) < 0.01f,
+              std::to_string(without) + " / " + std::to_string(bg.arrows3d.size()) + " / " + std::to_string(turns));
     }
 
     // Tidy up the temp folder.

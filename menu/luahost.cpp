@@ -1074,6 +1074,80 @@ int vhSpeedometerCruise(lua_State* L) {  // VINCO 2026-12-19: the speedometer's 
     return lua_pushboolean(L, gameOf(L).speedometerCruise()), 1;
 }
 
+// VINCO 2026-12-20 (route arrows): the GPS route ahead, a world point on the screen, and shapes for this frame.
+int vhGpsRoute(lua_State* L) {  // vh.gps_route([ahead = 120 [, step = 8]]) -> {{x, y, z, h, d, turn}, ...} or nil
+    const float ahead = static_cast<float>(luaL_optnumber(L, 1, 120.0)), step = static_cast<float>(luaL_optnumber(L, 2, 8.0));
+    std::vector<RoutePoint> pts;
+    if (!(ahead > 0.f) || !(step >= 1.f) || !gameOf(L).gpsRoute(std::min(ahead, 500.f), step, &pts) || pts.empty())
+        return lua_pushnil(L), 1;
+    lua_createtable(L, static_cast<int>(pts.size()), 0);
+    for (size_t i = 0; i < pts.size(); i++) {
+        const RoutePoint& p = pts[i];
+        lua_createtable(L, 0, 6);
+        lua_pushnumber(L, p.x), lua_setfield(L, -2, "x");
+        lua_pushnumber(L, p.y), lua_setfield(L, -2, "y");
+        lua_pushnumber(L, p.z), lua_setfield(L, -2, "z");
+        lua_pushnumber(L, p.heading), lua_setfield(L, -2, "h");
+        lua_pushnumber(L, p.dist), lua_setfield(L, -2, "d");
+        if (p.turn >= 0) lua_pushinteger(L, p.turn), lua_setfield(L, -2, "turn");
+        lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+    }
+    return 1;
+}
+int vhWorldToScreen(lua_State* L) {  // vh.world_to_screen(x, y, z) -> sx, sy (0..1) or nil
+    Vector3 p{};
+    p.x = static_cast<float>(luaL_checknumber(L, 1)), p.y = static_cast<float>(luaL_checknumber(L, 2)), p.z = static_cast<float>(luaL_checknumber(L, 3));
+    float sx = 0.f, sy = 0.f;
+    if (!gameOf(L).worldToScreen(p, &sx, &sy)) return lua_pushnil(L), 1;
+    lua_pushnumber(L, sx), lua_pushnumber(L, sy);
+    return 2;
+}
+int vhDrawArrow(lua_State* L) {  // vh.draw_arrow(x, y, size, angle [, opacity = 1])
+    gameOf(L).drawArrow(static_cast<float>(luaL_checknumber(L, 1)), static_cast<float>(luaL_checknumber(L, 2)),
+                        static_cast<float>(luaL_checknumber(L, 3)), static_cast<float>(luaL_checknumber(L, 4)),
+                        static_cast<float>(luaL_optnumber(L, 5, 1.0)));
+    return 0;
+}
+// vh.draw_arrow3d(x, y, z, heading [, {size, opacity, pitch, turn, style = "chevron" | "arrow", hover, light}])
+int vhDrawArrow3d(lua_State* L) {
+    Arrow3d a;
+    a.x = static_cast<float>(luaL_checknumber(L, 1)), a.y = static_cast<float>(luaL_checknumber(L, 2));
+    a.z = static_cast<float>(luaL_checknumber(L, 3)), a.heading = static_cast<float>(luaL_checknumber(L, 4));
+    if (lua_istable(L, 5)) {
+        auto num = [L](const char* k, float d) {
+            lua_getfield(L, 5, k);
+            const float v = lua_isnumber(L, -1) ? static_cast<float>(lua_tonumber(L, -1)) : d;
+            lua_pop(L, 1);
+            return v;
+        };
+        auto flag = [L](const char* k) {
+            lua_getfield(L, 5, k);
+            const bool v = lua_toboolean(L, -1) != 0;
+            lua_pop(L, 1);
+            return v;
+        };
+        a.size = num("size", 1.f), a.opacity = num("opacity", 1.f), a.pitch = num("pitch", 0.f);
+        a.turn = flag("turn"), a.hover = flag("hover"), a.light = flag("light");
+        lua_getfield(L, 5, "style");
+        a.style = lua_isstring(L, -1) && std::string(lua_tostring(L, -1)) == "arrow" ? 1 : 0;
+        lua_pop(L, 1);
+    }
+    gameOf(L).drawArrow3d(a);
+    return 0;
+}
+int vhDrawRect(lua_State* L) {  // vh.draw_rect(x, y, w, h, rgba)
+    gameOf(L).drawRect(static_cast<float>(luaL_checknumber(L, 1)), static_cast<float>(luaL_checknumber(L, 2)),
+                       static_cast<float>(luaL_checknumber(L, 3)), static_cast<float>(luaL_checknumber(L, 4)),
+                       static_cast<uint32_t>(luaL_checkinteger(L, 5)));
+    return 0;
+}
+int vhDrawText(lua_State* L) {  // vh.draw_text(text, x, y, size, rgba [, align = 0 left, 1 centre, 2 right])
+    gameOf(L).drawText(luaL_checkstring(L, 1), static_cast<float>(luaL_checknumber(L, 2)), static_cast<float>(luaL_checknumber(L, 3)),
+                       static_cast<float>(luaL_checknumber(L, 4)), static_cast<uint32_t>(luaL_checkinteger(L, 5)),
+                       static_cast<int>(luaL_optinteger(L, 6, 0)));
+    return 0;
+}
+
 int vhGiveWeapon(lua_State* L) {
     const Entity ped = checkEntity(L, 1);
     const uint32_t w = lua_isinteger(L, 2) ? static_cast<uint32_t>(lua_tointeger(L, 2)) : joaat(luaL_checkstring(L, 2));
@@ -1166,6 +1240,9 @@ void openApi(lua_State* L, Mod& m) {
         {"speedometer_cruise", vhSpeedometerCruise},
         {"units", vhUnits},
         {"guide", vhGuide},
+        // VINCO 2026-12-20
+        {"gps_route", vhGpsRoute},    {"world_to_screen", vhWorldToScreen},
+        {"draw_arrow", vhDrawArrow},  {"draw_rect", vhDrawRect},  {"draw_text", vhDrawText},  {"draw_arrow3d", vhDrawArrow3d},
         {nullptr, nullptr}};
     luaL_newlib(L, vh);
     static const luaL_Reg json[] = {{"encode", vhJsonEncode}, {"decode", vhJsonDecode}, {nullptr, nullptr}};

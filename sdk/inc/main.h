@@ -73,6 +73,9 @@ VH_API BOOL setScriptClockFrozen(BOOL frozen);
 VH_API void drawRect(float x, float y, float w, float h, uint32_t rgba);
 // size: text height as a fraction of window height. align: 0 left, 1 centre, 2 right.
 VH_API void drawText(const char* utf8, float x, float y, float size, uint32_t rgba, int align);
+// A filled, anti-aliased polygon of COUNT points (3..32): xy = x0, y0, x1, y1, ... in 0..1 of the window.
+// Since VINCO 2026-12-20 (older ViceHook.dll builds lack it: look it up with GetProcAddress).
+VH_API void drawPolygon(const float* xy, int count, uint32_t rgba);
 // A PNG, JPEG, BMP, GIF or TIFF file; a relative path is relative to ViceHook's
 // folder. Returns a texture id for drawImage, or -1 when the file isn't there.
 // Load once, draw every frame.

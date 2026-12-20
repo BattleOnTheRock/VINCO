@@ -296,7 +296,7 @@ assert "HIT_OPTION_SELECT, HIT_OPTION, i);" in menu and "HIT_SEARCH_ROW, HIT_SEA
 assert "listRowControlWidth(kind)" in menu and "inline float listRowControlWidth(int rightKind)" in (ROOT / "menu/hub_ui.h").read_text(encoding="utf-8")
 # Explorer: game tables are copied (readGame), never dereferenced; weather list bounded.
 ex = menu[menu.index("std::string readGameWeatherList() {"):menu.index("void applyGameWeather() {")]
-assert "count > 512" in ex and "readGame(table + i * kWeatherStride, hash)" in ex and "plausiblePointer(table)" in ex
+assert "count > 512" in ex and "row(table + i * kWeatherStride, record, sizeof(record))" in ex and "plausiblePointer(table)" in ex
 assert "kLoadoutDescriptions" in menu
 
 # CTest includes both portable logger and nearby-buffer coverage.
@@ -1176,7 +1176,7 @@ assert "if (live) dropMarkers(*m);" in _lh and "Host::~Host() { close(false); }"
 assert "bool setOn(size_t index, bool on);" in _lhh
 assert "uint32_t version() override { return 0x000C00; }" in _upstream_inc
 assert 'menuFile(L"ViceMenu_LuaMods.ini")' in _upstream_inc and "g_lua.setOn(i, want);" in _upstream_inc, "switch is live and kept"
-assert "tickLuaEvents();\n    vhguide::tick();\n    g_lua.frame();\n    tickLuaMarkers();" in _upstream_inc
+assert "tickLuaEvents();\n    vhguide::tick();\n    g_luaShapes.clear(), g_luaArrows.clear();  // a mod draws again every frame; switched off or failed, its shapes go at once\n    g_lua.frame();\n    tickLuaMarkers();" in _upstream_inc
 assert "giveWeaponTo(ped, weapon)" in _upstream_inc, "vh.give_weapon is the menu's own give"
 for mod in ("partner", "map-markers"):
     man = (ROOT / "mods-builtin" / "scripts" / mod / "manifest.ini").read_text(encoding="utf-8")
@@ -1273,7 +1273,7 @@ assert "vhguide::firstTime(*mm[i]);" in _upstream_inc and "vhguide::tick();" in 
 assert "ViceMenu_Guides.ini" in _upstream_inc and '"How Lua mods work"' in _upstream_inc
 _builtin = ROOT / "mods-builtin" / "scripts"
 _mods = sorted(p.name for p in _builtin.iterdir() if (p / "main.lua").exists())
-assert len(_mods) == 11, _mods
+assert len(_mods) == 12, _mods
 for _m in _mods:
     _g = (_builtin / _m / "guide.txt").read_bytes()
     _lines = [l for l in _g.decode("utf-8").splitlines() if l and not l.startswith("#") and not l.startswith("title:")]
@@ -1486,7 +1486,7 @@ print("spawn and get in checks PASS")
 # 2026-12-19: the weather list reads itself once per game start; one log write, names through a hash map
 _m = (ROOT / "menu/menu.cpp").read_text(encoding="utf-8")
 _gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
-assert "void tickWeatherListAtStart()" in _gs and "if (now - since < 10000) return;" in _gs and "tickWeatherListAtStart();" in _gs
+assert "void tickWeatherListAtStart()" in _gs and "if (now - since < 10000) return;" in _gs and "tickWeatherListAtStart())" in _gs
 assert "g_guessByHash.find(hash)" in _m and "joaat(guess.c_str()) == hash" not in _m
 assert "lines += \"\\n    explorer weather \"" in _m and _m.count("explorer weather ") == 1
 print("weather list at start checks PASS")
@@ -1567,7 +1567,11 @@ _gs = (ROOT / "menu/game_state.inc").read_text(encoding="utf-8")
 assert "const bool down = keyDown(VK_NUMPAD3);" in _gs and "now - g_trip.downAt > 1000" in _gs, "NUM 3 steps, held resets"
 assert "} else if (hint && g_tripOn) {" in _gs, "the trip value only when the cruise control has nothing to say"
 assert "g_nav.on && !g_nav.haveRoute && now - g_nav.setAt < 8000 ? 150 : 300" in _gs and "ENTITY::GET_ENTITY_HEADING(v) : CAM::GET_GAMEPLAY_CAM_ROT(2).z" in _gs, "route reads stay rare; the arrow from the car's nose"
-assert "HUD::IS_WAYPOINT_ACTIVE() && readWaypointPlace(&g_nav.dest)" in _gs
+assert "waypoint && readWaypointPlace(&g_nav.dest)" in _gs and "HUD::IS_WAYPOINT_ACTIVE() != FALSE" in _gs
+# 2026-12-20: the banner hides on arrival and stays hidden until a new waypoint (or one set again after removal)
+assert "if (g_nav.straight < kNavArrive) {" in _gs and "flat(g_navArrivedAt, g_nav.dest) <= 5.f" in _gs
+assert "if (!waypoint) g_navArrived = false;" in _gs
+assert "Minimap layout (test)" not in menu and "kRadarConfigTypeNative" not in menu
 assert "void rimText(" in _gs and "const float glass = 0.62f + 0.28f * light;" in _gs, "navigation: glass denser by day, rimmed text"
 assert "VirtualQuery(" not in _gs.split("// ---- Navigation banner")[1].split("// The same card in the menu")[0]
 assert 'has(n, "shower_clear")' in _gs and "return SUNSHOWER;" in _gs and "shown = SUNSHOWER;" in _gs
@@ -1589,7 +1593,7 @@ print("units checks PASS")
 
 # 2026-12-20: the waypoint's own route from the game's GPS slots (fixed read path, few points, twice a second)
 assert "constexpr uint64_t kRvaGpsSlots = 0x07BC7E88;" in _gs and "kGpsSlotSize = 0x2FB90" in _gs and "kGpsReadPoints = kRoutePts" in _gs and "constexpr int kRoutePts = 256;" in _gs
-assert "readGpsRoute() && g_nav.length >= g_nav.straight * 0.8f" in _gs, "a GPS length only when plausible"
+assert "read = readGpsRoute()" in _gs and "read && g_nav.length >= g_nav.straight * 0.8f" in _gs, "a GPS length only when plausible"
 assert "void trackRoute(const Vector3& p)" in _gs and "1.f - std::exp(-dt * 9.f)" in _gs, "the arrow every frame, eased by time"
 assert "g_nav.slowAt = now + 150;" in _gs, "a new waypoint is read at once"
 assert "kNavW = 0.235f, kNavH = 0.066f" in _gs and "y = 0.1f;" in _gs, "smaller, under the game's compass (2026-12-20)"
@@ -1606,3 +1610,55 @@ for _r in ("Weather widget size", "Speedometer size", "Navigation widget size"):
     assert f'choice("{_r}", &vhgs::g_sizePick[' in menu, _r
 assert "vhgs::resizeWidget(target, 1)" in menu
 print("widget size checks PASS")
+
+# 2026-12-20: no VirtualQuery-based reads in the navigation poll or the weather list (they held the game 50 ms / 864 ms)
+_navread = _gs[_gs.index("// ---- The game's GPS route"):_gs.index("void trackRoute(")]
+assert "copyGameMemory(" not in _navread.replace("copyGameMemory's", "") and "vhgaragegame::sehCopyBytes" in _navread
+_wl = menu[menu.index("std::string readGameWeatherList() {"):menu.index("// ---- Story status")]
+assert "readGame(" not in _wl.replace("readGame(base +", "") and "vhgaragegame::sehCopyBytes" in _wl
+assert 'VH_PERF_CALL("gs.nav", tickNav())' in _gs
+print("stutter fix checks PASS")
+
+# 2026-12-20: ideas from other projects (VISE 0.9.1, Kerosene 0.14, ViceHook 0.26; all MIT)
+_up = (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+_run = (ROOT / "menu" / "run.inc").read_text(encoding="utf-8")
+assert "0xF5B05E48C919637Eull" in _up and "void tickSaveWarning()" in _up and 'VH_PERF_CALL("up.tickSaveWarning", tickSaveWarning());' in _up
+assert "if (gameIsSaving()) return notify(" in _up and "PostMessageW(best.first, WM_CLOSE, 0, 0);" in _up
+assert 'confirmed(described(action("Quit game", [] { quitGame(); })' in menu
+assert "constexpr int kUseDefaultGait = 535;" in _run and "gaitRelease();" in _run, "run indoors: the game's default gait"
+assert "constexpr int kDriveGpsFlag = 0x4000000;" in menu and "flags = style | kDriveGpsFlag" in menu and "g_driveGpsOff = true;" in menu
+assert "constexpr int kWidgets = 4;" in _gs and '"Story meters"' in _gs and "0x90E741FD01D39097ull" in _gs and "0xDBC5FD94E329B1B7ull" in _gs
+assert 'choice("Story meters widget", &vhgs::g_meters' in menu and "vhgs::drawMeters(false);" in menu
+assert "bool weightUsable()" in _gs and "std::fabs(m[0] * m[4] - 1.f) >= 0.01f" in _gs and 'VH_PERF_CALL("gs.weight", tickWeight());' in _gs
+assert "Sun and showers" in _gs and "MISC::GET_RAIN_LEVEL()" in _gs
+print("upstream ideas checks PASS")
+
+# 2026-12-20: route arrows - a built-in Lua mod on three new host calls (route, world to screen, shapes)
+_lh = (ROOT / "menu" / "luahost.cpp").read_text(encoding="utf-8")
+assert '{"gps_route", vhGpsRoute}' in _lh and '{"world_to_screen", vhWorldToScreen}' in _lh and '{"draw_arrow", vhDrawArrow}' in _lh
+assert "g_luaShapes.clear(), g_luaArrows.clear();" in _up and "if (g_luaShapes.empty() || g_open || vhgs::screen()) return;" in _up and "g_luaShapes.size() < 400" in _up
+assert "drawLuaShapes();" in menu and "GET_SCREEN_COORD_FROM_WORLD_COORD(p, reinterpret_cast<Any>(x), reinterpret_cast<Any>(y))" in _gs
+assert "alignas(16) float x[4] = {}, y[4] = {};" in _gs and "g_routeWantedAt" in _gs and "std::fabs(z - p.z) < 4.f" in _gs
+_ra = ROOT / "mods-builtin" / "scripts" / "route-arrows"
+_man = (_ra / "manifest.ini").read_text(encoding="utf-8"); _src = (_ra / "main.lua").read_text(encoding="utf-8")
+assert "default = off" in _man and "id = route-arrows" in _man and "author = VINCØ" in _man
+assert "vh.gps_route(" in _src and "vh.world_to_screen(" in _src and "shown >= 25" in _src and "repeat" not in _src and "vh.draw_arrow3d(" in _src
+print("route arrows checks PASS")
+
+# 2026-12-20: a guide step can be confirmed (NUM .), only with the menu closed, once per press
+assert "constexpr int kGuideNextKey = VK_DECIMAL;" in _up and "const bool pressed = down && !g_keyWasDown;" in _up and "!g_open && keyHeld(kGuideNextKey)" in _up
+assert '"  -  NUM . next"' in _up
+print("guide skip checks PASS")
+
+# 2026-12-20: 3D route arrows - filled polygons in ViceHook.dll, looked up at run time; our projection checked against the game's
+_ov = (ROOT / "src" / "overlay.cpp").read_text(encoding="utf-8")
+assert "VH_API void drawPolygon(const float* xy, int count, uint32_t rgba)" in _ov and "count > 32" in _ov and "CreatePathGeometry" in _ov
+assert 'GetProcAddress(dll, "drawPolygon")' in _up and "calibrate(c, Vector3{" in _up and "if (z < 0.5f) return false;" in _up
+assert "g_luaArrows.size() < 40" in _up and '{"draw_arrow3d", vhDrawArrow3d}' in (ROOT / "menu/luahost.cpp").read_text(encoding="utf-8")
+assert "drawPolygon(" not in _up.replace('"drawPolygon"', "").replace("(drawPolygon)", ""), "never linked directly: an older ViceHook.dll must still load the menu"
+print("3D route arrows checks PASS")
+
+# 2026-12-20: camera rotations are radians in this build; the arrows fall back to the game's projection when ours disagrees
+assert "const float k = g_rotUnits == 1 ? 0.0174533f : 1.f;" in _up and "if (g_useGame) return z > 0.5f && vhgs::worldToScreen(w, sx, sy);" in _up
+assert "GET_GAMEPLAY_CAM_ROT(2).z * (g_rotUnits == 1 ? 1.f : 57.29578f)" in (ROOT / "menu" / "game_state.inc").read_text(encoding="utf-8")
+print("arrow projection fix checks PASS")

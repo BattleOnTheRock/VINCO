@@ -74,7 +74,7 @@ the native or game function they use and where that knowledge comes from.
 | **Travel** | waypoint teleport that lands on the ground, auto-drive, short moves, unlimited named saved positions, the 149 mission start points as landmarks |
 | **People** | people nearby (commands for single peds), how the crowd reacts and commands for everyone around, up to 20 bodyguards, the people and animal catalogue |
 | **World** | time, game speed and weather (with the weather fix), events, traffic and population, riots and civil war, interiors, props and the prop editor, story and relationship tools, mission timer freeze |
-| **Mods** | *in testing:* eleven built-in Lua mods as cards (switch, page, guide in the game's hint box), every Lua mod in `mods\scripts`, reload without a restart |
+| **Mods** | *in testing:* twelve built-in Lua mods as cards (switch, page, guide in the game's hint box), every Lua mod in `mods\scripts`, reload without a restart |
 | **Research** | the discovery logger and its candidates, library reloads, entity explorer and probes, signal recorder, known gaps |
 | **Widgets** | a weather widget and a speedometer with fuel, repair, nitrous and cruise control, in rounded glass ([more](#widgets)) |
 | **Settings** | panel design and the mini bar, second key bindings, Labs and library spawning, saved settings, the performance log, changelog, credits and About for bug reports |
@@ -89,6 +89,18 @@ menu or a shop is open; drag and resize them with *Arrange widgets* (see below).
 ![Speedometer with cruise control, the navigation banner and the weather widget](docs/images/hud-speedometer.webp)
 
 <sub>Composed from the widgets' own image with the game's layout (`tools/render_hud_showcase.py`), values of a sample drive.</sub>
+
+### Route arrows on the road
+
+New in 0.8.0: the built-in Lua mod **Route arrows** (*MODS › Built-in*, off until you switch it on) puts the game's GPS
+route on the road as glowing 3D arrows while a waypoint is set, the next turn bigger and brighter – chevrons or arrows,
+flat on the road or floating, three sizes, the whole way or only near turns. Off, it costs nothing. In testing.
+
+| Night | Day, in the rain |
+|---|---|
+| ![Route arrows at night on the highway, with the story meters, weather widget, navigation banner and speedometer](docs/images/route-arrows-night.webp) | ![Route arrows in the rain, leading into the exit lane](docs/images/route-arrows-day.webp) |
+
+<sub>In-game screenshots, 2026-12-20. Top left: the new *Story meters* widget.</sub>
 
 ### Speedometer with cruise control
 
@@ -126,7 +138,7 @@ menu or a shop is open; drag and resize them with *Arrange widgets* (see below).
 
 *VEHICLE › Handling › Speedometer, trip and navigation*
 
-- A **banner at the top of the screen** while a waypoint is set: the **next turn** as a symbol in a glowing badge, the
+- A **banner at the top of the screen** while a waypoint is set (it hides once you arrive and comes back with the next waypoint): the **next turn** as a symbol in a glowing badge, the
   **distance to the turn**, the instruction (*Turn right*, *Bear left*, *Make a U-turn* …) with the **distance left**,
   and a bar that fills as the turn comes closer. On the right: the **time to the waypoint** at your current speed, or
   the turn right after this one when it follows closely.
@@ -505,7 +517,7 @@ and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Se
   and *Keep Labs and spawning unlocked* are saved at once. The files (`ViceMenu_*.ini`) sit beside the menu.
 - **Lua mods** can add their own pages and hotkeys; their hotkeys work while the menu is closed. *MODS › Built-in* and
   *MODS › Lua scripts* switch each mod on or off at once (kept in `ViceMenu_LuaMods.ini`).
-- **Built-in mods (in testing):** the release brings eleven Lua mods in `mods\scripts`, all **off** until you switch them on in
+- **Built-in mods (in testing):** the release brings twelve Lua mods in `mods\scripts`, all **off** until you switch them on in
   *MODS › Built-in*: **Partner** (a companion who follows, waits, attacks or holds the person you aimed at; an
   emergency call; self-defence; saved vehicle spots; numpad keys; needs experimental spawning), **Map markers** (up to
   20 markers on the map, kept between sessions; ViceHook 0.16's example), **Sleep** (skip hours anywhere, wake up
@@ -513,8 +525,9 @@ and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Se
   time, paid by distance), **Bounty** ($250 a star for losing the police), **Buy a home** (four homes at street level or
   any spot of your own, bought with your wallet's cash; rest, go home, sell), **Cruise control** (with a speed limiter), **Police duty** (callouts nearby:
   make running or armed suspects give up and cuff them), **Taxi fares** (pick up a passenger, drive them where they
-  ask, tips for speed) and **Speed records** (top speed, 0-100 km/h, jumps). Each mod has a card on *MODS › Built-in*
-  with its switch, its page and a short guide in the game's hint box. **All Lua mods are in testing:** the menu's
+  ask, tips for speed), **Speed records** (top speed, 0-100 kph, jumps) and **Route arrows** (the GPS route as glowing
+  3D arrows on the road ahead, the next turn brighter; the whole way or only near turns). Each mod has a card on *MODS › Built-in*
+  with its switch, its page and a short guide in the game's hint box (NUM . shows the next step at once). **All Lua mods are in testing:** the menu's
   interfaces they use are not confirmed in game yet, so they may not work as described; please report what you see. See
   [docs/lua-api.md](docs/lua-api.md).
 
@@ -536,7 +549,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>ME</b> – 91 rows</summary>
+<summary><b>ME</b> – 90 rows</summary>
 
 **Vitals**
 
@@ -686,8 +699,7 @@ group to open it.
 *Screen filters*
 
 - Vision filter — *confirmed*
-- Night vision — *Lab*
-- Minimap override (test) — *Lab*
+- Night vision — *Lab, confirmed*
 - Clear screen effects
 - Vignette and screen effects off — *Lab*
 
@@ -753,7 +765,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>VEHICLE</b> – 78 rows</summary>
+<summary><b>VEHICLE</b> – 81 rows</summary>
 
 **This vehicle**
 
@@ -805,6 +817,7 @@ group to open it.
 
 - Engine power
 - Power control
+- Vehicle weight
 - Speed boost
 - Top speed — *Lab*
 
@@ -817,10 +830,12 @@ group to open it.
 - Cruise control on / off
 - Trip computer (NUM 3)
 - Navigation widget
+- Story meters widget
 - Arrange widgets on the screen
 - Weather widget size
 - Speedometer size
 - Navigation widget size
+- Story meters size
 - Put all widgets back
 
 *Fuel and nitro*
@@ -1251,7 +1266,7 @@ group to open it.
 </details>
 
 <details>
-<summary><b>SETTINGS</b> – 14 rows</summary>
+<summary><b>SETTINGS</b> – 16 rows</summary>
 
 **Menu**
 
@@ -1289,6 +1304,11 @@ group to open it.
 *Performance*
 
 - Performance: the last minute
+
+*Game*
+
+- Warn when the game saves with mods on
+- Quit game
 
 **About**
 
@@ -1331,8 +1351,9 @@ save folder by itself before it writes.
 | Weapon damage multiplier | no effect in game; a second Lab row tries another native, its effect is unknown |
 | Radio station select | removed: no working native found |
 | Snow | removed 2026-12-20: build 1.0.2.1 draws hail instead of snow |
-| Hiding the game's HUD (health, stamina, minimap) | this build has no DISPLAY_HUD, DISPLAY_RADAR or HIDE_HUD_COMPONENT native; [Lab] *Minimap override (test)* tries the closest one |
+| Hiding the game's HUD (health, stamina, minimap) | this build has no DISPLAY_HUD, DISPLAY_RADAR or HIDE_HUD_COMPONENT native; the minimap override had no visible effect and the minimap's own layouts only change its zoom |
 | Character height | no native known; shown as unavailable |
+| Night vision [Lab] | the game's own night vision effect does not start in this build (the game reports it off at once); *Vision filter › Tactical night vision* gives the look |
 
 **Work in progress**
 
@@ -1413,7 +1434,7 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 
 | Source | Licence | Version / commit | What VINCØ includes | SHA-256 of the included file |
 |---|---|---|---|---|
-| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | base from the 0.3 line (closest tag `v0.3.2` `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`); ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf`; methods from [`v0.16.0`](https://github.com/0x000NULL/vicehook/tree/v0.16.0) `b0992801087c635fb814ad86db1603e0095e791e` (added 2026-12-18: the 30 s native rescan, the dry-ground search after a teleport; the Lua API's timers, events, JSON, storage and map markers, ported from its `menu/luahost.cpp`; the Map markers example as a built-in mod, unchanged; from [`v0.18.0`](https://github.com/0x000NULL/vicehook/tree/v0.18.0) `a822b7b`, added 2026-12-19: a marker's icon, colour and size for Lua mods; the game's hint box, tips and toasts, `vh.hud`) | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
+| [ViceHook](https://github.com/0x000NULL/vicehook) – Ethan Aldrich (independent; not involved in VINCØ) | MIT | base from the 0.3 line (closest tag `v0.3.2` `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`); ported from [`v0.9.0`](https://github.com/0x000NULL/vicehook/tree/v0.9.0) `c4f35328796b0b5119c0e2b1412a7839b10870fe`; checked up to `c7bfc9596aec1202cd55a93a6403b3521b374acf`; methods from [`v0.16.0`](https://github.com/0x000NULL/vicehook/tree/v0.16.0) `b0992801087c635fb814ad86db1603e0095e791e` (added 2026-12-18: the 30 s native rescan, the dry-ground search after a teleport; the Lua API's timers, events, JSON, storage and map markers, ported from its `menu/luahost.cpp`; the Map markers example as a built-in mod, unchanged; from [`v0.18.0`](https://github.com/0x000NULL/vicehook/tree/v0.18.0) `a822b7b`, added 2026-12-19: a marker's icon, colour and size for Lua mods; the game's hint box, tips and toasts, `vh.hud`; from [`v0.26.0`](https://github.com/0x000NULL/vicehook/tree/v0.26.0) `6c3daa5fc5b0915ab527b1b29f0f45eeace92674`, added 2026-12-20: the vehicle mass method of `src/handling.cpp` for *Vehicle weight*, the save warning idea of 0.24) | the hook, loader, overlay, console, tracer, SDK and menu base; fault cutoff, give weapon, vehicle part list, landmarks, Lua host, SDL3 pads | `LICENSE` `9e8d8a269b27678d68d53ad7bc4289829d007ada86c7d6bd1e9b8234d0905013` |
 | ScriptHook VI NativeDB – modpapi (the repository `github.com/modpapi/scripthook-vi` is no longer available, 404 on 2026-12-18; the included copy is unchanged) | NativeDB: CC BY 4.0 (the rest of that repository is GPL-3.0; none of it is used) | release v0.6.0, `013488cf5df54dd37fa4eea86fb6bb32750ad223` | `nativedb/db/1794606036/native_table_full.json`, unchanged, as `data/natives-1794606036.json`; `natives.h`, `native_table.inc` and `luanatives.h` are generated from it | `data/natives-1794606036.json` `d39da56e9d8fc8e50b5799d1bf8130b9c81d79a2a9a03be53afb0f5cf0cbbd88` (identical to the upstream file); `data/LICENSE-nativedb` `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411`; `data/natives-compat-1794606036.json` (old `_0x` names, ours) `ab1ff637f008725db9b1e7cb6ebf7ae0b562886702745096195e1279f070f96e` |
 | [MinHook](https://github.com/TsudaKageyu/minhook) – Tsuda Kageyu | BSD 2-Clause | tag `v1.3.3`, `9fbd087432700d73fc571118d6a9697a36443d88` (fetched at build time) | the licence text | `third_party/LICENSE-MinHook.txt` `2bfff5fa29fc5d1cb2745acfaad9d930e983f5c8dd97e0ec5735d9199cf8f416` |
 | [Lua](https://www.lua.org) – PUC-Rio | MIT | 5.4.7, `lua-5.4.7.tar.gz` (downloaded at build time, checked) | the licence text | tarball `9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30`; `third_party/LICENSE-Lua.txt` `64fdf827d7df6666b900505ff5972c533b34b93c363cf718cbba7f4e985a42d1` |
@@ -1430,12 +1451,12 @@ state; otherwise the state checked last). *SHA-256* is given for every file that
 | Source | Licence | Commit checked | What VINCØ took |
 |---|---|---|---|
 | [oakboat/gta6master](https://github.com/oakboat/gta6master) | MIT | `c003f0b8ef4bc71f987f0e8abea27a083e6603df` | wallet and balance functions, ownership and story calls of the same build |
-| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | `9bdbe08`, `ed2c061` (0.12.1), [`v0.13.5-alpha`](https://github.com/ACDevkit/Kerosene/tree/v0.13.5-alpha) `82374acb6b520dece58300832f698b4c13b481c9` | weather names and force method, banking, six-star wanted level, guard combat settings, teleport method, ped names (`data/peds.txt`); from 0.13.5 (2026-12-18): the item and weapon-part catalogs (copied unchanged, see *Included*), the weapon-part booking (Maxello1's add request, PR #122), Fix Game Weather, the auto-drive road-node and stuck handling (akarakalp's PR #94); fast health regeneration (SixEyedVixen's PR #68) and the police siren's four parts (Gamen0ut's PR #70); from 2026-12-19: Training Levels (Daniel210191's PR #134, codeApe-7's PR #160, Syarx's PR #100) |
+| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | `9bdbe08`, `ed2c061` (0.12.1), [`v0.13.5-alpha`](https://github.com/ACDevkit/Kerosene/tree/v0.13.5-alpha) `82374acb6b520dece58300832f698b4c13b481c9` | weather names and force method, banking, six-star wanted level, guard combat settings, teleport method, ped names (`data/peds.txt`); from 0.13.5 (2026-12-18): the item and weapon-part catalogs (copied unchanged, see *Included*), the weapon-part booking (Maxello1's add request, PR #122), Fix Game Weather, the auto-drive road-node and stuck handling (akarakalp's PR #94); fast health regeneration (SixEyedVixen's PR #68) and the police siren's four parts (Gamen0ut's PR #70); from 2026-12-19: Training Levels (Daniel210191's PR #134, codeApe-7's PR #160, Syarx's PR #100); from [`v0.14.0-alpha`](https://github.com/ACDevkit/Kerosene/tree/v0.14.0-alpha) `393e2f66fbe7aab462365ffdacbc9ae8e5fdb746` (2026-12-20): the default movement profile for Run indoors, auto-drive along the GPS route (D-E-N-U's PR #229, chendaleiQ's PR #181) |
 | [Dev-gu/Riptide](https://github.com/Dev-gu/Riptide) (fork of Kerosene) | MIT | `87bacf7` (1.8.0) | prop names (`data/props.txt`), Superhuman blast, weapon give method for other people |
 | [afkarxyz VicePreviews](https://github.com/afkarxyz/vicehook/releases/tag/VicePreviews) | none stated | SHA-256 `0e4b805f…` read 2026-12-16 | 188 prop pictures in `thumbs/` that no other source had |
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | MIT | `f2386b29371d018e0b5a1eb479a899b830a5a404` | cash, bank and stash getters; the map's waypoint address |
 | [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT | `9cd6ac6cf347831d121271c50e832581719cc9b7` | people and bodyguard commands, control ids and layout, impact-effect probe |
-| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2`, `v0.8.0` `0674cd579013902af0fc9668b1a75a1f4f7d2f48`, `v0.9.0` `67ddc83d2fb10d6a43e71c4c5e5bd8ace34ad308` | research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit; `SET_MINIMAP_HIDE_FOW` (bool) for *Show the whole map*; the hint box method (through ViceHook 0.18, 2026-12-19); its own notes on weapon-wheel items and phone contacts, read for the decision to leave them out; the explosion tags of 1.0.2.1 (`docs/re-deep`, 2026-12-19: shelling, explosive ammo and impact); the cruise control method of `vehicle_cruise_control.luau` (eased `SET_VEHICLE_FORWARD_SPEED` on all wheels) for the built-in mod and the speedometer's cruise control; vehicle health in 0..1 in this build (re-deep) for the repair arc |
+| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | `81f76bf3e4a48b5b092cae2b6a53da9c9bdb5ca2`, `v0.8.0` `0674cd579013902af0fc9668b1a75a1f4f7d2f48`, `v0.9.0` `67ddc83d2fb10d6a43e71c4c5e5bd8ace34ad308`, `v0.9.1` `902c9f34a6e2c81c10f8800f813177667c6a75e6` | from 0.9.1 (2026-12-20): Quit game, the save-in-progress native, the story natives of Story meters; research notes: ped spawn arguments, vehicle mods, inventory model, fire-ammo bit; `SET_MINIMAP_HIDE_FOW` (bool) for *Show the whole map*; the hint box method (through ViceHook 0.18, 2026-12-19); its own notes on weapon-wheel items and phone contacts, read for the decision to leave them out; the explosion tags of 1.0.2.1 (`docs/re-deep`, 2026-12-19: shelling, explosive ammo and impact); the cruise control method of `vehicle_cruise_control.luau` (eased `SET_VEHICLE_FORWARD_SPEED` on all wheels) for the built-in mod and the speedometer's cruise control; vehicle health in 0..1 in this build (re-deep) for the repair arc |
 | [ragetools/vi-natives](https://github.com/ragetools/vi-natives) | none stated | `a8b349159fd28da7a86da203204b39dc5d92173c` | native research: e.g. the player move-speed multiplier `0x80F03F9F84F9BF26`, the walk cap `0x213B0A1D34B279B2`, item-set and shape-test natives |
 | [a0yark/LeonidaX](https://github.com/a0yark/LeonidaX) | MIT | `38edc12c5ec020cab52e5e5ad68740b849c35814` | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
 | [ghstace/ghst-trainer](https://github.com/ghstace/ghst-trainer) | GPL-3.0 | `f647749cc4e4aa45eaa61b8e26f0c909a6fc9436` | in-game confirmation of the waypoint teleport and clean-vehicle methods (facts only) |
@@ -1535,11 +1556,10 @@ examples in `examples/` and the built-in mods in `mods-builtin/scripts/`. Contri
 
 ## Forks and redistribution
 
-**For now, please do not fork VINCØ or publish copies or modified versions of it.** If you want to build on it,
-ship it elsewhere or contribute code, ask the publisher first by opening an [issue](https://github.com/BattleOnTheRock/VINCO/issues).
-
-This is the publisher's request. GitHub's terms let anyone fork a public repository, and the code's MIT licence
-(see below) allows copies, so it is not a technical or legal block on the MIT-licensed code.
+Forks are welcome. Please keep the licence and credit notices ([LICENSE](LICENSE), [NOTICE.md](NOTICE.md)) with your
+copy, say clearly that it is a modified version, and send bug reports about your version to your own repository, not
+here. Code for this repository goes through an [issue](https://github.com/BattleOnTheRock/VINCO/issues) first
+([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Security
 

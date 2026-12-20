@@ -1,0 +1,4 @@
+title: Route arrows
+Set a waypoint on the map: glowing 3D arrows show the game's GPS route on the road ahead, the next turn brighter.
+The mod's page: the whole way or only near turns, how far ahead, chevrons or arrows, size, floating, on foot too.
+Switch the mod off in MODS > Built-in and it costs nothing. The navigation banner can stay on or off.

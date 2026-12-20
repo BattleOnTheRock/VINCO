@@ -59,20 +59,44 @@ float runPace(const Ped& p) {
 bool g_runMinSet = false;
 ULONGLONG g_runInsideSince = 0;
 int g_runInsideLogged = 0;  // the interior the result was logged for
+// 2026-12-20, method Kerosene 0.14 (MIT, indoor_sprint.inl): ped config flag 535 makes the game use its Default
+// movement profile, so the stick and the sprint key work indoors with the game's own run and sprint (no push). Set
+// only while inside and only when the game had not set it itself; cleared again on leaving.
+constexpr int kUseDefaultGait = 535;
+Ped g_gaitHeld{};
+int g_gaitReports = 0;
+void gaitRelease() {
+    const Ped p = g_gaitHeld;
+    g_gaitHeld = Ped{};
+    if (p.valid() && ENTITY::DOES_ENTITY_EXIST(p) && PED::GET_PED_CONFIG_FLAG(p, kUseDefaultGait))
+        PED::SET_PED_CONFIG_FLAG(p, kUseDefaultGait, FALSE);
+}
+void gaitApply(const Ped& p) {
+    if (g_gaitHeld.valid() && g_gaitHeld != p) gaitRelease();
+    if (g_gaitHeld.valid() || PED::GET_PED_CONFIG_FLAG(p, kUseDefaultGait)) return;  // the game's own flag stays the game's
+    PED::SET_PED_CONFIG_FLAG(p, kUseDefaultGait, TRUE);
+    const bool set = PED::GET_PED_CONFIG_FLAG(p, kUseDefaultGait) != FALSE;
+    if (set) g_gaitHeld = p;
+    if (g_gaitReports++ < 6)
+        logLine(set ? "ViceMenu: run indoors: the game's default movement profile is on (flag 535)"
+                    : "ViceMenu: run indoors: flag 535 not accepted - the push stays the method");
+}
 void runIndoorsRelease() {
     if (g_runMinSet && me().valid()) PED::_0xE15FC0E50D632A34(me());
     g_runMinSet = false;
     g_runInsideSince = 0;
+    gaitRelease();
 }
 // True while it drives the speed itself (Fast run then leaves the push alone).
 bool tickRunIndoors(const Ped& p, float dt) {
     const bool on = g_runIndoors && PED::IS_PED_ON_FOOT(p);
     const int inside = on ? INTERIOR::GET_INTERIOR_FROM_ENTITY(p) : 0;
-    if (!inside) {
-        if (g_runMinSet) runIndoorsRelease();
+    if (!inside || PED::IS_PED_DEAD_OR_DYING(p, TRUE) || PED::IS_PED_USING_ANY_SCENARIO(p, FALSE)) {
+        if (g_runMinSet || g_gaitHeld.valid()) runIndoorsRelease();
         g_runInsideSince = 0;
         return false;
     }
+    gaitApply(p);
     static const bool hasClearMax = nativeExists(0x213B0A1D34B279B2ull) != FALSE;
     static const bool hasMax = nativeExists(0xBD882D146BFE0D2Dull) != FALSE;
     static const bool hasMin = nativeExists(0x966C42A658E1B4E8ull) != FALSE && nativeExists(0xE15FC0E50D632A34ull) != FALSE;
@@ -81,7 +105,8 @@ bool tickRunIndoors(const Ped& p, float dt) {
     const bool held = keyDown(VK_SHIFT) && (keyDown('W') || keyDown('A') || keyDown('S') || keyDown('D')) &&
                       !PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX());
     if (!held) {
-        if (g_runMinSet) runIndoorsRelease();
+        if (g_runMinSet) PED::_0xE15FC0E50D632A34(p);
+        g_runMinSet = false;
         g_runInsideSince = 0;
         return false;
     }

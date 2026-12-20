@@ -78,6 +78,18 @@ Added 2026-12-19, from the same Kerosene v0.13.5-alpha:
 - No key needed for spawned vehicles follows `src/nokey.cpp` (Gamen0ut's PR #54).
 - Marker icons, colours and sizes for Lua mods follow ViceHook v0.18.0 (`a822b7b`, MIT): `menu/luahost.cpp` and the
   natives of `src/spawn.cpp`.
+
+Added 2026-12-20 (methods, rewritten; no files copied):
+- Kerosene v0.14.0-alpha (`393e2f6`): *Run indoors* also sets the game's default movement profile (ped config flag
+  535, `src/indoor_sprint.inl`); *Auto-drive to the waypoint* follows the game's GPS route with driving flag
+  0x4000000 and falls back to the road node when it stops getting closer (`src/autodrive.cpp`: D-E-N-U's PR #229,
+  recovery idea from chendaleiQ's PR #181).
+- VISE v0.9.1 (`902c9f3`, MIT, Copyright (c) letilav0): *Quit game* (confirm, window close, forced end after 10 s;
+  `plugins/vise-menu/src/pause_quit_logic.hpp`), the save-in-progress native for the save warning, and the story
+  natives of *Story meters* (relationship value; temperament score and bands, credited there to Kerosene's research).
+- ViceHook v0.26.0 (`6c3daa5`, MIT, Copyright (c) Ethan Aldrich): *Vehicle weight* follows `src/handling.cpp` (the
+  way to a vehicle's handling component through the max-speed native's code, and the mass check); the save warning
+  follows the idea of ViceHook 0.24.
 - `menu/training.inc` adapts `src/training_data.cpp` (Training Levels by Daniel210191, PR #134; the rewards on max
   health and stamina by codeApe-7, PR #160; the character attributes by Syarx, PR #100): the record's layout, the
   search through the story VM's character map and the checked writes. Our changes: the arena's pages are checked once

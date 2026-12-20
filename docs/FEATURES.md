@@ -8,7 +8,7 @@ sections; *A › B* is control B of the merged row A). Do not edit by hand.
 dialog); *known gap* = the row text says it had no effect in game; *-* = a regular row (released, no explicit
 note in its text).
 
-Rows listed: 407. Confirmed in their text: 51. Lab: 44. Risky: 14. Known gaps: 1.
+Rows listed: 411. Confirmed in their text: 52. Lab: 43. Risky: 14. Known gaps: 1.
 
 ## HOME
 
@@ -205,8 +205,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | State |
 |---|---|---|
 | Vision filter | choice | confirmed |
-| Night vision | toggle | Lab |
-| Minimap override (test) | toggle | Lab |
+| Night vision | toggle | Lab, confirmed |
 | Clear screen effects | action | - |
 | Vignette and screen effects off | toggle | Lab |
 
@@ -347,6 +346,7 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Engine power | choice | - |
 | Power control | choice | - |
+| Vehicle weight | choice | - |
 | Speed boost | action | - |
 | Top speed | choice | Lab |
 
@@ -361,10 +361,12 @@ Built at run time (catalogue, list or cards): see the menu.
 | Cruise control on / off | action | - |
 | Trip computer (NUM 3) | toggle | - |
 | Navigation widget | choice | - |
+| Story meters widget | choice | - |
 | Arrange widgets on the screen | action | - |
 | Weather widget size | choice | - |
 | Speedometer size | choice | - |
 | Navigation widget size | choice | - |
+| Story meters size | choice | - |
 | Put all widgets back | action | - |
 
 **Fuel and nitro**
@@ -920,6 +922,13 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | State |
 |---|---|---|
 | Performance: the last minute | action | - |
+
+**Game**
+
+| Row | Kind | State |
+|---|---|---|
+| Warn when the game saves with mods on | toggle | - |
+| Quit game | action | - |
 
 ### About
 

@@ -58,6 +58,33 @@ int wmain(int argc, wchar_t** argv) {
 
     char path[MAX_PATH * 3];
     WideCharToMultiByte(CP_UTF8, 0, argv[1], -1, path, sizeof(path), nullptr, nullptr);
+    if (argc >= 4) {  // preview: overlaytest <background> <out.png> <polygons.txt> - lines "rgba n x0 y0 ... ", hex rgba
+        overlayBeginFrame();
+        auto* background = &drawImage;  // (the sample below checks drawImage on its own)
+        background(createTexture(path), 0, 0, 1, 1, 1.f);
+        FILE* in = _wfopen(argv[3], L"r");
+        if (!in) return 2;
+        unsigned rgbaIn;
+        int n;
+        while (fscanf(in, "%x %d", &rgbaIn, &n) == 2 && n > 0 && n <= 32) {
+            float xy[64];
+            for (int i = 0; i < n * 2; ++i) fscanf(in, "%f", &xy[i]);
+            drawPolygon(xy, n, rgbaIn);
+        }
+        fclose(in);
+        rt->BeginDraw();
+        paint(rt, dw, wic, g_building, w, h);
+        rt->EndDraw();
+        IWICStream* s = nullptr;
+        IWICBitmapEncoder* e = nullptr;
+        IWICBitmapFrameEncode* f = nullptr;
+        const bool saved = SUCCEEDED(wic->CreateStream(&s)) && SUCCEEDED(s->InitializeFromFilename(argv[2], GENERIC_WRITE)) &&
+                           SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &e)) && SUCCEEDED(e->Initialize(s, WICBitmapEncoderNoCache)) &&
+                           SUCCEEDED(e->CreateNewFrame(&f, nullptr)) && SUCCEEDED(f->Initialize(nullptr)) && SUCCEEDED(f->WriteSource(target, nullptr)) &&
+                           SUCCEEDED(f->Commit()) && SUCCEEDED(e->Commit());
+        printf("preview %s: %zu primitives\n", saved ? "saved" : "FAILED", g_building.size());
+        return saved ? 0 : 1;
+    }
     overlayBeginFrame();
     // New three-column menu layout preview. These are representative sample
     // values; the live overlay uses the same panels but reads real game data.
@@ -165,6 +192,16 @@ int wmain(int argc, wchar_t** argv) {
     drawImageRegion(tex, 0.90f, 0.02f, 0.04f, 0.f, -1, 0, 8, 8, 1.f);  // negative origin
     drawImageRegion(missing, 0.90f, 0.02f, 0.04f, 0.f, 0, 0, 8, 8, 1.f);
     const bool regionsOk = g_building.size() == beforeRegions + 1 && g_building.back().sw == 8.f;
+    const size_t beforePolys = g_building.size();
+    {  // 2026-12-20: a filled polygon (a route arrow), and ones that must be dropped
+        const float arrow[] = {0.80f, 0.30f, 0.86f, 0.36f, 0.82f, 0.36f, 0.82f, 0.42f, 0.78f, 0.42f, 0.78f, 0.36f, 0.74f, 0.36f};
+        drawPolygon(arrow, 7, 0x5FE3C0E0);
+        drawPolygon(arrow, 2, 0x5FE3C0E0);            // too few points
+        drawPolygon(nullptr, 7, 0x5FE3C0E0);          // no points
+        const float wild[] = {0.5f, 0.5f, 1e9f, 0.5f, 0.5f, 0.6f};
+        drawPolygon(wild, 3, 0x5FE3C0E0);             // a broken projection
+    }
+    const bool polysOk = g_building.size() == beforePolys + 1 && g_building.back().kind == POLY_ && g_building.back().pts.size() == 14;
     showNotification("New UI: selected category owns the center panel");
     showNotification("Discovery Logger is OFF by default");
     showNotification("Model names require exact 64-bit mapping data");
@@ -191,13 +228,14 @@ int wmain(int argc, wchar_t** argv) {
     paint(rt, dw, wic, g_building, w, h);  // drawn again: decoded again
     hr = rt->EndDraw();
     const bool reloaded = g_textures[0].bitmap != nullptr;
+    printf("polygon %s\n", polysOk ? "ok" : "FAIL");
     printf("atlas region %s, unload: decoded %d kept %d released %d reloaded %d\n", regionsOk ? "ok" : "FAIL", decoded,
            keptWhileDrawn, released, reloaded);
 
     IWICStream* stream = nullptr;
     IWICBitmapEncoder* enc = nullptr;
     IWICBitmapFrameEncode* frame = nullptr;
-    bool ok = SUCCEEDED(hr) && regionsOk && decoded && keptWhileDrawn && released && reloaded && g_building.size() >= 40 && tex == 0 && missing < 0 && SUCCEEDED(wic->CreateStream(&stream)) &&
+    bool ok = SUCCEEDED(hr) && regionsOk && polysOk && decoded && keptWhileDrawn && released && reloaded && g_building.size() >= 40 && tex == 0 && missing < 0 && SUCCEEDED(wic->CreateStream(&stream)) &&
               SUCCEEDED(stream->InitializeFromFilename(argv[2], GENERIC_WRITE)) &&
               SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) &&
               SUCCEEDED(enc->Initialize(stream, WICBitmapEncoderNoCache)) &&
