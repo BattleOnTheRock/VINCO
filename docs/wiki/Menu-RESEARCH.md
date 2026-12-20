@@ -70,7 +70,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Recording | toggle | Released | normal | – |
+| Recording | toggle | Stable | normal | – |
 | Sources › TRACER | toggle | Released | normal | – |
 | Sources › SCANS | toggle | Released | normal | – |
 | Sources › EVENTS | toggle | Released | normal | – |

@@ -602,7 +602,7 @@ has the same list with the feature specifications. Click a group to open it.
 *Running and jumping*
 
 - Fast run › Speed
-- Fast run › ON
+- Fast run › ON — *Stable*
 - Run indoors (apartments) — *Stable*
 - Super jump
 
@@ -938,9 +938,9 @@ has the same list with the feature specifications. Click a group to open it.
 
 *Teleport*
 
-- Map waypoint › TELEPORT
+- Map waypoint › TELEPORT — *Stable*
 - Map waypoint › AUTO-DRIVE — *Stable*
-- Teleport on map click
+- Teleport on map click — *Stable*
 - Undo last teleport
 - Place › Place
 - Place › GO
@@ -1012,7 +1012,7 @@ has the same list with the feature specifications. Click a group to open it.
 - Commands › HANDS UP
 - Commands › COWER
 - Commands › CLEAR
-- Recruit as bodyguard
+- Recruit as bodyguard — *Stable*
 - Delete
 
 **Crowd**
@@ -1266,7 +1266,7 @@ has the same list with the feature specifications. Click a group to open it.
 
 *Recorder*
 
-- Recording
+- Recording — *Stable*
 - Sources › TRACER
 - Sources › SCANS
 - Sources › EVENTS
@@ -1330,8 +1330,8 @@ has the same list with the feature specifications. Click a group to open it.
 
 *Saved settings*
 
-- Saved settings › SAVE
-- Saved settings › LOAD
+- Saved settings › SAVE — *Stable*
+- Saved settings › LOAD — *Stable*
 - Saved settings › FORGET
 - Settings profile › Settings profile
 - Settings profile › SAVE
@@ -1353,7 +1353,7 @@ has the same list with the feature specifications. Click a group to open it.
 
 *Game*
 
-- Warn when the game saves with mods on
+- Warn when the game saves with mods on — *Stable*
 - Quit game
 
 **About**
@@ -1419,18 +1419,20 @@ list, specs and wiki, version, privacy), and every push is built and tested by G
 
 | Item | State |
 |---|---|
-| Garage expander (more cars than spots) | works in Labs since 2026-12-17: a chosen garage becomes a 3-spot one, and a chosen car is copied into it; kept after saving and loading ([docs/GARAGE-RESEARCH.md](docs/GARAGE-RESEARCH.md)) |
+| Garage expander (more cars than spots) | *Garage copy › COPY* is confirmed in game (2026-12-17, kept after saving and loading); *All garages: 10 spots* and *Garage copy › REMOVE* are Lab rows waiting for their in-game test ([docs/GARAGE-RESEARCH.md](docs/GARAGE-RESEARCH.md)) |
 | Auto-rob and auto-sell vehicles | planned; needs a native trace of a robbery and a sale done by hand |
 | Bone aim | planned, not started |
-| Update check | planned: an optional check for a new release once per game start (prebuilt releases with checksums are available) |
 | Other compatibility layers | VODKA is the test layer since 2026-12-19 (CNF-Larp up to 0.5.0); Linux works through Wine / Proton with VODKA; other layers are not tested |
-| Bug tracker | planned: a list of known bugs and their state, kept up to date in this repository |
 | Minimal second design | built 2026-12-16: *SETTINGS › Menu › Panel style › Mini bar (left)*, a small bar with 48 functions in six tabs; optional, the full screen stays the default; both designs switch at once while the menu is open |
 | Online lock | planned (fair play): a module that blocks every menu function as soon as the game is in an online session |
 
+**Done since 0.9.0** (were listed here as planned): the **update check** (opt-in, *SETTINGS › System › Updates*; see
+[Privacy and safety](#privacy-and-safety)) and the **bug tracker** – [issue forms](https://github.com/BattleOnTheRock/VINCO/issues/new/choose)
+for bugs, ideas, Lua mods and beta results, with labels by area and maturity. The [roadmap](ROADMAP.md) lists everything done.
+
 **Not yet confirmed in game** (rows that work in theory and need testers): top speed with engine power, the reworked riot
 and Civil war, Prop sweep, the garage experiment, Freeze mission timers, Freeze world AI, the character replacer and
-Survives heavy explosions (the first version had no effect; reworked). Overall 45 rows are Lab rows and 43 rows record an
+Survives heavy explosions (the first version had no effect; reworked). Overall 42 rows are Lab rows and 58 rows record an
 in-game confirmation; [docs/FEATURES.md](docs/FEATURES.md) shows the state of each row. Reports with the log lines are very welcome.
 
 ## How VINCØ was made

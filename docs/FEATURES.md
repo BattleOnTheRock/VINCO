@@ -6,7 +6,7 @@ sections; *A › B* is control B of the merged row A). Do not edit by hand.
 **Maturity** (read from each row's own text in the menu; the same levels here, in the README and in the wiki): *Known gap* = the row text says it had no effect in game; *Lab* = experimental, locked until SETTINGS › Labs › Experimental features is ON; *Stable* = confirmed in game (the row text records the date); *Testing* = released, the row text says it is in testing; *Released* = released, no in-game confirmation recorded yet.
 **risky** = can change the rest of the playthrough (confirmation dialog).
 
-Rows listed: 421. Stable: 50. Lab: 42. Risky: 14. Known gaps: 1.
+Rows listed: 421. Stable: 58. Lab: 42. Risky: 14. Known gaps: 1.
 
 ## HOME
 
@@ -65,7 +65,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Fast run › Speed | choice | Released |
-| Fast run › ON | toggle | Released |
+| Fast run › ON | toggle | Stable |
 | Run indoors (apartments) | toggle | Stable |
 | Super jump | toggle | Released |
 
@@ -471,9 +471,9 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Map waypoint › TELEPORT | action | Released |
+| Map waypoint › TELEPORT | action | Stable |
 | Map waypoint › AUTO-DRIVE | action | Stable |
-| Teleport on map click | toggle | Released |
+| Teleport on map click | toggle | Stable |
 | Undo last teleport | action | Released |
 | Place › Place | choice | Released |
 | Place › GO | action | Released |
@@ -558,7 +558,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Commands › HANDS UP | row | Released |
 | Commands › COWER | row | Released |
 | Commands › CLEAR | row | Released |
-| Recruit as bodyguard | row | Released |
+| Recruit as bodyguard | row | Stable |
 | Delete | row | Released |
 
 ### Crowd
@@ -855,7 +855,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Recording | toggle | Released |
+| Recording | toggle | Stable |
 | Sources › TRACER | toggle | Released |
 | Sources › SCANS | toggle | Released |
 | Sources › EVENTS | toggle | Released |
@@ -936,8 +936,8 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Saved settings › SAVE | action | Released |
-| Saved settings › LOAD | action | Released |
+| Saved settings › SAVE | action | Stable |
+| Saved settings › LOAD | action | Stable |
 | Saved settings › FORGET | action | Released |
 | Settings profile › Settings profile | choice | Released |
 | Settings profile › SAVE | action | Released |
@@ -965,7 +965,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Warn when the game saves with mods on | toggle | Released |
+| Warn when the game saves with mods on | toggle | Stable |
 | Quit game | action | Released |
 
 ### About

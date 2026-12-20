@@ -39,8 +39,8 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Saved settings › SAVE | action | Released | normal | – |
-| Saved settings › LOAD | action | Released | normal | – |
+| Saved settings › SAVE | action | Stable | normal | – |
+| Saved settings › LOAD | action | Stable | normal | – |
 | Saved settings › FORGET | action | Released | normal | – |
 | Settings profile › Settings profile | choice | Released | normal | – |
 | Settings profile › SAVE | action | Released | normal | – |
@@ -68,7 +68,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Warn when the game saves with mods on | toggle | Released | normal | – |
+| Warn when the game saves with mods on | toggle | Stable | normal | – |
 | Quit game | action | Released | normal | – |
 
 ## About

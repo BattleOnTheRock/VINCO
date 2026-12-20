@@ -62,6 +62,22 @@ def main():
         if code or not made.exists() or made.read_text(encoding="utf-8") != (root / "docs" / "FEATURES.md").read_text(encoding="utf-8"):
             fails.append("features: docs/FEATURES.md is not current - run tools/list_features.py")
 
+    # One set of numbers and states (2026-12-20: the README still listed the update check and the bug tracker as
+    # planned after 0.9.0 had built them, and the release notes counted 326 rows where the README said 421).
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    feats = re.search(r"Rows listed: (\d+)\. Stable: (\d+)\. Lab: (\d+)\.", (root / "docs" / "FEATURES.md").read_text(encoding="utf-8"))
+    if feats:
+        total, stable, lab = feats.groups()
+        if not re.search(rf"\b{total} rows \(plus the catalogues\)", readme):
+            fails.append(f"readme: the row count in the introduction is not {total} (docs/FEATURES.md)")
+        if not re.search(rf"Overall {lab} rows are Lab rows and {stable} rows record an\s+in-game confirmation", readme):
+            fails.append(f"readme: 'Overall ... Lab rows ... in-game confirmation' is not {lab} / {stable} (docs/FEATURES.md)")
+    done = [l.lower() for l in (root / "ROADMAP.md").read_text(encoding="utf-8").splitlines() if l.startswith("- [x]")]
+    for m in re.finditer(r"^\| ([^|]+?) \| planned", readme, re.M):
+        item = m.group(1).strip().lower()
+        if any(item in l for l in done):
+            fails.append(f"readme: '{m.group(1).strip()}' is listed as planned, but ROADMAP.md marks it done")
+
     code, out = run([py, "-I", "tools/used_natives.py", "--check"], root)  # central native validation (0.8.2)
     if code:
         fails += [l for l in out if "FAIL" not in l] or ["natives: used_natives --check failed"]

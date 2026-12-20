@@ -24,7 +24,7 @@ One page per menu group, every row with its maturity and, where written, its spe
 - [[RESEARCH|Menu-RESEARCH]]
 - [[SETTINGS|Menu-SETTINGS]]
 
-Maturity of the 436 rows: 1 Known gap, 42 Lab, 50 Stable, 7 Testing, 336 Released. See [[Feature maturity|Feature-maturity]].
+Maturity of the 436 rows: 1 Known gap, 42 Lab, 58 Stable, 7 Testing, 328 Released. See [[Feature maturity|Feature-maturity]].
 
 ## Quality
 

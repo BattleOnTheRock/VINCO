@@ -8,9 +8,9 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Map waypoint › TELEPORT | action | Released | normal | – |
+| Map waypoint › TELEPORT | action | Stable | normal | – |
 | Map waypoint › AUTO-DRIVE | action | Stable | normal | – |
-| Teleport on map click | toggle | Released | normal | – |
+| Teleport on map click | toggle | Stable | normal | – |
 | Undo last teleport | action | Released | normal | – |
 | Place › Place | choice | Released | normal | – |
 | Place › GO | action | Released | normal | – |

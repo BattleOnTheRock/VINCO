@@ -24,6 +24,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--push", action="store_true", help="commit and push (needs the maintainer's go)")
     ap.add_argument("--repo", default="BattleOnTheRock/VINCO")
+    ap.add_argument("--identity", default=str(ROOT.parent / "VINCO"),
+                    help="a git repository whose user.name / user.email (the public noreply identity) sign the wiki commit")
     args = ap.parse_args()
     check = run([sys.executable, "-I", str(ROOT / "tools" / "build_wiki.py"), "--check"])
     if check.returncode != 0:
@@ -51,7 +53,13 @@ def main():
         if not args.push:
             print(f"publish_wiki: dry run - {len(status.splitlines())} change(s); --push publishes them")
             return 0
-        r = run(["git", "commit", "-m", "Wiki: generated from docs/wiki by tools/build_wiki.py"], cwd=wiki)
+        name = run(["git", "config", "user.name"], cwd=args.identity).stdout.strip()
+        mail = run(["git", "config", "user.email"], cwd=args.identity).stdout.strip()
+        if not name or not mail.endswith("@users.noreply.github.com"):
+            print("publish_wiki: --identity needs a repository with a GitHub noreply user.email - nothing pushed")
+            return 1
+        r = run(["git", "-c", f"user.name={name}", "-c", f"user.email={mail}", "commit", "-m",
+                 "Wiki: generated from docs/wiki by tools/build_wiki.py"], cwd=wiki)
         r = r if r.returncode else run(["git", "push"], cwd=wiki)
         print(r.stdout + r.stderr)
         return r.returncode

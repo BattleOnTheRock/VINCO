@@ -49,7 +49,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Fast run › Speed | choice | Released | normal | – |
-| Fast run › ON | toggle | Released | normal | – |
+| Fast run › ON | toggle | Stable | normal | – |
 | Run indoors (apartments) | toggle | Stable | normal | – |
 | Super jump | toggle | Released | normal | – |
 

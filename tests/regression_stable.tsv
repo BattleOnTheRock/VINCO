@@ -351,6 +351,7 @@ row	ME	Look	Body shape › Fat
 row	ME	Look	Body shape › Muscle
 row	ME	Look	Clean player (blood, dirt, wet, sweat)
 row	ME	Moves	Emote › PLAY
+row	ME	Moves	Fast run › ON
 row	ME	Moves	Run indoors (apartments)
 row	ME	Moves	Shockwave › BLAST
 row	ME	Moves	Stomp on landing
@@ -367,13 +368,20 @@ row	ME	Vitals	Infinite underwater breath
 row	ME	Vitals	Zero damage
 row	ME	Wanted	Allow six stars
 row	PEOPLE	Crowd	Calm bystanders (no shocking events)
+row	PEOPLE	Nearby	Recruit as bodyguard
+row	RESEARCH	Signals	Recording
+row	SETTINGS	System	Saved settings › LOAD
+row	SETTINGS	System	Saved settings › SAVE
+row	SETTINGS	System	Warn when the game saves with mods on
 row	TRAVEL	Go to	Auto-drive speed
 row	TRAVEL	Go to	Auto-drive style
 row	TRAVEL	Go to	Auto-drive: cruise around
 row	TRAVEL	Go to	Map waypoint › AUTO-DRIVE
+row	TRAVEL	Go to	Map waypoint › TELEPORT
 row	TRAVEL	Go to	Onto the ground ahead › GO
 row	TRAVEL	Go to	Onto the ground ahead › Ground teleport distance
 row	TRAVEL	Go to	Reveal the whole map
+row	TRAVEL	Go to	Teleport on map click
 row	VEHICLE	Garage	Garage copy › COPY
 row	VEHICLE	Garage	Panel: Garages and cars
 row	VEHICLE	Handling	Infinite fuel (tank never drops)

@@ -113,6 +113,11 @@ def collect():
         for k, r in rows.items():  # rows with a live value in their label
             if len(label) > 4 and k.startswith(label):
                 return r
+        # A row for the selected person or vehicle (act("label", fn, "text")), built outside the page's own block.
+        if m := re.search(r'act\("' + re.escape(label) + r'",', src):
+            end = src.find("));", m.end())
+            text = " ".join(STR.findall(src[m.end():end]))
+            return (label, "row", maturity("", label, text), c_text(text))
         return None
 
     # The sidebar: groups and their tabs (menu/menu.cpp g_groups), tab names from the layout and pageTabLabel.

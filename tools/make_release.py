@@ -13,6 +13,7 @@ import subprocess
 import hashlib
 import pathlib
 import sys
+import re
 import zipfile
 
 LICENCES = ["LICENSE", "NOTICE.md", "third_party/LICENSE-MinHook.txt", "third_party/LICENSE-Lua.txt",
@@ -92,6 +93,17 @@ See [Known issues and work in progress]({repo}#known-issues-and-work-in-progress
 """
 
 
+def feature_rows(root, given):
+    # One number everywhere: the rows docs/FEATURES.md lists (README, wiki and release notes); 0.9.0's notes said 326,
+    # the count of layout entries, while the README said 421.
+    m = re.search(r"Rows listed: (\d+)\.", (root / "docs" / "FEATURES.md").read_text(encoding="utf-8"))
+    if not m:
+        sys.exit("docs/FEATURES.md has no 'Rows listed' line: run tools/list_features.py")
+    if given and given != m.group(1):
+        sys.exit(f"--rows {given} differs from docs/FEATURES.md ({m.group(1)}): leave --rows out")
+    return m.group(1)
+
+
 def sha(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -106,7 +118,7 @@ def main():
     ap.add_argument("--out", required=True, type=pathlib.Path)
     ap.add_argument("--root", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent.parent)
     ap.add_argument("--tests", default="11")
-    ap.add_argument("--rows", default="262")
+    ap.add_argument("--rows", help="leave out: read from docs/FEATURES.md, the number the README and wiki show")
     ap.add_argument("--news", type=pathlib.Path, help="Markdown for a \"What's new\" section (optional)")
     ap.add_argument("--no-gate", action="store_true", help="skip tools/release_gate.py (never for a public release)")
     args = ap.parse_args()
@@ -151,7 +163,7 @@ def main():
     if args.news:
         news = f"### What's new in {args.version}\n" + args.news.read_text(encoding="utf-8").strip() + "\n\n"
     (out / "RELEASE-NOTES.md").write_text(
-        NOTES.format(version=args.version, repo=REPO, tests=args.tests, rows=args.rows, pages=len(thumbs),
+        NOTES.format(version=args.version, repo=REPO, tests=args.tests, rows=feature_rows(root, args.rows), pages=len(thumbs),
                      news=news, sums="\n".join(key)), encoding="utf-8", newline="\n")
     print(f"make_release: {zip_path.name} {zip_path.stat().st_size / 1e6:.1f} MB, {len(files) + 1} files, "
           f"SHA256SUMS.txt, RELEASE-NOTES.md -> {out}")

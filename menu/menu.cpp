@@ -2563,7 +2563,9 @@ void buildSignalsPage() {
         if (g_sigNatives && g_signalsEnabled) sigSkipOldTraceLines();
     };
     g_pages[SIGNALS_P] = {"Signal Recorder", {
-        toggle("Recording", &g_signalsEnabled, [](bool on) { setSignalsEnabled(on); }),
+        described(toggle("Recording", &g_signalsEnabled, [](bool on) { setSignalsEnabled(on); }),
+                  "Records the chosen sources into a Signals file in the ViceLogs folder. Confirmed in game 2026-12-08 "
+                  "(log: recording ON, the Signals files were written)."),
         toggle("Source: native tracer", &g_sigNatives, sources),
         toggle("Source: discovery scans", &g_sigDiscovery, sources),
         toggle("Source: entity events", &g_sigEntities, sources),
@@ -2676,7 +2678,8 @@ void build() {
         described(toggle("Fast run", &S.fastRun, [](bool on) { if (!on) stopFastRun(); }),
             "Walking, running and sprinting are multiplied by Run speed: a force carries you the way you move, adjusted "
             "every frame until the speed fits (a sprint is 7 m/s; x2 is 14). Only on the ground, not against walls, and "
-            "a jump keeps the speed you had. The log says what a sprint reached. Method: Kerosene (MIT)."),
+            "a jump keeps the speed you had. The log says what a sprint reached. Method: Kerosene (MIT). Confirmed in game "
+            "2026-12-17 (log: a sprint at x2 reached 20 m/s, x2.5 reached 25 m/s)."),
         described(choice("Run speed", &S.runRate, floats(kRates, "x%.2f")),
             "The multiplier Fast run uses. x4 and x5 are hard to steer in streets."),
         described(toggle("Run indoors (apartments)", &g_runIndoors, [](bool on) { if (!on) runIndoorsRelease(); }),
@@ -3270,10 +3273,13 @@ void build() {
                   "The cheat table's 25 named places (coordinates decoded from its data)."),
         described(action("Go to place", [] { moreTeleportPreset(); }),
                   "Teleports to the place above at the table's height (no ground snap, as in the table)."),
-        action("To map waypoint", [] { startWaypointTeleport(); }),
+        described(action("To map waypoint", [] { startWaypointTeleport(); }),
+                  "Teleports to the waypoint set on the map and waits for the ground there before it lets go. "
+                  "Confirmed in game 2026-12-16 (the log records the arrival at the waypoint on 5 days up to 2026-12-20)."),
         described(toggle("Teleport on map click", &vhgs::g_mapClickTp, [](bool on) { if (on) vhgs::mapClickRemember(); }),
             "Set a waypoint on the map: as soon as the map is closed and the game runs again, you are teleported there "
-            "(the same teleport as 'To map waypoint'). A waypoint that was already set when you switched it on is left alone."),
+            "(the same teleport as 'To map waypoint'). A waypoint that was already set when you switched it on is left alone. "
+            "Confirmed in game 2026-12-19 (log: the map click was seen and the teleport followed)."),
         action("Into the nearest vehicle", [] { enterNearestVehicle(); }),
         action("To the other character", [] { goToOtherCharacter(); }),
         section("Short moves"),
@@ -3680,10 +3686,11 @@ void build() {
                   "start they are put back once the player is in the world (a few seconds after loading), or at once with "
                   "'Load saved settings now'. Not saved: "
                   "teleport, cash, story, explorer and signal pages, and rows that can change the save (red warning). "
-                  "[Lab] rows come back only while Labs is on."),
+                  "[Lab] rows come back only while Labs is on. Confirmed in game 2026-12-12 (log: the settings were written on 4 days)."),
         described(action("Load saved settings now", [] { loadSettingsNow(); }),
                   "Puts the saved switches and choices back at once, without a restart: after 'Reset all values', after "
-                  "trying things out, or when the file was copied over while the game runs."),
+                  "trying things out, or when the file was copied over while the game runs. Confirmed in game 2026-12-12 (log: "
+                  "the saved values were put back on 9 days up to 2026-12-20)."),
         described(action("Forget saved settings", [] { forgetSettings(); }),
                   "Stops the restore at start: ViceMenu_Settings.ini is renamed to ViceMenu_Settings.ini.old (kept)."),
         described(choice("Settings profile", &g_profile, {"Profile 1", "Profile 2", "Profile 3"}),
@@ -3732,7 +3739,8 @@ void build() {
         described(toggle("Warn when the game saves with mods on", &g_saveWarn),
                   "ON (normal): when the game starts saving (its own save-in-progress native, polled twice a second) "
                   "while Lua mods are on, a notice names up to three of them - a save made with mods may need them to "
-                  "load as it was. Each save is logged either way. Idea: ViceHook 0.24 and VISE 0.9.1 (MIT)."),
+                  "load as it was. Each save is logged either way. Idea: ViceHook 0.24 and VISE 0.9.1 (MIT). "
+                  "Confirmed in game 2026-12-20 (log: 9 game saves seen while Lua mods ran)."),
         confirmed(described(action("Quit game", [] { quitGame(); }),
                   "Closes the game to the desktop: the game window is asked to close, and if the game still runs 10 s "
                   "later it is ended. Never while the game is saving. Unsaved progress is lost - save first. Idea: "
@@ -4287,6 +4295,9 @@ void appendChangelogRows(std::vector<Item>& rows) {
         return i;
     };
     rows.push_back(section("Changelog"));
+    rows.push_back(note("2026-12-20  Quality data from the logs",
+        "Eight rows the logs prove working are marked Confirmed in game: To map waypoint, Teleport on map click, Fast "
+        "run, Recruit as bodyguard, Warn when the game saves, Recording, Save and Load saved settings (tools/log_evidence.py)."));
     rows.push_back(note("2026-12-20  Release 0.9.0",
         "The roadmap's P0, P1 and P2 are done. Released after 0.8.0: the steps 0.8.1 to 0.8.5 were never released on "
         "their own, all their changes are in 0.9.0 (listed below). New ViceHook.dll: update both files."));
@@ -6810,7 +6821,8 @@ void buildPeoplePages() {
         TASK::CLEAR_PED_TASKS(p, FALSE, FALSE);
     }, "Cancels the commands; the person reacts normally again."));
     rows.push_back(act("Recruit as bodyguard", [](const Ped& p) { recruitGuard(p); g_peopleDirty = true; },
-        "Makes this person a bodyguard (see the Bodyguards tab)."));
+        "Makes this person a bodyguard (see the Bodyguards tab). Confirmed in game 2026-12-12 (log: the person joined "
+        "your group)."));
     rows.push_back(confirmed(act("Delete", [](const Ped& p) {
         notify(deletePerson(p) ? "Deleted" : "The game kept this person (mission people can refuse)");
         g_peopleDirty = true;

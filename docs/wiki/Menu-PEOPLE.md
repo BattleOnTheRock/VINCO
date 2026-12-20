@@ -31,7 +31,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Commands › HANDS UP | row | Released | normal | – |
 | Commands › COWER | row | Released | normal | – |
 | Commands › CLEAR | row | Released | normal | – |
-| Recruit as bodyguard | row | Released | normal | – |
+| Recruit as bodyguard | row | Stable | normal | – |
 | Delete | row | Released | normal | – |
 
 ## Crowd
