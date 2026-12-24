@@ -1,4 +1,0 @@
-title: Threat arrows
-Arrows at the edge of the screen point to people who fight you and are out of sight, with their distance.
-The game decides who fights you (it asks its own combat state); nobody is marked who only looks dangerous.
-Range and size are on the mod's page (MODS > Built-in > Threat arrows > OPEN).

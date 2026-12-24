@@ -1,0 +1,243 @@
+# What only some people say: police, tourists, the ones at work, the ones on the corner. Who is what: people.lua.
+
+@menu
+>~ [police] Everything quiet, officer? | once mood+1 what=chat -> police_day
+>~ [police] Have you caught anybody today? | once what=chat -> police_caught
+>~ [guard] Anything worth guarding in there? | once what=chat -> guard_talk
+>~ [medic/fire] Rough shift? | once mood+1 what=chat -> heroes
+>~ [soldier] What brings you to town? | once what=chat -> duty
+>~ [driver] How's the traffic today? | once what=chat -> traffic
+>~ [shop] What are the customers like today? | once mood+1 what=chat -> customers
+>~ [worker] Long shift? | once mood+1 what=chat -> work
+>~ [office] How are things at the office? | once what=chat -> office_talk
+>~ [tourist] Are you enjoying your holiday? | once mood+1 what=chat -> holiday
+>~ [tourist] What have you seen so far? | once what=chat -> seen
+>~ [beach] Is the water any good? | once what=chat -> water
+>~ [rich] Business must be going well | once what=chat -> money_talk
+>~ [poor] Are you doing all right? | once mood+1 what=chat -> rough
+>~ [street/music] What are you listening to these days? | once what=chat -> music
+>~ [street] What's happening on the block? | once what=chat -> corner
+>~ [party] Where's the party tonight? | once what=chat -> party_talk
+>~ [sport] How do you stay in shape like that? | once mood+1 what=praise -> fitness
+>~ [rural] You're not from the city, are you? | once what=chat -> country
+>~ [artist] Are you working on something? | once mood+1 what=chat -> art
+>~ [crook] You look like you know people | once what=chat -> shady
+>~ [gang] Whose block is this? | once what=chat -> block
+>~ [biker] Nice bike. Is it yours? | once mood+1 what=chat -> bike
+>~ [fan] Who's going to win tonight? | once what=chat -> game
+>~ [angry] What are you protesting against? | once what=chat -> protest
+>~ [seller] What are you selling? | once what=chat -> selling
+>~ [odd] Is everything okay with you? | once what=chat -> odd_talk
+
+@hello
+police | Can I help you?
+police | Yes? Keep your hands where I can see them. Kidding. Mostly
+police night | Out late? Any particular reason?
+police again | You again. I hope this is a social call
+guard | Private property starts right here. What do you need?
+guard | If you're not on the list, you're not on the list
+medic | Are you hurt, or are you just being friendly?
+fire | If something's burning, say so now
+soldier | Civilian. What can I do for you?
+driver | I'm on a break. Unless you tip
+shop | Hi! Welcome! ...Sorry, that comes out by itself
+worker | Watch your step. We're not insured for you
+office | I have four minutes. Go
+office | If this is about the presentation, it's nearly done
+tourist | Hello! Are you from here? You look like you're from here!
+tourist | Oh, a local! Everybody said not to talk to locals. Hi!
+tourist old | Young people! Do you know where the bus stops?
+beach | Hey! You've got far too many clothes on
+rich | Do we know each other? From the club, perhaps?
+rich | If it's about a donation, talk to my assistant
+poor | You're looking at me. Most people don't
+poor | Got a dollar? No? Then a minute?
+street | Yo. What's good?
+street | Who's asking?
+party | Heyyy! Do I know you? I feel like I know you!
+vain | Picture or autograph?
+sport | Can you talk while you jog? No? Then quickly
+rural | Howdy. Lost, are you?
+artist | Don't move. The light on you is perfect. Okay, now you've moved
+crook | I don't know you, you don't know me. What do you need?
+gang | You lost?
+gang | Keep walking. Or give me a reason not to say that | do=arms
+old | Speak up, dear, the traffic is louder than you
+
+@police_day
+* | Two fender benders and an alligator in a swimming pool. So yes, quiet
+easy | Quiet enough. Don't say it out loud, though
+hot | It was, until somebody asked
+night | At night this place turns into a zoo. A zoo with sports cars
+rain | Rain is the best officer we have. Everybody stays home
+@police_caught
+* | A man on a lawn mower. On the highway. He was speeding
+  > You're making that up | mood+1 -> mower
+  > Good work | mood+1 -> thanks_work
+hot | The day isn't over. Do you want to be the first?
+@mower
+* | I've got the ticket right here. Paragraph and all | mood+1
+@thanks_work
+* | We don't hear that often. Thank you | mood+1
+
+@guard_talk
+* | If I told you, I'd have to guard you, too
+easy | Mostly the coffee machine. It's a very good one
+hot | Move along
+@heroes
+medic | Somebody tried to pet a snake. That's all I'm allowed to say
+fire | A barbecue on a balcony. On the ninth floor. In the wind
+* | We're all still here. That's a good shift | mood+1
+@duty
+* | Two days' leave. I've already lost one of them somewhere
+quiet | I can't say. Not because it's secret. It's embarrassing
+@traffic
+* | The bridge is closed, the other bridge is open, and everybody is on the wrong one
+hot | Turn signals! They come with the car! For free!
+easy | I've stopped being in a hurry. Life got better, tips got worse
+@customers
+* | One wanted to return a half-eaten sandwich. Because it was "half empty"
+easy | Friendly, mostly. The other ones I tell my cat about
+hot | The customer is king. I've started to understand revolutions
+@work
+* | Ten hours. The sun does overtime, too
+easy | It's honest work. My back has another word for it
+hot | Long? My boss calls it "flexible"
+chatty | We're building something. Nobody has told me what. I just hope it stays up
+@office_talk
+* | We had a meeting about having fewer meetings. The next one is on Thursday
+nervous | Why? Have you heard something? Are they letting people go?
+  > No, your job is safe | mood+2 -> relieved
+  > Well... | fear+1 -> worried_job
+hot | I was promoted. More work, same money, bigger chair
+@worried_job
+* | I'll... I'll call my wife. No, first my bank. No, first my wife
+
+@holiday
+* | It's wonderful! Somebody stole our rental car, but the sunset was gorgeous
+easy | Seven days, four sunburns. Worth it
+nervous | I would, if people here didn't drive on the pavement
+hot | The brochure didn't mention gunfire
+chatty | We've got a list! Beach, boats, alligators, another beach. We're at "beach"
+old | My hip likes the weather. The rest of me likes the buffet
+rain | We flew nine hours for this rain. It's very good rain
+@seen
+* | The beach, the pool, and the inside of a police station. Long story
+  > What happened? | mood+1 -> station
+  > You need a better guide | -> guide_joke
+easy | Not enough. What should I not miss?
+  > The beach at sunrise | mood+1 -> tip_taken
+  > The swamp. Take a boat | mood+1 -> tip_taken
+  > Honestly? Go home | mood-2 -> hurt_feelings
+@station
+* | My husband fed a pelican. That's illegal. The pelican testified | mood+1
+@guide_joke
+* | Are you offering? | mood+1
+@tip_taken
+* | I'm writing that down! Thank you so much! | say=thanks mood+1
+@hurt_feelings
+* | Well. That wasn't in the brochure either
+
+@water
+* | Like a bathtub. With fish
+nervous | Something touched my foot. I'm not going back in
+night | At this hour? Only the sharks know
+@money_talk
+* | Money comes and goes. Mine mostly comes
+easy | I bought early. Everything. Land, mostly
+nervous | Are you from the tax office?
+  > No, just curious | mood+1 -> relieved
+  > Maybe | fear+2 -> tax
+seller | Better than well. Have you heard of our seminar? The first one is free
+@tax
+* | I've said all I'm going to say without my lawyer | do=leave end
+@rough
+* | I've slept worse. I've also slept better
+easy | People throw away good pizza here. It's not all bad
+nervous | They clear the park at six. Then you walk. You just walk
+old | I had a house once. With a mailbox and everything
+  > What happened? | mood+1 -> house_gone
+  > You'll have one again | mood+1 -> hope
+rain | A bridge is worth more than a hotel on a day like this
+@house_gone
+* | A hospital bill. One. That's all it takes | mood+1
+@hope
+* | You're a bad liar. But a nice one | mood+1
+
+@music
+* | Whatever comes out of the cars. In this city that's free radio
+chatty | My cousin's mixtape. I have to. He asks questions afterwards
+hot | Something with bass. So I can't hear people ask me things
+@corner
+* | The usual. Somebody got a new car, nobody asks how
+nervous | Too many cops lately. Something's coming
+hot | Why, are you writing a book?
+@party_talk
+* | Follow the bass. When your teeth hurt, you're there
+night | You're looking at it! | do=cheer
+morning | It's still going. Somewhere. I lost it around five
+vain | On a yacht. You're not on the list. Nobody is. That's the point
+@fitness
+* | Up at five, run, no sugar. I'm very unhappy
+easy | I just never found a parking spot. So I walk
+hot | Rage, mostly
+@country
+* | Is it the boots? It's always the boots
+easy | Out by the water. Nearest neighbour is an alligator. Quiet fella
+hot | No. And I'm counting the minutes till I'm back
+@art
+* | A series about parking lots. It's really about loneliness
+  > I would buy that | mood+2 -> art_sold
+  > It's really about parking lots | mood-1 -> art_fail
+street | That wall over there. You'll see it tomorrow. If they don't paint over it
+@art_sold
+* | You're the first. I'd like to remember this moment | mood+1
+@art_fail
+* | You sound like my professor
+@shady
+* | I know people who know people. That's all you need to know
+nervous | Who told you that? Who are you with?
+  > With nobody | mood+1 -> with_nobody
+  > Wouldn't you like to know | mood-1 fear+1 -> shady_end
+badge | I'm an honest citizen. Ask anybody. Not him, though
+@with_nobody
+* | That's what I'd say, too. Fine. You didn't see me, I didn't see you | mood+1
+@shady_end
+* | We're done here | do=leave end
+@block
+* | Ours. You can look. You can't touch
+hot | You're about to find out | do=arms mood-1
+easy | Depends on the day. Today it's quiet, so don't ruin it
+@bike
+* | She is. The bank thinks she's theirs. We're discussing it
+@game
+* | We are. We say that every time. One day we'll be right
+@protest
+* | Everything, really. Today it's the rent
+@selling
+* | An opportunity. It costs a little at first and then a lot
+@odd_talk
+* | The pigeons told me you'd ask
+  > What else do they say? | mood+2 -> pigeons
+  > Right. Take care | -> bye
+nervous | They're watching. Not you. Me. Maybe you, too
+@pigeons
+* | Mostly complaints about statues | mood+1
+@fish
+* | They look at the bait and laugh. I can hear it
+easy | One, an hour ago. This big. Well, this big
+old | It was never about the fish
+
+@bye
+police | Stay out of trouble | end
+tourist | Bye! We'll tell everybody at home about you! | say=bye end
+rural | You take care now | say=bye end
+gang | Yeah. Walk | end
+party | Love you! Byeee! | say=bye end
+@enough
+police | I've got a street to watch. Move along now | end
+gang | We're done talking | do=arms end
+@walking
+street | Ay, slow down. We're walking, not running from something. Right?
+party | Is this a pub crawl? Please say it's a pub crawl
+old | Back in my day we had cars for this

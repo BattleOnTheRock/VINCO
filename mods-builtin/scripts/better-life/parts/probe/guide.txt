@@ -1,0 +1,6 @@
+title: Game probe
+For testers. It asks the game for values and writes the answers to the log, and it has a row for each open question.
+The driving test says on the screen which of the game's counters fired; the Try rows change your car or character and read before and after.
+The *Measure* rows put people and things in front of you, look what the game does with them and clear them away again.
+"Learn what people say" writes down which recorded lines people near you use, each once, with the situation.
+Nothing is read or changed until you press a row on its page. The log is what we need back.

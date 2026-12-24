@@ -1,0 +1,12 @@
+# The lists of natives. nativeheadertest compiles all three as they are: natives.h beside a made-up invoke.h, so that it shows which cells go out.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+  add_test(NAME native_lists_test COMMAND ${Python3_EXECUTABLE} -I -B ${S}/tests/native_lists_test.py)
+  add_test(NAME check_licences_test COMMAND ${Python3_EXECUTABLE} -I -B ${S}/tools/check_licences.py --self-test)
+else()
+  message(STATUS "left out: native_lists_test, check_licences_test (no Python 3)")
+endif()
+set(T0_WORK "${CMAKE_BINARY_DIR}/work/nativeheader")
+configure_file(${S}/sdk/vinco/natives.h ${T0_WORK}/natives.h COPYONLY)
+configure_file(${S}/tests/support/made_up_invoke.h ${T0_WORK}/invoke.h COPYONLY)
+vinco_test(nativeheadertest SOURCES tests/nativeheadertest.cpp INCLUDES ${T0_WORK})

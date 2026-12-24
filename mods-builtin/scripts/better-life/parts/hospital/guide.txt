@@ -1,0 +1,8 @@
+title: Hospital
+*Call an ambulance* on this page or on the phone: a driver and two medics come to you. Stand still while they look after you.
+Then choose: *ride with them*, be *there at once*, or stay. During the ride one key takes you there or lets you out.
+At the hospital the doctor asks three times: *examination*, *treatment*, and what you take home. Every answer shows its price.
+Break it off whenever you like. Only what was done is on the bill. With *Economy* a health insurance pays its part.
+Somebody lies hurt? *Get them to a hospital*: by ambulance, or in your own car. It costs you nothing, and you can *visit* them for three days.
+Thirteen hospitals are *red markers* on the map. A doctor stands outside: talk to them.
+*Go inside* and *Wake up in hospital after dying* are off and in testing. Two hospitals have rooms at all.

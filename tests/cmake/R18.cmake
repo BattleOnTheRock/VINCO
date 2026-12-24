@@ -1,0 +1,17 @@
+# The loose ends of the program: the tests of the parts that this package changes, so that they run with it.
+include(${CMAKE_CURRENT_LIST_DIR}/H-B.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/H-D.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/R2.cmake)
+vinco_test(inputlayerstest SOURCES tests/inputlayerstest.cpp)  # R4.cmake also has the walk through the real menu, once is enough
+vinco_test(menukeytest SOURCES tests/menukeytest.cpp)
+vinco_test(leavingtest SOURCES tests/leavingtest.cpp)
+include(${CMAKE_CURRENT_LIST_DIR}/K8.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/K9.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/K1.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/R1.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/R3.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/K3.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/K10.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/K11.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/K5.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/L-F.cmake)

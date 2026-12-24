@@ -1,0 +1,36 @@
+# Fixed speed cameras for Traffic rules: the camera stands at the road nearest to each of these places: kind|x|y|z|name (z: the ground there, metres, a little off).
+# Taken from places.txt of Map markers, which was made from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: 30 petrol stations, hospitals, schools and stadiums picked so that they lie far apart. This file stays under CC BY 4.0; the mod around it has its own licence.
+# Placed by people on a map, so some are a little off.
+gas|-16.0|2220.8|2|Arrow Gas - Decor District
+gas|-1699.2|-1756.8|6|Southside Gas Station (North)
+hospital|1688.0|-1118.0|5|Dalton Island Medical Center
+gas|-1056.7|202.6|2|RON Gas Station
+school|1561.2|634.4|4|VC Bartending School
+hospital|-1414.4|2876.8|10|Donald West Medical Center
+gas|944.0|2899.2|6|Xero Gas - Washington Beach
+gas|-979.2|1596.8|4|Arrow Gas - La Perle
+gas|-1590.4|-668.8|2|Arrow Gas - VCIA
+stadium|-1612.1|1050.3|2|Fleeca Field
+hospital|1036.8|2105.6|2|St. Vitus Medical Center
+stadium|-304.2|456.5|5|Sahara Arena
+stadium|-162.1|2988.0|2|Vice City Casino Racetrack
+gas|-876.8|883.2|2|Vargo's Gas
+gas|-777.6|2832.0|7|Arrow Gas Station
+gas|1628.0|130.2|2|LTD Gas Station, Vice Beach
+gas|-5766.4|6620.8|14|Globe Oil Gas - Grayson
+hospital|-6862.3|-130.2|6|Capri Regional Medical Center
+hospital|-2723.0|-6127.0|3|Key Lento Medical Offices
+gas|-1431.9|6359.5|40|24/7
+gas|-4825.6|-3395.2|2|Globe Oil Gas - Watson Bay
+gas|-6547.2|3123.2|2|Oyster Point Gas Stop
+stadium|-4006.6|4756.3|25|Thrillbilly Mud Club
+gas|-3305.6|8003.2|28|Buck Creek Country Store
+gas|-4485.0|240.0|9|24/7 Gas Station
+gas|-2569.6|-3611.4|8|LTD Gas Station, Hamlet
+gas|-3357.9|2797.7|12|247 Gas Station
+gas|-2665.6|4153.6|23|Xero Gas Station
+gas|-5292.8|3568.0|64|Alpha Gas Station
+gas|-4083.2|-2374.4|26|Mariana County Gas Station

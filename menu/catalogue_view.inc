@@ -28,13 +28,13 @@ CatCounts g_catCounts[4];
 const char* const kVehicleFamilies[] = {"All",    "Cars", "Bikes", "Work & service", "Emergency & military",
                                         "Air",    "Water", "Unsorted"};
 // Family of each Hangar class group (kVehicleClassGroups order).
-constexpr int kVehicleFamilyOfGroup[] = {0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 6, 5, 5, 4, 4, 3, 3, 3, 3, 3, 3, 3, 7};
+constexpr int kVehicleFamilyOfGroup[] = {0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 6, 5, 5, 4, 3, 3, 7};
 static_assert(static_cast<int>(std::size(kVehicleFamilyOfGroup)) == kVehicleClassGroupCount, "one family per class group");
 struct CatToken {
     const char* token;
     const char* label;
 };
-// The dictionary's class column (tools/names_from_reference_docs.py): ped and animal groups.
+// The dictionary's class column (tools/model_names.py): ped and animal groups.
 const CatToken kPedFamilies[] = {{"", "All"},       {"civilian", "Civilians"}, {"worker", "Workers"},
                                  {"story", "Story characters"}, {"police", "Police"}, {"gang", "Gangs"},
                                  {"security", "Security"}, {"", "Unsorted"}};
@@ -246,7 +246,7 @@ void catRebuild(int page) {
         return x.name < y.name;
     });
     const int maxIndex = indices.empty() ? 0 : static_cast<int>(indices.size() - 1);
-    g_cursor[page] = std::clamp(g_cursor[page], 0, maxIndex);
+    g_book.chosen[page] = std::clamp(g_book.chosen[page], 0, maxIndex);
 }
 
 // Left list: "All ...", the families with models, then RESEARCH. People & animals list both pages.
@@ -282,7 +282,7 @@ void catApply(int page, int family) {
     CatState& st = g_cat[catSlot(page)];
     st.family = family;
     st.chipOn = false;
-    g_cursor[page] = 0;
+    g_book.chosen[page] = 0;
     g_searchActive = false;
     if (page != currentPage()) openWorkspace(page);  // People <-> Animals
     rebuildLibraryFilter(page);
@@ -301,18 +301,24 @@ void catPickChip(int page, int index) {  // 0 all, 1.. a chip
     const auto& chips = g_catCounts[catSlot(page)].chips;
     st.chipOn = index > 0 && static_cast<size_t>(index) <= chips.size();
     if (st.chipOn) st.chip = chips[static_cast<size_t>(index - 1)].first;
-    g_cursor[page] = 0;
+    g_book.chosen[page] = 0;
     rebuildLibraryFilter(page);
 }
+void cycleMenuPage(int direction);  // menu.cpp
 void catStepChip(int page, int direction) {
     const int slot = catSlot(page);
     const auto& chips = g_catCounts[slot].chips;
-    if (chips.empty()) return catStepFamily(page, direction);  // no classes here: NUM 7/9 walk the families
+    if (chips.empty()) return cycleMenuPage(direction);  // no classes here: NUM 7/9 change the tab, as on every page
     int at = 0;
     if (g_cat[slot].chipOn)
         for (size_t i = 0; i < chips.size(); ++i)
             if (chips[i].first == g_cat[slot].chip) at = static_cast<int>(i) + 1;
-    catPickChip(page, vhhub::wrap(at + direction, static_cast<int>(chips.size()) + 1));
+    const int next = at + direction;
+    if (next < 0 || next > static_cast<int>(chips.size())) {  // past the first or the last class: on to the next tab
+        catPickChip(page, 0);                                 // (until 2026-12-22 they went round and never led out)
+        return cycleMenuPage(direction);
+    }
+    catPickChip(page, next);
 }
 const char* catName(int page) {
     return page == VEHICLE_HANGAR_P ? "Hangar" : page == PROP_LIBRARY_P ? "Props" : "People & animals";
@@ -354,7 +360,7 @@ void catDrawStrip(int page) {
         const std::string hint = st.family == kCatNoName ? "Models the logger saw that have no name yet"
                                  : st.family == 0      ? "Choose a category on the left (PGUP/PGDN)"
                                                        : catFamilyLabel(slot, st.family);
-        vhhub::TC(vhui::clip(hint, static_cast<size_t>(std::max(8.f, (rx - x) / 7.f))), x, y, h, 13,
+        vhhub::TC(vhui::cutTo(hint, 13, rx - x), x, y, h, 13,
                   st.family > 0 && st.family != kCatNoName ? vhui::kSoft : vhui::kDimText);
         return;
     }
@@ -396,15 +402,15 @@ void catDrawInspector(int page, const vhcatalog::ModelRecord* record, int pos, i
     }
     drawThumbnail(*record, img);
     float y = img.y + img.h + 14;
-    for (const auto& line : vhui::wrapText(catTitle(page, *record), static_cast<size_t>(w / (21 * 0.52f)), 2)) {
+    for (const auto& line : vhui::wrapTo(catTitle(page, *record), 21, w, 2)) {
         vhhub::T(line, x, y, 21, vhui::kText);
         y += 28;
     }
-    vhhub::T(vhui::clip(catSubline(page, *record), 46), x, y, 13, vhui::kMuted);
+    vhhub::T(vhui::cutTo(catSubline(page, *record), 13, w), x, y, 13, vhui::kMuted);
     y += 30;
     auto kv = [&](const std::string& k, const std::string& v) {
         vhhub::T(vhui::upper(k), x, y + 1, 11, vhui::kDimText);
-        vhhub::T(vhui::clip(v, 30), x + 116, y, 13, vhui::kSoft);
+        vhhub::T(vhui::cutTo(v, 13, w - 116), x + 116, y, 13, vhui::kSoft);
         y += 22;
     };
     const int slot = catSlot(page);
@@ -448,8 +454,8 @@ void catDrawInspector(int page, const vhcatalog::ModelRecord* record, int pos, i
                                  ? "EXPERIMENTAL \xC2\xB7 LOCKED - turn on SETTINGS > Labs > Enable experimental library spawning."
                                  : page == VEHICLE_HANGAR_P
                                  ? "Experimental spawn. + GET IN puts you at the wheel (boats, aircraft, big trucks). Remembered for Delete my spawned entities."
-                                 : "Experimental spawn; spawned entities are remembered (Settings > Delete my spawned entities).";
-    for (const auto& line : vhui::wrapText(note, 50, 2)) {
+                                 : "Experimental spawn; spawned entities are remembered (WORLD > Build > Delete my spawned entities).";
+    for (const auto& line : vhui::wrapTo(note, 12, w, 2)) {
         vhhub::T(line, x, y, 12, player || !g_allowLibrarySpawn ? vhui::kAmber : vhui::kMuted);
         y += 18;
     }
@@ -466,11 +472,11 @@ void catDrawInspector(int page, const vhcatalog::ModelRecord* record, int pos, i
     const std::string inner = catInnerName(record->model_name);
     kv("Model name", inner.empty() ? record->model_name : inner);
     kv("Model key", record->model_hash);
-    kv("Name from", record->user_name.empty() ? record->name_source : std::string("user (") + shorten(record->model_name, 20) + ")");
+    kv("Name from", record->user_name.empty() ? record->name_source : "user (" + record->model_name + ")");
     kv("Class token", record->model_class.empty() ? std::string("-") : record->model_class);
-    for (const auto& line : vhui::wrapText(record->traits.empty() ? "Traits: none yet (read while the logger scans this model)."
-                                                                 : "Traits (auto): " + record->traits,
-                                           50, 3)) {
+    for (const auto& line : vhui::wrapTo(record->traits.empty() ? "Traits: none yet (read while the logger scans this model)."
+                                                               : "Traits (auto): " + record->traits,
+                                         12, w, 3)) {
         vhhub::T(line, x, y, 12, vhui::kMuted);
         y += 18;
     }
@@ -489,7 +495,7 @@ void drawLibraryPage(int activePage) {
     auto& records = libraryRecords(activePage);
     const auto& visible = filteredLibraryIndices(activePage);
     const int n = static_cast<int>(visible.size());
-    int& selectedPos = g_cursor[activePage];
+    int& selectedPos = g_book.chosen[activePage];
     selectedPos = std::clamp(selectedPos, 0, std::max(0, n - 1));
 
     std::vector<vhui::Category> cats;

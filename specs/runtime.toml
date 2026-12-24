@@ -1,7 +1,7 @@
 # Runtime matrix (ROADMAP.md, P0 stability): where VINCO runs, game build x layer x system, and how sure we are.
 # status: "confirmed" (in-game, by the maintainer or a user's log), "expected" (should work, not tested),
 #         "unsupported" (known not to work). Rendered into the wiki by tools/build_wiki.py.
-# Add a line when someone reports a result (issue with the first lines of ViceHook_<date>.log).
+# Add a line when someone reports a result (issue with the first lines of VINCOHook_<date>.log).
 
 [[run]]
 build = "1.0.2.1"
@@ -9,8 +9,8 @@ layer = "VODKA 0.8.x"
 system = "Windows 11"
 status = "confirmed"
 since = "2026-12-19"
-versions = "0.5.0 to 0.8.1"
-notes = "Main test setup since 2026-12-19. VODKA loads ViceHook.dll; ViceMenu.asi is loaded by ViceHook."
+versions = "0.5.0 to 0.8.1, 1.0.0"
+notes = "Main test setup since 2026-12-19. VODKA loads VINCOHook.dll, the only file of ours in the mods folder; VINCOHook starts VINCO/VINCO.asi. The hook that is new in 1.0.0 ran through the complete test on 2026-12-24."
 
 [[run]]
 build = "1.0.2.1"
@@ -46,7 +46,7 @@ system = "Windows"
 status = "expected"
 since = ""
 versions = ""
-notes = "ViceHook itself is tested there by its author; VINCO is not."
+notes = "Not tested. Needed is only that the layer loads VINCOHook.dll from its mods folder."
 
 [[run]]
 build = "1.0.2.1"
@@ -55,7 +55,7 @@ system = "Windows"
 status = "expected"
 since = ""
 versions = ""
-notes = "ViceHook finds the game image by its debug record; not tested."
+notes = "VINCOHook finds the game image by its debug record; not tested."
 
 [[run]]
 build = "any other build"

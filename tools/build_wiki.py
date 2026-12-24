@@ -3,13 +3,14 @@
 Usage: python -I tools/build_wiki.py [--out docs/wiki] [--check]
 
 One source of truth: the menu pages and their maturity come from the menu source (tools/list_features.py), the
-feature specifications from specs/features.toml, the long texts from README.md, ROADMAP.md and docs/lua-api.md.
+feature specifications from specs/features.toml, the long texts from README.md, ROADMAP.md and the pages in docs/.
 The pages are plain Markdown for the repository's wiki (github.com/<owner>/<repo>/wiki): the file name is the page
 name. --check only validates the specs and that the pages on disk are current (used by the release gate); it exits 1
 with the reasons otherwise.
 """
 import argparse
 import pathlib
+import posixpath
 import re
 import sys
 import tomllib
@@ -17,6 +18,7 @@ import tomllib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import list_features as lf  # noqa: E402
+import lua_api  # noqa: E402
 
 REPO = "BattleOnTheRock/VINCO"
 BLOB = f"https://github.com/{REPO}/blob/main/"
@@ -55,19 +57,36 @@ def readme_sections():
     return out
 
 
-def fix_links(md):
-    """Repository-relative links and pictures of README / docs work from the wiki too."""
+def fix_links(md, page="README.md"):
+    """Relative links and pictures of a repository page work from the wiki too."""
+    def full(target, picture):
+        if target.startswith("#"):
+            return f"https://github.com/{REPO}{target}" if page == "README.md" else f"{BLOB}{page}{target}"
+        return (RAW if picture else BLOB) + posixpath.normpath(posixpath.join(posixpath.dirname(page), target))
+
     def repl(m):
         bang, label, target = m.group(1), m.group(2), m.group(3)
-        if re.match(r"[a-z]+:", target) or target.startswith("#"):
-            if target.startswith("#"):
-                return f"{bang}[{label}](https://github.com/{REPO}#{target[1:]})"
-            return m.group(0)
-        target = target.lstrip("./")
-        return f"{bang}[{label}]({(RAW if bang else BLOB) + target})"
+        return m.group(0) if re.match(r"[a-z]+:", target) else f"{bang}[{label}]({full(target, bang)})"
     md = re.sub(r"(!?)\[([^\]]*)\]\(([^)\s]+)\)", repl, md)
-    md = re.sub(r'(src|href)="(docs/[^"]+)"', lambda m: f'{m.group(1)}="{(RAW if m.group(1) == "src" else BLOB) + m.group(2)}"', md)
-    return md
+    return re.sub(r'(src|href)="(?![a-z]+:)([^"]+)"', lambda m: f'{m.group(1)}="{full(m.group(2), m.group(1) == "src")}"', md)
+
+
+def doc_page(name):
+    """A page of docs/ without its title and its way back, for the wiki; "PAGE.md#Heading" takes that section only."""
+    name, _, section = name.partition("#")
+    text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+    text = re.sub(r"\A# .*\n", "", text)
+    text = re.sub(r"^\[← .*\n", "", text, count=1, flags=re.M)
+    if section:
+        text = re.split(r"\n(?=## )", text.split(f"\n## {section}\n", 1)[1], maxsplit=1)[0]
+    return fix_links(text.strip("\n"), f"docs/{name}")
+
+
+def root_page(name, until=None):
+    """A page of the root as one part of a wiki page: headings one step deeper, without the marks for tools/check_licences.py."""
+    text = (ROOT / name).read_text(encoding="utf-8")
+    text = re.sub(r"[ \t]*<!--.*?-->", "", text.split(until)[0] if until else text, flags=re.S)
+    return fix_links(re.sub(r"^(#+ )", r"#\1", text, flags=re.M).strip("\n"), name)
 
 
 def load_specs():
@@ -207,6 +226,7 @@ def build(out_dir):
     sections = readme_sections()
     specs = load_specs()
     rows = menu_rows()
+    counted = lf.distinct_rows(*lf.collect())  # every number of rows in the wiki is the one of docs/FEATURES.md and the main page
     mods = builtin_mods()
     by_row = {(s.get("tab"), s.get("row")): s for s in specs.values() if "mod" not in s}
     pages = {}
@@ -218,13 +238,16 @@ def build(out_dir):
             groups.append(r[0])
 
     # Home and sidebar
-    counts = {lvl: sum(1 for r in rows if r[5] == lvl) for lvl, _ in lf.LEVELS}
+    counts = {lvl: sum(1 for _, states in counted if states[0] == lvl) for lvl, _ in lf.LEVELS}
     pages["Home"] = "\n".join([
         "# VINCØ wiki",
         "",
-        "VINCØ is a mouse-and-keyboard mod menu and **mod loader** for GTA VI (story mode, game build 1.0.2.1): about "
-        f"{len(rows)} menu rows, widgets for the game screen and Lua mods with their own pages. This wiki is built from "
+        "VINCØ is a mod menu, a **mod loader** and a platform for Lua mods for GTA VI (story mode, game build 1.0.2.1): about "
+        f"{len(counted)} menu rows, widgets for the game screen and Lua mods with their own pages. This wiki is built from "
         "the repository, so it matches the release it was made with.",
+        "",
+        "**The newest version is 1.0 Preview Alpha.** It is the one to use, but it is not finished: expect bugs and back up your saves. "
+        "All versions before it are outdated, please do not use them any longer.",
         "",
         "## Start here",
         "",
@@ -241,7 +264,7 @@ def build(out_dir):
         "",
         *[f"- [[{g}|Menu-{g}]]" for g in groups],
         "",
-        f"Maturity of the {len(rows)} rows: " + ", ".join(f"{counts[l]} {l}" for l, _ in lf.LEVELS) + ". See [[Feature maturity|Feature-maturity]].",
+        f"Maturity of the {len(counted)} rows (one that stands in two places counts once): " + ", ".join(f"{counts[l]} {l}" for l, _ in lf.LEVELS) + ". See [[Feature maturity|Feature-maturity]].",
         "",
         "## Quality",
         "",
@@ -249,7 +272,7 @@ def build(out_dir):
         "- [[In-game test matrix|In-game-test-matrix]] – what to test in game, and how",
         "- [[Runtime matrix|Runtime-matrix]] – game builds, layers and systems VINCØ runs on",
         "- [[Research database|Research-database]] – what is known, blocked and next, per topic",
-        "- [[Roadmap]] – the way to 1.0",
+        "- [[Roadmap]] – where VINCØ comes from, what 1.0 Preview Alpha is and what comes next",
         "",
         f"Download: [Releases](https://github.com/{REPO}/releases) · Source and README: [{REPO}](https://github.com/{REPO})",
     ])
@@ -263,62 +286,52 @@ def build(out_dir):
         "- [[Privacy and safety|Privacy-and-safety]]", "- [[Building]]", "- [[Credits and licences|Credits-and-licences]]",
     ])
 
-    # Pages taken from README sections
-    def from_readme(title, *names, intro=""):
-        parts = [f"# {title}", ""] + ([intro, ""] if intro else [])
+    # Pages taken from docs/ and from README sections. A section that is not there is a mistake, not an empty page.
+    def from_readme(*names):
+        parts = []
         for n in names:
-            if n in sections:
-                parts += [f"## {n}" if len(names) > 1 else "", fix_links(sections[n]), ""]
-        pages[page_name(title)] = "\n".join(parts).replace("\n\n\n", "\n\n")
-    from_readme("Installation", "Compatibility", "Quick start")
-    from_readme("Controls and menu", "Controls", "Using the menu")
-    from_readme("Widgets", "Widgets")
-    from_readme("Labs and risky rows", "Labs and risky rows")
-    from_readme("Known issues", "Known issues and work in progress")
-    from_readme("Troubleshooting", "Logs and troubleshooting")
-    from_readme("Privacy and safety", "Privacy and safety")
-    from_readme("Building", "Building by hand and tests")
-    from_readme("Credits and licences", "Sources, licences and checksums", "Special thanks", "Licence and legal")
+            if n not in sections:
+                problems.append(f"wiki: README.md has no section '{n}'")
+                continue
+            parts += [f"## {n}", "", fix_links(sections[n]), ""]
+        return "\n".join(parts)
+    for title, *sources in (
+            ("Installation", "INSTALL.md"), ("Controls and menu", "USING.md"), ("Widgets", "WIDGETS.md"),
+            ("Labs and risky rows", "USING.md#Labs and risky rows"), ("Known issues", "KNOWN-ISSUES.md"),
+            ("Troubleshooting", "TROUBLESHOOTING.md"), ("Privacy and safety", ("Privacy and safety",)), ("Building", "BUILDING.md"),
+            ):
+        body = "\n\n".join(doc_page(s) if isinstance(s, str) else from_readme(*s) for s in sources)
+        if len(sources) == 1 and isinstance(sources[0], tuple):  # the page's title is the section's
+            body = body.partition("\n")[2]
+        pages[page_name(title)] = re.sub(r"\n{3,}", "\n\n", f"# {title}\n\n{body}")
+
+    pages["Credits-and-licences"] = re.sub(r"\n{3,}", "\n\n", "\n\n".join(
+        ["# Credits and licences", root_page("LICENSE-EXPLAINED.md"), root_page("CREDITS.md"), root_page("NOTICE.md", "\n---\n")]))
 
     # Lua mods: the built-in ones and the API reference
     api = (ROOT / "docs" / "lua-api.md").read_text(encoding="utf-8")
     api = re.sub(r"^# .*\n", "", api, count=1)
     spec_of_mod = {s["mod"]: s for s in specs.values() if "mod" in s}
     lines = ["# Lua mods", "", "VINCØ loads Lua mods from `mods\\scripts` (one folder each, `main.lua` + `manifest.ini`). "
-             "The release brings these built-in mods, all **off** until you switch them on in *MODS › Built-in*; all "
+             "The release brings these built-in mods, all **off** until you switch them on in *MODS › Library*; all "
              "are in testing.", "", "| Mod | Folder | What it does | Spec |", "|---|---|---|---|"]
     for folder, name, line in mods:
         s = spec_of_mod.get(folder)
         lines.append(f"| {name} | `{folder}` | {line} | {f'[`{s['id']}`](Feature-specifications#{anchor(s['id'])})' if s else '–'} |")
-    lines += ["", "# Lua API reference", "", fix_links(api)]
+    lines += ["", "# Lua API reference", "", fix_links(api, "docs/lua-api.md")]
     pages["Lua-mods"] = "\n".join(lines)
 
-    # Lua API index (0.8.5): generated from the registrations in menu/luahost.cpp; every function must be in lua-api.md
-    src = (ROOT / "menu" / "luahost.cpp").read_text(encoding="utf-8")
-    raw_api = (ROOT / "docs" / "lua-api.md").read_text(encoding="utf-8")
-    tables = {m.group(1): re.findall(r'\{"(\w+)",\s*(\w+)\}', m.group(2))
-              for m in re.finditer(r"static const luaL_Reg (\w+)\[\] = \{([^;]*?)\{nullptr, nullptr\}\};", src)}
-    perm_of = {}
-    for m in re.finditer(r'static const char\* const (\w+)\[\] = \{([^}]*)\};', src[src.index("permissions() {"):]):
-        for f in re.findall(r'"(\w+)"', m.group(2)):
-            perm_of[f] = m.group(1)
-    prefix = {"vh": "vh.", "page": "page:", "json": "vh.json.", "store": "vh.store.", "hud": "vh.hud."}
-    lines = ["# Lua API index", "", "Every function a Lua mod can call, generated from the registrations in "
-             f"[`menu/luahost.cpp`]({BLOB}menu/luahost.cpp). The descriptions are in [[Lua mods|Lua-mods]] (from "
-             "`docs/lua-api.md`). **Permission**: the `manifest.ini` line a mod needs for it when it has a `permissions` "
-             "line (without one, everything is allowed).", "", "| Function | Permission |", "|---|---|"]
-    count = 0
-    for table in ("vh", "page", "json", "store", "hud"):
-        for name, _ in sorted(tables.get(table, [])):
-            full = prefix[table] + name
-            short = ("." if table != "page" else ":") + name + "("
-            if full not in raw_api and short not in raw_api:
-                problems.append(f"Lua API: {full} is registered in luahost.cpp but not described in docs/lua-api.md")
-            lines.append(f"| `{full}` | {perm_of.get(name, '–')} |")
-            count += 1
-    if count < 60:
-        problems.append(f"Lua API index: only {count} functions found in luahost.cpp - the parser needs a look")
-    lines += ["", f"{count} functions."]
+    # Lua API index: the table of the Lua host (tools/lua_api.py). What the page and the table do not both have is a fault.
+    problems += [f"Lua API: {fault}" for fault in lua_api.faults(ROOT)]
+    entries, _ = lua_api.read_api(ROOT)
+    lines = ["# Lua API index", "", f"Every function a Lua mod can call, from the table in [`menu/lua`]({BLOB}menu/lua/api.cpp). "
+             "The descriptions are in [[Lua mods|Lua-mods]] (from `docs/lua-api.md`). **Permission**: the word that the "
+             "`permissions` line of the mod's `manifest.ini` has to name (without such a line, everything is allowed).",
+             "They stand here in the order of that table: by subject, and there by group."]
+    for chapter in dict.fromkeys(e.chapter for e in entries):
+        lines += ["", f"## {chapter}", "", "| Function | Permission |", "|---|---|"]
+        lines += [f"| `{e.full}` | {e.permission or '–'} |" for e in entries if e.chapter == chapter]
+    lines += ["", f"{len(entries)} functions."]
     pages["Lua-API-index"] = "\n".join(lines)
 
     # Menu pages: one per group
@@ -348,7 +361,7 @@ def build(out_dir):
         "| Level | Meaning | Rows |", "|---|---|---|",
         *[f"| **{l}** | {d} | {counts[l]} |" for l, d in lf.LEVELS], "",
         "**Risk** is separate: *risky* rows can change the rest of the playthrough and ask before they run "
-        f"({sum(1 for r in rows if r[6])} rows).", "",
+        f"({sum('risky' in states for _, states in counted)} rows).", "",
         "A row moves up when its in-game test passes and the row text records the date (*Testing* or *Released* → "
         "*Stable*); a Lab row leaves Labs only after an in-game test with a log line that proves the effect.",
     ])
@@ -358,7 +371,7 @@ def build(out_dir):
              "Each feature gets a short specification with clear acceptance criteria. Source: "
              f"[`specs/features.toml`]({BLOB}specs/features.toml). Features that change the save carry three more "
              "criteria (what is written, after a reload, undo).", "",
-             f"{len(specs)} of {len(rows)} menu rows (and built-in mods) are specified so far; the rest show *–* on the "
+             f"{len(specs)} features are specified so far (rows of the menu and built-in mods); the other rows show *–* on the "
              "menu pages. Every new feature gets one.", ""]
     for sid in sorted(specs):
         s = specs[sid]
@@ -380,8 +393,8 @@ def build(out_dir):
         lines.append(f"| {r[0]} | {r[1]} | {feat} | {r[5]} | {how.replace('|', '/')} |")
     for folder, name, _ in mods:
         s = spec_of_mod.get(folder)
-        lines.append(f"| MODS | Built-in | {f'[{name}](Feature-specifications#{anchor(s['id'])})' if s else name} | Testing | "
-                     f"{s['test'] if s else 'Switch it on in MODS › Built-in and follow its guide.'} |")
+        lines.append(f"| MODS | Library | {f'[{name}](Feature-specifications#{anchor(s['id'])})' if s else name} | Testing | "
+                     f"{s['test'] if s else 'Switch it on in MODS › Library and follow its guide.'} |")
     pages["In-game-test-matrix"] = "\n".join(lines)
 
     # Runtime matrix (specs/runtime.toml)
@@ -390,7 +403,7 @@ def build(out_dir):
     lines = ["# Runtime matrix", "",
              "Where VINCØ runs: game build × layer × system, and how sure we are. Source: "
              f"[`specs/runtime.toml`]({BLOB}specs/runtime.toml). Tried another combination? Please "
-             f"[open an issue](https://github.com/{REPO}/issues) with the first lines of `ViceLogs\\ViceHook_<date>.log`.", "",
+             f"[open an issue](https://github.com/{REPO}/issues) with the first lines of `VINCO/logs/VINCOHook_<date>.log`.", "",
              "| Game build | Layer | System | Status | Since | VINCØ versions | Notes |", "|---|---|---|---|---|---|---|"]
     for r in runs:
         lines.append(f"| {r['build']} | {r['layer']} | {r['system']} | {mark.get(r['status'], r['status'])} | "
@@ -404,8 +417,8 @@ def build(out_dir):
     order = {"open": 0, "blocked": 1, "solved": 2, "rejected": 3}
     lines = ["# Research database", "",
              "Every research topic in one place: what is known, what blocks it and what comes next. Source: "
-             f"[`specs/research.toml`]({BLOB}specs/research.toml). Facts from GPL projects are used as facts only, never "
-             "their code. Natives are never guessed.", ""]
+             f"[`specs/research.toml`]({BLOB}specs/research.toml). What we learned from others: "
+             "[[Credits and licences|Credits-and-licences]]. Natives are never guessed.", ""]
     for status in ("open", "blocked", "solved", "rejected"):
         group = [x for x in topics if x["status"] == status]
         if not group:
@@ -417,8 +430,8 @@ def build(out_dir):
     pages["Research-database"] = "\n".join(lines)
 
     # Roadmap and FAQ
-    pages["Roadmap"] = fix_links((ROOT / "ROADMAP.md").read_text(encoding="utf-8"))
-    pages["Beta-programme"] = fix_links((ROOT / "docs" / "BETA.md").read_text(encoding="utf-8"))
+    pages["Roadmap"] = fix_links((ROOT / "ROADMAP.md").read_text(encoding="utf-8"), "ROADMAP.md")
+    pages["Beta-programme"] = fix_links((ROOT / "docs" / "BETA.md").read_text(encoding="utf-8"), "docs/BETA.md")
     pages["FAQ"] = "\n".join([
         "# FAQ", "",
         "**Which game version?** Build 1.0.2.1 of GTA VI on PC, story mode. Other builds: the menu says so and switches "
@@ -427,7 +440,7 @@ def build(out_dir):
         "**Is it safe for my save?** Rows that can change the rest of the playthrough are *risky* and ask first; the menu "
         "warns when the game saves with Lua mods on. Keep a copy of your save before trying Lab rows.", "",
         "**Online?** No. Story mode only.", "",
-        "**Where are the logs?** `mods\\ViceLogs` (see [[Troubleshooting]]).", "",
+        "**Where are the logs?** `mods\\VINCO/logs` (see [[Troubleshooting]]).", "",
         "**A row does nothing.** Check its maturity on the menu pages and the [[Known issues|Known-issues]]; then open an "
         f"issue with the log: [issues](https://github.com/{REPO}/issues).", "",
         "**Can I write my own mod?** Yes: a folder in `mods\\scripts` with `main.lua` and `manifest.ini`; see [[Lua mods|Lua-mods]].",

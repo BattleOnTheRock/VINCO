@@ -1,4 +1,7 @@
 title: Speed records
-Just drive: the mod keeps your top speed, your 0-100 kph (or 0-60 mph) time and your longest jump, overall and per vehicle.
-Top speed counts when you slow down by 10 kph, the sprint from a standstill, jumps from 1 s in the air.
-A note shows when you beat a record. The mod's page shows them; nothing in the game changes.
+Just drive: the mod keeps your best speed, sprint, quarter mile, braking distance and longest jump, for *every model*, *every class* and the fastest *streets*.
+do car: Get into the car you want to try.
+Bronze, silver and gold are measured against what the car can do. Each game day has a small *task*; the panel shows it.
+Rebuilding a car? Press *Remember it as it is now* first, and see afterwards what it has brought.
+*Quarter mile from the lights*: stand still, close the menu, go when *GO!* appears. Moving early is a jump start.
+*Challenge the car beside you*: stand side by side at the lights. 300 m, for honour or for a stake you choose in the settings. You can win three stakes a day.

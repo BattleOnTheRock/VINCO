@@ -1,0 +1,8 @@
+title: Air service
+Orders for a helicopter or a plane that *you* fly. Everything is on the mod's panel: *MODS > Library > Air service > OPEN*.
+Get into a machine. None there? At a landing pad or an airfield press *Put a helicopter here*: it costs a fifth of your pay.
+do event air_done: Take an order on the panel and fly to the yellow marker. The line at the top shows the way and the time.
+*Freight* and *urgent* flights: land in the circle and stand still until it is loaded. On a hospital roof only a helicopter fits.
+*Sightseeing*: fly over three sights, not too low and not too high, then land. *Search*: fly low and slowly until you see them.
+Five stars for a *calm flight*, a *soft landing* near the middle and being *on time*.
+Five ranks open medium machines, *night flights*, big machines and tours. Your *flight log* lies with your documents on the phone.

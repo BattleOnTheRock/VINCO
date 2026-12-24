@@ -35,11 +35,6 @@
 Lua mods and plugins, and a platform on which others can build mods of their own. It began as a menu on the open-source
 [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich. Since 1.0.0 the hook, the loader and the menu are VINCØ's own.
 
-> [!NOTE]
-> **1.0 Preview Alpha is about to be released.** This page is here already, the download and the new program code follow. Until then the links to
-> the release lead nowhere, and the code in this repository is still that of 0.10.0, under its MIT licence.
-> **Until then [0.9.0](https://github.com/BattleOnTheRock/VINCO/releases/tag/v0.9.0) is the version to download**, with its [own main page](https://github.com/BattleOnTheRock/VINCO/blob/v0.9.0/README.md).
-
 > [!WARNING]
 > **This is VINCØ 1.0 Preview Alpha: the newest version and the one to use, but it is not finished.** Many parts are a first stage and
 > have had little real play time. Much of it has only run in an automatic test in the game so far.
@@ -439,7 +434,7 @@ The plan for everyday life and the law, which is not a promise: **[docs/ROADMAP.
 The **[wiki](https://github.com/BattleOnTheRock/VINCO/wiki)** is built from this repository: every menu group with each row's maturity, the
 [feature specifications](specs/features.toml), the in-game test matrix, the Lua API and the FAQ. The same pages are in [`docs/wiki`](docs/wiki/Home.md).
 
-**Want to help?** Try something, then write what you saw: [how testing works](docs/BETA.md), [issue forms](https://github.com/BattleOnTheRock/VINCO/issues/new/choose).
+**Want to help? Let the game test itself.** All our test scripts are in the menu: *SETTINGS › Labs* on, then *SETTINGS › Release test*, hands off, and send us the log. [How it works, and which files](docs/releases/1.0.0.md#help-us-let-the-game-test-itself). Or try something yourself, then write what you saw: [how testing works](docs/BETA.md), [issue forms](https://github.com/BattleOnTheRock/VINCO/issues/new/choose).
 
 ## Privacy and safety
 

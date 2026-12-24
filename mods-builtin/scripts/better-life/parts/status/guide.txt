@@ -1,0 +1,4 @@
+title: Status display
+Health, stamina, focus and your needs in one widget, with marks for what is bad or good.
+*Only what is missing* on its page keeps the screen empty: a line appears for what runs low, and signs for sore muscles, bad nerves and probation.
+Everything about it is set on its own page.

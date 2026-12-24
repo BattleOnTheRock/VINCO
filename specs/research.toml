@@ -1,7 +1,7 @@
 # Research database (ROADMAP.md, P1 features): every open or closed research topic in one structured place.
 # status: "open" (being researched), "blocked" (no known way in this build), "solved" (built; see the rows),
 #         "rejected" (possible, left out on purpose).
-# area: the menu group. sources: open projects or methods (facts only from GPL projects, never their code).
+# area: the menu group. sources: open projects or methods (what was learned from whom: CREDITS.md).
 # Rendered into the wiki (Research database) by tools/build_wiki.py.
 
 [[topic]]
@@ -47,7 +47,7 @@ title = "Full object-pool scan"
 status = "blocked"
 known = "No verified object iterator for this build; the discovery sweep covers what the rays hit."
 next = "Verify a pool iterator against two sources before use."
-sources = "KillianG/gta6-mod-sdk pools (MIT), checked for peds and vehicles only"
+sources = "Pools as gta6-mod-sdk by KillianG reads them, checked for peds and vehicles only"
 
 [[topic]]
 id = "clothing"
@@ -56,7 +56,7 @@ title = "Clothing and the wardrobe"
 status = "solved"
 known = "Built through the game's own look and dressing routines (build 1.0.2.1 only, every routine's first bytes checked); 4,831 catalogue items, 4,701 with pictures."
 next = "-"
-sources = "Kerosene (MIT); own analysis"
+sources = "Learned from Kerosene; own analysis"
 
 [[topic]]
 id = "bank"
@@ -65,7 +65,7 @@ title = "Bank balance"
 status = "solved"
 known = "Deposits go through the game's own transaction (out of Labs after the save test); DEPOSIT confirmed in game."
 next = "-"
-sources = "oakboat/gta6master (MIT, same build); save-garage (GPL, facts only: the bank model)"
+sources = "Learned from gta6master by oakboat (same build) and save-garage by NotHGM (the bank model)"
 
 [[topic]]
 id = "garage-size"
@@ -74,7 +74,7 @@ title = "Garage size beyond the limit"
 status = "solved"
 known = "Every garage can use the game's own 10-spot list in place (Lab, risky); a car copy into a free spot is confirmed; enlarged garages survive save and load."
 next = "In-game check of All garages: 10 spots after more loads."
-sources = "Own analysis; save-garage (GPL, facts only)"
+sources = "Own analysis; learned from save-garage by NotHGM"
 
 [[topic]]
 id = "weapon-wheel"
@@ -83,7 +83,7 @@ title = "Weapon-wheel items and phone contacts"
 status = "rejected"
 known = "Looked at (VISE notes) and left out on purpose on 2026-12-19."
 next = "-"
-sources = "VISE notes (MIT)"
+sources = "The notes of VISE by letilav0"
 
 [[topic]]
 id = "engine-revs"

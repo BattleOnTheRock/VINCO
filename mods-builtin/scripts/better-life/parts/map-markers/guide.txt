@@ -1,0 +1,9 @@
+title: Map markers
+Mark places on your map and find your way back to them.
+*Mark this spot* on the panel drops a marker where you stand, *Mark my waypoint* where you set your waypoint. Up to 20.
+Give each one a name, a colour and a *note* that you read when you come there. *Lead me there* shows an arrow and the distance.
+Get out of your car and it gets a marker of its own; *Lead me to my car* takes you back.
+*Places in Leonida* finds the nearest hospital, fuel station, bank, shop or sight of 46 kinds, says whether it is usually open, and leads you there.
+Places near you carry a *symbol* with name and distance. Switch each kind on or off, change its colour, or *show them on the map*.
+Your *dates* of the next game day and *work* near you have a sign too, when other parts make them.
+The name of the part of town shows when you get there. Homes, clinics and race tracks of other mods are listed here as well.

@@ -1,0 +1,46 @@
+# The Lua host: its foundation, the life of a mod, and the program that runs the mods' own tests.
+# A part built alone may have a menu/mod_index.h with places that others still fill ("// CUT"): the test cannot be compiled there.
+file(STRINGS ${S}/menu/mod_index.h index_open REGEX "^// CUT ")
+if(index_open)
+  message(STATUS "left out: modindextest (menu/mod_index.h has empty places)")
+else()
+  vinco_test(modindextest SOURCES tests/modindextest.cpp ARGS ${S})
+endif()
+
+# menu/lua compiled once for all its tests. The program's own library is taken when there is one.
+if(TARGET vinco_lua)
+  set(LUA_HOST vinco_lua)
+else()
+  set(LUA_HOST vinco_lua_tests)
+  if(NOT TARGET vinco_lua_tests)
+    file(GLOB lua_host_files CONFIGURE_DEPENDS ${S}/menu/lua/*.cpp)
+    add_library(vinco_lua_tests STATIC EXCLUDE_FROM_ALL ${lua_host_files})
+    target_include_directories(vinco_lua_tests PRIVATE ${S}/sdk)
+    target_compile_options(vinco_lua_tests PRIVATE /W4 /utf-8 /EHa /bigobj)
+    target_link_libraries(vinco_lua_tests PUBLIC vinco_lua54)
+  endif()
+endif()
+vinco_test(luabasetest SOURCES tests/luabasetest.cpp LIBS ${LUA_HOST} EHA)
+
+# As long as a function of vh is only announced ("laterOn" in its row), the mods that need it cannot pass: modtest is built, but the
+# built-in mods are no test yet.
+set(LUA_ANNOUNCED "")
+file(GLOB lua_chapters CONFIGURE_DEPENDS ${S}/menu/lua/api_*.cpp)
+foreach(file ${lua_chapters})
+  file(STRINGS ${file} rows REGEX "^    {\"[a-z0-9_.:]+\", laterOn, ")
+  list(APPEND LUA_ANNOUNCED ${rows})
+endforeach()
+# modtest only empties a work folder it has marked as its own (modtest.txt). What modtest left in this build before it did that goes here.
+file(GLOB old_work LIST_DIRECTORIES true ${CMAKE_BINARY_DIR}/work/*/scripts ${CMAKE_BINARY_DIR}/work/*/*/scripts)
+foreach(folder ${old_work})
+  if(NOT EXISTS ${folder}/../modtest.txt)
+    file(REMOVE_RECURSE ${folder})
+  endif()
+endforeach()
+# vh.goods and vh.weather_name answer from a made-up list there (tests/sample_goods.h)
+set(MODTEST tests/modtest.cpp menu/game/goods.cpp menu/game/goods_memory.cpp menu/game/image.cpp menu/game/texts.cpp menu/features/weather_names.cpp)
+if(LUA_ANNOUNCED)
+  vinco_test(modtest SOURCES ${MODTEST} LIBS ${LUA_HOST} EHA NOT_A_TEST)
+else()
+  vinco_test(modtest SOURCES ${MODTEST} ARGS ${S}/mods-builtin/scripts @WORK@ LIBS ${LUA_HOST} EHA)
+endif()

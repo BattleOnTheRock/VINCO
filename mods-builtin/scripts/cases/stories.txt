@@ -1,0 +1,7 @@
+# The stories of this mod, one file name a line, without .txt. Your own ones go into my-stories.txt (see howto.txt): that file is never overwritten.
+lost-dog
+empty-safe
+lost-courier
+two-bills
+witness
+second-file

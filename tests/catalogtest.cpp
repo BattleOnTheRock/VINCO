@@ -10,7 +10,7 @@
 #include <thread>
 
 int main() {
-    const auto root = std::filesystem::temp_directory_path() / "ViceHookCatalogLoggerTest";
+    const auto root = std::filesystem::temp_directory_path() / "VincoCatalogLoggerTest";
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
     std::filesystem::create_directories(root, ec);
@@ -20,7 +20,7 @@ int main() {
     }
 
     {
-        std::ofstream names(root / "ViceHook_ModelNames.tsv", std::ios::binary);
+        std::ofstream names(root / "VINCO_ModelNames.tsv", std::ios::binary);
         names << "# entity_type\tmodel_id_kind\tmodel_hash\tmodel_name\n";
         names << "vehicle\tspawn_key64\t0x0123456789ABCDEF\tTest Sedan\n";
         names << "ped\tnative_hash32\t0x00001234\tLegacy Ped\n";
@@ -75,7 +75,7 @@ int main() {
 
     // Replacing the dictionary upgrades already persisted fallback records.
     {
-        std::ofstream names(root / "ViceHook_ModelNames.tsv", std::ios::binary | std::ios::app);
+        std::ofstream names(root / "VINCO_ModelNames.tsv", std::ios::binary | std::ios::app);
         names << "object\tspawn_key64\t0x0BADF00D12345678\tTest Street Prop\n";
     }
     if (!logger.ReloadNameMap()) return 32;
@@ -104,8 +104,8 @@ int main() {
     if (!persistedLateName || !persistedPropName) return 29;
     if (!reloaded.Stop()) return 23;
 
-    const auto jsonl = root / "ViceHook_Discoveries.jsonl";
-    const auto catalog = root / "ViceHook_Catalog.tsv";
+    const auto jsonl = root / "VINCO_Discoveries.jsonl";
+    const auto catalog = root / "VINCO_Catalog.tsv";
     if (!std::filesystem::exists(jsonl) || !std::filesystem::exists(catalog)) return 16;
     std::ifstream in(jsonl, std::ios::binary);
     std::string contents((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -115,7 +115,7 @@ int main() {
     if (contents.find("\"model_name\":\"Test Street Prop\"") == std::string::npos) return 31;
 
     // ---- 0.3.5: controlled library import, animal library, aux file, diagnostics, rotation ----
-    const auto root2 = std::filesystem::temp_directory_path() / "ViceHookCatalogLoggerTest2";
+    const auto root2 = std::filesystem::temp_directory_path() / "VincoCatalogLoggerTest2";
     std::filesystem::remove_all(root2, ec);
     std::filesystem::create_directories(root2, ec);
     {
@@ -123,10 +123,10 @@ int main() {
         std::string auxState = "candidate-state-v1";
         vhcatalog::CatalogLogger importer;
         {
-            std::ofstream aux(root2 / "ViceHook_Candidates.tsv", std::ios::binary);
+            std::ofstream aux(root2 / "VINCO_Candidates.tsv", std::ios::binary);
             aux << "previous-candidates";
         }
-        importer.SetAuxFile("ViceHook_Candidates.tsv", [&](const std::string& text) { auxLoaded = text; },
+        importer.SetAuxFile("VINCO_Candidates.tsv", [&](const std::string& text) { auxLoaded = text; },
                             [&] { return auxState; });
         if (!importer.Start(root2)) return 40;
         using R = vhcatalog::CatalogLogger::ImportResult;
@@ -153,10 +153,10 @@ int main() {
         auxState = "candidate-state-v2";
         if (!importer.Stop()) return 52;
         if (auxLoaded != "previous-candidates") return 53;  // loaded on the worker
-        std::ifstream aux(root2 / "ViceHook_Candidates.tsv", std::ios::binary);
+        std::ifstream aux(root2 / "VINCO_Candidates.tsv", std::ios::binary);
         std::string auxText((std::istreambuf_iterator<char>(aux)), std::istreambuf_iterator<char>());
         if (auxText != "candidate-state-v2") return 54;
-        std::ifstream diag(root2 / "ViceHook_Discovery.log", std::ios::binary);
+        std::ifstream diag(root2 / "VINCO_Discovery.log", std::ios::binary);
         std::string diagText((std::istreambuf_iterator<char>(diag)), std::istreambuf_iterator<char>());
         if (diagText.find("scan #1 diagnostics line") == std::string::npos) return 55;
         // The queue is bounded: every queued line is either written or counted as dropped.
@@ -175,7 +175,7 @@ int main() {
         // Journal rotation: an oversized journal is rotated after a successful snapshot,
         // and the snapshot still restores every model.
         {
-            std::ofstream big(root2 / "ViceHook_Discoveries.jsonl", std::ios::binary | std::ios::app);
+            std::ofstream big(root2 / "VINCO_Discoveries.jsonl", std::ios::binary | std::ios::app);
             const std::string filler(1024, 'x');
             for (uint64_t written = 0; written <= vhcatalog::CatalogLogger::kJournalLimit; written += filler.size() + 1)
                 big << filler << '\n';
@@ -184,9 +184,9 @@ int main() {
         if (!rotating.Start(root2)) return 59;
         rotating.RequestFlush();
         if (!rotating.Stop()) return 60;
-        if (!std::filesystem::exists(root2 / "ViceHook_Discoveries.1.jsonl")) return 61;
-        if (std::filesystem::exists(root2 / "ViceHook_Discoveries.jsonl") &&
-            std::filesystem::file_size(root2 / "ViceHook_Discoveries.jsonl") >= vhcatalog::CatalogLogger::kJournalLimit) return 62;
+        if (!std::filesystem::exists(root2 / "VINCO_Discoveries.1.jsonl")) return 61;
+        if (std::filesystem::exists(root2 / "VINCO_Discoveries.jsonl") &&
+            std::filesystem::file_size(root2 / "VINCO_Discoveries.jsonl") >= vhcatalog::CatalogLogger::kJournalLimit) return 62;
         vhcatalog::CatalogLogger afterRotation;
         if (!afterRotation.Start(root2) || afterRotation.Count("animal") != 1) return 63;
         afterRotation.Stop();
@@ -194,7 +194,7 @@ int main() {
     std::filesystem::remove_all(root2, ec);
 
     // User names, dictionary class column, traits (0.3.6 naming).
-    const auto root3 = std::filesystem::temp_directory_path() / "ViceHookCatalogNamesTest";
+    const auto root3 = std::filesystem::temp_directory_path() / "VincoCatalogNamesTest";
     std::filesystem::remove_all(root3, ec);
     std::filesystem::create_directories(root3, ec);
     const std::string dictionary =
@@ -203,7 +203,7 @@ int main() {
         "vehicle\tspawn_key64\t0x2222222222222222\tDict Van\n"           // 4 columns: still valid
         "ped\tspawn_key64\t0x3333333333333333\tDict Jogger\tBad Class!\n";  // invalid class token ignored
     {
-        std::ofstream names(root3 / "ViceHook_ModelNames.tsv", std::ios::binary);
+        std::ofstream names(root3 / "VINCO_ModelNames.tsv", std::ios::binary);
         names << dictionary;
     }
     using NR = vhcatalog::CatalogLogger::NameResult;
@@ -280,8 +280,8 @@ int main() {
             std::ifstream in(path, std::ios::binary);
             return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         };
-        if (readAll(root3 / "ViceHook_ModelNames.tsv") != dictionary) return 96;
-        const std::string catalogText = readAll(root3 / "ViceHook_Catalog.tsv");
+        if (readAll(root3 / "VINCO_ModelNames.tsv") != dictionary) return 96;
+        const std::string catalogText = readAll(root3 / "VINCO_Catalog.tsv");
         if (catalogText.find("Heckspoiler") != std::string::npos || catalogText.find("Dict Coupe") == std::string::npos)
             return 97;
         vhcatalog::CatalogLogger again;
@@ -306,10 +306,86 @@ int main() {
         return 108;
     std::filesystem::remove_all(root3, ec);
 
+    // The base library that comes with the menu (2026-12-22): there at once, never written into the player's own file, and a model
+    // of it counts as the player's from the first sighting on.
+    const auto root4 = std::filesystem::temp_directory_path() / "VincoCatalogBaseTest";
+    std::filesystem::remove_all(root4, ec);
+    std::filesystem::create_directories(root4, ec);
+    {
+        std::ofstream base(root4 / "VINCO_BaseCatalog.tsv", std::ios::binary);
+        base << "# note\nvehicle\tspawn_key64\t0x1111111111111111\tBase Coupe\tVehicle, 2 seats\nobject\tspawn_key64\t0x2222222222222222\tbase_box\t\n"
+                "player\tspawn_key64\t0x3333333333333333\tplayer_x\t\nvehicle\tnative_hash32\t0x00001234\told\t\nbroken\n"
+                "ped\tspawn_key64\t0x4444444444444444\tUnresolved model 0x4444444444444444\tHuman\n"
+                "animal\tspawn_key64\t0x5555555555555555\t\tDog\nobject\tspawn_key64\t0x6666666666666666\t\t\n";  // as the table is today: no names
+        std::ofstream names(root4 / "VINCO_ModelNames.tsv", std::ios::binary);
+        names << "ped\tspawn_key64\t0x4444444444444444\ta_m_y_named\nanimal\tspawn_key64\t0x5555555555555555\tPuma (crb_puma)\twild\n";
+    }
+    const auto own = [&] {
+        std::ifstream in(root4 / "VINCO_Catalog.tsv", std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    {
+        vhcatalog::CatalogLogger b;
+        if (!b.Start(root4) || b.Count() != 5) return 110;
+        if (!b.Contains("vehicle", "spawn_key64", 0x1111111111111111ULL) || b.Contains("vehicle", "native_hash32", 0x1234)) return 111;
+        if (b.Describe("vehicle", "spawn_key64", 0x1111111111111111ULL).traits != "Vehicle, 2 seats") return 112;
+        if (b.Describe("ped", "spawn_key64", 0x4444444444444444ULL).name != "a_m_y_named") return 113;
+        const auto beast = b.Describe("animal", "spawn_key64", 0x5555555555555555ULL), box = b.Describe("object", "spawn_key64", 0x6666666666666666ULL);
+        if (beast.name != "Puma (crb_puma)" || beast.source != "dictionary" || beast.traits != "Dog") return 122;
+        if (box.name != "Unresolved model 0x6666666666666666" || box.source != "fallback-hash") return 123;
+        b.SetEnabled(true);
+        if (!b.ObserveExisting("object", "spawn_key64", 0x2222222222222222ULL)) return 114;
+        if (b.ImportRecord("vehicle", "spawn_key64", 0x1111111111111111ULL, "x", "user", 1, "") != vhcatalog::CatalogLogger::ImportResult::AlreadyPresent) return 115;
+        if (!b.Stop()) return 116;
+        if (own().find("base_box") == std::string::npos || own().find("Base Coupe") != std::string::npos) return 117;
+    }
+    {
+        vhcatalog::CatalogLogger b;
+        if (!b.Start(root4) || b.Count() != 5) return 118;
+        for (const auto& r : b.Snapshot("object")) if (r.model_hash == "0x2222222222222222" && (r.observations != 1 || r.first_seen_utc.empty())) return 119;
+        for (const auto& r : b.Snapshot("object")) if (r.model_hash == "0x6666666666666666" && r.observations != 0) return 124;
+        for (const auto& r : b.Snapshot("vehicle")) if (r.observations != 0 || !r.first_seen_utc.empty()) return 120;
+        if (!b.Stop()) return 121;
+    }
+    std::filesystem::remove_all(root4, ec);
+
+    // A line of the journal: every escape its writer knows, one that nobody knows, half a line, and a \\u far up.
+    {
+        std::filesystem::create_directories(root4, ec);
+        {
+            std::ofstream j(root4 / "VINCO_Discoveries.jsonl", std::ios::binary);
+            const auto line = [&](int n, const std::string& name) {
+                j << "{\"entity_type\":\"object\",\"model_id_kind\":\"spawn_key64\",\"model_hash\":\"0x00000000000000A" << n << "\",\"model_name\":\"" << name
+                  << "\",\"name_source\":\"dictionary\",\"first_seen_utc\":\"2026-12-01T00:00:00.000Z\",\"last_seen_utc\":\"2026-12-01T00:00:00.000Z\",\"observations\":1}\n";
+            };
+            line(1, R"(a \"box\" \\ \/ \t\u0041\u00e9 )" "Caf\xC3\xA9");
+            line(2, R"(bad \x escape)");
+            line(3, R"(bad \u12 end)");
+            j << "{\"entity_type\":\"object\",\"model_id_kind\":\"spawn_key64\",\"model_hash\":\"0x00000000000000A4\",\"model_name\":\"half a li";
+        }
+        vhcatalog::CatalogLogger b;
+        if (!b.Start(root4)) return 122;
+        const auto seen = b.Snapshot("object");
+        if (seen.size() != 1 || seen[0].model_name != "a \"box\" \\ / \tA? Caf\xC3\xA9") return 123;
+        b.SetEnabled(true);
+        if (!b.ObserveExisting("object", "spawn_key64", 0xA1)) return 124;
+        if (!b.Stop()) return 125;
+        if (own().find("a \"box\" \\\\ / \\tA? Caf\xC3\xA9\t") == std::string::npos) return 126;  // the tab stays a sign in its cell
+        for (const auto& f : std::filesystem::directory_iterator(root4, ec))
+            if (f.path().extension() == ".part" || f.path().extension() == ".tmp") return 127;
+        vhcatalog::CatalogLogger c;  // what was written is read back
+        if (!c.Start(root4) || c.Snapshot("object").size() != 1 || c.Snapshot("object")[0].model_name != seen[0].model_name) return 128;
+        c.Stop();
+    }
+    std::filesystem::remove_all(root4, ec);
+    using vhcatalog::CatalogLogger;
+    if (CatalogLogger::SanitizeText("  a\t\n b\x7F ", 64) != "a b" || CatalogLogger::SanitizeText("Caf\xC3\xA9", 64) != "Caf\xC3\xA9") return 129;
+    if (CatalogLogger::SanitizeText("Caf\xC3\xA9", 4) != "Caf" || CatalogLogger::SanitizeText("abc def", 4) != "abc") return 130;
+
     std::cout << "catalogtest PASS: OFF gating, semantic/fallback names, late dictionary reload, 64-bit keys, dedupe, legacy import, persistence and Stop status; "
                  "controlled import (no duplicate/overwrite), animal library, ObserveExisting, candidate aux file on worker, "
                  "bounded diagnostics log, journal rotation; user names (display-only, persisted, cleared), "
-                 "dictionary class column, name sanitizing, traits\n";
+                 "dictionary class column, name sanitizing, traits, escapes of the journal\n";
     std::filesystem::remove_all(root, ec);
     return 0;
 }

@@ -1,0 +1,8 @@
+title: Collector
+Shows how many cards, treasures, books, magazines, notes and valuables are *in your bag*. What you *once had* stays ticked, sold or not.
+*What is missing* on the mod's panel lists the names you still need, group by group.
+*Give me something to look for* picks one as your goal. When you find it, it is ticked off.
+A *full group* gives you a title and, once, a bonus.
+*Show my finds* puts the spots of your finds on the map. *Write my finds* makes a text file of them.
+The mod has no list of places. Look for the name on the map you like to use.
+With a switch, somebody at a pawn shop looks for *one of your things* each day: sell, haggle or swap. In testing.

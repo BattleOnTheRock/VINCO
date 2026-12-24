@@ -1,0 +1,341 @@
+# Places for the stories, when Map markers is off: kind|x|y|z|name. Chosen from places.txt of Map markers, which was made
+# from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Placed by people on a map, so some are a little off.
+food|-1194.3|-1773.4|3|Vitellus - Greek Cuisine
+food|-1286.4|-809.6|2|Marbles - Salton
+food|-1315.2|2896.0|10|Health, Self & Happiness
+food|-1382.4|6438.4|38|Pollo Diablo - Millport
+food|-1763.2|-2496.0|4|Chacey's - Southside
+food|-195.2|-86.4|2|Milk King - Downtown
+food|-1974.0|162.0|2|Alderney Joe's - Salton
+food|-2000.0|-5337.6|5|Marbles - Key Lento
+food|-2588.8|-3180.8|8|Mariana's Caféteria
+food|-2835.2|764.8|3|Aletha's Panaderia Y Cafeteria
+food|-291.2|2300.8|3|Robinsons Bakery
+food|-3196.8|4275.2|27|Lola's Cantina
+food|-3222.7|-6697.6|2|Chez Pascale Bistro Cafe
+food|-342.4|3664.0|6|Cafe, Waning Sands
+food|-3869.2|5316.9|54|Hillside Winery
+food|-3872.0|707.2|3|Adventure Golf Desk Deli
+food|-4061.2|2760.3|8|Paradise Spring - Restaurant
+food|-4073.6|-2518.4|18|The Cherry Popper
+food|-4259.2|7171.2|65|Taco Bomb - West Kalaga
+food|-463.5|4783.6|21|Poppy's Cakes
+food|-5213.0|-3124.9|2|Bassrivers Seafood Market
+food|-5248.0|3520.0|64|Taco Bomb - Gellhorn
+food|-5555.2|-1449.6|39|Gator Shack
+food|-5706.2|6789.2|6|Stone Hill Cafe Shop (abandoned)
+food|-6070.4|-585.6|9|Cafe, Capri
+food|-6185.6|4521.6|14|Hank's Waffles
+food|-6353.1|-6474.8|2|Bushy-Tails-Linda's Coffee Shop
+food|-6695.7|3772.6|3|Patty's Oysters
+food|-7016.3|288.6|10|Nellie's Diner-Mulberry Antiques-Chassé
+food|-944.0|1555.2|3|Conch King
+food|1178.0|-1502.0|1|Scoop Daddy
+food|1465.6|1817.6|5|Bayshore Burger Shot
+food|1740.8|-147.2|5|Fate's Brew
+food|2093.2|1153.5|5|The Atoll Bar & Grill
+bar|-1100.8|6483.2|29|Jacob's Tavern Bar
+bar|-1206.4|25.6|0|La Vaca Sabrosa
+bar|-1289.6|-1939.2|9|The Fitz-Gerald Rooftop Bar
+bar|-179.2|-1216.0|3|Monezza Heights Deck Bar
+bar|-182.4|4009.6|6|Bar, Waning Sands
+bar|-1878.4|8000.0|1|The Steel Drop
+bar|-1897.6|-5504.0|1|Manatee's Rest
+bar|-2032.0|3958.4|24|Bar, Ambrosia
+bar|-2566.4|-3324.8|9|Bar, Hamlet
+bar|-2739.2|-6416.0|4|Crastenburg Hotel Poolside Bar
+bar|-2860.8|880.0|2|Bar, Vice City
+bar|-3171.2|3958.4|24|Bar, Ambrosia
+bar|-3766.4|4915.2|17|Thrillbilly Mud Club Drinks Tent
+bar|-4089.6|-3091.2|4|Paradise RV Park Bar
+bar|-473.6|1795.2|2|Lot6
+bar|-4988.8|-3596.8|2|Nate's Bar
+bar|-5395.2|1161.6|58|The Hog House Bar
+bar|-6080.0|-614.4|6|Bar, Capri
+bar|-6332.8|-6540.8|2|Chicky's Tiki Bar
+bar|-7136.0|-89.6|1|Bar, Capri
+bar|1667.2|-1651.2|2|Beach Club Cafe
+bar|1852.8|2102.4|3|Zaffre Poolside Bar
+bar|1884.8|892.8|4|Hamilton Hotel Rooftop Bar
+bar|2006.4|-313.6|7|Acai Dreams Balcony VIP Bar
+bar|473.6|220.8|1|The Savannah Restaurant & Bar
+bar|595.2|-2112.0|3|Tipsy Palms Beach Bar
+shop|-1120.0|6470.4|30|Trotman's Super Market
+shop|-1237.9|601.9|2|VCA Motorsports
+shop|-1686.1|-2084.8|4|Mami's Grocery Market
+shop|-1792.0|2704.0|18|247 - Belville
+shop|-2151.5|-5219.0|3|Arrow Gas Station, Key Lento
+shop|-2224.1|-3264.4|9|Paperclips
+shop|-2752.0|921.6|3|RON Stop'N'Snack - Balsero, Vice City
+shop|-2793.6|4374.4|22|Cane Grocery
+shop|-2975.6|-6461.5|4|Chip's Body Shop
+shop|-3611.0|8026.8|93|Grady's Store
+shop|-4000.0|5718.4|90|Bunch Farms Country Store
+shop|-4078.5|2780.2|8|Maynard - Country Store
+shop|-4096.0|-2371.2|26|Xero Food Mart - Grassrivers, Watson Bay
+shop|-422.4|1632.0|2|247 - Bayside
+shop|-4483.2|230.4|9|247 - West Vice-Dale County
+shop|-5139.2|-3184.0|2|Jim's Mini Mart
+shop|-5773.3|6704.8|6|Jojo's Bait Shop
+shop|-6297.0|-6582.6|2|Marque Hopper Hobby Store
+shop|-6540.8|3606.4|4|Sarena's Bargain Store
+shop|-6870.8|49.8|8|Mary's Books
+shop|-812.8|-969.6|1|Uncle Jack's Liquor - Tequesta
+shop|1535.9|2085.7|5|Caliber Watches & Jewelry
+shop|169.6|4035.2|4|Xero Food Mart - Waning Sands
+shop|1763.5|-155.9|6|Adelphila? Jewelry
+clothes|-1264.6|1165.8|3|Fashion Paradise
+clothes|-163.2|-99.2|2|Endzone - Downtown
+clothes|-1682.7|-2078.6|4|A1 Fashions
+clothes|-227.2|2323.2|2|This / That - Decor District
+clothes|-2601.6|-3593.6|8|Hamlet Thrift
+clothes|-2777.6|732.8|3|Dollar Domain
+clothes|-3168.0|-6659.2|2|Leroy's
+clothes|-6252.8|-691.2|7|Lost Mines Souvenirs
+clothes|-6358.4|2780.8|11|Bargain World
+clothes|-6751.0|4125.0|2|Changing Bag (swimwear)
+clothes|-68.8|4041.3|6|Eve Tanner
+clothes|1744.0|435.2|2|Endzone - Ocean Beach 2
+hotel|-1107.7|93.3|2|Casas del Sol
+hotel|-1280.9|2588.5|10|Chariot Grand Forum Hotel
+hotel|-1705.4|-816.8|2|Banner Hotel & Spa
+hotel|-2022.9|7286.0|40|Tallaloko Lakeside Resort
+hotel|-2110.9|25.9|2|Congress Inn
+hotel|-274.5|-491.7|7|The Clarissa Hotel
+hotel|-2887.1|4366.9|23|Duriehill Lodge
+hotel|-290.1|833.8|3|The Sumerian
+hotel|-3983.4|-3061.8|4|Paradise Motel
+hotel|-4256.9|7351.6|43|Grayson Motel
+hotel|-446.7|1604.0|2|Allure Resort Services
+hotel|-502.4|4867.8|23|Chariot Hotel and Resort
+hotel|-5033.3|-3320.9|2|Watson Bay Motel
+hotel|-5313.2|3513.0|65|Starlet Motel Sign
+hotel|-5603.9|6865.1|7|Williams Guest House
+hotel|-6111.8|4344.7|16|Easy Inn Motel
+hotel|-6269.3|3634.3|8|Akery Inn
+hotel|-6991.5|289.9|11|Capri Lodge
+hotel|-757.9|-1257.9|2|Penny Haus
+hotel|1409.4|2803.2|11|Vice Regal Hotel
+hotel|1722.0|2186.0|3|The Wash Haus
+hotel|1815.3|466.0|3|Cool Beans
+hotel|1953.5|1283.3|7|Sachem
+hotel|1982.3|-328.7|8|High Life Hotel
+court|-705.1|778.2|2|J.C. Anglin United States Courthouse
+court|-732.9|-6.5|4|Vice-Dale County Courthouse
+police|-1254.4|-1433.6|3|Tequesta Police Station
+police|-1465.6|2857.6|10|Belville Police Station
+police|-1568.0|2538.1|12|Leonard County Sheriff's Office
+police|-23.0|4262.0|3|Leonard County Sheriff's Office
+police|-2518.4|7942.4|24|Police Station
+police|-2646.4|-3529.6|8|Hamlet Police Station
+police|-2780.8|-6272.0|3|Key Lento Police Station
+police|-2796.5|8019.0|5|Park Ranger Station: Moreau
+police|-2838.4|4265.6|23|Ambrosia Police Department
+police|-3980.8|-2438.4|25|Police Station, Watson Bay
+police|-4985.6|-3372.8|3|Watson Bay Police Station
+police|-6211.2|3056.0|5|Port Gellhorn Police Station
+police|-6249.0|3180.0|5|Port Gellhorn Vehicle Impound Lot
+police|-7030.4|198.4|8|Capri Police Station
+police|-780.8|787.2|4|Vice-Dale Police Department
+police|1200.0|1696.0|3|Police Station, Vice Beach
+police|1385.6|2585.6|2|Police Station, Vice Beach
+police|144.0|4108.8|4|Waning Sands Police Department
+police|1494.4|400.0|3|Vice Beach Police Department
+parking|-1039.0|-1535.0|1|Vice City Parking Department (Tequesta)
+parking|-1088.0|-282.0|2|Valdemar on the River Parking
+parking|-1393.0|1082.0|2|Fleeca Field Parking Garage
+parking|-1400.0|-1107.0|3|Vice City Parking Department (Salton)
+parking|-1669.0|-693.0|2|Banner Hotel & Spa Parking
+parking|-1907.0|-2455.0|4|Gator Plaza Parking Garage
+parking|-2124.0|-724.0|3|VCIA Parking Garage
+parking|-214.0|2073.0|2|Parking Garage: Decor District
+parking|-245.0|-995.0|6|Tequesta Park In
+parking|-330.0|713.0|2|F.L.A.M. Parking Garage
+parking|-394.0|1625.0|2|Vice City Plaza Parking
+parking|-438.0|-535.0|5|Downtown MVP Park
+parking|-6841.0|451.0|8|Leonida Credit Union Car Park
+parking|-724.0|111.0|2|Parking Garage: Downtown
+parking|-778.0|-1200.0|2|Tequesta MVP Park
+parking|-843.0|794.0|2|Vice-Dale Police Parking
+parking|1175.0|1932.0|4|Dolly and Darrel Zimmermann Parking
+parking|1285.0|428.0|2|Oceanwest Parking Garage
+parking|1362.0|2501.0|2|Parking Garage: Washington Beach
+parking|1431.0|1313.0|2|7777 Ocean Beach Parking
+parking|1781.0|1143.0|3|Vice Beach Park In
+parking|1796.0|288.0|3|Parking Garage: Ocean Beach
+parking|221.0|-449.0|4|Port Vice City Plus Parking
+parking|355.0|310.0|3|Wildlife Zoo Parking
+boat|-1174.5|7619.5|3|Overkeel Boatyard & Marina
+boat|-1923.0|730.3|0|Docks
+boat|-1929.0|-5485.0|2|The Keys Marina
+boat|-195.2|934.4|0|Bayside Marina
+boat|-2296.1|3919.6|23|Captain O'Malley Marina
+boat|-3321.6|-6649.6|2|Key Lento Marina
+boat|-4195.2|918.4|5|Buckskin Marina
+boat|-4568.6|-3299.9|2|Royal Bay Marina
+boat|-4904.5|-7184.4|2|Boat Ramp, Abismo Key
+boat|-6259.2|-6560.0|0|Goose Key Marina
+boat|-7751.0|4659.1|5|Dry Dock
+boat|-921.6|-2358.4|0|Peacock Bay Marina
+boat|1705.6|1888.0|0|Washington Beach Marina
+boat|1827.2|-921.6|0|Dalton Island Ferry Terminal
+boat|319.0|3859.0|0|Waning Sands Marina
+boat|744.7|-1738.6|0|Manatee Bay Marina
+service|-1242.1|630.9|2|Fuentes Travel
+service|-1260.5|-747.1|2|Betsy's Laundry Service
+service|-1541.9|2774.3|10|Melinda Goode Divorce Lawyer
+service|-1968.5|-1929.3|4|Cash For Scrap Scrapyard
+service|-2525.6|610.2|2|Buddy's Auto Scrap
+service|-2546.0|-3638.6|8|Dollar Laundry
+service|-3048.5|-6584.6|3|Animal Hospital
+service|-494.7|1541.5|2|Nirvana Spa
+service|-4973.3|-3322.6|2|The Good Place
+service|-537.5|198.2|2|Lucretia Law Group
+service|-6292.5|4225.0|23|Gellhorn Taxi
+service|-6971.6|230.4|13|Dean Taylor & Associates Attorneys
+service|-916.6|2840.2|10|Richard Reynolds DDS
+service|1540.9|2088.7|5|Dr. John Shunk M.D. Cosmetic Surgeon
+service|1713.8|-148.6|4|Alpha
+service|1768.9|905.8|3|AC PC Computer Repair
+church|-1064.9|6440.4|29|Church, Millport
+church|-1382.8|-990.0|2|Church, Vice City
+church|-1925.5|-1969.3|4|Church, Vice City
+church|-2540.5|-3186.5|8|The Grace Community Church
+church|-5508.7|6866.8|17|Abandoned Church
+church|-7142.3|304.0|5|Church, Capri
+pawn|-1194.0|697.5|3|Dorado Pawn Shop
+pawn|-1225.9|2895.3|11|Brilliant Cuts
+pawn|-132.3|3967.9|6|Skala
+pawn|-1326.2|-1606.4|3|Golden Express
+pawn|-1452.1|-591.3|2|Pawn City
+pawn|-1762.5|-2212.1|4|Joyeria Empeños
+pawn|-2545.1|-3629.2|8|Hamlet Pawn Shop
+pawn|-2785.1|4568.4|23|Florence & Co Jewelers
+pawn|-2787.7|757.2|3|The Jewelry Place
+pawn|-2964.1|-6402.4|2|Ladybug Handmade Jewelry
+pawn|-312.8|2304.3|2|Covgari
+pawn|-4874.8|-3427.3|2|Timeless Peculiars
+pawn|-621.8|-175.0|2|ICEGEM Diamonds & Watches
+pawn|-622.8|1657.3|2|Pawn Stash
+pawn|-6976.9|215.0|12|Montoya Jewelers
+pawn|-919.0|-1040.0|2|Plush
+pawn|1657.8|1344.8|2|Akoya Jewelers
+pawn|1763.6|-147.4|4|Master Jeweler
+repair|-1081.6|6521.6|28|Pay 'n' Spray - Millport
+repair|-1571.2|-1632.0|3|Pay 'n' Spray - Salton
+repair|-2246.4|294.4|3|Lowballers Customs
+repair|-2700.8|4016.0|23|Pay 'n' Spray - Ambrosia
+repair|-2956.8|-3443.2|8|Pay 'n' Spray - Hamlet
+repair|-3084.8|-6611.2|2|Coastal Auto Care
+repair|-4204.8|-262.4|11|Pay 'n' Spray - West Vice-Dale County
+repair|-4979.2|-3443.2|2|Pay 'n' Spray - Watson Bay
+repair|-5516.8|6950.4|4|Ledford Motorcycle Workshop
+repair|-627.2|-252.8|2|Pay 'n' Spray - Downtown
+repair|-6432.0|-6281.6|2|Pay 'n' Spray - Southwind
+repair|-6624.0|-124.8|7|Capri Classic
+repair|-6713.6|3706.9|4|Repair & Salvage
+repair|-946.1|1312.1|3|Adriel's Collision & Repair Shop
+repair|1836.8|918.4|3|Pay 'n' Spray - Ocean Beach
+repair|320.0|3756.8|2|Pay 'n' Spray - Waning Sands
+sight|-1180.1|6827.3|4|Tallaloko River
+sight|-1199.8|-4093.9|0|Peregrine Bay
+sight|-1725.7|-1687.4|0|Elysian Creek
+sight|-202.9|2158.1|2|Mural
+sight|-2161.4|8929.4|0|Partridge Bay
+sight|-2769.9|2347.4|0|Leonisa Canal
+sight|-2838.3|5997.7|115|Waterfall
+sight|-332.7|-328.4|1|Sculpture
+sight|-3605.9|-7928.2|0|Vake Island
+sight|-3767.2|-462.0|8|Vice City Sign
+sight|-4152.6|3566.6|0|Kelly River
+sight|-4381.2|-4770.4|0|Wetman Bay
+sight|-5282.9|8117.8|0|Wreck of the Meerwunder
+sight|-5869.4|5539.0|90|The Monument of Leonidan Supremacy
+sight|-5877.4|-2667.5|0|Bobcat Creek
+sight|-5965.1|-6243.7|1|Fingerpost
+sight|-5986.9|2207.4|105|Corkscrew Hill
+sight|-6856.1|3823.3|0|Fotheringham Inlet
+sight|-7010.2|-86.1|5|Chariot Capri
+sight|-8082.5|-5418.8|0|Riquezas Keys
+sight|-9113.8|1791.5|2|Abandoned Hovercraft
+sight|155.9|5289.8|4|Sharktooth Island
+sight|1566.4|134.2|2|Timber Key
+sight|3147.4|1206.8|0|Atlantic Ocean
+civic|-1504.7|890.8|3|Harper Simmons Legal Services
+civic|-1533.0|2848.8|11|U.S. National Mail Service, Belville
+civic|-2097.5|-1999.8|4|WLC Community Centre
+civic|-2123.9|-5359.9|4|Donovan Roeder Jr. Community Center
+civic|-236.5|2117.8|2|U.S. National Mail Service, Vice City
+civic|-2572.7|-3545.0|8|Bancarrotas Tax Office
+civic|-2753.1|-6207.2|3|Key Lento Community Center
+civic|-4950.6|-3417.4|2|Go Postal, Watson Bay
+civic|-558.7|-865.5|2|Shaw Community Hall
+civic|-5649.4|6788.1|7|U.S. National Mail Service, Grayson
+civic|-6239.5|3063.5|5|Port Gellhorn Town Hall
+civic|-744.0|264.3|2|Kensinger Tower
+civic|-958.5|-2187.7|2|Vice City Hall
+civic|1431.5|1208.3|2|Go Postal Office
+garage|-1401.6|-697.6|2|7th Avenue Garage
+garage|-1705.6|2636.8|13|Persistence Road Garage
+garage|-2345.0|-3429.0|8|McClane Garage
+garage|-2418.0|-5812.0|4|Scuttlebutt Drive Garage
+garage|-2678.4|4035.2|23|Wyatt Motors
+garage|-4041.6|-2729.6|1|Paradise Garage, Watson Bay
+garage|-6627.2|3654.4|4|Port Gellhorn Station Garage
+garage|-676.0|1384.0|2|Caledonia Boulevard Garage
+garage|-6838.4|19.2|8|Vela Rota Drive Garage
+garage|1523.2|2054.4|5|Bonita Court Garage
+bank|-1312.0|-1801.6|3|Lombank - Peacock Bay
+bank|-1350.4|803.2|4|Shorefront - Rockridge
+bank|-1388.8|2806.4|10|Druthers State Bank
+bank|-2684.8|-6153.6|4|Fleeca - Key Lento
+bank|-2758.4|4377.6|22|Shorefront - Ambrosia
+bank|-406.2|-496.0|10|ShoreFront
+bank|-5059.2|-3273.6|2|Shorefront - Watson Bay
+bank|-6934.4|272.0|13|Gibson Brothers Bank
+bank|1510.4|1814.4|5|Fleeca - Washington Beach
+bank|1808.0|508.8|2|Fleeca - Ocean Beach, Vice Beach
+gym|-1033.6|-1257.6|2|Grand Majestic Gym
+gym|-1126.4|1116.5|4|Duke's Iron Boxing Gym
+gym|-2702.0|-3433.0|6|Outdoor Gym (Palmetto Ave)
+gym|-2765.0|-6501.0|2|Weight Bench (outside the garage)
+gym|-5324.0|3475.0|66|Gym (Starlet Motel)
+gym|1488.0|2643.2|2|Aichi Condominiums Outdoor Gym
+gym|1900.8|1603.2|4|Y Hotel Fitness Club
+gym|2025.6|403.2|2|Vice Beach Outdoor Gym
+train|-2284.8|3715.2|24|Ambrosia Station
+train|-2400.0|1484.8|11|Vice-Dale County Train Station
+train|-25.6|3923.2|5|Waning Sands Train Station
+train|-3862.4|7273.6|53|Redhill Train Station
+train|-403.2|-236.8|2|Catalan Blvd Metromover Station
+train|-4371.2|-1891.2|18|Amloco Railway
+train|-6524.8|508.8|7|Capri Train Station
+train|-6595.2|3600.0|4|Port Gellhorn Train Station
+train|-7379.2|5113.6|4|Draper Island Train Station
+train|-745.6|6204.8|18|Millport Train Station
+electronics|-1286.2|-1608.3|3|404 Technology
+electronics|-1305.6|2899.2|10|Empowered Electronics
+electronics|-214.0|4032.0|6|Phone Stand
+electronics|-2592.0|-3171.2|8|Zekes Gadgets
+electronics|-2842.0|772.0|3|Gadget Jim's Wholesale Electronics
+electronics|-368.0|1564.8|2|Electric Boulevard
+electronics|-6364.8|3884.8|17|Game Horde
+electronics|1779.2|905.6|3|ACPC
+gas|-1056.7|202.6|2|RON Gas Station
+gas|-1431.9|6359.5|40|24/7
+gas|-1699.2|-1756.8|6|Southside Gas Station (North)
+gas|-2569.6|-3611.4|8|LTD Gas Station, Hamlet
+gas|-3264.0|4249.6|29|Vortex & Percy's General Store
+gas|-3305.6|8003.2|28|Buck Creek Country Store
+gas|-4485.0|240.0|9|24/7 Gas Station
+gas|-4825.6|-3395.2|2|Globe Oil Gas - Watson Bay
+gas|-5766.4|6620.8|14|Globe Oil Gas - Grayson
+gas|-6531.2|-198.4|8|Xero Gas Station (Capri North)
+gas|-6547.2|3123.2|2|Oyster Point Gas Stop
+gas|-777.6|2832.0|7|Arrow Gas Station
+gas|1628.0|130.2|2|LTD Gas Station, Vice Beach
+gas|944.0|2899.2|6|Xero Gas - Washington Beach

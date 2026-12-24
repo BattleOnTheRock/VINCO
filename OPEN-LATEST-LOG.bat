@@ -8,7 +8,7 @@ if not exist "logs" (
   exit /b 1
 )
 for /f "delims=" %%F in ('dir /b /a-d /o-d "logs\build-*.log" 2^>nul') do (
-  start "ViceHook build log" notepad.exe "%~dp0logs\%%F"
+  start "VINCO build log" notepad.exe "%~dp0logs\%%F"
   exit /b 0
 )
 echo No build log found in "%~dp0logs".

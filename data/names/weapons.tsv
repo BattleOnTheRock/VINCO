@@ -1,0 +1,129 @@
+# Weapons of the game, for tools/make_lists.py (menu/weaponlist.h). Columns: name hash of the item, name, class, calibre, fire, clip, mark.
+# Names: gta6-hash-database by NotHGM (https://github.com/NotHGM/gta6-hash-database, commit 66a512b7), MIT licence, text in NOTICE.md.
+# Changed: only the items of weapons picked, a plain word for the class, sorted by name. This file stays under the MIT licence.
+# mark N: from that list. An export of the running game puts E there, with the names on the weapons' cards.
+0xD20C3144	AdB FRA	Assault Rifle				N
+0xD1882243	AdB M350	Machine Gun				N
+0x78F78BAD	AdB PD-90	SMG				N
+0xA856495A	Aluminum Bat	Melee				N
+0x300AEA9F	American football	Sports				N
+0x9BFBEA47	American football mini	Sports				N
+0x9C7767FE	Arras Bullhead	Launcher				N
+0xA13BCF8E	Assault Rifle	Assault Rifle				N
+0x29E48687	Baseball Bat	Melee				N
+0x665A20B5	Basketball	Sports				N
+0x304358ED	Baton	Melee				N
+0x9B1C613C	Binoculars	Tool				N
+0xA120AF7B	Binoculars	Tool				N
+0xE9578D10	Brass Knuckles	Melee				N
+0x8D6185FC	Bushcraft Knife	Melee				N
+0x5EA6E528	BZI Vatra	SMG				N
+0xA6023444	Camera	Tool				N
+0xD5B28DE0	Cleaver 01a	Melee				N
+0xF591E1D5	Coil Shocker	Special				N
+0xF0C8AEDA	Coyote	Animal				N
+0xD39BACD9	Crowbar	Melee				N
+0x3B209582	Deever Tech DSG	SMG				N
+0x7115D13A	Deever Tech GLR40	Launcher				N
+0xEC26DA4A	Diving Knife	Melee				N
+0x63701876	Duke 1922	Pistol				N
+0x298D4E30	Duke 556	Assault Rifle				N
+0x63900E61	Duke Mustang .357	Revolver				N
+0xB77A8708	Easter Egg	Sports				N
+0xBB98E9A9	EDC Knife	Melee				N
+0xF6F083A9	Fairview FF-50	Sniper Rifle				N
+0x2F824957	Fairview FF-SR	Sniper Rifle				N
+0x29EB8AE0	Fairview Kalinga .50	Pistol				N
+0xCCCA787D	Fishing Rod	Sports				N
+0xCECD88AB	Flaregun	Special				N
+0x82ACE2D4	Flash Grenade	Thrown				N
+0xEBA4BBDE	Flashlight	Tool				N
+0x48281305	Flying disc	Sports				N
+0x73C0E6BD	Fortune & Son Gorse 425	Shotgun				N
+0x13A8DC79	Fortune & Son Laird 350	Sniper Rifle				N
+0xF238661C	Fortune & Son Moreland 850	Shotgun				N
+0xCA18897A	Fox	Animal				N
+0xC24E18BF	Frag Grenade	Thrown				N
+0xA2FB1CAE	Fuelcan	Tool				N
+0x2E40179C	Girardi AZ1200	Shotgun				N
+0xB46F4EFE	Girardi ES18	Pistol				N
+0x362C337E	Girardi ES9	Pistol				N
+0xA4C51AAE	Girardi Super400	Shotgun				N
+0x218CBD7D	Girardi Verro	Shotgun				N
+0x0208AC5F	Golf driver	Sports				N
+0x2B14D923	Golf iron	Sports				N
+0x1D1EABBB	Golf putter	Sports				N
+0x74FBF8D2	Golf putter mini	Sports				N
+0x6D3C24F6	Golf wedge	Sports				N
+0x673FE88A	Golfclub	Melee				N
+0x8A47693C	Goodwin Comshot 12	Shotgun				N
+0xF2FB85F4	Goodwin LMG 6	Machine Gun				N
+0xDFD9E0BA	Hammer	Melee				N
+0xF59F9D17	Hammer 01a	Melee				N
+0x573FE73A	Hammer 03a	Melee				N
+0x3BB4EDF6	Hammerlady 01	Melee				N
+0x1FEF3CBD	Hauners H-AT	Launcher				N
+0x5DDF8E20	Hauners H-AT	Launcher				N
+0xB0942FB7	Hawk & Little .38	Revolver				N
+0xE685E32F	Hawk & Little Mediator	Tactical Rifle				N
+0x796A1F2A	Hawk & Little Morgan	Revolver				N
+0x9A605B86	Hillinger Boomer	Launcher				N
+0x1CDD313E	Hillinger Heathen	Assault Rifle				N
+0xACBF3E81	Hillinger M306	Tactical Rifle				N
+0xCF339C0D	Hillinger M306 TMR	Tactical Rifle				N
+0x6B992EEE	Hunting Knife	Melee				N
+0x7834603F	Item	Thrown				N
+0x5875B5DC	Klose K17	Pistol				N
+0x58A6DAA2	Klose K17 MCD	Pistol				N
+0x98E79C22	Knife chef 01a	Melee				N
+0x4969611C	Knife combat	Melee				N
+0x1F1A340C	Knife fillet	Melee				N
+0xA17B7528	Knife survival	Melee				N
+0x8A545EC9	Knife vegetable 01a	Melee				N
+0x01B42DD9	Kozlov Hind	Assault Rifle				N
+0x62315124	Kozlov KVGA-12	Shotgun				N
+0x5DD5E66D	Kozlov KZ-59	Assault Rifle				N
+0xED6E6008	Machete	Melee				N
+0x72E7B75C	Mallethammer 01a	Melee				N
+0x6EE185AC	Mason & Keen Longshot	Shotgun				N
+0xDD26FA33	Mason & Keen Shortstraw	Shotgun				N
+0xB6BBBE49	Mine	Thrown				N
+0x517AB3F0	Molotov	Thrown				N
+0xE55C5763	Muskrat	Animal				N
+0x2EDAFB4B	Pipe 01a	Melee				N
+0xE107D85A	Pipewrench	Melee				N
+0x7F0243FE	Pistol	Pistol				N
+0x25DCBACC	Pool Cue	Melee				N
+0x9FCAD864	Schlamm DRX	Pistol				N
+0x42A2194A	Schlamm DW-9	SMG				N
+0xA96D4140	Scorpio Akulus	Revolver				N
+0xA0F6D6A7	Scorpio Nipper .38	Pistol				N
+0xE33BF980	Shotgun	Shotgun				N
+0x57DF654F	Shovel	Melee				N
+0xCD41EFD4	Shovel	Melee				N
+0xFB1F3128	Shovel	Melee				N
+0x3A7F4DE1	Shrewsbury Drifter	Shotgun				N
+0xF6A49C8C	Shrewsbury Hobo	Shotgun				N
+0x3DB03763	Shrewsbury SM-69	Sniper Rifle				N
+0xC4E9D4ED	Shrewsbury SMS-01	Sniper Rifle				N
+0x027DF103	Sledgehammer	Melee				N
+0x44B3E022	Spade	Melee				N
+0x6531E559	Spanner 04a	Melee				N
+0x535741A4	Spanner 04b	Melee				N
+0x25EAE03C	Sticky Bomb	Thrown				N
+0xF575FF13	Switchblade	Melee				N
+0x7B806ACE	Tennis racket	Sports				N
+0x92B24A47	Toolhammer 02a	Melee				N
+0xC64CC482	Torquewrench 01a	Melee				N
+0x5595784F	Unarmed	Unarmed				N
+0xC35C9BF1	Volleyball	Sports				N
+0xB371B958	Vom Feuer VF-G1	Assault Rifle				N
+0x9B877501	Vom Feuer VF5	SMG				N
+0xEDDA1BF8	Vom Feuer VF5C	SMG				N
+0x241C85A2	Wortham W-10	SMG				N
+0x77080F3E	Wortham W-14	Tactical Rifle				N
+0x5694B416	Wortham W-22	Tactical Rifle				N
+0x40C2BFB8	Wortham WCR1	Revolver				N
+0xDC972F17	Wrench 01a	Melee				N
+0x2ADA4BA0	Wrench 01b	Melee				N
+0x817F229B	Zhang Wu Type 9	SMG				N

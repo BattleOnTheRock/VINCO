@@ -1,0 +1,5 @@
+title: Status effects
+What your state does to you: well fed, rested and hydrated help, hunger, thirst and tiredness cost you.
+With Needs on, *training*, coffee, fast food, a cold, a bad stomach, the heat and your nerves count as well.
+Its page lists every effect with its *cause*, how long it stays and *what helps*.
+Everything about it is set on its own page. *Test* there lets you try the effects.

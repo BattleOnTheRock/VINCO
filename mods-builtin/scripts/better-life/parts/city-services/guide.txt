@@ -1,0 +1,9 @@
+title: City services
+The city on your phone: take it out, press *K* and open *City*. Without *Phone apps* the same is on the mod's page. Stations and offices come from *Map markers*.
+*Ambulance:* two paramedics drive to you: stand still. It costs *$220*, a health insurance pays its part. When a wound needs a clinic they offer to take you there.
+*Fire service:* comes when something burns near you, or when you call it. It costs nothing. The *patrol car* fetches people who were arrested, and you when you give yourself up.
+*Report a crime:* a patrol car comes and the officer asks once more. The result is in your mail the next day. A made-up report costs *$150*, unless you take it back.
+*Counters:* outside the open town hall, tax office and police station somebody stands with a clipboard. Take a number. A day pass costs *$7* there, on the phone *$10*.
+*Lost property:* hand in at a counter what you found and do not want to keep. The owner may leave a reward. After three days without one it is yours.
+*Bus and rail:* stand within 120 m of a station and choose where to, for *$2.50 to $6*. A bus drives up: get on, and one key skips the rest of the way.
+Vehicles and people need *SETTINGS > Labs > experimental spawning*. Without it all of it goes the short way: a moment in the dark, or a call from the police.

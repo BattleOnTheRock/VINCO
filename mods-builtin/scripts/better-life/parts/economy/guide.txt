@@ -1,0 +1,9 @@
+title: Economy & money balancer
+Money gets a use: *living costs*, *taxes*, *fees*, *insurance* and *bills*, by the game's own days.
+*Money balance* decides what work pays and what a day costs: *as before*, *balanced* or *strict*. Balanced: an hour of any job brings about $4,000 at first and $11,000 in the highest rank, and the rent comes every day.
+Prices are *without sales tax*, as in America: after each purchase the tax comes on top, on its own.
+What you can't pay stays open and is collected as soon as there is cash in your *wallet*. After two days it is *late*, after four a *debt collector* may come.
+You need a *driving licence*, a registered car and insurance. With car insurance an expert looks at a damaged car and pays.
+Pay in $10,000 that nobody can explain, and the bank *investigates*: three days without your bank money. *Show your papers*, send a *lawyer* or wait, all of it comes back.
+On the *phone*: *Bank* with your household, *Invest*, *Taxes* with a return each week, *Licences*. *Documents* keeps your payslips.
+*Money at a glance* on the panel: what came from where, what an hour of each job brings, a *budget*, and how many hours of work your next goal is away. Below it your *lifestyle*, a *loan* and *investments*.

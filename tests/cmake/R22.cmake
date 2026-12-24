@@ -1,0 +1,21 @@
+# Being well again, stars, throwing; the first bytes of the game's routines (menu/game/first_bytes.h, tools/first_bytes.py) and the functions
+# of tests that stand where the game has its own (tests/support/stand_in.h). The tests belong to other lists; built alone, this part runs all
+# that use one of these. In the whole program they come by themselves, and tests/first_bytes_test.py with the other Python tests.
+if(NOT TARGET VINCO)
+  foreach(part K1 K2 K6 K11 T2 R8 O-A)
+    include(${CMAKE_CURRENT_LIST_DIR}/${part}.cmake)
+  endforeach()
+  vinco_test(screentest SOURCES tests/screentest.cpp menu/game/image.cpp EHA)
+  vinco_test(worldhelperstest SOURCES tests/worldhelperstest.cpp ARGS ${S})
+  vinco_test(mapcameratest SOURCES tests/mapcameratest.cpp)
+  vinco_test(mapnamestest SOURCES tests/mapnamestest.cpp ARGS ${S}/mapnames/10-leonida.tsv)
+  vinco_test(bridgetest SOURCES tests/bridgetest.cpp)
+  vinco_test(wallettest SOURCES tests/wallettest.cpp)
+  vinco_test(keywordstest SOURCES tests/keywordstest.cpp ARGS @WORK@ ${S})
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    foreach(name first_bytes_test ui_contract_test native_lists_test source_sanity regression_test throw_answer_test)
+      add_test(NAME ${name} COMMAND Python3::Interpreter -I -B ${S}/tests/${name}.py ${S})
+    endforeach()
+  endif()
+endif()

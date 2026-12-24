@@ -9,6 +9,8 @@
 #include <sstream>
 #include <system_error>
 #include <utility>
+
+#include "text_core.h"
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -19,48 +21,9 @@
 namespace vhcatalog {
 namespace {
 
-std::string trim(std::string value) {
-    const auto first = value.find_first_not_of(" \r\n");
-    if (first == std::string::npos) return {};
-    const auto last = value.find_last_not_of(" \r\n");
-    return value.substr(first, last - first + 1);
-}
-
-std::vector<std::string> splitTabs(const std::string& line) {
-    std::vector<std::string> fields;
-    size_t start = 0;
-    for (;;) {
-        const size_t tab = line.find('\t', start);
-        if (tab == std::string::npos) {
-            fields.push_back(line.substr(start));
-            break;
-        }
-        fields.push_back(line.substr(start, tab - start));
-        start = tab + 1;
-    }
-    return fields;
-}
-
-std::string unescapeTsv(const std::string& value) {
-    std::string out;
-    out.reserve(value.size());
-    for (size_t i = 0; i < value.size(); ++i) {
-        if (value[i] == '\\' && i + 1 < value.size()) {
-            const char c = value[++i];
-            switch (c) {
-                case 't': out.push_back('\t'); break;
-                case 'n': out.push_back('\n'); break;
-                case 'r': out.push_back('\r'); break;
-                case '\\': out.push_back('\\'); break;
-                default: out.push_back(c); break;
-            }
-        } else {
-            out.push_back(value[i]);
-        }
-    }
-    return out;
-}
-
+using textcore::splitTabs;
+std::string trim(const std::string& value) { return textcore::trim(value); }  // a tab stays: it stands between the cells
+std::string unescapeTsv(const std::string& value) { return textcore::unescapeCell(value); }
 bool isResolvedName(const std::string& name, const std::string& source) {
     return !name.empty() && source != "fallback-hash" && name.rfind("Unresolved model ", 0) != 0;
 }
@@ -90,48 +53,43 @@ std::string normalizeHash(std::string value) {
     return upperAscii(std::move(value));
 }
 
+// The text of a key in a line of VINCO_Discoveries.jsonl, as AppendEvents writes it: no blanks round the colon. VALUE is only touched
+// when the whole text could be read.
 bool jsonStringField(const std::string& line, const std::string& key, std::string& value) {
-    const std::string needle = "\"" + key + "\":\"";
-    const size_t start = line.find(needle);
-    if (start == std::string::npos) return false;
-    size_t i = start + needle.size();
-    value.clear();
-    while (i < line.size()) {
-        const char c = line[i++];
-        if (c == '"') return true;
-        if (c != '\\') { value.push_back(c); continue; }
-        if (i >= line.size()) return false;
-        const char escaped = line[i++];
-        switch (escaped) {
-            case '"': value.push_back('"'); break;
-            case '\\': value.push_back('\\'); break;
-            case '/': value.push_back('/'); break;
-            case 'b': value.push_back('\b'); break;
-            case 'f': value.push_back('\f'); break;
-            case 'n': value.push_back('\n'); break;
-            case 'r': value.push_back('\r'); break;
-            case 't': value.push_back('\t'); break;
-            case 'u': {
-                if (i + 4 > line.size()) return false;
-                unsigned int code = 0;
-                for (int n = 0; n < 4; ++n) {
-                    const char h = line[i++];
-                    code <<= 4;
-                    if (h >= '0' && h <= '9') code |= static_cast<unsigned int>(h - '0');
-                    else if (h >= 'a' && h <= 'f') code |= static_cast<unsigned int>(h - 'a' + 10);
-                    else if (h >= 'A' && h <= 'F') code |= static_cast<unsigned int>(h - 'A' + 10);
-                    else return false;
-                }
-                if (code <= 0x7F) value.push_back(static_cast<char>(code));
-                else value.push_back('?'); // event log names are UTF-8 otherwise written unescaped
+    const std::string start = "\"" + key + "\":\"";
+    size_t at = line.find(start);
+    if (at == std::string::npos) return false;
+    std::string out;
+    for (at += start.size(); at < line.size(); ++at) {
+        const char c = line[at];
+        if (c == '"') return value = std::move(out), true;
+        if (c != '\\') {
+            out += c;
+            continue;
+        }
+        if (++at >= line.size()) return false;
+        switch (line[at]) {
+            case '"': case '\\': case '/': out += line[at]; break;
+            case 'b': out += '\b'; break;
+            case 'f': out += '\f'; break;
+            case 'n': out += '\n'; break;
+            case 'r': out += '\r'; break;
+            case 't': out += '\t'; break;
+            case 'u': {  // the writer uses it for control characters only
+                uint64_t code = 0;
+                const std::string digits = line.substr(at + 1, 4);
+                if (digits.size() != 4 || digits.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos ||
+                    !textcore::hexNumber(digits, code))
+                    return false;
+                out += code <= 0x7F ? static_cast<char>(code) : '?';
+                at += 4;
                 break;
             }
             default: return false;
         }
     }
-    return false;
+    return false;  // no closing quote: half a line
 }
-
 bool jsonNumberField(const std::string& line, const std::string& key, uint64_t& value) {
     const std::string needle = "\"" + key + "\":";
     size_t start = line.find(needle);
@@ -158,7 +116,7 @@ bool CatalogLogger::Start(const std::filesystem::path& directory) {
     std::error_code ec;
     std::filesystem::create_directories(directory_, ec);
     if (ec) return false;
-    const auto probePath = directory_ / ".vicehook_logger_write_test";
+    const auto probePath = directory_ / ".vinco_logger_write_test";
     {
         std::ofstream probe(probePath, std::ios::binary | std::ios::trunc);
         if (!probe) return false;
@@ -245,51 +203,17 @@ std::string CatalogLogger::TimestampUtc() {
     return out.str();
 }
 
-std::string CatalogLogger::EscapeJson(const std::string& value) {
-    std::ostringstream out;
-    for (unsigned char c : value) {
-        switch (c) {
-            case '"': out << "\\\""; break;
-            case '\\': out << "\\\\"; break;
-            case '\b': out << "\\b"; break;
-            case '\f': out << "\\f"; break;
-            case '\n': out << "\\n"; break;
-            case '\r': out << "\\r"; break;
-            case '\t': out << "\\t"; break;
-            default:
-                if (c < 0x20) {
-                    const char* hex = "0123456789abcdef";
-                    out << "\\u00" << hex[(c >> 4) & 0x0F] << hex[c & 0x0F];
-                } else out << static_cast<char>(c);
-        }
-    }
-    return out.str();
-}
-
-std::string CatalogLogger::EscapeTsv(const std::string& value) {
-    std::string out;
-    out.reserve(value.size());
-    for (char c : value) {
-        switch (c) {
-            case '\\': out += "\\\\"; break;
-            case '\t': out += "\\t"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            default: out.push_back(c); break;
-        }
-    }
-    return out;
-}
-
+std::string CatalogLogger::EscapeJson(const std::string& value) { return textcore::escapeJson(value); }
+std::string CatalogLogger::EscapeTsv(const std::string& value) { return textcore::escapeCell(value); }
 std::string CatalogLogger::MakeKey(const std::string& entityType, const std::string& idKind,
                                    const std::string& modelHash) {
     return entityType + '\x1f' + idKind + '\x1f' + modelHash;
 }
 
-// ViceHook_ModelNames.tsv: entity_type, model_id_kind, model_hash, model_name[, class].
+// VINCO_ModelNames.tsv: entity_type, model_id_kind, model_hash, model_name[, class].
 // The class column is optional, so dictionaries written before it existed stay valid.
 bool CatalogLogger::ParseNameFile(NameMap& names, NameMap& classes) const {
-    std::ifstream in(directory_ / "ViceHook_ModelNames.tsv", std::ios::binary);
+    std::ifstream in(directory_ / "VINCO_ModelNames.tsv", std::ios::binary);
     if (!in) return false;
     std::string line;
     while (std::getline(in, line)) {
@@ -317,15 +241,15 @@ void CatalogLogger::LoadNameMap() {
     (void)ParseNameFile(names_, dictionaryClasses_);
 }
 
-// ViceHook_UserNames.tsv: entity_type, model_id_kind, model_hash, user_name, class.
-// ViceHook_ModelTraits.tsv: entity_type, model_id_kind, model_hash, traits.
+// VINCO_UserNames.tsv: entity_type, model_id_kind, model_hash, user_name, class.
+// VINCO_ModelTraits.tsv: entity_type, model_id_kind, model_hash, traits.
 void CatalogLogger::LoadUserData() {
     userNames_.clear();
     traits_.clear();
     userNamesDirty_ = traitsDirty_ = false;
     std::string line;
     {
-        std::ifstream in(directory_ / "ViceHook_UserNames.tsv", std::ios::binary);
+        std::ifstream in(directory_ / "VINCO_UserNames.tsv", std::ios::binary);
         while (in && std::getline(in, line)) {
             if (line.empty() || line[0] == '#') continue;
             const auto f = splitTabs(line);
@@ -343,7 +267,7 @@ void CatalogLogger::LoadUserData() {
         }
     }
     {
-        std::ifstream in(directory_ / "ViceHook_ModelTraits.tsv", std::ios::binary);
+        std::ifstream in(directory_ / "VINCO_ModelTraits.tsv", std::ios::binary);
         while (in && std::getline(in, line)) {
             if (line.empty() || line[0] == '#') continue;
             const auto f = splitTabs(line);
@@ -357,17 +281,7 @@ void CatalogLogger::LoadUserData() {
 }
 
 namespace {
-std::vector<std::string> splitKey(const std::string& key) {
-    std::vector<std::string> parts;
-    size_t start = 0;
-    for (;;) {
-        const size_t sep = key.find('\x1f', start);
-        parts.push_back(key.substr(start, sep == std::string::npos ? std::string::npos : sep - start));
-        if (sep == std::string::npos) break;
-        start = sep + 1;
-    }
-    return parts;
-}
+std::vector<std::string> splitKey(const std::string& key) { return textcore::splitTabs(key, '\x1f'); }  // the pieces of MakeKey
 } // namespace
 
 std::string CatalogLogger::UserNamesText() const {
@@ -417,29 +331,10 @@ const std::vector<std::string>& CatalogLogger::ClassOptions(const std::string& e
     return none;
 }
 
-std::string CatalogLogger::SanitizeText(const std::string& text, size_t maxBytes) {
-    std::string out;
-    out.reserve(std::min(text.size(), maxBytes));
-    for (const unsigned char c : text) {
-        const bool space = c < 0x20 || c == 0x7F || c == ' ';
-        if (space) {
-            if (!out.empty() && out.back() != ' ') out.push_back(' ');
-        } else {
-            out.push_back(static_cast<char>(c));
-        }
-    }
-    while (!out.empty() && out.back() == ' ') out.pop_back();
-    if (out.size() > maxBytes) {
-        size_t cut = maxBytes;
-        while (cut > 0 && (static_cast<unsigned char>(out[cut]) & 0xC0) == 0x80) --cut;  // keep UTF-8 whole
-        out.resize(cut);
-        while (!out.empty() && out.back() == ' ') out.pop_back();
-    }
-    return out;
-}
-
+std::string CatalogLogger::SanitizeText(const std::string& text, size_t maxBytes) { return textcore::cleanText(text, maxBytes); }
 void CatalogLogger::LoadCatalog() {
     records_.clear();
+    baseTraits_.clear();
     auto merge = [&](ModelRecord record) {
         if (!IsKnownEntityType(record.entity_type)) return;
         if (record.model_id_kind != "native_hash32" && record.model_id_kind != "spawn_key64") return;
@@ -462,10 +357,35 @@ void CatalogLogger::LoadCatalog() {
         }
     };
 
+    // The library every download brings (2026-12-22): models seen in the game with their spawn keys, tools/make_base_catalog.py.
+    // It is only read. A model of it that was not seen here has no time and no count, and is not written into the player's own file.
+    {
+        std::ifstream in(directory_ / "VINCO_BaseCatalog.tsv", std::ios::binary);
+        std::string line;
+        while (in && std::getline(in, line)) {
+            if (line.empty() || line[0] == '#') continue;
+            const auto f = splitTabs(line);
+            if (f.size() < 4) continue;
+            ModelRecord r;
+            r.entity_type = trim(f[0]);
+            r.model_id_kind = trim(f[1]);
+            r.model_hash = normalizeHash(f[2]);
+            r.model_name = SanitizeText(unescapeTsv(f[3]), kMaxNameBytes);
+            if (r.model_name.empty()) r.model_name = "Unresolved model " + r.model_hash;  // the table brings none: the names file has it, see below
+            r.name_source = r.model_name.rfind("Unresolved model ", 0) == 0 ? "fallback-hash" : "dictionary";
+            r.observations = 0;
+            if (r.model_id_kind != "spawn_key64" || r.model_hash.empty()) continue;
+            if (f.size() >= 5 && IsKnownEntityType(r.entity_type)) {
+                const std::string traits = SanitizeText(unescapeTsv(f[4]), kMaxTraitBytes);
+                if (!traits.empty()) baseTraits_.emplace(MakeKey(r.entity_type, r.model_id_kind, r.model_hash), traits);
+            }
+            merge(std::move(r));
+        }
+    }
     // Snapshot first, then replay JSONL discoveries so a crash between the
     // append-only event write and the next snapshot does not discard models.
     {
-        std::ifstream in(directory_ / "ViceHook_Catalog.tsv", std::ios::binary);
+        std::ifstream in(directory_ / "VINCO_Catalog.tsv", std::ios::binary);
         std::string line;
         bool header = true;
         while (std::getline(in, line)) {
@@ -486,7 +406,7 @@ void CatalogLogger::LoadCatalog() {
         }
     }
     {
-        std::ifstream in(directory_ / "ViceHook_Discoveries.jsonl", std::ios::binary);
+        std::ifstream in(directory_ / "VINCO_Discoveries.jsonl", std::ios::binary);
         std::string line;
         while (std::getline(in, line)) {
             ModelRecord r;
@@ -555,6 +475,7 @@ ModelDisplay CatalogLogger::Describe(const std::string& entityType, const std::s
     if (d.modelClass.empty())
         if (const auto c = dictionaryClasses_.find(key); c != dictionaryClasses_.end()) d.modelClass = c->second;
     if (const auto t = traits_.find(key); t != traits_.end()) d.traits = t->second;
+    else if (const auto b = baseTraits_.find(key); b != baseTraits_.end()) d.traits = b->second;
     const auto r = records_.find(key);
     d.inLibrary = r != records_.end();
     if (!d.userName.empty()) {
@@ -681,6 +602,7 @@ bool CatalogLogger::Observe(const std::string& entityType, const std::string& id
 
     ModelRecord& record = it->second;
     ++record.observations;
+    if (record.first_seen_utc.empty()) record.first_seen_utc = now;  // from the library that came with the menu
     record.last_seen_utc = now;
     if (!isResolvedName(record.model_name, record.name_source) && isResolvedName(modelName, source)) {
         record.model_name = modelName;
@@ -710,6 +632,7 @@ bool CatalogLogger::ObserveExisting(const std::string& entityType, const std::st
     if (it == records_.end()) return false;
     ++it->second.observations;
     it->second.last_seen_utc = TimestampUtc();
+    if (it->second.first_seen_utc.empty()) it->second.first_seen_utc = it->second.last_seen_utc;
     return true;  // counters reach disk with the next periodic snapshot
 }
 
@@ -843,7 +766,7 @@ std::filesystem::path CatalogLogger::Directory() const {
 
 bool CatalogLogger::AppendEvents(const std::vector<ModelRecord>& events) {
     if (events.empty()) return true;
-    std::ofstream out(directory_ / "ViceHook_Discoveries.jsonl", std::ios::binary | std::ios::app);
+    std::ofstream out(directory_ / "VINCO_Discoveries.jsonl", std::ios::binary | std::ios::app);
     if (!out) return false;
     for (const auto& r : events) {
         out << "{\"entity_type\":\"" << EscapeJson(r.entity_type)
@@ -860,42 +783,19 @@ bool CatalogLogger::AppendEvents(const std::vector<ModelRecord>& events) {
 }
 
 bool CatalogLogger::WriteFileAtomic(const std::filesystem::path& dest, const std::string& contents) {
-    auto temp = dest;
-    temp += ".tmp";
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out) return false;
-        out << contents;
-        out.flush();
-        if (!out.good()) return false;
-    }
-#if defined(_WIN32)
-    if (!MoveFileExW(temp.c_str(), dest.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        std::error_code ignored;
-        std::filesystem::remove(temp, ignored);
-        return false;
-    }
-#else
-    std::error_code ec;
-    std::filesystem::rename(temp, dest, ec); // POSIX rename atomically replaces an existing file.
-    if (ec) {
-        std::filesystem::remove(temp, ec);
-        return false;
-    }
-#endif
-    return true;
+    return filecore::writeWhole(dest, contents);
 }
-
 bool CatalogLogger::WriteCatalogSnapshot(const std::vector<ModelRecord>& records) {
     std::ostringstream out;
     out << "entity_type\tmodel_id_kind\tmodel_hash\tmodel_name\tname_source\tfirst_seen_utc\tlast_seen_utc\tobservations\n";
     for (const auto& r : records) {
+        if (r.observations == 0 && r.first_seen_utc.empty()) continue;  // only in the library that came with the menu
         out << EscapeTsv(r.entity_type) << '\t' << EscapeTsv(r.model_id_kind) << '\t'
             << EscapeTsv(r.model_hash) << '\t' << EscapeTsv(r.model_name) << '\t'
             << EscapeTsv(r.name_source) << '\t' << EscapeTsv(r.first_seen_utc) << '\t'
             << EscapeTsv(r.last_seen_utc) << '\t' << r.observations << '\n';
     }
-    return WriteFileAtomic(directory_ / "ViceHook_Catalog.tsv", out.str());
+    return WriteFileAtomic(directory_ / "VINCO_Catalog.tsv", out.str());
 }
 
 namespace {
@@ -911,7 +811,7 @@ void rotateIfLarger(const std::filesystem::path& file, const std::filesystem::pa
 
 bool CatalogLogger::WriteDiagnostics(const std::vector<std::string>& lines) {
     if (lines.empty()) return true;
-    const auto path = diagnosticLog_.empty() ? directory_ / "ViceHook_Discovery.log" : diagnosticLog_;
+    const auto path = diagnosticLog_.empty() ? directory_ / "VINCO_Discovery.log" : diagnosticLog_;
     auto rotated = path;
     rotated.replace_extension(".1.log");
     rotateIfLarger(path, rotated, kDiagnosticLogLimit);
@@ -925,7 +825,7 @@ bool CatalogLogger::WriteDiagnostics(const std::vector<std::string>& lines) {
 void CatalogLogger::RotateJournalIfLarge() {
     // Only called right after a successful snapshot: the TSV then holds every
     // record the journal could recover, so the journal can start over.
-    rotateIfLarger(directory_ / "ViceHook_Discoveries.jsonl", directory_ / "ViceHook_Discoveries.1.jsonl",
+    rotateIfLarger(directory_ / "VINCO_Discoveries.jsonl", directory_ / "VINCO_Discoveries.1.jsonl",
                    kJournalLimit);
 }
 
@@ -999,12 +899,12 @@ void CatalogLogger::WorkerMain() {
         (void)WriteDiagnostics(diagnostics);
         // User names and traits: atomic rewrites; a failure marks them dirty again for the next snapshot.
         bool sideFilesOk = true;
-        if (!userNamesText.empty() && !WriteFileAtomic(directory_ / "ViceHook_UserNames.tsv", userNamesText)) {
+        if (!userNamesText.empty() && !WriteFileAtomic(directory_ / "VINCO_UserNames.tsv", userNamesText)) {
             sideFilesOk = false;
             std::lock_guard<std::mutex> lock(mutex_);
             userNamesDirty_ = true;
         }
-        if (!traitsText.empty() && !WriteFileAtomic(directory_ / "ViceHook_ModelTraits.tsv", traitsText)) {
+        if (!traitsText.empty() && !WriteFileAtomic(directory_ / "VINCO_ModelTraits.tsv", traitsText)) {
             sideFilesOk = false;
             std::lock_guard<std::mutex> lock(mutex_);
             traitsDirty_ = true;

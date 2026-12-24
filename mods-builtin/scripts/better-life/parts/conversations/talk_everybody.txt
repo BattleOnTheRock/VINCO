@@ -1,0 +1,325 @@
+# What anybody can say: hello, small talk, goodbye. The first lines of lines.lua explain how these files are written.
+# Your own lines go into a file my_lines.txt beside this one: it is read as well, and an update never overwrites it.
+
+@menu
+>~ [new] How's your day going? | once mood+1 what=greet say=greet_friendly -> day
+>~ [again !dislikes] How have you been? | once mood+1 what=greet say=greet_friendly -> day
+>~ [rain] What weather, huh? | once what=chat -> weather
+>~ [!rain morning/day] Hot again today, isn't it? | once what=chat -> weather
+>~ [late] What are you doing out here this late? | once what=chat -> late
+>~ What do you think of this city? | once what=chat -> city
+>~ Did you hear the sirens last night? | once what=chat -> sirens
+>~ What would you do with a million dollars? | once what=chat -> million
+>~ Do you know a good joke? | once what=chat -> joke
+>~ Do you believe in aliens? | once what=chat -> aliens
+>~ [mood>=1] Is there somebody special in your life? | once what=chat -> love
+>~ [!works] What do you do for a living? | once what=chat -> job
+>~ [old] You must have seen this city change | once what=chat -> old_days
+>~ [phoning] Anything interesting on that phone? | once what=chat -> phone_talk
+>~ [smoking] Those things will kill you | once what=chat -> smoke
+>~ [drinking] What are we celebrating? | once what=chat -> drink
+>~ [dancing] You've got the moves | once mood+1 what=praise -> dance
+>~ [fishing/fisher] Are they biting? | once mood+1 what=chat -> fish
+>~ [sitting/leaning] Comfortable? | once what=chat -> rest
+>~ [trouble] What's going on over there? | once what=chat -> trouble
+> [bumped/insulted/threatened/aimed/honked/robbed/dislikes] I'm sorry about that | what=sorry -> sorry
+> [along] Wait here a minute | -> wait
+> [along] That's it, thanks for coming along | do=part what=away -> bye
+> Ask something | -> ask
+> Offer something | -> offer
+> Say something nice | -> nice
+> [badge !police !along] Police business | -> duty
+> Provoke them | danger -> provoke
+> I have to go | -> bye
+
+@hello
+* | Yes?
+* | Hm? What is it?
+easy | Hey. What's up? | say=greet
+easy | Hi there. Can I help you? | say=greet_friendly
+nervous | Oh! You startled me
+nervous | Uh, hi. Is something wrong?
+hot | What do you want?
+hot | Make it quick
+chatty | Well, hello! Finally somebody who talks to people | say=greet_friendly
+quiet | ...Yes?
+morning easy | Good morning! | say=greet
+evening easy | Good evening | say=greet
+night easy | Can't sleep either?
+night nervous | It's dark, and you walk right up to me. What do you want?
+late hot | It's the middle of the night. This had better be good
+rain | Talk fast, I'm getting soaked
+rain easy | No umbrella either, huh?
+again !dislikes | Oh, it's you again
+again mood>=1 | Hey, you're back! | say=greet_friendly
+again mood>=1 chatty | There you are! I was just thinking of you. Okay, that's a lie
+again likes | Good to see you! How are things? | say=greet_friendly
+again named mood>=1 | Look who it is. What's new?
+again dislikes | You. What now? | do=arms
+again mood<=-3 | I have nothing to say to you | do=arms
+scared | Please, I don't want any trouble | do=stress
+paid again | Back already? You're not getting it back, just so you know
+paid again | It's my favourite person! I mean that | say=greet_friendly
+famous | Aren't you the one everybody talks about? In a good way, I mean | mood+1 say=greet_friendly
+feared | I know who you are. I don't want any problems | fear+1
+masked | Why are you wearing a mask? | fear+1
+badge | Officer? Did I do something wrong? | fear+1
+badge hot | Let me guess. Somebody parked wrong
+dirty !poor | No offence, but when did you last see a shower?
+wet !rain | You're dripping. Did you fall into a pool?
+drunk | Whoa. Somebody had a good night
+phoning | Hold on, I'll call you back. ...Yes?
+phoning hot | I'm on the phone. You do see the phone, right?
+filming | Careful, you're in my shot
+smoking | I'm quitting. Tomorrow. What is it?
+drinking | Cheers! What can I do for you?
+eating | Mmh? Sorry, mouth full
+sitting | I just sat down. This had better not involve getting up
+leaning | You found me. Holding up the wall, as you can see
+fishing | Shh. You'll scare them away
+dancing | Come on, join in!
+sunbathing | You're standing in my sun
+along | Yes? Where to?
+along chatty | Right behind you. What is it?
+crowd hot | Everybody's watching, so choose your words
+
+@day
+easy | Can't complain. Well, I could, but nobody listens
+easy | Pretty good, actually. Thanks for asking | mood+1
+nervous | Fine, I think. Why, do I look bad?
+  > You look great | mood+1 -> relieved
+  > A bit pale, maybe | fear+1 -> worried
+hot | It was going fine until somebody asked me that
+hot | Two parking tickets before breakfast. You tell me
+chatty | Long story. It starts with a broken alarm clock and ends with a pelican
+  > I need to hear about the pelican | mood+2 -> pelican
+  > Maybe another time | mood-1 -> menu
+quiet | Fine
+morning | Ask me again after my coffee
+evening | Long. But it's nearly over
+night | The day was terrible. The night looks better
+rain | Wet. My day is going wet
+weekend | It's the weekend. I refuse to have a bad day
+broke | I have a few dollars until Friday. So: adventurous
+rich | The boat is in repair and the pool is too cold. Pray for me
+works | Six hours down, two to go. Not that I'm counting
+again likes | Better, now that you're here | mood+1
+
+@relieved
+* | Really? Okay. Good. I can breathe again
+@worried
+* | I knew it! It was the shrimp. It's always the shrimp
+@pelican
+* | It sat on my car. It would not leave. I took the bus. It's still there, I think | mood+1
+
+@weather
+rain | Three days of this. My shoes have given up
+  > At least it's warm rain | mood+1 -> menu
+  > I like it. The streets are empty | mood+1 -> empty_streets
+rain nervous | They say the storm turns away at the coast. They always say that
+rain hot | I washed my car this morning. This morning!
+!rain | It's not the heat, it's the humidity. Everybody says so, so it must be true
+!rain hot | One more degree and I'm moving into my fridge
+!rain easy | Somewhere people are shovelling snow right now. I'm not complaining
+!rain old | It was just as hot when I was young. We complained less
+!rain chatty | I once fried an egg on my car. It tasted like car
+!rain office | I wouldn't know. I spend my life in air conditioning
+!rain tourist | It's twelve below at home. This is paradise!
+@empty_streets
+* | Huh. I never thought of it that way
+
+@late
+* | I could ask you the same thing
+works | Night shift. Somebody has to keep the lights on
+party | Late? It's early!
+nervous | Walking home. Quickly. Without talking to people, normally
+easy | The heat won't let me sleep. The city neither
+poor | I live here. This is my living room you're standing in
+crook | Business hours. Next question
+
+@city
+easy | Loud, hot, expensive. I'd never leave
+hot | It was better before everybody found out about it
+nervous | Beautiful from a distance. Up close I lock my doors
+chatty | You can be anybody here. I've been three people already
+  > And who are you now? | mood+1 -> who_now
+  > Sounds exhausting | -> menu
+old | They tore down everything I liked and put a hotel on it
+tourist | It looks just like in the videos! Only sweatier
+rich | The view from up there is wonderful. You should buy a tower
+broke | It's a great city if somebody else pays
+rural | Too many people, not enough trees
+cuban | My grandmother says it's the only city that dances. She's right
+@who_now
+* | Ask me next month. I'm still in the trial period | mood+1
+
+@sirens
+easy | I sleep through them. I only wake up when it's quiet
+nervous | All night! I put a chair in front of the door
+hot | Every night the same circus. And who pays for it? We do
+chatty | My neighbour says it was a robbery. My other neighbour says it was my neighbour
+police | I was sitting in one of them
+crook/gang | What sirens? I was at home. Ask anybody
+tourist | Is that not normal? We thought it was part of the show
+wanted | Were they... for you?
+
+@million
+easy | Pay off the car, fix my mother's roof, and then sleep for a week
+nervous | Hide it. Then worry about where I hid it
+hot | Buy the company I work for and fire my boss. Twice
+chatty | A boat. Everybody says a boat. Then a second boat for the people on the first boat
+rich | Only one?
+poor | A door. With a lock. And a bed behind it
+young | Move out of my parents' place. That's already half of it gone
+old | At my age? A good chair
+works | Finish my shift. Then never come back
+
+@joke
+easy | Why don't pelicans pay in restaurants? The bill is too big | mood+1
+  > That's terrible. I love it | mood+1 -> joke_good
+  > Don't quit your day job | mood-1 -> joke_bad
+chatty | How do you spot a tourist here? You don't. The sun does | mood+1
+  > Ha! | mood+1 -> joke_good
+  > I don't get it | -> joke_bad
+hot | My rent. That's the joke
+nervous | I know one, but I always mess up the end. So here's the end: it was the dog
+quiet | No
+old | I married for the money. She did too. That's the whole joke
+@joke_good
+* | Thank you! Finally somebody with taste | mood+1
+@joke_bad
+* | Everybody's a critic
+
+@aliens
+easy | Have you seen the swamp at night? They'd fit right in
+nervous | I've seen lights. Out over the water. Nobody believes me
+  > I believe you | mood+2 -> believed
+  > That was a fishing boat | mood-1 -> boat
+hot | If they're smart, they fly on
+chatty | My ex was one. I have no proof, only a feeling
+rural | My uncle was taken. He came back with a truck. So good for him
+odd | Not so loud. They're listening
+@believed
+* | You do? You have no idea how good that feels | mood+1
+@boat
+* | Fishing boats don't hum
+
+@love
+easy | There is. We've been fighting about the thermostat for nine years
+nervous | Why? Did somebody say something?
+hot | There was. Next topic
+chatty | Two. That's the problem
+  > Tell me everything | mood+1 -> two_loves
+  > I don't want to know | -> menu
+young | It's complicated. It says so on my profile
+old | Forty years. I'd do it again. Not all of it, but most
+poor | I have a dog on Tuesdays. That's enough
+@two_loves
+* | One can cook, the other can listen. If they ever meet, I'll have to move | mood+1
+
+@job
+office | Spreadsheets. You nod, you type, you go home
+rich | I have meetings. What about, I leave to others
+poor | I collect cans. And stories
+crook | Import, export. Mostly export
+gang | You ask a lot of questions
+artist | I create. My parents call it "between jobs"
+tourist | At home? Insurance. Please don't make me think about it
+party | I'm in events. I mean I go to them
+sport | Personal trainer. You've got about ten good push-ups in you, I can tell
+rural | A bit of everything. Whatever needs fixing or feeding
+old | Retired. I'm busier than ever
+young | I'm studying. Mostly the ceiling
+* | This and that. Mostly that
+easy | I fix air conditioners. In this city that makes me a hero
+hot | I answer stupid questions, apparently
+
+@old_days
+* | You used to know everybody on your street. Now I don't know who's at the door
+* | That tower there? That was a parking lot. And before that, a better parking lot
+chatty | In the eighties you could smell the hairspray from the causeway
+  > I wish I'd seen that | mood+2 -> eighties
+  > Was it really better? | mood+1 -> better
+@eighties
+* | Pastel suits, white shoes, no sunscreen. We thought we were immortal | mood+1
+@better
+* | No. We were younger. That's all it ever is
+
+@phone_talk
+easy | A cat falling off a shelf. I've watched it eleven times
+nervous | Just messages. Why, can you see my screen?
+hot | My ex. So no
+chatty | A video of a guy and an alligator. You know how that ends
+@smoke
+* | So will this city. I like to be early
+hot | Are you my mother?
+nervous | I know. That's why I'm so nervous. That's why I smoke
+@drink
+* | The end of the day. And the start of the evening
+morning | Breakfast
+chatty | My divorce! Want a sip?
+@dance
+* | Thanks! I only know this one, so I do it with conviction | mood+1
+@rest
+easy | Best seat in the city. And it's free
+hot | It was, until you came
+old | My knees say thank you
+* | I'm watching people. You just became one of them
+@trouble
+nervous | I don't know and I don't want to know | do=stress
+easy | No idea. But everybody's looking, so I'm looking
+hot | Somebody being stupid. Pick a day
+crook | Nothing I've seen. Ever
+
+@bye
+* | See you | say=bye end
+easy | Take care | say=bye end
+easy mood>=1 | Nice talking to you! | say=bye end
+likes | Don't be a stranger! | say=bye end
+dislikes | Finally | end
+hot | Yeah, yeah. Bye | end
+nervous | Okay. Bye. Get home safe | end
+night | Good night. Stay out of the dark corners | end
+rain | Go and find a roof | end
+morning | Have a good one! | say=bye end
+chatty | Already? I was just warming up! | end
+quiet | Bye | end
+wanted | Good luck. You're going to need it | end
+bleeding | See a doctor! I mean it! | end
+scared | Is that all? Thank God | do=leave end
+walked | That was fun. My feet disagree | say=bye end
+
+@enough
+* | Listen, I have to go | do=leave end
+easy | It was nice, but I'm late already | do=leave say=bye end
+hot | Enough talk. I've got things to do | do=leave end
+nervous | I really should go now | do=leave end
+chatty | I could go on for hours. But I can't. Bye! | do=leave say=bye end
+works | Back to work. Somebody's watching | end
+mood>=2 | I have to go. But let's do this again! | do=leave say=bye end
+
+@left
+* | Okay... bye, then
+hot | Unbelievable
+nervous | Was it something I said?
+chatty | Hey, I wasn't finished!
+old | No manners
+tourist | Everybody's in such a hurry here
+
+@walking
+* | So, where are we going?
+* | You walk fast, you know that?
+* | I should do this more often
+easy | Nice, a walk with no destination. My phone would be proud of my steps
+hot | If you tell me it's just around the corner one more time...
+nervous | Are you sure this is a good part of town?
+chatty | My cousin walks like you. Fast and without a plan
+rain | We could also walk somewhere with a roof
+night | This city looks better in the dark
+wanted | Why are the police so interested in you? | fear+1
+trouble | Something's going on over there. Let's not look
+tourist | Is this on the map?
+likes | This is nice. I mean it
+area | I like {area}. Not at three in the morning, but in general
+broke | If we pass a hot dog stand, I'd like to slow down there
+bleeding | You're leaving a trail. A red one. Just so you know

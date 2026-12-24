@@ -1,4 +1,4 @@
-﻿# ViceHook Windows build runner (PowerShell 5.1 compatible)
+﻿# VINCO Windows build: configure, build, test, package, then the 3D module (PowerShell 5.1 compatible)
 # Intentionally has NO parameters: this prevents interactive prompts caused by
 # a stale/incorrect caller and avoids cmd.exe quoting of paths with spaces/umlauts.
 $ErrorActionPreference = 'Stop'
@@ -27,7 +27,7 @@ $script:LogWritable = $true
 $script:FailureExitCode = 1
 
 try {
-    [System.IO.File]::WriteAllText($LogPath, "ViceHook build log`r`n", $script:Utf8NoBom)
+    [System.IO.File]::WriteAllText($LogPath, "VINCO build log`r`n", $script:Utf8NoBom)
 } catch {
     [Console]::Error.WriteLine("Cannot create log file '$LogPath': $($_.Exception.Message)")
     exit 3
@@ -74,6 +74,10 @@ function Invoke-LoggedCommand {
         throw "Required command not found: $FilePath"
     }
 
+    # PowerShell 5.1 takes every line a program writes to its error output for an error, a warning of CMake too, and would
+    # stop at it. Only the exit code counts.
+    $ErrorActionPreference = 'Continue'
+
     # Reset first so a command that fails to launch cannot inherit an old code.
     $global:LASTEXITCODE = 0
 
@@ -82,6 +86,7 @@ function Invoke-LoggedCommand {
     & $FilePath @ArgumentList 2>&1 | ForEach-Object {
         $line = [string]$_
         [Console]::WriteLine($line)
+        if ($line -match '^\s*missing on this PC: (.+)') { $script:Missing = $Matches[1] }  # said by studio/CMakeLists.txt
         if ($script:LogWritable) {
             try {
                 [System.IO.File]::AppendAllText(
@@ -113,32 +118,59 @@ try {
     Push-Location -LiteralPath $ProjectRoot -ErrorAction Stop
     $locationPushed = $true
 
-    Write-BuildLog 'ViceHook Windows build started'
+    Write-BuildLog 'VINCO Windows build started'
     Write-BuildLog "Project: $ProjectRoot"
     Write-BuildLog "Log file: $LogPath"
     Write-BuildLog "PowerShell: $($PSVersionTable.PSVersion)"
     Write-BuildLog "OS: $([Environment]::OSVersion.VersionString)"
 
     Invoke-LoggedCommand -FilePath 'cmake' -ArgumentList @('-S', '.', '-B', 'build') -Description 'CMake configure'
-    Invoke-LoggedCommand -FilePath 'cmake' -ArgumentList @('--build', 'build', '--config', 'Release', '--parallel') -Description 'Build all targets (Release)'
-
-    $reloadTest = Join-Path $ProjectRoot 'build\Release\reloadtest.exe'
-    $testPlugin = Join-Path $ProjectRoot 'build\Release\testplugin.asi'
-    if (-not (Test-Path -LiteralPath $reloadTest -PathType Leaf)) {
-        $script:FailureExitCode = 4
-        throw "Expected reload test executable not found: $reloadTest"
-    }
-    if (-not (Test-Path -LiteralPath $testPlugin -PathType Leaf)) {
-        $script:FailureExitCode = 4
-        throw "Expected test plugin not found: $testPlugin"
-    }
-    Invoke-LoggedCommand -FilePath $reloadTest -ArgumentList @($testPlugin) -Description 'Plugin reload / shutdown test'
+    # --clean-first (2026-12-22): a header copied in with an older file time did not rebuild the Lua host, and the menu
+    # crashed at its first Lua call. A release build never reuses object files.
+    Invoke-LoggedCommand -FilePath 'cmake' -ArgumentList @('--build', 'build', '--config', 'Release', '--parallel', '--clean-first') -Description 'Build all targets (Release)'
 
     Invoke-LoggedCommand -FilePath 'ctest' -ArgumentList @('--test-dir', 'build', '-C', 'Release', '--output-on-failure') -Description 'CTest suite'
+    # The package is made anew: what an older build left in it would go into the next release.
+    $bin = Join-Path $ProjectRoot 'package\bin'
+    foreach ($old in $bin, (Join-Path $ProjectRoot 'package\SDK')) {
+        if (Test-Path -LiteralPath $old) { [System.IO.Directory]::Delete($old, $true) }  # a link inside goes, not what it leads to
+    }
     Invoke-LoggedCommand -FilePath 'cmake' -ArgumentList @('--install', 'build', '--config', 'Release', '--prefix', 'package') -Description 'Install package'
 
+    # The 3D module is a project of its own, and optional: without it the menu shows pictures of the catalogue. A PC that lacks
+    # something it needs gets a message: studio/CMakeLists.txt looks for it and says "missing on this PC: ...". Everything else that
+    # goes wrong is a mistake in the project and stops the build, or nobody would notice that VincoStudio.dll is not built any more.
+    $studio = 'left out'
+    if (Test-Path -LiteralPath (Join-Path $ProjectRoot 'studio\CMakeLists.txt') -PathType Leaf) {
+        $configured = $false
+        $script:Missing = ''
+        try {
+            Invoke-LoggedCommand -FilePath 'cmake' -ArgumentList @('-S', 'studio', '-B', 'studio/build') -Description '3D module: CMake configure'
+            $configured = $true
+        } catch {
+            if (-not $script:Missing) { throw }
+            $script:FailureExitCode = 1
+            Write-BuildLog "NOTE: the 3D module (VincoStudio.dll) cannot be built on this PC: $($script:Missing)"
+        }
+        if ($configured) {
+            Invoke-LoggedCommand -FilePath 'cmake' -ArgumentList @('--build', 'studio/build', '--config', 'Release', '--parallel', '--clean-first') -Description '3D module: build (Release)'
+            Invoke-LoggedCommand -FilePath 'ctest' -ArgumentList @('--test-dir', 'studio/build', '-C', 'Release', '--output-on-failure') -Description '3D module: tests'
+            $module = Join-Path $ProjectRoot 'studio\build\Release\VincoStudio.dll'
+            if (-not (Test-Path -LiteralPath $module -PathType Leaf)) {
+                $script:FailureExitCode = 4
+                throw "The 3D module was built, but this file is not there: $module"
+            }
+            [System.IO.Directory]::CreateDirectory((Join-Path $bin 'VINCO')) | Out-Null
+            [System.IO.File]::Copy($module, (Join-Path $bin 'VINCO\VincoStudio.dll'), $true)
+            $studio = 'built, tested and in the package'
+        }
+    } else {
+        Write-BuildLog 'NOTE: there is no folder studio: the package comes without the 3D module.'
+    }
+
     Write-BuildLog ''
-    Write-BuildLog 'SUCCESS: build, reload test, CTest and install completed.'
+    Write-BuildLog 'SUCCESS: build, CTest and package completed.'
+    Write-BuildLog "3D module: $studio"
     Write-BuildLog ("Package directory: {0}" -f (Join-Path $ProjectRoot 'package'))
     $success = $true
 }

@@ -1,0 +1,4 @@
+title: Wanted display
+The police stars, the way to the next one, and whether the police are after you or only looking.
+On its page: an *arrest warrant*, *probation*, and whether the *description* of your clothes and your car still fits. A switch brings it to the screen.
+Everything about it is set on its own page.

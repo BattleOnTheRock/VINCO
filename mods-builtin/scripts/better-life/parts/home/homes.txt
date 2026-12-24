@@ -1,0 +1,67 @@
+# Homes for sale in Home and sleep: id|kind|name|x|y|z|size in square metres|rooms|price|area[|worn or proven]
+# worn: needs work, sold cheaper. proven: x, y, z were stood on in the game, so you can go home without having been at the door.
+# Every place was stood on in the game on 24 December 2026. The homes stand before a door or at a public place near by; you arrive where
+# you took the keys. An id never changes: it is what the player's store holds.
+# Positions: "GTA VI Landmarks Data" by gtadb.org and its contributors (https://map.gtadb.org, heights from https://api.gtadb.org) and
+# "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6), both licensed CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). Changed: places picked, only the position kept. This file is under CC BY 4.0, too;
+# the mod around it has its own licence.
+starlet|room|Starlet Motel room (Kelly County)|-5295.1|3525.2|65.5|28|1|2500|Kelly County|proven
+bayside|flat|Bayside Apartments|-271.5|975.0|4.6|62|2|6000|Vice City|proven
+watson|house|Watson Bay safehouse|-4987.6|-3319.3|3.3|84|3|9000|Watson Bay|proven
+yhotel|flat|Y Hotel|1957.9|1570.6|4.6|58|2|14000|Vice Beach|proven
+manatee|room|Manatee Motel room|-2695.7|-4720.5|2.9|24|1|1800|Grassrivers|proven
+sunrise|room|Sunrise Motel room|-959.7|-884.9|3.1|26|1|2600|Vice City|proven
+roadhouse|room|Room at the roadhouse|-6288.7|3921.7|18.9|22|1|1900|Port Gellhorn|proven
+harbour|room|Harbour room|-1958.5|796.8|3.2|20|1|2100|Vice City|proven
+speedway|room|Speedway Motel room|-3004.6|-3303.0|9.6|24|1|1700|Leonard County|proven
+raceway|room|Raceway Motel room|-6733.3|2325.4|19.1|25|1|2200|Port Gellhorn|proven
+seaplane|room|Seaplane Inn room|-6301.2|-6410.9|2.6|24|1|3200|Leonida Keys|proven
+mudclub|room|Room behind the mud club|-3693.0|4257.3|48.1|21|1|1500|Ambrosia|proven
+kingfisher|trailer|Kingfishers Trailer|-2850.2|-4819.2|1.5|55|2|3600|Grassrivers|proven
+bigday|trailer|Big Day Trailer|-2816.9|-3577.3|6.4|48|2|2200|Hamlet|proven
+pelican|trailer|Pelican River Trailer|-3699.0|-3127.8|5.2|52|2|3100|Mariana County|proven
+buckskin|trailer|Buckskin Trailer|-4134.4|1892.1|7.5|50|2|2400|Kelly County|proven
+adler|trailer|Adler Creek Trailer|-5644.4|6802.7|6.8|58|3|3300|Kalaga|proven
+timber|trailer|Timber Trailer|-2086.2|6370.3|112.2|46|2|2800|Lummox County|proven
+hillbilly|trailer|Hilltop Trailer|-3729.2|5601.8|76.3|60|3|3900|Ambrosia|proven
+gavin|trailer|Gavin's Creek Trailer|-4797.8|-3319.1|2.4|54|2|2900|Watson Bay|proven
+kelly|trailer|Kelly River Trailer|-4126.9|3600.4|4.2|57|2|3000|Kelly County|proven
+crosstown|house|Crosstown House|-1112.2|2898.0|10.9|118|4|64000|Belville|worn
+canal|house|Canal House|-2653.3|4264.9|22.8|96|3|41000|Lake Leonida|proven
+hamlet|house|Hamlet House|-2574.4|-3424.8|9.6|104|4|46000|Hamlet|proven
+harvest|house|Harvest House|-2870.9|-3335.5|7.5|88|3|34000|Hamlet|worn
+capri|house|Gulf Breeze House|-5273.2|3177.1|59.7|168|5|158000|Kelly County|proven
+gellhorn|house|Gellhorn House|-6262.2|3091.8|6.2|102|4|39000|Port Gellhorn|proven
+grayson|house|Grayson House|-5659.9|6823.5|7.6|94|3|31000|Grayson|worn
+millport|house|Millport House|-1098.4|6477.7|30.5|99|4|37000|Millport|proven
+fernside|house|Lake Bonner House|118.3|3509.6|3.7|132|4|72000|Leonard County|proven
+lento|house|Key Lento House|-2773.7|-6172.4|3.6|126|4|98000|Leonida Keys|proven
+keyhouse|house|Reef House|-2108.3|-5381.5|4.0|138|5|112000|Leonida Keys|proven
+watsonhouse|house|Watson Bay House|-4902.8|-3393.7|3.2|108|4|52000|Watson Bay|proven
+drainside|house|Drainside House|-2040.7|-2576.9|8.6|92|3|44000|Vice City|worn
+evergreen|house|Evergreen House|-585.7|3850.9|11.5|116|4|69000|Vice City|proven
+reservoir|house|Reservoir House|-2556.1|6595.7|125.6|122|4|56000|Kalaga|proven
+domed|house|Domed Hills House|-3783.6|5517.2|71.0|134|5|61000|Ambrosia|proven
+beachapt|flat|Beach apartment|1432.4|1201.8|3.3|64|2|58000|Vice Beach|proven
+oceanside|flat|Oceanside flat|1747.0|1353.2|3.9|72|3|83000|Vice Beach|proven
+canale|flat|Canale flat|1836.8|1851.6|5.5|70|3|76000|Vice Beach|proven
+neptune|flat|Neptune flat|1293.8|2744.2|9.8|81|3|94000|Vice Beach|proven
+fiftyfifty|flat|Fifty Fifty flat|1605.0|2222.0|3.2|66|2|67000|Vice Beach|proven
+palaestra|flat|Palaestra Tower flat|-493.9|676.7|3.1|112|4|136000|Vice City|proven
+tequesta|flat|Tequesta flat|-752.5|-801.8|4.2|98|3|129000|Vice City|proven
+kensinger|flat|Kensinger Tower flat|-693.1|267.4|2.5|104|3|141000|Vice City|proven
+harrelson|flat|Harrelson flat|-877.4|305.9|3.0|76|2|88000|Vice City|proven
+fenestra|flat|Fenestra flat|-626.0|-850.9|2.9|68|2|62000|Vice City|proven
+panos|flat|Panos Plaza flat|-219.1|731.8|8.8|74|3|79000|Vice City|proven
+littlecuba|flat|Little Cuba flat|-1292.7|447.1|4.5|58|2|36000|Vice City|proven
+rockridge|flat|Rockridge flat|-1367.0|777.4|4.7|60|2|42000|Vice City|proven
+quay|flat|New Quay flat|-474.7|-198.2|2.5|79|3|91000|Vice City|proven
+arcadia|flat|Arcadia flat|-342.8|158.1|3.4|70|3|82000|Vice City|proven
+memorial|flat|Memorial flat|790.5|928.6|4.6|90|3|118000|Vice Beach|proven
+jackals|flat|Jackals flat|-6484.1|-209.1|9.2|71|2|59000|Capri|proven
+elegance|flat|Elegance flat|-6895.7|148.9|12.8|87|3|97000|Capri|proven
+belvilleflat|flat|Belville flat|-1511.2|2764.2|11.5|56|2|29000|Belville|proven
+ambrosiaflat|flat|Ambrosia flat|-2794.0|4698.9|29.5|53|2|24000|Ambrosia|proven
+fairway|villa|Fairway Villa|-7409.6|644.6|2.7|340|7|620000|Capri|proven
+peacock|villa|Peacock Villa|-6298.2|-6394.6|2.9|410|8|980000|Leonida Keys|proven

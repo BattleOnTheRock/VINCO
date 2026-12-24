@@ -1,0 +1,9 @@
+title: Better Life
+Several small mods in one, for a more real and more comfortable game. Each part has its *own switch* on the mod's panel.
+The displays, *Crosshair*, *Enemy health bars*, *Threat arrows*, *Cruise control*, *Phone apps*, *Status effects* and *Bleeding out* are on from the start. *Route arrows*, *Needs* and *Hardcore* are off until you switch them on.
+A part that is on adds its own page: you reach it right under its switch, with its own guide.
+*Move widgets with the mouse* at the top of the panel lets you drag every widget; *size* and *opacity* are right below.
+The speedometer page also offers *Simple*: plain text drawn by the mod.
+*Status effects* make your state count: well fed, hydrated and rested help you, long hunger costs maximum health. Its page has a *Test* row to try each effect.
+*Game HUD automatic* hides the game's own HUD while the Status display is on. Pause menu, map and weapon wheel still show. It needs *SETTINGS > Labs*.
+Switch a part off and it puts back what it changed.

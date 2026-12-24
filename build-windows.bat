@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 echo ============================================================
-echo ViceHook build + tests
+echo VINCO build + tests
 echo Project: "%~dp0"
 echo Log directory: "%~dp0logs"
 echo ============================================================

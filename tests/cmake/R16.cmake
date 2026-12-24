@@ -1,0 +1,21 @@
+# The helper that starts another program for a test (tests/support/run_program.h).
+vinco_test(runprogramtest SOURCES tests/runprogramtest.cpp)
+if(NOT TARGET VINCO)  # built alone: the tests this part has changed something for. In the whole program they are there already
+  foreach(part L-F L-H R8 H-B)
+    include(${CMAKE_CURRENT_LIST_DIR}/${part}.cmake)
+  endforeach()
+  vinco_test(luagoodstest SOURCES tests/luagoodstest.cpp menu/game/goods.cpp menu/game/goods_memory.cpp menu/game/image.cpp menu/game/texts.cpp
+             menu/features/weather_names.cpp LIBS ${LUA_HOST} EHA)
+  vinco_test(mapnamestest SOURCES tests/mapnamestest.cpp ARGS ${S}/mapnames/10-leonida.tsv)
+  vinco_test(fleettest SOURCES tests/fleettest.cpp menu/features/fleet.cpp menu/features/carcare.cpp ARGS ${S} EHA)
+  vinco_test(smalltest SOURCES tests/smalltest.cpp menu/features/small.cpp ARGS ${S}/menu LIBS user32)
+  vinco_test(crashtest SOURCES tests/crashtest.cpp hook/crash.cpp hook/log.cpp hook/image.cpp EHA)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    foreach(name test_helpers_test ui_contract_test workshop_parts_test)
+      if(NOT TEST ${name})
+        add_test(NAME ${name} COMMAND Python3::Interpreter -I -B ${S}/tests/${name}.py)
+      endif()
+    endforeach()
+  endif()
+endif()

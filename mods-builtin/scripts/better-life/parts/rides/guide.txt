@@ -1,0 +1,8 @@
+title: Rides
+Take the phone out, open our apps and choose *Rides*: a real cab comes and drives you. It needs SETTINGS > Labs > *experimental spawning*.
+Say where to: your *waypoint*, a home, a clinic, or the nearest food, shop or hotel. The places come from the part *Map markers*.
+Choose *Cab*, *Comfort* or *Luxury*. The page shows the way, the price and how long the cab needs.
+Rain and the rush hour cost more, a *shared ride* less. You can also send a cab for a friend: *For somebody else*.
+The cab stops beside you: press the key at *Get in*. You pay when you sit in it.
+On the way one key offers *Skip the ride* and *Get out here*. Skipping moves the clock on. The phone works too while somebody else drives.
+Afterwards rate your driver, with a tip if you like. Four or five stars three times, and they are *your own driver*, 10 % cheaper.

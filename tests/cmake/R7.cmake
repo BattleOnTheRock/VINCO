@@ -1,0 +1,17 @@
+# The Lua mods outside the game, run by a plain Lua. Each mod also has its test.lua, which modtest runs (docs/mod-tests.md).
+include(${S}/cmake/vinco_lua_test.cmake)
+vinco_lua_test(sandboxguns_test ${S}/mods-builtin/scripts)
+vinco_lua_test(better_life_test ${S}/mods-builtin/scripts/better-life)
+vinco_lua_test(police_test ${S}/mods-builtin/scripts/better-life/parts/police-supremacy)
+vinco_lua_test(police_names_test ${S}/mods-builtin/scripts/better-life/parts ${S}/VINCO_ModelNames.tsv)
+# What vh.throw answers the gravity gun (also in K10.cmake)
+vinco_test(throwstest SOURCES tests/throwstest.cpp menu/features/people.cpp menu/features/people.guards.cpp menu/features/people.throws.cpp)
+if(NOT TARGET VINCO)  # built alone; in the whole program every tests/*_test.py runs anyway
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME mod_sim_test COMMAND Python3::Interpreter -I -B ${S}/tests/mod_sim_test.py --lua $<TARGET_FILE:lua>)
+    foreach(name arrest_copies_test stage_copies_test mod_models_test events_doc_test mods_page_test throw_answer_test source_sanity)
+      add_test(NAME ${name} COMMAND Python3::Interpreter -I -B ${S}/tests/${name}.py)
+    endforeach()
+  endif()
+endif()

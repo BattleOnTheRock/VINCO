@@ -1,0 +1,6 @@
+title: Arena
+Waves of opponents, *where you want them*: go to a quiet place and press *Start here* on the mod's panel.
+You bring your own weapons. Whoever has had enough runs off.
+Between two waves you pick *one of three helps*, such as full health or one opponent fewer.
+It ends when you stop it, when you walk away or when you are nearly beaten. Your *health* is then what it was before.
+How many waves, what they carry and the best mark are on the mod's panel. In testing.

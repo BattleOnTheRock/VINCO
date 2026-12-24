@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import verified 64-bit GTA VI model-name rows into ViceHook_ModelNames.tsv.
+"""Import verified 64-bit GTA VI model-name rows into VINCO_ModelNames.tsv.
 
 Input TSVs must contain a 16-hex-digit `mm3_lo64`/`spawn_key64` column plus
 one model-name column (`model`, `model_name`, `name`, or `label`). Optional
@@ -63,7 +63,7 @@ def main() -> int:
     parser.add_argument("--vehicles", type=Path, help="TSV with verified vehicle mm3_lo64 values")
     parser.add_argument("--peds", type=Path, help="TSV with verified ped mm3_lo64 values")
     parser.add_argument("--props", type=Path, help="TSV with verified object/prop mm3_lo64 values")
-    parser.add_argument("--out", type=Path, default=Path("ViceHook_ModelNames.tsv"))
+    parser.add_argument("--out", type=Path, default=Path("VINCO_ModelNames.tsv"))
     args = parser.parse_args()
 
     imported: list[tuple[str, str, str, str]] = []

@@ -1,0 +1,25 @@
+# What was seen in the game, one statement a line. This list is the place where it stands; the pages take it from here, and
+# tests/seen_in_game_test.py finds a page that says something else. After a run in the game: change the state here first.
+# state	what	words that name it (regular expression, en / de / es in one)	pages that have to say it
+#   seen = seen working in the game (with a test build or later); open = not seen working since its last change
+#   pages: K = KNOWN-ISSUES, M = MODS, W = WIDGETS, C = CHANGELOG, H = ROADMAP, R = README in three languages, V = the release text in three languages
+seen	one phone at a time	[Oo]ne phone (?:at a time|was on|is on the screen)|ein(?:es)? Handy zugleich|(?:[Tt]wo|both) phones|[Zz]wei Handys|[Dd]os móviles	K M W C V
+seen	the cab with its body	cab(?:'s| lost its| with its) body|Taxi verlor|taxi perdía la carrocería	K C V
+seen	a motel door in Homes	motel (?:room|door)|Velvet Palm	K M C V
+open	the patrol car that takes somebody away	patrol car (?:that takes somebody away|fetched somebody)|patrol car of \*City services\* that (?:got stuck|kept driving)	K M C
+seen	people who run away, fight back or raise their hands	run away, fight back|ran away, fought back|told to run or to fight	K M C
+seen	the real rear-view mirror	real rear-view mirror|^\W*Real mirror\b	K C
+seen	your own arrest as a scene	own arrest as a scene ran|Arrest as a scene\*\* \(	M C
+seen	the ambulance of City services	ambulance (?:came|was seen)	M C
+seen	the key, the pages and the paying of the phone apps	[Tt]he key, the pages	M C
+seen	the fire engine of City services	[Ff]ire engine\b|Löschfahrzeug|camión de bomberos	M C
+seen	a cab that is brought back or gave up	cab of \*Rides\* that gave up|cab that (?:is brought back|does not get nearer)|mod had put it closer once|Mod es einmal näher gesetzt hatte|mod lo acercara una vez|zurückgeholten? Taxi|taxi que se trae de vuelta	K C V
+seen	a badly worn engine in Car care	badly worn engine	K
+open	the road in the drawn view	drawn rear view|road comes from the game|(?:and|und|y) \*Drawn view\*|Straße in der gezeichneten Ansicht|Straße kommt jetzt aus den|carretera de la vista dibujada|carretera sale ahora de los puntos	K C V
+seen	what somebody wears and the car's own parts are read	could not be read|clothes that could not|[Ww]hat somebody wears|ließ sich nicht lesen|getragene Kleidung|no se podía leer|ropa que alguien lleva	K C V
+open	a call closes our phone	call (?:closes|does not close) ours|Anruf (?:schließt unseres|unseres schließt)|llamada (?:aún no )?cierra el nuestro	W C
+open	the swaying view of Body feedback	swaying view|schwankende[nr]? Blick|vista que se balancea	K M
+open	Collector's counts against the bag	(?:[Ii]ts|[Tt]he) counts with the bag|mit der Tasche verglichen|[Ss]us cuentas con la bolsa	K M C R V
+open	the new crash report	[Cc]rash report|Absturzbericht|[Ii]nforme de cierre	K
+open	a game pad	[Gg]ame pads?\b|Gamepad|\bmando\b	K R V
+seen	a complete run with the new program	[Cc]omplete run|[Vv]ollständige[nr]? Lauf|(?:[Pp]asada|[Pp]rueba) completa(?! tras la corrección)	K C H R V

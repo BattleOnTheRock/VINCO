@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <sstream>
 
+#include "text_core.h"
+
 namespace vhcandidates {
 namespace {
 
@@ -15,44 +17,9 @@ int popcount8(std::uint8_t v) {
     return n;
 }
 
-std::string escapeField(const std::string& value) {
-    std::string out;
-    out.reserve(value.size());
-    for (char c : value) {
-        switch (c) {
-            case '\\': out += "\\\\"; break;
-            case '\t': out += "\\t"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            default: out.push_back(c);
-        }
-    }
-    return out;
-}
-
-std::string unescapeField(const std::string& value) {
-    std::string out;
-    out.reserve(value.size());
-    for (std::size_t i = 0; i < value.size(); ++i) {
-        if (value[i] != '\\' || i + 1 >= value.size()) { out.push_back(value[i]); continue; }
-        const char c = value[++i];
-        out.push_back(c == 't' ? '\t' : c == 'n' ? '\n' : c == 'r' ? '\r' : c);
-    }
-    return out;
-}
-
-std::vector<std::string> splitTabs(const std::string& line) {
-    std::vector<std::string> fields;
-    std::size_t start = 0;
-    for (;;) {
-        const std::size_t tab = line.find('\t', start);
-        if (tab == std::string::npos) { fields.push_back(line.substr(start)); break; }
-        fields.push_back(line.substr(start, tab - start));
-        start = tab + 1;
-    }
-    return fields;
-}
-
+using textcore::splitTabs;
+std::string escapeField(const std::string& value) { return textcore::escapeCell(value); }
+std::string unescapeField(const std::string& value) { return textcore::unescapeCell(value); }
 bool parseU64(const std::string& text, std::uint64_t& out, int base) {
     if (text.empty()) return false;
     try {

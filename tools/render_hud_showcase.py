@@ -2,7 +2,7 @@
 
 The speedometer, the navigation banner (2026-12-20) and the weather widget are composed from the same atlas the menu draws in game
 (assets/brand/VINCO_Speedo.png, menu/speedo_atlas.h) with the same layout numbers as menu/game_state.inc and the same
-font as ViceHook's overlay (Segoe UI Semibold), on a plain dusk background; the values are a sample drive
+font as VINCOHook's overlay (Segoe UI Semibold), on a plain dusk background; the values are a sample drive
 (148 kph on a 240 scale, fuel 62 %, repair 86 %, nitrous burning, cruise control at 150 kph).
 
 Usage: python -P -E tools/render_hud_showcase.py   (needs Pillow; with Python 3.15 set PYTHON_JIT=0 if it crashes)

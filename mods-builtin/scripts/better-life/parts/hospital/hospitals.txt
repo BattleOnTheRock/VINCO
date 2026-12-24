@@ -1,0 +1,18 @@
+# Hospitals for the part Hospital: id|name|x|y|z (metres). People and the ambulance go to the road in front of the building.
+# Places: "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6) and "GTA VI Landmarks Data" by gtadb.org
+# and its contributors (https://map.gtadb.org), both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+# Changed: thirteen places picked, positions rounded, an id for each. This file stays under CC BY 4.0; the mod around it has its own licence.
+# Birchers is not confirmed by the source.
+city|Vice City Hospital|-1046.4|908.8|5
+wellbeing|Wellbeing Medical Center|-1176.5|1070.5|5
+brooks|Brooks Health Care|-1718.4|-2288.0|4
+vitus|St. Vitus Medical Center|1036.8|2105.6|2
+adams|Adams-Olsen Medical Center|-2941.0|4491.0|22
+west|Donald West Medical Center|-1414.4|2876.8|10
+capri|Capri Regional Medical Center|-6862.3|-130.2|6
+hamilton|Hamilton Private Health Clinic|-2004.0|-5183.0|4
+birchers|Birchers Medical Center|-4873|-3423|3
+dalton|Dalton Island Medical Center|1688.0|-1118.0|5
+hamlet|Hamlet Medical Center|-2551.0|-3380.0|9
+henderson|Henderson Medical Center|-6375.8|3694.9|11
+lento|Key Lento Medical Offices|-2723.0|-6127.0|3

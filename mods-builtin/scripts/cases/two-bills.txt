@@ -1,0 +1,151 @@
+# Two bills. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+story: Two bills
+about: A restaurant pays everything twice, once without a receipt.
+author: VINCØ
+minutes: 13
+call: lucia, My father's restaurant is full every night and has no money. He says I should not ask. So I ask you.
+
+person lucia: Lucia, woman
+person father: Don Aurelio, old_man
+person collector: The man with the envelope, street
+person boss: Mrs. Vance, office_woman
+person men: Man of Mrs. Vance, crook
+
+place food: food, 250 to 2500
+place corner: bar shop, 250 to 2500
+place yard: garage repair parking, 300 to 3500
+
+clue books: The books: every delivery is paid twice, the second time without a receipt.
+clue envelope: A man fetches an envelope and puts a cross in a small book.
+clue photo: A photo of the little book: eleven restaurants, one cross each.
+clue debt: Don Aurelio: "It is an old debt, it ends in spring."
+odd: debt + photo = lie: An old debt of his own, and ten others pay the same?
+
+[meet]
+talk lucia at food
+  Look at the books when you have a minute. Fish, twice. Flour, twice. I study accounting, I can count. Papa goes pale when I say it.
+  - I will talk to your father. -> father, clue books
+  - Who comes for the money? -> watch, clue books
+  - Family matters are not mine. -> leave
+
+[father]
+talk father at food
+  My daughter reads too much. It is an old debt, it ends in spring. Have a coffee, and forget it.
+  - To whom? -> father2, clue debt
+  - Then I will watch who comes. -> watch, clue debt
+
+[father2]
+talk father at food
+  To people who know where my daughter goes to school. Now you know it. Leave it alone, I beg you.
+  - I will only look. -> watch
+  - As you wish. -> nothing
+
+[watch]
+wait food, 30 s
+  Sit in a car or stand across the street from {food}. The man should come any moment.
+  finds: envelope
+  next: tail
+
+[tail]
+follow collector at food, 170 m
+  A thick envelope, a cross in a little book, and off he goes. After him, 15 to 40 metres behind.
+  next: photo
+  seen: caught
+  lost: ask
+
+[photo]
+photo collector at corner
+  He leans at {corner} and leafs through his little book. If you get that in a picture ...
+  finds: photo
+  next: ask
+
+[caught]
+talk collector at corner
+  You are bad at this. Fine. If you want to talk, talk to her. She sits at {yard}, and she does not like surprises.
+  - Then I will go there. -> boss
+  - Give me the book. -> brawl
+
+[brawl]
+fight 1 collector at corner
+  He laughs, puts the book in his jacket and lifts his fists.
+  finds: photo
+  won: ask
+  lost: ask
+
+[ask]
+talk lucia at food
+  You are back. Your face says it is worse than I thought. What did you see?
+  - Your father is not the only one. Eleven pay. -> plan, if lie
+  - Eleven restaurants stand in the book. -> choice, if photo, if not lie
+  - A man with an envelope. I will find out who sends him. -> boss
+
+[plan]
+talk lucia at food
+  Eleven? Then they are only strong because everybody thinks he is alone. I can call the others. Tonight, all at one table.
+  - Do that. I will talk to the woman. -> together
+  - Let me think first. -> choice
+
+[choice]
+choose
+  Her people sit at {yard}. You have the photo. How do you go in?
+  - Negotiate -> boss
+  - Take on the gang -> gang
+  - Give the photo to the police -> police
+
+[boss]
+talk boss at yard
+  A visitor, how nice. Restaurants burn so easily. We see to it that they do not. That is a service. What do you want?
+  - Don Aurelio pays half, and his daughter is left alone. -> half
+  - I have a photo of your book. -> free, if photo
+  - The service ends today. -> gang
+
+[gang]
+fight 2 men at yard
+  Two men come out from between the cars. So it is the hard way.
+  won: won
+  lost: beaten
+
+[together]
+end
+  Eleven cooks at one table, and next week no envelope is ready anywhere. Mrs. Vance moves to another town. Don Aurelio cooks for you himself.
+  pay: 1500
+  deed: 8
+  news: Eleven restaurants stop paying protection money, together
+
+[free]
+end
+  She looks at the photo for a long time. "Aurelio is crossed out. The others are none of your business." Lucia laughs for the first time. You think of the other ten.
+  pay: 900
+  deed: 3
+
+[half]
+end
+  Half, and a handshake that you wash off afterwards. The restaurant can breathe. Lucia says that is not the same as free.
+  pay: 600
+  deed: 1
+
+[police]
+end
+  It takes three weeks and four forms. Then a door is kicked in at {yard}, and for once it is the right one.
+  pay: 700
+  deed: 6
+  news: Protection money: police clear out a yard
+
+[won]
+end
+  They will not come back to Don Aurelio. He does not thank you, he only holds your hand for a while. The other ten hear of it.
+  pay: 1000
+  deed: 4
+
+[beaten]
+end
+  You get away with a few bruises. Next week the envelope is a little thicker. Lucia now studies in another town.
+  deed: -1
+
+[nothing]
+end
+  You drink the coffee. It is very good. Lucia sees you go and says nothing.
+
+[leave]
+end
+  Lucia closes the book. She will count on her own.

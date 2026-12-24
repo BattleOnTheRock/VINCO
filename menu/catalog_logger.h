@@ -25,10 +25,10 @@ struct ModelRecord {
     std::string first_seen_utc;
     std::string last_seen_utc;
     uint64_t observations = 0;
-    // Display-only fields filled by Snapshot(); never written to ViceHook_Catalog.tsv.
-    std::string user_name;    // ViceHook_UserNames.tsv: wins in the display, never replaces model_name
+    // Display-only fields filled by Snapshot(); never written to VINCO_Catalog.tsv.
+    std::string user_name;    // VINCO_UserNames.tsv: wins in the display, never replaces model_name
     std::string model_class;  // user class, else the dictionary's optional 5th column
-    std::string traits;       // facts read from a live entity during a scan (ViceHook_ModelTraits.tsv)
+    std::string traits;       // facts read from a live entity during a scan (VINCO_ModelTraits.tsv)
 };
 
 // What the menu shows for one model key: the best name, where it comes from, class and traits.
@@ -71,24 +71,24 @@ public:
                               const std::string& name, const std::string& nameSource, uint64_t observations,
                               const std::string& firstSeenUtc);
     bool Contains(const std::string& entityType, const std::string& idKind, uint64_t hash) const;
-    // Dictionary entries (ViceHook_ModelNames.tsv) of one entity type and id kind: key and name. Read only; used by the
+    // Dictionary entries (VINCO_ModelNames.tsv) of one entity type and id kind: key and name. Read only; used by the
     // explicit "add the dictionary's props" action, never by scans.
     std::vector<std::pair<uint64_t, std::string>> DictionaryEntries(const std::string& entityType,
                                                                      const std::string& idKind) const;
 
-    // Dictionary name only (ViceHook_ModelNames.tsv) or "Unresolved model 0x...". User names are
+    // Dictionary name only (VINCO_ModelNames.tsv) or "Unresolved model 0x...". User names are
     // deliberately not returned here: this is what scans store, and a user name is display-only.
     std::string ResolveName(const std::string& entityType, const std::string& idKind, uint64_t hash) const;
     // Best display name: user name > library record name > dictionary > fallback; plus class and traits.
     ModelDisplay Describe(const std::string& entityType, const std::string& idKind, uint64_t hash) const;
 
-    // User naming, persisted to ViceHook_UserNames.tsv by the worker. The dictionary file and the
+    // User naming, persisted to VINCO_UserNames.tsv by the worker. The dictionary file and the
     // catalog's own names are never modified. An empty name and class removes the user entry.
     // A class must be one of ClassOptions(entityType). Works for models that are not in a library yet.
     enum class NameResult { Saved, Cleared, Invalid, NotRunning };
     NameResult SetUserName(const std::string& entityType, const std::string& idKind, uint64_t hash,
                            const std::string& name, const std::string& modelClass);
-    // Automatic traits (short text such as "Human, male"), persisted to ViceHook_ModelTraits.tsv.
+    // Automatic traits (short text such as "Human, male"), persisted to VINCO_ModelTraits.tsv.
     // Returns true when the stored text changed.
     bool SetTraits(const std::string& entityType, const std::string& idKind, uint64_t hash, const std::string& traits);
     bool HasTraits(const std::string& entityType, const std::string& idKind, uint64_t hash) const;
@@ -111,14 +111,14 @@ public:
     void SetAuxFile(const std::string& fileName, std::function<void(const std::string&)> load,
                     std::function<std::string()> save);
 
-    // A line for ViceHook_Discovery.log. Written by the worker (never on the game
+    // A line for VINCO_Discovery.log. Written by the worker (never on the game
     // fiber); the file is rotated at kDiagnosticLogLimit bytes, one old generation
     // is kept. Lines beyond a bounded queue are dropped and counted.
     void QueueDiagnostic(const std::string& line);
     uint64_t DroppedDiagnostics() const;
 
     static constexpr uint64_t kDiagnosticLogLimit = 16 * 1024 * 1024;
-    // Where ViceHook_Discovery.log goes; empty = <catalog folder>/ViceHook_Discovery.log. Set before Start.
+    // Where VINCO_Discovery.log goes; empty = <catalog folder>/VINCO_Discovery.log. Set before Start.
     void SetDiagnosticLogFile(const std::filesystem::path& file) { diagnosticLog_ = file; }
     static constexpr uint64_t kJournalLimit = 2 * 1024 * 1024;
     static constexpr size_t kMaxQueuedDiagnostics = 512;
@@ -156,6 +156,7 @@ private:
     std::unordered_map<std::string, std::string> dictionaryClasses_;
     std::unordered_map<std::string, UserEntry> userNames_;
     std::unordered_map<std::string, std::string> traits_;
+    std::unordered_map<std::string, std::string> baseTraits_;  // of VINCO_BaseCatalog.tsv: shown when no scan here knows better, never saved
     bool userNamesDirty_ = false;
     bool traitsDirty_ = false;
     std::deque<ModelRecord> pending_;

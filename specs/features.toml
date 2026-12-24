@@ -38,13 +38,13 @@ reviewed = "2026-12-20"
 
 [vehicle.flip-upright]
 tab = "This vehicle"
-row = "Flip upright"
+row = "Back on its wheels"
 expected = "Puts the vehicle you are using back on its wheels, keeping its heading."
 pre = "You are in a vehicle."
 success = "The vehicle stands upright, facing the way it faced before."
 failure = "Not in a vehicle: the note 'Not in a vehicle'."
 side = "Only the vehicle's tilt and roll; its place and damage stay."
-test = "Roll a car onto its roof, stay in it, VEHICLE › This vehicle › Flip upright."
+test = "Roll a car onto its roof, stay in it, VEHICLE › This vehicle › Back on its wheels."
 reviewed = "2026-12-20"
 
 [vehicle.explode]
@@ -162,13 +162,13 @@ test = "Set to Always; do something that changes a profile (a chase) and watch t
 reviewed = "2026-12-20"
 
 [mods.route-arrows]
-mod = "route-arrows"
+mod = "better-life"
 expected = "With a waypoint set, glowing 3D arrows show the game's GPS route on the road ahead; the next turn bigger and brighter."
-pre = "The built-in mod Route arrows is switched on; a waypoint with a road route is set; you drive (or 'On foot too')."
+pre = "Better Life and its part Route arrows are switched on; a waypoint with a road route is set; you drive (or 'On foot too')."
 success = "Arrows lie on the lane ahead, follow the route through turns and disappear within 20 m of the waypoint."
-failure = "No route: no arrows. Projection checks that disagree with the game's: the game's own projection is used. Older ViceHook.dll: flat arrows."
+failure = "No route: no arrows. Projection checks that disagree with the game's: the game's own projection is used. Older VINCOHook.dll: flat arrows."
 side = "None in the game: it only draws on the overlay. Switched off it costs nothing."
-test = "Switch on in MODS › Built-in, set a waypoint, drive through two turns; check the log for 'projection check'."
+test = "Switch on Better Life and its part Route arrows in MODS › Library, set a waypoint, drive through two turns; check the log for 'projection check'."
 reviewed = "2026-12-20"
 
 [garage.copy]

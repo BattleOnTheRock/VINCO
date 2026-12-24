@@ -1,0 +1,9 @@
+title: Needs
+*Hunger, thirst* and *tiredness* run down with the game's clock. The bars are on your screen.
+A *snack* holds three hours, *fast food* makes you sluggish, a *proper meal* holds long. At home with a kitchen you can *cook*. On its page you order food to where you are.
+*Coffee* keeps you awake for four hours, then you get all the more tired. Sleep at the *same time* three nights running and you feel stronger.
+Rain brings a *cold*, a long run in the *midday sun* makes you dizzy, old food upsets your stomach. A roof, shade, water and medicine help.
+*Running and swimming* make you fitter, *training* on its page adds strength, stamina and lungs: once a day, best at a gym.
+Fights and the police fray your *nerves*. *Blood and dirt* show: swim or take a shower. Alcohol calms, but too much and you sway, with a *hangover* in the morning.
+You choose how strict it is: display only, gentle, realistic or deadly. Only *deadly* can kill you, and it warns you first.
+Single needs can be switched off on its page. Smoking and drinking as a *habit* are off until you switch them on.

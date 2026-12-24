@@ -1,0 +1,64 @@
+HOW TO WRITE A STORY FOR CASES
+==============================
+
+A story is a plain text file. No program, no tools: any text editor will do. A story can never run anything on a computer, so it is
+safe to pass on and safe to try. Cases reads it, checks it, and tells you the line and the fault if something is wrong.
+
+START
+1. Copy template.txt, call it my-story.txt (small letters, digits and - only) and leave it in this folder.
+2. Make a file my-stories.txt in this folder and write the name into it, without .txt:   my-story
+   One name a line. An update of the mod does not know this file, so keep a copy of it and of your stories.
+3. In the menu open the mod Cases, then "Check the stories". Faults stand there with their line. Without faults it is in the list.
+Save as UTF-8. A line that begins with # is a note for yourself. Blank lines are fine everywhere.
+
+THE HEAD
+story: the title                       about: one sentence for the list
+minutes: about how long                author: you
+call: rosa, What she says when she gets in touch.
+person rosa: Rosa Diaz, woman          a short word for you, the name the player reads, and how they look:
+     woman man old_woman old_man office_woman office_man bar_woman bar_man courier worker mechanic guard officer officer_woman street
+     crook, or passer (somebody who fits this street)
+place bar: bar food, 300 to 2500       a real place of one of these kinds, that many metres from where the player starts:
+     food bar shop clothes hotel court police parking boat service church pawn repair sight civic garage bank gym train electronics gas
+     The mod looks for one. In a text {bar} becomes its name.
+clue photo: What stands in the notebook then.
+odd: photo + alibi = who: The question the notebook asks when both clues are there and do not fit.
+
+THE STEPS
+A step begins with its name in square brackets. The story starts with the first one. Then comes what it is, then what the player reads,
+then where it goes on. An arrow -> or a line like "next:" names the next step.
+
+[meet]
+talk rosa at bar                       she stands there; the player walks up and speaks to her
+  Thank you for coming.
+  - Where is the camera? -> look
+  - He lied to you. -> choice, if who            only there with this clue (or question): "if photo", "if not photo"
+  - Tell me about Nico. -> nico, clue alibi      this answer brings a clue
+                                       one answer must be there without "if"
+go bar                                 only go there.                              next:
+search bar                             three spots, one is right.                  next:   finds:
+photo nico at bar                      a photo from 6 to 38 metres away. "photo place at bar" for the place itself.   next:   finds:
+wait bar, 40 s                         stay near for 5 to 180 seconds.             next:   finds:
+follow nico at bar, 150 m              he walks 40 to 600 m; the player stays 15 to 40 m behind.   next:   seen:   lost:   finds:
+drive court with rosa, quiet           she gets into the car. quiet: not fast, no bumps. fast: there is a clock. chased: a car comes after you.
+                                       "with" and the words behind it may be left out.   next:   failed:   finds:
+fight 2 nico at bar                    one to three people.                        won:    lost:   finds:
+choose                                 a decision. Answers as under talk.
+end                                    the last text. May have:   pay: 1 to 5000   cost: 1 to 5000   deed: -10 to 10 (what the street thinks)
+                                       news: a line for the news   record: clean (the newest open entry in the player's record goes)
+
+RULES THE CHECK KNOWS
+- Every step is reached, and from every step there is a way to an end. Mind a talk that goes round in circles.
+- At most 60 steps, 6 answers, 24 clues, 8 people, 8 places. A text has at most 250 bytes, an answer 70, a clue 110, a title 40.
+- "lost", "seen" and "failed" are not the end of the world: lead on to another way. The player should never have to start again.
+
+WRITING
+Short sentences. People say what they want, not what the plot needs. Give every end something that stays. Leave out what you
+would not tell a stranger on a bus: nothing sexual, nobody is made fun of for who they are.
+
+OTHER LANGUAGES
+Beside my-story.txt lie my-story.de.txt (German) and my-story.es.txt (Spanish). Each line: the English text, then =>, then the translation:
+  Thank you for coming. => Danke, dass du gekommen bist.
+The English text has to be the same letter by letter; a text over several lines is one text with blanks in between. {bar} stays
+{bar}. Names of people, clues, the title and the news want a line as well. "Check the stories" lists what is missing; without a translation
+the English text is shown.

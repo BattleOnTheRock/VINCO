@@ -3,7 +3,7 @@
 
   python -I tools/append_thumbs.py --pictures <folder of <model name>.webp> [--atlas <folder built by build_thumb_atlas.py>]
 
---pictures: files named exactly after a model the dictionary (ViceHook_ModelNames.tsv) lists as an object.
+--pictures: files named exactly after a model the dictionary (VINCO_ModelNames.tsv) lists as an object.
 --atlas: another atlas build; its object tiles this atlas does not have yet are copied over.
 Models that already have a tile are left alone. Needs Pillow (the crawler's venv).
 """
@@ -36,12 +36,12 @@ def main() -> int:
     ap.add_argument("--atlas", type=pathlib.Path)
     ap.add_argument("--out", type=pathlib.Path, default=HERE.parent)
     a = ap.parse_args()
-    index = a.out / "ViceHook_Thumbs.tsv"
+    index = a.out / "VINCO_Thumbs.tsv"
     have = object_rows(index)
-    dictionary = b.load_dictionary(a.out / "ViceHook_ModelNames.tsv")
+    dictionary = b.load_dictionary(a.out / "VINCO_ModelNames.tsv")
     new = []  # (name, key, function that gives the tile with its gutter)
     if a.atlas:
-        for key, (page, tile) in object_rows(a.atlas / "ViceHook_Thumbs.tsv").items():
+        for key, (page, tile) in object_rows(a.atlas / "VINCO_Thumbs.tsv").items():
             if key not in have and ("object", key) in dictionary:
                 x, y = b.tile_origin(tile)
                 box = (x, y, x + b.CELL_W, y + b.CELL_H)
@@ -49,7 +49,7 @@ def main() -> int:
                 new.append((dictionary[("object", key)][0], key, lambda s=src, q=box: Image.open(s).convert("RGB").crop(q)))
     taken = have.keys() | {key for _, key, _ in new}
     for path in sorted(a.pictures.glob("*.webp")) if a.pictures else []:
-        key = b.names.mm3_lo64(path.stem.lower().encode())
+        key = b.model_names.spawn_key(path.stem)
         if key not in taken and ("object", key) in dictionary:
             new.append((path.stem, key, lambda p=path: b.with_gutter(b.fitted_thumbnail(p))))
     n = max(page * b.PER_PAGE + tile for page, tile in have.values()) + 1

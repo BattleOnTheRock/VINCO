@@ -1,0 +1,8 @@
+title: Storm season
+Bad weather matters. This part never changes the weather; it waits for the storms the game brings.
+A *storm warning* gives you about two minutes. Go to the door of your homes and shops and *secure the windows*, or call *Storm repairs* on the phone.
+Every minute of the storm costs money where the windows are open. Secured places are nearly safe.
+Out there people need help: boards, sandbags, a way to a dry place. They are marked on the map.
+Afterwards: repair the damage at the door for a quarter of the price. After two days a builder does it and sends the bill.
+For a while there is the job *Clean up after the storm*. The *Planner* lists it.
+No storm in sight? *Storm drill* on the page shows it all, without damage.

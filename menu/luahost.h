@@ -1,234 +1,355 @@
-// Lua mods for ViceMenu (docs/lua-api.md): each scripts\<mod>\main.lua beside ViceMenu.asi runs in its own Lua 5.4
-// state with a sandbox (no os.execute, io, package, debug; files only in the mod's own folder). A mod that fails is
-// turned off alone, with its file and line in ViceHook.log.
+// The Lua mods, seen from the menu (SPEC 5.9, 5.10). Each folder below mods\scripts that holds a main.lua is one; docs/lua-api.md
+// is written for its author. How the host works inside is in menu/lua/inside.h and does not concern the menu.
 //
-// The host knows nothing of the game: the game side (ViceMenu, or the stand-in in tests/luatest.cpp) is a Game.
-// Script thread only.
+// Everything here belongs to the script thread, and nothing here knows the game: what a mod wants of it goes through Game,
+// which the menu implements and the tests replace.
 #pragma once
-#include <algorithm>
-#include <cstdint>
-#include <map>
+#include "../sdk/vinco/values.h"  // Entity, Vector3
+#include "phone_core.h"
+#include "notes_core.h"
+#include "doors_core.h"
+
 #include <memory>
 #include <string>
 #include <vector>
-
-#include "../sdk/inc/types.h"
+#include <map>
+#include <algorithm>
 
 struct lua_State;
 
 namespace lh {
 
-enum ModelKind { VEHICLE, PED, OBJECT };
+// ---- values that go to and fro ----------------------------------------------------------------------------------------
 
-// VINCO 2026-12-20: a point of the player's GPS route ahead (vh.gps_route): x, y, z on the ground, the road's heading
-// there (degrees as the game counts them: 0 north, growing to the left), metres from the player along the route, and
-// whether the route turns there (KIND as the navigation widget's turn symbols, -1 none).
+enum ModelKind { VEHICLE, PED, OBJECT };  // in Lua: "vehicle", "ped", "object"
+struct Model {
+    uint64_t key = 0;  // 0: there is no such model
+    std::string name;
+    ModelKind kind = VEHICLE;
+};
+struct FittedParts {
+    std::vector<uint32_t> ids;
+    bool complete = false;  // read from the game; false: only those that were set through the menu
+};
+
+// How a native came back; the numbers are the hook's (specs/hook-core 2.2).
+enum class NativeEnd { done, wrongPlace, missing, cutOff, faulted, tooMany };
+struct NativeAnswer {
+    NativeEnd end = NativeEnd::done;
+    uint32_t fault = 0;    // the exception, when it faulted
+    uint64_t cell[4] = {};  // zeros unless it is done
+};
+
+// A point of the player's GPS route ahead (vh.gps_route): on the ground; the road's heading there in degrees as the game counts
+// them (0 north, growing to the left); metres along the route; the turn symbol there, -1 none.
 struct RoutePoint { float x = 0, y = 0, z = 0, heading = 0, dist = 0; int turn = -1; };
-// VINCO 2026-12-20: a 3D arrow lying on the road (vh.draw_arrow3d), drawn by the menu as a solid body in perspective.
-// heading/pitch in degrees as the game counts them; size 1 = about 3 m long; style 0 chevron, 1 arrow; hover: raised
-// and tilted towards the camera; light: the game's own light on the road under it.
-// height: the body's thickness (1 = the standard); lead: frames the camera is run ahead against overlay latency (0-2)
-struct Arrow3d { float x = 0, y = 0, z = 0, heading = 0, pitch = 0, size = 1, opacity = 1, height = 1; bool turn = false, hover = false, light = false; int style = 0, lead = 0, color = 0; };  // color: 0 mint, 1 blue, 2 amber, 3 pink, 4 white (0.8.4)
+// vh.draw_arrow3d. Degrees as above; size 1 is about 3 m long; style 0 chevron, 1 arrow; color 0 mint, 1 blue, 2 amber, 3 pink,
+// 4 white; lead: frames the camera is run ahead against the delay of the overlay, 0 to 2.
+struct Arrow3d {
+    float x = 0, y = 0, z = 0, heading = 0, pitch = 0, size = 1, opacity = 1, height = 1;
+    bool turn = false, hover = false, light = false;
+    int style = 0, lead = 0, color = 0;
+};
 
+// ---- the game, as the mods need it ------------------------------------------------------------------------------------
+// The functions without a body have to be there. The others say "not available" by themselves, so that a stand-in only writes
+// what its test is about. Colours are 0xRRGGBBAA, places on the screen 0 to 1 from the top left, sizes in screen heights.
 struct Game {
     virtual ~Game() = default;
-    // Calls native ID with CELLS; the first 4 result cells go to RET. False, with WHY, when the game hasn't it.
-    virtual bool native(uint64_t id, const uint64_t* cells, int n, uint64_t* ret, std::string* why) = 0;
-    virtual void notify(const std::string& text) = 0;
-    virtual void log(const std::string& text) = 0;
-    virtual bool spawn(ModelKind kind, uint64_t model, Vector3 at, float heading, Entity* out) = 0;
-    virtual bool modelInfo(uint64_t key, std::string* name, ModelKind* kind) = 0;
-    virtual bool findModel(const std::string& name, uint64_t* key, ModelKind* kind) = 0;
-    // The vehicle's part ids. FULL: every part it has, read from the game; else only those set through ViceMenu.
-    virtual std::vector<uint32_t> parts(Entity vehicle, bool* full) = 0;
-    virtual bool addPart(Entity vehicle, uint32_t id) = 0;
-    virtual bool removePart(Entity vehicle, uint32_t id) = 0;
-    virtual uint64_t session() = 0;  // the same for one run of the game, across mod reloads
-    virtual uint64_t ticks() = 0;    // milliseconds
-    virtual uint32_t version() = 0;  // ViceHook's, 0xMMmmpp
-    // VINCO (ViceHook 0.12-0.16's Lua API, MIT): map markers and weapons. A stand-in game may leave them out.
-    // markerAdd: the game's marker id, 0 when it made none; FOLLOW valid: the marker follows that entity.
-    virtual int markerAdd(Vector3 /*pos*/, uint32_t /*style*/, Entity /*follow*/) { return 0; }
-    virtual bool markerMove(int /*id*/, Vector3 /*pos*/) { return false; }
-    virtual bool markerRemove(int /*id*/) { return false; }
-    virtual bool markerName(int /*id*/, uint32_t /*label*/) { return false; }
-    // Since 2026-12-19, as ViceHook 0.18.0's: a marker's icon (sprite hash), colour (blip modifier, 0 = the style's own)
-    // and size (above 0, up to 10).
-    virtual bool markerSprite(int /*id*/, uint32_t /*sprite*/) { return false; }
-    // Since 2026-12-19: the game's hint box (title, body), a tip (kind 4) or a toast (kind 11), as ViceHook 0.14+'s
-    // vh.hud; and a guide played step by step in the hint box. 0 / false: shown as a notification instead, or not at all.
-    virtual int hudHint(const std::string& /*title*/, const std::string& /*body*/, float /*seconds*/) { return 0; }
-    virtual int hudNotice(int /*kind*/, const std::string& /*text*/, float /*seconds*/) { return 0; }
-    virtual void hudClear(int /*id*/) {}
-    virtual bool guide(const std::string& /*title*/, const std::vector<std::string>& /*steps*/) { return false; }
-    virtual bool markerColour(int /*id*/, uint32_t /*modifier*/) { return false; }
-    virtual bool markerScale(int /*id*/, float /*scale*/) { return false; }
-    virtual bool giveWeapon(Entity /*ped*/, uint32_t /*weapon*/) { return false; }
-    // VINCO 0.4.2: the wallet (the game's own inventory pay-in, capped at its $20,000 wallet; -1 / false when not
-    // possible, *why says why) and a darkened screen drawn by the menu (alpha 0..1, faded over ms, optional caption).
-    virtual int64_t cash() { return -1; }
-    virtual bool cashAdd(int64_t /*amount*/, std::string* why) { if (why) *why = "not available"; return false; }
-    virtual bool cashTake(int64_t /*amount*/, std::string* why) { if (why) *why = "not available"; return false; }
-    virtual void dim(float /*alpha*/, uint32_t /*ms*/, const std::string& /*caption*/) {}
-    virtual bool keyDown(int /*vk*/) { return false; }  // vh.key_down (ViceHook 0.12): the key is held now
-    virtual bool imperialUnits() { return false; }     // vh.units(): "imperial" when the menu shows mph and miles
-    virtual bool speedometerCruise() { return false; }  // vh.speedometer_cruise(): the menu's speedometer has cruise keys on
-    // VINCO 2026-12-20 (route arrows): the GPS route ahead, every STEP metres up to AHEAD; false without a route.
-    virtual bool gpsRoute(float /*ahead*/, float /*step*/, std::vector<RoutePoint>* /*out*/) { return false; }
-    // A world point on the screen (0..1 from the top left); false behind the camera or off the screen.
-    virtual bool worldToScreen(Vector3 /*p*/, float* /*sx*/, float* /*sy*/) { return false; }
-    // Shapes drawn by the menu for this frame (the list starts empty before every vh.on_frame round). ANGLE: degrees
-    // clockwise from straight up on the screen; RGBA 0xRRGGBBAA.
+
+    // time and versions
+    virtual uint64_t ticks() = 0;         // milliseconds of the mods' clock: it stands while the world stands
+    virtual bool paused() { return false; }
+    virtual uint64_t runNumber() = 0;     // the same from the start of the game to its end, whatever is reloaded
+    virtual uint32_t apiLevel() = 0;      // of the functions of vh, 0x000C00 (SPEC 6.2)
+    virtual uint32_t vincoVersion() = 0;  // 0x010000 for 1.0.0
+
+    // words
+    virtual void log(const std::string& line) = 0;
+    virtual void notify(const std::string& words) = 0;
+
+    // natives, models, spawning
+    virtual NativeAnswer callNative(uint64_t id, const uint64_t* cells, int count) = 0;
+    virtual Entity create(uint64_t model, ModelKind kind, Vector3 at, float heading) = 0;  // empty: refused or not made
+    virtual Model modelOf(uint64_t key) = 0;
+    virtual Model modelNamed(const std::string& name) = 0;
+    virtual FittedParts partsOn(Entity vehicle) = 0;
+    virtual bool setPart(Entity vehicle, uint32_t id, bool on) = 0;
+    virtual bool arm(Entity /*who*/, uint32_t /*weapon*/) { return false; }
+    virtual bool release(Entity) { return false; }                    // not needed any more: goes once nobody sees it
+    virtual bool throwEntity(Entity, Vector3 /*metres a second*/) { return false; }
+
+    // what is there
+    virtual bool storyPerson(Entity) { return false; }
+    virtual int mission() { return -1; }                              // 1 in one, 0 in none, -1 unknown
+    struct Outfit { int pieces = 0, known = 0; float warm = 0.f; bool jacket = false, mask = false; std::string uniform; };
+    virtual bool outfit(Entity, Outfit*) { return false; }
+    virtual bool wears(Entity, std::vector<uint32_t>*) { return false; }
+    virtual bool aimTarget(uint32_t /*within ms*/, Entity*) { return false; }
+    virtual bool nearbyPeople(float /*radius*/, int /*max*/, std::vector<Entity>*) { return false; }
+    virtual bool nearbyVehicles(float /*radius*/, int /*max*/, std::vector<Entity>*) { return false; }
+    virtual bool gpsRoute(float /*ahead*/, float /*step*/, std::vector<RoutePoint>*) { return false; }
+    virtual bool doorsNear(Vector3, float /*radius*/, std::vector<vhdoors::Door>*) { return false; }
+    virtual bool doorLock(uint64_t /*id*/, bool /*locked*/, std::string* why) { return no(why); }
+
+    // money and things; amounts and counts below 0 take away
+    virtual int64_t cash() { return -1; }                             // -1: not known now
+    virtual int64_t bank() { return -1; }
+    virtual bool cashAdd(int64_t, std::string* why) { return no(why); }
+    virtual bool cashTake(int64_t, std::string* why) { return no(why); }
+    virtual bool bankMove(int64_t, std::string* why) { return no(why); }
+    virtual bool itemMove(uint32_t /*item*/, int /*count*/, std::string* why) { return no(why); }
+
+    // what there is: one group of the game's goods (its key in menu/game/goods_groups.h) in our order, and our words for a kind of weather
+    struct Good { uint32_t hash = 0; std::string name, kind; };       // kind: the heading it stands under in its group, often none
+    virtual bool goods(const std::string& /*group*/, std::vector<Good>*, std::string* why) { return no(why); }  // why "reading": not yet
+    virtual std::string weatherName(uint32_t) { return {}; }          // "": a kind we do not know
+
+    // markers on the map: the game's number of one, 0 for none
+    enum class Look { label, icon, colour };                          // each a hash; colour 0: as its style has it
+    virtual int markerMake(Vector3, uint32_t /*style*/, Entity /*follow, or empty*/) { return 0; }
+    virtual bool markerTo(int, Vector3) { return false; }             // one that followed somebody stands from now on
+    virtual bool markerGone(int) { return false; }
+    virtual bool markerLook(int, Look, uint32_t) { return false; }
+    virtual bool markerSize(int, float) { return false; }
+
+    // what is shown when (hud_scene.h). scene: one word, and in WAY how you move; null: a mod wants to hear of changes from now on.
+    // drawer: PART (a mod's folder, or a part of a bundle) draws next; AS: its drawings are of this kind until the frame is over, false: no such word
+    virtual std::string scene(std::string* /*way*/) { return {}; }
+    virtual bool drawer(const char* /*part*/, const char* /*as, or null*/) { return true; }
+
+    // shapes for this frame; the menu clears them before each round of frame functions. Angles: degrees clockwise from up
+    virtual bool worldToScreen(Vector3, float* /*x*/, float* /*y*/) { return false; }
     virtual void drawArrow(float /*x*/, float /*y*/, float /*size*/, float /*angle*/, float /*opacity*/) {}
-    virtual void drawArrow3d(const Arrow3d& /*a*/) {}
+    virtual void drawMark(float /*x*/, float /*y*/, float /*size*/, float /*angle*/, uint32_t /*rgba*/) {}
+    virtual void drawArrow3d(const Arrow3d&) {}
+    virtual bool drawIcon(const std::string& /*name*/, float /*x*/, float /*y*/, float /*size*/, uint32_t /*rgba*/, uint32_t /*plate*/) { return false; }
     virtual void drawRect(float /*x*/, float /*y*/, float /*w*/, float /*h*/, uint32_t /*rgba*/) {}
-    virtual void drawText(const std::string& /*text*/, float /*x*/, float /*y*/, float /*size*/, uint32_t /*rgba*/, int /*align*/) {}
-    // VINCO 2026-12-20 (sandbox guns, threat arrows): what the player aims at now, or aimed at within WITHIN ms (a
-    // person, vehicle or object; never the player); the living people around the player, nearest first (never the
-    // player, the other story character or a player ped); a throw at VELOCITY (m/s) the way Shockwave does it (false
-    // for the player, their car, the other character, bodyguards and people in vehicles).
-    virtual bool aimedEntity(uint32_t /*within*/, Entity* /*out*/) { return false; }
-    virtual bool nearbyPeople(float /*radius*/, int /*max*/, std::vector<Entity>* /*out*/) { return false; }
-    virtual bool throwEntity(Entity /*e*/, Vector3 /*velocity*/) { return false; }
-    virtual bool nearbyVehicles(float /*radius*/, int /*max*/, std::vector<Entity>* /*out*/) { return false; }
-    // vh.row (2026-12-20): runs a row of a menu tab. mode 0 = toggle / run / next option, 1 = set to value (switch:
-    // 0/1, choice: index from 0), 2 = only read. state: the switch (0/1) or the choice index after it; -1 for a button.
-    virtual bool runRow(const std::string& /*tab*/, const std::string& /*row*/, int /*mode*/, int /*value*/, int* /*state*/,
-                        std::string* why) { if (why) *why = "not available"; return false; }
+    virtual void drawText(const std::string&, float /*x*/, float /*y*/, float /*size*/, uint32_t /*rgba*/, int /*align*/) {}
+    virtual void dim(float /*alpha*/, uint32_t /*ms*/, const std::string& /*caption*/) {}
+
+    // the game's own hint box: a number, 0 when a notification was shown instead
+    virtual int hudHint(const std::string& /*title*/, const std::string& /*body*/, float /*seconds*/) { return 0; }
+    virtual int hudNotice(int /*kind: 4 tip, 11 toast*/, const std::string&, float /*seconds*/) { return 0; }
+    virtual void hudClear(int) {}
+    virtual bool guide(const std::string& /*folder of the mod: its keys*/, const std::string& /*title*/, const std::vector<std::string>& /*steps*/) { return false; }
+
+    // panels (notes_core.h) and the phone (phone_core.h). Their functions are called from the menu's tick, never while Lua runs
+    virtual bool note(const vhnote::Note&) { return false; }
+    virtual void taskLine(const vhnote::TaskLine&) {}
+    virtual void taskEnd(const std::string& /*key*/) {}
+    virtual int ask(vhnote::Ask, Entity /*who asks, or empty*/) { return 0; }                                  // 0: not now
+    virtual int prompt(vhnote::Prompt, const Vector3* /*at, or null*/, Entity /*on*/, float /*radius*/) { return 0; }
+    virtual void panelClose(int) {}
+    virtual std::string panelKey(int /*0 yes, 1 no, 2 use*/) { return {}; }
+    virtual void playerActs(bool /*begin*/) {}                        // what a mod says until the end answers the player
+    virtual bool phoneApp(vhphone::App) { return false; }             // false: the phone has no room
+    virtual void phoneRemove(const std::string& /*key*/) {}
+    virtual void phoneBadge(const std::string& /*key*/, int) {}
+    virtual bool phoneOpen(const std::string& /*key*/, const std::string& /*path*/) { return false; }
+
+    // the menu and the player's settings
+    virtual bool openPage(const std::string& /*folder*/, size_t /*page*/) { return false; }
+    virtual bool runRow(const std::string& /*tab*/, const std::string& /*row*/, int /*0 use, 1 set, 2 read*/, int /*value*/, int* /*state*/, std::string* why) { return no(why); }
+    virtual bool widgetLook(const std::string&, int* /*size*/, int* /*opacity*/, int* /*design*/) { return false; }  // below 0: only read
+    // is there a display of the menu for this value ("speed_limit")? 1 there is, and where; 0 there is none; -1 no such value.
+    // tell: what the mod itself says about it, 1 or 0 (its belt is open), -1 nothing
+    struct Place { float x = 0.f, y = 0.f, w = 0.f, h = 0.f; };
+    virtual int shown(const std::string& /*value*/, int /*tell*/, Place*) { return -1; }
+    virtual bool keyHeld(int /*code*/) { return false; }
+    virtual bool imperialUnits() { return false; }
+    virtual bool speedometerCruise() { return false; }
+
+protected:
+    static bool no(std::string* why) {
+        if (why) *why = "not available";
+        return false;
+    }
+};
+
+// One look around, shared by everybody who asks: 250 ms old at most, as wide as the widest radius of the last 3 s, nearest first.
+struct SharedScan {
+    std::vector<std::pair<float, Entity>> list;
+    uint64_t at = 0, wideAt = 0;
+    float reach = 0.f, wide = 0.f;
+    bool due(uint64_t now, float radius) {
+        if (radius >= wide || now >= wideAt + 3000) wide = radius, wideAt = now;
+        return !at || now >= at + 250 || radius > reach;
+    }
+    float start(uint64_t now, float radius) {
+        list.clear();
+        at = now;
+        return reach = std::max(radius, wide);
+    }
+    void cut(float radius, int max, std::vector<Entity>* out) const {
+        out->clear();
+        for (const auto& f : list) {
+            if (f.first > radius || out->size() >= static_cast<size_t>(std::max(0, max))) break;
+            out->push_back(f.second);
+        }
+    }
+};
+
+// ---- a mod, as the menu shows it ----------------------------------------------------------------------------------------
+
+// A Lua value the host keeps: a function, a page of the phone, the table of the store. Copies share it; the last one gives it back,
+// also when the mod is closed already.
+class Kept {
+public:
+    Kept() = default;
+    static Kept take(lua_State* L);        // the value on top of the stack, taken off it; nil gives an empty one
+    void push(lua_State* L) const;         // an empty one gives nil
+    explicit operator bool() const { return slot_ != nullptr; }
+    bool operator==(const Kept& o) const { return slot_ == o.slot_; }
+
+private:
+    struct Slot;
+    std::shared_ptr<const Slot> slot_;
 };
 
 struct Item {
-    enum Kind { ACTION, TOGGLE, CHOICE, LINK, INFO, SECTION, SLIDER } kind = INFO;
-    std::string label;
-    int fn = -2;                  // a Lua function in the registry (LUA_NOREF: none)
-    std::shared_ptr<bool> on;     // TOGGLE
-    std::shared_ptr<int> value;   // CHOICE: 0-based here, 1-based in Lua
-    std::vector<std::string> options;
-    int page = -1;                // LINK: index into the mod's pages
-    double low = 0, step = 1;     // SLIDER: value = low + *value * step; options hold the shown texts
-    double number() const { return low + (value ? *value : 0) * step; }
+    enum Kind { ACTION, TOGGLE, CHOICE, LINK, INFO, SECTION, SLIDER, STATUS, KEY };  // menu/mod_index.h counts in this order
+    Kind kind = INFO;
+    std::string label, help;             // help: the text beside the row
+    std::shared_ptr<bool> on;            // TOGGLE
+    std::vector<std::string> options;    // CHOICE and SLIDER: the texts of the positions
+    std::shared_ptr<int> value;          // CHOICE and SLIDER: the position, from 0
+    double low = 0, step = 1;            // SLIDER: position 0, and from one to the next
+    std::shared_ptr<std::string> text;   // STATUS: what it said last
+    int page = -1;                       // LINK: the page of the same mod
+    std::string id;                      // KEY: its name in the store and in guide.txt
+    int vk = 0;                          // KEY: the key it has now, 0 none
+    Kept fn, press;                      // what a use calls; KEY: fn hears of a new key, press is the key's function
+    double number() const;               // SLIDER: the number of its position
 };
 
-struct Page {
-    std::string title;
-    std::vector<Item> items;
-    int menu = -1;  // the menu's index for it: the menu keeps this
+struct ModPage {  // one that a mod has made. Its number in Mod::pages is its link: the menu remembers by it which one is on the screen
+    std::string heading;
+    std::vector<Item> rows;
 };
+
+struct Hotkey {
+    int first = 0;  // the key's code; the field has this name because our tests and the menu read pairs
+    Kept run;
+};
+
+struct ModState;  // menu/lua/inside.h
 
 struct Mod {
-    std::string folder, name, version, author, minVersion;
+    std::string name, folder, author, version, minVersion;  // minVersion: what min_vinco or min_vicehook asks for, with its name (old names on purpose)
     std::wstring dir;
-    lua_State* L = nullptr;
     bool on = false;
-    std::string error;  // why it is off
-    std::vector<Page> pages;
-    std::vector<int> frameFns;
-    std::vector<std::pair<int, int>> keys;  // virtual-key code, function
-    size_t mem = 0;
-    int64_t budget = 0;
-    class Host* host = nullptr;
-    // VINCO: timers, events, storage and markers of ViceHook 0.12-0.16's Lua API (MIT).
-    struct Timer { int id; uint64_t due, every; int fn; };  // vh.after (every 0), vh.every
-    std::vector<Timer> timers;
-    int nextTimer = 1;
-    struct Wait { lua_State* co; int ref; uint64_t due; };   // a coroutine of the host in vh.wait
-    std::vector<Wait> waits;
-    std::vector<lua_State*> threads;  // the host's coroutines, running or waiting: vh.wait works in them
-    struct EventSub { int id; std::string name; int fn; };  // vh.on ("*": every event)
-    std::vector<EventSub> eventSubs;
-    int store = -2;            // vh.store: its table in the registry, read from store.json on first use
-    std::vector<int> markers;  // the game's ids of this mod's map markers
-    // VINCO: switched off on the Lua mods page, or a built-in mod (manifest "default = off") not switched on yet.
-    bool switchedOff = false, offByDefault = false;
-    // VINCO 0.8.5 (ROADMAP.md P1 Lua): the manifest's "permissions = natives, spawn, cash, files". Without the line a
-    // mod may use everything, as before (logged once); with it, only what it lists - other calls fail with a clear error.
-    bool permsDeclared = false;
+    std::string error;                                 // what went wrong; empty when the player wants it off
+    bool switchedOff = false, offByDefault = false;    // the player's choice or the manifest's; the manifest says "default = off"
+    bool toldRuns = false;                             // it waited so long for a file that the host told the player, also that it runs now
+    bool permsDeclared = false;                        // the manifest has a permissions line
     std::vector<std::string> perms;
-    uint64_t stamp = 0;               // main.lua and manifest.ini, last written: live reload
-    std::vector<std::string> logTail; // its last vh.log lines and errors, for the script manager (20 at most)
-    void note(const std::string& line) {
-        logTail.push_back(line);
-        if (logTail.size() > 20) logTail.erase(logTail.begin());
-    }
-    bool may(const std::string& perm) const {
-        return !permsDeclared || std::find(perms.begin(), perms.end(), perm) != perms.end();
-    }
+    std::vector<ModPage> pages;
+    std::vector<Hotkey> keys;
+    std::vector<Entity> spawned;                       // the last 256 things it made
+    std::vector<std::string> logTail;                  // its last 20 lines
+    std::vector<uint64_t> faulted;                     // natives that faulted under it, each once
+    size_t mem = 0;                                    // bytes it holds: its Lua state, the rows and titles of its pages
+    uint64_t stamp = 0;                                // of its files when it was loaded
+    std::unique_ptr<ModState> state;                   // null while it is off
+    Mod();
+    ~Mod();
 };
-// The permissions a manifest can ask for, and the vh functions each one opens (docs/lua-api.md, "Permissions").
-struct Permission { const char* name; const char* what; const char* const* functions; };
+
+// The groups a manifest can ask for, and the functions behind each (null at the end of a list).
+struct Permission { const char* name; const char* what; std::vector<const char*> functions; };
 const std::vector<Permission>& permissions();
-// main.lua and manifest.ini of a mod folder, last written (0: not there). No memory scans: two file attribute reads.
-uint64_t fileStamp(const std::wstring& dir);
+uint64_t fileStamp(const std::wstring& dir);           // changes when a .lua file or manifest.ini of the mod does; 0: nothing there
+
+// ---- the automatic tests of the mods ------------------------------------------------------------------------------------
+// What the mod under test does, and a purse in place of the player's money and bag (menu/lua/testing.cpp, menu/release_mods.inc,
+// docs/mod-tests.md). For every other mod it costs one comparison a call.
+struct Tap {
+    struct Call { int n = 0; std::string args; std::vector<double> nums; };
+    struct Say { int verdict; std::string name, detail; };
+    struct Line { uint64_t at; std::string kind, text; };
+    bool on = false, busy = false, rehearsal = false;
+    std::string folder, error, shot;                        // the mod; why the test broke off; the picture it waits for
+    std::map<std::string, Call> calls, last;                // natives that change something: since the mark, and ever
+    std::vector<std::pair<std::string, std::string>> sent;  // events since the mark
+    std::vector<std::string> told;                          // notices since the mark
+    std::vector<Say> said;                                  // verdicts, taken by the runner
+    std::vector<Line> log;                                  // the value log, taken by the runner
+    int64_t wallet = 0, bank = 0;
+    std::map<uint32_t, int> bag;
+    struct Panel { std::string kind, name, text; std::vector<vhnote::Option> options; uint32_t token; int id; };
+    std::vector<Panel> panels;
+    struct Task { std::string left, mid, right; float progress; bool warn; uint64_t at; };
+    std::map<std::string, Task> tasks;                      // the lines at the top, by the name the mod gave them
+    std::map<std::string, Kept> fakes;                      // native -> what the test answers in the game's place
+    int lines = 0;                                          // since the mark, so that a mod cannot flood the log
+    Entity click{};                                         // T.talk: the right click on somebody. clicked: 2 waits for the next
+    int clicked = 0;                                        // frame, then 1 a mod took them or 0 nobody did
+    uint64_t now = 0, frames = 0, costNs = 0, costNatives = 0, costFrames = 0;
+    void begin(const std::string& mod);
+    void line(const std::string& kind, const std::string& text) { if (lines++ < 400) log.push_back({now, kind, text}); }
+    bool of(const Mod& m) const { return on && m.folder == folder; }
+    bool move(int64_t& from, int64_t by, const char* what, std::string* why);
+};
+
+// ---- the host -----------------------------------------------------------------------------------------------------------
 
 class Host {
 public:
-    explicit Host(Game& game) : game_(game) {}
-    ~Host();
-    Host(const Host&) = delete;
     Host& operator=(const Host&) = delete;
+    Host(const Host&) = delete;
+    explicit Host(Game& game);  // game must live longer
+    ~Host();                    // says goodbye to every mod (SPEC 2.7)
 
-    // Loads every scripts\<mod>\main.lua under DIR, after closing the mods loaded before. Returns how many run.
-    int loadAll(const std::wstring& dir);
-    // VINCO: the player's choice per mod folder (true on, false off). A mod without one runs unless its manifest says
-    // "default = off". Takes effect at the next loadAll.
-    void setChoices(std::map<std::string, bool> choices) { choices_ = std::move(choices); }
-    const std::map<std::string, bool>& choices() const { return choices_; }
-    // VINCO: switches one mod on (loads it fresh) or off (closes it, its markers go) at once, and keeps the choice.
-    // Not from inside a Lua callback. Returns whether it runs now.
-    bool setOn(size_t index, bool on);
-    // VINCO 0.8.5: the mods whose main.lua or manifest.ini changed since they were loaded (live reload). Switched-off
-    // mods are skipped. Call about once a second at most.
-    std::vector<size_t> changed();
-    // VINCO: an event for the mods' vh.on (JSON value), handed out at the next frame().
-    void event(const std::string& name, const std::string& json);
-    bool wantsEvent(const std::string& name) const;
-    void frame();                         // every vh.on_frame function
-    bool bound(int vk) const;             // a mod has a hotkey on VK
-    bool hotkey(int vk);                  // runs them; false when none
-    // A menu item was used: ACTION ran, TOGGLE flipped, CHOICE moved. GEN is generation() when the menu was built.
-    void select(uint32_t gen, size_t mod, size_t page, size_t item);
-    void answer(const std::string& text); // the reply to vh.ask_text
+    // the mods
+    int loadAll(const std::wstring& dir);                              // closes all, then starts every scripts\<mod>; how many run
+    void setChoices(std::map<std::string, bool> onByFolder);           // the player's switches; used when mods are loaded
+    const std::map<std::string, bool>& choices() const;
+    bool setOn(size_t mod, bool on);                                   // at once; while Lua runs, when this tick is over
+    bool switchWaits(size_t mod) const;                                // nobody knows yet whether it will run: setOn while Lua ran, or
+                                                                       // another program holds a file of it and frame() tries again
+    std::vector<size_t> changed();                                     // running mods whose files are new; ask once a second at most
+    std::vector<std::unique_ptr<Mod>>& mods();
+    uint32_t generation() const;                                       // grows with every load: rows of an older one do nothing
+
+    // one tick
+    void event(const std::string& what, const std::string& valueJson); // told at the next frame()
+    void frame(bool eventsOnly = false);                               // eventsOnly: the clock stands
+    void flushStores(bool all);
+    std::string costs();                                               // the dearest eight since the last call, "" for none
+    struct Wishes {                                                    // what the mods want of the menu; asked once a tick
+        bool rebuild = false, back = false;
+        int openMod = -1, openPage = -1;                               // -1: no page
+        bool ask = false;                                              // vh.ask_text
+        std::string askTitle, askStart;
+    };
+    Wishes takeWishes();
+
+    // the player did something
+    bool hotkey(int vk);                                               // false: no running mod has it
+    bool bound(int vk) const;
+    void select(uint32_t gen, size_t mod, size_t page, size_t row);    // the row shows its new value already
+    void refresh(uint32_t gen, size_t mod, size_t page);               // asks the status rows of a page that is on the screen
+    std::string bindKey(uint32_t gen, size_t mod, size_t page, size_t row, int vk);  // "" or why not
+    void answer(const std::string& typed);                             // for vh.ask_text
     void cancelAsk();
+    bool talkTo(Entity who);                                           // true: a mod speaks with them
+    uint32_t panelToken();                                             // a number for a question that is about to be shown
+    void panelDone(uint32_t token, const std::string& option, const std::string& why);  // heard at the next frame()
+    bool phoneFill(const std::string& key, const std::string& path, vhphone::Page& out);
+    void phonePress(const std::string& key, int act, int dir);
+    void watch(const std::string& event);                              // a guide waits for it
+    bool watchHit() const;
 
-    std::vector<std::unique_ptr<Mod>>& mods() { return mods_; }
-    Game& game() { return game_; }
-    uint32_t generation() const { return gen_; }
-    bool takeDirty() { bool d = dirty_; dirty_ = false; return d; }
-    // page:open() and vh.back(): taken once by the menu. Open: mod and page index, -1 none.
-    bool takeOpen(size_t* mod, size_t* page);
-    bool takeBack() { bool b = back_; back_ = false; return b; }
-    // vh.ask_text: the menu shows its name page when this is set.
-    bool takeAsk(std::string* title, std::string* start);
+    // the tests
+    Tap tap;
+    bool testStart(size_t mod, const std::string& source, const std::string& label, const std::string& test, const std::string& part, std::string* why);
 
-    // For the Lua functions (luahost.cpp).
-    bool run(Mod& m, int nargs);  // calls the function under its NARGS arguments; turns the mod off when it fails
-    void markDirty() { dirty_ = true; }
-    void requestOpen(Mod& m, size_t page);
-    void requestBack() { back_ = true; }
-    void requestAsk(Mod& m, const std::string& title, const std::string& start, int fn);
+    struct Inside;                                                     // menu/lua/inside.h
+    Inside& inside() { return *in_; }
 
 private:
-    void close(bool live = true);  // LIVE: on the script thread, so the game's markers can be removed
-    void dropMarkers(Mod& m);
-    void start(Mod& m, int fn);                     // runs a timer's function as a coroutine (vh.wait)
-    void resume(Mod& m, lua_State* co, int ref);
-    void fail(Mod& m, const std::string& why);
-    bool load(Mod& m);
-
-    Game& game_;
-    std::vector<std::unique_ptr<Mod>> mods_;
-    uint32_t gen_ = 0;
-    bool dirty_ = false, back_ = false;
-    long openMod_ = -1, openPage_ = -1;
-    long askMod_ = -1;
-    int askFn_ = -2;
-    bool askNew_ = false;
-    std::string askTitle_, askStart_;
-    std::map<std::string, bool> choices_;
-    std::vector<std::pair<std::string, std::string>> eventQueue_;
+    std::unique_ptr<Inside> in_;
 };
-
-// "0.9.0" -> 0x000900; 0 when it isn't a version.
-uint32_t parseVersion(const std::string& s);
 
 }  // namespace lh

@@ -1,0 +1,20 @@
+# Shopping centres for City rhythm: name|x|y (metres). Within 200 m of one of them the shops' hours count.
+# Places: "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6) and "GTA VI Landmarks Data" by
+# gtadb.org and its contributors (https://map.gtadb.org, heights from https://api.gtadb.org), both licensed CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). Changed: 15 places picked, only name and position kept.
+# This file stays under CC BY 4.0; the mod around it has its own licence. Made by make_data.py from Map markers' places.txt.
+Cipher Mall|-1356.8|784.5
+Creative Market|-320.0|2169.0
+Evergreen Mall|-333.5|4052.1
+Fenestra Plaza|-613.4|-878.9
+Firefly Plaza|1698.8|1672.9
+Gator Plaza|-1828.7|-2443.2
+New Quay Plaza|-474.7|-167.7
+Panos Plaza|-242.5|687.0
+Shoe Box Outlet|1752.3|695.4
+Shoreline Market|-284.1|158.7
+Strip Mall|-6425.9|-6308.5
+Sun International Mall|-649.1|-111.8
+Synergy Plaza|-1190.2|989.5
+Vice City Shopping Plaza|-424.0|1593.3
+Wholesale Furniture Outlet|-1558.5|-1630.9

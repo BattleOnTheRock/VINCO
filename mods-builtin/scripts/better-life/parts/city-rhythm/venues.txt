@@ -1,0 +1,13 @@
+# Stadiums and race tracks for City rhythm: name|x|y (metres). On a day with an event the streets within 450 m of it stay full.
+# Places: "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6) and "GTA VI Landmarks Data" by
+# gtadb.org and its contributors (https://map.gtadb.org, heights from https://api.gtadb.org), both licensed CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). Changed: 8 places picked, only name and position kept (from Map markers' places.txt).
+# This file stays under CC BY 4.0; the mod around it has its own licence.
+Allied Crystal Stadium|-2735.3|4693.6
+Boone Speedway|-3097.1|-3362.1
+Capri City Jackals Stadium|-6402.4|-207.6
+Fleeca Field|-1612.1|1050.3
+Gellhorn International Raceway|-6733.3|2325.4
+Sahara Arena|-304.2|456.5
+Thrillbilly Mud Club|-4006.6|4756.3
+Vice City Casino Racetrack|-162.1|2988.0

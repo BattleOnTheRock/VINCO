@@ -6,9 +6,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! VINCO is independent of ViceHook: please report VINCO bugs only here.
+        Thanks for reporting!
         Before you send it: **SETTINGS › About › Copy for bug report** puts versions, game build, layer, natives and hooks on the clipboard.
         Remove anything personal (your Windows user name in paths, for example) before you paste logs.
+
+        **Only the newest version is supported: [VINCØ 1.0 Preview Alpha](https://github.com/BattleOnTheRock/VINCO/releases/latest) (1.0.0).** Every version before it is
+        outdated and gets no more fixes. If you use one, please update first and look whether it still happens.
   - type: dropdown
     id: area
     attributes:
@@ -73,4 +76,4 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The ViceHook_*.log and ViceMenu_*.log of that session from mods\ViceLogs (drag the files in). Check them for personal data first.
+      description: The VINCOHook_*.log of that session from mods/VINCO/logs (drag the file in). Check them for personal data first.

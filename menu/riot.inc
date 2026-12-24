@@ -1,6 +1,6 @@
 // Riot and Civil war (People Nearby). Included by menu.cpp after guards.inc.
 //
-// Riot (idea: Cookie Trainer / Kerosene, MIT): people near you take up arms and fight each other.
+// Riot: people near you take up arms and fight each other.
 // Civil war: two sides. The state (police and the tactical units this menu creates) against armed rebels (part of the
 // people around you, plus more this menu creates). Never you, the other story character, players or your bodyguards;
 // whether you are a target is the row "Fighters may attack me".
@@ -15,7 +15,7 @@ struct RiotLevel {
     int people;     // at most
     int share;      // how many of 100 join; the rest runs
     int spread;     // ms between two people joining
-    int set;        // weapon set (vhguard::kGuardGuns), 3 = mixed, -1 = fists
+    int set;        // weapon set (vinco::people::kGuns), 3 = mixed, -1 = fists
     int accuracy, shootRate;
     float reach;    // how far they go for an opponent
 };
@@ -37,7 +37,7 @@ constexpr float kWarRadius = 110.f, kWarReach = 100.f;
 // metres apart, a quarter to half a second after each other; mostly where the fighting is, sometimes a car there.
 struct WarShells { int from, to, salvoMin, salvoMax; };  // ms between two salvos, impacts per salvo
 const WarShells kWarShells[] = {{0, 0, 0, 0}, {10000, 18000, 1, 2}, {4000, 8000, 2, 3}, {1500, 3500, 3, 5}, {700, 1600, 4, 6}};
-// Explosion tags of build 1.0.2.1 (eExplosionTag, renumbered from GTA V; table from VISE 0.8 docs, MIT): 0 grenade,
+// Explosion tags of build 1.0.2.1 (eExplosionTag; other numbers than in GTA V): 0 grenade,
 // 2 Molotov (only fire: what the shelling used before), 26 dynamite stack, 38 rocket, 40 tank shell.
 constexpr int kExpGrenade = 0, kExpDynamiteStack = 26, kExpRocket = 38, kExpTankShell = 40;
 int shellTag() {
@@ -47,7 +47,7 @@ int shellTag() {
 struct ShellSalvo { Vector3 at{}; int left = 0; ULONGLONG next = 0; bool car = false; } g_salvo;
 struct ShellStats { int salvos = 0, impacts = 0, cars = 0, noSpot = 0, spared = 0; } g_shellStats;
 Vehicle g_warLastCar{};  // the car you sat in last: never a target
-struct WarModel { uint64_t key; int set; };  // spawn key and weapon set (vhguard::kGuardGuns)
+struct WarModel { uint64_t key; int set; };  // spawn key and weapon set (vinco::people::kGuns)
 const WarModel kWarTroops[] = {
     {0xE30935864A8FDB5Aull, 2},  // s_m_x_aa_armoredswat_00
     {0xBAD2D44A1C5B52FBull, 2},  // s_m_x_vd_tacticalheavy_00
@@ -75,7 +75,7 @@ ULONGLONG g_nextTroop = 0, g_nextShell = 0, g_nextTroopCheck = 0;
 int g_troopFails = 0, g_troopsMade = 0;
 std::size_t g_fighterTurn = 0;
 float g_warFrame = 0.016f;
-bool giveWeaponSoon(const Ped& p, uint32_t key);  // upstream_features.inc
+bool giveWeaponSoon(const Ped& p, uint32_t key);  // platform_pages.inc
 uint32_t spawnPersonSoon(uint64_t model, const Vector3& at, float heading);
 int spawnPersonState(uint32_t ticket, Ped* out);
 struct FightStats { int ticks = 0, orders = 0, unreachable = 0; double sum = 0, worst = 0; ULONGLONG next = 0; bool war = false; } g_fightStats;
@@ -89,7 +89,7 @@ bool joins(const Fighter& f) {
     if (f.police) return fightLevel() > 0;
     return f.roll < kRiotLevels[fightLevel()].share;
 }
-// Combat settings (ids as for the bodyguards, guard_combat.h). Fighters move, use cover and run after somebody.
+// Combat settings (ids as for the bodyguards, features/people.rules.h). Fighters move, use cover and run after somebody.
 void fighterStyle(const Ped& p, const RiotLevel& l, bool troop) {
     PED::SET_PED_FLEE_ATTRIBUTES(p, 0, FALSE);
     for (const int f : {7, 17, 23, 43, 75}) PED::SET_PED_COMBAT_ATTRIBUTES(p, f, TRUE);  // always fight, chase, armed foes too, no fleeing, leave cars
@@ -126,7 +126,7 @@ void logFight(bool last) {
     for (const ArmJob& j : g_armJobs) waiting += j.quiet ? 1 : 0;
     char b[360];
     snprintf(b, sizeof(b),
-             "ViceMenu: %s, %s%s: %zu people, %d joined, %d in a fight, %d waiting for a gun, %zu own troops; %d orders, "
+             "VINCO: %s, %s%s: %zu people, %d joined, %d in a fight, %d waiting for a gun, %zu own troops; %d orders, "
              "%d out of reach; %.2f ms a tick (worst %.1f); shelling: %d salvos, %d impacts, %d cars, %d without a spot, %d spared",
              s.war ? "civil war" : "riot", kRiotLevels[fightLevel()].name, last ? ", end" : "", g_fighters.size(), joined, busy,
              waiting, g_troops.size(), s.orders, s.unreachable, s.sum / s.ticks, s.worst, g_shellStats.salvos,
@@ -332,7 +332,7 @@ void troopRefused() {
     g_troopFails = 0;
     g_squad.left = 0;
     g_nextTroop = GetTickCount64() + 20000;
-    logLine("ViceMenu: civil war: the game creates no more people right now, next try in 20 s");
+    logLine("VINCO: civil war: the game creates no more people right now, next try in 20 s");
 }
 // A person asked for earlier is there: into the war, or away again when it ended meanwhile.
 void tickLeavingTroops() {
@@ -390,7 +390,7 @@ void warReinforce(const Ped& self, const Vector3& at, ULONGLONG now) {
     g_nextTroop = now + (g_squad.left > 0 ? 200 : size >= 3 ? 1500 : 2500);
     g_pendingTroop = {spawnPersonSoon(key, spot, heading), g_squad.side, set};
     if (g_pendingTroop.ticket) return;
-    Ped p{};  // an older ViceHook.dll: the waiting call
+    Ped p{};  // an older VINCOHook.dll: the waiting call
     if (spawnPed(key, spot, heading, &p) && p.valid()) troopArrived(p, g_squad.side, set);
     else troopRefused();
 }
@@ -467,7 +467,7 @@ void warShell(const Ped& self, const Vector3& at, ULONGLONG now) {
     g_salvo = {spot, s.salvoMin + rand() % (s.salvoMax - s.salvoMin + 1), now, rand() % 100 < 35};
     if (!g_shellStats.salvos++ ) {
         char b[120];
-        snprintf(b, sizeof(b), "ViceMenu: civil war: a salvo of %d comes down %.0f m away", g_salvo.left, distanceBetween(spot, at));
+        snprintf(b, sizeof(b), "VINCO: civil war: a salvo of %d comes down %.0f m away", g_salvo.left, distanceBetween(spot, at));
         logLine(b);
     }
 }

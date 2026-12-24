@@ -1,7 +1,9 @@
 title: Police duty
-Wear a uniform first if you like: ME > Look > Uniforms. Then the mod's page > On duty.
-Every 1 to 2.5 minutes the radio sends you a call: a suspect 45 to 70 m away, marked red on the map. 'Call me now' asks at once.
-Aim at a running suspect within 25 m, or catch them on foot: they put their hands up.
-Keep them covered and walk up close: they are cuffed and you are paid $300 to $800. Let them get 30 m away and they run again.
-Some are armed and fight back. An armed suspect stopped for good pays half; an unarmed one who dies pays nothing.
-Needs SETTINGS > Labs > experimental spawning ON.
+Be the police: the radio sends you after suspects. Switch *On duty* on in the mod's panel, or press *Call me now*. A uniform if you like: *ME > Look > Uniforms*.
+do event police_arrest: *Aim* at the suspect within 25 m or catch them on foot. When their hands are up, *walk up close* to cuff them.
+Let them get 30 m away and they run again. *Armed* ones fight back; an unarmed one who dies pays nothing. In a car you also get *car chases*: box them in, then they get out and run.
+*City services* fetches the ones you cuffed, otherwise your backup leads them away. Then three questions for your *report*: all right, and the verdict brings more money.
+*Calm calls*: a quarrel, a shoplifter, somebody missing. Listen first, then decide. Right decisions lift your *standing*, mistakes cost.
+A *shift* begins and ends at a police station: 15 real minutes, paid by the minute. The Browser's job board has it as well.
+Every ten arrests promote you. A rank opens more: *traffic stops*, a case a day, your dog, a checkpoint, and as Captain another unit takes your call.
+In testing, off at first: the *siren* on your own car and *a checkpoint* of your own.

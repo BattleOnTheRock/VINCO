@@ -1,0 +1,140 @@
+name	arguments	gives	permission
+version	()	text "a.b.c"	
+has	(path)	bool	
+log	(...)	nothing	
+notify	(text)	nothing	
+translate	(text)	text	
+on_stop	(fn)	nothing	
+on_talk	(fn or nil)	nothing	
+native	(name, ...)	what the native gives	natives
+joaat	(text)	integer 0 to 0xFFFFFFFF	
+page	(title)	page	
+page:action	(label, fn)	row number	
+page:toggle	(label, on, fn or nil)	row number	
+page:choice	(label, options, at = 1, fn or nil)	row number	
+page:slider	(label, low, high, step, value = low, fn or nil, unit = "")	row number	
+page:section	(title)	nothing	
+page:info	(text)	nothing	
+page:status	(label, fn)	row number	
+page:link	(label, page)	nothing	
+page:help	(text)	nothing	
+page:set	(row, value)	nothing	
+page:key	(id, label, key or nil, fn)	row number	
+page:settings	(list, changed or nil)	table id -> value	
+page:clear	()	nothing	
+page:title	(text)	nothing	
+page:open	()	nothing	
+back	()	nothing	
+open_page	(title = "")	bool	
+ask_text	(title, start = "", fn)	nothing	
+row	(tab, row[, value])	true, state or nil, why	menu
+row_state	(tab, row)	true, state or nil, why	
+widget_look	(name[, {size, opacity, design}])	{size, opacity, design} or nil	menu
+shown	(value[, tell])	true, {x, y, w, h}; false; or nil	
+on_frame	(fn)	nothing	
+hotkey	(key name, fn or nil)	nothing	
+key_code	(key name)	integer or nil	
+key_down	(key name or code)	bool	
+after	(ms, fn)	id	
+every	(ms, fn)	id	
+cancel	(id)	bool	
+cancel_all	()	count	
+wait	(ms = 0)	nothing	
+ticks	()	integer ms	
+clock	()	ms with fractions, natives called	
+paused	()	bool	
+game_time	()	integer ms	
+on	(name or "*", fn)	id	
+off	(id)	bool	
+emit	(name, value = nil)	true	
+read_file	(path)	text or nil	files
+write_file	(name, text)	nothing	files
+json.encode	(value)	text	
+json.decode	(text)	the value; for a broken text nil and the reason	
+store.get	(key, default = nil)	value or default	
+store.set	(key, value)	nothing	
+store.delete	(key)	nothing	
+store.keys	()	list of texts	
+store.clear	()	nothing	
+note	(text) or {kind = "info", title, text, amount, seconds = 0}	bool	
+task_line	(id, {left, mid, right, progress, warn}) or (id)	nothing	
+prompt	{text, price, at or entity, radius = 2.5, on_use}	id or nil	
+talk	{text, name, side, level, options, ped, seconds = 0, on_answer}	id or nil	
+call	{text, name, yes = "Yes", no = "Not now", ped, seconds = 0, on_answer}	id or nil	
+decide	{title, text, note, options, confirm = "Confirm", cancel = "Leave", seconds = 0, on_answer}	id or nil	
+note_close	(id or nil)	nothing	
+note_keys	()	three texts	
+guide	([steps[, title]])	bool	
+hud.hint	(body, title = nil, seconds = 8)	id or nil	
+hud.tip	(text, seconds = 7.5)	id or nil	
+hud.toast	(text, seconds = 5)	id or nil	
+hud.clear	(id)	nothing	
+meter	(id, label, value, icon = "none") or (id)	bool	
+dim	(alpha, ms = 500, caption = "")	nothing	
+phone_app	{id, name = id, icon = "dot", colour, view}	bool	
+phone_remove	(id)	nothing	
+phone_badge	(id, n)	nothing	
+phone_open	(id, path = "")	bool	
+spawn_vehicle	(model, vector, heading = 0)	entity or nil	spawn
+spawn_ped	(model, vector, heading = 0)	entity or nil	spawn
+spawn_object	(model, vector, heading = 0)	entity or nil	spawn
+delete	(entity)	bool	spawn
+release	(entity)	bool	spawn
+model_key	(entity)	integer or nil	
+model_name	(key)	name, kind; or nil	
+find_model	(name)	key, kind; or nil	
+vehicle_parts	(entity)	list of part ids, bool	
+add_part	(entity, part id)	bool	spawn
+remove_part	(entity, part id)	bool	spawn
+session	()	integer	
+throw	(entity, vx, vy, vz)	bool	natives
+aimed_entity	(within = 0)	entity or nil	
+nearby_people	(radius = 60, max = 24)	list of entities	
+nearby_vehicles	(radius = 60, max = 16)	list of entities	
+road_near	(vector)	vector, heading; or nil	natives
+street	(vector)	road, crossing, area, region	
+gps_route	(ahead = 120, step = 8)	list or nil	
+doors_near	(x, y, z, radius = 45)	list or nil	
+door_lock	(id, bool)	ok, message	natives
+weapon	(ped)	hash or nil	natives
+give_weapon	(ped, hash or name)	bool	spawn
+hit_bone	(ped)	hash or nil	
+wears	(ped)	list of hashes or nil	natives
+outfit	(ped)	{pieces, known, warm, jacket, mask, uniform} or nil	natives
+hands_up	(ped, ms = 10000, towards = nil)	bool	natives
+story_person	(ped)	bool	
+say	(ped, line[, take = -1])	true; or false, why	natives
+speaking	(ped)	false; or true, number, name or nil	natives
+last_line	(ped)	number, name or nil; or nil	natives
+hush	(ped)	bool	natives
+lines	()	list of {say, name, number, heard}	
+cash	()	dollars or nil	
+bank	()	dollars or nil	
+cash_add	(amount)	ok, message	cash
+cash_take	(amount)	ok, message	cash
+bank_add	(amount)	ok, message	cash
+bank_take	(amount)	ok, message	cash
+give_item	(hash, count = 1)	ok, message	cash
+take_item	(hash, count = 1)	ok, message	cash
+mission	()	bool or nil	
+units	()	"imperial" or "metric"	
+scene	()	text, text; or nil	
+speedometer_cruise	()	bool	
+goods	(group)	list of {hash, name, kind}, or nil and why	
+weather_name	(hash)	text or nil	
+marker_add	(vector, style = "waypoint")	id or nil	
+marker_add_for	(entity, style = "waypoint")	id or nil	
+marker_move	(id, vector)	bool	
+marker_remove	(id)	bool	
+marker_name	(id, text or hash)	bool	
+marker_sprite	(id, name or hash)	bool	
+marker_colour	(id, name, hash or nil)	bool	
+marker_scale	(id, size)	bool	
+world_to_screen	(x, y, z)	sx, sy; or nil	
+draw_as	(kind)	nothing	
+draw_rect	(x, y, w, h, rgba)	nothing	
+draw_text	(text, x, y, size, rgba, align = 0)	nothing	
+draw_icon	(name, x, y, size, rgba, plate = 0)	bool	
+draw_mark	(x, y, size, angle, rgba)	nothing	
+draw_arrow	(x, y, size, angle, opacity = 1)	nothing	
+draw_arrow3d	(x, y, z, heading, {size = 1, opacity = 1, pitch = 0, height = 1, lead = 0, color = "mint", turn, hover, light, style = "chevron"})	nothing	

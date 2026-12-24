@@ -30,7 +30,7 @@ The talk menu is part of the menu and no mod. It is 🟡 partly connected. What 
 - In the run of 2026-12-24 all Lua mods of that day passed or failed their checks in the game; most of what they do has **still not been watched by a person**. They pass their automatic code tests: 10,255 checks passed, 0 failed, 77 can only be answered by the game.
 - A check in the game presses a switch or sets a value and reads the result. It does not play the mod.
 - **The numbers in the line *State* are from the complete run of the finished program on 2026-12-24.** They count the mod's own test and the parts of the run that tried it in the street. What is dated earlier was seen with the test builds of December 2026.
-- **New since that run:** seventeen of the mods below are new, and nearly all the others grew. None of that has run in the game yet; where it is so, the line *State* says it.
+- **New since that run:** eighteen of the mods below are new, and nearly all the others grew. 4 of the new ones went through their own test in the game the same evening; the extended ones have not run there again yet. The line *State* says it for each.
 - Back up your saves. Autosave can keep what a mod changed.
 
 ## Switching a mod on
@@ -624,7 +624,7 @@ You do not die at once: you lie on the ground first, and somebody can still call
 - **Switch on:** *MODS › Library › Better Life › Bleeding out*. It is on as soon as Better Life is; *Bleed out instead of dying at once* on its page switches only this off.
 - **Keys:** <kbd>Space</kbd> Hold to give up, only while you lie there
 - **Connected:** 🟢 yes. *Hospital* sends the ambulance that takes you along, without it *City services* does. *Injuries*, *Needs* and *Hardcore* stop at the same point instead of killing you, and *Police Supremacy* does not arrest you while you lie there.
-- **State:** In testing. Passes its automatic code test. Not yet played in the game.
+- **State:** In testing. Passes its automatic code test. Short run in the game on 2026-12-24, with this version: 15 checks passed, 0 failed. Nobody has played it by hand yet.
 - **Version:** 0.1.0, new in 1.0.0
 - **Ideas and data:** Own work. The hospitals are chosen from GTA VI Landmarks Data and Open GTA 6 Map (both CC BY 4.0).
 
@@ -750,7 +750,7 @@ Earn your driving licence with a theory test and a test drive, and carry all you
 - **Needs:** *SETTINGS › Labs*, experimental spawning for the examiner beside you
 - **Keys:** none
 - **Connected:** 🟢 yes. The examiner judges speed, lights, crashes and tasks; lanes and indicators cannot be read safely and are not judged.
-- **State:** In testing. Passes its automatic code test. Not yet played in the game.
+- **State:** In testing. Passes its automatic code test. Short run in the game on 2026-12-24, with this version: 46 checks passed, 0 failed. The run was ended before this test was through. Nobody has played it by hand yet.
 - **Version:** 0.2.0, new in 1.0.0
 - **Ideas and data:** Own work.
 
@@ -876,7 +876,7 @@ A taxi app on the phone: a real cab with a driver comes, you sit in the back, it
 - **Needs:** *SETTINGS › Labs*, experimental spawning
 - **Keys:** none
 - **Connected:** 🟢 yes.
-- **State:** Passes its automatic code test. Complete run in the game on 2026-12-24, with the finished 1.0.0: 60 checks passed, 4 failed. Failed: both cabs it called in the street, beside a divided road. They were put closer to you once, as they should be, and still did not come within 78 seconds; you pay nothing then. With the test build of 2026-12-22 two of two cabs came by themselves, 9 and 13 m from you: one drove 1.4 km and stopped 13 m from the goal, the ride with the other was skipped. The version in this release was extended since and has not run in the game yet.
+- **State:** Passes its automatic code test. Complete run in the game on 2026-12-24, with the finished 1.0.0: 60 checks passed, 4 failed. Failed: both cabs it called in the street, beside a divided road. They were put closer to you once, as they should be, and still did not come within 78 seconds; you pay nothing then. With the test build of 2026-12-22 two of two cabs came by themselves, 9 and 13 m from you: one drove 1.4 km and stopped 13 m from the goal, the ride with the other was skipped. With the version in this release one cab was called on the evening of 2026-12-24: it came 444 m in 49 seconds, was put closer once, stopped 22 m from you, and you rode along in the back.
 - **Version:** 0.3.0, new in 1.0.0
 - **Ideas and data:** Own work. The values of the drive order and the look of the cab are findings of Kerosene.
 
@@ -1198,7 +1198,7 @@ What you do gets a date, a lawyer and a verdict, and it stays in your hands unti
 - **Needs:** *SETTINGS › Labs*, experimental spawning for the witness
 - **Keys:** none
 - **Connected:** 🟡 partly. What is still missing: the hearing is four questions at the entrance of the courthouse; nobody has proven that one can get into its hall.
-- **State:** In testing. Passes its automatic code test. Not yet played in the game.
+- **State:** In testing. Passes its automatic code test. Short run in the game on 2026-12-24, with this version: 78 checks passed, 0 failed. Nobody has played it by hand yet.
 - **Version:** 0.3.0, new in 1.0.0
 - **Ideas and data:** Own work. The courthouses and law firms are chosen from GTA VI Landmarks Data and Open GTA 6 Map (both CC BY 4.0).
 
@@ -1484,7 +1484,7 @@ Look at used cars, find what is wrong with them, put them right and sell them at
 - **Needs:** *SETTINGS › Labs*, experimental spawning
 - **Keys:** none
 - **Connected:** 🟢 yes. The yard with your cars exists on paper; the car itself comes to you.
-- **State:** In testing. Passes its automatic code test. Not yet played in the game.
+- **State:** In testing. Passes its automatic code test. Short run in the game on 2026-12-24, with this version: 100 checks passed, 0 failed. Nobody has played it by hand yet.
 - **Version:** 0.3.0, new in 1.0.0
 - **Ideas and data:** Own work. What a car is worth is our own rule, by its kind.
 

@@ -29,6 +29,8 @@ is always the one marked *Latest* in the [list of releases](https://github.com/B
 4. **Let the script test:** with Labs on, *SETTINGS › Release test* tries the menu and every Lua mod by itself. It takes over an
    hour for everything; you can also choose single parts. **Make a save of your own first and load it again afterwards:** the police may arrest
    you during the test, and that costs money of your story. The result is `report.html` in a folder of its own in `mods\VINCO\logs`.
+   **Send us** the newest `VINCOHook_<date>_<time>.log`, and `report.html` and `mod-values.tsv` from that folder, as a zip in the form *Beta test result*. Please
+   not `game-lists.tsv`, `talk.tsv` and `voices.tsv`: they hold words of the game. Step by step: [the release page](releases/1.0.0.md#help-us-let-the-game-test-itself).
 5. **Write the test report** (last row group of the test list): it writes `VINCO-Test-<date>_<time>.md` into
    `mods\VINCO\logs` and copies it to the clipboard – version, layer, game build, your results, the proving log lines and the diagnostic
    report, with paths and your Windows user name replaced. Nothing is sent: paste it into the **Beta test result**

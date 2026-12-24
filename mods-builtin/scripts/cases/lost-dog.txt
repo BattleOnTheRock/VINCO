@@ -1,0 +1,112 @@
+# The neighbour without a dog. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+story: The neighbour without a dog
+about: An old dog is gone. If you have one of your own, take it along.
+author: VINCØ
+minutes: 12
+call: edith, I am sorry to bother you. My Biscuit is gone since Tuesday. He is thirteen and hears badly. Would you help me look?
+
+person edith: Edith Moss, old_woman
+person vendor: Man from the snack bar, bar_man
+person walter: Walter, old_man
+person niece: Walter's niece, woman
+
+place house: hotel shop, 200 to 2000
+place snack: food bar, 200 to 2000
+place green: sight church, 300 to 3000
+place walters: hotel shop, 300 to 3000
+
+clue collar: A collar with a tag: Biscuit, and Edith's number. Somebody took it off.
+clue ham: The man from the snack bar: an old man buys ham every day since Tuesday, "for my new friend".
+clue photo: A photo: Walter on a bench, Biscuit asleep on his feet.
+clue lonely: His niece: since his wife died he had not left the house. Now he goes out twice a day.
+odd: collar + ham = knew: He took the collar off. So he knew that somebody was looking for the dog?
+
+[meet]
+talk edith at house
+  The gate was open, only for a minute. He always goes the same way, to the smell of the snack bar. I cannot walk so far any more.
+  - I will walk his way. -> path
+  - Did anybody see him? -> vendor
+  - I am sorry, I have no time. -> leave
+
+[path]
+search green
+  His walk ends near {green}. Look on the ground. A dog of your own would smell him at once.
+  finds: collar
+  next: vendor
+
+[vendor]
+talk vendor at snack
+  A brown one, slow, one ear down? He gets a sausage end from me. Not since Tuesday, though. Funny: since Tuesday old Walter buys ham.
+  - Where does Walter live? -> niece, clue ham
+  - When does he come by? -> watch, clue ham
+
+[watch]
+wait snack, 30 s
+  He should pass any moment. Wait here and keep your eyes on the street.
+  next: tail
+
+[tail]
+follow walter at snack, 140 m
+  There he is, with a small parcel. Follow him at 15 to 40 metres and do not frighten him.
+  next: picture
+  seen: caught
+  lost: niece
+
+[picture]
+photo walter at walters
+  He sits down, and something brown lies on his feet. Take a photo for Edith.
+  finds: photo
+  next: niece
+
+[caught]
+talk walter at walters
+  Are you following me, young man? I have done nothing. The dog came to me by himself.
+  - Nobody said anything about a dog. -> walter
+  - Good day, then. -> niece
+
+[niece]
+talk niece at walters
+  You come because of the dog. I told him to put up a note. But listen: he sings again in the morning. I had forgotten that he can sing.
+  - May I talk to him? -> walter, clue lonely
+
+[walter]
+talk walter at walters
+  He sat in the rain. No collar, I thought: nobody wants him. That is what I told myself, anyway. Will you take him now?
+  - He had a collar. It lay by the path. -> truth, if knew
+  - Edith is alone too, you know. -> choice, if lonely
+  - I have to think about it. -> choice
+
+[truth]
+talk walter at walters
+  Yes. I took it off. I read the name, and I read the number, and I did not call. I am seventy-nine and I stole a dog. Is that not something?
+  - Tell Edith that yourself. -> both
+  - I have to think about it. -> choice
+
+[choice]
+choose
+  Biscuit looks from one to the other and wags his tail. What will you do?
+  - Take Biscuit home and report Walter -> report
+  - Bring the two of them together -> both
+  - Tell Edith you found nothing -> nothing
+
+[report]
+end
+  Edith cries for joy and gives you what is in the biscuit tin. An officer writes a note about Walter. His curtains stay closed.
+  pay: 300
+  deed: 2
+
+[both]
+end
+  Walter carries the lead, Edith carries the ham. Every day at four they go by the snack bar, all three. Nobody asks any more whose dog it is.
+  pay: 250
+  deed: 7
+  news: Lost dog finds two owners
+
+[nothing]
+end
+  Edith thanks you all the same and leaves the gate open at night. Walter sings.
+  deed: -2
+
+[leave]
+end
+  She nods and closes the gate. This time it stays closed.

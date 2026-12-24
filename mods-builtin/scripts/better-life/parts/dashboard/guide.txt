@@ -1,0 +1,6 @@
+title: Speedometer and trip computer
+Speed on screen while you drive, and a trip computer: distance, time, average and top speed.
+Get in and drive somewhere. The speed shows from the first metre.
+*Logbook:* a minute after you got out, the drive is written down: from, to, distance, time.
+A drive during a job counts as *work*. On the page, or in the phone's Documents, you can say it yourself.
+Everything about it is set on its own page.

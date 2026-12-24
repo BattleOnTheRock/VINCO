@@ -1,0 +1,17 @@
+# The menu's side of the 3D module (menu/studio3d.inc) with a stand-in for VincoStudio.dll, and where the real one is built with it, with that, too.
+vinco_test(studiostandin SHARED SOURCES tests/studiomenutest.cpp)
+target_compile_definitions(studiostandin PRIVATE STUDIO_STAND_IN)
+set(studio_real)
+if(TARGET VincoStudio)
+  set(studio_real $<TARGET_FILE:VincoStudio>)
+endif()
+vinco_test(studiomenutest SOURCES tests/studiomenutest.cpp ARGS $<TARGET_FILE:studiostandin> ${studio_real})
+add_dependencies(studiomenutest studiostandin)
+if(TARGET VincoStudio)
+  add_dependencies(studiomenutest VincoStudio)
+endif()
+vinco_test(studiotexttest SOURCES tests/studiotexttest.cpp ARGS ${S})
+if(PROJECT_NAME STREQUAL "pkg")  # the whole program registers every tests/*_test.py by itself
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
+  add_test(NAME studio3d_test COMMAND ${Python3_EXECUTABLE} -I -B ${S}/tests/studio3d_test.py)
+endif()

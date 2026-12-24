@@ -1,17 +1,21 @@
 """Write docs/FEATURES.md: every row of the menu pages with its state, read from menu/menu.cpp.
 
 Usage: python -I tools/list_features.py [--out docs/FEATURES.md]
+       python -I tools/list_features.py --check     writes nothing, exit code 1 when the list or a main page is not current
 
 A row's state comes from its own text, so the list never claims more than the menu says:
   confirmed  - the row text says it was confirmed in game
   Lab        - wrapped in lab(...): experimental, locked until Labs is ON
-  risky      - wrapped in risky(...): can change the rest of the playthrough
+  risky      - wrapped in risky(...), alone or together with lab(...) and confirmed(...): can change the rest of the playthrough
   known gap  - the row text says it had no effect / does not work
 Grouped the way the menu shows them (menu/redesign_layout.inc); pages built at run time are listed by name.
+A row that stands in two places of the menu is listed in both and counted once, where it comes first: here, on the main
+pages and in the wiki (distinct_rows).
 """
 import argparse
 import pathlib
 import re
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GROUPS = [
@@ -27,7 +31,8 @@ GROUPS = [
     ("SYSTEM", ["Display", "Settings", "Menu Keys", "Labs", "About"]),
     ("CREDITS", ["Credits & Legal", "Special Thanks"]),
 ]
-ROW = re.compile(r'((?:risky\(|lab\(|described\()*)\s*(toggle|action|choice|link|unavailable)\("((?:[^"\\]|\\.)*)"')
+KINDS = {"onOff": "toggle", "keptRow": "toggle", "buttonFor": "action", "oneOf": "choice", "opensPage": "link", "outOfReach": "unavailable"}
+ROW = re.compile(r'((?:risky\(|lab\(|confirmed\()*)\s*(' + "|".join(KINDS) + r')\("((?:[^"\\]|\\.)*)"')
 STR = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 
@@ -46,13 +51,26 @@ def block_after(src, start):
     return src[i:]
 
 
-def rows_of(block):
+def kept_switches():
+    """{caption: its help and everything behind it}: the record that keptRow("caption") takes a row from."""
+    record = (ROOT / "menu" / "kept_switches.inc").read_text(encoding="utf-8")
+    entry = re.compile(r'switchAbout\(\w+, "((?:[^"\\]|\\.)*)", &[\w.]+,\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\)')
+    return {m.group(1): " ".join(STR.findall(m.group(2))) for m in entry.finditer(record)}
+
+
+def day_times(src):
+    """The rows a loop makes from kDayTimes: {caption, hour, help}."""
+    table = src[src.index("kDayTimes[] = {"):]
+    return re.findall(r'\{"([^"]+)", \d+, "([^"]+)"\}', table[:table.index("}};") + 2])
+
+
+def rows_of(block, kept):
     out = []
     matches = list(ROW.finditer(block))
     for k, m in enumerate(matches):
-        wrap, kind, label = m.group(1), m.group(2), m.group(3)
+        wrap, kind, label = m.group(1), KINDS[m.group(2)], m.group(3)
         end = matches[k + 1].start() if k + 1 < len(matches) else len(block)
-        text = " ".join(STR.findall(block[m.end():end]))
+        text = kept[label] if m.group(2) == "keptRow" else " ".join(STR.findall(block[m.end():end]))
         if label.startswith("Changelog") or kind == "link":
             continue
         state = [maturity(wrap, label, text)]
@@ -93,16 +111,58 @@ def c_text(s):
     return raw.replace("  [Lab]", "").replace(" [Lab]", "")
 
 
+WHEN = {}  # tabs that are not always in the sidebar: page -> when they are (collect fills it)
+
+
+def runtime_tabs(menu, tab_names, group_names, group_pages):
+    """The tabs that code adds or swaps, not the table g_groups: their names, the tabs of MODS as a new installation shows them, and
+    the test tab. Returns {page: when it is there} for the ones that are not always in the sidebar."""
+    view = (ROOT / "menu" / "redesign_view.inc").read_text(encoding="utf-8")
+    begun = {page: (group, name) for page, group, name in re.findall(r'\brdTabBegin\((\w+_P), *"([A-Z]+)", *"([^"]+)"', view)}
+    for page, (_, name) in begun.items():
+        tab_names.setdefault(page, name)
+    code = (ROOT / "menu" / "mod_library.inc").read_text(encoding="utf-8")
+    m = re.search(r"g_mode == 0 \? std::vector<int>\{([\w, ]+)\} : std::vector<int>\{([\w, ]+)\}", code)
+    if not m:
+        sys.exit("list_features: menu/mod_library.inc does not say any more which tabs MODS has (applyTabs)")
+    new, classic = re.findall(r"\w+", m[1]), re.findall(r"\w+", m[2])
+    group_pages[group_names.index("MODS")] = new + classic
+    when = {page: "Only with *SETTINGS › Menu › Mod library › Classic*, in place of *" + tab_names[new[0]] + "*." for page in classic}
+    if "RELEASE_TEST_P" in begun:
+        group_pages[group_names.index(begun["RELEASE_TEST_P"][0])].append("RELEASE_TEST_P")
+        when["RELEASE_TEST_P"] = "Only while Labs is on."
+    nameless = [p for pages in group_pages for p in pages if p not in tab_names]
+    if nameless:
+        sys.exit("list_features: tabs without a name for the player: " + ", ".join(nameless))
+    return when
+
+
+def distinct_rows(groups, rows_by_page):
+    """[(group, states)] of every row, each once: one that stands in two places counts where it comes first."""
+    out, seen = [], set()
+    for group, pages in groups:
+        for _, _, entries in pages:
+            for e in entries or []:
+                shown = [(e[1], e[2])] if e[0] == "row" else [("› " + c_text(r[0]), r) for r in rows_by_page.get(e[2]) or []] if e[0] == "open" else []
+                for label, row in shown:
+                    key = (row[0], row[3]) if row else label
+                    if key not in seen:
+                        seen.add(key)
+                        out.append((group, (row[2] if row else "Released").split(", ")))
+    return out
+
+
 def collect():
     """The menu as built in the source: [(group, [(tab name, page, entries or None, sub-pages)])], entries being
     ("sec", name), ("row", label, row) or ("open", label, page); a row is (label, kind, state, text)."""
     menu = (ROOT / "menu" / "menu.cpp").read_text(encoding="utf-8")
-    src = menu + (ROOT / "menu" / "upstream_features.inc").read_text(encoding="utf-8")
+    src = menu + (ROOT / "menu" / "platform_pages.inc").read_text(encoding="utf-8")
     layout = (ROOT / "menu" / "redesign_layout.inc").read_text(encoding="utf-8")
     # Rows of each page as built in the source: {page enum: [(label, kind, state)]}.
-    rows_by_page = {}
-    for m in re.finditer(r'g_pages\[([A-Z_]+)\] = \{"([^"]+)", \{', src):
-        rows_by_page.setdefault(m.group(1), []).extend(rows_of(block_after(src, m.end() - 1)))
+    rows_by_page, kept = {}, kept_switches()
+    for m in re.finditer(r'g_book\.sheets\[([A-Z_]+)\] = \{"([^"]+)", \{', src):
+        rows_by_page.setdefault(m.group(1), []).extend(rows_of(block_after(src, m.end() - 1), kept))
+    rows_by_page.setdefault("TIME_P", []).extend((label, "action", maturity("", label, text), text) for label, text in day_times(menu))
     raw_by_page = {p: {c_text(r[0]): r for r in rows} for p, rows in rows_by_page.items()}
 
     def find(page, label):
@@ -114,7 +174,7 @@ def collect():
             if len(label) > 4 and k.startswith(label):
                 return r
         # A row for the selected person or vehicle (act("label", fn, "text")), built outside the page's own block.
-        if m := re.search(r'rows\.push_back\(((?:\w+\()*)(act|toggle|choice|action)\("' + re.escape(label) + r'",', src):
+        if m := re.search(r'rows\.push_back\(((?:\w+\()*)(act|onOff|oneOf|buttonFor)\("' + re.escape(label) + r'",', src):
             depth, k, end = 1, m.start() + len("rows.push_back("), len(src)  # the push_back's closing bracket
             while k < len(src):
                 c = src[k]
@@ -132,7 +192,7 @@ def collect():
                 k += 1
             text = " ".join(STR.findall(src[m.end():end]))
             state = [maturity(m.group(1), label, text)] + (["risky"] if "risky(" in m.group(1) else [])
-            kind = {"act": "row", "action": "action"}.get(m.group(2), m.group(2))
+            kind = KINDS.get(m.group(2), "row")
             return (label, kind, ", ".join(state), c_text(text))
         return None
 
@@ -145,6 +205,7 @@ def collect():
     tab_names = dict(re.findall(r'case (\w+): return "([^"]*)";', body[:body.index("default:")]))
     tab_names.update(re.findall(r'RD_TAB\((\w+_P), "[A-Z]+", "([^"]*)"', layout))
     tab_names["MAIN"] = "Now"
+    WHEN.update(runtime_tabs(menu, tab_names, group_names, group_pages))
 
     # The layout of each tab: sections, rows, merged rows, buttons that open a sub-page, read-outs.
     tabs = {}
@@ -176,6 +237,19 @@ def collect():
         elif m := re.match(rf"RD_LIVE\((\w+_P), {STRL}, {STRL}\)", s):
             cur.append(("row", "Panel: " + c_text(m.group(3)), find(m.group(1), m.group(2))))
 
+    # Rows a tester's report confirmed (menu/confirmed_rows.inc): Stable, unless the row is Lab or a known gap.
+    confirmed = set(re.findall(r'^    \{"([^"]+)", "', (ROOT / "menu" / "confirmed_rows.inc").read_text(encoding="utf-8"), re.M))
+    known = set()
+    for page, entries in tabs.items():
+        for i, e in enumerate(entries):
+            key = f"{tab_names.get(page, page)} › {e[1]}"
+            if e[0] == "row" and key in confirmed:
+                known.add(key)
+                r = e[2] or (e[1], "row", "Released", "")
+                entries[i] = (e[0], e[1], (r[0], r[1], re.sub(r"^(Released|Testing)", "Stable", r[2]), *r[3:]))
+    if confirmed - known:
+        sys.exit("list_features: confirmed_rows.inc names rows the menu does not have: " + ", ".join(sorted(confirmed - known)))
+
     out = []
     for group, pages in zip(group_names, group_pages):
         out.append((group, [(tab_names.get(page, page), page, tabs.get(page)) for page in pages]))
@@ -183,32 +257,27 @@ def collect():
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     ap.add_argument("--out", default=str(ROOT / "docs" / "FEATURES.md"))
+    ap.add_argument("--check-readmes", action="store_true", help="change no main page, exit 1 when one is not current")
+    ap.add_argument("--check", action="store_true", help="write nothing, exit 1 when the list or a main page is not current")
     args = ap.parse_args()
+    args.check_readmes |= args.check
     groups, rows_by_page = collect()
-    total = confirmed = lab = risky = gaps = 0
-    seen = set()
+    counted = distinct_rows(groups, rows_by_page)
+    total = len(counted)
+    confirmed, lab, risky, gaps = (sum(level in states for _, states in counted) for level in ("Stable", "Lab", "risky", "Known gap"))
     lines = []
 
     def emit(label, row):
-        nonlocal total, confirmed, lab, risky, gaps
         kind, state = (row[1], row[2]) if row else ("row", "Released")  # built outside the page's own block: plain row
         lines.append(f"| {label} | {kind} | {state} |")
-        key = id(row) if row else label
-        if key not in seen:
-            seen.add(key)
-            total += 1
-            confirmed += "Stable" in state
-            lab += "Lab" in state
-            risky += "risky" in state
-            gaps += "Known gap" in state
 
     for group, pages in groups:
         lines.append(f"## {group}\n")
         for name, page, entries in pages:
             if not entries:
-                lines.append(f"### {name}\n\nBuilt at run time (catalogue, list or cards): see the menu.\n")
+                lines.append(f"### {name}\n\nBuilt at run time (catalogue, list or cards): see the menu.{' ' + WHEN[page] if page in WHEN else ''}\n")
                 continue
             lines.append(f"### {name}\n")
             table_open = False
@@ -236,49 +305,74 @@ def main():
         "",
         "**Maturity** (read from each row's own text in the menu; the same levels here, in the README and in the wiki): " + "; ".join(f"*{n}* = {d}" for n, d in LEVELS) + ".",
         "**risky** = can change the rest of the playthrough (confirmation dialog).",
+        "A row that stands in two places of the menu is listed in both and counted once, where it comes first.",
         "",
         f"Rows listed: {total}. Stable: {confirmed}. Lab: {lab}. Risky: {risky}. Known gaps: {gaps}.",
         "",
     ]
-    pathlib.Path(args.out).write_text("\n".join(head + lines) + "\n", encoding="utf-8")
-    write_readme(lines)
-    print(f"list_features: {total} rows, {confirmed} stable, {lab} Lab, {risky} risky, {gaps} known gaps -> {args.out}")
+    out, made = pathlib.Path(args.out), "\n".join(head + lines) + "\n"
+    old = args.check and (not out.exists() or out.read_text(encoding="utf-8") != made)
+    if not args.check:
+        out.write_text(made, encoding="utf-8")
+    default = pathlib.Path(args.out).resolve() == (ROOT / "docs" / "FEATURES.md").resolve()
+    stale = write_readme([g for g, _ in groups], counted, {"total": total, "stable": confirmed, "lab": lab}, write=default and not args.check_readmes)
+    if args.check_readmes:
+        for line in stale:
+            print("readme: " + line)
+        if old:
+            print(f"list_features: {args.out} is not current")
+        if stale or old:
+            sys.exit(1)
+    print(f"list_features: {total} rows, {confirmed} stable, {lab} Lab, {risky} risky, {gaps} known gaps" + (": current" if args.check else f" -> {args.out}"))
 
 
-def write_readme(lines):
-    """README.md, section All features: the same list as bullets, one fold per group (between the features markers)."""
-    readme = ROOT / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    begin, end = "<!-- features:start -->", "<!-- features:end -->"
-    if begin not in text or end not in text:
-        return
-    groups = []  # [name, rows, [text lines]]
-    for line in "\n".join(lines).splitlines():
-        if line.startswith("## "):
-            groups.append([line[3:], 0, []])
-        elif not groups or not line.strip() or line.startswith("| Row |") or line.startswith("|---") or line.startswith("**Maturity**"):
+# The three main pages (since 1.0.0): the numbers in their sentences and the table in *All features* come from here, so
+# that no page can say something else than docs/FEATURES.md. The list itself is docs/FEATURES.md only.
+READMES = {
+    "README.md": ("docs/FEATURES.md", "Group", "Rows", "Confirmed in game", "Testing", "Lab", "built at run time", [
+        (r"\b\d+(?= rows \(plus the catalogues\))", "total"), (r"(?<=Overall )\d+(?= rows are Lab rows)", "lab"),
+        (r"(?<=are Lab rows and )\d+(?= rows record)", "stable")]),
+    "docs/README.de.md": ("FEATURES.md", "Gruppe", "Zeilen", "Im Spiel bestätigt", "Im Test", "Lab", "entsteht beim Öffnen", [
+        (r"\b\d+(?= Zeilen \(ohne die Kataloge\))", "total"), (r"(?<=Insgesamt sind )\d+(?= Zeilen Lab-Zeilen)", "lab"),
+        (r"(?<=Lab-Zeilen, und bei )\d+(?= Zeilen steht)", "stable")]),
+    "docs/README.es.md": ("FEATURES.md", "Grupo", "Filas", "Confirmadas en el juego", "En pruebas", "Lab", "se crea al abrirla", [
+        (r"\b\d+(?= filas \(sin contar los catálogos\))", "total"), (r"(?<=En total, )\d+(?= filas son filas Lab)", "lab"),
+        (r"(?<=son filas Lab y )\d+(?= filas tienen)", "stable")]),
+}
+
+
+def write_readme(names, counted, numbers, write=True):
+    """The counts per group (between the features markers) and the numbers in the text of the three main pages.
+    Returns the pages that were not current; write=False only looks."""
+    groups = []  # [name, rows, stable, testing, lab]
+    for name in names:
+        mine = [states for group, states in counted if group == name]
+        groups.append([name, len(mine), *(sum(level in states for states in mine) for level in ("Stable", "Testing", "Lab"))])
+    stale = []
+    for name, (list_page, *head, runtime, sentences) in READMES.items():
+        page = ROOT / name
+        if not page.exists():
+            stale.append(f"{name} is missing")
             continue
-        elif line.startswith("### "):
-            groups[-1][2] += ["", f"**{line[4:]}**", ""]
-        elif line.startswith("**"):
-            groups[-1][2] += ["", f"*{line.strip('*')}*", ""]
-        elif line.startswith("| "):
-            label, kind, state = [c.strip() for c in line.strip("|").split(" | ")]
-            if kind == "opens a page":
-                groups[-1][2].append(f"- {label} (opens a page{', built at run time' if state != '-' else ''})")
-                continue
-            groups[-1][1] += 1
-            shown = ", ".join(s for s in state.split(", ") if s != "Released")  # Released is the default: not repeated
-            groups[-1][2].append(f"- {label}" + (f" — *{shown}*" if shown else ""))
-        else:
-            groups[-1][2].append(f"- {line.strip()}")
-    out = []
-    for name, rows, body in groups:
-        summary = f"{rows} rows" if rows else "pages built at run time"
-        out += ["<details>", f"<summary><b>{name}</b> – {summary}</summary>"] + body + ["", "</details>", ""]
-    block = re.sub(r"\n{3,}", "\n\n", "\n".join(out))
-    text = text[:text.index(begin) + len(begin)] + "\n" + block + text[text.index(end):]
-    readme.write_text(text, encoding="utf-8", newline="\n")
+        old = text = page.read_text(encoding="utf-8")
+        begin, end = "<!-- features:start -->", "<!-- features:end -->"
+        if begin not in text or end not in text:
+            stale.append(f"{name} has no features markers")
+            continue
+        table = ["| " + " | ".join(head) + " |", "|---|---:|---:|---:|---:|"]
+        for g, *n in groups:
+            cells = [str(x) if x else "–" for x in n] if n[0] else [runtime, "–", "–", "–"]
+            table.append(f"| [**{g}**]({list_page}#{g.lower()}) | " + " | ".join(cells) + " |")
+        text = text[:text.index(begin) + len(begin)] + "\n" + "\n".join(table) + "\n" + text[text.index(end):]
+        for pattern, key in sentences:
+            text, found = re.subn(pattern, str(numbers[key]), text)
+            if not found:
+                stale.append(f"{name}: the sentence with the number of rows ({key}) is missing")
+        if text != old:
+            stale.append(f"{name} is not current")
+            if write:
+                page.write_text(text, encoding="utf-8", newline="\n")
+    return stale
 
 
 if __name__ == "__main__":

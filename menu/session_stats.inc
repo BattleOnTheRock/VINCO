@@ -7,7 +7,7 @@
 //   first read after a loading screen only syncs, so loading another save is no income.
 // - Wanted levels shaken off: the stars went to zero while you were alive and not moved far (an arrest moves you to a
 //   police station: that is no escape). A level the menu clears counts too.
-// The all-time totals live in ViceMenu_Stats.ini beside the menu (written once a minute and when they are reset).
+// The all-time totals live in VINCO_Stats.ini beside the menu (written once a minute and when they are reset).
 // Keep that file when you update, or the totals start again at zero.
 namespace vhstats {
 
@@ -17,61 +17,49 @@ struct Totals {
     int shaken = 0, deaths = 0;
 };
 Totals g_session, g_total;
-bool g_loaded = false, g_dirty = false;
+KeptFile g_file;
+bool g_dirty = false;
 ULONGLONG g_nextRead = 0, g_nextSave = 0, g_lastAt = 0, g_jumpAt = 0;
 Vector3 g_lastPos{};
 bool g_havePos = false, g_wasDead = false;
 int64_t g_lastCash = -1;
 int g_lastWanted = 0;
 
-std::filesystem::path statsPath() { return menuFile(L"ViceMenu_Stats.ini"); }
+std::filesystem::path statsPath() { return menuFile(L"VINCO_Stats.ini"); }
 
+// While another program holds the file nothing is written, or the totals would start again. What was counted until it can be read is added.
 void load() {
-    g_loaded = true;
-    std::ifstream in(statsPath());
-    if (!in) return;
-    std::string line;
-    while (std::getline(in, line)) {
+    const bool known = g_file.read(statsPath(), [](std::string_view line) {
         const size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        const std::string key = line.substr(0, eq);
-        const double v = std::atof(line.c_str() + eq + 1);
-        if (!std::isfinite(v) || v < 0) continue;
-        if (key == "play_seconds") g_total.playS = v;
-        else if (key == "driven_m") g_total.driveM = v;
-        else if (key == "on_foot_m") g_total.footM = v;
-        else if (key == "earned") g_total.earned = v;
-        else if (key == "spent") g_total.spent = v;
-        else if (key == "top_speed_ms") g_total.topMs = static_cast<float>(v);
-        else if (key == "wanted_shaken") g_total.shaken = static_cast<int>(v);
-        else if (key == "deaths") g_total.deaths = static_cast<int>(v);
-    }
-    logLine("ViceMenu: session stats: all-time totals read from ViceMenu_Stats.ini");
+        if (eq == std::string_view::npos) return;
+        const std::string_view key = line.substr(0, eq);
+        const double v = std::atof(std::string(line.substr(eq + 1)).c_str());
+        if (!std::isfinite(v) || v < 0) return;
+        if (key == "play_seconds") g_total.playS += v;
+        else if (key == "driven_m") g_total.driveM += v;
+        else if (key == "on_foot_m") g_total.footM += v;
+        else if (key == "earned") g_total.earned += v;
+        else if (key == "spent") g_total.spent += v;
+        else if (key == "top_speed_ms") g_total.topMs = std::max(g_total.topMs, static_cast<float>(v));
+        else if (key == "wanted_shaken") g_total.shaken += static_cast<int>(v);
+        else if (key == "deaths") g_total.deaths += static_cast<int>(v);
+    });
+    if (known) logLine("VINCO: session stats: all-time totals read from VINCO_Stats.ini");
 }
 
 void save() {
-    const auto path = statsPath();
-    auto tmp = path;
-    tmp += L".tmp";
-    {
-        std::ofstream out(tmp, std::ios::trunc);
-        if (!out) return;
-        char b[512];
-        snprintf(b, sizeof(b),
-                 "; VINCO session stats, all sessions. Keep this file when you update, or the totals start again.\n"
-                 "[total]\nplay_seconds=%.0f\ndriven_m=%.0f\non_foot_m=%.0f\nearned=%.0f\nspent=%.0f\ntop_speed_ms=%.2f\n"
-                 "wanted_shaken=%d\ndeaths=%d\n",
-                 g_total.playS, g_total.driveM, g_total.footM, g_total.earned, g_total.spent, g_total.topMs,
-                 g_total.shaken, g_total.deaths);
-        out << b;
-        if (!out) return;
-    }
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
-    if (!ec) g_dirty = false;
+    char b[512];
+    snprintf(b, sizeof(b),
+             "; VINCO session stats, all sessions. Keep this file when you update, or the totals start again.\n"
+             "[total]\nplay_seconds=%.0f\ndriven_m=%.0f\non_foot_m=%.0f\nearned=%.0f\nspent=%.0f\ntop_speed_ms=%.2f\n"
+             "wanted_shaken=%d\ndeaths=%d\n",
+             g_total.playS, g_total.driveM, g_total.footM, g_total.earned, g_total.spent, g_total.topMs,
+             g_total.shaken, g_total.deaths);
+    if (g_file.write(statsPath(), b)) g_dirty = false;
 }
 
 void resetAll() {
+    if (!g_file.known()) return notify("Session stats: VINCO_Stats.ini is in use by another program, so nothing is changed");
     g_total = Totals{};
     g_session = Totals{};
     g_dirty = true;
@@ -85,7 +73,7 @@ void tick() {
     const ULONGLONG now = GetTickCount64();
     if (now < g_nextRead) return;
     g_nextRead = now + 1000;
-    if (!g_loaded) load();
+    if (!g_file.known()) load();
     if (g_dirty && now >= g_nextSave) {
         g_nextSave = now + 60000;
         save();
@@ -114,7 +102,7 @@ void tick() {
         const float s = ENTITY::GET_ENTITY_SPEED(v);
         if (std::isfinite(s) && s < 150.f) both([&](Totals& t) { t.topMs = std::max(t.topMs, s); });
     }
-    const int64_t cash = readCashGetter(reinterpret_cast<uintptr_t>(getGameBase()));
+    const int64_t cash = vinco::ledger::cash();
     if (cash >= 0 && g_lastCash >= 0 && cash != g_lastCash) {
         const double diff = static_cast<double>(cash - g_lastCash);
         both([&](Totals& t) { (diff > 0 ? t.earned : t.spent) += std::abs(diff); });
@@ -147,20 +135,11 @@ std::string speed(float ms) {
     snprintf(b, sizeof(b), "%.0f %s", ms * (vhgs::g_unit ? 2.23694f : 3.6f), vhgs::g_unit ? "mph" : "kph");
     return b;
 }
-std::string money(double v) {
-    char raw[32];
-    snprintf(raw, sizeof(raw), "%.0f", v);
-    std::string s = raw, out;
-    for (size_t i = 0; i < s.size(); ++i) {
-        if (i && (s.size() - i) % 3 == 0) out += ',';
-        out += s[i];
-    }
-    return "$" + out;
-}
+#include "forward/K1.stats.inc"
 
 // Home, right column, under the weather card: label, this session, all sessions.
 float drawHomeCard(float x, float y, float w) {
-    if (!g_loaded) load();
+    if (!g_file.known() && !g_file.unread()) load();  // held: tick() asks again
     constexpr float row = 18.f;
     struct Line { const char* label; std::string now, all; };
     const Line lines[] = {
@@ -173,7 +152,8 @@ float drawHomeCard(float x, float y, float w) {
         {"Wanted shaken off", std::to_string(g_session.shaken), std::to_string(g_total.shaken)},
         {"Deaths", std::to_string(g_session.deaths), std::to_string(g_total.deaths)},
     };
-    const float h = 36.f + row * (sizeof(lines) / sizeof(lines[0])) + 40.f;
+    const auto keep = vhhub::wrapTo("Keep this file when you update, or the totals start again.", 11.f, w - 6, 2);  // wider than the card in one line
+    const float h = 36.f + row * (sizeof(lines) / sizeof(lines[0])) + 25.f + 15.f * static_cast<float>(keep.size());
     const vhhub::Rect card{x - 8, y, w + 16, h};
     vhhub::softR(card, vhui::kSelected, vhui::kRadControl);
     const float c1 = x + w * 0.70f, c2 = x + w - 6;  // right edges of the two value columns
@@ -187,8 +167,9 @@ float drawHomeCard(float x, float y, float w) {
         vhhub::T(l.all, c2, ly, 12.f, vhui::kText, 2);
         ly += row;
     }
-    vhhub::T("Kept in ViceMenu_Stats.ini beside the menu.", x + 6, ly + 6, 11.f, vhui::kMuted);
-    vhhub::T("Keep this file when you update, or the totals start again.", x + 6, ly + 21, 11.f, vhui::kMuted);
+    vhhub::TCin("Kept in VINCO_Stats.ini beside the menu.", x + 6, ly + 5, 14.f, 11.f, w - 6, vhui::kMuted, 0);
+    float ky = ly + 20;
+    for (const auto& l : keep) vhhub::TCin(l, x + 6, ky, 14.f, 11.f, w - 6, vhui::kMuted, 0), ky += 15.f;
     return h + 12.f;
 }
 

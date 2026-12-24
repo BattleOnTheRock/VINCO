@@ -1,6 +1,9 @@
 title: Pet dog
-Your own dog: the mod's page > Call my dog. Eight breeds; a new breed counts from the next call.
-Numpad 5 (menu closed): sit and stay, press again to come. Heel makes it follow you.
-Aim at someone, then 'Get my target': your dog goes for them. 'Send home' sends it away.
-It gets into your car when you drive off and comes back when it gets lost. 'Bring my dog along' calls it after a load too.
-Needs SETTINGS > Labs > experimental spawning ON.
+Your own dog: it follows you, rides along, fetches, learns *tricks* and defends you.
+do event pet_called: Open *MODS > Library > Pet dog > OPEN* and press *Call my dog*. Eight breeds to choose from.
+do key stay: Press {stay}: your dog stays. Press it again and it follows.
+*Tricks, food and a cat*: practise with a *treat*. A trick works in 20 of 100 at first, after 20 tries in 95. What it has learned stays.
+It gets *hungry, thirsty and bored*. Below 25 % it does not always listen, as a good friend it does more often.
+*Search*: it takes up a trail and leads you to a wallet, a packet or a missing person. *Fetch* sends it ahead and back.
+Whoever attacks you, it goes for by itself. It growls at strangers with a weapon, and at home it keeps burglars away.
+Badly hurt it needs a game day, or the *animal clinic* for $250. A *cat* can live at your home.

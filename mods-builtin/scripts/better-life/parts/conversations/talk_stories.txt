@@ -1,0 +1,422 @@
+# Twelve small stories, each told over three to five meetings (known.lua). st_<story>_<meeting> is what they begin with, the letter
+# behind it what they say to your first, second or third answer. do=next: the next meeting is tomorrow; do=close: it is told to its end;
+# do=drop: they ask you no more. A word that begins with s_ stays with the person until the story is over.
+
+# The lost brother
+@st_brother_1
+> I'll keep my eyes open | mood+1 -> st_brother_1a
+> Did you ask the police? | -> st_brother_1b
+> That's not my thing | mood-1 -> st_brother_1c
+* | My brother went north for a job four weeks ago. Since then, nothing. Not even a bill
+@st_brother_1a
+* | You'd do that? Tomorrow, same time, right here. I'll bring a photo | do=next end
+@st_brother_1b
+* | They wrote it down. On paper. Then somebody put a coffee on it. Tomorrow I'll have a photo | do=next end
+@st_brother_1c
+* | No. Why would it be. Sorry I asked | do=drop end
+@st_brother_2
+> I'll ask around there | mood+1 -> st_brother_2a
+> [cash>=50] Here, for the phone calls | do=give:50 right=$50 what=give mood+2 set=s_lent -> st_brother_2b / no_money
+* | This is him. The ears run in the family. Somebody saw him down at the harbour
+@st_brother_2a
+* | Thank you. I won't sleep until I know. See you tomorrow | do=next end
+@st_brother_2b
+* | That's... I'll pay it back. I mean that. Tomorrow I'll know more | do=next end
+@st_brother_3
+> Tell him nobody is angry | mood+1 set=s_kind -> st_brother_3a
+> How much does he owe? | -> st_brother_3b
+> Let him sort it out | mood-1 -> st_brother_3c
+* | He called! He owes money to the wrong people and is ashamed to come home
+@st_brother_3a
+* | I am angry. But I'll tell him that. Tomorrow, okay? | do=next end
+@st_brother_3b
+* | Two hundred. He ran away for two hundred dollars. My brother, everybody | do=next end
+@st_brother_3c
+* | Maybe you're right. I'll still leave the light on | do=next end
+@st_brother_4
+> I'm glad to hear it | mood+2 -> st_brother_4a
+> Keep an eye on him | mood+1 -> st_brother_4b
+s_lent | He's home! He ate everything we had. And here is your money back, I said I would | do=take:50
+s_kind | He's home. He cried, I cried, the neighbour cried, and she only wanted sugar
+* | He's home. Thinner, but the ears are the same
+@st_brother_4a
+* | He wants to cook for you. Take my advice: have other plans | do=close end
+@st_brother_4b
+* | Both eyes. Thank you for listening. Nobody else did | do=close end
+
+# Grandma's recipe
+@st_recipe_1
+> What do you remember? | mood+1 -> st_recipe_1a
+> Just buy a tin | mood-2 -> st_recipe_1b
+* | My grandma's black bean soup won prizes. She died in spring, and nobody wrote it down
+@st_recipe_1a
+* | Smoke. Orange. And that she hit us with the spoon. Tomorrow I'll cook, you taste | do=next end
+@st_recipe_1b
+* | A tin. If she heard that, she'd come back. Goodbye | do=drop end
+@st_recipe_2
+> Too much orange | mood+1 set=s_orange -> st_recipe_2a
+> It's perfect | mood+1 -> st_recipe_2b
+> Is it supposed to move? | mood-1 -> st_recipe_2c
+* | Here, attempt number seven. Be honest. My family isn't
+@st_recipe_2a
+* | I knew it! It tastes like a candle. One more night, one more pot | do=next end
+@st_recipe_2b
+* | You're a terrible liar, but a kind one. I'll try again | do=next end
+@st_recipe_2c
+* | It's called simmering! ...No. No, you're right. Tomorrow | do=next end
+@st_recipe_3
+> She'd be proud | mood+2 -> st_recipe_3a
+> Sell it. You'd be rich | mood+1 -> st_recipe_3b
+s_orange | Half the orange, twice the smoke. My uncle took one spoon and had to sit down
+* | I found it! She wrote it behind a photo of her sister. She couldn't stand her sister
+@st_recipe_3a
+* | She'd say it needs salt. But yes. Here, for the tasting | do=close+take:40-80 end
+@st_recipe_3b
+* | No. Some things you only give away. You're invited on Sunday | do=close end
+
+# The rent
+@st_rent_1
+> Can he just do that? | mood+1 -> st_rent_1a
+> Then move out | mood-1 -> st_rent_1b
+* | My landlord wants double. He says it's the view. The view is a wall
+@st_rent_1a
+* | That's what I want to know. I'll find my contract and show you tomorrow | do=next end
+@st_rent_1b
+* | Where to? Behind the wall? Forget it | do=drop end
+@st_rent_2
+> Show him page four | mood+1 set=s_paper -> st_rent_2a
+> Get the neighbours together | mood+1 set=s_together -> st_rent_2b
+> Break the lift again | mood+1 -> st_rent_2c
+* | Here, page four: the rent stays until the lift works again. The lift hasn't worked since 2009
+@st_rent_2a
+* | I'll print it. In large letters. Come by tomorrow, I'll tell you his face | do=next end
+@st_rent_2b
+* | All of them? The one with the drums, too? ...All right. Tomorrow | do=next end
+@st_rent_2c
+* | It IS broken! That's the beauty of it. See you tomorrow | do=next end
+@st_rent_3
+> And the rent? | -> st_rent_3a
+> Don't give up now | mood+1 -> st_rent_3b
+s_together | Fourteen neighbours in his office. The one with the drums brought the drums
+s_paper | He read page four twice. Then he asked who else has page four
+* | He sent a man to look at the lift. The man is still in the lift
+@st_rent_3a
+* | He says he'll sleep on it. Tomorrow we'll know | do=next end
+@st_rent_3b
+* | Me? I've lived next to a drummer for six years. Tomorrow! | do=next end
+@st_rent_4
+> A view at last | mood+2 -> st_rent_4a
+> Well done | mood+2 -> st_rent_4b
+* | It stays as it was! And he's painting the wall. With a palm tree on it
+@st_rent_4a
+* | Best view in the city. Here, that's from all of us | do=close+take:60-140 end
+@st_rent_4b
+* | We, not me. Say hello to anybody with a landlord | do=close end
+
+# The unfinished song
+@st_song_1
+> What is it about? | mood+1 -> st_song_1a
+> Maybe it's a short song | mood+1 -> st_song_1b
+> I don't like music | mood-2 -> st_song_1c
+* | I've had half a song in my head for a year. The first half. It's killing me
+@st_song_1a
+* | About somebody who waits. That's where it stops. Ask me tomorrow | do=next end
+@st_song_1b
+* | Ha! ...Wait. No. No, it needs an end. Tomorrow I'll have one | do=next end
+@st_song_1c
+* | Then we have nothing to talk about | do=drop end
+@st_song_2
+> Somebody comes | mood+1 set=s_comes -> st_song_2a
+> They go home | mood+1 set=s_home -> st_song_2b
+* | Help me. Does the one who waits go home, or does somebody come?
+@st_song_2a
+* | In the rain. Yes. YES. Leave me alone now, I have to write | do=next end
+@st_song_2b
+* | And doesn't look back. That hurts. That's good. Tomorrow! | do=next end
+@st_song_3
+> You'll be on the radio | mood+2 -> st_song_3a
+> And the next one? | mood+1 -> st_song_3b
+s_comes | I played it last night. At the line with the rain somebody in the last row cried
+s_home | I played it last night. Nobody clapped. For ten seconds. Then everybody
+* | I played it last night. Even the barman stopped shaking
+@st_song_3a
+* | Then I'll say hello. The tips were good, half of them are yours | do=close+take:40-90 end
+@st_song_3b
+* | The next one is about you. Don't worry, nobody will know | do=close end
+
+# The old boat
+@st_boat_1
+> Does it float? | mood+1 -> st_boat_1a
+> I'm on your family's side | mood-1 -> st_boat_1b
+* | I bought a boat. Unseen. For three hundred dollars. My family isn't talking to me
+@st_boat_1a
+* | In parts. Tomorrow I'll know how many | do=next end
+@st_boat_1b
+* | Everybody is. Good day | do=drop end
+@st_boat_2
+> [cash>=50] Here, buy some wood | do=give:50 right=$50 what=give mood+2 set=s_wood -> st_boat_2a / no_money
+> Sell it for firewood | -> st_boat_2b
+> What's her name? | mood+1 -> st_boat_2c
+* | Good news: the hole isn't in the boat. The boat is around the hole
+@st_boat_2a
+* | You're the first one who believes in her. I mean the boat | do=next end
+@st_boat_2b
+* | Never. She has a name now. You don't burn something with a name | do=next end
+@st_boat_2c
+* | Regret. My aunt painted it on. In very nice letters | do=next end
+@st_boat_3
+> That's a start | mood+1 -> st_boat_3a
+> Wear a life jacket | mood+1 -> st_boat_3b
+s_wood | Your wood is in. She floated for an hour! Then she got tired
+* | She floated for eleven minutes! I counted. From the shore
+@st_boat_3a
+* | That's what I say! Tomorrow is the big day. The whole family comes | do=next end
+@st_boat_3b
+* | Two. One for me, one for her. See you tomorrow | do=next end
+@st_boat_4
+> What is it now? | mood+2 -> st_boat_4a
+> Next stop: the islands | mood+2 -> st_boat_4b
+* | Once around the bay, and all of us dry! My aunt painted a new name on her
+@st_boat_4a
+* | Told You So. Here, that's from the first passengers | do=close+take:60-130 end
+@st_boat_4b
+* | Slowly. First the other side of the canal. But thank you | do=close end
+
+# The old letter
+@st_letter_1
+> What does it say? | mood+1 -> st_letter_1a
+> Put it back | mood-1 -> st_letter_1b
+* | I found a love letter behind my kitchen cupboard. From 1987. It was never posted
+@st_letter_1a
+* | "Meet me at the pier, whatever they say." I can't stop thinking about it | do=next end
+@st_letter_1b
+* | Behind the cupboard? For another forty years? Maybe you're right | do=drop end
+@st_letter_2
+> Ring it | mood+1 set=s_ring -> st_letter_2a
+> Put it in the letterbox | mood+1 -> st_letter_2b
+* | I found the name in an old phone book. The street is still there. Should I ring the bell?
+@st_letter_2a
+* | My hands are shaking and it isn't even my letter. Tomorrow I'll tell you | do=next end
+@st_letter_2b
+* | Forty years late. The post would be proud. See you tomorrow | do=next end
+@st_letter_3
+> And? Did somebody come? | mood+2 -> st_letter_3a
+> Some letters find their way | mood+2 -> st_letter_3b
+s_ring | She's seventy-one. She read it standing up. Then she asked me for a lift to the pier
+* | Somebody was standing at the pier this morning. With a letter, and a good coat
+@st_letter_3a
+* | He goes there every Thursday. Since 1987. I need a tissue | do=close end
+@st_letter_3b
+* | Slowly. But yes. Thank you for telling me to go | do=close end
+
+# The interview
+@st_interview_1
+> The truth | mood+1 set=s_truth -> st_interview_1a
+> That you're the best | mood+1 set=s_best -> st_interview_1b
+> Don't go | mood-1 -> st_interview_1c
+* | I have a job interview tomorrow. The first one in two years. What do I say?
+@st_interview_1a
+* | Nobody has ever tried that. All right. I'll tell you how it went | do=next end
+@st_interview_1b
+* | I'm the best. I'm the... at what? Never mind. Tomorrow! | do=next end
+@st_interview_1c
+* | Great. Thanks for the support | do=drop end
+@st_interview_2
+> They'll call | mood+1 -> st_interview_2a
+> There are other jobs | -> st_interview_2b
+s_truth | I said I can't use the program, but I'm never late. They looked at each other for a long time
+s_best | I said I'm the best. They asked: at what? I said: at interviews
+* | It went... I don't know how it went. There was a plant. I talked to the plant
+@st_interview_2a
+* | By tomorrow, they said. I sleep next to the phone | do=next end
+@st_interview_2b
+* | I know. But this one has a canteen. See you tomorrow | do=next end
+@st_interview_3
+> Congratulations | mood+2 -> st_interview_3a
+> Say hello to the plant | mood+2 -> st_interview_3b
+* | I got it! I start on Monday. I'm wearing the tie already so I get used to it
+@st_interview_3a
+* | Lunch is on me. Not today, I'm still broke. Here, a small advance | do=close+take:20-60 end
+@st_interview_3b
+* | I will. She put in a good word for me | do=close end
+
+# The cat upstairs
+@st_cat_1
+> Does somebody miss her? | mood+1 -> st_cat_1a
+> Lock the window | -> st_cat_1b
+> I don't care about cats | mood-1 -> st_cat_1c
+* | A cat has moved in with me. She isn't mine. She just looks at me as if I were late
+@st_cat_1a
+* | I put up a note. She sat in front of it, so nobody can read it | do=next end
+@st_cat_1b
+* | She came through the door. With my neighbour's key, I think. Tomorrow more | do=next end
+@st_cat_1c
+* | She doesn't care about you either | do=drop end
+@st_cat_2
+> Take her to him | mood+1 set=s_visit -> st_cat_2a
+> Keep her until he's back | mood+1 -> st_cat_2b
+* | She belongs to the man upstairs. He's in hospital and nobody told her
+@st_cat_2a
+* | Into a hospital? In a bag? ...I have a big bag. See you tomorrow | do=next end
+@st_cat_2b
+* | That's what she decided as well. Tomorrow I'll know how he is | do=next end
+@st_cat_3
+> A happy end | mood+2 -> st_cat_3a
+> Will you miss her? | mood+1 -> st_cat_3b
+s_visit | He laughed so hard that three nurses came. They all pretended not to see the bag
+* | He's home again! She walked past him without a look. Then she slept on his feet
+@st_cat_3a
+* | For her. I have cat hair on everything I own. Even on this | do=close+take:20-60 end
+@st_cat_3b
+* | No. ...She comes for breakfast. We have an arrangement | do=close end
+
+# The big run
+@st_run_1
+> You can do that | mood+1 -> st_run_1a
+> Is there a bus? | mood+1 set=s_bus -> st_run_1b
+> Listen to your doctor | -> st_run_1c
+* | I signed up for the city run. Ten kilometres. I was angry at my doctor
+@st_run_1a
+* | You haven't seen me on stairs. But thank you. I start training today | do=next end
+@st_run_1b
+* | ...Don't put ideas in my head. See you tomorrow | do=next end
+@st_run_1c
+* | Now you sound like him. Forget it | do=drop end
+@st_run_2
+> Slow down a little | mood+1 -> st_run_2a
+> Faster! | mood+1 set=s_fast -> st_run_2b
+* | Day two. I hurt in places I didn't know I had
+@st_run_2a
+* | An old lady with a shopping trolley overtook me. Slower means backwards | do=next end
+@st_run_2b
+* | Yes! No! ...Yes! Tomorrow is the run. Come and shout | do=next end
+@st_run_3
+> Run. Don't think | mood+1 -> st_run_3a
+> Nine is fine | mood+1 -> st_run_3b
+* | It starts in an hour. I've eaten nine bananas. Was that wrong?
+@st_run_3a
+* | Not thinking is what I'm good at! Tomorrow you'll hear it all | do=next end
+@st_run_3b
+* | Good. I have a tenth in my pocket. Wish me luck | do=next end
+@st_run_4
+> I knew it | mood+2 -> st_run_4a
+> And next year? | mood+1 -> st_run_4b
+s_bus | I came in first. Of those who took the bus. They have photos
+s_fast | One hour, two minutes! The lady with the trolley needed one hour one
+* | I finished! They were taking down the banner, but I finished!
+@st_run_4a
+* | Liar. But a good one. I had a bet running, here is your part | do=close+take:40-100 end
+@st_run_4b
+* | Next year I'll be angry at my dentist. Swimming, maybe | do=close end
+
+# The food stall
+@st_stall_1
+> I'll be your first customer | mood+1 -> st_stall_1a
+> Nobody needs another stall | mood-1 -> st_stall_1b
+* | I'm opening a food stall. Fried plantains. My whole savings are in the oil
+@st_stall_1a
+* | Deal! I still need a permit. How hard can that be? Tomorrow | do=next end
+@st_stall_1b
+* | Everybody says that. With their mouth full | do=drop end
+@st_stall_2
+> Report him | mood+1 set=s_report -> st_stall_2a
+> [cash>=100] Here, for the pen | do=give:100 right=$100 what=give mood+2 set=s_pen -> st_stall_2b / no_money
+> Bring your own pen | mood+1 -> st_stall_2c
+* | The permit costs two hundred, and the man at the counter wants a hundred more. For the pen
+@st_stall_2a
+* | And then I wait until I'm ninety? ...All right. I'll do it. Tomorrow | do=next end
+@st_stall_2b
+* | I didn't mean... Thank you. You eat free. For life | do=next end
+@st_stall_2c
+* | Ha! I'll bring ten and look him in the eye. Tomorrow! | do=next end
+@st_stall_3
+> When do you open? | mood+1 -> st_stall_3a
+> What's it called? | mood+1 -> st_stall_3b
+s_report | He's gone! They found forty pens in his desk. My paper came the same day
+* | I have the paper! With a stamp! I framed it. Now I can't show it to anybody
+@st_stall_3a
+* | Tomorrow at noon. If the gas comes. If the sign comes. If I sleep | do=next end
+@st_stall_3b
+* | The Second Try. The first one burned down. Long story. Tomorrow! | do=next end
+@st_stall_4
+> [cash>=20] Two portions, please | do=give:20 right=$20 what=give mood+2 set=s_ate -> st_stall_4a / no_money
+> Give it a week | mood+1 -> st_stall_4b
+* | First day: nine customers. Seven were family. One wanted to use the toilet
+@st_stall_4a
+* | Extra salt, extra love. Tell people! Tomorrow I'll count again | do=next end
+@st_stall_4b
+* | The oil doesn't last a week. But all right. Tomorrow | do=next end
+@st_stall_5
+> You earned it | mood+2 -> st_stall_5a
+> Don't let it burn down | mood+1 -> st_stall_5b
+s_ate | There's a queue! Around the corner! Somebody told somebody. That was you, wasn't it?
+* | Sold out by two o'clock! I had to send people away. Me! Send people away!
+@st_stall_5a
+* | Here, your part of the first good day. And a plantain. Always a plantain | do=close+take:80-160 end
+@st_stall_5b
+* | I bought an extinguisher. It cost more than the stall | do=close end
+
+# What they saw
+@st_seen_1
+> Did they see you? | mood+1 -> st_seen_1a
+> Tell the police | -> st_seen_1b
+> You saw nothing | fear+1 -> st_seen_1c
+* | I saw something last night. From my window. Two men, a van, and a safe on a blanket | fear+1
+@st_seen_1a
+* | One of them looked up. I turned off the light. Too late, I think. Tomorrow, please | do=next end
+@st_seen_1b
+* | And if they ask for my name? I have to think about it. Tomorrow | do=next end
+@st_seen_1c
+* | Right. Nothing. Have a good day | do=drop end
+@st_seen_2
+> [cases] Let me look into it | do=case mood+2 set=s_case -> st_seen_2a
+> Go to the police with it | mood+1 set=s_told -> st_seen_2b
+> Wash your hand | mood-1 fear+1 -> st_seen_2c
+* | The van was in my street again. Slowly. I wrote the number on my hand | fear+1
+@st_seen_2a
+* | Really? You'll get a call. Please be careful. And don't say my name | do=next end
+@st_seen_2b
+* | With my hand? ...Yes. With my hand. I'll go right now | do=next end
+@st_seen_2c
+* | Maybe that's better. Maybe it isn't. I'll sleep at my sister's | do=next end
+@st_seen_3
+> You're safe now | mood+2 -> st_seen_3a
+> Get some curtains | mood+1 -> st_seen_3b
+s_told | They caught them! The officer took a photo of my hand. I'm evidence
+s_case | The van hasn't come back. I don't know what you did, and I won't ask
+* | I haven't seen them again. But I sleep with the light on now
+@st_seen_3a
+* | There was a reward. Half of it is yours, you were there for me | do=close+take:80-180 end
+@st_seen_3b
+* | Thick ones. With flowers. Thank you, for everything | do=close end
+
+# The driving test
+@st_exam_1
+> What goes wrong? | mood+1 -> st_exam_1a
+> Look in the mirror first | mood+1 set=s_mirror -> st_exam_1b
+> Take the bus | mood-1 -> st_exam_1c
+* | Tomorrow is my driving test. My fifth. The examiner knows my mother by now
+@st_exam_1a
+* | The other cars. They're everywhere. All right: breathe, mirror, breathe. Tomorrow! | do=next end
+@st_exam_1b
+* | I do! My hair is fine. ...Oh. THAT mirror. Tomorrow I'll tell you | do=next end
+@st_exam_1c
+* | The bus driver passed on the first try. Good for him | do=drop end
+@st_exam_2
+> Again, tomorrow | mood+1 -> st_exam_2a
+> [cash>=50] Here, one more lesson | do=give:50 right=$50 what=give mood+2 set=s_lesson -> st_exam_2b / no_money
+s_mirror | I looked in every mirror. Every one. I didn't see the red light, but all the mirrors
+* | I drove perfectly for nineteen minutes. The test takes twenty
+@st_exam_2a
+* | Number six. The examiner brought me a coffee. We're nearly friends | do=next end
+@st_exam_2b
+* | You're either very kind or you live far away from me. Thank you! | do=next end
+@st_exam_3
+> Drive carefully | mood+2 -> st_exam_3a
+> Which streets do you take? | mood+1 -> st_exam_3b
+s_lesson | PASSED! Because of the lesson! The teacher cried. From joy, he says
+* | PASSED! The examiner hugged me. He says he can finally retire
+@st_exam_3a
+* | Always. Mirror, breathe, mirror. If you see a yellow car: that's me | do=close end
+@st_exam_3b
+* | Ha ha. ...All of them! Here, my family had a bet, you win, too | do=close+take:40-90 end

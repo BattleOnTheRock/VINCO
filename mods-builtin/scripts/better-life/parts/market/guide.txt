@@ -1,0 +1,9 @@
+title: Market apps
+Take the phone out and open our apps. Four are new: *Forecourt* for cars, *Gavel* for auctions, *Conch* for a made-up coin, *Larder* for groceries.
+*Forecourt*: buy a new car at once or in instalments. After three minutes call it: it stands at the road near you or at your waypoint. This needs SETTINGS > Labs > *experimental spawning*.
+*Used cars* are shown to you first. Look the car over, drive it for three minutes and bring it back: every fault you find brings the price down.
+Your cars are kept with their parts and paint. The key on the page *Market apps* brings the last one. One of them is on the road at a time.
+*Gavel*: a bid costs nothing until you win. Name the most you would give, and the app bids for you. Your own cars can go under the hammer too; what *Car care* knows of them counts. A dealer never gives more than the car cost you.
+*Conch* goes up as much as down, and each deal has a fee: on average you lose. Play with it, never count on it.
+*Larder*: food for your kitchen needs the part *Needs*. Things for your bag come with a driver, or in a box beside you.
+Above $5,000 the money comes from your account. Nothing is paid twice, also not when you load a save in between.

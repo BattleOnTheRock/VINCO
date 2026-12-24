@@ -1,0 +1,332 @@
+# The vehicles the 3D module can show: body, bed, rim and tyre are names of models in the game's own files. Input of tools/make_model_index.py.
+# wheels_from says how rim and tyre were chosen. "list": the first rim and the first tyre that the vehicle's part list names; those 225 rows were made
+# from the open part lists of Kerosene by ACDevkit and its contributors, https://github.com/ACDevkit/Kerosene (MIT licence, see NOTICE.md). Changed: only the first rim and
+# the first tyre kept. All other rows and columns are our own (rule from the hub's disc). This file stays under the MIT licence.
+name	body	bed	rim	tyre	wheels_from	hubs	largest_disc_radius_m	half_width_m
+216cstreamer	216cstreamer_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	3	0.415	0.135
+airbus	airbus_hi		rim_truck_003_hi	tyre_truck_001_hi	list	4	0.475	0.150
+airgator	airgator_hi				none	0		
+airmule	airmule_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.535	0.232
+airtug	airtug_hi		rim_industrial_009_hi	tyre_dump_001_hi	works	4	0.365	0.123
+akane	akane_hi		rim_uni_10_alloy_012_hi	tyre_car_001_hi	list	4	0.305	0.108
+aleutian	aleutian_hi		rim_uni_10_suv_007_hi	tyre_truck_001_hi	list	4	0.405	0.138
+allander	allander_hi		rim_uni_10_suv_011_hi	tyre_car_001_hi	list	4	0.380	0.119
+alvinov1	alvinov1_hi		rim_motorbike_sports_001_hi	tyre_motorbike_001_hi	list	2	0.320	0.073
+ambulance	ambulance_hi		rim_truck_004_hi	tyre_truck_001_hi	list	4	0.390	0.100
+ambulance2	ambulance2_hi		rim_truck_003_hi	tyre_truck_001_hi	list	4	0.487	0.141
+animus	animus_hi		rim_highend_041_hi	tyre_car_001_hi	list	4	0.350	0.125
+apc	apc_hi		rim_industrial_015_hi	tyre_offroad_001_hi	list	8	0.573	0.198
+aphid	aphid_hi		rim_motorbike_offroad_002_hi	tyre_motorbike_001_hi	list	2	0.332	0.043
+arcturus	arcturus_hi		rim_uni_steel_007_hi	tyre_car_001_hi	list	4	0.338	0.113
+asterope2	asterope2_hi		rim_uni_90_classic_010_hi	tyre_car_001_hi	list	4	0.331	0.108
+astron	astron_hi		rim_highend_019_hi	tyre_lowpro_001_hi	list	4	0.378	0.128
+avarus	avarus_hi		rim_motorbike_custom_001_hi	tyre_motorbike_001_hi	list	2	0.315	0.123
+azure	azure_hi				none	0		
+baletrailer	baletrailer_hi		rim_truck_005_hi	tyre_truck_001_hi	list	4	0.600	0.190
+baller2	baller2_hi		rim_uni_10_suv_003_hi	tyre_car_001_hi	list	4	0.420	0.145
+baller8	baller8_hi		rim_uni_10_sports_007_hi	tyre_car_001_hi	list	4	0.405	0.133
+bandito	bandito_hi		rim_offroad_001_hi	tyre_offroad_002_hi	list	4	0.400	0.135
+banshee	banshee_hi		rim_muscle_030_hi	tyre_track_002_hi	list	4	0.380	0.140
+benson	benson_hi		rim_truck_002_hi	tyre_truck_001_hi	list	4	0.450	0.115
+bfinjection4	bfinjection4_hi		rim_offroad_017_hi	tyre_offroad_002_hi	list	4	0.418	0.140
+biff	biff_hi		rim_truck_005_hi	tyre_truck_001_hi	list	6	0.592	0.171
+bison	bison_hi	bison_pickup_hi	rim_uni_10_alloy_007_hi	tyre_car_001_hi	list	4	0.401	0.125
+bison1800	bison1800_hi	bison1800_pickup_hi	rim_uni_steel_007_hi	tyre_offroad2d_001_hi	list	4	0.425	0.138
+bison3800	bison3800_hi	bison3800_pickup_hi	rim_truck_001_hi	tyre_truck_001_hi	list	4	0.410	0.125
+bison4	bison4_hi	bison4_pickup_hi	rim_offroad_034_hi	tyre_offroad_002_hi	list	4	0.580	0.193
+bison900	bison900_hi	bison900_pickup_hi	rim_uni_00_classic_006_hi	tyre_offroad2d_001_hi	list	4	0.380	0.125
+blade500	blade500_hi				none	0		
+blast	blast_hi		rim_quad_004_hi	tyre_offroad_002_hi	list	4	0.345	0.115
+blazer4	blazer4_hi		rim_quad_001_hi	tyre_quad_offroad_001_hi	quad	4	0.235	0.075
+blista2	blista2_hi		rim_uni_steel_002_hi	tyre_car_001_hi	list	4	0.325	0.098
+bmx	bmx_hi		rim_motorbike_bicycle_001_hi	tyre_bicycle_bmx_001_hi	list	2	0.268	0.020
+bobcatxl	bobcatxl_hi	bobcatxl_pickup_hi	rim_offroad_001_hi	tyre_car_001_hi	list	4	0.380	0.130
+bogan	bogan_hi		rim_uni_00_classic_002_hi	tyre_car_001_hi	list	4	0.324	0.105
+bombora	bombora_hi				none	0		
+boxville	boxville_hi		rim_uni_steel_007_hi	tyre_truck_001_hi	car	4	0.377	0.119
+brigade	brigade_hi		rim_industrial_007_hi	tyre_offroad2d_001_hi	list	6	0.610	0.174
+buccaneer	buccaneer_hi		rim_muscle_008_hi	tyre_car_001_hi	list	4	0.322	0.108
+buffalo	buffalo_hi		rim_uni_90_sports_004_hi	tyre_car_001_hi	list	4	0.358	0.118
+buffalo6	buffalo6_hi		rim_uni_90_sports_004_hi	tyre_car_001_hi	list	4	0.378	0.128
+bulldozer	bulldozer_hi				tracked	8	0.470	0.333
+burrito	burrito_hi		rim_uni_steel_006_hi	tyre_car_001_hi	list	4	0.380	0.125
+bus2	bus2_hi		rim_truck_003_hi	tyre_truck_001_hi	list	4	0.495	0.151
+bus2_dmg	bus2_dmg_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.495	0.151
+bus2_frag	bus2_frag_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.495	0.151
+buzzard	buzzard_hi				none	0		
+caddy	caddy_hi		rim_quad_003_hi	tyre_car_001_hi	list	4	0.240	0.108
+caddy2	caddy2_hi		rim_quad_003_hi	tyre_car_001_hi	list	4	0.220	0.113
+calder	calder_hi				none	0		
+caracara4x4	caracara4x4_hi	caracara4x4_pickup_hi	rim_offroad_019_hi	tyre_offroad2d_001_hi	list	4	0.480	0.160
+carbonizzare	carbonizzare_hi		rim_highend_012_hi	tyre_lowpro_001_hi	list	4	0.368	0.153
+carbonrs	carbonrs_hi		rim_motorbike_sports_002_hi	tyre_motorbike_001_hi	list	2	0.320	0.080
+cargobob	cargobob_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	4	0.327	0.108
+cavalcade3	cavalcade3_hi		rim_uni_10_suv_014_hi	tyre_car_001_hi	list	4	0.417	0.143
+chavosxs	chavosxs_hi		rim_uni_10_suv_012_hi	tyre_car_001_hi	list	4	0.336	0.118
+cheetah2	cheetah2_hi		rim_highend_002_hi	tyre_lowpro_001_hi	list	4	0.335	0.128
+chino	chino_hi		rim_uni_80_wire_001_hi	tyre_car_001_hi	list	4	0.371	0.118
+clarion	clarion_hi				none	0		
+cliffhanger	cliffhanger_hi		rim_motorbike_offroad_002_hi	tyre_motorbike_offroad_001_hi	list	2	0.324	0.055
+coach	coach_hi		rim_truck_004_hi	tyre_truck_001_hi	list	6	0.485	0.140
+coastguard	coastguard_hi				none	0		
+comet7	comet7_hi		rim_uni_10_sports_003_hi	tyre_lowpro_001_hi	list	4	0.350	0.163
+cometretro	cometretro_hi		rim_street_025_hi	tyre_car_001_hi	car	4	0.310	0.123
+contender	contender_hi	contender_pickup_hi	rim_uni_00_sports_001_hi	tyre_offroad2d_001_hi	list	4	0.445	0.138
+coquette	coquette_hi		rim_uni_10_sports_005_hi	tyre_track_002_hi	list	4	0.335	0.123
+coquette2	coquette2_hi		rim_muscle_009_hi	tyre_car_001_hi	list	4	0.363	0.110
+coquette4	coquette4_hi		rim_uni_10_sports_001_hi	tyre_track_002_hi	list	4	0.337	0.173
+crake	crake_hi				none	0		
+crane	crane_hi				tracked	8	0.580	0.500
+crawler	crawler_hi		rim_uni_00_sports_001_hi	tyre_offroad2d_001_hi	list	4	0.410	0.145
+cretacean	cretacean_hi				none	0		
+cruiser	cruiser_hi		rim_bicycle_f_001_hi	tyre_bicycle_hybrid_001_hi	bicycle	2	0.350	0.020
+crusher	crusher_hi		rim_motorbike_bicycle_001_hi	tyre_bicycle_bmx_001_hi	list	2	0.280	0.018
+cypher	cypher_hi		rim_uni_10_sports_003_hi	tyre_car_001_hi	list	4	0.334	0.128
+declasse500	declasse500_hi	declasse500_pickup_hi	rim_hotrod_001_hi	tyre_car_001_hi	list	4	0.330	0.095
+devanity	devanity_hi		rim_lowrider_011_hi	tyre_car_001_hi	list	4	0.325	0.118
+deviant	deviant_hi		rim_muscle_007_hi	tyre_car_001_hi	list	4	0.360	0.138
+dibnah	dibnah_hi				none	0		
+digger	digger_hi				tracked	8	0.463	0.403
+dinghy	dinghy_hi				none	0		
+dodo	dodo_hi		rim_uni_steel_007_hi	tyre_car_001_hi	car	4	0.167	0.058
+dominator	dominator_hi		rim_street_005_hi	tyre_track_002_hi	list	4	0.372	0.148
+dominator7	dominator7_hi		rim_uni_90_classic_008_hi	tyre_car_001_hi	list	4	0.320	0.133
+dominator9	dominator9_hi		rim_uni_10_alloy_019_hi	tyre_track_002_hi	list	4	0.345	0.133
+dominatorbuggy	dominatorbuggy_hi		rim_offroad_001_hi	tyre_offroad2d_001_hi	list	4	0.430	0.149
+dominatorclassic	dominatorclassic_hi		rim_muscle_005_hi	tyre_car_001_hi	list	4	0.340	0.100
+dorado	dorado_hi		rim_uni_10_alloy_008_hi	tyre_car_001_hi	list	4	0.400	0.125
+double	double_hi		rim_motorbike_sports_004_hi	tyre_motorbike_001_hi	list	2	0.310	0.085
+drafter	drafter_hi		rim_uni_10_alloy_011_hi	tyre_car_001_hi	list	4	0.334	0.138
+dubsta	dubsta_hi		rim_uni_10_sports_007_hi	tyre_car_001_hi	list	4	0.431	0.135
+dump	dump_hi		rim_industrial_009_hi	tyre_dump_001_hi	works	4	1.382	0.416
+duster	duster_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	3	0.348	0.117
+duster2	duster2_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	3	0.345	0.108
+dzy200	dzy200_hi				none	0		
+dzy80	dzy80_hi				none	0		
+eboost	eboost_hi		rim_motorbike_scooter_001_hi	tyre_motorbike_001_hi	scooter	2	0.145	0.040
+elegy	elegy_hi		rim_street_026_hi	tyre_lowpro_001_hi	list	4	0.305	0.113
+emerus	emerus_hi		rim_highend_021_hi	tyre_lowpro_001_hi	list	4	0.342	0.158
+emperor	emperor_hi		rim_offroad_029_hi	tyre_car_001_hi	list	4	0.318	0.100
+enduro	enduro_hi		rim_motorbike_offroad_003_hi	tyre_motorbike_offroad_001_hi	list	2	0.327	0.065
+erode	erode_hi		rim_motorbike_bicycle_003_hi	tyre_bicycle_hybrid_001_hi	list	2	0.355	0.020
+esskey	esskey_hi		rim_motorbike_street_001_hi	tyre_motorbike_american_001_hi	list	2	0.320	0.080
+fcr	fcr_hi		rim_motorbike_offroad_001_hi	tyre_motorbike_001_hi	list	2	0.300	0.080
+feroci	feroci_hi		rim_uni_00_classic_002_hi	tyre_car_001_hi	list	4	0.332	0.108
+firetruk2	firetruk2_hi		rim_truck_002_hi	tyre_truck_001_hi	list	4	0.590	0.158
+flatdeck	flatdeck_hi				none	0		
+forklift	forklift_hi		rim_industrial_009_hi	tyre_dump_001_hi	works	4	0.338	0.095
+fortune	fortune_hi				none	0		
+fr36	fr36_hi		rim_uni_00_classic_011_hi	tyre_car_001_hi	list	4	0.345	0.118
+freight	freight_hi		rim_train_001_hi		rail	8	0.508	0.079
+freightcar	freightcar_hi		rim_train_001_hi		rail	8	0.431	0.080
+freightgrain	freightgrain_hi		rim_train_001_hi		rail	8	0.431	0.080
+freighttrailer	freighttrailer_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	6	0.600	0.174
+furia	furia_hi		rim_highend_008_hi	tyre_track_002_hi	list	4	0.350	0.158
+furrowtc2350	furrowtc2350_hi		rim_industrial_f_001_hi	tyre_tractor_001_hi	farm	4	0.935	0.300
+futo	futo_hi		rim_uni_80_classic_003_hi	tyre_car_001_hi	list	4	0.297	0.110
+ganado	ganado_hi		rim_muscle_005_hi	tyre_car_001_hi	list	4	0.335	0.105
+gauntlet4	gauntlet4_hi		rim_uni_10_suv_012_hi	tyre_track_002_hi	list	4	0.365	0.123
+gauntlet5	gauntlet5_hi		rim_muscle_005_hi	tyre_drag_001_hi	list	4	0.326	0.118
+golfcarthotrod	golfcarthotrod_hi		rim_uni_70_classic_001_hi	tyre_car_001_hi	list	4	0.282	0.080
+graintrailer	graintrailer_hi		rim_truck_002_hi	tyre_offroad_001_hi	list	4	0.614	0.221
+granger	granger_hi		rim_uni_10_alloy_002_hi	tyre_car_001_hi	list	4	0.402	0.133
+granger3600lx	granger3600lx_hi		rim_uni_10_alloy_013_hi	tyre_car_001_hi	list	4	0.408	0.145
+gresleyxt	gresleyxt_hi		rim_uni_10_alloy_001_hi	tyre_car_001_hi	list	4	0.393	0.148
+greta	greta_hi		rim_uni_10_alloy_016_hi	tyre_car_001_hi	list	4	0.335	0.108
+grouse	grouse_hi		rim_uni_90_classic_003_hi	tyre_car_001_hi	list	4	0.318	0.098
+growler	growler_hi		rim_uni_10_sports_003_hi	tyre_lowpro_001_hi	list	4	0.348	0.125
+guardiantx2	guardiantx2_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.510	0.130
+hauler	hauler_hi		rim_truck_005_hi	tyre_truck_001_hi	list	6	0.600	0.174
+hellion	hellion_hi		rim_offroad_001_hi	tyre_offroad2d_001_hi	list	4	0.450	0.120
+hemming	hemming_hi				none	0		
+hermes	hermes_hi		rim_hotrod_006_hi	tyre_car_001_hi	list	4	0.348	0.128
+hustler	hustler_hi		rim_muscle_007_hi	tyre_muscle_001_hi	list	4	0.350	0.125
+impaler5	impaler5_hi		rim_uni_00_classic_001_hi	tyre_car_001_hi	list	4	0.335	0.128
+impaler6	impaler6_hi		rim_uni_80_classic_001_hi	tyre_car_001_hi	list	4	0.340	0.103
+infernus2	infernus2_hi		rim_uni_90_sports_003_hi	tyre_car_001_hi	list	4	0.311	0.168
+inflatableflamingo	inflatableflamingo_hi				none	0		
+inflatabletowring	inflatabletowring_hi				none	0		
+intruder	intruder_hi		rim_uni_10_alloy_014_hi	tyre_car_001_hi	list	4	0.334	0.108
+iota	iota_hi		rim_truck_003_hi	tyre_truck_001_hi	list	4	0.360	0.100
+italirsx	italirsx_hi		rim_highend_012_hi	tyre_lowpro_001_hi	list	4	0.355	0.160
+jet	jet_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	10	0.559	0.254
+jet2	jet2_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	6	0.615	0.200
+journey	journey_hi		rim_uni_steel_011_hi	tyre_truck_001_hi	list	4	0.320	0.110
+jubilee	jubilee_hi		rim_uni_10_suv_010_hi	tyre_offroad2d_001_hi	list	4	0.420	0.160
+jugular	jugular_hi		rim_highend_011_hi	tyre_car_001_hi	list	4	0.347	0.153
+kamacho	kamacho_hi	kamacho_pickup_hi	rim_offroad_034_hi	tyre_offroad2d_001_hi	list	4	0.520	0.143
+kayak	kayak_hi				none	0		
+landstalker2	landstalker2_hi		rim_uni_10_suv_014_hi	tyre_car_001_hi	list	4	0.442	0.138
+lasso	lasso_hi		rim_uni_90_classic_003_hi	tyre_car_001_hi	list	4	0.335	0.110
+lazer	lazer_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	3	0.323	0.104
+lectro	lectro_hi		rim_motorbike_sports_001_hi	tyre_motorbike_001_hi	list	2	0.312	0.090
+lombike	lombike_hi		rim_bicycle_f_001_hi	tyre_bicycle_road_001_hi	bicycle	2	0.350	0.014
+lowline	lowline_hi		rim_uni_10_alloy_002_hi	tyre_car_001_hi	list	4	0.365	0.130
+lurepredator	lurepredator_hi				none	0		
+mallard	mallard_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	3	0.189	0.059
+mambagt	mambagt_hi		rim_muscle_026_hi	tyre_lowrider_001_hi	list	4	0.326	0.148
+mammatus	mammatus_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	3	0.195	0.065
+manana	manana_hi		rim_uni_80_wire_002_hi	tyre_car_001_hi	list	4	0.350	0.113
+manchez	manchez_hi		rim_motorbike_offroad_003_hi	tyre_motorbike_offroad_001_hi	list	2	0.325	0.065
+marquis	marquis_hi				none	0		
+marshall	marshall_hi	marshall_pickup_hi	rim_offroad_001_hi	tyre_monster_002_hi	list	4	1.000	0.345
+maverick	maverick_hi				none	0		
+mb210	mb210_hi		rim_truck_004_hi	tyre_truck_001_hi	list	6	0.520	0.152
+meritlx	meritlx_hi		rim_uni_10_alloy_002_hi	tyre_car_001_hi	list	4	0.360	0.115
+mesa	mesa_hi		rim_offroad_003_hi	tyre_offroad_002_hi	list	4	0.406	0.120
+metromule	metromule_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.488	0.160
+metrotrain2	metrotrain2_hi		rim_metrotrain_001_hi		rail	8	0.411	0.080
+minivan	minivan_hi		rim_uni_10_alloy_008_hi	tyre_truck_001_hi	list	4	0.340	0.125
+mobilityscooter	mobilityscooter_hi		rim_misc_003_hi	tyre_offroad2d_001_hi	list	3	0.130	0.043
+montagne	montagne_hi		rim_uni_10_suv_009_hi	tyre_car_001_hi	list	4	0.393	0.128
+montagnepu	montagnepu_hi	montagnepu_pickup_hi	rim_street_019_hi	tyre_truck_001_hi	list	4	0.385	0.118
+montagnexl	montagnexl_hi		rim_uni_90_classic_006_hi	tyre_car_001_hi	list	4	0.385	0.138
+moocher	moocher_hi		rim_uni_steel_012_hi	tyre_offroad2d_001_hi	list	4	0.440	0.150
+muckspreader	muckspreader_hi		rim_industrial_f_001_hi	tyre_tractor_001_hi	farm	2	0.700	0.250
+mule	mule_hi		rim_truck_004_hi	tyre_truck_001_hi	list	4	0.377	0.109
+neon	neon_hi		rim_highend_019_hi	tyre_track_002_hi	list	4	0.365	0.138
+nepa	nepa_hi				none	0		
+nightblade2	nightblade2_hi		rim_motorbike_classic_001_hi	tyre_motorbike_001_hi	list	2	0.315	0.125
+nimbe	nimbe_hi		rim_motorbike_scooter_001_hi	tyre_motorbike_001_hi	list	2	0.230	0.049
+nimbus	nimbus_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	4	0.275	0.095
+outlaw	outlaw_hi		rim_quad_001_hi	tyre_offroad_002_hi	list	4	0.390	0.118
+packer	packer_hi		rim_truck_001_hi	tyre_truck_001_hi	list	6	0.600	0.174
+paragon	paragon_hi		rim_highend_039_hi	tyre_car_001_hi	list	4	0.373	0.143
+parkland	parkland_hi		rim_uni_steel_008_hi	tyre_muscle_001_hi	list	4	0.330	0.110
+patriot3	patriot3_hi		rim_industrial_008_hi	tyre_offroad_002_hi	list	4	0.464	0.156
+penumbra	penumbra_hi		rim_street_020_hi	tyre_car_001_hi	list	4	0.325	0.118
+penumbraff	penumbraff_hi		rim_uni_00_classic_002_hi	tyre_car_001_hi	list	4	0.320	0.103
+phantom3	phantom3_hi		rim_truck_001_hi	tyre_truck_001_hi	list	6	0.600	0.174
+phoenix	phoenix_hi		rim_uni_steel_007_hi	tyre_muscle_001_hi	list	4	0.324	0.113
+picador	picador_hi		rim_offroad_013_hi	tyre_car_001_hi	list	4	0.300	0.098
+pmp700	pmp700_hi		rim_uni_10_alloy_002_hi	tyre_car_001_hi	list	4	0.361	0.125
+polmav	polmav_hi				none	0		
+pontoon	pontoon_hi				none	0		
+primo	primo_hi		rim_offroad_026_hi	tyre_muscle_001_hi	list	4	0.344	0.118
+pulsebike	pulsebike_hi		rim_motorbike_street_001_hi	tyre_motorbike_001_hi	list	2	0.310	0.050
+quadtrailer	quadtrailer_hi		rim_uni_steel_011_hi	tyre_car_001_hi	list	2	0.271	0.083
+ragno	ragno_hi		rim_motorbike_scooter_001_hi	tyre_motorbike_vintage_001_hi	list	2	0.235	0.053
+raiden	raiden_hi		rim_uni_10_alloy_006_hi	tyre_car_001_hi	list	4	0.360	0.128
+rancher	rancher_hi	rancher_pickup_hi	rim_muscle_024_hi	tyre_offroad2d_001_hi	list	4	0.405	0.168
+rebel	rebel_hi	rebel_pickup_hi	rim_offroad_003_hi	tyre_offroad_002_hi	list	4	0.410	0.120
+reblagts	reblagts_hi		rim_uni_10_sports_007_hi	tyre_car_001_hi	list	4	0.393	0.145
+reclaimer	reclaimer_hi	reclaimer_pickup_hi	rim_uni_10_suv_001_hi	tyre_car_001_hi	list	4	0.405	0.153
+reclaimerclassic	reclaimerclassic_hi	reclaimerclassic_pickup_hi	rim_offroad_001_hi	tyre_muscle_001_hi	list	4	0.380	0.118
+rentalbus	rentalbus_hi		rim_truck_003_hi	tyre_truck_001_hi	list	4	0.387	0.120
+rhino	rhino_hi				tracked	10	0.470	0.315
+rhode	rhode_hi				none	0		
+riata	riata_hi		rim_truck_001_hi	tyre_offroad2d_001_hi	truck	4	0.515	0.170
+riataclassic	riataclassic_hi		rim_offroad_001_hi	tyre_offroad2d_001_hi	list	4	0.380	0.113
+ridgway	ridgway_hi		rim_industrial_007_hi	tyre_offroad2d_001_hi	list	4	0.560	0.152
+riot	riot_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.538	0.170
+ripley	ripley_hi		rim_industrial_010_hi	tyre_dump_001_hi	list	4	0.720	0.275
+rubble	rubble_hi		rim_truck_003_hi	tyre_truck_001_hi	list	6	0.592	0.171
+ruiner	ruiner_hi		rim_highend_002_hi	tyre_lowpro_001_hi	list	4	0.324	0.103
+rumpo	rumpo_hi		rim_street_016_hi	tyre_car_001_hi	list	4	0.380	0.113
+sanchez	sanchez_hi		rim_motorbike_offroad_001_hi	tyre_motorbike_offroad_001_hi	list	2	0.329	0.051
+sandking_4dr	sandking_4dr_hi	sandking_4dr_pickup_hi	rim_uni_10_suv_006_hi	tyre_truck_001_hi	list	4	0.433	0.163
+sandkingxt	sandkingxt_hi	sandkingxt_pickup_hi	rim_truck_005_hi	tyre_truck_001_hi	list	4	0.451	0.135
+schafter3	schafter3_hi		rim_highend_024_hi	tyre_car_001_hi	list	4	0.340	0.140
+schafters	schafters_hi		rim_uni_10_sports_004_hi	tyre_car_001_hi	list	4	0.330	0.130
+schutzen	schutzen_hi		rim_uni_10_sports_011_hi	tyre_track_002_hi	list	4	0.380	0.150
+scorcher	scorcher_hi		rim_motorbike_bicycle_003_hi	tyre_bicycle_mountain_001_hi	list	2	0.395	0.025
+seacab	seacab_hi				none	0		
+seaenchantress	seaenchantress_hi				none	0		
+seashark	seashark_hi				none	0		
+seasparrow	seasparrow_hi				none	0		
+sedna	sedna_hi				none	0		
+sentinelclassic2	sentinelclassic2_hi		rim_uni_90_classic_003_hi	tyre_car_001_hi	list	4	0.294	0.093
+sfb1000	sfb1000_hi		rim_motorbike_sports_001_hi	tyre_motorbike_001_hi	list	2	0.310	0.075
+shamal	shamal_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	3	0.296	0.102
+shasa	shasa_hi				none	0		
+shifter	shifter_hi		rim_uni_10_alloy_010_hi	tyre_car_001_hi	list	4	0.375	0.115
+shuttle	shuttle_hi		rim_uni_10_alloy_010_hi	tyre_car_001_hi	list	4	0.335	0.118
+skivvy	skivvy_hi				none	0		
+slamvan	slamvan_hi	slamvan_pickup_hi	rim_hotrod_001_hi	tyre_car_001_hi	list	4	0.355	0.118
+sovereign107	sovereign107_hi		rim_motorbike_classic_001_hi	tyre_motorbike_vintage_001_hi	list	2	0.320	0.090
+speeder700gt	speeder700gt_hi				none	0		
+speedo	speedo_hi		rim_uni_steel_001_hi	tyre_car_001_hi	list	4	0.380	0.125
+sprayer	sprayer_hi		rim_industrial_f_001_hi	tyre_tractor_001_hi	farm	2	0.980	0.259
+spreader	spreader_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	2	0.539	0.180
+spritz	spritz_hi		rim_truck_003_hi	tyre_truck_001_hi	list	4	0.370	0.113
+squalo	squalo_hi				none	0		
+stallion	stallion_hi		rim_muscle_001_hi	tyre_vintage_001_hi	list	4	0.335	0.113
+stanier	stanier_hi		rim_uni_90_classic_004_hi	tyre_car_001_hi	list	4	0.330	0.125
+stanier55	stanier55_hi		rim_hotrod_001_hi	tyre_car_001_hi	list	4	0.371	0.100
+stanierg2	stanierg2_hi		rim_uni_90_classic_001_hi	tyre_car_001_hi	list	4	0.338	0.118
+stockade	stockade_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.545	0.163
+sugoi	sugoi_hi		rim_uni_10_alloy_018_hi	tyre_car_001_hi	list	4	0.332	0.118
+sultan	sultan_hi		rim_street_031_hi	tyre_track_002_hi	list	4	0.321	0.108
+sungrazer	sungrazer_hi		rim_hotrod_001_hi	tyre_car_001_hi	list	4	0.318	0.098
+supervolito	supervolito_hi				none	0		
+swamp	swamp_hi		rim_truck_003_hi	tyre_tractor_001_hi	list	4	0.840	0.295
+swift	swift_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	3	0.180	0.069
+taco	taco_hi		rim_uni_steel_007_hi	tyre_truck_001_hi	car	4	0.377	0.119
+tailgater2	tailgater2_hi		rim_uni_10_sports_004_hi	tyre_car_001_hi	list	4	0.330	0.118
+tankercar	tankercar_hi		rim_train_001_hi		rail	8	0.431	0.080
+tao	tao_hi				none	0		
+telehandler	telehandler_hi		rim_industrial_f_001_hi	tyre_tractor_001_hi	farm	4	0.670	0.247
+tempesta	tempesta_hi		rim_highend_030_hi	tyre_track_002_hi	list	4	0.348	0.153
+thrax	thrax_hi		rim_highend_030_hi	tyre_lowpro_001_hi	list	4	0.356	0.175
+tiptruck	tiptruck_hi		rim_truck_004_hi	tyre_truck_001_hi	list	4	0.510	0.140
+torlan	torlan_hi				none	0		
+toros	toros_hi		rim_highend_018_hi	tyre_car_001_hi	list	4	0.395	0.158
+towtruck	towtruck_hi		rim_truck_005_hi	tyre_truck_001_hi	list	6	0.470	0.110
+tractor2	tractor2_hi		rim_industrial_f_001_hi	tyre_tractor_001_hi	farm	4	0.935	0.300
+traileradvert	traileradvert_hi		rim_uni_steel_007_hi	tyre_truck_001_hi	list	2	0.248	0.085
+trailerbaggage1	trailerbaggage1_hi		rim_uni_steel_007_hi	tyre_car_001_hi	car	4	0.215	0.061
+trailerbaggage2	trailerbaggage2_hi		rim_uni_steel_007_hi	tyre_car_001_hi	car	4	0.215	0.061
+trailerboats1	trailerboats1_hi		rim_uni_steel_007_hi	tyre_car_001_hi	car	2	0.263	0.061
+trailerboats2	trailerboats2_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	2	0.408	0.136
+trailerboats3	trailerboats3_hi		rim_uni_steel_007_hi	tyre_car_001_hi	list	4	0.408	0.136
+trailerboats4	trailerboats4_hi		rim_uni_steel_007_hi	tyre_truck_001_hi	list	6	0.408	0.136
+trailerboats5	trailerboats5_hi		rim_uni_steel_007_hi	tyre_truck_001_hi	list	6	0.408	0.137
+trailerbox	trailerbox_hi		rim_uni_steel_006_hi	tyre_truck_001_hi	list	2	0.350	0.109
+trailercar	trailercar_hi		rim_uni_steel_008_hi	tyre_truck_001_hi	list	4	0.287	0.085
+trailerfood	trailerfood_hi		rim_uni_steel_006_hi	tyre_truck_001_hi	list	4	0.452	0.153
+trailerfuel	trailerfuel_hi		rim_uni_steel_007_hi	tyre_car_001_hi	list	2	0.290	0.093
+trailergenerator	trailergenerator_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.421	0.129
+trailergooseneck	trailergooseneck_hi		rim_truck_002_hi	tyre_truck_001_hi	list	4	0.396	0.156
+trailerjetfuel	trailerjetfuel_hi		rim_uni_steel_008_hi	tyre_car_001_hi	list	4	0.325	0.103
+trailerlivestock	trailerlivestock_hi		rim_truck_005_hi	tyre_truck_001_hi	list	4	0.452	0.153
+trailermotorbike	trailermotorbike_hi		rim_uni_steel_002_hi	tyre_car_001_hi	list	2	0.350	0.109
+trailers	trailers_hi		rim_truck_001_hi	tyre_truck_001_hi	truck	4	0.600	0.174
+trailersmall	trailersmall_hi		rim_uni_steel_002_hi	tyre_car_001_hi	list	2	0.310	0.115
+trailersmoker	trailersmoker_hi		rim_uni_steel_007_hi	tyre_car_001_hi	car	2	0.327	0.105
+trailertip	trailertip_hi		rim_uni_steel_007_hi	tyre_car_001_hi	list	2	0.535	0.165
+traileruld1	traileruld1_hi		rim_industrial_009_hi	tyre_dump_001_hi	works	4	0.180	0.060
+traileruld2	traileruld2_hi		rim_uni_steel_007_hi	tyre_car_001_hi	car	4	0.180	0.053
+trailerwyman	trailerwyman_hi		rim_uni_steel_011_hi	tyre_car_001_hi	list	4	0.385	0.095
+train	train_hi		rim_train_001_hi		rail	8	0.500	0.080
+traincar2	traincar2_hi		rim_train_001_hi		rail	8	0.500	0.080
+transgressor	transgressor_hi		rim_muscle_002_hi	tyre_drag_002_hi	list	4	0.324	0.105
+tribike	tribike_hi		rim_bicycle_f_001_hi	tyre_bicycle_road_001_hi	bicycle	2	0.355	0.018
+trotter	trotter_hi		rim_uni_steel_006_hi	tyre_car_001_hi	list	4	0.435	0.155
+tulip	tulip_hi		rim_uni_steel_002_hi	tyre_car_001_hi	list	4	0.360	0.112
+tulip2	tulip2_hi		rim_offroad_001_hi	tyre_car_001_hi	list	4	0.310	0.098
+valkyrie	valkyrie_hi				none	0		
+vamos	vamos_hi		rim_lowrider_042_hi	tyre_car_001_hi	list	4	0.341	0.110
+vectre	vectre_hi		rim_uni_10_suv_013_hi	tyre_car_001_hi	list	4	0.331	0.138
+verus	verus_hi		rim_quad_004_hi	tyre_offroad_002_hi	list	4	0.301	0.100
+vigero3	vigero3_hi		rim_uni_10_sports_018_hi	tyre_track_002_hi	list	4	0.353	0.138
+vitello	vitello_hi		rim_uni_10_sports_008_hi	tyre_track_002_hi	list	4	0.360	0.168
+vivanite	vivanite_hi		rim_uni_10_alloy_004_hi	tyre_car_001_hi	list	4	0.365	0.115
+volatus	volatus_hi		rim_spare_001_hi	tyre_aircraft_001_hi	aircraft	4	0.230	0.084
+voyager	voyager_hi		rim_uni_steel_007_hi	tyre_car_001_hi	car	4	0.378	0.123
+vstr	vstr_hi		rim_uni_10_alloy_016_hi	tyre_car_001_hi	list	4	0.350	0.133
+walton	walton_hi	walton_pickup_hi	rim_uni_10_alloy_007_hi	tyre_car_001_hi	list	4	0.340	0.105
+wastelander	wastelander_hi		rim_offroad_004_hi	tyre_offroad_001_hi	list	4	0.672	0.219
+wheelchair	wheelchair_hi		rim_motorbike_street_004_hi	tyre_bicycle_fat_001_hi	list	4	0.311	0.020
+willard	willard_hi		rim_uni_10_alloy_001_hi	tyre_car_001_hi	list	4	0.337	0.123
+windsor2	windsor2_hi		rim_donk_044_hi	tyre_car_001_hi	list	4	0.369	0.143
+woodland	woodland_hi		rim_offroad_013_hi	tyre_car_001_hi	list	4	0.322	0.095
+wymankitcar	wymankitcar_hi		rim_muscle_035_hi	tyre_drag_002_hi	list	4	0.344	0.103
+xls	xls_hi		rim_uni_10_suv_016_hi	tyre_car_001_hi	list	4	0.393	0.138
+yakuruna	yakuruna_hi				none	0		
+yosemite	yosemite_hi	yosemite_pickup_hi	rim_offroad_004_hi	tyre_car_001_hi	list	4	0.360	0.115
+yosemite1500	yosemite1500_hi	yosemite1500_pickup_hi	rim_muscle_004_hi	tyre_car_001_hi	list	4	0.365	0.125
+youga2	youga2_hi		rim_hotrod_001_hi	tyre_car_001_hi	list	4	0.340	0.118
+yougaxl	yougaxl_hi		rim_muscle_021_hi	tyre_car_001_hi	list	4	0.337	0.128
+zion2	zion2_hi		rim_uni_00_classic_008_hi	tyre_car_001_hi	list	4	0.345	0.125
+zombieb	zombieb_hi		rim_motorbike_street_001_hi	tyre_motorbike_vintage_001_hi	list	2	0.320	0.080
+zorrusso	zorrusso_hi		rim_highend_012_hi	tyre_lowpro_001_hi	list	4	0.365	0.155

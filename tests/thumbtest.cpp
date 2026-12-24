@@ -63,11 +63,21 @@ void testIndex() {
         "vehicle\tspawn_key64\t0x1\t0\n"                       // 4 columns
         "\n";
     const LoadReport report = index.Parse(text);
+    TileRef ref0;
     expect(report.entries == 4, "four valid entries");
     expect(report.duplicates == 1 && report.conflicts == 1, "duplicate and tile conflict counted");
     expect(report.rejected == 7, "seven malformed lines rejected");
     expect(!report.problems.empty() && report.problems.size() <= 8, "problems reported (bounded)");
     expect(index.Size() == 4 && index.PageCount() == 3, "size and distinct pages");
+    expect(report.problems.size() == 8 && report.problems[0].rfind("line 6: ", 0) == 0 && report.problems[1].rfind("line 7: ", 0) == 0,
+           "a problem names its line, comments counted");
+    expect(!index.Find("vehicle", "spawn_key64", "0x1111111111111111", ref0) && ref0.page == -1, "the model without its own tile is left out");
+    AtlasIndex marked;  // the mark some editors put in front, no line end after the last line
+    expect(marked.Parse("\xEF\xBB\xBFped\tspawn_key64\t0x1\t999\t27").entries == 1 && marked.PageCount() == 1, "mark in front, last line, highest page and tile");
+    std::string many;
+    for (int i = 0; i < 20; ++i) many += "ped\n";
+    const LoadReport bad = marked.Parse(many);
+    expect(bad.rejected == 20 && bad.problems.size() == 8 && marked.Size() == 0 && marked.PageCount() == 0, "only the first eight problems are kept");
     AtlasIndex clothes;  // variants of one garment share its picture
     const LoadReport shared = clothes.Parse("clothing\tnative_hash32\t0x03473C39\t3\t26\nclothing\tnative_hash32\t0xE244EEE5\t3\t26\n");
     expect(shared.entries == 2 && shared.conflicts == 0, "two clothing variants on one tile");

@@ -1,0 +1,116 @@
+# The kind of each district for City rhythm: name|kind. The names are those vh.street() gives as the part of town (menu/region_data.h).
+# Kinds: town, night (busy after midnight), work (empty after hours), country (early to bed). Shopping centres stand in malls.txt.
+# VINCO's own reading of each place (PolyForm Noncommercial 1.0.0). A name that is missing here counts as town.
+Decor District|night
+Downtown|night
+Little Cuba|night
+Ocean Beach|night
+Starfish Island|night
+Vice Beach|night
+Vice City|night
+Vinewood Beach|night
+Washington Beach|night
+Millport|work
+Port Gellhorn|work
+Stockyard|work
+Bobcat Key|country
+Bonanza|country
+Buckskin Swamp|country
+Crude Islands|country
+Draper Island|country
+Emerald Springs|country
+Featherstone Islands|country
+Frampton Islands|country
+Hyde Island|country
+Kelly County|country
+Leonard County|country
+Little Hardin Island|country
+Lummox County|country
+Manifest Canyon|country
+Mariana County|country
+Maroon Key|country
+Moreau|country
+North Leonard County|country
+Permit Keys|country
+Riquezas Keys|country
+Saint Attaway Islands|country
+Shoeless Keys|country
+South Leonard County|country
+Zephyr Islands|country
+Abismo Key|town
+Ambrosia|town
+Balsero|town
+Bayside|town
+Belville|town
+Capri|town
+Catalan Key|town
+Corsair Key|town
+Crosstown|town
+Dalton Island|town
+Frogswater|town
+Gloriana Key|town
+Grayson|town
+Hamlet|town
+Key Lento|town
+La Perle|town
+Leaf Links|town
+Peacock Bay|town
+Rockridge|town
+Salton|town
+South Kelly County|town
+Southside|town
+Southwind|town
+Tequesta|town
+Tequesta Retreat|town
+Vice-Dale County|town
+Waning Sands|town
+Watson Bay|town
+Waxman Island|town
+West Vice-Dale County|town
+Wild Hog Point|town
+Atlantic Island|town
+Belpoint|country
+Big Pine|country
+Bluegrass|country
+Breakwater Quarry|work
+Buck Creek|country
+Buckskin|country
+Casanova Island|town
+Catalan Island|town
+East Belville|town
+East Capri|town
+East Moreau|country
+Flamingo Island|town
+Goose Key|work
+Lake Leonida|country
+Leonida Bay|country
+Millport Forest|country
+Moreau Point|country
+Mount Hailes|town
+Mount Kalaga National Park|country
+North Belville|town
+North Gellhorn|country
+North Grayson|country
+North Kelly Vineyards|country
+Oldby Island|night
+Peacock Estates|town
+Pelican Valley|country
+Penmarch Isle|town
+Piedmont|country
+Port Vice City|work
+Rialto Islands|town
+Richard Barebone State Park|country
+Sabal Palms|town
+Salton Memorial Island|town
+Sandbars|country
+Sharktooth Island|country
+South Gellhorn|country
+South Grayson|country
+Stiltside|country
+Tallaloko|country
+Tisha-Wocka|town
+Tortoise Head|town
+Vespucci Island|town
+Vice City International Airport|work
+Washington Island|town
+West Gellhorn|country

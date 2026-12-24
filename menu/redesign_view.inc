@@ -8,13 +8,27 @@
 // start-up check (rdCheckLayout) writes every such row and every storage row no tab shows into the log.
 // =====================================================================================================================
 
+}  // namespace
+#include "row_names.h"
+namespace {
+
 namespace rdv {
 constexpr float kCtxW = 356.f, kCtxX = vhui::kContentR - kCtxW;
 constexpr float kViewX = vhui::kContentX, kViewR = kCtxX - 20.f, kGap = 20.f;
 constexpr float kColW = (kViewR - kViewX - kGap) / 2.f;
 constexpr float kTop = vhui::kPanelY, kBottom = vhui::kPanelBottom;
-constexpr float kRowH = 38.f, kRowPitch = 42.f, kLineH = 34.f;
-constexpr float kSecHead = 34.f, kCardPad = 10.f, kSecGap = 14.f, kLabLine = 28.f;
+// Row sizes follow the menu look (vhtheme::look): Classic 38 px rows with 14.5 px labels, Studio 44 px with 16 px.
+float kRowH = 38.f, kRowPitch = 42.f, kLineH = 34.f, kLabelPx = 14.5f;
+float kSecHead = 34.f;
+constexpr float kCardPad = 10.f, kSecGap = 14.f, kLabLine = 28.f;
+inline void applyLook() {
+    const bool s = vhtheme::studio();
+    kRowH = s ? 44.f : 38.f;
+    kRowPitch = s ? 48.f : 42.f;
+    kLineH = s ? 38.f : 34.f;
+    kLabelPx = s ? 16.f : 14.5f;
+    kSecHead = s ? 36.f : 34.f;
+}
 constexpr float kChipBar = 64.f;  // Home: the "active now" chips above the columns
 }  // namespace rdv
 
@@ -23,7 +37,7 @@ struct RdLive { int page = -1; std::string label, button; mutable int cache = -1
 struct RdTab { int page = -1; std::string group, name, subtitle; std::vector<RdLive> lives; };
 std::vector<RdTab> g_rdTabs;
 std::vector<std::pair<int, std::string>> g_rdDrops;  // storage rows no tab shows on purpose (duplicates, old links)
-struct { int page = -1; Item mix; bool inMix = false; } g_rdb;
+struct { int page = -1; MenuRow mix; bool inMix = false; } g_rdb;
 
 const RdTab* rdTab(int page) {
     for (const RdTab& t : g_rdTabs)
@@ -68,6 +82,8 @@ bool rdIsStorage(int page) { return rdStorageTab(page) >= 0; }
 
 // Sub-pages: opened from a row of their tab; the tab stays lit and Esc goes back to it.
 int rdParentTab(int page) {
+    // MODS > Library (2026-12-22): with the library on, the two older pages and a mod's own page are its sub-pages.
+    if (vhmodlib::g_mode == 0 && (page == MODS_BUILTIN_P || page == MODS_P || page == LUA_P)) return MODS_LIBRARY_P;
     switch (page) {
         case WEAPON_GIVE_P:
         case WEAPON_LIBRARY_P: return INV_WEAPONS_P;
@@ -78,6 +94,7 @@ int rdParentTab(int page) {
         case VEHICLE_WORKSHOP_P: return VEH_WORKSHOP_P;
         case POSITIONS_P:
         case LANDMARKS_P: return PLACES_P;
+        case RADIO_P: return VEH_THIS_P;
         case ANIMAL_LIBRARY_P: return NPC_LIBRARY_P;
         case PROP_LIBRARY_P:
         case PROP_EDITOR_P: return BUILD_P;
@@ -97,6 +114,7 @@ int rdParentTab(int page) {
     }
 }
 int rdNavTab(int page) {
+    if (vhmodlib::g_mode != 0 && page == LUA_P && luaOpenMod().builtIn) return MODS_BUILTIN_P;
     const int parent = rdParentTab(page);
     return parent >= 0 ? parent : page;
 }
@@ -105,25 +123,25 @@ int rdNavTab(int page) {
 // only while they are visible (People Nearby, the garage selection) asks this instead of "is that old page open".
 bool rdShowsRowsOf(int page, int storage) {
     if (page == storage) return true;
-    if (page < 0 || static_cast<size_t>(page) >= g_pages.size()) return false;
-    for (const Item& it : g_pages[static_cast<size_t>(page)].items) {
-        if (it.refPage == storage) return true;
-        for (const RdPart& p : it.parts)
+    if (page < 0 || static_cast<size_t>(page) >= g_book.sheets.size()) return false;
+    for (const MenuRow& it : g_book.sheets[static_cast<size_t>(page)].rows) {
+        if (it.stands.page == storage) return true;
+        for (const RdPart& p : it.stands.parts)
             if (p.page == storage) return true;
     }
     return false;
 }
 
-// Key of a page in ViceMenu_Pins.ini: "GROUP / Tab" for a tab, else the page title.
+// Key of a page in VINCO_Pins.ini: "GROUP / Tab" for a tab, else the page title.
 std::string rdPageKey(int page) {
     if (const RdTab* t = rdTab(page)) return t->group + " / " + t->name;
-    return page >= 0 && static_cast<size_t>(page) < g_pages.size() ? g_pages[static_cast<size_t>(page)].title : "";
+    return page >= 0 && static_cast<size_t>(page) < g_book.sheets.size() ? g_book.sheets[static_cast<size_t>(page)].heading : "";
 }
 int rdPageOfKey(const std::string& key) {
     for (const RdTab& t : g_rdTabs)
         if (t.group + " / " + t.name == key) return t.page;
-    for (size_t p = 0; p < g_pages.size(); ++p)
-        if (!rdIsStorage(static_cast<int>(p)) && g_pages[p].title == key) return static_cast<int>(p);
+    for (size_t p = 0; p < g_book.sheets.size(); ++p)
+        if (!rdIsStorage(static_cast<int>(p)) && g_book.sheets[p].heading == key) return static_cast<int>(p);
     return -1;
 }
 
@@ -135,27 +153,28 @@ void rdTabBegin(int page, const char* group, const char* name, const char* subti
     t.name = name;
     t.subtitle = subtitle;
     g_rdTabs.push_back(std::move(t));
-    g_pages[static_cast<size_t>(page)] = {name, {}};
+    g_book.sheets[static_cast<size_t>(page)] = {name, {}};
     g_rdb.page = page;
 }
-void rdPush(Item i) { g_pages[static_cast<size_t>(g_rdb.page)].items.push_back(std::move(i)); }
-void rdSecAdd(const char* name) { rdPush(section(name)); }
+void rdPush(MenuRow i) { g_book.sheets[static_cast<size_t>(g_rdb.page)].rows.push_back(std::move(i)); }
+void rdSecAdd(const char* name) { rdPush(headline(name)); }
 void rdRowAdd(int page, const char* old, const char* label, const char* verb) {
-    Item i;
-    i.label = label;
-    i.refPage = page;
-    i.refLabel = old;
-    i.verb = verb;
+    MenuRow i;
+    i.caption = label;
+    i.stands.page = page;
+    i.stands.caption = old;
+    i.button.word = verb;
     rdPush(std::move(i));
 }
 void rdOpenAdd(const char* label, int page) {
-    Item i = link(label, page);
-    i.verb = "OPEN";
+    MenuRow i = opensPage(label, page);
+    i.button.word = "OPEN";
+    if (page == CLOTHING_LIBRARY_P) i.read.live = g_clothesCount;
     rdPush(std::move(i));
 }
 void rdMixBegin(const char* label) {
-    g_rdb.mix = Item{};
-    g_rdb.mix.label = label;
+    g_rdb.mix = MenuRow{};
+    g_rdb.mix.caption = label;
     g_rdb.inMix = true;
 }
 void rdPartAdd(int kind, int page, const char* old, const char* text) {
@@ -164,20 +183,20 @@ void rdPartAdd(int kind, int page, const char* old, const char* text) {
     p.page = page;
     p.label = old;
     p.text = text;
-    g_rdb.mix.parts.push_back(std::move(p));
+    g_rdb.mix.stands.parts.push_back(std::move(p));
 }
 void rdMixEnd() {
     g_rdb.inMix = false;
-    Item mix = std::move(g_rdb.mix);
-    if (mix.parts.size() == 1 && mix.parts[0].kind == 0) {  // one button only: a plain row with that verb
-        Item i;
-        i.label = mix.label;
-        i.refPage = mix.parts[0].page;
-        i.refLabel = mix.parts[0].label;
-        i.verb = mix.parts[0].text;
+    MenuRow mix = std::move(g_rdb.mix);
+    if (mix.stands.parts.size() == 1 && mix.stands.parts[0].kind == 0) {  // one button only: a plain row with that verb
+        MenuRow i;
+        i.caption = mix.caption;
+        i.stands.page = mix.stands.parts[0].page;
+        i.stands.caption = mix.stands.parts[0].label;
+        i.button.word = mix.stands.parts[0].text;
         return rdPush(std::move(i));
     }
-    if (!mix.parts.empty()) rdPush(std::move(mix));
+    if (!mix.stands.parts.empty()) rdPush(std::move(mix));
 }
 void rdLiveAdd(int page, const char* old, const char* button) {
     for (RdTab& t : g_rdTabs)
@@ -207,41 +226,48 @@ void buildRedesignPages() {
 #undef RD_OPEN
 #undef RD_LIVE
 #undef RD_DROP
+    // MODS > Library: every mod in one list (menu/mod_library.inc draws it; its rows are the questions it asks).
+    rdTabBegin(MODS_LIBRARY_P, "MODS", "Library", "Every mod in one list: switch it on, open it, set it up.");
+    vhmodlib::buildPage();
     // MODS > Built-in: cards of the mods that come with VINCØ (rows filled from the Lua host, rdBuiltinRows).
     rdTabBegin(MODS_BUILTIN_P, "MODS", "Built-in", "The mods that come with VINC\xC3\x98: switch them on, open their page, play their guide.");
     rebuildBuiltinModsPage();  // a note until the Lua host has loaded the mods (tickLua rebuilds it then)
+#if VINCO_RELEASE_TEST
+    rdTabBegin(RELEASE_TEST_P, "SETTINGS", "Release test", "One command runs every check by itself: rows, studios, mods and places.");
+    vhrt::buildPage();  // the tab itself: vhrt::showTab
+#endif
     // SETTINGS > About > Changelog and goals: the rows that sat at the end of the old Settings page.
-    g_pages[CHANGELOG_P] = {"Changelog and goals", {}};
-    appendChangelogRows(g_pages[CHANGELOG_P].items);
-    g_pages[MAIN] = {"Now", {}};  // Home: rebuilt from the pins and the recent rows (rdRebuildHome)
+    g_book.sheets[CHANGELOG_P] = {"Changelog and goals", {}};
+    appendChangelogRows(g_book.sheets[CHANGELOG_P].rows);
+    g_book.sheets[MAIN] = {"Now", {}};  // Home: rebuilt from the pins and the recent rows (rdRebuildHome)
 }
 
 // ---------------------------------------------------------------------------------------------------- resolving
-Item* rdFind(int page, const std::string& label, int& cache) {
-    if (page < 0 || static_cast<size_t>(page) >= g_pages.size()) return nullptr;
-    auto& items = g_pages[static_cast<size_t>(page)].items;
+MenuRow* rdFind(int page, const std::string& label, int& cache) {
+    if (page < 0 || static_cast<size_t>(page) >= g_book.sheets.size()) return nullptr;
+    auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
     if (cache >= 0 && static_cast<size_t>(cache) < items.size()) {
-        Item& it = items[static_cast<size_t>(cache)];
-        if (!it.header && vhui::stripLab(it.label) == label) return &it;
+        MenuRow& it = items[static_cast<size_t>(cache)];
+        if (!it.read.heading && vhui::stripLab(it.caption) == label) return &it;
     }
     for (size_t i = 0; i < items.size(); ++i)
-        if (!items[i].header && vhui::stripLab(items[i].label) == label) {
+        if (!items[i].read.heading && vhui::stripLab(items[i].caption) == label) {
             cache = static_cast<int>(i);
             return &items[i];
         }
     for (size_t i = 0; i < items.size(); ++i)  // a row whose label carries a live value ("Selected: ...")
-        if (!items[i].header && !label.empty() && vhui::stripLab(items[i].label).rfind(label, 0) == 0) {
+        if (!items[i].read.heading && !label.empty() && vhui::stripLab(items[i].caption).rfind(label, 0) == 0) {
             cache = static_cast<int>(i);
             return &items[i];
         }
     return nullptr;
 }
-Item* rdRefTarget(const Item& it) { return it.refPage >= 0 ? rdFind(it.refPage, it.refLabel, it.refCache) : nullptr; }
-Item* rdPartTarget(const RdPart& p) { return p.kind == 3 ? nullptr : rdFind(p.page, p.label, p.cache); }
-// Page and index of an item that lives in g_pages.
-bool rdLocate(const Item* item, int& page, int& index) {
-    for (size_t p = 0; p < g_pages.size(); ++p) {
-        const auto& items = g_pages[p].items;
+MenuRow* rdRefTarget(const MenuRow& it) { return it.stands.page >= 0 ? rdFind(it.stands.page, it.stands.caption, it.stands.index) : nullptr; }
+MenuRow* rdPartTarget(const RdPart& p) { return p.kind == 3 ? nullptr : rdFind(p.page, p.label, p.cache); }
+// Page and index of a row that lives in the book.
+bool rdLocate(const MenuRow* item, int& page, int& index) {
+    for (size_t p = 0; p < g_book.sheets.size(); ++p) {
+        const auto& items = g_book.sheets[p].rows;
         if (!items.empty() && item >= items.data() && item < items.data() + items.size()) {
             page = static_cast<int>(p);
             index = static_cast<int>(item - items.data());
@@ -251,55 +277,55 @@ bool rdLocate(const Item* item, int& page, int& index) {
     return false;
 }
 // The row as shown: Home's rows point at a tab row; that row is drawn (merged, or pointing at a storage row).
-const Item& rdRowOf(const Item& it) {
-    const Item* cur = &it;
-    for (int depth = 0; depth < 3 && cur->refPage >= 0; ++depth) {
-        const Item* t = rdRefTarget(*cur);
-        if (!t || (t->refPage < 0 && t->parts.empty())) break;
+const MenuRow& rdRowOf(const MenuRow& it) {
+    const MenuRow* cur = &it;
+    for (int depth = 0; depth < 3 && cur->stands.page >= 0; ++depth) {
+        const MenuRow* t = rdRefTarget(*cur);
+        if (!t || (t->stands.page < 0 && t->stands.parts.empty())) break;
         cur = t;
     }
     return *cur;
 }
 // The storage row behind a single row (switch, value or action); nullptr for a merged row or a broken pointer.
-const Item* rdLeaf(const Item& it) {
-    const Item* cur = &it;
-    for (int depth = 0; depth < 4 && cur->refPage >= 0; ++depth) {
-        const Item* t = rdRefTarget(*cur);
+const MenuRow* rdLeaf(const MenuRow& it) {
+    const MenuRow* cur = &it;
+    for (int depth = 0; depth < 4 && cur->stands.page >= 0; ++depth) {
+        const MenuRow* t = rdRefTarget(*cur);
         if (!t) return nullptr;
         cur = t;
     }
-    return cur->parts.empty() ? cur : nullptr;
+    return cur->stands.parts.empty() ? cur : nullptr;
 }
-bool rdMissing(const Item& it) {
-    if (it.header) return false;
-    const Item& row = rdRowOf(it);
-    if (!row.parts.empty()) {
-        for (const RdPart& p : row.parts)
+bool rdMissing(const MenuRow& it) {
+    if (it.read.heading) return false;
+    const MenuRow& row = rdRowOf(it);
+    if (!row.stands.parts.empty()) {
+        for (const RdPart& p : row.stands.parts)
             if (p.kind == 3 || rdPartTarget(p)) return false;
         return true;
     }
-    return it.refPage >= 0 && !rdLeaf(it);
+    return it.stands.page >= 0 && !rdLeaf(it);
 }
-bool rdLabOnly(const Item& it) {
-    const Item& row = rdRowOf(it);
-    if (!row.parts.empty()) {
+bool rdLabOnly(const MenuRow& it) {
+    const MenuRow& row = rdRowOf(it);
+    if (!row.stands.parts.empty()) {
         bool any = false;
-        for (const RdPart& p : row.parts) {
+        for (const RdPart& p : row.stands.parts) {
             if (p.kind == 3) return false;
-            const Item* t = rdPartTarget(p);
+            const MenuRow* t = rdPartTarget(p);
             if (!t) continue;
-            if (!t->lab) return false;
+            if (!t->held.lab) return false;
             any = true;
         }
         return any;
     }
-    const Item* leaf = rdLeaf(it);
-    return leaf && leaf->lab;
+    const MenuRow* leaf = rdLeaf(it);
+    return leaf && leaf->held.lab;
 }
 // Rows of a tab: a Lab-only row is folded away while Labs is OFF ("+N Lab features" at the end of its section).
-bool rdVisible(const Item& it) { return !it.header && !rdMissing(it) && (g_labsEnabled || !rdLabOnly(it)); }
-bool rdAnyVisible(const Page& page) {
-    for (const Item& it : page.items)
+bool rdVisible(const MenuRow& it) { return !it.read.heading && !rdMissing(it) && (g_labsEnabled || !rdLabOnly(it)); }
+bool rdAnyVisible(const MenuSheet& page) {
+    for (const MenuRow& it : page.rows)
         if (rdVisible(it)) return true;
     return false;
 }
@@ -307,19 +333,24 @@ bool rdAnyVisible(const Page& page) {
 // Pages drawn by the new layout: every page but Home's catalogues/tools (workspaces), the Menu Keys page (key capture
 // list) and the Lua mod page (its own list semantics).
 bool rdUsesView(int page) {
-    return page != KEYS_P && page != LUA_P && !isWorkspacePage(page) && page >= 0 && static_cast<size_t>(page) < g_pages.size();
+    return page != KEYS_P && !isWorkspacePage(page) && page >= 0 && static_cast<size_t>(page) < g_book.sheets.size();
 }
 
 // ---------------------------------------------------------------------------------------------------- recent and pins
 // ---------------------------------------------------------------------------------------------------- maturity, specs
 // 0.8.3, uniform tooltips. The same levels as the wiki and docs/FEATURES.md, read from the row's text.
-const char* rdMaturity(const Item& leaf) {
-    const std::string& d = leaf.description;
+#include "confirmed_rows.inc"
+const char* rdMaturity(const MenuRow& leaf, const std::string& tab = "", const std::string& row = "") {
+    const std::string& d = leaf.help;
     for (const char* gap : {"no effect", "did not work", "does not work", "not working", "changed nothing"})
         if (d.find(gap) != std::string::npos) return "Known gap";
-    if (leaf.lab) return "Lab";
+    if (leaf.held.lab) return "Lab";
     if (d.find("onfirmed in game") != std::string::npos) return "Stable";
-    if (d.find("n testing") != std::string::npos) return "Testing";
+    if (!tab.empty()) {
+        const std::string key = tab + " \xE2\x80\xBA " + row;
+        for (const ConfirmedRow& c : kConfirmedRows) if (key == c.row) return "Stable";
+    }
+    if (leaf.testing || d.find("n testing") != std::string::npos) return "Testing";
     return "Released";
 }
 struct RdSpec { const char *tab, *row, *id, *pre, *failure; };
@@ -335,15 +366,17 @@ const RdSpec* rdSpecFor(const std::string& tab, const std::string& row) {
 std::deque<std::string> g_rdRecent;  // "page key \t row label", newest first, eight at most (0.8.3: kept across starts)
 bool g_rdRecentLoaded = false;
 void rdSaveRecent();
-bool writeFileAtomic(const std::filesystem::path& path, const std::string& text);  // upstream_features.inc
+bool writeFileAtomic(const std::filesystem::path& path, const std::string& text);  // platform_pages.inc
 std::vector<std::string> g_rdPins;
 bool g_rdPinsLoaded = false, g_rdHomeDirty = true;
+KeptFile g_rdPinsFile, g_rdRecentFile;
+std::string rdPinToday(const std::string& page, const std::string& label);
 
 std::string rdRowKey(int page, int index) {
-    if (page < 0 || static_cast<size_t>(page) >= g_pages.size()) return {};
-    const auto& items = g_pages[static_cast<size_t>(page)].items;
+    if (page < 0 || static_cast<size_t>(page) >= g_book.sheets.size()) return {};
+    const auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
     if (index < 0 || static_cast<size_t>(index) >= items.size()) return {};
-    return rdPageKey(page) + '\t' + vhui::stripLab(items[static_cast<size_t>(index)].label);
+    return rdPageKey(page) + '\t' + vhui::stripLab(items[static_cast<size_t>(index)].caption);
 }
 bool rdKeyRow(const std::string& key, int& page, int& index) {
     const size_t tab = key.find('\t');
@@ -351,14 +384,14 @@ bool rdKeyRow(const std::string& key, int& page, int& index) {
     page = rdPageOfKey(key.substr(0, tab));
     if (page < 0 || page == MAIN) return false;
     int cache = -1;
-    Item* item = rdFind(page, key.substr(tab + 1), cache);
+    MenuRow* item = rdFind(page, key.substr(tab + 1), cache);
     if (!item) return false;
     index = cache;
     return true;
 }
 // A row was used: Home's "Recent" (tab rows and sub-page rows only; Home itself and the storage pages never).
 void rdRecentPush(int page, int index) {
-    if (page == MAIN || rdIsStorage(page) || page >= static_cast<int>(g_pages.size())) return;
+    if (page == MAIN || rdIsStorage(page) || page >= static_cast<int>(g_book.sheets.size())) return;
     const std::string key = rdRowKey(page, index);
     if (key.empty()) return;
     for (auto it = g_rdRecent.begin(); it != g_rdRecent.end(); ++it)
@@ -368,38 +401,36 @@ void rdRecentPush(int page, int index) {
     g_rdHomeDirty = true;
     rdSaveRecent();
 }
-// History across game starts (0.8.3, ROADMAP.md P1 favourites and history): ViceMenu_Recent.ini beside the menu.
+// History across game starts (0.8.3, ROADMAP.md P1 favourites and history): VINCO_Recent.ini beside the menu.
 void rdSaveRecent() {
     std::string text = "# VINCO recently used rows (Home > Recent), newest first\n";
     for (const std::string& key : g_rdRecent) text += key + "\n";
-    writeFileAtomic(menuFile(L"ViceMenu_Recent.ini"), text);
+    g_rdRecentFile.write(menuFile(L"VINCO_Recent.ini"), text);
 }
 void rdLoadRecent() {
     if (g_rdRecentLoaded) return;
     g_rdRecentLoaded = true;
-    std::ifstream in(menuFile(L"ViceMenu_Recent.ini"), std::ios::binary);
-    std::string line;
-    while (in && std::getline(in, line) && g_rdRecent.size() < 8) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.empty() || line[0] == '#' || line.find('\t') == std::string::npos) continue;
-        g_rdRecent.push_back(line);
-    }
+    textcore::Lines file = g_rdRecentFile.read(menuFile(L"VINCO_Recent.ini"));
+    if (g_rdRecentFile.unread()) logLine("VINCO: VINCO_Recent.ini cannot be read just now: the list begins empty, and the file is left alone until the next start");
+    for (std::string_view line; g_rdRecent.size() < 8 && file.next(line);)
+        if (const size_t tab = line.find('\t'); tab != std::string_view::npos)
+            g_rdRecent.push_back(rdPinToday(std::string(line.substr(0, tab)), std::string(line.substr(tab + 1))));
 }
 void rdNoteUse(int page, int index) {
-    if (page < 0 || static_cast<size_t>(page) >= g_pages.size()) return;
-    const auto& items = g_pages[static_cast<size_t>(page)].items;
-    if (index < 0 || static_cast<size_t>(index) >= items.size() || items[static_cast<size_t>(index)].page >= 0) return;
+    if (page < 0 || static_cast<size_t>(page) >= g_book.sheets.size()) return;
+    const auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
+    if (index < 0 || static_cast<size_t>(index) >= items.size() || items[static_cast<size_t>(index)].opens >= 0) return;
     rdRecentPush(page, index);
 }
 
 // The tab row that shows a storage row (as a row or as one control of a merged row).
 bool rdFindViewRow(int storagePage, const std::string& label, int& page, int& index) {
     for (const RdTab& t : g_rdTabs) {
-        const auto& items = g_pages[static_cast<size_t>(t.page)].items;
+        const auto& items = g_book.sheets[static_cast<size_t>(t.page)].rows;
         for (size_t i = 0; i < items.size(); ++i) {
-            const Item& it = items[i];
-            bool hit = it.refPage == storagePage && it.refLabel == label;
-            for (const RdPart& p : it.parts) hit = hit || (p.page == storagePage && p.label == label);
+            const MenuRow& it = items[i];
+            bool hit = it.stands.page == storagePage && it.stands.caption == label;
+            for (const RdPart& p : it.stands.parts) hit = hit || (p.page == storagePage && p.label == label);
             if (hit) {
                 page = t.page;
                 index = static_cast<int>(i);
@@ -411,50 +442,64 @@ bool rdFindViewRow(int storagePage, const std::string& label, int& page, int& in
 }
 
 void rdSavePins() {
-    const auto path = menuFile(L"ViceMenu_Pins.ini");
-    if (path.empty()) return;
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out << "# VINCO pinned rows (Home > Now): page or tab, a tab, then the row label. NUM + or a right click pins.\n";
-    for (const std::string& key : g_rdPins) out << key << '\n';
+    if (g_rdPinsFile.unread()) return;
+    std::string text = "# VINCO pinned rows (Home > Now): page or tab, a tab, then the row label. NUM + or a right click pins.\n";
+    for (const std::string& key : g_rdPins) text += key + "\n";
+    if (!g_rdPinsFile.write(menuFile(L"VINCO_Pins.ini"), text)) logLine("VINCO: VINCO_Pins.ini could not be written");
 }
+// What a row is called today, asked with any name it ever had. Pins, row keys and mods name it without "  [Lab]", but the table of renamed
+// rows has it.
+std::string rdLabelToday(const std::string& label) {
+    std::string now = newRowLabel(label);
+    if (now == label) {
+        const std::string lab = label + "  [Lab]", other = newRowLabel(lab);
+        if (other != lab) now = other;
+    }
+    return vhui::stripLab(now);
+}
+// The same for "Wanted level \xE2\x80\xBA SET", a row and one of its controls.
+std::string rdRowToday(const std::string& row) {
+    constexpr const char* kIn = " \xE2\x80\xBA ";
+    const size_t cut = row.rfind(kIn);
+    if (cut == std::string::npos) return rdLabelToday(row);
+    return rdLabelToday(row.substr(0, cut)) + kIn + rdLabelToday(row.substr(cut + std::strlen(kIn)));
+}
+// A pin as it is kept: page or tab, a tab, the label.
+std::string rdPinToday(const std::string& page, const std::string& label) { return page + '\t' + rdLabelToday(label); }
 void rdLoadPins() {
     if (g_rdPinsLoaded) return;
     g_rdPinsLoaded = true;
     g_rdPins.clear();
-    const auto path = menuFile(L"ViceMenu_Pins.ini");
-    std::ifstream in(path, std::ios::binary);
-    if (in) {
-        std::string line;
-        while (std::getline(in, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.empty() || line[0] == '#' || line.find('\t') == std::string::npos) continue;
-            g_rdPins.push_back(line);
-        }
+    const auto add = [](std::string key) {
+        if (std::find(g_rdPins.begin(), g_rdPins.end(), key) == g_rdPins.end()) g_rdPins.push_back(std::move(key));
+    };
+    textcore::Lines file = g_rdPinsFile.read(menuFile(L"VINCO_Pins.ini"));
+    if (file.state() != filecore::Read::notThere) {  // there, but empty: you took all pins away
+        if (g_rdPinsFile.unread()) logLine("VINCO: VINCO_Pins.ini cannot be read just now: no pins, and the file is left alone until the next start");
+        for (std::string_view line; file.next(line);)
+            if (const size_t tab = line.find('\t'); tab != std::string_view::npos)
+                add(rdPinToday(std::string(line.substr(0, tab)), std::string(line.substr(tab + 1))));
         return;
     }
-    // First start: the old quick toggles and the three most used actions.
-    const std::pair<int, const char*> defaults[] = {
-        {PLAYER_P, "God mode"}, {WANTED_P, "Never wanted"}, {VEHICLE_P, "Indestructible"}, {VEHICLE_P, "Auto repair"},
-        {TIME_P, "Freeze clock"}, {PLAYER_P, "Heal and restore vitals"}, {VEHICLE_P, "Repair and clean"},
-        {TELEPORT_P, "To map waypoint"}};
-    for (const auto& [storage, label] : defaults) {
+    constexpr struct { int page; const char* label; } kFirst[] = {
+        {PLAYER_P, "God mode"}, {WANTED_P, "Never wanted"}, {VEHICLE_P, "Indestructible"}, {VEHICLE_P, "Auto repair"}, {TIME_P, "Stop the clock"},
+        {PLAYER_P, "Heal completely"}, {VEHICLE_P, "Repair and clean"}, {TELEPORT_P, "Go to your waypoint"}};
+    for (const auto& first : kFirst) {
         int page = -1, index = -1;
-        if (rdFindViewRow(storage, label, page, index)) {
-            const std::string key = rdRowKey(page, index);
-            if (std::find(g_rdPins.begin(), g_rdPins.end(), key) == g_rdPins.end()) g_rdPins.push_back(key);
-        }
+        if (!rdFindViewRow(first.page, first.label, page, index)) continue;
+        if (std::string key = rdRowKey(page, index); !key.empty()) add(std::move(key));
     }
 }
 bool rdPinned(int page, int index) {
     rdLoadPins();
-    const Item* item = page >= 0 && static_cast<size_t>(page) < g_pages.size() && index >= 0 &&
-                               static_cast<size_t>(index) < g_pages[static_cast<size_t>(page)].items.size()
-                           ? &g_pages[static_cast<size_t>(page)].items[static_cast<size_t>(index)]
+    const MenuRow* item = page >= 0 && static_cast<size_t>(page) < g_book.sheets.size() && index >= 0 &&
+                               static_cast<size_t>(index) < g_book.sheets[static_cast<size_t>(page)].rows.size()
+                           ? &g_book.sheets[static_cast<size_t>(page)].rows[static_cast<size_t>(index)]
                            : nullptr;
     if (!item) return false;
     if (page == MAIN) {  // a Home row is pinned when it points at a pinned row
         int p = -1, i = -1;
-        const Item* t = rdRefTarget(*item);
+        const MenuRow* t = rdRefTarget(*item);
         return t && rdLocate(t, p, i) && rdPinned(p, i);
     }
     return std::find(g_rdPins.begin(), g_rdPins.end(), rdRowKey(page, index)) != g_rdPins.end();
@@ -462,19 +507,19 @@ bool rdPinned(int page, int index) {
 void rdPinToggle(int page, int index) {
     rdLoadPins();
     if (page == MAIN) {  // on Home: the row it points at
-        if (index < 0 || static_cast<size_t>(index) >= g_pages[MAIN].items.size()) return;
+        if (index < 0 || static_cast<size_t>(index) >= g_book.sheets[MAIN].rows.size()) return;
         int p = -1, i = -1;
-        const Item* t = rdRefTarget(g_pages[MAIN].items[static_cast<size_t>(index)]);
+        const MenuRow* t = rdRefTarget(g_book.sheets[MAIN].rows[static_cast<size_t>(index)]);
         if (!t || !rdLocate(t, p, i)) return;
         page = p;
         index = i;
     }
-    if (rdIsStorage(page) || page < 0 || static_cast<size_t>(page) >= g_pages.size()) return;
-    const auto& items = g_pages[static_cast<size_t>(page)].items;
-    if (index < 0 || static_cast<size_t>(index) >= items.size() || items[static_cast<size_t>(index)].header) return;
+    if (rdIsStorage(page) || page < 0 || static_cast<size_t>(page) >= g_book.sheets.size()) return;
+    const auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
+    if (index < 0 || static_cast<size_t>(index) >= items.size() || items[static_cast<size_t>(index)].read.heading) return;
     const std::string key = rdRowKey(page, index);
     const auto at = std::find(g_rdPins.begin(), g_rdPins.end(), key);
-    const std::string name = vhui::stripLab(items[static_cast<size_t>(index)].label);
+    const std::string name = vhui::stripLab(items[static_cast<size_t>(index)].caption);
     if (at != g_rdPins.end()) {
         g_rdPins.erase(at);
         notify("Unpinned: " + name);
@@ -490,41 +535,51 @@ void rdPinToggle(int page, int index) {
 void rdRebuildHome() {
     rdLoadPins();
     g_rdHomeDirty = false;
-    std::vector<Item> rows;
+    std::vector<MenuRow> rows;
     auto add = [&](const std::string& key) {
         int page = -1, index = -1;
         if (!rdKeyRow(key, page, index)) return;
-        Item h;
-        h.label = vhui::stripLab(g_pages[static_cast<size_t>(page)].items[static_cast<size_t>(index)].label);
-        h.refPage = page;
-        h.refLabel = h.label;
-        h.refCache = index;
-        h.was = rdPageKey(page);
+        MenuRow h;
+        h.caption = vhui::stripLab(g_book.sheets[static_cast<size_t>(page)].rows[static_cast<size_t>(index)].caption);
+        h.stands.page = page;
+        h.stands.caption = h.caption;
+        h.stands.index = index;
+        h.formerly = rdPageKey(page);
         rows.push_back(std::move(h));
     };
-    rows.push_back(section("Pinned"));
+    rows.push_back(headline("Pinned"));
     for (const std::string& key : g_rdPins) add(key);
     if (rows.size() == 1) {
-        Item hint;  // a plain line: no button
-        hint.label = "Nothing pinned yet: NUM + or a right click on any row pins it here";
-        hint.description = "Select any row in a tab and press NUM + (or right-click it): it shows up here. Press it again to unpin.";
+        MenuRow hint;  // a plain line: no button
+        hint.caption = "Nothing pinned yet: NUM + or a right click on any row pins it here";
+        hint.help = "Select any row in a tab and press NUM + (or right-click it): it shows up here. Press it again to unpin.";
         rows.push_back(std::move(hint));
     }
-    rows.push_back(section("Recent"));
+    rows.push_back(headline("Recent"));
     const size_t before = rows.size();
     rdLoadRecent();
     for (const std::string& key : g_rdRecent) add(key);
     if (rows.size() == before) {
-        Item hint;  // a plain line: no button
-        hint.label = "The last five rows you use show up here";
-        hint.description = "Every row you run or change in a tab lands here, newest first.";
+        MenuRow hint;  // a plain line: no button
+        hint.caption = "The last five rows you use show up here";
+        hint.help = "Every row you run or change in a tab lands here, newest first.";
         rows.push_back(std::move(hint));
     }
-    g_pages[MAIN].items = std::move(rows);
-    if (!g_cursor.empty()) g_cursor[MAIN] = std::clamp(g_cursor[MAIN], 0, static_cast<int>(g_pages[MAIN].items.size()) - 1);
+    g_book.sheets[MAIN].rows = std::move(rows);
+    if (!g_book.chosen.empty()) g_book.chosen[MAIN] = std::clamp(g_book.chosen[MAIN], 0, static_cast<int>(g_book.sheets[MAIN].rows.size()) - 1);
 }
 
-// Home: switches that are ON now and were OFF at start, on the pages of play (not settings or research).
+// Home: switches that are ON now and were OFF at start, on the pages of play (not settings or research). Cheats and
+// functions only (2026-12-21): no widgets and displays, and nothing a Lua mod switched on (vh.row) - that is the mod's.
+std::set<const bool*> g_rdByMod;
+bool hiddenByMod(const bool* flag) { return g_rdByMod.count(flag) != 0; }
+void byYou(const bool* flag) { g_rdByMod.erase(flag); }  // you used the row yourself: from now on it is yours
+bool rdNoCheat(const bool* flag) {
+    for (const bool* f : {&g_wish.screen.dial, &g_wish.screen.place, &vhgs::g_modMeters, &vhgs::g_status, &vhgs::g_cruiseKeys, &vhgs::g_tripOn, &vhgs::g_widgetsHidden,
+                          &g_hideGameHud, &g_hideGameRadar, &g_cleanMode})
+        if (f == flag) return true;
+    return g_rdByMod.count(flag) != 0;
+}
 struct RdActive { int page = 0, item = 0; std::string label; };
 std::vector<RdActive> g_rdActive;
 ULONGLONG g_rdActiveAt = 0;
@@ -535,18 +590,20 @@ const std::vector<RdActive>& rdActiveNow() {
     g_rdActive.clear();
     for (int page : {PLAYER_P, WANTED_P, CASH_P, WEAPONS_P, VEHICLE_P, DRIVING_P, TELEPORT_P, TIME_P, WEATHER_P, WORLD_P,
                      MISC_P, STORY_P, PEOPLE_P, SQUAD_P}) {
-        const Page& p = g_pages[static_cast<size_t>(page)];
-        for (size_t i = 0; i < p.items.size(); ++i) {
-            const Item& it = p.items[i];
-            if (!it.flag || !*it.flag || it.header) continue;
+        const MenuSheet& p = g_book.sheets[static_cast<size_t>(page)];
+        for (size_t i = 0; i < p.rows.size(); ++i) {
+            const MenuRow& it = p.rows[i];
+            if (!it.onOff.at || it.read.heading) continue;
+            if (!*it.onOff.at) { g_rdByMod.erase(it.onOff.at); continue; }
+            if (rdNoCheat(it.onOff.at)) continue;
             const auto start = g_startValues.find(settingKey(p, it));
             if (start != g_startValues.end() && start->second.value != 0) continue;  // ON by default: not news
-            RdActive a{page, static_cast<int>(i), vhui::stripLab(it.label)};
+            RdActive a{page, static_cast<int>(i), vhui::stripLab(it.caption)};
             int vp = -1, vi = -1;
-            const std::string label = vhui::stripLab(it.label);
+            const std::string label = vhui::stripLab(it.caption);
             if (rdFindViewRow(page, label, vp, vi)) {
-                const Item& row = g_pages[static_cast<size_t>(vp)].items[static_cast<size_t>(vi)];
-                if (row.parts.empty()) a.label = row.label;
+                const MenuRow& row = g_book.sheets[static_cast<size_t>(vp)].rows[static_cast<size_t>(vi)];
+                if (row.stands.parts.empty()) a.label = row.caption;
             }
             g_rdActive.push_back(std::move(a));
         }
@@ -569,24 +626,24 @@ void rdChipClick(int arg) {
 // ---------------------------------------------------------------------------------------------------- merged rows
 int g_rdFocus = 0;        // control of the merged row under the cursor
 int g_rdFocusRow = -1;    // page * 4096 + row it belongs to
-int rdFirstValue(const Item& row) {
-    for (size_t i = 0; i < row.parts.size(); ++i)
-        if (row.parts[i].kind == 1) return static_cast<int>(i);
+int rdFirstValue(const MenuRow& row) {
+    for (size_t i = 0; i < row.stands.parts.size(); ++i)
+        if (row.stands.parts[i].kind == 1) return static_cast<int>(i);
     return -1;
 }
-int rdPrimary(const Item& row) {
-    for (size_t i = 0; i < row.parts.size(); ++i)
-        if (row.parts[i].kind != 1) return static_cast<int>(i);
+int rdPrimary(const MenuRow& row) {
+    for (size_t i = 0; i < row.stands.parts.size(); ++i)
+        if (row.stands.parts[i].kind != 1) return static_cast<int>(i);
     return 0;
 }
-int& rdFocusFor(int page, int index, const Item& row) {
+int& rdFocusFor(int page, int index, const MenuRow& row) {
     const int key = page * 4096 + index;
     if (g_rdFocusRow != key) {
         g_rdFocusRow = key;
         const int v = rdFirstValue(row);
         g_rdFocus = v >= 0 ? v : rdPrimary(row);
     }
-    g_rdFocus = std::clamp(g_rdFocus, 0, std::max(0, static_cast<int>(row.parts.size()) - 1));
+    g_rdFocus = std::clamp(g_rdFocus, 0, std::max(0, static_cast<int>(row.stands.parts.size()) - 1));
     return g_rdFocus;
 }
 // Runs a storage or sub-page row. A row that starts typing a name (Save the car I'm in, Save here with a name) shows
@@ -596,38 +653,38 @@ void rdRunOn(int tp, int ti, int direction, bool confirmed) {
     activateOption(tp, ti, direction, confirmed);
     if (!typing && g_textEdit.load() && !rdIsStorage(tp) && textEditPage() == tp) {
         selectMenuPage(tp);
-        g_cursor[static_cast<size_t>(tp)] = ti;
+        g_book.chosen[static_cast<size_t>(tp)] = ti;
     }
 }
 bool rdPartUsable(const RdPart& p) {
     if (p.kind == 3) return true;
-    const Item* t = rdPartTarget(p);
-    return t && !t->disabled;
+    const MenuRow* t = rdPartTarget(p);
+    return t && !t->held.locked;
 }
 void rdActivatePart(int page, int index, int part, int direction, bool confirmed) {
-    if (page < 0 || static_cast<size_t>(page) >= g_pages.size()) return;
-    auto& items = g_pages[static_cast<size_t>(page)].items;
+    if (page < 0 || static_cast<size_t>(page) >= g_book.sheets.size()) return;
+    auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
     if (index < 0 || static_cast<size_t>(index) >= items.size()) return;
-    const Item& row = rdRowOf(items[static_cast<size_t>(index)]);
-    if (part < 0 || static_cast<size_t>(part) >= row.parts.size()) return;
-    const RdPart& p = row.parts[static_cast<size_t>(part)];
+    const MenuRow& row = rdRowOf(items[static_cast<size_t>(index)]);
+    if (part < 0 || static_cast<size_t>(part) >= row.stands.parts.size()) return;
+    const RdPart& p = row.stands.parts[static_cast<size_t>(part)];
     int vp = page, vi = index;
     rdLocate(&row, vp, vi);
     if (p.kind == 3) {
         rdRecentPush(vp, vi);
         return selectMenuPage(p.page);
     }
-    Item* t = rdPartTarget(p);
+    MenuRow* t = rdPartTarget(p);
     if (!t) return notify("This control is not available right now");
-    if (t->disabled) return notify(t->lab ? "Lab feature: turn on SETTINGS > Labs first" : "Not available in this build");
+    if (t->held.locked) return notify(t->held.lab ? "Lab feature: turn on SETTINGS > Labs first" : "Not available in this build");
     int tp = -1, ti = -1;
     if (!rdLocate(t, tp, ti)) return;
     rdRecentPush(vp, vi);
     if (p.kind == 1) {  // a value steps at once, like NUM 4/6 on the old list
-        if (!t->value || t->options.empty()) return;
-        const int n = static_cast<int>(t->options.size());
-        *t->value = (*t->value + (direction ? direction : 1) + n) % n;
-        if (t->onChoice) t->onChoice(*t->value);
+        if (!t->oneOf.at || t->oneOf.texts.empty()) return;
+        const int n = static_cast<int>(t->oneOf.texts.size());
+        *t->oneOf.at = (*t->oneOf.at + (direction ? direction : 1) + n) % n;
+        callRow(t->oneOf.then, *t->oneOf.at);
         return;
     }
     rdRunOn(tp, ti, p.kind == 2 ? 0 : direction, confirmed);
@@ -635,64 +692,75 @@ void rdActivatePart(int page, int index, int part, int direction, bool confirmed
 
 // activateOption on a row of a tab or of Home: run the row it points at (its own question, Lab lock and log line).
 void rdActivate(int page, int index, int direction, bool confirmed) {
-    Item& it = g_pages[static_cast<size_t>(page)].items[static_cast<size_t>(index)];
-    const Item& row = rdRowOf(it);
-    if (!row.parts.empty()) {
+    MenuRow& it = g_book.sheets[static_cast<size_t>(page)].rows[static_cast<size_t>(index)];
+    const MenuRow& row = rdRowOf(it);
+    if (!row.stands.parts.empty()) {
         int part = rdFocusFor(page, index, row);
         if (direction != 0) {  // NUM 4/6 or a click on a value: the focused value, else the first one
-            if (row.parts[static_cast<size_t>(part)].kind != 1) part = rdFirstValue(row);
+            if (row.stands.parts[static_cast<size_t>(part)].kind != 1) part = rdFirstValue(row);
             if (part < 0) return;
-        } else if (row.parts[static_cast<size_t>(part)].kind == 1) {
+        } else if (row.stands.parts[static_cast<size_t>(part)].kind == 1) {
             part = rdPrimary(row);  // NUM 5 on a value runs the first button
-            if (row.parts[static_cast<size_t>(part)].kind == 1) direction = 1;
+            if (row.stands.parts[static_cast<size_t>(part)].kind == 1) direction = 1;
         }
         return rdActivatePart(page, index, part, direction, confirmed);
     }
-    Item* t = rdRefTarget(it);
+    MenuRow* t = rdRefTarget(it);
     if (!t) return notify("This row is not available right now");
     int tp = -1, ti = -1;
     if (!rdLocate(t, tp, ti)) return;
-    if (t->refPage < 0 && t->parts.empty() && t->page < 0) rdRecentPush(page, index);
-    if (direction != 0 && t->value && !t->options.empty() && !t->disabled) {  // values step without a question
-        const int n = static_cast<int>(t->options.size());
-        *t->value = (*t->value + direction + n) % n;
-        if (t->onChoice) t->onChoice(*t->value);
+    if (t->stands.page < 0 && t->stands.parts.empty() && t->opens < 0) rdRecentPush(page, index);
+    if (direction != 0 && t->oneOf.at && !t->oneOf.texts.empty() && !t->held.locked) {  // values step without a question
+        const int n = static_cast<int>(t->oneOf.texts.size());
+        *t->oneOf.at = (*t->oneOf.at + direction + n) % n;
+        callRow(t->oneOf.then, *t->oneOf.at);
         return;
     }
-    if (direction != 0 && !t->value && t->refPage < 0 && t->parts.empty()) return;  // NUM 4/6 never runs an action
+    if (direction != 0 && !t->oneOf.at && t->stands.page < 0 && t->stands.parts.empty()) return;  // NUM 4/6 never runs an action
     rdRunOn(tp, ti, direction, confirmed);
 }
 
 // ---------------------------------------------------------------------------------------------------- geometry
 struct RdPartBox { vhhub::Rect r; int part = 0; };
-std::string rdValueText(const Item* t) {
-    if (!t || !t->value || t->options.empty()) return "-";
-    return t->options[static_cast<size_t>(std::clamp(*t->value, 0, static_cast<int>(t->options.size()) - 1))];
+std::string rdValueText(const MenuRow* t) {
+    if (!t || !t->oneOf.at || t->oneOf.texts.empty()) return "-";
+    return t->oneOf.texts[static_cast<size_t>(std::clamp(*t->oneOf.at, 0, static_cast<int>(t->oneOf.texts.size()) - 1))];
+}
+// The word on a value of a merged row. Two short words mean something else elsewhere in the menu, and the language
+// table has one text for each: "Back" is the way back, "Set" is a button. The row keys keep the short words.
+std::string rdCaption(const std::string& part) {
+    return part == "Back" ? "BACK AND NECK" : part == "Set" ? "NO." : vhui::upper(part);
+}
+// What stands on a control of a merged row. A word with two meanings has a line of its own in the lang files ("Level it | LEVEL").
+std::string rdPartText(const RdPart& p) {
+    const MenuRow* t = rdPartTarget(p);
+    const std::string* own = t ? vhlang::named(vhui::stripLab(t->caption), p.text) : nullptr;
+    return own ? *own : p.text;
 }
 float rdPartWidth(const RdPart& p) {
     switch (p.kind) {
         case 1: {
-            const float cap = p.text.empty() ? 0.f : vhui::textW(p.text, 10.5f, true) + 10.f;
-            return cap + std::clamp(vhui::textW(vhui::clip(rdValueText(rdPartTarget(p)), 22), 13.f) + 52.f, 110.f, 230.f);
+            const float cap = p.text.empty() ? 0.f : vhui::textW(rdCaption(rdPartText(p)), 10.5f) + 10.f;
+            return cap + std::clamp(vhui::textW(rdValueText(rdPartTarget(p)), 13.f) + 52.f, 110.f, 230.f);
         }
-        case 2: return vhui::textW(p.text, 11.5f, true) + 46.f;
-        case 3: return vhui::textW(p.text, 12.f, true) + 44.f;
+        case 2: return vhui::textW(vhui::upper(rdPartText(p)), 11.5f) + 46.f;
+        case 3: return vhui::textW(rdPartText(p), 12.f, true) + 44.f;
         default: {
-            const Item* t = rdPartTarget(p);  // a row that asks first shows " ..." on its button
-            return std::max(64.f, vhui::textW(p.text, 12.f, true) + 30.f + (t && !t->confirm.empty() ? 20.f : 0.f));
+            const MenuRow* t = rdPartTarget(p);  // a row that asks first shows " ..." on its button
+            return std::max(64.f, vhui::textW(rdPartText(p), 12.f, true) + 30.f + (t && !t->held.question.empty() ? 20.f : 0.f));
         }
     }
 }
-float rdLabelWidth(const std::string& label) { return vhui::textW(label, 14.5f) + 30.f; }
+float rdLabelWidth(const std::string& label) { return vhui::textW(label, rdv::kLabelPx) + 30.f; }
 // Places the controls of a merged row: on the label's line when they fit, else in lines below it.
-int rdPartBoxes(const Item& row, const std::string& label, const vhhub::Rect& r, std::vector<RdPartBox>* out) {
+int rdPartBoxes(const MenuRow& row, const std::string& label, const vhhub::Rect& r, std::vector<RdPartBox>* out) {
     float total = 0.f;
-    for (const RdPart& p : row.parts) total += rdPartWidth(p) + 8.f;
+    for (const RdPart& p : row.stands.parts) total += rdPartWidth(p) + 8.f;
     const float labelW = std::min(rdLabelWidth(label) + 40.f, r.w * 0.55f);
     if (labelW + total + 12.f <= r.w) {
         float x = r.x + r.w - 10.f - total + 8.f;
-        for (size_t i = 0; i < row.parts.size(); ++i) {
-            const float w = rdPartWidth(row.parts[i]);
+        for (size_t i = 0; i < row.stands.parts.size(); ++i) {
+            const float w = rdPartWidth(row.stands.parts[i]);
             if (out) out->push_back({{x, r.y + 5.f, w, rdv::kRowH - 10.f}, static_cast<int>(i)});
             x += w + 8.f;
         }
@@ -702,8 +770,8 @@ int rdPartBoxes(const Item& row, const std::string& label, const vhhub::Rect& r,
     float x = r.x + 18.f;
     float y = r.y + rdv::kRowH - 4.f;
     bool lineStarted = false;
-    for (size_t i = 0; i < row.parts.size(); ++i) {
-        const float w = std::min(rdPartWidth(row.parts[i]), r.w - 36.f);
+    for (size_t i = 0; i < row.stands.parts.size(); ++i) {
+        const float w = std::min(rdPartWidth(row.stands.parts[i]), r.w - 36.f);
         if (!lineStarted || x + w > r.x + r.w - 10.f) {
             if (lineStarted) y += rdv::kLineH;
             x = r.x + 18.f;
@@ -715,10 +783,14 @@ int rdPartBoxes(const Item& row, const std::string& label, const vhhub::Rect& r,
     }
     return lines;
 }
-float rdRowHeight(const Item& it) {
-    const Item& row = rdRowOf(it);
-    if (row.parts.empty()) return rdv::kRowH;
-    const int lines = rdPartBoxes(row, it.label, {0, 0, rdv::kColW - 2 * rdv::kCardPad, rdv::kRowH}, nullptr);
+std::vector<vhlang::Shown> rdNoteLines(const std::string& s) {
+    return vhhub::wrapTo(s, 14.f, rdv::kColW - 2 * rdv::kCardPad - 32.f, 6);
+}
+float rdRowHeight(const MenuRow& it) {
+    const MenuRow& row = rdRowOf(it);
+    if (it.read.lines) return 18.f + 21.f * static_cast<float>(rdNoteLines(it.caption).size());
+    if (row.stands.parts.empty()) return rdv::kRowH;
+    const int lines = rdPartBoxes(row, it.caption, {0, 0, rdv::kColW - 2 * rdv::kCardPad, rdv::kRowH}, nullptr);
     return rdv::kRowH + (lines - 1) * rdv::kLineH - (lines > 1 ? 4.f : 0.f);
 }
 
@@ -731,12 +803,12 @@ RdLayout rdBuildLayout(int pageIndex, float top) {
     RdLayout L;
     L.page = pageIndex;
     L.top = top;
-    const Page& page = g_pages[static_cast<size_t>(pageIndex)];
+    const MenuSheet& page = g_book.sheets[static_cast<size_t>(pageIndex)];
     struct Sec { int header = -1; std::vector<int> rows; int labHidden = 0; };
     std::vector<Sec> secs;
-    for (size_t i = 0; i < page.items.size(); ++i) {
-        const Item& it = page.items[i];
-        if (it.header) {
+    for (size_t i = 0; i < page.rows.size(); ++i) {
+        const MenuRow& it = page.rows[i];
+        if (it.read.heading) {
             secs.push_back({static_cast<int>(i), {}, 0});
             continue;
         }
@@ -757,7 +829,7 @@ RdLayout rdBuildLayout(int pageIndex, float top) {
     float total = 0.f;
     for (const Sec& s : secs) {
         float h = rdv::kCardPad * 2 + (s.header >= 0 ? rdv::kSecHead : 0.f);
-        for (int r : s.rows) h += rdRowHeight(page.items[static_cast<size_t>(r)]) + (rdv::kRowPitch - rdv::kRowH);
+        for (int r : s.rows) h += rdRowHeight(page.rows[static_cast<size_t>(r)]) + (rdv::kRowPitch - rdv::kRowH);
         if (s.labHidden) h += rdv::kLabLine;
         if (s.rows.empty() && !s.labHidden) h = 0.f;  // nothing to show in it
         heights.push_back(h);
@@ -778,7 +850,7 @@ RdLayout rdBuildLayout(int pageIndex, float top) {
         card.labHidden = secs[s].labHidden;
         float y = card.y + rdv::kCardPad + (card.header >= 0 ? rdv::kSecHead : 0.f);
         for (int r : secs[s].rows) {
-            const float h = rdRowHeight(page.items[static_cast<size_t>(r)]);
+            const float h = rdRowHeight(page.rows[static_cast<size_t>(r)]);
             L.slots.push_back({r, col, y, h});
             y += h + (rdv::kRowPitch - rdv::kRowH);
         }
@@ -792,13 +864,13 @@ RdLayout rdBuildLayout(int pageIndex, float top) {
 // ---------------------------------------------------------------------------------------------------- drawing
 std::vector<float> g_rdScroll;
 float& rdScroll(int page) {
-    if (g_rdScroll.size() < g_pages.size()) g_rdScroll.resize(g_pages.size(), 0.f);
+    if (g_rdScroll.size() < g_book.sheets.size()) g_rdScroll.resize(g_book.sheets.size(), 0.f);
     return g_rdScroll[static_cast<size_t>(page)];
 }
 float rdColX(int col) { return rdv::kViewX + col * (rdv::kColW + rdv::kGap); }
 
 void rdDrawSwitch(const vhhub::Rect& c, bool on, bool usable) {
-    vhhub::TC(on ? "ON" : "OFF", c.x, c.y, c.h, 11.5f, on ? vhui::kMint : vhui::kMuted);
+    if (!vhtheme::studio() || on) vhhub::TC(on ? "ON" : "OFF", c.x + (vhtheme::studio() ? 14.f : 0.f), c.y, c.h, 11.5f, on ? vhui::kMint : vhui::kMuted);  // Studio: the grey switch says OFF by itself
     vhhub::switchGraphic(c.x + c.w, c.y + c.h / 2, on, usable);
 }
 void rdDrawStepper(const vhhub::Rect& c, const std::string& caption, const std::string& value, bool focused, bool usable) {
@@ -806,35 +878,36 @@ void rdDrawStepper(const vhhub::Rect& c, const std::string& caption, const std::
     vhhub::softFrame(c, focused ? vhhub::alpha(vhui::kMint, 0xA0) : vhui::kLine, vhui::kRadControl);
     float x = c.x + 10.f;
     if (!caption.empty()) {
-        vhhub::TC(vhui::upper(caption), x, c.y, c.h, 10.5f, vhui::kDimText);
-        x += vhui::textW(caption, 10.5f, true) + 10.f;
+        vhhub::TC(rdCaption(caption), x, c.y, c.h, 10.5f, vhui::kDimText);
+        x += vhui::textW(rdCaption(caption), 10.5f) + 10.f;
     }
     vhhub::TC("\xE2\x80\xB9", x + 4, c.y, c.h, 18, focused ? vhui::kMint : vhui::kMuted);
-    vhhub::TC(vhui::clip(value, 22), (x + c.x + c.w) / 2, c.y, c.h, 13.f, usable ? vhui::kText : vhui::kDimText, 1);
+    const float room = c.x + c.w - x - 40.f;  // between the two arrows
+    vhhub::TC(vhui::cutTo(value, 13.f, room), (x + c.x + c.w) / 2, c.y, c.h, 13.f, usable ? vhui::kText : vhui::kDimText, 1);
     vhhub::TC("\xE2\x80\xBA", c.x + c.w - 10, c.y, c.h, 18, focused ? vhui::kMint : vhui::kMuted, 2);
 }
 void rdDrawPart(const RdPart& p, const vhhub::Rect& r, bool focused, bool rowSelected) {
-    const Item* t = rdPartTarget(p);
+    const MenuRow* t = rdPartTarget(p);
     const bool usable = rdPartUsable(p);
     switch (p.kind) {
-        case 1: rdDrawStepper(r, p.text, rdValueText(t), focused && rowSelected, usable); break;
+        case 1: rdDrawStepper(r, rdPartText(p), rdValueText(t), focused && rowSelected, usable); break;
         case 2: {
-            const bool on = t && t->flag && *t->flag;
+            const bool on = t && t->onOff.at && *t->onOff.at;
             vhhub::softR(r, on ? vhhub::alpha(vhui::kMint, 0x26) : vhui::kCard, vhui::kRadControl);
             vhhub::softFrame(r, focused && rowSelected ? vhui::kMint : on ? vhhub::alpha(vhui::kMint, 0x90) : vhui::kLine, vhui::kRadControl);
             vhhub::softR({r.x + 12, r.y + r.h / 2 - 5, 10, 10}, on ? vhui::kMint : vhui::kTrack, 5);
-            vhhub::TC(vhui::upper(p.text), r.x + 30, r.y, r.h, 11.5f, !usable ? vhui::kDimText : on ? vhui::kMint : vhui::kSoft);
+            vhhub::TC(vhui::upper(rdPartText(p)), r.x + 30, r.y, r.h, 11.5f, !usable ? vhui::kDimText : on ? vhui::kMint : vhui::kSoft);
             break;
         }
         case 3:
-            vhui::button(r, p.text + "  \xE2\x80\xBA", vhui::kOutline, 12.f);
+            vhui::button(r, rdPartText(p) + "  \xE2\x80\xBA", vhui::kOutline, 12.f);
             break;
         default: {
-            const bool confirm = t && !t->confirm.empty();
-            const std::string text = p.text + (confirm ? " \xE2\x80\xA6" : "");
-            if (!usable) vhui::button(r, t && t->lab ? "LAB" : text, vhui::kLocked, 11.5f);
-            else if (focused && rowSelected) vhui::button(r, text, t && t->destructive ? vhui::kDanger : vhui::kPrimary, 12.f);
-            else vhui::button(r, text, t && t->destructive ? vhui::kDanger : vhui::kQuiet, 12.f);
+            const bool confirm = t && !t->held.question.empty();
+            const std::string text = rdPartText(p) + (confirm ? " \xE2\x80\xA6" : "");
+            if (!usable) vhui::button(r, t && t->held.lab ? "LAB" : text, vhui::kLocked, 11.5f);
+            else if (focused && rowSelected) vhui::button(r, text, t && t->held.red ? vhui::kDanger : vhui::kPrimary, 12.f);
+            else vhui::button(r, text, t && t->held.red ? vhui::kDanger : vhui::kQuiet, 12.f);
             break;
         }
     }
@@ -843,84 +916,101 @@ void rdDrawPart(const RdPart& p, const vhhub::Rect& r, bool focused, bool rowSel
 
 // One row: label (badges), then its control(s). The row selects; the controls act (same hit kinds as the old list).
 void rdDrawRow(int page, int index, const vhhub::Rect& r, bool selected) {
-    const Item& it = g_pages[static_cast<size_t>(page)].items[static_cast<size_t>(index)];
-    const Item& row = rdRowOf(it);
-    const Item* leaf = row.parts.empty() ? rdLeaf(it) : nullptr;
+    const MenuRow& it = g_book.sheets[static_cast<size_t>(page)].rows[static_cast<size_t>(index)];
+    const MenuRow& row = rdRowOf(it);
+    const MenuRow* leaf = row.stands.parts.empty() ? rdLeaf(it) : nullptr;
     vhhub::softR(r, selected ? vhui::kSelected : vhui::kCardAlt, vhui::kRadControl);
     if (selected) {
         vhhub::softFrame(r, vhhub::alpha(vhui::kMint, 0x50), vhui::kRadControl);
         vhhub::softR({r.x, r.y + 8, 3, std::min(r.h, rdv::kRowH) - 16}, vhui::kMint, 2);
     }
     hitRect(r, HIT_OPTION_SELECT, index);
-    const bool lab = row.parts.empty() ? (leaf && leaf->lab) : rdLabOnly(it);
-    const bool risky = row.parts.empty() ? (leaf && !leaf->risk.empty()) : [&] {
-        for (const RdPart& p : row.parts)
-            if (const Item* t = rdPartTarget(p); t && !t->risk.empty()) return true;
+    if (it.read.lines) {
+        const auto lines = rdNoteLines(it.caption);
+        for (size_t i = 0; i < lines.size(); ++i) vhhub::T(lines[i], r.x + 16.f, r.y + 8.f + 21.f * static_cast<float>(i), 14.f, vhui::kSoft);
+        return;
+    }
+    if (it.read.live && it.opens < 0) {
+        const vhlang::Shown value = it.read.asItIs ? vhui::cutTo(vhlang::Shown{*it.read.live}, 14.f, r.w * 0.6f) : vhui::cutTo(*it.read.live, 14.f, r.w * 0.6f);
+        vhhub::TC(value, r.x + r.w - 16.f, r.y, rdv::kRowH, 14.f, vhui::kMint, 2);
+        vhhub::TC(vhui::cutTo(it.caption, rdv::kLabelPx, r.w - 50.f - vhui::textW(value, 14.f)), r.x + 16.f, r.y, rdv::kRowH, rdv::kLabelPx, vhui::kSoft);
+        return;
+    }
+    const bool lab = row.stands.parts.empty() ? (leaf && leaf->held.lab) : rdLabOnly(it);
+    const bool risky = row.stands.parts.empty() ? (leaf && !leaf->held.reach.empty()) : [&] {
+        for (const RdPart& p : row.stands.parts)
+            if (const MenuRow* t = rdPartTarget(p); t && !t->held.reach.empty()) return true;
         return false;
     }();
-    const bool disabled = leaf && leaf->disabled;
-    const std::string label = vhui::stripLab(it.label);
+    const bool disabled = leaf && leaf->held.locked;
+    const std::string label = vhui::stripLab(it.caption);
     const vhhub::Rect line{r.x, r.y, r.w, rdv::kRowH};
     // Right side first (its width limits the label).
     float controlX = r.x + r.w - 10.f;
-    if (!row.parts.empty()) {
+    if (!row.stands.parts.empty()) {
         std::vector<RdPartBox> boxes;
         const int lines = rdPartBoxes(row, label, r, &boxes);
         const int focus = selected ? rdFocusFor(page, index, row) : -1;
         for (const RdPartBox& b : boxes) {
-            rdDrawPart(row.parts[static_cast<size_t>(b.part)], b.r, b.part == focus, selected);
+            rdDrawPart(row.stands.parts[static_cast<size_t>(b.part)], b.r, b.part == focus, selected);
             hitRect(b.r, HIT_PART, index * 16 + b.part);
         }
         if (lines == 1 && !boxes.empty()) controlX = boxes.front().r.x - 8.f;
     } else if (leaf) {
         const int kind = itemRightKind(*leaf);
         vhhub::Rect c{};
+        const auto small = [&](const char* text, int style, float px) {
+            const float w = std::max(94.f, vhui::textW(text, px) + 24.f);
+            c = {r.x + r.w - 10 - w, r.y + 5, w, rdv::kRowH - 10};
+            vhui::button(c, text, style, px);
+        };
         switch (kind) {
-            case 1: c = {r.x + r.w - 104, r.y + 7, 94, rdv::kRowH - 14}; rdDrawSwitch(c, *leaf->flag, !leaf->disabled); break;
+            case 1: c = {r.x + r.w - 104, r.y + 7, 94, rdv::kRowH - 14}; rdDrawSwitch(c, *leaf->onOff.at, !leaf->held.locked); break;
             case 2: {
                 c = {r.x + r.w - 230, r.y + 5, 220, rdv::kRowH - 10};
-                rdDrawStepper(c, "", itemValueText(*leaf), selected, !leaf->disabled);
+                rdDrawStepper(c, "", itemValueText(*leaf), selected, !leaf->held.locked);
                 break;
             }
             case 3: {
-                const std::string verb = (it.verb.empty() ? (row.verb.empty() ? std::string("RUN") : row.verb) : it.verb) +
-                                         (leaf->confirm.empty() ? "" : " \xE2\x80\xA6");
+                const std::string verb = (it.button.word.empty() ? (row.button.word.empty() ? std::string("RUN") : row.button.word) : it.button.word) +
+                                         (leaf->held.question.empty() ? "" : " \xE2\x80\xA6");
                 const float w = std::max(72.f, vhui::textW(verb, 12.f, true) + 30.f);
                 c = {r.x + r.w - 10 - w, r.y + 5, w, rdv::kRowH - 10};
-                vhui::button(c, verb, leaf->destructive ? vhui::kDanger : selected ? vhui::kPrimary : vhui::kOutline, 12.f);
+                vhui::button(c, verb, leaf->held.red ? vhui::kDanger : selected ? vhui::kPrimary : vhui::kOutline, 12.f);
                 break;
             }
-            case 4: c = {r.x + r.w - 104, r.y + 5, 94, rdv::kRowH - 10}; vhui::button(c, "OPEN  \xE2\x80\xBA", vhui::kOutline, 12.f); break;
-            case 5: c = {r.x + r.w - 104, r.y + 5, 94, rdv::kRowH - 10}; vhui::button(c, leaf->lab ? "LAB" : "N/A", vhui::kLocked, 11.5f); break;
+            case 4: small("OPEN  \xE2\x80\xBA", vhui::kOutline, 12.f); break;
+            case 5: small(leaf->held.lab ? "LAB" : "N/A", vhui::kLocked, 11.5f); break;
             default:
-                if (leaf->infoOnly && leaf->action) {
-                    c = {r.x + r.w - 104, r.y + 5, 94, rdv::kRowH - 10};
-                    vhui::button(c, "DETAILS", vhui::kQuiet, 11.5f);
-                }
+                if (leaf->read.details && leaf->button.run) small("DETAILS", vhui::kQuiet, 11.5f);
                 break;
         }
         if (c.w > 0.f) {
-            hitRect(kind == 4 || (kind == 0 && leaf->infoOnly) ? r : c, HIT_OPTION, index);
+            hitRect(kind == 4 || (kind == 0 && leaf->read.details) ? r : c, HIT_OPTION, index);
             controlX = c.x - 8.f;
         }
+    }
+    if (it.read.live && !it.read.live->empty()) {  // a way to another page: how much there is, before its button
+        const vhlang::Shown many = vhui::cutTo(*it.read.live, 13.f, 160.f);
+        vhhub::TC(many, controlX - 4.f, line.y, line.h, 13.f, vhui::kMuted, 2);
+        controlX -= vhui::textW(many, 13.f) + 14.f;
     }
     // Label and badges.
     float x = r.x + 16.f;
     const uint32_t ink = disabled ? vhui::kDimText : selected ? vhui::kText : vhui::kSoft;
-    float badges = (lab ? 44.f : 0.f) + (risky ? 62.f : 0.f) + (page == MAIN || !rdPinned(page, index) ? 0.f : 20.f);
-    const size_t maxChars = static_cast<size_t>(std::max(6.f, (controlX - x - badges - 10.f) / (14.5f * 0.52f)));
-    const std::string shown = vhui::clip(label, maxChars);
-    vhhub::TC(shown, x, line.y, line.h, 14.5f, ink);
+    const float labW = vhui::textW("LAB", 10.f) + 14.f, riskW = vhui::textW("RISKY", 10.f) + 14.f;  // as long as the language needs
+    const float badges = (lab ? labW + 8.f : 0.f) + (risky ? riskW + 8.f : 0.f) + (page == MAIN || !rdPinned(page, index) ? 0.f : 20.f);
+    vhhub::TC(vhui::cutTo(vhui::rowLabel(label, takesName(it.caption)), rdv::kLabelPx, std::max(40.f, controlX - x - badges - 10.f)), x, line.y, line.h, rdv::kLabelPx, ink);
     x = controlX - badges;  // badges sit right-aligned before the controls: the label's real width is not known here
     if (lab) {
-        vhhub::softR({x, line.y + (line.h - 18) / 2, 36, 18}, vhhub::alpha(vhui::kAmber, 0x30), vhui::kRadSmall);
-        vhhub::TC("LAB", x + 18, line.y + (line.h - 18) / 2, 18, 10, vhui::kAmber, 1);
-        x += 44.f;
+        vhhub::softR({x, line.y + (line.h - 18) / 2, labW, 18}, vhhub::alpha(vhui::kAmber, 0x30), vhui::kRadSmall);
+        vhhub::TC("LAB", x + labW / 2, line.y + (line.h - 18) / 2, 18, 10, vhui::kAmber, 1);
+        x += labW + 8.f;
     }
     if (risky) {
-        vhhub::softR({x, line.y + (line.h - 18) / 2, 54, 18}, vhhub::alpha(vhui::kRed, 0x30), vhui::kRadSmall);
-        vhhub::TC("RISKY", x + 27, line.y + (line.h - 18) / 2, 18, 10, vhui::kRed, 1);
-        x += 62.f;
+        vhhub::softR({x, line.y + (line.h - 18) / 2, riskW, 18}, vhhub::alpha(vhui::kRed, 0x30), vhui::kRadSmall);
+        vhhub::TC("RISKY", x + riskW / 2, line.y + (line.h - 18) / 2, 18, 10, vhui::kRed, 1);
+        x += riskW + 8.f;
     }
     if (page != MAIN && rdPinned(page, index)) vhhub::softR({x, line.y + line.h / 2 - 4, 8, 8}, vhui::kAmber, 4);  // pinned
 }
@@ -928,17 +1018,38 @@ void rdDrawRow(int page, int index, const vhhub::Rect& r, bool selected) {
 void rdDrawCards(int page, const RdLayout& L, int cursor) {
     const float scroll = rdScroll(page);
     const float viewTop = L.top, viewBottom = rdv::kBottom;
-    const Page& pg = g_pages[static_cast<size_t>(page)];
+    const MenuSheet& pg = g_book.sheets[static_cast<size_t>(page)];
     for (const RdCard& card : L.cards) {
         const float y0 = viewTop + card.y - scroll, y1 = y0 + card.h;
         if (y1 < viewTop || y0 > viewBottom) continue;
-        const float cy0 = std::max(y0, viewTop), cy1 = std::min(y1, viewBottom);
+        float cy0 = std::max(y0, viewTop), cy1 = std::min(y1, viewBottom);
+        // The card reaches from the first to the last of its rows that is really shown: a row cut by the edge of the
+        // view is not drawn, and the piece of card around it stood there empty (2026-12-22).
+        float firstRow = 1e9f, lastRow = -1.f;
+        bool allBelow = true;
+        for (const RdSlot& s : L.slots) {
+            if (s.col != card.col || s.y < card.y || s.y >= card.y + card.h) continue;
+            const float sy = viewTop + s.y - scroll;
+            if (sy < viewTop - 0.5f) continue;
+            if (sy + s.h > viewBottom + 0.5f) { allBelow = false; continue; }
+            firstRow = std::min(firstRow, sy);
+            lastRow = std::max(lastRow, sy + s.h);
+        }
+        if (card.labHidden) {
+            const float ly = y1 - rdv::kCardPad - rdv::kLabLine + 2;
+            if (ly >= viewTop && ly + rdv::kLabLine <= viewBottom) firstRow = std::min(firstRow, ly), lastRow = std::max(lastRow, ly + rdv::kLabLine);
+            else if (ly > viewTop) allBelow = false;
+        }
+        if (lastRow < 0.f) continue;  // nothing of this card is in view
+        const bool headShown = card.header >= 0 && y0 + 8 >= viewTop && y0 + 30 <= viewBottom;
+        if (!headShown) cy0 = std::max(cy0, firstRow - rdv::kCardPad);
+        if (!allBelow) cy1 = std::min(cy1, lastRow + rdv::kCardPad);
         vhhub::softR({rdColX(card.col), cy0, rdv::kColW, cy1 - cy0}, vhui::kCard, vhui::kRadCard);
-        if (card.header >= 0 && y0 + 8 >= viewTop) {
-            const std::string head = vhui::upper(pg.items[static_cast<size_t>(card.header)].label);
-            vhhub::T(head, rdColX(card.col) + 16, y0 + 14, 12.f, vhui::kMint);
-            vhhub::R(rdColX(card.col) + 26 + vhui::textW(head, 12.f, true), y0 + 21, rdv::kColW - 42 - vhui::textW(head, 12.f, true), 1,
-                     vhui::kLine);
+        if (headShown) {
+            const vhlang::Shown head = vhui::cutTo(vhui::upper(pg.rows[static_cast<size_t>(card.header)].caption), 12.f, rdv::kColW - 32.f);
+            vhhub::T(head, rdColX(card.col) + 16, y0 + 14, 12.f, vhtheme::studio() ? vhui::kSoft : vhui::kMint);  // Studio: mint only where you can act
+            const float rule = rdv::kColW - 42 - vhui::textW(head, 12.f);
+            if (rule > 0.f) vhhub::R(rdColX(card.col) + 26 + vhui::textW(head, 12.f), y0 + 21, rule, 1, vhui::kLine);
         }
         if (card.labHidden) {
             const float ly = y1 - rdv::kCardPad - rdv::kLabLine + 2;
@@ -968,7 +1079,7 @@ void rdDrawCards(int page, const RdLayout& L, int cursor) {
 // ---------------------------------------------------------------------------------------------------- context panel
 struct { ULONGLONG at = 0; int group = -1; std::string kick, big, l1, l2; uint32_t colour = vhui::kMint; } g_rdSubject;
 
-void rdReadSubject(int group) {
+void rdReadSubject(int group, int page) {
     g_rdSubject.group = group;
     g_rdSubject.colour = vhui::kMint;
     char b[160];
@@ -986,7 +1097,7 @@ void rdReadSubject(int group) {
                 g_rdSubject.l2.clear();
                 break;
             }
-            g_rdSubject.big = c.vehicleName.empty() ? "Unnamed model" : shorten(c.vehicleName, 26);
+            g_rdSubject.big = c.vehicleName.empty() ? std::string("Unnamed model") : c.vehicleName;
             snprintf(b, sizeof(b), "%.0f mph", ENTITY::GET_ENTITY_SPEED(mover()) * 2.23694f);
             g_rdSubject.l1 = b;
             snprintf(b, sizeof(b), "Model 0x%016llX", static_cast<unsigned long long>(c.vehicleKey));
@@ -1005,7 +1116,7 @@ void rdReadSubject(int group) {
         }
         case 5:  // PEOPLE
             g_rdSubject.kick = "Selected person";
-            g_rdSubject.big = alivePed(g_peopleSel) ? shorten(personName(g_peopleSel), 26) : "Nobody";
+            g_rdSubject.big = alivePed(g_peopleSel) ? shownPersonName(g_peopleSel) : std::string("Nobody");
             g_rdSubject.l1 = alivePed(g_peopleSel) ? personLine(g_peopleSel).substr(10) : "Scan, Next or aim at someone, then AIM";
             g_rdSubject.l2.clear();
             g_rdSubject.colour = 0xF07AB8FF;
@@ -1014,15 +1125,24 @@ void rdReadSubject(int group) {
             g_rdSubject.kick = "World";
             snprintf(b, sizeof(b), "%02d:%02d", CLOCK::GET_CLOCK_HOURS(), CLOCK::GET_CLOCK_MINUTES());
             g_rdSubject.big = b;
-            g_rdSubject.l1 = g_riot || g_war ? shorten(fightState(), 44) : S.clockFrozen ? "Clock frozen" : "Clock running";
-            g_rdSubject.l2 = shorten(vhports::wfix::statusText(), 44);
+            g_rdSubject.l1 = g_riot || g_war ? fightState() : g_wish.clock.stands ? "Clock frozen" : "Clock running";
+            g_rdSubject.l2 = vhports::wfix::statusText();
+            g_rdSubject.l2 = g_rdSubject.l2.substr(0, g_rdSubject.l2.find(vinco::weather::kStatusDot));  // the season: more has no room
             g_rdSubject.colour = vhui::kAmber;
             break;
         case 7:  // MODS
+            if (const LuaOpenMod m = luaOpenMod(); page == LUA_P && m.any) {   // a mod's panel: the mod itself, not the folder
+                g_rdSubject.kick = "Mod";
+                g_rdSubject.big = m.name;
+                g_rdSubject.l1 = m.on ? "Running" : "Switched off";
+                g_rdSubject.l2 = "Version " + m.version;
+                g_rdSubject.colour = m.on ? vhui::kGreen : vhui::kMuted;
+                break;
+            }
             g_rdSubject.kick = "Mods";
             g_rdSubject.big = "Lua mods";
-            g_rdSubject.l1 = "Folders in mods\\scripts beside ViceMenu.asi";
-            g_rdSubject.l2 = "API: lua-api.md (ViceHook 0.16)";
+            g_rdSubject.l1 = "Folders in mods\\scripts";
+            g_rdSubject.l2 = "API: lua-api.md";
             break;
         case 8: {  // RESEARCH
             refreshStatusCache();
@@ -1037,7 +1157,7 @@ void rdReadSubject(int group) {
         }
         case 9:  // SETTINGS
             g_rdSubject.kick = "This build";
-            g_rdSubject.big = std::string(vhui::kBrandName) + " 0.7.1";
+            g_rdSubject.big = std::string(vhui::kBrandName) + " " + vhcompat::kVersion;  // was a fixed "0.7.1" until 2026-12-21
             g_rdSubject.l1 = vhcompat::known() ? "Game build Scarlett 1.0.2.1 (verified)" : "Unknown game build";
             g_rdSubject.l2 = g_labsEnabled ? "Labs ON: experimental rows unlocked" : "Labs OFF: all safe";
             g_rdSubject.colour = g_labsEnabled ? vhui::kAmber : vhui::kGreen;
@@ -1054,9 +1174,7 @@ void rdReadSubject(int group) {
             const int wanted = PLAYER::GET_PLAYER_WANTED_LEVEL(me());
             g_rdSubject.l1 = wanted ? "Wanted level " + std::to_string(wanted) : std::string("Not wanted");
             refreshStatusCache();
-            g_rdSubject.l2 = g_statusCache.inVehicle ? "In " + shorten(g_statusCache.vehicleName.empty() ? std::string("a vehicle")
-                                                                                                         : g_statusCache.vehicleName, 30)
-                                                     : "On foot";
+            g_rdSubject.l2 = !g_statusCache.inVehicle ? std::string("On foot") : g_statusCache.vehicleName.empty() ? std::string("In a vehicle") : "In a vehicle: " + g_statusCache.vehicleName;
             if (wanted) g_rdSubject.colour = vhui::kRed;
             break;
         }
@@ -1064,29 +1182,12 @@ void rdReadSubject(int group) {
 }
 
 void rdLiveClick(int arg) {
-    const RdTab* t = rdTab(rdNavTab(g_stack.empty() ? MAIN : g_stack.back()));
+    const RdTab* t = rdTab(rdNavTab(g_book.way.empty() ? MAIN : g_book.way.back()));
     if (!t || arg < 0 || static_cast<size_t>(arg) >= t->lives.size()) return;
     const RdLive& live = t->lives[static_cast<size_t>(arg)];
-    Item* item = rdFind(live.page, live.label, live.cache);
+    MenuRow* item = rdFind(live.page, live.label, live.cache);
     int p = -1, i = -1;
     if (item && rdLocate(item, p, i)) activateOption(p, i);
-}
-
-std::string rdWasText(const Item& it) {
-    const Item& row = rdRowOf(it);
-    std::string out;
-    if (!row.parts.empty()) {
-        for (const RdPart& p : row.parts) {
-            if (p.kind == 3) continue;
-            if (!out.empty()) out += "  \xC2\xB7  ";
-            out += p.label;
-        }
-        return row.parts.empty() ? out : g_pages[static_cast<size_t>(row.parts[0].page)].title + ": " + out;
-    }
-    const Item* leaf = rdLeaf(it);
-    int p = -1, i = -1;
-    if (!leaf || !rdLocate(leaf, p, i) || !rdIsStorage(p)) return {};
-    return g_pages[static_cast<size_t>(p)].title + "  \xE2\x80\xBA  " + vhui::stripLab(leaf->label);
 }
 
 void rdDrawContext(int page, int cursor) {
@@ -1096,7 +1197,7 @@ void rdDrawContext(int page, int cursor) {
     const ULONGLONG now = GetTickCount64();
     if (now - g_rdSubject.at >= 500 || g_rdSubject.group != group) {  // live reads: 2 per second, only while open
         g_rdSubject.at = now;
-        VH_PERF_CALL("menu context read", rdReadSubject(group));
+        VH_PERF_CALL("menu context read", rdReadSubject(group, page));
     }
     // Subject card.
     float x = panel.x + 20, y = panel.y + 18;
@@ -1106,14 +1207,14 @@ void rdDrawContext(int page, int cursor) {
         vhhub::softR(box, vhui::kSelected, vhui::kRadControl);
         vhhub::softFrame(box, vhui::kMint, vhui::kRadControl);
         vhui::kicker("Typing", box.x + 14, box.y + 12, vhui::kMint);
-        vhhub::T(vhui::clip(textEditShown(), 34), box.x + 14, box.y + 32, 17, vhui::kText);
+        vhhub::T(vhui::cutTo(vhui::rowLabel(textEditShown(), true), 17, box.w - 28), box.x + 14, box.y + 32, 17, vhui::kText);
         vhhub::T("ENTER keeps it  \xC2\xB7  ESC cancels", box.x + 14, box.y + 62, 11.5f, vhui::kMuted);
         y += 100;
     }
     vhui::kicker(g_rdSubject.kick, x, y, g_rdSubject.colour);
-    vhhub::T(vhui::clip(g_rdSubject.big, 28), x, y + 22, 24, vhui::kText);
-    if (!g_rdSubject.l1.empty()) vhhub::T(vhui::clip(g_rdSubject.l1, 44), x, y + 58, 13, vhui::kSoft);
-    if (!g_rdSubject.l2.empty()) vhhub::T(vhui::clip(g_rdSubject.l2, 44), x, y + 80, 12, vhui::kMuted);
+    vhhub::TCin(vhui::cutTo(g_rdSubject.big, 20.f, w), x, y + 22, 32, 24, w, vhui::kText, 0);
+    if (!g_rdSubject.l1.empty()) vhhub::T(vhui::cutTo(g_rdSubject.l1, 13, w), x, y + 58, 13, vhui::kSoft);
+    if (!g_rdSubject.l2.empty()) vhhub::T(vhui::cutTo(g_rdSubject.l2, 12, w), x, y + 80, 12, vhui::kMuted);
     y += 110;
     if (page == MAIN) y += vhgs::drawMenuCard(x, y, w);  // Home: the weather card (Weather widget: In the menu / Both)
     if (page == MAIN) y += vhstats::drawHomeCard(x, y, w);  // Home: session stats (session_stats.inc)
@@ -1121,7 +1222,7 @@ void rdDrawContext(int page, int cursor) {
         float bx = x;
         for (size_t i = 0; i < t->lives.size(); ++i) {
             const std::string text = vhui::upper(t->lives[i].button);
-            const float bw = std::min(w, vhui::textW(text, 11.f, true) + 26.f);
+            const float bw = std::min(w, vhui::textW(text, 11.f) + 26.f);
             if (bx + bw > x + w) { bx = x; y += 34; }
             const vhhub::Rect br{bx, y, bw, 28};
             vhui::button(br, text, vhui::kQuiet, 11.f);
@@ -1133,7 +1234,7 @@ void rdDrawContext(int page, int cursor) {
     {  // the last message (results of the read-outs and of every action)
         std::lock_guard<std::mutex> lock(g_activityLock);
         if (!g_activity.empty()) {
-            const auto lines = vhhub::wrapText(g_activity.front().text, 46, 3);
+            const auto lines = vhhub::wrapTo(g_activity.front().text, 12, w - 66, 4);  // beside the time
             vhhub::T(g_activity.front().stamp, x, y, 11, vhui::kDimText);
             for (size_t i = 0; i < lines.size(); ++i) vhhub::T(lines[i], x + 66, y + i * 18.f, 12, vhui::kMuted);
             y += 18.f * std::max<size_t>(1, lines.size()) + 8;
@@ -1142,62 +1243,74 @@ void rdDrawContext(int page, int cursor) {
     vhhub::R(x, y + 4, w, 1, vhui::kLine);
     y += 20;
     // Selected row.
-    const auto& items = g_pages[static_cast<size_t>(page)].items;
-    if (cursor < 0 || static_cast<size_t>(cursor) >= items.size() || items[static_cast<size_t>(cursor)].header) return;
-    const Item& it = items[static_cast<size_t>(cursor)];
-    const Item& row = rdRowOf(it);
-    const Item* leaf = row.parts.empty() ? rdLeaf(it) : nullptr;
+    const auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
+    if (cursor < 0 || static_cast<size_t>(cursor) >= items.size() || items[static_cast<size_t>(cursor)].read.heading) return;
+    const MenuRow& it = items[static_cast<size_t>(cursor)];
+    const MenuRow& row = rdRowOf(it);
+    const MenuRow* leaf = row.stands.parts.empty() ? rdLeaf(it) : nullptr;
     vhui::kicker("Selected", x, y);
-    const auto title = vhhub::wrapText(vhui::stripLab(it.label), 30, 2);
+    const auto title = vhhub::wrapTo(it.read.lines ? vhlang::shown("Note") : vhui::rowLabel(vhui::stripLab(it.caption), takesName(it.caption)), 20, w, 2);
     for (size_t i = 0; i < title.size(); ++i) vhhub::T(title[i], x, y + 20 + i * 26.f, 20, vhui::kText);
     y += 24 + 26.f * title.size();
     // State chips.
     float cx = x;
-    auto chip = [&](const std::string& s, uint32_t c) {
+    auto chip = [&](const auto& s, uint32_t c) {
+        if (cx > x && cx + vhui::textW(s, 10.5f, true) + 22 > x + w) cx = x, y += 27;  // the next line
         vhui::chipAt(cx, y, 22, c, s, 10.5f);
         cx += vhui::textW(s, 10.5f, true) + 30;
     };
-    if (leaf && leaf->flag) chip(*leaf->flag ? "ON" : "OFF", *leaf->flag ? vhui::kMint : vhui::kMuted);
-    if (leaf && leaf->value && !leaf->options.empty()) chip(vhui::clip(itemValueText(*leaf), 16), vhui::kBlue);
+    if (leaf && leaf->onOff.at) chip(*leaf->onOff.at ? "ON" : "OFF", *leaf->onOff.at ? vhui::kMint : vhui::kMuted);
+    if (leaf && leaf->oneOf.at && !leaf->oneOf.texts.empty()) chip(vhui::cutTo(itemValueText(*leaf), 10.5f, w - 22, true), vhui::kBlue);
     if (rdLabOnly(it)) chip(g_labsEnabled ? "LAB" : "LAB LOCKED", vhui::kAmber);
-    if (leaf && !leaf->risk.empty()) chip("RISKY", vhui::kRed);
-    if (leaf && !leaf->confirm.empty()) chip("ASKS FIRST", vhui::kSoft);
+    if (leaf && !leaf->held.reach.empty()) chip("RISKY", vhui::kRed);
+    if (leaf && !leaf->held.question.empty()) chip("ASKS FIRST", vhui::kSoft);
     if (rdPinned(page, cursor)) chip("PINNED", vhui::kAmber);
     // 0.8.3, uniform tooltips: the maturity as in the wiki (read from the row's own text, as tools/list_features.py)
     if (leaf && !rdLabOnly(it)) {
-        const char* m = rdMaturity(*leaf);
+        std::string shown = vhui::stripLab(it.caption);
+        if (!row.stands.parts.empty()) shown += " \xE2\x80\xBA " + row.stands.parts[static_cast<size_t>(rdFocusFor(page, cursor, row))].text;
+        const char* m = rdMaturity(*leaf, pageTabLabel(page), shown);
         if (std::strcmp(m, "Released") != 0)
             chip(m, std::strcmp(m, "Stable") == 0 ? vhui::kMint : std::strcmp(m, "Known gap") == 0 ? vhui::kRed : vhui::kBlue);
     }
     if (cx > x) y += 32;
     // Description.
     std::string desc;
-    if (!row.parts.empty()) {
+    if (!row.stands.parts.empty()) {
         const int focus = rdFocusFor(page, cursor, row);
-        const RdPart& p = row.parts[static_cast<size_t>(focus)];
-        const Item* t = rdPartTarget(p);
+        const RdPart& p = row.stands.parts[static_cast<size_t>(focus)];
+        const MenuRow* t = rdPartTarget(p);
         desc = p.kind == 3 ? "Opens " + std::string(pageTabLabel(p.page)) + "."
-                           : (t ? vhui::stripLab(t->label) + ": " + selectedItemDescription(p.page, *t) : std::string());
+                           : (t ? vhui::stripLab(t->caption) + ": " + selectedItemDescription(p.page, *t) : std::string());
     } else if (leaf) {
         int lp = -1, li = -1;
         desc = selectedItemDescription(rdLocate(leaf, lp, li) ? lp : page, *leaf);
-    } else if (it.page >= 0) {
-        desc = "Opens " + std::string(pageTabLabel(it.page)) + ": " + pageSubtitle(it.page);
+    } else if (it.opens >= 0) {
+        desc = "Opens " + std::string(pageTabLabel(it.opens)) + ": " + pageSubtitle(it.opens);
     }
     // A feature with a specification (specs/features.toml): its id, what it needs and what happens when it can't run.
-    std::string label = it.label;
-    if (!row.parts.empty()) label += " \xE2\x80\xBA " + row.parts[static_cast<size_t>(rdFocusFor(page, cursor, row))].text;
-    if (const RdSpec* spec = rdSpecFor(pageTabLabel(page), label))
+    std::string label = it.caption;
+    if (!row.stands.parts.empty()) label += " \xE2\x80\xBA " + row.stands.parts[static_cast<size_t>(rdFocusFor(page, cursor, row))].text;
+    // Studio look: the help text stays short. What the row needs gets its own heading; the feature id, the failure
+    // text and the old menu path are for testers and show with Labs on.
+    const bool brief = vhtheme::studio() && !g_labsEnabled;
+    const RdSpec* spec = rdSpecFor(pageTabLabel(page), label);
+    if (spec && !brief)
         desc += std::string("  [") + spec->id + "] Needs: " + spec->pre + " If it can't run: " + spec->failure;
     const float bottom = panel.y + panel.h - 96;
-    const size_t maxLines = static_cast<size_t>(std::max(2.f, (bottom - y - 60) / 19.f));
-    const auto lines = vhhub::wrapText(desc, 44, maxLines);
+    const size_t maxLines = brief ? 9 : static_cast<size_t>(std::max(2.f, (bottom - y - 60) / 19.f));
+    const auto lines = vhhub::wrapTo(desc, 13, w, maxLines);
     for (size_t i = 0; i < lines.size(); ++i) vhhub::T(lines[i], x, y + i * 19.f, 13, vhui::kSoft);
     y += 19.f * lines.size() + 14;
-    const std::string was = page == MAIN ? (it.was.empty() ? std::string() : "From " + it.was) : rdWasText(it);
-    if (!was.empty() && y < bottom - 20) {
-        vhui::kicker(page == MAIN ? "Pinned from" : "Replaces today", x, y, vhui::kDimText);
-        const auto wl = vhhub::wrapText(page == MAIN ? it.was : was, 46, 3);
+    if (spec && brief && y < bottom - 40) {
+        vhui::kicker("Needs", x, y, vhui::kDimText);
+        const auto nl = vhhub::wrapTo(spec->pre, 13, w, 3);
+        for (size_t i = 0; i < nl.size(); ++i) vhhub::T(nl[i], x, y + 20 + i * 19.f, 13, vhui::kSoft);
+        y += 20 + 19.f * nl.size() + 14;
+    }
+    if (page == MAIN && !it.formerly.empty() && y < bottom - 20) {  // where a pinned row lives
+        vhui::kicker("Pinned from", x, y, vhui::kDimText);
+        const auto wl = vhhub::wrapTo(it.formerly, 11.5f, w, 3);
         for (size_t i = 0; i < wl.size(); ++i) vhhub::T(wl[i], x, y + 18 + i * 17.f, 11.5f, vhui::kMuted);
     }
     // Footer: keys and the pin button.
@@ -1207,8 +1320,8 @@ void rdDrawContext(int page, int cursor) {
         vhui::button(pin, pinned ? "UNPIN FROM HOME" : "PIN TO HOME  (NUM +)", pinned ? vhui::kQuiet : vhui::kOutline, 11.5f);
         hitRect(pin, HIT_PIN, cursor);
     }
-    vhhub::T(row.parts.empty() ? "NUM 5 run  \xC2\xB7  NUM 4/6 value or column" : "NUM 4/6 value  \xC2\xB7  NUM . next control  \xC2\xB7  NUM 5 run",
-             x, panel.y + panel.h - 38, 11, vhui::kDimText);
+    vhhub::TCin(row.stands.parts.empty() ? "NUM 5 run  \xC2\xB7  NUM 4/6 value or column" : "NUM 4/6 value  \xC2\xB7  NUM . next control  \xC2\xB7  NUM 5 run",
+                x, panel.y + panel.h - 40, 20, 11, w, vhui::kDimText, 0);
 }
 
 // ---------------------------------------------------------------------------------------------------- page
@@ -1216,17 +1329,19 @@ void rdDrawActiveChips() {
     const auto& list = rdActiveNow();
     const float y = rdv::kTop;
     vhui::kicker("Active now", rdv::kViewX, y + 4);
-    float x = rdv::kViewX + 110;
+    float x = rdv::kViewX + std::max(110.f, vhui::textW("ACTIVE NOW", 11) + 24.f);
     if (list.empty()) {
         vhhub::T("Nothing switched on beyond the defaults.", x, y + 2, 13, vhui::kDimText);
         return;
     }
-    const float limit = rdv::kViewR - 170;
+    const float allW = std::max(150.f, vhui::textW("TURN ALL OFF", 11.5f) + 28.f), limit = rdv::kViewR - allW - 16.f;
     for (size_t i = 0; i < list.size(); ++i) {
-        const std::string text = vhui::clip(list[i].label, 28);
+        const vhlang::Shown text = vhui::cutTo(list[i].label, 12.5f, 190.f);
         const float w = vhui::textW(text, 12.5f) + 50;
-        if (x + w > limit) {
-            vhhub::T("+" + std::to_string(list.size() - i) + " more", x, y + 4, 12.5f, vhui::kMuted);
+        // Room for "+N more" stays free as long as something comes after this one.
+        const std::string rest = "+" + std::to_string(list.size() - i) + " more";
+        if (x + w + (i + 1 < list.size() ? vhui::textW(rest, 12.5f) + 14.f : 0.f) > limit) {
+            vhhub::TC(rest, x, y - 4, 30, 12.5f, vhui::kMuted);
             break;
         }
         const vhhub::Rect r{x, y - 4, w, 30};
@@ -1237,7 +1352,7 @@ void rdDrawActiveChips() {
         hitRect(r, HIT_ACTIVE_CHIP, static_cast<int>(i));
         x += w + 8;
     }
-    const vhhub::Rect all{rdv::kViewR - 150, y - 4, 150, 30};
+    const vhhub::Rect all{rdv::kViewR - allW, y - 4, allW, 30};
     vhui::button(all, "TURN ALL OFF", vhui::kDanger, 11.5f);
     hitRect(all, HIT_ACTIVE_CHIP, -1);
 }
@@ -1254,15 +1369,15 @@ void rdEnsureVisible(int page, const RdLayout& L, int cursor) {
 }
 
 int rdClampCursor(int page) {
-    const Page& pg = g_pages[static_cast<size_t>(page)];
-    int& cur = g_cursor[static_cast<size_t>(page)];
-    const int n = static_cast<int>(pg.items.size());
+    const MenuSheet& pg = g_book.sheets[static_cast<size_t>(page)];
+    int& cur = g_book.chosen[static_cast<size_t>(page)];
+    const int n = static_cast<int>(pg.rows.size());
     if (n == 0) return cur = 0;
     cur = std::clamp(cur, 0, n - 1);
-    if (rdVisible(pg.items[static_cast<size_t>(cur)])) return cur;
+    if (rdVisible(pg.rows[static_cast<size_t>(cur)])) return cur;
     for (int k = 1; k < n; ++k) {
         const int i = (cur + k) % n;
-        if (rdVisible(pg.items[static_cast<size_t>(i)])) return cur = i;
+        if (rdVisible(pg.rows[static_cast<size_t>(i)])) return cur = i;
     }
     return cur;
 }
@@ -1291,8 +1406,8 @@ std::vector<RdCarCard> rdCarCards() {
     return out;
 }
 void rdRunRow(int page, const char* label) {
-    if (Item* row = pageRow(page, label))
-        activateOption(page, static_cast<int>(row - g_pages[static_cast<size_t>(page)].items.data()), 0, false);
+    if (MenuRow* row = pageRow(page, label))
+        activateOption(page, static_cast<int>(row - g_book.sheets[static_cast<size_t>(page)].rows.data()), 0, false);
 }
 void rdGarageClick(int kind, int arg) {
     const auto cars = rdCarCards();
@@ -1342,6 +1457,13 @@ void rdGarageClick(int kind, int arg) {
             notify("Garage copy: car " + g_garageCards[static_cast<size_t>(k)].cars[static_cast<size_t>(j)].first);
     }
 }
+// A quiet car from the side, W wide: stands where a picture is missing.
+void rdCarMark(float cx, float cy, float w, uint32_t c) {
+    const float h = w * 0.36f, x = cx - w / 2, y = cy - h / 2, wheel = h * 0.42f;
+    vhhub::softR({x + w * 0.22f, y, w * 0.48f, h * 0.46f}, c, h * 0.20f);          // cabin
+    vhhub::softR({x, y + h * 0.46f, w, h * 0.36f}, c, h * 0.12f);                   // body
+    for (float at : {0.16f, 0.68f}) vhhub::softR({x + w * at, y + h - wheel * 0.72f, wheel, wheel}, c, wheel / 2);
+}
 void rdDrawGarageBand() {
     const float top = rdv::kTop, h = kGarageBand - 14.f;
     // My vehicles and saved cars.
@@ -1354,11 +1476,14 @@ void rdDrawGarageBand() {
         if (cars[static_cast<size_t>(i)].my >= 0 && cars[static_cast<size_t>(i)].my == g_myVehIndex &&
             cars[static_cast<size_t>(g_rdGarageCard)].my >= 0)
             g_rdGarageCard = i;
-    vhui::kicker("My vehicles  \xC2\xB7  " + countText(g_myVehicles.size()) + "     Saved cars  \xC2\xB7  " +
-                     countText(static_cast<size_t>(n) - g_myVehicles.size()),
-                 L.x + 16, L.y + 14);
-    const vhhub::Rect add{L.x + L.w - 196, L.y + 8, 180, 28};
-    vhui::button(add, "+ ADD THE CAR I SIT IN", vhui::kOutline, 11);
+    const std::string mine = "My vehicles  \xC2\xB7  " + countText(g_myVehicles.size());
+    vhui::kicker(mine, L.x + 16, L.y + 14);
+    vhui::kicker("Saved cars  \xC2\xB7  " + countText(static_cast<size_t>(n) - g_myVehicles.size()),
+                 L.x + 16 + vhui::textW(vhui::upper(mine), 11) + 22, L.y + 14);
+    const char* const kAdd = "+ ADD THE CAR I SIT IN";
+    const float addW = std::min(L.w * 0.44f, std::max(180.f, vhui::textW(kAdd, 11) + 24.f));
+    const vhhub::Rect add{L.x + L.w - 16 - addW, L.y + 8, addW, 28};
+    vhui::button(add, kAdd, vhui::kOutline, 11);
     hitRect(add, HIT_GARAGE_ACT, 0);
     const int per = 4;
     const float gap = 10.f, cw = (L.w - 32.f - (per - 1) * gap) / per, ch = 128.f;
@@ -1368,13 +1493,7 @@ void rdDrawGarageBand() {
         const vhhub::Rect r{L.x + 16 + k * (cw + gap), L.y + 44, cw, ch};
         if (idx >= n) {
             vhhub::softR(r, 0x0E1723D8, vhui::kRadCard);
-            if (n == 0 && k == 0) {
-                float ty = r.y + 14;
-                for (const auto& line : vhui::wrapText("Empty: sit in a car and press + ADD, or save it with its parts below.", 22, 5)) {
-                    vhhub::T(line, r.x + 10, ty, 12, vhui::kMuted);
-                    ty += 18;
-                }
-            }
+            rdCarMark(r.x + r.w / 2, r.y + r.h / 2, cw * 0.46f, vhhub::alpha(vhui::kDimText, 0x70));
             continue;
         }
         const RdCarCard& c = cars[static_cast<size_t>(idx)];
@@ -1385,32 +1504,36 @@ void rdDrawGarageBand() {
         char hash[24];
         snprintf(hash, sizeof(hash), "0x%016llX", static_cast<unsigned long long>(c.key));
         if (!c.key || !drawAtlasTile("vehicle", "spawn_key64", hash, img)) {
-            vhhub::softR(img, 0x0C121BFF, 6);
-            vhhub::TC("NO PICTURE", img.x + img.w / 2, img.y, img.h, 10, vhui::kDimText, 1);
+            vhhub::softR(img, 0x0C121BFF, 6);  // no picture of this model: a quiet car instead of an empty box
+            rdCarMark(img.x + img.w / 2, img.y + img.h / 2, img.w * 0.5f, vhhub::alpha(vhui::kMuted, 0x90));
         }
         if (c.saved >= 0) {
-            vhhub::softR({img.x + 4, img.y + 4, 46, 16}, vhui::kBlue, vhui::kRadSmall);
-            vhhub::TC("SAVED", img.x + 27, img.y + 4, 16, 9.5f, vhui::kInk, 1);
+            const float tw = vhui::textW("SAVED", 9.5f) + 12.f;
+            vhhub::softR({img.x + 4, img.y + 4, tw, 16}, vhui::kBlue, vhui::kRadSmall);
+            vhhub::TC("SAVED", img.x + 4 + tw / 2, img.y + 4, 16, 9.5f, vhui::kInk, 1);
         }
-        vhhub::T(vhui::clip(c.name, static_cast<size_t>(cw / 7.f)), r.x + 8, img.y + img.h + 6, 13, on ? vhui::kText : vhui::kSoft);
-        vhhub::T(vhui::clip(c.sub, static_cast<size_t>(cw / 5.8f)), r.x + 8, img.y + img.h + 26, 10.5f, vhui::kMuted);
+        vhhub::T(vhui::cutTo(c.name, 13, cw - 14.f), r.x + 8, img.y + img.h + 6, 13, on ? vhui::kText : vhui::kSoft);
+        vhhub::T(vhui::cutTo(c.sub, 10.5f, cw - 14.f), r.x + 8, img.y + img.h + 26, 10.5f, vhui::kMuted);
         hitRect(r, HIT_GARAGE_CARD, idx);
     }
     float bx = L.x + 16;
     const float by = L.y + 44 + ch + 12;
-    auto btn = [&](const std::string& text, int arg, uint32_t style, float w) {
+    auto btn = [&](const std::string& text, int arg, uint32_t style, float least) {
+        const float w = std::max(least, vhui::textW(text, 11.5f) + 24.f);
         const vhhub::Rect r{bx, by, w, 32};
         vhui::button(r, text, style, 11.5f);
         hitRect(r, HIT_GARAGE_ACT, arg);
         bx += w + 8;
     };
-    if (n) {
+    if (!n) {
+        vhhub::TCin("Empty: sit in a car and press + ADD, or save it with its parts below.", L.x + 16, by, 32, 12, L.w - 32, vhui::kMuted, 0);
+    } else {
         const RdCarCard& c = cars[static_cast<size_t>(g_rdGarageCard)];
         btn("SPAWN", 1, vhui::kPrimary, 96);
         btn("+ GET IN", 5, vhui::kOutline, 96);
         btn(c.my >= 0 ? "REMOVE \xE2\x80\xA6" : "SAVED CARS  \xE2\x80\xBA", 2, vhui::kQuiet, 132);
         const float room = L.x + L.w - 16 - (n > per ? 96.f : 0.f) - bx - 4;  // up to the page buttons
-        vhhub::TC(vhui::clip(c.name, static_cast<size_t>(std::max(6.f, room / 7.f))), bx + 4, by, 32, 12, vhui::kSoft);
+        if (room > 60.f) vhhub::TC(vhui::cutTo(c.name, 12, room - 8.f), bx + 4, by, 32, 12, vhui::kSoft);
     }
     if (n > per) {
         bx = L.x + L.w - 16 - 2 * 40 - 8;
@@ -1421,17 +1544,23 @@ void rdDrawGarageBand() {
     using vhgaragegame::g_garageCards;
     const vhhub::Rect R{rdv::kViewX + rdv::kColW + rdv::kGap, top, rdv::kColW, h};
     vhhub::softR(R, vhui::kCard, vhui::kRadCard);
-    vhui::kicker("Garages  \xC2\xB7  as the game has them", R.x + 16, R.y + 14);
-    vhhub::T("click a car or a garage: Garage copy below takes it", R.x + R.w - 16, R.y + 12, 11, vhui::kDimText, 2);
+    const char* const kHead = "GARAGES  \xC2\xB7  AS THE GAME HAS THEM";
+    vhui::kicker(kHead, R.x + 16, R.y + 14);
     if (g_garageCards.empty()) {
         const std::string why = vhgaragegame::g_garageCardsNote.empty() ? "No garage found in your save yet."
                                 : vhgaragegame::g_garageCardsNote == "not read yet" ? "Read when this tab opens in the world."
+                                : vhgaragegame::g_garageCardsNote.find("game image") != std::string::npos ? "The garages cannot be read right now."
                                                                                    : vhgaragegame::g_garageCardsNote;
-        for (const auto& line : vhui::wrapText(why, 70, 3)) {
-            vhhub::T(line, R.x + 16, R.y + 54, 13, vhui::kMuted);
+        rdCarMark(R.x + R.w / 2, R.y + 100, 92.f, vhhub::alpha(vhui::kDimText, 0x80));
+        float ty = R.y + 144;
+        for (const auto& line : vhui::wrapTo(why, 13, R.w - 32, 3)) {
+            vhhub::T(line, R.x + R.w / 2, ty, 13, vhui::kMuted, 1);
+            ty += 19;
         }
         return;
     }
+    const float tipX = R.x + 16 + vhui::textW(kHead, 11) + 20.f;
+    vhhub::TCin("click a car or a garage: Garage copy below takes it", R.x + R.w - 16, R.y + 10, 18, 11, R.x + R.w - 16 - tipX, vhui::kDimText, 2);
     g_rdGarageSel = std::clamp(g_rdGarageSel, 0, static_cast<int>(g_garageCards.size()) - 1);
     float cx = R.x + 16;
     for (size_t k = 0; k < g_garageCards.size(); ++k) {
@@ -1473,8 +1602,7 @@ void rdDrawGarageBand() {
             const bool picked = pickedGarage == g_rdGarageSel && pickedCar == car;
             vhhub::softR(r, picked ? vhui::kSelected : vhui::kCardAlt, vhui::kRadControl);
             vhhub::softFrame(r, picked ? vhui::kMint : vhui::kLine, vhui::kRadControl);
-            vhhub::T(vhui::clip(g.cars[static_cast<size_t>(car)].first, static_cast<size_t>(sw / 7.f)), r.x + 8, r.y + 24, 12.5f,
-                     vhui::kText);
+            vhhub::T(vhui::cutTo(g.cars[static_cast<size_t>(car)].first, 12.5f, sw - 14.f), r.x + 8, r.y + 24, 12.5f, vhui::kText);
             hitRect(r, HIT_GARAGE_SPOT, g_rdGarageSel * 16 + car);
         } else if (usable) {
             vhhub::softR(r, 0x0E1723D8, vhui::kRadControl);
@@ -1482,13 +1610,14 @@ void rdDrawGarageBand() {
             vhhub::T("free", r.x + 8, r.y + 26, 12, vhui::kDimText);
         } else {
             vhhub::softR(r, 0x0A1019D8, vhui::kRadControl);
-            vhhub::T("needs 10 spots", r.x + 8, r.y + 26, 10.5f, vhhub::alpha(vhui::kDimText, 0x90));
+            vhhub::TCin("needs 10 spots", r.x + 8, r.y + 24, 20, 10.5f, sw - 14.f, vhhub::alpha(vhui::kDimText, 0x90), 0);
         }
         vhhub::T(std::to_string(spot + 1), r.x + 8, r.y + 6, 10.5f, vhui::kMuted);
     }
 }
 
 void rdDrawPage(int page) {
+    rdv::applyLook();
     if (page == MAIN && g_rdHomeDirty) rdRebuildHome();
     const float top = page == MAIN ? rdv::kTop + rdv::kChipBar : page == VEH_GARAGE_P ? rdv::kTop + kGarageBand : rdv::kTop;
     if (page == MAIN) rdDrawActiveChips();
@@ -1505,11 +1634,11 @@ void rdDrawPage(int page) {
 }
 
 // ---------------------------------------------------------------------------------------------------- input
-int rdStep(const Page& pg, int cur, int dir) {
-    const int n = static_cast<int>(pg.items.size());
+int rdStep(const MenuSheet& pg, int cur, int dir) {
+    const int n = static_cast<int>(pg.rows.size());
     for (int k = 1; k <= n; ++k) {
         const int i = ((cur + dir * k) % n + n) % n;
-        if (rdVisible(pg.items[static_cast<size_t>(i)])) return i;
+        if (rdVisible(pg.rows[static_cast<size_t>(i)])) return i;
     }
     return cur;
 }
@@ -1532,69 +1661,70 @@ int rdOtherColumn(int page, int cur) {
 }
 
 void rdListInput(int page) {
-    Page& pg = g_pages[static_cast<size_t>(page)];
+    MenuSheet& pg = g_book.sheets[static_cast<size_t>(page)];
     if (page == MAIN && g_rdHomeDirty) rdRebuildHome();
-    const int n = static_cast<int>(pg.items.size());
+    const int n = static_cast<int>(pg.rows.size());
     if (n == 0 || !rdAnyVisible(pg)) {
         (void)overlayTakeMouseWheel();
-        for (Key k : {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_SELECT, K_ALT, K_PIN}) take(k);
+        for (Act k : {actUp, actDown, actLeft, actRight, actChoose, actNextPart, actPin, actRowKey}) take(k);
         return;
     }
-    int& cur = g_cursor[static_cast<size_t>(page)];
+    int& cur = g_book.chosen[static_cast<size_t>(page)];
     cur = rdClampCursor(page);
-    if (take(K_UP)) cur = rdStep(pg, cur, -1);
-    if (take(K_DOWN)) cur = rdStep(pg, cur, 1);
+    if (take(actUp)) cur = rdStep(pg, cur, -1);
+    if (take(actDown)) cur = rdStep(pg, cur, 1);
     int steps = wheelSteps();
     while (steps > 0) { const int next = rdStep(pg, cur, 1); if (next <= cur) break; cur = next; --steps; }
     while (steps < 0) { const int prev = rdStep(pg, cur, -1); if (prev >= cur) break; cur = prev; ++steps; }
-    Item& it = pg.items[static_cast<size_t>(cur)];
-    const Item& row = rdRowOf(it);
-    const int direction = take(K_RIGHT) ? 1 : take(K_LEFT) ? -1 : 0;
-    if (take(K_PIN)) rdPinToggle(page, cur);
-    if (!row.parts.empty()) {
+    MenuRow& it = pg.rows[static_cast<size_t>(cur)];
+    const MenuRow& row = rdRowOf(it);
+    const int direction = takeSideways();
+    if (take(actPin)) rdPinToggle(page, cur);
+    if (take(actRowKey)) vhkeys::ask(page, cur);
+    if (!row.stands.parts.empty()) {
         int& focus = rdFocusFor(page, cur, row);
-        const int parts = static_cast<int>(row.parts.size());
-        if (take(K_ALT)) focus = (focus + 1) % parts;
+        const int parts = static_cast<int>(row.stands.parts.size());
+        if (take(actNextPart)) focus = (focus + 1) % parts;
         if (direction) {
-            const bool onValue = row.parts[static_cast<size_t>(focus)].kind == 1;
+            const bool onValue = row.stands.parts[static_cast<size_t>(focus)].kind == 1;
             if (onValue || rdFirstValue(row) >= 0) {
                 rdActivatePart(page, cur, onValue ? focus : rdFirstValue(row), direction, false);
             } else {
                 focus = (focus + direction + parts) % parts;  // buttons only: NUM 4/6 pick the button
             }
         }
-        if (take(K_SELECT)) rdActivate(page, cur, 0, false);
+        if (take(actChoose)) rdActivate(page, cur, 0, false);
         return;
     }
-    take(K_ALT);
-    const Item* leaf = rdLeaf(it);
+    take(actNextPart);
+    const MenuRow* leaf = rdLeaf(it);
     if (direction) {
-        if (leaf && leaf->value && !leaf->options.empty()) {
-            if (it.refPage >= 0) rdActivate(page, cur, direction, false);
-            else if (!it.disabled) {
-                const int count = static_cast<int>(it.options.size());
-                *it.value = (*it.value + direction + count) % count;
-                if (it.onChoice) it.onChoice(*it.value);
+        if (leaf && leaf->oneOf.at && !leaf->oneOf.texts.empty()) {
+            if (it.stands.page >= 0) rdActivate(page, cur, direction, false);
+            else if (!it.held.locked) {
+                const int count = static_cast<int>(it.oneOf.texts.size());
+                *it.oneOf.at = (*it.oneOf.at + direction + count) % count;
+                callRow(it.oneOf.then, *it.oneOf.at);
             }
         } else {
             cur = rdOtherColumn(page, cur);
         }
     }
-    if (take(K_SELECT)) activateOption(page, cur);
+    if (take(actChoose)) activateOption(page, cur);
 }
 
 // Mouse on a control of a merged row: arg = row * 16 + control; a value steps back on its left half.
 void rdPartClick(int arg, float clickX, float boxX, float boxW) {
-    const int page = g_stack.empty() ? MAIN : g_stack.back();
+    const int page = g_book.way.empty() ? MAIN : g_book.way.back();
     const int index = arg / 16, part = arg % 16;
-    if (page < 0 || static_cast<size_t>(page) >= g_pages.size()) return;
-    auto& items = g_pages[static_cast<size_t>(page)].items;
+    if (page < 0 || static_cast<size_t>(page) >= g_book.sheets.size()) return;
+    auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
     if (index < 0 || static_cast<size_t>(index) >= items.size()) return;
-    g_cursor[static_cast<size_t>(page)] = index;
-    const Item& row = rdRowOf(items[static_cast<size_t>(index)]);
+    g_book.chosen[static_cast<size_t>(page)] = index;
+    const MenuRow& row = rdRowOf(items[static_cast<size_t>(index)]);
     rdFocusFor(page, index, row) = part;
-    if (static_cast<size_t>(part) >= row.parts.size()) return;
-    const int direction = row.parts[static_cast<size_t>(part)].kind == 1 ? (clickX < boxX + boxW * 0.45f ? -1 : 1) : 0;
+    if (static_cast<size_t>(part) >= row.stands.parts.size()) return;
+    const int direction = row.stands.parts[static_cast<size_t>(part)].kind == 1 ? (clickX < boxX + boxW * 0.45f ? -1 : 1) : 0;
     rdActivatePart(page, index, part, direction, false);
 }
 
@@ -1607,7 +1737,7 @@ void rdRightClick() {
     if (!pressed || g_workspaceOpen || g_hubOpen || globalSearchShown()) return;
     float x = 0.f, y = 0.f;
     if (!overlayMousePosition(&x, &y)) return;
-    const int page = g_stack.empty() ? MAIN : g_stack.back();
+    const int page = g_book.way.empty() ? MAIN : g_book.way.back();
     for (auto it = g_hitRegions.rbegin(); it != g_hitRegions.rend(); ++it) {
         if (x < it->x || y < it->y || x > it->x + it->w || y > it->y + it->h) continue;
         if (it->kind == HIT_OPTION_SELECT || it->kind == HIT_OPTION) return rdPinToggle(page, it->arg);
@@ -1620,7 +1750,7 @@ std::vector<std::string> g_searchPaths;  // "GROUP > Tab" of each result (parall
 std::string rdPathOf(int page) {
     const int tab = rdNavTab(page);
     std::string path = g_groups.names[static_cast<size_t>(g_groups.groupOf(tab))] + "  \xE2\x80\xBA  " + pageTabLabel(tab);
-    if (tab != page) path += "  \xE2\x80\xBA  " + g_pages[static_cast<size_t>(page)].title;
+    if (tab != page) path += "  \xE2\x80\xBA  " + g_book.sheets[static_cast<size_t>(page)].heading;
     return path;
 }
 void rdSearch(const std::string& query) {
@@ -1628,40 +1758,40 @@ void rdSearch(const std::string& query) {
     std::vector<std::pair<int, int>> byDescription;
     std::vector<std::string> descPaths;
     auto add = [&](int page, int index, const std::string& shownLabel, const std::string& path) {
-        const Item& leaf = g_pages[static_cast<size_t>(page)].items[static_cast<size_t>(index)];
-        if (leaf.header) return;
+        const MenuRow& leaf = g_book.sheets[static_cast<size_t>(page)].rows[static_cast<size_t>(index)];
+        if (leaf.read.heading) return;
         for (size_t k = 0; k < g_searchResults.size(); ++k)
             if (g_searchResults[k] == std::make_pair(page, index)) return;
-        if (containsInsensitive(shownLabel, query) || containsInsensitive(leaf.label, query) || containsInsensitive(path, query)) {
+        if (containsInsensitive(shownLabel, query) || containsInsensitive(leaf.caption, query) || containsInsensitive(path, query)) {
             g_searchResults.push_back({page, index});
             g_searchPaths.push_back(path);
-        } else if (containsInsensitive(leaf.description, query) ||
-                   std::any_of(leaf.options.begin(), leaf.options.end(), [&](const std::string& o) { return containsInsensitive(o, query); })) {
+        } else if (containsInsensitive(leaf.help, query) ||
+                   std::any_of(leaf.oneOf.texts.begin(), leaf.oneOf.texts.end(), [&](const std::string& o) { return containsInsensitive(o, query); })) {
             byDescription.push_back({page, index});
             descPaths.push_back(path);
         }
     };
-    for (size_t p = 0; p < g_pages.size(); ++p) {
+    for (size_t p = 0; p < g_book.sheets.size(); ++p) {
         const int page = static_cast<int>(p);
         if (page == MAIN || rdIsStorage(page) || (isWorkspacePage(page) && page != LOGGER_P && page != SIGNALS_P)) continue;
         const std::string path = rdPathOf(page);
-        const auto& items = g_pages[p].items;
+        const auto& items = g_book.sheets[p].rows;
         for (size_t i = 0; i < items.size(); ++i) {
-            const Item& it = items[i];
-            if (it.header || rdMissing(it)) continue;
-            if (!it.parts.empty()) {
-                for (const RdPart& part : it.parts) {
+            const MenuRow& it = items[i];
+            if (it.read.heading || rdMissing(it)) continue;
+            if (!it.stands.parts.empty()) {
+                for (const RdPart& part : it.stands.parts) {
                     if (part.kind == 3) continue;
-                    const Item* t = rdPartTarget(part);
+                    const MenuRow* t = rdPartTarget(part);
                     int tp = -1, ti = -1;
-                    if (t && rdLocate(t, tp, ti)) add(tp, ti, it.label + " " + part.text, path + "  \xE2\x80\xBA  " + it.label);
+                    if (t && rdLocate(t, tp, ti)) add(tp, ti, it.caption + " " + part.text, path + "  \xE2\x80\xBA  " + it.caption);
                 }
-            } else if (it.refPage >= 0) {
-                const Item* t = rdLeaf(it);
+            } else if (it.stands.page >= 0) {
+                const MenuRow* t = rdLeaf(it);
                 int tp = -1, ti = -1;
-                if (t && rdLocate(t, tp, ti)) add(tp, ti, it.label, path);
+                if (t && rdLocate(t, tp, ti)) add(tp, ti, it.caption, path);
             } else {
-                add(page, static_cast<int>(i), it.label, path);
+                add(page, static_cast<int>(i), it.caption, path);
             }
         }
     }
@@ -1670,20 +1800,20 @@ void rdSearch(const std::string& query) {
         if (!containsInsensitive(s.id, query)) continue;
         for (const RdTab& tb : g_rdTabs) {
             if (pageTabLabel(tb.page) != std::string(s.tab)) continue;
-            const auto& items = g_pages[static_cast<size_t>(tb.page)].items;
+            const auto& items = g_book.sheets[static_cast<size_t>(tb.page)].rows;
             for (size_t i = 0; i < items.size(); ++i) {
-                const Item& it = items[i];
+                const MenuRow& it = items[i];
                 const std::string row = s.row;
-                if (it.label == row) {
-                    const Item* t = rdLeaf(it);
+                if (it.caption == row) {
+                    const MenuRow* t = rdLeaf(it);
                     int tp = -1, ti = -1;
-                    if (t && rdLocate(t, tp, ti)) add(tp, ti, it.label + "  " + s.id, rdPathOf(tb.page));
+                    if (t && rdLocate(t, tp, ti)) add(tp, ti, it.caption + "  " + s.id, rdPathOf(tb.page));
                 }
-                for (const RdPart& part : it.parts) {
-                    if (part.kind == 3 || it.label + " \xE2\x80\xBA " + part.text != row) continue;
-                    const Item* t = rdPartTarget(part);
+                for (const RdPart& part : it.stands.parts) {
+                    if (part.kind == 3 || it.caption + " \xE2\x80\xBA " + part.text != row) continue;
+                    const MenuRow* t = rdPartTarget(part);
                     int tp = -1, ti = -1;
-                    if (t && rdLocate(t, tp, ti)) add(tp, ti, it.label + " " + part.text + "  " + s.id, rdPathOf(tb.page));
+                    if (t && rdLocate(t, tp, ti)) add(tp, ti, it.caption + " " + part.text + "  " + s.id, rdPathOf(tb.page));
                 }
             }
         }
@@ -1707,34 +1837,34 @@ void rdCheckLayout() {
     int rows = 0, missing = 0;
     std::string missingList;
     for (const RdTab& t : g_rdTabs) {
-        for (const Item& it : g_pages[static_cast<size_t>(t.page)].items) {
-            if (it.header) continue;
+        for (const MenuRow& it : g_book.sheets[static_cast<size_t>(t.page)].rows) {
+            if (it.read.heading) continue;
             ++rows;
-            if (it.refPage >= 0) shown.insert({it.refPage, it.refLabel});
-            for (const RdPart& p : it.parts) shown.insert({p.page, p.label});
+            if (it.stands.page >= 0) shown.insert({it.stands.page, it.stands.caption});
+            for (const RdPart& p : it.stands.parts) shown.insert({p.page, p.label});
             if (rdMissing(it)) {
                 ++missing;
-                missingList += " [" + t.name + ": " + it.label + "]";
+                missingList += " [" + t.name + ": " + it.caption + "]";
             }
         }
         for (const RdLive& l : t.lives) shown.insert({l.page, l.label});
     }
     for (const auto& d : g_rdDrops) shown.insert(d);
-    for (const Item& it : g_pages[CHANGELOG_P].items)  // the old Settings page's changelog rows: SETTINGS > About
-        if (!it.header) shown.insert({SETTINGS_P, vhui::stripLab(it.label)});
+    for (const MenuRow& it : g_book.sheets[CHANGELOG_P].rows)  // the old Settings page's changelog rows: SETTINGS > About
+        if (!it.read.heading) shown.insert({SETTINGS_P, vhui::stripLab(it.caption)});
     int unshown = 0;
     std::string unshownList;
-    for (size_t p = 0; p < g_pages.size(); ++p) {
+    for (size_t p = 0; p < g_book.sheets.size(); ++p) {
         if (!rdIsStorage(static_cast<int>(p))) continue;
-        for (const Item& it : g_pages[p].items) {
-            if (it.header) continue;
-            const std::string label = vhui::stripLab(it.label);
+        for (const MenuRow& it : g_book.sheets[p].rows) {
+            if (it.read.heading) continue;
+            const std::string label = vhui::stripLab(it.caption);
             bool found = shown.count({static_cast<int>(p), label}) > 0;
             for (const auto& s : shown)  // rows with a live value in their label
                 if (!found && s.first == static_cast<int>(p) && !s.second.empty() && label.rfind(s.second, 0) == 0) found = true;
             if (found) continue;
             ++unshown;
-            unshownList += " [" + g_pages[p].title + ": " + label + "]";
+            unshownList += " [" + g_book.sheets[p].heading + ": " + label + "]";
         }
     }
     // Sub-pages whose rows the tabs show one by one, but that no tab, group or button opens as a whole (the Logger and
@@ -1743,9 +1873,9 @@ void rdCheckLayout() {
     for (const auto& g : g_groups.pages)
         for (int p : g) opened.insert(p);
     for (const RdTab& t : g_rdTabs)
-        for (const Item& it : g_pages[static_cast<size_t>(t.page)].items) {
-            if (it.page >= 0) opened.insert(it.page);
-            for (const RdPart& p : it.parts)
+        for (const MenuRow& it : g_book.sheets[static_cast<size_t>(t.page)].rows) {
+            if (it.opens >= 0) opened.insert(it.opens);
+            for (const RdPart& p : it.stands.parts)
                 if (p.kind == 3) opened.insert(p.page);
         }
     std::set<int> partial;
@@ -1754,17 +1884,17 @@ void rdCheckLayout() {
     int subUnshown = 0;
     std::string subList;
     for (int p : partial)
-        for (const Item& it : g_pages[static_cast<size_t>(p)].items) {
-            if (it.header) continue;
-            const std::string label = vhui::stripLab(it.label);
+        for (const MenuRow& it : g_book.sheets[static_cast<size_t>(p)].rows) {
+            if (it.read.heading) continue;
+            const std::string label = vhui::stripLab(it.caption);
             bool found = shown.count({p, label}) > 0;
             for (const auto& s : shown)
                 if (!found && s.first == p && !s.second.empty() && label.rfind(s.second, 0) == 0) found = true;
             if (found) continue;
             ++subUnshown;
-            subList += " [" + g_pages[static_cast<size_t>(p)].title + ": " + label + "]";
+            subList += " [" + g_book.sheets[static_cast<size_t>(p)].heading + ": " + label + "]";
         }
-    logLine(("ViceMenu: menu layout: " + std::to_string(g_rdTabs.size()) + " tabs, " + std::to_string(rows) + " rows, " +
+    logLine(("VINCO: menu layout: " + std::to_string(g_rdTabs.size()) + " tabs, " + std::to_string(rows) + " rows, " +
              std::to_string(missing) + " point at nothing" + missingList + "; " + std::to_string(unshown) +
              " storage rows not in a tab" + unshownList + "; " + std::to_string(partial.size()) + " sub-pages shown row by row, " +
              std::to_string(subUnshown) + " of their rows not in a tab" + subList)

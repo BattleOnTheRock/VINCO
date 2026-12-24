@@ -1,0 +1,463 @@
+# Where Courier jobs fetches its goods: kind|x|y|z|name (z: the ground there, metres, a little off, - when unknown), taken from Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+pharmacy|-1217.0|1053.1|5|Discount Pharmacy
+pharmacy|1764.9|852.6|2|EVR Pharmacy
+pharmacy|1830.0|183.3|2|Fairbanks Pharmacy, Vice Beach
+pharmacy|1880.4|958.9|4|Fairbanks Pharmacy, Vice Beach
+pharmacy|-2552.5|-3393.8|9|Hamlet Community Pharmacy
+pharmacy|1749.8|1292.0|3|Ocean Beach Pharmacy
+pharmacy|1450.1|488.8|3|Pharmacy
+pharmacy|-1093.7|6483.6|29|Reynold's Pharmacy
+shop|-422.4|1632.0|2|247 - Bayside
+shop|-1792.0|2704.0|18|247 - Belville
+shop|-899.2|102.4|2|247 - Downtown
+shop|-3369.6|2816.0|12|247 - Emerald Springs
+shop|-2227.2|-3184.0|9|247 - Hamlet
+shop|-2000.0|-5344.0|5|247 - Key Lento
+shop|-1420.8|6364.8|40|247 - Millport
+shop|1817.6|313.6|3|247 - Ocean Beach
+shop|947.2|2908.8|6|247 - Washington Beach
+shop|-4038.4|7180.8|65|247 - West Kalaga
+shop|-4483.2|230.4|9|247 - West Vice-Dale County
+shop|-720.9|865.7|3|24hr Minimarket
+shop|1948.8|1312.0|4|A&L Surf Mart
+shop|1763.5|-155.9|6|Adelphila? Jewelry
+shop|-2594.0|-3152.5|8|Al's Food Store
+shop|-787.2|2937.6|8|Alpha Convenience Store - Belville
+shop|-5280.0|3580.8|64|Alpha Convenience Store - Gellhorn
+shop|-3219.2|4259.2|27|Ambrosia Liquors
+shop|-6410.6|-6345.5|2|Ammu Nation
+shop|-1246.3|636.6|2|Ammu-Nation
+shop|-6862.2|183.2|12|Antiques-Captain Bean-??? Realty
+shop|-343.8|1894.8|3|Arrest Records
+shop|-2151.5|-5219.0|3|Arrow Gas Station, Key Lento
+shop|-6362.7|3517.7|6|Arrow Mini Mart
+shop|-4950.9|-3342.5|2|Arts & Antiques
+shop|-1129.6|1199.3|4|Auto Shop
+shop|-349.8|1776.9|2|Bao Hound
+shop|-568.9|-174.8|2|Bartons Department Store
+shop|-4920.7|-3381.8|2|Bayside Fashion
+shop|1751.9|1264.8|4|Beach Fashion
+shop|1572.0|1304.8|2|Beach Please
+shop|-1531.2|2777.1|10|Between the Lines Bookstore
+shop|-1088.0|1200.0|4|Blessed Food Market
+shop|-356.4|1839.0|2|Block Books
+shop|-1204.1|-1744.6|3|Bodega de Mora - Groceries Delicatessen
+shop|-358.5|1571.4|2|Bruiser? Skate Shop
+shop|-4000.0|5718.4|90|Bunch Farms Country Store
+shop|1535.9|2085.7|5|Caliber Watches & Jewelry
+shop|-210.2|2234.8|2|Callus Footwear
+shop|-2793.6|4374.4|22|Cane Grocery
+shop|-2975.6|-6461.5|4|Chip's Body Shop
+shop|-1356.8|784.5|4|Cipher Mall
+shop|1761.3|1216.8|4|City Picnic Market
+shop|-1490.0|-1325.3|3|Coconut Thrift Store
+shop|-458.5|-340.2|2|Copyshop
+shop|1744.0|1014.4|4|Corked Wine Bank
+shop|-320.0|2169.0|2|Creative Market
+shop|-6326.4|3302.4|4|Dale's Shopwell
+shop|-1303.6|1183.7|3|Defeeted-Fashion Boutik
+shop|-1830.4|377.6|2|Delgado & Sons
+shop|-1980.8|-2160.0|4|Discount Liquors
+shop|1640.6|967.7|4|Dream Shoes
+shop|-646.4|1216.0|2|Dutch Courage
+shop|-6332.8|2748.8|11|Eager Beaver Express
+shop|-1182.7|102.8|0|El Lienzo Art Supplies
+shop|-3993.6|2124.8|5|Emerald Springs Country Store
+shop|-1088.0|732.8|4|Emilio's Auto Center Food Store
+shop|-1125.5|1266.4|4|Emmanuel's Auto Body Shop
+shop|-333.5|4052.1|6|Evergreen Mall
+shop|-6360.5|-6458.5|2|Fanny's Liquor Barn
+shop|-1207.8|-41.7|1|Farmacia
+shop|-613.4|-878.9|3|Fenestra Plaza
+shop|1698.8|1672.9|5|Firefly Plaza
+shop|-6320.0|275.8|7|Fontana Motorsports
+shop|-474.8|4790.8|21|Fresh Lite
+shop|1593.3|548.0|2|Frills & Fancy Costume Shop
+shop|-336.2|2224.1|2|Fufu
+shop|-1703.9|-2173.9|5|Gas Station, Vice City
+shop|-304.1|4244.4|4|Gas Station, Waning Sands
+shop|-1828.7|-2443.2|4|Gator Plaza
+shop|-1953.1|-2581.5|8|Gator Plaza Sign
+shop|-436.6|1695.7|2|Glamour Clothing
+shop|-761.6|659.2|2|Globe Oil Food Center - Crosstown
+shop|-2812.8|-3424.0|4|Globe Oil Food Center - Hamlet
+shop|-3611.0|8026.8|93|Grady's Store
+shop|-2755.2|-3350.4|3|Hamlet Convenience Store
+shop|-5070.2|-3343.7|3|Hardware Store
+shop|1463.0|1764.4|5|Hobbs Milford
+shop|-5756.8|6620.8|14|Huck's Pump N Go
+shop|-876.8|892.8|2|Hugo's Quick-Mart
+shop|-5139.2|-3184.0|2|Jim's Mini Mart
+shop|-5773.3|6704.8|6|Jojo's Bait Shop
+shop|1708.4|1219.0|4|Kaimana Surf & Skate Shop
+shop|-135.8|2201.8|2|Kanu Kanu Furniture
+shop|-1060.4|1382.6|4|Keekah's Furniture Store
+shop|1840.8|1303.6|3|Larry's Lagoon
+shop|-2800.0|-6294.4|3|Leonida Key Lento Mini Mart
+shop|-3273.6|-2956.8|8|Leonida Truck Stop
+shop|1687.8|427.6|2|Life's a Beach Gift Store
+shop|-1296.0|-396.8|2|Liquor Store
+shop|-1060.8|1420.9|4|Lokal Market
+shop|-6851.2|544.0|2|LTD Food Mart - Capri
+shop|-2579.2|-3049.6|10|LTD Food Mart - Hamlet
+shop|1622.4|121.6|3|LTD Food Mart - Ocean Beach
+shop|-1686.1|-2084.8|4|Mami's Grocery Market
+shop|-468.9|1709.6|2|Marco Wholesale Footwear
+shop|1707.2|1093.8|4|Marian's Fashion
+shop|-1212.6|1177.5|4|Marie Jewelry Shop
+shop|-6297.0|-6582.6|2|Marque Hopper Hobby Store
+shop|1790.0|1074.5|3|Mart Nouveau
+shop|-6870.8|49.8|8|Mary's Books
+shop|-4078.5|2780.2|8|Maynard - Country Store
+shop|1737.3|528.6|2|Miasma Vape & Smoke Shop
+shop|-619.8|1385.0|2|Morales Grocery - Meat Market
+shop|-2064.1|-2109.7|4|Motorcycle Customs Shop
+shop|-474.7|-167.7|2|New Quay Plaza
+shop|1730.5|956.2|3|Ocean Beach Convenience Store
+shop|1696.0|390.4|2|Ocean Beach Liquor
+shop|-3091.2|-6521.6|3|One Stop Liquor - Key Lento
+shop|1788.8|1395.2|3|One Stop Liquor - Ocean Beach
+shop|-1065.6|1270.4|4|Palmis Liquor
+shop|1495.2|1743.6|5|Papasco's
+shop|-2224.1|-3264.4|9|Paperclips
+shop|-2639.6|-6252.0|5|Pawn
+shop|-1077.5|1136.8|4|Peterson's Autoshop
+shop|-912.0|-1017.0|2|Podium Sports
+shop|-4928.0|-3424.0|2|Poppers Convenience Store
+shop|-115.2|2103.6|2|Porcelain Boutique Bathrooms
+shop|-1714.1|-1826.0|4|PTT YOUNGIN$ Illegal Goods Store
+shop|1588.2|605.9|2|Quick Pawn
+shop|-790.4|-268.8|2|Quick Picks Mini Mart
+shop|1690.3|473.1|2|Quick Stop Convenience Store
+shop|-2579.2|-3292.8|9|Ramon's Groceries
+shop|-4841.6|-3382.4|2|Randy's Big Gas Mart
+shop|-2546.0|-3326.0|9|Rattlers
+shop|-3155.2|6976.0|138|Redshaw's General Store
+shop|-1280.0|809.6|6|Rico's Convenience Store
+shop|-2752.0|921.6|3|RON Stop'N'Snack - Balsero, Vice City
+shop|-2064.0|1145.6|6|RON Stop'N'Snack - Balsero, Vice City
+shop|-67.2|1936.0|2|RON Stop'N'Snack - Bayside
+shop|-1049.6|211.2|2|RON Stop'N'Snack - Little Cuba
+shop|-1974.4|176.0|2|RON Stop'N'Snack - Salton
+shop|-1702.4|-1772.8|5|RON Stop'N'Snack - Southside
+shop|1654.4|1734.4|3|RON Stop'N'Snack - Washington Beach
+shop|-851.7|1715.3|6|Ruth & Tamar's Market-Ewo A Botanica
+shop|-6540.8|3606.4|4|Sarena's Bargain Store
+shop|-6202.6|4451.6|15|Schlott Construction
+shop|-4807.6|-3453.8|2|Seabreeze Building Supplies & Hardware
+shop|1769.3|912.2|3|Secret Stash Cigar & Smoke Shop
+shop|1752.3|695.4|3|Shoe Box Outlet
+shop|-284.1|158.7|2|Shoreline Market
+shop|-1115.4|1081.0|5|Smoke Records
+shop|-6425.9|-6308.5|2|Strip Mall
+shop|-649.1|-111.8|2|Sun International Mall
+shop|-1190.2|989.5|6|Synergy Plaza
+shop|-155.7|2347.3|8|Süperfluous Store
+shop|-6455.0|-6396.8|2|The Chow Mart
+shop|-3166.4|-6663.5|2|The Grog Barrel/Leroy's/The Siren's Chest
+shop|-6820.0|248.0|12|The Lock Box Gift Shoppe
+shop|-2476.8|-5974.4|3|Three Sheets Liquor
+shop|-1067.1|1336.9|4|Ti Bibliyotek Bookstore
+shop|1602.2|1234.3|2|Tootsie Katz Gift Shop
+shop|-1009.1|1347.9|4|Tropical Thrift
+shop|-1120.0|6470.4|30|Trotman's Super Market
+shop|-3753.6|2947.2|29|Tucker's Citrus Farms
+shop|-390.4|1257.6|2|Uncle Jack's Liquor - Bayside
+shop|-6364.8|3865.6|17|Uncle Jack's Liquor - Port Gellhorn
+shop|-812.8|-969.6|1|Uncle Jack's Liquor - Tequesta
+shop|-1216.5|82.4|0|Vape & Smoke Shop
+shop|1766.0|869.0|2|VC Gifts
+shop|-1237.9|601.9|2|VCA Motorsports
+shop|-1008.0|1536.0|4|Vetiver Minimarket
+shop|-1245.8|1116.9|4|Vice Business Solutions
+shop|-1275.3|-712.8|2|Vice City Megamart
+shop|-424.0|1593.3|2|Vice City Shopping Plaza
+shop|1774.5|1040.6|4|Vice Gifts
+shop|-2549.7|-3365.4|8|Vinylism
+shop|-5006.5|-3284.9|2|Watson Bay Emporium
+shop|-1264.0|-1766.4|3|Wells Rosa
+shop|-1558.5|-1630.9|2|Wholesale Furniture Outlet
+shop|-6759.7|-94.4|7|Woodhatch Gunsmith
+shop|-3712.8|6971.0|99|Woodlands Store
+shop|-2656.0|4156.8|23|Xero Food Mart - Ambrosia
+shop|-1417.6|2518.4|14|Xero Food Mart - Belville
+shop|-3625.6|736.0|3|Xero Food Mart - Buckskin Swamp 1
+shop|-3558.4|832.0|3|Xero Food Mart - Buckskin Swamp 2
+shop|-6534.4|-188.8|8|Xero Food Mart - Capri
+shop|-700.8|1152.0|2|Xero Food Mart - Crosstown
+shop|-6233.6|-780.8|7|Xero Food Mart - Grassrivers, Capri
+shop|-4096.0|-2371.2|26|Xero Food Mart - Grassrivers, Watson Bay
+shop|-620.8|1916.8|2|Xero Food Mart - La Perle
+shop|-1270.4|6352.0|39|Xero Food Mart - Millport
+shop|-1286.4|1001.6|4|Xero Food Mart - Rockridge
+shop|-1561.6|-86.4|2|Xero Food Mart - Salton
+shop|-5312.0|1100.8|56|Xero Food Mart - South Kelly County
+shop|-1667.2|-2192.0|4|Xero Food Mart - Southside
+shop|-6384.0|-6409.6|2|Xero Food Mart - Southwind
+shop|-1100.8|-889.6|2|Xero Food Mart - Tequesta
+shop|169.6|4035.2|4|Xero Food Mart - Waning Sands
+shop|-777.6|992.0|2|XYZ Market
+shop|-748.8|1788.8|4|Zak's Liquor
+shop|-1021.1|1272.7|4|Ziggy's Auto Body Shop
+shop|1801.6|44.8|2|¡Superprecios! Market
+electronics|-1286.2|-1608.3|3|404 Technology
+electronics|1779.2|905.6|3|ACPC
+electronics|1587.2|515.2|3|Aural Expert
+electronics|-931.2|1644.8|4|Best Priced Electrical Supplies
+electronics|1798.4|1315.2|3|Beta Audio and Electronics
+electronics|-729.6|892.8|2|Cell Phone Zone
+electronics|1849.6|1206.4|3|Easy Electronics
+electronics|-368.0|1564.8|2|Electric Boulevard
+electronics|-764.8|-278.4|2|Electronick
+electronics|-1305.6|2899.2|10|Empowered Electronics
+electronics|-374.3|3847.6|6|Fruit
+electronics|-2842.0|772.0|3|Gadget Jim's Wholesale Electronics
+electronics|-6364.8|3884.8|17|Game Horde
+electronics|-2772.0|783.0|3|Hard Cell
+electronics|-214.0|4032.0|6|Phone Stand
+electronics|-851.2|99.2|2|Simply Sound
+electronics|-1235.2|288.0|0|Super Friki Inc.
+electronics|1462.4|1315.2|2|Tech Point - Ocean Beach
+electronics|-681.6|-838.4|2|Tech Point - Tequesta
+electronics|-116.7|3969.2|6|Tenshun
+electronics|-2764.0|698.0|3|Vice City Wireless
+electronics|-2592.0|-3171.2|8|Zekes Gadgets
+food|-3872.0|707.2|3|Adventure Golf Desk Deli
+food|1463.0|1751.0|5|Ajax Gym Poolside Bar
+food|1378.8|638.1|4|Akushidento - Japanese Grillhouse
+food|1645.7|194.9|2|Al Dente's Cucina italiana
+food|-419.2|867.2|2|Alderney Joe's - Bayside
+food|-1974.0|162.0|2|Alderney Joe's - Salton
+food|-1225.6|217.6|0|Aleja's Cafe
+food|-2835.2|764.8|3|Aletha's Panaderia Y Cafeteria
+food|-6326.4|3299.2|4|Asian Fusion
+food|-934.4|1308.8|3|Aunt Zola's Soul Food
+food|-5186.4|-3223.4|2|Back Paddlers Raw Bar
+food|1641.3|942.8|4|Barilotti Cucina Italiana
+food|-5213.0|-3124.9|2|Bassrivers Seafood Market
+food|1465.6|1817.6|5|Bayshore Burger Shot
+food|-4999.4|-3295.1|2|Beachie's Bar
+food|-411.1|1639.7|2|Bean Machine
+food|1632.6|469.9|2|Bean Machine
+food|1884.6|1351.5|3|Bean Machine
+food|-976.7|-1138.0|2|Bella Donna
+food|127.0|4164.1|3|Billie Bob's
+food|-771.2|-566.4|2|Bimyou
+food|-2223.7|-3243.9|9|Bite
+food|-5254.4|-3388.8|0|Bite House
+food|-4105.6|2806.4|8|Black Bear Cafe
+food|-1241.6|-1619.2|3|Blend Coffee House
+food|1923.2|396.8|2|Bobby Hurricane's
+food|-6809.6|198.4|11|Brewtiful Coffee Co. - Capri
+food|-294.4|156.8|2|Brewtiful Coffee Co. - Downtown
+food|-844.1|-2069.7|4|Bull & Buck - Steakhouse
+food|-1372.8|800.0|3|Bump & Grind Coffee
+food|-174.1|3968.1|6|Bunditos
+food|1721.6|179.2|2|Burger Shot - Ocean Beach
+food|-6353.1|-6474.8|2|Bushy-Tails-Linda's Coffee Shop
+food|-3744.0|2864.0|33|Cafe
+food|1827.0|1395.9|3|Cafe Doppio
+food|1721.6|1123.2|3|Cafe Orquídea
+food|-934.1|-1167.2|3|Cafe Sorrento
+food|-6864.0|96.0|10|Cafe, Capri
+food|-6070.4|-585.6|9|Cafe, Capri
+food|1177.6|-1596.8|8|Cafe, Gloriana Key
+food|-2924.1|-6394.3|3|Cafe, Key Lento
+food|-2665.6|-6188.8|5|Cafe, Key Lento
+food|1443.2|1654.4|4|Cafe, Vice Beach
+food|-1296.0|800.0|5|Cafe, Vice City
+food|-1094.4|150.4|2|Cafe, Vice City
+food|-793.6|6.4|1|Cafe, Vice City
+food|-588.8|-86.4|2|Cafe, Vice City
+food|-572.8|201.6|2|Cafe, Vice City
+food|-547.2|748.8|2|Cafe, Vice City
+food|-518.4|896.0|2|Cafe, Vice City
+food|-342.4|3664.0|6|Cafe, Waning Sands
+food|-5235.2|-3532.8|0|Cafe, Watson Bay
+food|-1220.3|-4.4|0|Café Coyote
+food|-674.5|-791.6|2|Café Figaroa
+food|-1036.8|1593.6|4|Calypso's Crab House
+food|-6864.3|2.6|8|Capri's Corked Wines
+food|-4870.4|-3427.2|2|Carla's Pantry
+food|1600.5|1368.3|2|Cassava Cuban Cuisine
+food|-1012.0|-1126.0|3|Cazzotto
+food|-284.5|2183.7|2|Cazzotto Espresso Bar
+food|-282.0|282.0|2|Chacey's - Downtown
+food|-2313.6|169.6|2|Chacey's - Salton
+food|-1763.2|-2496.0|4|Chacey's - Southside
+food|-6704.0|-118.4|7|Chang Thai & Sushi
+food|-6847.1|220.5|13|Charlie's Kitchen
+food|-1244.8|1184.0|4|Chez Lovelie Restaurant
+food|-3222.7|-6697.6|2|Chez Pascale Bistro Cafe
+food|1657.6|1340.8|2|Chido! - Ocean Beach
+food|-1219.0|-1653.0|3|City Diner
+food|1720.1|1201.3|4|Cluckin' Bell
+food|-853.0|79.0|2|Coffee Break Cafe and Deli
+food|1734.8|412.5|3|Colette French Bakery
+food|-944.0|1555.2|3|Conch King
+food|-4112.0|-2476.8|21|Cone Castle
+food|-1248.6|1003.8|5|Cornerback - Sports Bar & Grill
+food|1600.8|636.5|3|Cortado Cuban Cuisine
+food|1715.2|1244.8|4|Craw Mama!
+food|-2787.2|736.0|3|Cuban Food Counter
+food|-6275.2|3558.0|7|Dave Corbin's BBQ
+food|-1512.0|-599.0|2|Dave's Pit Stop: Cafe and Restaurant
+food|1765.4|857.8|2|Deliziosa
+food|1895.3|1159.6|4|Diangelo Italian Bakery
+food|-806.4|-240.0|2|Down Time Café
+food|1798.4|1352.9|3|Ed's Pizza
+food|-1647.6|389.3|2|El Encanto - Bar and Grill
+food|1685.4|402.2|2|Elements Bar & Lounge
+food|-1286.7|-1903.6|3|Emile's in the Bay - French Bistro
+food|1756.2|1371.5|3|Faba Falafel
+food|1740.8|-147.2|5|Fate's Brew
+food|-398.6|1304.0|2|Filo Kitchen
+food|-1124.8|-1435.1|2|Frank's Grillhouse
+food|-1206.4|-1228.8|2|Frank's Waffles
+food|-329.6|1728.0|2|Fresco
+food|1840.9|1137.3|3|Fuji Kitchen
+food|-489.6|691.2|3|Galina Ballet Opera House Deli
+food|-5555.2|-1449.6|39|Gator Shack
+food|-985.6|-1020.8|2|Gino's Nitrogen Ice Cream
+food|-253.5|3857.6|6|Gloria's Italian Restaurant
+food|-1391.3|2726.9|10|Goode & Wilde Wine Warehouse
+food|-2662.4|-4723.2|2|Grassrivers Cafe & Deli
+food|-1211.0|-1721.9|3|Grinders - Coffee Shop
+food|-6185.6|4521.6|14|Hank's Waffles
+food|1769.9|919.3|3|Happy Juice Juice Bar
+food|-1315.2|2896.0|10|Health, Self & Happiness
+food|1638.8|1289.2|2|Hens Pecs Cahun Chicken Restaurant
+food|-3869.2|5316.9|54|Hillside Winery
+food|1427.2|1260.8|2|Homeslice - Ocean Beach
+food|1650.9|-45.8|3|Honfleur Restaurant Français
+food|-342.0|3753.0|6|Ice Cream Cafe
+food|-6562.1|3613.2|4|Juice Fruit Sign
+food|-2662.0|-6094.0|3|Key Lento Candy
+food|-4134.4|1004.8|3|Kowaachobee Cafe & Bar
+food|1592.6|543.7|2|La Dama Pintada Mexican Restaurant
+food|-1206.4|691.2|3|La Madre Cafeteria
+food|1775.5|983.1|3|Lantau Chinese Restaurant
+food|-6405.4|484.3|7|Leonida Brewing Company
+food|1558.4|1267.2|2|Lickety Split
+food|-3196.8|4275.2|27|Lola's Cantina
+food|-1216.0|-1814.4|3|Los Bollos - Peacock Bay
+food|-1158.4|-1193.6|2|Los Bollos - Tequesta
+food|1744.8|477.8|2|Lou's Diner
+food|-1312.0|918.9|4|Lou's Restaurant
+food|-6361.6|3440.0|5|Lucky Plucker
+food|-713.6|-208.0|2|Mamma Cita's Cafe - Downtown
+food|-934.4|-988.8|2|Mamma Cita's Cafe - Tequesta
+food|-515.2|-470.4|4|Mammacita's
+food|-3081.6|4316.8|24|Marbles - Ambrosia
+food|-282.0|86.0|2|Marbles - Downtown
+food|-2000.0|-5337.6|5|Marbles - Key Lento
+food|-1286.4|-809.6|2|Marbles - Salton
+food|-4416.0|246.4|10|Marbles - West Vice-Dale County
+food|-2588.8|-3180.8|8|Mariana's Caféteria
+food|-6558.1|4331.4|0|Mason's Shrimp Shack
+food|-6483.2|4364.8|5|Mason's Shrimp Shack, Port Gellhorn
+food|-359.2|1657.6|2|Meltdown - Grilled Cheese
+food|1917.0|-500.0|2|Merry Berry
+food|-6796.8|377.6|9|Mezzasega Espresso - Capri
+food|-332.8|2086.4|2|Mezzasega Espresso - Decor District
+food|1603.2|1312.0|2|Mezzasega Espresso - Ocean Beach
+food|-195.2|-86.4|2|Milk King - Downtown
+food|1833.6|1350.4|3|Milk King - Ocean Beach, Vice Beach
+food|1932.8|-172.8|3|Milk King - Ocean Beach, Vice Beach
+food|-1260.8|-1654.4|3|Milk King - Peacock Bay
+food|-1188.3|232.4|1|Mio
+food|1561.8|608.1|3|Nail Bar
+food|-7016.3|288.6|10|Nellie's Diner-Mulberry Antiques-Chassé
+food|-841.5|-983.8|2|Neptune Garden Restaurant
+food|1639.1|859.3|4|Nery's Taqueria Mexican Food
+food|-612.5|1033.6|2|Neveah's Bakery & Cafe
+food|1729.5|928.2|3|Ningyo Authentic American Sushi
+food|-2476.5|-5653.0|2|Nudist Bar
+food|-1277.9|-1601.5|3|Ochre - Cafe
+food|-4989.9|-3435.8|2|Ol' Smokey's Seafood Market
+food|1802.0|1307.5|3|Overboard Board Game Cafe
+food|1690.2|465.2|2|Pablo's Tacos
+food|1651.6|46.8|2|Palometa Seafood Restaurant
+food|-4061.2|2760.3|8|Paradise Spring - Restaurant
+food|-3378.0|5357.3|44|Paradise Wines Vineyards
+food|-6695.7|3772.6|3|Patty's Oysters
+food|-5168.6|-3168.6|2|Paul Fisher & Sons Seafood
+food|-1382.4|2873.6|10|Peewees - Belville
+food|-1334.4|537.6|2|Peewees - Rockridge
+food|-1644.8|-2361.6|4|Peewees - Southside
+food|-380.8|1539.2|2|Perkins Deli
+food|-446.3|-882.4|3|Piesces - Fish Restaurant
+food|1653.3|1704.9|4|Piesces Fish Restaurant
+food|-240.0|1798.4|2|Pith Heads
+food|-595.2|678.4|2|Pizza Pete
+food|1751.5|688.8|3|Pizza This
+food|-2352.0|-3257.6|10|Pollo Diablo - Hamlet
+food|-1382.4|6438.4|38|Pollo Diablo - Millport
+food|1648.0|291.2|2|Pollo Diablo - Ocean Beach
+food|-1616.0|-483.2|2|Pollo Diablo - VCIA
+food|-611.2|4851.2|23|Pollo Diablo - Waning Sands
+food|-463.5|4783.6|21|Poppy's Cakes
+food|1747.2|547.2|3|Promenade Bistro
+food|-5226.0|-3456.0|0|Queen's Cream
+food|-6477.0|3139.0|3|Red Raccoon Diner
+food|-1971.2|-2000.0|4|Reggie's Family Soul Food
+food|-1066.4|1354.1|4|Restaurant Anel & Farah Market
+food|-291.2|2300.8|3|Robinsons Bakery
+food|1798.4|473.6|3|Robusta Coffee House
+food|1988.0|-88.0|2|Romeo Cole Ice Cream
+food|-337.7|1914.4|3|Rosa's Cocktail Bar
+food|-1283.2|400.0|1|Rosita's Cuban Cafe
+food|-6918.6|141.7|11|Sacred Cow Ice Cream
+food|-1052.8|144.0|2|Safia Restaurant
+food|1178.0|-1502.0|1|Scoop Daddy
+food|1942.4|588.8|2|Seven Seas Seafood
+food|-2809.6|-6323.2|3|Shrimp & Save
+food|-6631.3|259.6|10|Silver Swan - Restaurant
+food|-326.4|2313.6|2|Sipster
+food|-1059.2|-1241.6|2|Spin-Itch! - Tequesta
+food|-275.4|-573.7|3|Spinnakers - Seafood Grill
+food|-309.5|1838.5|2|Spiral Cafe
+food|-5706.2|6789.2|6|Stone Hill Cafe Shop (abandoned)
+food|-6855.0|152.0|11|Sugar Shack
+food|-6823.0|258.0|12|Sweet Releaf
+food|-1299.2|2540.8|10|Taco Bomb - Belville
+food|-5248.0|3520.0|64|Taco Bomb - Gellhorn
+food|-22.4|4217.6|4|Taco Bomb - Waning Sands
+food|-4259.2|7171.2|65|Taco Bomb - West Kalaga
+food|1740.8|1059.2|3|Taco Jonudo
+food|-908.8|-1075.2|2|Tasty Temaki - Tequesta
+food|-198.4|3996.8|6|Tasty Temaki - Waning Sands
+food|-2569.5|-3532.5|8|Te Invito - Tradidional Mexican Food
+food|2028.8|1011.2|3|The Amalfi
+food|2093.2|1153.5|5|The Atoll Bar & Grill
+food|-540.8|48.0|2|The Baker's Rack
+food|-4073.6|-2518.4|18|The Cherry Popper
+food|-3292.8|1459.2|4|The Chomp Stop
+food|-829.6|963.3|2|The Flamingrill
+food|-4717.3|-3380.2|1|The Flying Fish Cafe
+food|-1311.5|-1614.1|3|The Good Dough Bagel Co.
+food|-1260.7|1057.7|4|The Juice Jam-El Chavalo
+food|-414.3|-788.1|3|The Park - Seafood Bar
+food|-2252.8|-5273.6|2|The Rusty Anchor
+food|-2736.0|4387.2|22|The Sweetie Pie Cafe
+food|-4753.5|-3401.6|1|Tiptop Seafood
+food|-891.0|93.0|2|Torreri Bread - Downtown
+food|-329.6|233.6|2|Torreri Bread - Downtown, Vice City
+food|-3737.0|2955.0|29|Tucker's Citrus Farms Cafe
+food|1507.2|1347.2|2|Urban Edge Food Counter
+food|-2540.8|-3449.6|8|Valentín's Cuban Cuisine
+food|1776.1|-147.5|4|Vineology Wine Merchants
+food|-1194.3|-1773.4|3|Vitellus - Greek Cuisine
+food|-939.7|1268.1|3|Vivaneau Seafood
+food|-6886.4|182.4|13|VIVI's Vegan Deli & Bakery
+food|-6963.2|467.2|6|Volcano Coffee Co. - Capri
+food|-492.8|-208.0|2|Volcano Coffee Co. - Downtown
+food|-6869.7|39.6|8|Wild Goat Tavern
+food|1766.4|755.2|2|Yuma Taco
+food|-1216.5|105.5|0|Yuma's Restaurant
+food|1544.8|502.7|2|Zakaya Authentic Japanese Cuisine
+food|1722.7|836.1|2|Zoom Burger

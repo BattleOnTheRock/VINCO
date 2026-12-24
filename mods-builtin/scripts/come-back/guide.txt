@@ -1,0 +1,8 @@
+title: Come back here
+Continue where you stopped: after a load the mod takes you back to your *last place*.
+While you play it notes the place, your car, the gun in your hand, the time, the weather and your waypoint.
+After a load it asks. Press {yes} in time and you are back; do nothing and nothing changes.
+A card says *what happened so far*: money, who was with you, what was open and the next date.
+On the mod's panel: *home*, *a place of your own* and *the last ten places*.
+What comes back, how long it waits and *Without asking* are there too.
+It never notes a place while the police are after you, and never acts after dying or a character switch.

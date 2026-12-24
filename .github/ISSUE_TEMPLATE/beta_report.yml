@@ -1,5 +1,5 @@
 name: Beta test result
-description: The result of an in-game test of a pre-release (beta programme, see docs/BETA.md)
+description: The result of an in-game test of the newest version (beta programme, see docs/BETA.md)
 title: "[Beta] "
 labels: ["beta", "in-game-test", "needs-triage"]
 body:
@@ -9,11 +9,14 @@ body:
         Thanks for testing! Pick the feature from the wiki's **In-game test matrix** and follow its steps.
         **SETTINGS › About › Diagnostic centre › Copy the diagnostic report** gives versions, game build, layer and the checks.
         Remove anything personal before you paste logs.
+
+        **Please test the newest version: [VINCØ 1.0 Preview Alpha](https://github.com/BattleOnTheRock/VINCO/releases/latest) (1.0.0).** Every version before it is
+        outdated and gets no more fixes. If you use one, please update first and test again.
   - type: input
     id: version
     attributes:
-      label: VINCO pre-release
-      placeholder: "0.9.1-beta.1"
+      label: VINCO version
+      placeholder: "1.0.0"
     validations:
       required: true
   - type: input

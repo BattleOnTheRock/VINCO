@@ -1,0 +1,49 @@
+# A story to start from. Copy this file, give it a name such as my-story.txt, and read howto.txt.
+story: The borrowed bicycle
+about: Somebody took a bicycle, and it was not a thief.
+author: Your name
+minutes: 5
+call: tom, My bicycle is gone. Could you have a look round?
+
+person tom: Tom, man
+person kim: Kim, woman
+
+place cafe: food bar, 200 to 1500
+place shop: shop clothes, 200 to 2000
+
+clue lock: The lock lies on the ground. It was opened with a key.
+clue key: Only Tom and Kim have a key.
+odd: lock + key = kim: If it was opened with a key, was it Kim?
+
+[start]
+talk tom at cafe
+  It stood right here. Look at the ground if you like.
+  - I will look round. -> search
+  - Who else has a key? -> who
+
+[who]
+talk tom at cafe
+  Only Kim. She works at {shop}.
+  - Then I will look at the lock first. -> search, clue key
+
+[search]
+search cafe
+  Look for traces around {cafe}.
+  finds: lock
+  next: ask
+
+[ask]
+talk kim at shop
+  Hello! Are you looking for something?
+  - You have a key to Tom's bicycle. -> good, if kim
+  - Did you see anybody with a bicycle? -> open
+
+[good]
+end
+  Kim laughs. She had the tyre mended as a surprise. Tom owes you a coffee.
+  pay: 50
+  deed: 2
+
+[open]
+end
+  Nobody saw anything. The next day the bicycle stands there again, with a new tyre.

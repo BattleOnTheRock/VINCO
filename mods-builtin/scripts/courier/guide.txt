@@ -1,5 +1,9 @@
 title: Courier jobs
-Set a waypoint on the map at least 200 m away, then the mod's page > Take a parcel to my waypoint.
-The pay and the time depend on the distance: $100 plus $1 per 10 m, at most $2,000. 'Time left' shows the clock.
-Near the drop the customer waits (yellow marker). Walk up to them on foot to hand the parcel over; the cash goes into your wallet.
-Too late and the customer cancels. Needs SETTINGS > Labs > experimental spawning ON for the customer.
+Bring parcels to people before the time runs out. Everything is on the mod's panel: *MODS > Library > Courier jobs > OPEN*.
+First *fetch the goods* at a shop near you (green marker). Food gets cold, electronics take no knocks, medicine has little time.
+Choose the *kind of parcel* there. Express: less time. Fragile: crashes cost you. Hot goods: double pay, but the police may hear of it.
+do event courier_delivered: Press *Let the office choose the address*, drive to the yellow marker and *walk up to the customer*.
+Punctual deliveries in a row raise your pay by *5 % each*, up to 50 %. Too late, and you start again from zero.
+*Drive a tour*: two to six addresses one after the other, each paying more than the last.
+Customers give *stars*: knocks, haste and red lights cost some. The right vehicle for the size pays *40 % more*.
+Five ranks open *large goods, pallets* and a *firm of your own* with a driver and regular customers.

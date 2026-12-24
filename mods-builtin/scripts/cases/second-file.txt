@@ -1,0 +1,138 @@
+# The second file. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+story: The second file
+about: Somebody at the station writes entries that never happened.
+author: VINCØ
+minutes: 15
+call: dana, You do not know me. I file papers at the station, and there is a file with your name that I did not make. Come alone.
+
+person dana: Dana, from the archive, office_woman
+person hale: Officer Hale, officer
+person ruiz: Officer Ruiz, officer_woman
+person editor: Editor of the newspaper, office_man
+
+place cafe: food bar, 250 to 2500
+place station: police, 300 to 5000
+place garage: parking garage, 250 to 3000
+place paper: electronics service civic, 400 to 4000
+
+clue file: The second file: three offences of yours, on days when you were elsewhere.
+clue badge: All three entries carry the number of Officer Ruiz.
+clue leave: Ruiz was on leave when they were written. Her sister was getting married.
+clue photo: A photo: Hale sells a file from his car boot.
+odd: badge + leave = who: Ruiz was away. Who writes with her number?
+
+[meet]
+talk dana at cafe
+  Do not look round. Three entries, all invented, all with a number of ours. There are forty more people in that drawer. Somebody sells clean records.
+  - Whose number is it? -> ruiz, clue file, clue badge
+  - Can you get me the file? -> bin, clue file
+  - I do not want to know. -> leave
+
+[bin]
+search station
+  Dana puts a copy into a paper bag and leaves it outside, near {station}. Three places come to mind. Look casual.
+  finds: badge
+  next: ruiz
+
+[ruiz]
+talk ruiz at station
+  My number? Impossible. In that week I was in the north, my sister got married. I have two hundred photos of a cake, if you want proof.
+  - Who could use it? -> ruiz2, clue leave
+  - Then I will ask Hale. -> hale, clue leave
+
+[ruiz2]
+talk ruiz at station
+  We share a desk, Hale and I. He knows where I keep the card. And he has a new car, on our pay. I did not say that.
+  - When does he finish? -> watch
+
+[hale]
+talk hale at station
+  Files? You must talk to the archive. Though ... entries can disappear. A thousand for each, and your name is as white as snow.
+  - Ruiz was away. You write with her number. -> hale2, if who
+  - I will think about it. -> watch
+  - Here is the money. -> bought
+
+[hale2]
+talk hale at station
+  Careful. A fourth entry is written quickly. Go home, and be glad that I am in a good mood.
+  - We will see. -> watch
+
+[watch]
+wait station, 35 s
+  His shift ends soon. Wait near {station} until he comes out, and do not stand in his way.
+  next: tail
+
+[tail]
+follow hale at station, 150 m
+  There he goes, a folder under his arm. 15 to 40 metres, and look at shop windows when he turns round.
+  next: photo
+  seen: stopped
+  lost: dana
+
+[photo]
+photo hale at garage
+  He opens the boot at {garage} and waits for a customer. Get him and the folder in one picture.
+  finds: photo
+  next: dana
+
+[stopped]
+talk hale at garage
+  Did you lose something? I could write you down for that, right here. Last offer: a thousand, and we have never met.
+  - A thousand. Done. -> bought
+  - Good night, officer. -> dana
+
+[dana]
+talk dana at cafe
+  I have the key to the drawer until tonight. I can take out your three pages, or copy all forty names. Not both, they count the paper.
+  - What would you do? -> dana2
+  - I have a photo of Hale. -> choice, if photo
+  - Give me a moment. -> choice
+
+[dana2]
+talk dana at cafe
+  I have put paper into drawers for nineteen years. I would like to open one for once.
+  - Give me a moment. -> choice
+
+[choice]
+choose
+  Three pages with your name, or forty with other names. The key goes back tonight.
+  - Save your own file -> own
+  - Make it public, with the photo -> paper, if photo
+  - Make it public, without proof -> weak, if not photo
+
+[paper]
+talk editor at paper
+  Forty names, one number, one photo. Do you know what that is? That is the front page. Do you want your name in it?
+  - No. Ask Ruiz, she can count cakes. -> public, if who
+  - No names. Just print it. -> public
+
+[own]
+end
+  Three pages burn in an ashtray, and your name is clean. The drawer is closed again. Forty people still wonder what happened to them.
+  deed: -2
+  record: clean
+
+[public]
+end
+  Hale is led out of the front door, past the cameras. Dana is asked to put the archive in order. She begins with the drawer.
+  pay: 1000
+  deed: 9
+  record: clean
+  news: Station scandal: officer sold clean records, forty people cleared
+
+[weak]
+end
+  A small article on page nine, with a question mark. Hale is moved to another station. Your three pages are still there, but now somebody reads them.
+  pay: 300
+  deed: 4
+
+[bought]
+end
+  He takes the notes without counting. Your name is as white as snow, until he needs money again.
+  cost: 1000
+  deed: -4
+  record: clean
+
+[leave]
+end
+  Dana puts on her sunglasses and leaves half a coffee behind.

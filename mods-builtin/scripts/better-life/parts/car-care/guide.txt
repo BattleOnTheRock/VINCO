@@ -1,0 +1,9 @@
+title: Car care
+A car uses fuel, gets dirty and wears out. The fuel gauge shows in the Mod meters widget and on the speedometer.
+do car: Get in at the wheel. The part's page shows what this car has been through.
+A worn engine misfires and loses speed; worn tyres slide in the rain. Old oil and a flat battery make themselves known too.
+*Fill up* at a fuel station, or anywhere from a can. Map markers leads you there.
+*Workshops:* stop at one of the 41 and choose: oil, brakes, battery, tyres, rain tyres, or everything. Cheap work is not the best work.
+*Roadside service:* a mechanic drives up and looks into the engine bay. Stay with the car; you pay when it is done.
+Distance, wear and *crashes* make the car cheaper when you sell it. A service makes up for a little.
+Indicators: give the two keys on the part's page a key of your choice. What counts, and how fast, is set there too.

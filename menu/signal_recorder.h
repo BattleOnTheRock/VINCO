@@ -6,8 +6,8 @@
 // - History: the newest events for the live view, at most `historyBytes` (default 4 MB).
 // - Pending: events not yet written, at most `pendingBytes`; when the disk cannot keep up the
 //   oldest pending events are dropped and counted (never blocks the caller).
-// - File: <dir>/ViceHook_Signals.log, written only by the worker thread. Before a write would
-//   take it past `rotateBytes` (default 2 MB) it becomes ViceHook_Signals.1.log (one old file
+// - File: <dir>/VINCO_Signals.log, written only by the worker thread. Before a write would
+//   take it past `rotateBytes` (default 2 MB) it becomes VINCO_Signals.1.log (one old file
 //   is kept) and a new file is started.
 #pragma once
 
@@ -32,7 +32,7 @@
 namespace vhsignals {
 
 enum Source : uint32_t {
-    kNatives = 1u << 0,    // native tracer lines (ViceHook core) and native counts
+    kNatives = 1u << 0,    // native tracer lines (VINCOHook core) and native counts
     kDiscovery = 1u << 1,  // one summary per discovery scan pass
     kEntities = 1u << 2,   // entities appearing/leaving between passes, new model keys, spawns
     kMenu = 1u << 3,       // menu open/close, page changes, activated options
@@ -75,8 +75,8 @@ struct Options {
     size_t historyBytes = 4u << 20;
     size_t pendingBytes = 4u << 20;
     uint64_t rotateBytes = 2u << 20;
-    // File names in the directory; the menu passes this run's names (ViceLogs, date and time).
-    std::string fileName = "ViceHook_Signals.log", oldFileName = "ViceHook_Signals.1.log";
+    // File names in the directory; the menu passes this run's names (VINCO/logs, date and time).
+    std::string fileName = "VINCO_Signals.log", oldFileName = "VINCO_Signals.1.log";
     size_t maxTextBytes = 480;  // one event's text, after sanitising
     std::function<std::string()> clock;  // local time stamp; default hh:mm:ss.mmm
 };
@@ -119,8 +119,8 @@ inline std::string formatLine(const Event& e) {
 
 class Recorder {
 public:
-    static constexpr const char* kFileName = "ViceHook_Signals.log";
-    static constexpr const char* kOldFileName = "ViceHook_Signals.1.log";
+    static constexpr const char* kFileName = "VINCO_Signals.log";
+    static constexpr const char* kOldFileName = "VINCO_Signals.1.log";
 
     explicit Recorder(Options options = {}) : options_(std::move(options)) {
         if (!options_.clock) options_.clock = localStamp;

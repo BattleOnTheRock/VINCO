@@ -1,0 +1,8 @@
+title: Harbour jobs
+Work on the water. Everything is on the mod's panel: *MODS > Library > Harbour jobs > OPEN*.
+No boat? At a marina or a boat ramp press *Put a boat into the water here*, or take *Bring a boat over*: that boat waits for you.
+do event harbour_done: Take *Goods by boat*: stop at the first jetty until it is loaded, then at the next one. The line at the top shows the way.
+*Fishing trip*: sail 300 m out, stop for 15 seconds, then the next spot. The further out, the bigger the catch.
+*Somebody in the water*, from rank 2: come close, slow down, press the key and bring them ashore.
+Knocks, a late arrival and too much speed at the jetty cost *stars*.
+Five ranks open rescues, *night deliveries*, large boats and tours. At night stay 300 m away from the coast guard.

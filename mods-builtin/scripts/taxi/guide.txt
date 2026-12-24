@@ -1,5 +1,9 @@
 title: Taxi fares
-Get into any car, then the mod's page > Ask for a fare. A passenger waits about 30 m away (yellow marker).
-Stop next to them: they get in and name where they want to go. The place is marked on the map.
-Stop within 30 m of it. Fare: $50 plus $1 per 20 m, at most $1,500; on time you get a quarter more as a tip.
-Needs SETTINGS > Labs > experimental spawning ON.
+Drive people around the city and get paid. Everything is on the mod's panel: *MODS > Library > Taxi fares > OPEN*.
+do car: Get into any car. One without dents earns *10 % more*.
+do event taxi_boarded: Open the panel, press *Ask for a fare*, then stop next to the passenger with the yellow marker and wait until they are in.
+Drive them to the place on your map and *stop within 30 m*. The meter at the top shows the fare, the time and how comfortable they are.
+Everyone is different: some hurry, some want a *calm ride*, one wants a detour, one has the police behind them, one may *run without paying*.
+*Eight regulars* come back and go on with their story. A short question at the wheel: *yes or no* is enough, or say nothing.
+A red light or speeding costs a *star*. From 4.5 stars every fare pays *15 % more*, below 3 hardly anybody comes.
+Want more? *Start my shift* brings one fare after the other. Every ten fares raise your rank: two passengers, night fares, *a firm of your own*.

@@ -1,0 +1,602 @@
+-- Small businesses: a shop of your own that earns by the game's clock. Built-in mod of VINCO (PolyForm Noncommercial 1.0.0), off until you switch it on.
+-- In testing.
+--   opening     anywhere on foot, up to three. The game has no shop there: it is a marker, a till and a stock kept by this mod.
+--   income      each full hour of the clock while it is open and has goods; a good name (Street life, event "reputation") brings
+--               up to a third more. The hours you sleep count, a jump of more than a day does not.
+--   weather     nobody washes a car in the rain, and a stand in the open sells less; bars and clubs fill up
+--   the till    collected on the spot through the game's own pay-in (vh.cash_add, $5,000 at a time), or by a manager
+--   robberies   the fuller the till, the likelier. Nobody is spawned: be there in time and the till is saved
+--   the goods        delivered for the full price, or fetched by you at half: drive to a dealer nearby (a real shop with Map
+--                    markers on) and back
+--   bigger           each business can grow twice: more income, a bigger till, more goods on the shelves
+--   prices, staff, people    more.lua: what there is to decide, an event a day, the keeper, customers and robbers you can see
+--   large sums       purse.lua: a shop bought while Economy's money balance is on is six times as large (four times with Strict) and paid from the account
+-- Events: "docs" (a trade licence each, for the phone's Documents), "places" for Map markers, "guide_to", "day_line" for the morning report, "event_running" while a robbery is on.
+
+local ID = "business"
+-- id, name, price, dollars an hour, opens, closes, how many hours a full stock lasts, price of a full stock, the till holds
+local KINDS = {
+  {id = "food", name = "Food stand", price = 2500, hour = 22, from = 9, to = 21, lasts = 36, stock = 180, till = 900},
+  {id = "kiosk", name = "Kiosk", price = 5000, hour = 34, from = 6, to = 23, lasts = 50, stock = 420, till = 1600},
+  {id = "wash", name = "Car wash", price = 9000, hour = 60, from = 8, to = 20, lasts = 60, stock = 700, till = 2500},
+  {id = "bar", name = "Bar", price = 14000, hour = 105, from = 18, to = 4, lasts = 40, stock = 1100, till = 4000},
+  {id = "club", name = "Night club", price = 20000, hour = 170, from = 21, to = 5, lasts = 32, stock = 1500, till = 6000},
+}
+local BY = {}
+for _, k in ipairs(KINDS) do BY[k.id] = k end
+local MOST, CLOSE = 3, 25
+local LEVELS, GROW = 2, 0.6                      -- how often one can grow, and what that costs of its price
+local M, P                                       -- more.lua and purse.lua; without them the shops are as they always were
+local function big(s) return 1 + 0.4 * (s.level or 0) end
+local function times(s) return s.times or 1 end
+local function holds(s) return math.floor(BY[s.kind].till * big(s) * times(s)) end
+local function goods(s) return math.floor(BY[s.kind].stock * (1 + 0.25 * (s.level or 0)) * times(s) * (M and M.goods(s) or 1)) end
+local CAMERA, MANAGER = 1200, 2500
+local shops = vh.store.get("shops", {})          -- {kind, name, x, y, z, stock 0..1, till, camera, manager, order (hours left), earned}
+local stats = vh.store.get("stats", {earned = 0, saved = 0, robbed = 0})
+local cfg, page, build
+local kind, pick = 1, 1
+local rep, repAt = 50, -99999
+local marks, heist = {}, nil                     -- heist: {shop, mark, till, sum}
+local lastMinute, rest, today, reported = nil, 0, 0, 0
+local AWAKE, lost = 12, 0                         -- hours of a jump of the clock that count at most; what the shops took from each other
+local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
+local run                                        -- a trip for goods: {shop, x, y, z, name, sum, state = "there" | "back", mark, till}
+local dealers, dealersAt, nextFind = {}, -99999, 0
+
+local function n(name, ...) return vh.native(name, ...) end
+local function me() return n("PLAYER::PLAYER_PED_ID") end
+local function pos(e) return n("ENTITY::GET_ENTITY_COORDS", e, true) end
+local function dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end
+local function save() vh.store.set("shops", shops); vh.store.set("stats", stats) end
+local function say(text) vh.notify("Business: " .. text) end
+local function wanted() return n("PLAYER::GET_PLAYER_WANTED_LEVEL", me()) > 0 end
+local function open(k, hour) if k.from < k.to then return hour >= k.from and hour < k.to end return hour >= k.from or hour < k.to end
+local function mission() return vh.has("mission") and vh.mission() == true end
+
+vh.on("reputation", function(_, v) if type(v) == "table" then rep, repAt = tonumber(v.value) or 50, vh.ticks() end end)
+local function customers() return vh.ticks() - repAt < 12000 and 0.67 + rep / 150 or 1 end    -- 50: as always
+
+local RAIN = {food = 0.6, kiosk = 0.85, wash = 0.15, bar = 1.15, club = 1.1}
+local function weather(id) return (tonumber(n("MISC::GET_RAIN_LEVEL")) or 0) > 0.2 and RAIN[id] or 1 end
+local function placeMarks()
+  for _, m in ipairs(marks) do vh.marker_remove(m) end
+  marks = {}
+  if not cfg or not cfg.map then return end
+  for _, s in ipairs(shops) do
+    local m = vh.marker_add({x = s.x, y = s.y, z = s.z}, "friendly")
+    if m then
+      marks[#marks + 1] = m
+      if vh.has("marker_colour") then vh.marker_colour(m, "yellow") end
+      if vh.has("marker_name") then vh.marker_name(m, s.name) end
+    end
+  end
+end
+local function nearest(most)
+  local p = me()
+  local here = p and pos(p)
+  local best, bestD
+  for i, s in ipairs(shops) do
+    local d = here and dist(here, s) or 1e9
+    if d <= (most or 1e9) and (not bestD or d < bestD) then best, bestD = i, d end
+  end
+  return best, bestD
+end
+
+vh.on("place_found", function(_, v)
+  if type(v) == "table" and v["for"] == ID and type(v.list) == "table" then dealers, dealersAt = v.list, vh.ticks() end
+end)
+
+-- ---------------------------------------------------------------------------------------------------- what is paid for
+local DONE = {}                                   -- kind -> what happens once it is paid (what, ok)
+local function byName(name) for i, s in ipairs(shops) do if s.name == name then return s, i end end end
+local function income(s, sum, kind) vh.emit("income", {from = ID, what = s.name, sum = math.floor(sum), kind = kind or "shop"}) end
+local function buy(sum, what)                     -- why not, or nil: paid, or on its way. Only a large shop may use the account
+  if P then return P.pay(sum, what) end
+  local ok, why = vh.cash_take(sum)
+  if not ok then return tostring(why) end
+  DONE[what.kind](what, true)
+end
+function DONE.goods(w, ok)
+  local s = byName(w.shop)
+  if ok then vh.emit("expense", {from = ID, what = "goods, " .. w.shop, sum = w.sum or 0}) end
+  if not s then return end
+  if not ok then s.order = nil; return say("the goods for " .. s.name .. " were not paid") end
+  s.order = 3
+  save()
+  if not w.quiet then say("goods for " .. s.name .. " ordered, $" .. (w.sum or 0) .. ". They come in three hours") end
+end
+-- ---------------------------------------------------------------------------------------------------- an hour passes
+local function deliver(s) s.order, s.stock = nil, 1; say("the goods for " .. s.name .. " are there"); if M then M.delivered(s) end end
+-- The manager's round. The game books one payment at a time and refuses the next one for some seconds: tried again each second.
+local function managers()
+  for _, s in ipairs(shops) do
+    if s.due then
+      s.due = s.due > 1 and s.due - 1 or nil
+      local part = s.times and s.till or math.min(s.till, 5882)      -- 85 % of it make the $5,000 of one pay-in, what is left comes after it
+      local sum = math.floor(part * 0.85)
+      local paid = false
+      if s.till > 20 then
+        if s.times and P then paid = P.into(sum, {kind = "till", shop = s.name, account = true}) == nil else paid = vh.cash_add(sum) end
+      end
+      if paid then
+        s.till, s.full, s.earned = s.till - part, nil, (s.earned or 0) + sum
+        stats.earned = stats.earned + sum
+        income(s, sum)
+        save()
+        say(s.name .. "'s manager brings you $" .. sum)
+      elseif not s.order and s.stock < 0.25 and not (run and run.shop == s) then      -- and keeps the shelves full
+        local sum = math.max(1, math.floor(goods(s) * (1 - s.stock)))
+        buy(sum, {kind = "goods", shop = s.name, sum = sum, quiet = true, wallet = not s.times})
+      end
+    end
+  end
+end
+-- Large shops share the customers of one city: of what they take together in an hour, above SHARED only half comes (E: the money
+-- balance; a shop from before is not in it). Three large clubs would else earn twice what the best job does, without you.
+local SHARED = 3000
+local function shared(sum) return sum > SHARED and (SHARED + (sum - SHARED) / 2) / sum or 1 end
+local function anHour(hour)
+  local sums, large = {}, 0
+  for i, s in ipairs(shops) do
+    local k = BY[s.kind]
+    if s.order then s.order = s.order - 1; if s.order <= 0 then deliver(s) end end
+    if open(k, hour) and s.stock > 0 then
+      local sum = math.floor(k.hour * big(s) * times(s) * cfg.pay / 100 * customers() * weather(k.id) * (0.7 + math.random() * 0.6) * (M and M.factor(s) or 1) + 0.5)
+      if s.camera and math.random(100) > 97 then sum = sum + 20 * times(s) end      -- a caught shoplifter pays
+      sums[i] = sum
+      if s.times then large = large + sum end
+    end
+  end
+  lost = math.floor(large * (1 - shared(large)) + 0.5)
+  for i, s in ipairs(shops) do
+    local k, sum = BY[s.kind], sums[i]
+    if sum then
+      if s.times then sum = math.floor(sum * shared(large) + 0.5) end
+      s.stock = math.max(0, s.stock - (M and M.use(s) or 1) / k.lasts)
+      if M then sum = M.sold(s, sum) end          -- not every dollar has to arrive
+      s.till = math.min(holds(s), s.till + sum)
+      today = today + sum
+      if s.stock == 0 then say(s.name .. " has run out of goods") end
+      if s.till >= holds(s) and not s.full then s.full = true; say("the till of " .. s.name .. " is full") end
+    end
+    if s.manager and hour == 8 then s.due = 40 end
+  end
+  if M then M.hour(hour) end
+  managers()
+  save()
+end
+-- ---------------------------------------------------------------------------------------------------- robberies
+local function endHeist(text)
+  if not heist then return end
+  if heist.mark then vh.marker_remove(heist.mark) end
+  heist = nil
+  if M then M.heistOver() end
+  vh.emit("guide_off", {from = ID})
+  save()
+  if text then say(text) end
+end
+local function startHeist(s)
+  heist = {shop = s, till = vh.ticks() + cfg.time * 1000, sum = math.floor(s.till * (0.5 + math.random() * 0.4))}
+  heist.mark = vh.marker_add({x = s.x, y = s.y, z = s.z}, "objective")
+  if heist.mark and vh.has("marker_colour") then vh.marker_colour(heist.mark, "red") end
+  vh.emit("guide_to", {name = s.name, x = s.x, y = s.y, z = s.z, from = ID})
+  say(string.format("%s is being robbed! Be there in %d seconds", s.name, cfg.time))
+end
+local function robbers(hour)                     -- once an hour of the clock
+  if heist or cfg.robbers == 0 or mission() or wanted() then return end
+  for _, s in ipairs(shops) do
+    local full = s.till / holds(s)
+    if s.till >= 200 and math.random() * 100 < cfg.robbers / 24 * full * (s.camera and 0.4 or 1) * ((hour >= 21 or hour < 5) and 1.5 or 1) then
+      return startHeist(s)
+    end
+  end
+end
+local function saved(text)
+  stats.saved = stats.saved + 1
+  vh.emit("deed", {points = 2})
+  endHeist(text)
+end
+local function robbed(sum, text)                 -- a robbery that ended in a talk (more.lua)
+  local s = heist and heist.shop
+  if not s then return end
+  s.till, s.full = s.till - math.min(sum, s.till), nil
+  stats.robbed = stats.robbed + 1
+  endHeist(text)
+end
+local function tickHeist(now)
+  local s, p = heist.shop, me()
+  local d = p and not n("ENTITY::IS_ENTITY_DEAD", p) and dist(pos(p), s) or 1e9
+  if M and now < heist.till + 30000 and M.robbery(heist, d) then return end      -- somebody stands there: it is settled with words
+  if d < CLOSE then return saved("the robbers saw you coming and ran. The till is safe") end
+  if now < heist.till then return end
+  local sum = math.min(heist.sum, s.till)
+  s.till, s.full = s.till - sum, nil
+  stats.robbed = stats.robbed + 1
+  endHeist("$" .. sum .. " are gone from the till of " .. s.name .. (s.camera and "" or ". A camera makes it rarer"))
+end
+
+-- ---------------------------------------------------------------------------------------------------- goods fetched by you
+local function endRun(text)
+  if not run then return end
+  if run.mark then vh.marker_remove(run.mark) end
+  run = nil
+  vh.emit("guide_off", {from = ID .. " goods"})
+  if text then say(text) end
+end
+local function leadRun(at, name, colour)
+  if run.mark then vh.marker_remove(run.mark) end
+  run.mark = vh.marker_add({x = at.x, y = at.y, z = at.z}, "objective")
+  if run.mark and vh.has("marker_colour") then vh.marker_colour(run.mark, colour) end
+  vh.emit("guide_to", {name = name, x = at.x, y = at.y, z = at.z, from = ID .. " goods"})
+end
+local function fetch()
+  local s = shops[pick]
+  if not s then return say("you have none yet") end
+  if run then return say("you are fetching goods already") end
+  if s.order then return say("the goods are on their way already") end
+  if s.stock > 0.95 then return say("the shelves are full") end
+  if wanted() or mission() then return say("not now") end
+  if not vh.has("road_near") then return say("this needs a newer menu") end
+  local at, spot, name = pos(me()), nil, "the dealer"
+  if vh.ticks() - dealersAt < 60000 then
+    local good = {}
+    for _, d in ipairs(dealers) do
+      local road = vh.road_near({x = d.x, y = d.y, z = at.z})
+      if road and math.sqrt((road.x - d.x) ^ 2 + (road.y - d.y) ^ 2) < 70 and dist(road, s) > 150 then good[#good + 1] = {road, d.name} end
+    end
+    if #good > 0 then local g = good[math.random(#good)]; spot, name = g[1], g[2] end
+  end
+  for try = 1, 20 do                              -- the game knows the roads near you only: nearer from the ninth try on
+    if spot then break end
+    local a, far = math.random() * 2 * math.pi, try <= 8 and 400 + math.random() * 400 or 220 + math.random() * 160
+    local road = vh.road_near({x = at.x + math.cos(a) * far, y = at.y + math.sin(a) * far, z = at.z})
+    if road and dist(road, at) > 200 and dist(road, at) < 1200 then spot = road end
+  end
+  if not spot then return say("no dealer around here") end
+  run = {shop = s, x = spot.x, y = spot.y, z = spot.z, name = name, state = "there", till = vh.ticks() + 900000}
+  leadRun(run, name, "yellow")
+  say("goods for " .. s.name .. " at " .. name .. ". Come by car, you have 15 minutes")
+end
+local function tickRun(now)
+  local p = me()
+  if not p or n("ENTITY::IS_ENTITY_DEAD", p) then return endRun("the trip is off") end
+  if now > run.till then return endRun(run.sum and "too late, the goods are spoiled" or "the dealer has gone") end
+  if mission() then return endRun("another time, you are busy") end
+  local at, car = pos(p), n("PED::GET_VEHICLE_PED_IS_USING", p, false)
+  if car == 0 then car = nil end
+  if run.state == "there" then
+    if dist(at, run) > 14 then run.told = nil; return end
+    if not car then if not run.told then run.told = true; say("they load it into a car, come with one") end return end
+    if wanted() then if not run.told then run.told = true; say("not with the police behind you") end return end
+    if n("ENTITY::GET_ENTITY_SPEED", car) > 1 then return end
+    local s = run.shop
+    local sum = math.max(1, math.floor(goods(s) * (1 - s.stock) * 0.5))
+    local ok, why = vh.cash_take(sum)
+    if not ok then return endRun("not bought: " .. tostring(why)) end
+    vh.emit("expense", {from = ID, what = "goods, " .. s.name, sum = sum})
+    run.state, run.sum, run.car = "back", sum, car
+    leadRun(s, s.name, "green")
+    say("loaded, $" .. sum .. ". Bring it to " .. s.name .. " in this car")
+  else
+    if not n("ENTITY::DOES_ENTITY_EXIST", run.car) then return endRun("the car is gone, and the goods with it") end
+    if dist(at, run.shop) > CLOSE or car ~= run.car or n("ENTITY::GET_ENTITY_SPEED", car) > 1 then return end
+    run.shop.stock = 1
+    save()
+    endRun("the shelves of " .. run.shop.name .. " are full again")
+  end
+end
+
+local nextTick, nextTell = 0, 0
+vh.on_frame(function()
+  local now = vh.ticks()
+  if now < nextTick then return end
+  nextTick = now + 1000
+  if #shops == 0 or not cfg then
+    lastMinute = nil
+    if P then P.tick(now) end                     -- the first one may be on its way out of the account
+    return
+  end
+  if M then M.tick(now) end
+  if run then tickRun(now) end
+  if now >= nextFind then nextFind = now + 25000; vh.emit("place_find", {["for"] = ID, kinds = {"shop", "food"}, from = 250, to = 900}) end
+  if heist then
+    if now >= nextTell then nextTell = now + 3000; vh.emit("event_running", {id = ID}) end
+    tickHeist(now)
+  end
+  managers()
+  local minute = n("CLOCK::GET_CLOCK_HOURS") * 60 + n("CLOCK::GET_CLOCK_MINUTES")
+  local passed = lastMinute and (minute - lastMinute) % 1440 or 0
+  if passed > 1430 then passed = 0 end            -- set back a little
+  lastMinute = minute
+  rest = rest + passed
+  if rest < 60 then return end
+  local hours = rest // 60
+  rest = rest % 60
+  -- Hours slept or skipped count only as far as you were awake before: twelve at most. Else a week in bed fills every till.
+  local awake = clamp(tonumber(stats.awake) or AWAKE, 0, AWAKE)
+  local counted = hours == 1 and 1 or math.min(hours, awake)
+  stats.awake = hours == 1 and math.min(AWAKE, awake + 1) or awake - counted
+  if counted < hours then vh.log(string.format("business: %d hours at once, %d of them count", hours, counted)) end
+  for i = counted - 1, 0, -1 do anHour((minute // 60 - i) % 24) end
+  if hours == 1 then robbers(minute // 60) end    -- not while you sleep
+end)
+
+-- ---------------------------------------------------------------------------------------------------- what you do
+local function here() return n("PED::IS_PED_ON_FOOT", me()) and pos(me()) end
+local function openOne()
+  local k = KINDS[kind]
+  if #shops >= MOST then return say("three are the most you can look after") end
+  if wanted() or mission() then return say("not now") end
+  local at = here()
+  if not at then return say("get out of the car first") end
+  for _, s in ipairs(shops) do if dist(at, s) < 60 then return say(s.name .. " is too close") end end
+  local by = M and M.times() or 1
+  local why = buy(k.price * by, {kind = "open", shop = k.id, x = at.x, y = at.y, z = at.z, times = by > 1 and by or nil, wallet = by == 1, untaxed = by > 1})
+  if why then return say("not opened: " .. why) end
+end
+function DONE.open(w, ok)
+  local k = BY[w.shop]
+  if not ok then return say("your new shop was not paid, the bank did not book it") end
+  vh.emit("expense", {from = ID, what = "a new shop: " .. k.name, sum = w.sum or k.price * (w.times or 1), kind = "invest", free = w.untaxed or nil})
+  local name, count = k.name, 1
+  local function taken() for _, s in ipairs(shops) do if s.name == name then return true end end end
+  while taken() do count = count + 1; name = k.name .. " " .. count end
+  shops[#shops + 1] = {kind = k.id, name = name, x = w.x, y = w.y, z = w.z, stock = 0.5, till = 0, earned = 0, times = w.times}
+  pick = #shops
+  save(); placeMarks(); build()
+  vh.emit("mail", {from = ID, sender = "Trade office", subject = "your trade licence", text = "Your new business may open its doors. The licence is in your Documents.", app = "phone.docs", path = "d:" .. ID .. "|" .. name})
+  say(string.format("%s is yours. Open from %02d:00 to %02d:00, half a stock is in", name, k.from, k.to))
+end
+local function chosen() local s = shops[pick]; if not s then say("you have none yet") end return s end
+local function collect()
+  local i = nearest(CLOSE)
+  if not i then return say("stand at one of your businesses") end
+  local s = shops[i]
+  local sum = math.min(5000, s.till)
+  if sum < 1 then return say("the till of " .. s.name .. " is empty") end
+  local ok, why = vh.cash_add(sum)
+  if not ok then return say("not paid out: " .. tostring(why)) end
+  s.till, s.full, s.earned = s.till - sum, nil, (s.earned or 0) + sum
+  stats.earned = stats.earned + sum
+  income(s, sum)
+  save()
+  say("$" .. sum .. " from the till of " .. s.name)
+end
+local function order()
+  local s = chosen()
+  if not s then return end
+  if s.order then return say("the goods are on their way, " .. s.order .. " hours") end
+  if s.stock > 0.95 then return say("the shelves are full") end
+  if run and run.shop == s then return say("you are fetching them yourself") end
+  local sum = math.max(1, math.floor(goods(s) * (1 - s.stock)))
+  local why = buy(sum, {kind = "goods", shop = s.name, sum = sum, wallet = not s.times})
+  if why then return say("not ordered: " .. why) end
+end
+local function add(what, price, text)
+  local s = chosen()
+  if not s then return end
+  if s[what] then return say(s.name .. " has that already") end
+  local why = buy(price * times(s), {kind = "add", shop = s.name, what = what, text = text, sum = price * times(s), wallet = not s.times})
+  if why then return say("not paid: " .. why) end
+end
+function DONE.add(w, ok)
+  local s = byName(w.shop)
+  if not s then return end
+  if not ok then return say("the bank did not book it") end
+  s[w.what] = true
+  vh.emit("expense", {from = ID, what = w.what .. ", " .. s.name, sum = w.sum or 0, kind = "invest"})
+  save()
+  say(w.text)
+end
+local function growPrice(s) return math.floor(BY[s.kind].price * GROW * (1 + (s.level or 0)) * times(s)) end
+local function enlarge()
+  local s = chosen()
+  if not s then return end
+  if (s.level or 0) >= LEVELS then return say(s.name .. " is as big as it gets") end
+  local why = buy(growPrice(s), {kind = "grow", shop = s.name, sum = growPrice(s), wallet = not s.times})
+  if why then return say("not paid: " .. why) end
+end
+function DONE.grow(w, ok)
+  local s = byName(w.shop)
+  if not s then return end
+  if not ok then return say("the bank did not book it") end
+  vh.emit("expense", {from = ID, what = "a larger shop, " .. s.name, sum = w.sum or growPrice(s), kind = "invest"})
+  s.level, s.full = (s.level or 0) + 1, nil
+  save()
+  say(s.name .. " is bigger now, " .. math.floor(big(s) * 100 + .5) .. " % of the start")
+end
+local function sell()
+  local s = chosen()
+  if not s then return end
+  if heist and heist.shop == s then return say("not while it is being robbed") end
+  if run and run.shop == s then endRun() end
+  local worth = math.floor(BY[s.kind].price * 0.5 * times(s) * (1 + GROW * (s.level or 0) * ((s.level or 0) + 1) / 2)) + s.till
+  local sum = s.times and P and worth or math.min(5000, worth)
+  local what = {kind = "sold", shop = s.name, sum = sum, account = s.times ~= nil}
+  local ok, why
+  if P then why = P.into(sum, what) else ok, why = vh.cash_add(sum); why = not ok and tostring(why) or nil end
+  if why then return say("not sold: " .. why) end
+  if not P then DONE.sold(what, true) end
+end
+function DONE.sold(w, ok)
+  local s, i = byName(w.shop)
+  if not s then return end
+  if not ok then return say(s.name .. " is not sold, the money never came") end
+  income(s, w.sum, "sale")
+  table.remove(shops, i)
+  pick = math.max(1, math.min(pick, #shops))
+  save(); placeMarks(); build()
+  say(s.name .. " is sold for $" .. w.sum)
+end
+function DONE.till(w, ok)                        -- the till, brought to the bank
+  local s = byName(w.shop)
+  if not ok and s then s.till = s.till + w.sum; save(); say("the bank did not book the money of " .. s.name .. ", it is in the till again") end
+end
+
+vh.on("places_ask", function()
+  if #shops == 0 then return end
+  local list = {}
+  for _, s in ipairs(shops) do list[#list + 1] = {name = s.name .. (s.till > 0 and ", $" .. s.till or ""), x = s.x, y = s.y, z = s.z} end
+  vh.emit("places", {from = "Businesses", list = list})
+end)
+vh.on("day_ask", function(_, v)                   -- the morning report of Home and sleep; peek: only a look at it
+  if #shops == 0 then return end
+  local till, low = 0, 0
+  for _, s in ipairs(shops) do till = till + s.till; if s.stock < 0.2 and not s.order then low = low + 1 end end
+  if type(v) == "table" and v.peek then
+    return vh.emit("day_line", {from = "Business", text = "$" .. till .. " to collect" .. (low > 0 and ", " .. low .. " need goods" or "")})
+  end
+  vh.emit("day_line", {from = "Business", text = string.format("$%d made, $%d in the tills%s", today - reported, till, low > 0 and ", " .. low .. " need goods" or "")})
+  reported = today
+end)
+vh.on("player_spawned", function() lastMinute = nil end)
+vh.on_stop(function() endHeist(); endRun(); for _, m in ipairs(marks) do vh.marker_remove(m) end; marks = {}; if M then M.stop() end; save() end)
+
+-- ---------------------------------------------------------------------------------------------------- page
+page = vh.page("Small businesses")
+build = function()
+  if M then M.build() end
+  local by = M and M.times() or 1
+  page:clear()
+  page:section("Status")
+  for i, s in ipairs(shops) do
+    page:status(s.name, function()
+      if not shops[i] then return "-" end
+      local k = BY[s.kind]
+      local w = weather(k.id)
+      return string.format("%s%s, goods %d %%%s, till $%d of $%d", open(k, n("CLOCK::GET_CLOCK_HOURS")) and "open" or "closed", w < 1 and ", quiet: it rains" or w > 1 and ", busy: it rains" or "", math.floor(s.stock * 100 + .5),
+        s.order and " (coming)" or run and run.shop == s and " (you)" or "", s.till, holds(s))
+    end)
+  end
+  page:status("Earned in all", function() return "$" .. stats.earned end)
+  if M then page:status("Customers", function() return lost > 0 and "your shops share them: $" .. lost .. " less in the last hour" or "enough for all your shops" end) end
+  page:status("Robberies stopped / lost", function() return stats.saved .. " / " .. stats.robbed end)
+  page:action("Collect the till here", collect)
+  page:help("Stand at the business. At most $5,000 at a time.")
+  page:section("Open a new one")
+  local names = {}
+  for i, k in ipairs(KINDS) do names[i] = string.format("%s ($%d)", k.name, k.price * by) end
+  page:choice("Kind", names, kind, function(i) kind = i end)
+  page:status("Income a day, about", function() local k = KINDS[kind]; return "$" .. k.hour * by * ((k.to - k.from) % 24) end)
+  page:status("Opening hours", function() local k = KINDS[kind]; return string.format("%02d:00 to %02d:00", k.from, k.to) end)
+  page:status("Full shelves", function() local k = KINDS[kind]; return "$" .. k.stock * by .. " for " .. k.lasts .. " hours" end)
+  page:action("Open it where I stand", openOne)
+  page:help("On foot, up to three, 60 m apart. There is no shop to walk into: a marker on the map, a till and a stock.")
+  page:info("Hours you sleep or skip count only as far as you were awake before, twelve at most.")
+  if M and by > 1 then page:info("Large shops share the customers of the city: above $3,000 an hour for all of them together only half comes.") end
+  if M then
+    page:action("Prices, staff and today", function() vh.open_page("Prices and staff") end)
+    page:help("What each of your shops costs its customers, who works there, and what happens there today.")
+  end
+  if #shops > 0 then
+    page:section("Look after it")
+    names = {}
+    for i, s in ipairs(shops) do names[i] = s.name end
+    page:choice("Business", names, pick, function(i) pick = i end)
+    page:action("Order goods", order)
+    page:help("You pay what is missing on the shelves. Three hours of the clock later it is there. No goods, no income.")
+    page:action("Fetch the goods myself, half price", fetch)
+    page:help("Drive to a dealer nearby and bring the goods back in the same car, within 15 minutes.")
+    page:action("Stop fetching", function() endRun("the trip is off") end)
+    page:status("To make it bigger", function() local s = shops[pick]; return not s and "-" or (s.level or 0) >= LEVELS and "as big as it gets" or "$" .. growPrice(s) end)
+    page:action("Make it bigger", enlarge)
+    page:help("Twice at most. Each time 40 % more income and a bigger till, but also a quarter more goods to pay.")
+    if M and shops[pick] and shops[pick].times then
+      page:info(string.format("A shop from the time of the money balance: everything is %d times as large. A manager costs $%d, a camera $%d.", shops[pick].times, MANAGER * shops[pick].times, CAMERA * shops[pick].times))
+    end
+    page:action("Hire a manager ($" .. MANAGER .. ")", function() add("manager", MANAGER, "a manager collects each morning at eight, keeps 15 % and orders goods when they run low") end)
+    page:action("Put up a camera ($" .. CAMERA .. ")", function() add("camera", CAMERA, "robbers think twice now") end)
+    page:action("Give it a name", function()
+      local s = chosen()
+      if s then vh.ask_text("Name", s.name, function(t) if t and t ~= "" then s.name = t:sub(1, 24); save(); placeMarks(); build() end end) end
+    end)
+    page:action("Lead me there", function() local s = chosen(); if s then vh.emit("guide_to", {name = s.name, x = s.x, y = s.y, z = s.z, from = ID}); say("needs Map markers for the arrow") end end)
+    page:action("Sell it", sell)
+    page:help(shops[pick] and shops[pick].times and "Half of what you put in, and the till. The money goes into your account." or "Half of what you put in and the till, at most $5,000.")
+  end
+  local list = {
+    {id = "pay", label = "Income", section = "Settings", min = 25, max = 300, step = 25, default = 100, unit = "%"},
+    {id = "robbers", label = "Robberies, chance a day", min = 0, max = 40, step = 5, default = 10, unit = "%", help = "With a full till; a camera makes it less than half. Never while you sleep, are wanted or in a mission."},
+    {id = "time", label = "Time to get there", min = 60, max = 600, step = 30, default = 180, unit = "s"},
+    {id = "map", label = "Show them on the map", default = true},
+    {id = "daily", label = "Something happens each day", default = true, help = "The health office, a burst pipe, an old customer: two answers, on the page Prices and staff and in Contacts."},
+    {id = "people", label = "People in the shop", default = true, help = "In testing. Somebody behind the counter, up to two customers, and robbers you can talk to. Needs experimental spawning."},
+    {id = "rivals", label = "Rivals and protection money", default = false, help = "In testing. Somebody opens the same shop next door, and in bad streets two men want money every week."},
+  }
+  cfg = page:settings(list, function(id) if id == "map" then placeMarks() end end)
+  page:section("Keys")
+  page:key("collect", "Collect the till here", nil, collect)
+end
+local text, common, purse
+if vh.read_file then text, common, purse = vh.read_file("more.lua"), vh.read_file("stage.lua"), vh.read_file("purse.lua") end
+if text and common and purse then
+  cfg = {pay = 100, robbers = 10, time = 180, map = true, daily = true, people = true}      -- until the page has them
+  P = load(purse, "=purse")()(vh, ID, DONE)
+  M = load(text, "=more")()(vh, load(common, "=stage")()(vh, ID), P, {shops = shops, BY = BY, CLOSE = CLOSE, say = say, save = save, big = big, holds = holds, goods = goods, open = open, nearest = nearest, collect = collect,
+    saved = saved, robbed = robbed, cfg = function() return cfg end, heist = function() return heist end, run = function() return run end, rebuild = function() build() end,
+    fetch = function(i) local was = pick; pick = i; fetch(); pick = was end, brand = function() return vh.store.get("brand", nil) end, setBrand = function(t) vh.store.set("brand", t) end})
+end
+build()
+placeMarks()
+-- The next goal on "Money at a glance" (Economy): the kind you have chosen on the page.
+vh.on("money_goal_ask", function()
+  local by = M and M.times() or 1
+  if #shops < MOST then vh.emit("money_goal", {from = ID, text = "A business: " .. KINDS[kind].name, sum = KINDS[kind].price * by}) end
+end)
+-- In the phone's Contacts (Phone apps): each of your shops.
+vh.on("contacts_ask", function()
+  local list = {}
+  for i, s in ipairs(shops) do
+    if i <= 12 then
+      list[i] = {id = s.name, name = s.name, sub = string.format("$%d in the till, shelves %d %% full", s.till // 1, s.stock * 100 // 1), acts = {
+        {act = "order", text = "Order goods", right = "$" .. math.max(1, math.floor(goods(s) * (1 - s.stock))), confirm = "Order goods for $" .. math.max(1, math.floor(goods(s) * (1 - s.stock))) .. "?",
+         why = s.order and "They are on their way" or s.stock > 0.95 and "The shelves are full" or nil},
+        {act = "way", text = "Lead me there"}}}
+      local e = M and M.event(s)
+      if e then                                   -- today's event: two answers
+        list[i].sub = string.format(e.text, s.name)
+        table.insert(list[i].acts, 1, {act = "event a", text = e.a, right = "$" .. math.floor(M.price(s)), confirm = list[i].sub .. ". " .. e.a .. " for $" .. math.floor(M.price(s)) .. "?"})
+        table.insert(list[i].acts, 2, {act = "event b", text = e.b, confirm = list[i].sub .. ". " .. e.b .. "?"})
+      end
+    end
+  end
+  if #list > 0 then vh.emit("contacts", {from = ID, list = list}) end
+end)
+-- In the phone's Documents: a trade licence for each of them.
+vh.on("docs_ask", function()
+  local list = {}
+  for i, s in ipairs(shops) do
+    local k = BY[s.kind]
+    if k then
+      local hours = string.format("%02d:00 to %02d:00", k.from, k.to)
+      local items = {
+        {kind = "card", text = "Trade licence", sub = s.name, right = "valid", tone = "good", fields = {{"Owner", "You"}, {"Number", string.format("T-%s%02d", k.id:sub(1, 2):upper(), i)}, {"Trade", k.name}, {"Opening hours", hours},
+          {"Paid for it", "$" .. k.price * times(s)}, {"Size", math.floor(big(s) * 100 + .5) .. " %"}, {"The till holds", "$" .. holds(s)}, {"Earned so far", "$" .. (s.earned or 0) // 1}}},
+        {kind = "text", text = "It earns each hour it is open and has goods. Without goods there is no income."},
+        {kind = "text", text = s.manager and "Your manager brings you the till each morning at eight, keeps 15 %, and orders goods when they run low." or "Nobody collects for you: fetch the till yourself, $5,000 at a time. A full till takes no more."},
+        {kind = "text", text = (s.camera and "It has a camera: robbers are rarer." or "There is no camera. The fuller the till, the likelier a robbery.") .. " There is no insurance for the till."},
+        {kind = "text", text = s.times and "Sold, it brings half of what you put in, and the till." or "Sold, it brings half of what you put in and the till, $5,000 at most."},
+        {text = "Lead me there", act = "way"}}
+      if s.staff then table.insert(items, 3, {kind = "text", text = s.staff.name .. " works here for $" .. s.staff.wage .. " a day, paid out of the till each evening."}) end
+      list[#list + 1] = {id = s.name, group = "Work", name = "Licence: " .. s.name, sub = k.name .. ": " .. hours, tone = "good", items = items}
+    end
+  end
+  vh.emit("docs", {from = ID, list = list})
+end)
+vh.on("doc_do", function(_, v)
+  if type(v) ~= "table" or v.from ~= ID then return end
+  for _, s in ipairs(shops) do if s.name == v.id then vh.emit("guide_to", {name = s.name, x = s.x, y = s.y, z = s.z, from = ID}) end end
+end)
+vh.on("contact_call", function(_, v)
+  if type(v) ~= "table" or v.from ~= ID then return end
+  for i, s in ipairs(shops) do
+    if s.name == v.id then
+      local was = pick                            -- the page keeps the one it shows
+      pick = i
+      if v.act == "order" then order() elseif M and (v.act == "event a" or v.act == "event b") then M.answer(s, v.act == "event a") elseif v.act == "way" then vh.emit("guide_to", {name = s.name, x = s.x, y = s.y, z = s.z, from = ID}) end
+      pick = was
+      return
+    end
+  end
+end)

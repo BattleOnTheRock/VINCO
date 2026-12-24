@@ -1,0 +1,6 @@
+title: Threat arrows
+Small red arrows point to people who are *fighting you* and are out of sight.
+The nearer they are, the *stronger* the red. One arrow stands for everyone in that direction.
+The game itself says who fights you. Nobody is marked who only looks dangerous.
+Two switches warn you before an attack, in *amber*: bounty hunters as they come, and your *dog* when somebody with a weapon is near.
+Range, size and how far the arrows are from the middle are sliders on this part's settings page.

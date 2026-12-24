@@ -1,0 +1,26 @@
+# Police stations where a shift begins and ends, for Police duty: kind|x|y|z|name (z: the ground there, metres, a little off).
+# Taken from places.txt of Map markers, which was made from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only the 20 of this kind. This file stays under CC BY 4.0; the mod around it has its own licence.
+# Placed by people on a map, so some are a little off.
+police|-2838.4|4265.6|23|Ambrosia Police Department
+police|-1465.6|2857.6|10|Belville Police Station
+police|-7030.4|198.4|8|Capri Police Station
+police|-2646.4|-3529.6|8|Hamlet Police Station
+police|-5132.0|1631.0|24|Kelly County Sheriff (Leonida State Prison)
+police|-2780.8|-6272.0|3|Key Lento Police Station
+police|-1568.0|2538.1|12|Leonard County Sheriff's Office
+police|-23.0|4262.0|3|Leonard County Sheriff's Office
+police|-2796.5|8019.0|5|Park Ranger Station: Moreau
+police|-2518.4|7942.4|24|Police Station
+police|1200.0|1696.0|3|Police Station, Vice Beach
+police|1385.6|2585.6|2|Police Station, Vice Beach
+police|-3980.8|-2438.4|25|Police Station, Watson Bay
+police|-6211.2|3056.0|5|Port Gellhorn Police Station
+police|-6249.0|3180.0|5|Port Gellhorn Vehicle Impound Lot
+police|-1254.4|-1433.6|3|Tequesta Police Station
+police|1494.4|400.0|3|Vice Beach Police Department
+police|-780.8|787.2|4|Vice-Dale Police Department
+police|144.0|4108.8|4|Waning Sands Police Department
+police|-4985.6|-3372.8|3|Watson Bay Police Station

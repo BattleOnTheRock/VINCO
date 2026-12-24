@@ -1,0 +1,233 @@
+# Where the fares of Taxi go with a reason: kind|x|y|z|name (z: the ground there, metres, a little off, - when unknown), taken from Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+hospital|-2941.0|4491.0|22|Adams-Olsen Medical Center
+hospital|-1718.4|-2288.0|4|Brooks Health Care
+hospital|-6862.3|-130.2|6|Capri Regional Medical Center
+hospital|1688.0|-1118.0|5|Dalton Island Medical Center
+hospital|-1414.4|2876.8|10|Donald West Medical Center
+hospital|-2004.0|-5183.0|4|Hamilton Private Health Clinic
+hospital|-2551.0|-3380.0|9|Hamlet Medical Center
+hospital|-6375.8|3694.9|11|Henderson Medical Center
+hospital|-2723.0|-6127.0|3|Key Lento Medical Offices
+hospital|1036.8|2105.6|2|St. Vitus Medical Center
+hospital|-1046.4|908.8|5|Vice City Hospital
+hospital|-1176.5|1070.5|5|Wellbeing Medical Center
+bar|2006.4|-313.6|7|Acai Dreams Balcony VIP Bar
+bar|-380.8|-1257.6|5|Akio Hotel Poolside Bar
+bar|1971.2|1779.2|6|Albany Hotel Poolside Bar
+bar|-2963.2|4636.8|24|Ambrosia Raceway Park Bar
+bar|-2451.2|4220.8|22|Anakala Sam's
+bar|-646.4|115.2|2|Arcadian Bar
+bar|-3171.2|3958.4|24|Bar, Ambrosia
+bar|-2032.0|3958.4|24|Bar, Ambrosia
+bar|-7136.0|-89.6|1|Bar, Capri
+bar|-7110.4|25.6|5|Bar, Capri
+bar|-6080.0|-614.4|6|Bar, Capri
+bar|-6073.6|-547.2|6|Bar, Capri
+bar|-2566.4|-3324.8|9|Bar, Hamlet
+bar|1632.0|300.8|2|Bar, Vice Beach
+bar|1820.8|1350.4|3|Bar, Vice Beach
+bar|1904.0|-147.2|1|Bar, Vice Beach
+bar|2060.8|1200.0|4|Bar, Vice Beach
+bar|-2860.8|880.0|2|Bar, Vice City
+bar|-1174.4|-2121.6|5|Bar, Vice City
+bar|-1123.2|-2137.6|2|Bar, Vice City
+bar|-988.8|-988.8|2|Bar, Vice City
+bar|-441.6|1670.4|2|Bar, Vice City
+bar|-176.0|-64.0|2|Bar, Vice City
+bar|-182.4|4009.6|6|Bar, Waning Sands
+bar|2060.8|-262.4|1|Barra Rosa Drinks Stand
+bar|1667.2|-1651.2|2|Beach Club Cafe
+bar|1174.4|998.4|5|Beach Rose Apartments Poolside Bar, Vice Beach
+bar|1334.4|739.2|6|Beach Rose Apartments Poolside Bar, Vice Beach
+bar|-1174.4|-1734.4|3|Bodega De Mora
+bar|-1273.6|-1628.8|3|Bonds Bistro
+bar|1580.8|2592.0|2|Brandy Carmine Hotel Bar
+bar|1820.8|60.8|2|Básica Living Bar
+bar|1913.6|812.8|2|Calique Rooftop Bar
+bar|-6332.8|-6540.8|2|Chicky's Tiki Bar
+bar|1987.2|809.6|3|Cirque de Cuisine
+bar|-966.4|1561.6|3|Conch King Outdoor Bar
+bar|-355.2|1740.8|2|Courtyard Bar
+bar|-2739.2|-6416.0|4|Crastenburg Hotel Poolside Bar
+bar|2086.4|1372.8|5|Crystal Beach Club Outdoor Bar
+bar|1967.0|1141.0|5|Doigt d'Or Lobby Bar
+bar|-3316.0|-6644.0|2|Down The Hatch Bar & Boat Rentals
+bar|-201.6|425.6|10|Dunk's Bar
+bar|1980.8|1081.6|4|Eden Grove
+bar|-259.2|-521.6|6|El Jardin
+bar|-1248.3|-1888.7|3|Ernie's Bar
+bar|1804.8|-486.4|2|Fin & Farm Bar
+bar|-508.8|-140.8|2|Flavors Bar
+bar|-6645.0|811.0|2|Fort Acid
+bar|-1259.9|-1753.1|3|Fourth Down - Sports Bar & Grill
+bar|-1084.8|-1385.6|3|Full Plate Brasserie Bar
+bar|-163.2|620.8|2|Future Leonida Art Museum Bar
+bar|-1795.2|-505.6|3|Gator's Piano Bar
+bar|1462.0|1754.0|5|Get Juiced (Ajax Gym rooftop bar)
+bar|1958.4|720.0|3|Glamis Hotel Rooftop Bar
+bar|2102.4|1040.0|2|Golden Sands Poolside Bar
+bar|-1065.6|-1321.6|3|Grand Majestic Lobby Bar
+bar|1884.8|892.8|4|Hamilton Hotel Rooftop Bar
+bar|1388.8|240.0|2|Harrison Harbor Rooftop Bar
+bar|1968.0|1875.2|5|High Tide Hotel Rooftop Bar
+bar|-3163.0|4046.0|25|Home Bar
+bar|-646.4|1174.4|2|Hoodwinks Bar
+bar|1680.0|1852.8|3|Hotel Sapphire Lounge Bar
+bar|1750.4|1833.6|0|Hotel Sapphire Poolside Bar
+bar|1830.4|1587.2|0|Hotel Valetta Poolside Bar
+bar|-323.2|864.0|3|Igigi Food & Wine
+bar|-1100.8|6483.2|29|Jacob's Tavern Bar
+bar|1945.6|-268.8|7|Janus Bar
+bar|2051.2|2022.4|2|La Cabine
+bar|-3308.8|-6595.2|0|La Medusa
+bar|-380.8|-563.2|13|La Terraza Bar
+bar|-1206.4|25.6|0|La Vaca Sabrosa
+bar|1955.2|2019.2|1|La Villette Poolside Bar
+bar|1900.8|1907.2|3|La Villette Rooftop Bar
+bar|-473.6|1795.2|2|Lot6
+bar|1561.6|-182.4|3|Lucciano's
+bar|-1897.6|-5504.0|1|Manatee's Rest
+bar|-2745.6|700.8|3|Mariposa Bar
+bar|-2556.8|-3369.6|8|Maximo Grill
+bar|409.6|-1939.2|1|Mojito Mae's
+bar|-179.2|-1216.0|3|Monezza Heights Deck Bar
+bar|-4988.8|-3596.8|2|Nate's Bar
+bar|-889.6|-793.6|3|Neo Paloma Rooftop Bar
+bar|2080.0|966.4|2|Ocean Bay Apartments Rooftop Bar
+bar|1952.0|640.0|3|Ocean View Poolside Bar
+bar|1241.6|457.6|2|Ocean West Poolside Bar
+bar|-4089.6|-3091.2|4|Paradise RV Park Bar
+bar|-3344.0|5344.0|44|Paradise Wines Vineyard Bar
+bar|-1152.0|-1993.6|7|Peacock Bay North Rooftop Bar
+bar|-1132.8|-2060.8|4|Peacock Bay South Tower Rooftop Bar
+bar|-675.2|476.8|2|Pink Deck Bar
+bar|-896.0|89.6|2|Poppin' Caps
+bar|-1037.0|-1737.0|3|Restaurante Português
+bar|-512.0|-585.6|2|Rico Huxley Hotels Poolside Bar
+bar|-576.0|-592.0|2|Rico Huxley Hotels Rooftop Bar
+bar|-1212.8|-124.8|0|Riverbank Waterside Bar
+bar|2025.6|-57.6|2|Romeo Cole Beachside Bar
+bar|-2598.4|-3888.0|2|Skeeter's
+bar|-470.4|-211.2|2|Spicy Mermaid Outdoor Bar
+bar|-444.8|1769.6|2|Tamarro Bar
+bar|-825.6|-1427.2|5|Tequesta East Bar
+bar|2099.2|1152.0|4|The Atoll, Vice Beach
+bar|1948.8|489.6|2|The Banana Hole Main Bar
+bar|-2528.0|-5718.4|2|The Cheeky Mutineer
+bar|1702.4|1052.8|4|The Emerald Rooftop Bar
+bar|-1289.6|-1939.2|9|The Fitz-Gerald Rooftop Bar
+bar|-5395.2|1161.6|58|The Hog House Bar
+bar|-2265.6|-5273.6|3|The Rusty Anchor Outdoor Bar
+bar|473.6|220.8|1|The Savannah Restaurant & Bar
+bar|1974.4|873.6|3|The Shores Poolside Bar
+bar|-1878.4|8000.0|1|The Steel Drop
+bar|2025.6|25.6|2|The Sumerian Poolside Bar
+bar|-2016.0|3904.0|24|The Thirsty Wolf
+bar|-2899.2|-6390.4|3|The Wonder Whale Picnic Area
+bar|-3852.8|4976.0|17|Thrillbilly Mud Club Bar
+bar|-3766.4|4915.2|17|Thrillbilly Mud Club Drinks Tent
+bar|-499.2|-812.8|5|Tides Bar
+bar|-2473.6|-5657.6|2|Tiki Touchdown
+bar|595.2|-2112.0|3|Tipsy Palms Beach Bar
+bar|-1158.4|217.6|2|Trouble & Strife
+bar|-752.0|-1065.6|2|Vesper Rooftop Bar
+bar|710.4|-1792.0|2|Vice Rowing Club Bar
+bar|-1027.2|-1014.4|2|Vice Seven Condominiums Bar
+bar|2011.0|1156.0|4|VYB Bar
+bar|118.4|576.0|2|Wildland Zoo Beach Bar
+bar|2000.0|1584.0|4|Y Hotel Indoor Bar
+bar|2064.0|1606.4|3|Y Hotel Outdoor Bar
+bar|1852.8|2102.4|3|Zaffre Poolside Bar
+bar|-2838.4|841.6|3|Zotico's
+club|-6374.4|3580.8|6|Delights
+club|1475.2|1337.6|3|Effluvia
+club|-672.0|1209.6|2|Jack of Hearts
+club|-672.0|483.2|2|NINE1NINE
+club|-768.0|470.4|2|The Vault
+hotel|-6269.3|3634.3|8|Akery Inn
+hotel|-446.7|1604.0|2|Allure Resort Services
+hotel|1845.3|-245.4|5|Annabelle Hotel
+hotel|-1705.4|-816.8|2|Banner Hotel & Spa
+hotel|2053.0|1042.9|3|Bayfront Heights
+hotel|-2782.1|4526.5|23|Big Day Motel
+hotel|-475.8|316.0|2|Break Inn
+hotel|-1922.5|29.7|3|Break Inn, Vice City
+hotel|-6991.5|289.9|11|Capri Lodge
+hotel|-1107.7|93.3|2|Casas del Sol
+hotel|-488.6|-84.4|2|Chariot Empire Suites
+hotel|-1280.9|2588.5|10|Chariot Grand Forum Hotel
+hotel|-502.4|4867.8|23|Chariot Hotel and Resort
+hotel|1931.0|876.0|4|Charleston Hotel
+hotel|-2110.9|25.9|2|Congress Inn
+hotel|1815.3|466.0|3|Cool Beans
+hotel|1914.8|352.8|2|Cordelia
+hotel|1896.4|277.9|2|Diamond Sands Hotel
+hotel|2001.1|908.2|3|Dominion Hotel
+hotel|-2887.1|4366.9|23|Duriehill Lodge
+hotel|-6111.8|4344.7|16|Easy Inn Motel
+hotel|-5253.9|-2951.3|2|Eberstark Inn & Eatery
+hotel|1788.3|1571.4|5|Fence
+hotel|-508.6|548.6|3|Flora Hotel
+hotel|-1571.4|2835.7|11|Genesis Motel
+hotel|-1060.5|-1312.5|2|Grand Majestic Aparthotel
+hotel|-4256.9|7351.6|43|Grayson Motel
+hotel|-823.0|-664.7|4|Hamlet Renaissance
+hotel|1951.6|697.0|3|Harlequin
+hotel|1982.3|-328.7|8|High Life Hotel
+hotel|1960.2|742.4|3|Hotel Dixon
+hotel|1754.7|560.1|2|Hotel Lewinsky
+hotel|1876.1|218.2|3|Imperial
+hotel|1860.6|1012.5|3|Jinx Hotel
+hotel|-6657.3|280.1|10|King's Crown Hotel
+hotel|1862.0|1052.8|3|Lagoon
+hotel|-648.3|664.6|2|Marbelle Hotel
+hotel|1945.8|649.1|3|Ocean View Hotel
+hotel|-837.9|-1295.0|5|One Stracathro Tower
+hotel|-875.1|-1297.8|4|Opium Nights Hotel
+hotel|-498.2|1520.1|2|Ozius Hotel
+hotel|-1104.5|2888.5|10|Palm Deluxe Motel
+hotel|-3983.4|-3061.8|4|Paradise Motel
+hotel|-5025.5|-3255.3|2|Pearl Hotel & Restaurant
+hotel|-757.9|-1257.9|2|Penny Haus
+hotel|-5125.9|-3142.7|2|Plaza Island Motel
+hotel|22.8|1198.5|1|Redwood Suites
+hotel|1953.5|1283.3|7|Sachem
+hotel|1916.9|452.5|2|Seashell Hotel
+hotel|1932.3|594.0|3|Sherman
+hotel|-5313.2|3513.0|65|Starlet Motel Sign
+hotel|1926.1|413.5|2|Sunlite Motel
+hotel|-2022.9|7286.0|40|Tallaloko Lakeside Resort
+hotel|-466.3|-824.1|5|Tequesta Tides Hotel & Spa
+hotel|1985.0|856.2|3|The Alvaro
+hotel|1957.4|1136.6|5|The Atoll, Vice Beach
+hotel|1866.5|180.4|2|The Buckingham
+hotel|-274.5|-491.7|7|The Clarissa Hotel
+hotel|1871.2|1804.4|5|The Egret Hotel
+hotel|1956.8|35.4|2|The Fitz-Gerald
+hotel|1693.8|211.8|2|The Garnet Hotel
+hotel|1929.5|539.4|2|The Neptune
+hotel|-1390.2|2616.2|10|The Outen Inn
+hotel|-290.1|833.8|3|The Sumerian
+hotel|1722.0|2186.0|3|The Wash Haus
+hotel|-1152.9|-928.5|2|Velvet Palm Executive Motel
+hotel|1409.4|2803.2|11|Vice Regal Hotel
+hotel|-5033.3|-3320.9|2|Watson Bay Motel
+hotel|-5603.9|6865.1|7|Williams Guest House
+hotel|-1752.2|-498.2|3|X Hotel
+hotel|1958.1|1590.8|4|Y Vice City
+plane|-4236.8|4070.4|32|Ambrosia Airfield
+plane|-4256.0|5552.0|108|Kelly County Airfield
+plane|-1574.4|3337.6|29|Leonard County Airfield
+plane|-2774.4|-4422.4|1|LTF Airfield
+plane|-3606.4|7824.0|96|Lummox County Airfield
+plane|-4105.6|-2918.4|2|Mariana County Airfield
+plane|-7120.0|-6600.0|3|Mile Zero Air Station
+plane|-7334.4|3251.2|5|Port Gellhorn Airfield
+plane|-6300.0|-6420.0|2|Sherwin Boatworks Seaplane Strip
+plane|-816.0|4358.4|19|Sundown Private Airfield
+plane|-2374.4|-774.4|4|Vice City International Airport
+plane|-5910.4|-2473.6|2|Watson Bay Airport

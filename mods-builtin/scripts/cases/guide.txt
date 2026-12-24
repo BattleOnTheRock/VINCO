@@ -1,0 +1,8 @@
+title: Cases
+Small crime stories to solve. *Every two game days* somebody gets in touch: say yes, or not now. Or start one on the mod's panel.
+Go to the marker, *talk*, look round, take a photo. Your answers decide where it goes on.
+*Following* somebody: stay 15 to 40 metres behind. Too close and they notice, too far and they are gone. Neither ends the case.
+Clues stand in the *notebook*. Two that do not fit give a *new question*, and with it a new answer in the next talk.
+At the end you decide, and it stays that way: money, your name in the street, the news.
+*Put it aside* whenever you like: it goes on from the same step. A load does no harm either.
+You can write stories yourself, in a plain text file: *howto.txt* in the folder of the mod says how.

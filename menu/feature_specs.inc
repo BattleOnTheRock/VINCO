@@ -9,7 +9,7 @@
 {"This vehicle", "Repair \342\200\272 CLEAN", "vehicle.clean", "You are in a vehicle.", "Not in a vehicle: nothing changes."},
 {"This vehicle", "Explode", "vehicle.explode", "You are in a vehicle.", "Not in a vehicle: the note 'Not in a vehicle', nothing explodes."},
 {"This vehicle", "Fix tyres", "vehicle.fix-tyres", "You are in a vehicle.", "Not in a vehicle: the note 'Not in a vehicle'."},
-{"This vehicle", "Flip upright", "vehicle.flip-upright", "You are in a vehicle.", "Not in a vehicle: the note 'Not in a vehicle'."},
+{"This vehicle", "Back on its wheels", "vehicle.flip-upright", "You are in a vehicle.", "Not in a vehicle: the note 'Not in a vehicle'."},
 {"This vehicle", "Indestructible", "vehicle.indestructible", "You are in a vehicle.", "Not in a vehicle: the switch stays on and acts on the next vehicle you use."},
 {"Handling", "Infinite fuel (tank never drops)", "vehicle.infinite-fuel", "You are in a vehicle with a fuel tank.", "Not in a vehicle: nothing happens until you get into one."},
 {"Handling", "Jump", "vehicle.jump", "You are in a vehicle.", "Not in a vehicle: the note 'Not in a vehicle'."},

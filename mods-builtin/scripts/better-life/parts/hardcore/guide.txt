@@ -1,0 +1,8 @@
+title: Hardcore
+Makes the game harder and more real. Pick *Realistic* or *Hardcore* on its page.
+You heal slowly or not at all, limp when badly hurt and run out of breath sooner. *Headshots kill.*
+In a car, {belt} fastens your seatbelt. Without it a hard crash costs you health: the faster you were, the more.
+The police remember the *car you fled in* and fine you for speeding when they see it. Dying costs a hospital bill.
+*One life*: begin a run on its page. It counts days, money and deeds until you die. Your saves stay as they are.
+The *rule book* sets Needs, Injuries, Firefights, Police Supremacy and Economy with one step. *Challenges*: no firearm, never at the wheel, start from zero.
+Every part has its own switch; changing one makes the level *Custom*. *Off* puts everything back.

@@ -1,0 +1,38 @@
+// Notifications and dialogues (2026-12-22), the front door: what everything before menu/notes.inc needs to tell or ask the
+// player something. The panels themselves are in notes_core.h, the game's side (places, keys, drawing) in notes.inc.
+// Included by menu.cpp right before notify().
+namespace vhpanels {
+int g_cards = 0;     // ME > View > Notification style: 0 the panels, 1 the cards as before (VINCOHook.dll's own)
+int g_textSize = 1;  // Small, Normal, Large, Very large
+int g_timePick = 1;  // Short, Normal, Long
+int g_show = 0;      // everything, results and alarms, alarms only
+int g_yes = 0, g_no = 0, g_use = 0;  // indices into the lists below
+const std::vector<std::string> kYesKeys = {"J", "Y", "H", "K", "U"}, kNoKeys = {"N", "O", "L", "P"}, kUseKeys = {"E", "G", "T", "Z"};
+int keyOf(const std::vector<std::string>& keys, int i) { return keys[static_cast<size_t>(std::clamp(i, 0, static_cast<int>(keys.size()) - 1))][0]; }
+
+vhnote::Notes g_notes;                 // script thread only
+std::mutex g_inLock;
+std::vector<vhnote::Note> g_in;        // told by any thread, shown from the script tick on
+std::atomic<int> g_byPlayer{0};        // above 0: a row or a key of the player runs, so what is told now is its answer
+struct ByPlayer {
+    ByPlayer() { ++g_byPlayer; }
+    ~ByPlayer() { --g_byPlayer; }
+};
+void push(vhnote::Note n) {
+    if (g_cleanMode) return;
+    if (g_cards) return showNotification((n.title.empty() ? n.text : n.title + ": " + n.text + (n.amount.empty() ? "" : "  " + n.amount)).c_str());
+    std::lock_guard<std::mutex> lock(g_inLock);
+    if (g_in.size() < 64) g_in.push_back(std::move(n));
+}
+void tell(const std::string& text) {  // notify(): the answer to something the player did, else a message
+    vhnote::Note n;
+    n.kind = g_byPlayer > 0 ? vhnote::RECEIPT : vhnote::INFO;
+    n.text = text, n.plain = true;
+    push(std::move(n));
+}
+// A question. WHO valid: about that person - the panel stands beside them, and it ends when they are gone.
+int ask(vhnote::Ask a, Ped who);
+int prompt(vhnote::Prompt p, const Vector3* at, Entity on, float radius);
+bool close(int id);  // without an answer
+void sample(const vhnote::Ask& a);  // the page renderer (tests)
+}  // namespace vhpanels

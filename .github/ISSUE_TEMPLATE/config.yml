@@ -3,6 +3,6 @@ contact_links:
   - name: Wiki and FAQ
     url: https://github.com/BattleOnTheRock/VINCO/wiki
     about: Installation, every menu row, known issues and the FAQ.
-  - name: ViceHook is not VINCO
-    url: https://github.com/BattleOnTheRock/VINCO#readme
-    about: VINCO is independent of ViceHook. Please never send VINCO reports to ViceHook or its author.
+  - name: Licence in plain words
+    url: https://github.com/BattleOnTheRock/VINCO/blob/main/LICENSE-EXPLAINED.md
+    about: What is free, what needs permission, and how to ask for it.

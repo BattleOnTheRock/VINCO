@@ -1,0 +1,130 @@
+# A frightened witness. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+story: A frightened witness
+about: She saw something and has to get to court in one piece.
+author: VINCØ
+minutes: 13
+call: lawyer, I need somebody with a car and strong nerves. My witness speaks in court today, and somebody would like to prevent that.
+
+person lawyer: Ms. Okafor, lawyer, office_woman
+person june: June, the witness, woman
+person man: Man by the door, crook
+
+place office: service civic, 300 to 3000
+place hotel: hotel, 300 to 3000
+place court: court police civic, 600 to 6000
+place cafe: food, 200 to 3000
+
+clue secret: Only the lawyer's office knows in which hotel June is.
+clue man: A man stands in front of the hotel and looks at a photo of June.
+clue saw: June saw the restaurant burn. The owner stood across the street, with a canister.
+odd: secret + man = leak: If only the office knew the hotel, who told the man at the door?
+
+[meet]
+talk lawyer at office
+  June is twenty-three and has slept in {hotel} for a week. Only this office knows it. At the court she is safe. Between here and there she is not.
+  - I will fetch her. -> look, clue secret
+  - What did she see? -> meet2, clue secret
+  - Take a taxi. -> leave
+
+[meet2]
+talk lawyer at office
+  A fire, and who made it. He has friends with fast cars. If you see them, do not stop. Do not play the hero either.
+  - Understood. -> look
+
+[look]
+wait hotel, 25 s
+  Do not go in at once. Stay near {hotel} and see who else is waiting there.
+  finds: man
+  next: door
+
+[door]
+choose
+  A man leans beside the entrance, a photo in his hand. June has to come past him.
+  - Talk to him -> man
+  - Send him away with your fists -> fight
+  - Call June to the back door -> june
+
+[man]
+talk man at hotel
+  I am waiting for my cousin. Tall girl, dark hair. You have not seen her, have you? There is something in it for you.
+  - She left an hour ago, by taxi. -> june
+  - How much? -> sold
+
+[fight]
+fight 1 man at hotel
+  He puts the photo away and takes his hands out of his pockets.
+  won: june
+  lost: june
+
+[june]
+talk june at hotel
+  You are from Ms. Okafor? Say something only she knows. No, forget it. I just want this day to be over. How do we go?
+  - Fast. In ten minutes you are there. -> fast
+  - Unobtrusive. Like two people on a trip. -> quiet
+  - Somebody told him your hotel. We change the plan. -> cafe, if leak
+
+[cafe]
+drive cafe with june, quiet
+  First to {cafe}. Nobody expects you there. Drive so that nobody looks round, and without bumps.
+  finds: saw
+  next: talk
+  failed: fast
+
+[talk]
+talk june at cafe
+  He stood there with the canister and looked at the fire as if it were a sunset. He saw me too. Do you think one voice is enough?
+  - One is enough if it is heard. -> last
+  - I will call Ms. Okafor about the leak. -> last2, if leak
+
+[last]
+drive court with june, quiet
+  Now to {court}, calmly. They look for a car in a hurry.
+  next: safe
+  failed: late
+
+[last2]
+drive court with june, quiet
+  Ms. Okafor has found the clerk who talked. An officer waits at {court}. Drive calmly, this is the last piece.
+  next: best
+  failed: late
+
+[quiet]
+drive court with june, quiet
+  To {court}, and nobody may notice you: not too fast, no bumps, no police.
+  next: safe
+  failed: late
+
+[fast]
+drive court with june, fast, chased
+  To {court}, as fast as you can. They have seen you. If a car stays behind you, do not stop.
+  next: safe
+  failed: late
+
+[best]
+end
+  June speaks for twenty minutes, and nobody coughs. The owner is sentenced, and the clerk too. She sends you a photo of the sea.
+  pay: 1500
+  deed: 8
+  news: Fire trial: witness speaks, owner and a clerk are sentenced
+
+[safe]
+end
+  June goes up the steps without looking back. In the evening Ms. Okafor calls: guilty.
+  pay: 1200
+  deed: 6
+  news: Fire trial: a witness brings the owner down
+
+[late]
+end
+  June got out on the way and went by bus, alone. The hearing is put off. She does not answer your calls, but she is alive.
+  pay: 250
+
+[sold]
+end
+  He counts out the notes. June did not come to court that day, nor on any other. You never hear why.
+  pay: 1800
+  deed: -10
+
+[leave]
+end
+  Ms. Okafor looks at the clock and picks up the phone again.

@@ -1,0 +1,17 @@
+# Clinics for Injuries: id|name|x|y|z (metres). The marker is put at the road in front of the building.
+# Places: "GTA VI Landmarks Data" by gtadb.org and its contributors (https://map.gtadb.org, heights from https://api.gtadb.org) and
+# "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6), both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: thirteen places picked, positions rounded to whole metres, an id for each.
+# This file stays under CC BY 4.0; the mod around it has its own licence. Birchers is not confirmed by the source.
+city|Vice City Hospital|-1046|909|5
+wellbeing|Wellbeing Medical Center|-1177|1071|5
+brooks|Brooks Health Care|-1718|-2288|4
+vitus|St. Vitus Medical Center|1037|2106|2
+adams|Adams-Olsen Medical Center|-2941|4491|22
+west|Donald West Medical Center|-1414|2877|10
+capri|Capri Regional Medical Center|-6862|-130|6
+hamilton|Hamilton Private Health Clinic|-2004|-5183|4
+birchers|Birchers Medical Center|-4873|-3423|3
+dalton|Dalton Island Medical Center|1688|-1118|5
+hamlet|Hamlet Medical Center|-2551|-3380|9
+henderson|Henderson Medical Center|-6376|3695|11
+lento|Key Lento Medical Offices|-2723|-6127|3

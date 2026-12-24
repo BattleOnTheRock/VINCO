@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "../sdk/inc/types.h"
+#include "../sdk/vinco/values.h"
 
 namespace vhdiscovery {
 
@@ -128,7 +128,7 @@ inline void decodeNearby(const std::uint64_t* cells, std::size_t cellCount, cons
     }
 }
 
-// Indirect result (seen in ViceHook_Discovery.log, build 1794606036): the native leaves our
+// Indirect result (seen in VINCO_Discovery.log, build 1794606036): the native leaves our
 // entry slots alone and writes into cell 0 a value that looks like the address of the game's own
 // result list (0x...010, 0x...238, 0x...460: +0x228 per call, restarting every frame). The menu
 // copies at most kIndirectMaxBytes from that address with VirtualQuery + ReadProcessMemory (no raw

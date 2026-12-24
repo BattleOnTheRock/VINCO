@@ -1,0 +1,8 @@
+title: Crew
+Your own group of up to *four people* who keep their names, looks, guns and a *trade* each. They work for you.
+do event crew_list: Aim at someone in the street, then press *Aimed person joins* on the mod's panel.
+do key call: Press {call}: everyone comes. The same key sends them home.
+The *driver* brings a car and takes you to your waypoint, the *medic* stops a bleeding, the *talker* takes a star away, the *shooter* hits more often.
+A game day with you costs *$200* each. They ask for it, you say yes or no. Who is not paid, left standing or shot likes you less, and goes in the end.
+*Right click* on one of them: a bonus, wages, how they feel. Who trusts you has a *request*, and learns a second trade for it.
+*Quiet* never shoots, *Defend* shoots back, *Attack* also goes for the person you aim at, *Do not kill* uses fists until the other one gives up.

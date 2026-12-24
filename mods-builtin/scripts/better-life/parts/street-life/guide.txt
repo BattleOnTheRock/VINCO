@@ -1,0 +1,8 @@
+title: Street life
+Now and then something happens near you, with people *already in the street*. They are marked on your map; the task is at the top. There are sixteen kinds, each with a switch.
+*Purse snatcher:* catch them on foot. *Fight:* aim, or stand between them. *Fainted:* stand by them for 6 s. *Lost tourist:* walk them to the marker.
+*Musician, drunk, confused, quarrel, charity, proposal, open car:* go to them and choose. There are two or three ways out, and not every one is nice.
+*Each part of town* has its own opinion of you. Only what somebody sees counts, and a day later the parts next door have heard of it.
+Whom you helped or caught may *come back* a day or two later: with a present, a request, work, or an old grudge.
+*Gangs* remember you as well. Hurt one of them and they turn on you; presents and parcels make friends. Jobs and ranks are a switch under *In testing*.
+do event world_event_done: Try one: *Start an event now* on the panel. In a busy street it works best.

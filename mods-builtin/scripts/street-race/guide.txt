@@ -1,5 +1,0 @@
-title: Street race
-Make a track: "Record a new track" on the mod's page, then drive it. A checkpoint is set every 120 m and in sharp bends.
-"Finish the track here" saves it. A track that ends near its start can be raced in laps.
-"Race" on a track: drive to the start (map marker), stop there, the countdown runs. Glowing arrows show the next checkpoint.
-Your best time is kept per track; the timer shows how far ahead or behind your best you are at each checkpoint.

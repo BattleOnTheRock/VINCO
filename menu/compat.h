@@ -1,16 +1,21 @@
 // Central compatibility layer (VINCO 0.8.2, ROADMAP.md P0 stability): the one place that knows which game builds
-// VINCO supports and which ViceHook.dll features are there. Rows that read or call game memory directly ask
-// vhcompat::known() instead of comparing build numbers themselves; their messages come from vhcompat::needs().
+// VINCO supports. Rows that read or call game memory directly ask vhcompat::known() instead of comparing build
+// numbers themselves; their messages come from vhcompat::needs().
 // Natives are bound by id and are checked separately (menu/used_natives.inc, vhcompat::checkNatives).
 #pragma once
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include "vinco_version.h"  // made by CMake from the project's version (cmake/vinco_version.cmake)
 
 namespace vhcompat {
 
-// VINCO's own version: the update check compares it with GitHub's releases (tools/release_gate.py checks it).
-inline constexpr const char kVersion[] = "0.10.0";
+// VINCO's own version: the update check compares it with GitHub's releases.
+inline constexpr const char kVersion[] = VINCO_RELEASE_TEXT;
+// What stands beside the number wherever the menu names its version. A finished release has none: then this and its places go.
+inline constexpr const char kReleaseStage[] = "Preview Alpha";
 
 struct Build {
     std::uint32_t stamp;   // the game image's PE time stamp (getGameVersion)

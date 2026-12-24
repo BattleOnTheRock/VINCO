@@ -1,0 +1,4 @@
+title: Weather display
+The weather now and the time of day on screen.
+On its page there is also *advice*: a jacket for rain, water for the heat, lights for the fog. A switch brings it to the screen.
+Everything about it is set on its own page.

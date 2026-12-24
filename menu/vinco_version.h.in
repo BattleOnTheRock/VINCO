@@ -1,0 +1,4 @@
+// Written by CMake: the version stands in one place, the line project(VINCO VERSION ...) of CMakeLists.txt.
+#pragma once
+#define VINCO_RELEASE_TEXT "@VINCO_RELEASE@"
+#define VINCO_RELEASE_NUMBER ((@VINCO_RELEASE_MAJOR@ << 16) | (@VINCO_RELEASE_MINOR@ << 8) | @VINCO_RELEASE_PATCH@)  // 0xMMmmpp, like hookVersion

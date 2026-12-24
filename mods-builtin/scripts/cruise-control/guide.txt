@@ -1,4 +1,0 @@
-title: Cruise control
-In a car, numpad 9 (menu closed) holds your speed. Numpad + and - change it by 10 (kph or mph, as the menu's units).
-S or Space, leaving the car or a crash switch it off.
-The speed limiter on its page keeps you from going faster than the set speed while you drive yourself.

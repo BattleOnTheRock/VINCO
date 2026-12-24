@@ -1,0 +1,16 @@
+# Courthouses, law firms and a bail bondsman for Record and court: kind|x|y|z|name (z: the ground there, metres, a little off).
+# Taken from places.txt of Map markers, which was made from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: 10 places picked, sorted into three kinds of our own. This file stays under CC BY 4.0; the mod around it has its own licence.
+# Placed by people on a map, so some are a little off.
+court|-705.1|778.2|2|J.C. Anglin United States Courthouse
+court|-732.9|-6.5|4|Vice-Dale County Courthouse
+law|-1504.7|890.8|3|Harper Simmons Legal Services
+law|-6971.6|230.4|13|Dean Taylor & Associates Attorneys
+law|1647.6|1713.6|4|Injury Attorney
+law|-537.5|198.2|2|Lucretia Law Group
+law|-1541.9|2774.3|10|Melinda Goode Divorce Lawyer
+law|-1011.0|1373.7|4|Patrice Legal Service
+law|-4891.0|-3406.6|2|The Parker's Law Firm of Watson Bay
+bail|-1083.7|796.6|4|Bailey's Bail Bonds

@@ -1,4 +1,7 @@
 title: Train driver
-Get on a train, or use "Take me to the nearest train" on the mod's page (a train must be within 120 m).
-On the train: Page Up and Page Down set the speed, End sounds the whistle. The bar at the bottom shows set and real speed.
-On the page: stop at stations or not, leave the station now, an indestructible train. Nothing changes off the train.
+Drive the city's trains yourself.
+do event train_on: Get on a train, or press *Take me to the nearest train* on the mod's panel while one is within 120 m.
+{faster} and {slower} set the speed, {whistle} sounds the whistle. The bar shows the set and the real speed.
+*Begin a run*: real stations by a timetable. The bar says the next one, how far it is and when you are due.
+Paid for each stop: on time, at the right place, braked softly, and slow when the signal says so.
+On the panel: stop at stations or not, leave the station now, top speed and an indestructible train.

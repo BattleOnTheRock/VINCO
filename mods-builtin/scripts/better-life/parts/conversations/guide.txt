@@ -1,0 +1,9 @@
+title: Conversations
+Talk to people, and they react: what they say fits who they are, the hour, the weather and what you did.
+Empty hands, look at somebody up to nine metres away and click the right mouse button *briefly*. Hold it and it stays the game's own focus.
+Answer with 1 to 9, the arrows or the mouse; a sign › opens more answers. Walking away or a second right click ends it. In a mission everybody is left to the game.
+They remember it. Whoever tells you their name is *known*: you meet them at their usual place at the same hour, or by appointment.
+*Ask something*, then *Let me ask you something else*: rumours, work, or what worries them. Some have a *story*, told over three to five meetings.
+Somebody at the phone after a threat? You have *ten seconds* to talk to them again, or to leave.
+In police clothes there is *Police business*: papers, a witness, an arrest. The patrol car of *City services* takes them away.
+Your own lines go into *my_lines.txt* in the part's folder. For authors: *docs/lua-api.md*, Conversations, and *examples/small-mission*.

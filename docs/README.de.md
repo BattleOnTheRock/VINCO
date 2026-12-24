@@ -36,11 +36,6 @@
 Loader für Lua-Mods und Plugins und eine Plattform, auf der andere eigene Mods bauen können. Angefangen hat es als Menü auf dem offenen
 [ViceHook](https://github.com/0x000NULL/vicehook) von Ethan Aldrich. Seit 1.0.0 sind Hook, Loader und Menü eigener Code.
 
-> [!NOTE]
-> **1.0 Preview Alpha erscheint in Kürze.** Diese Seite steht schon hier, der Download und der neue Programmcode folgen. Bis dahin führen die Links
-> zur Version ins Leere, und der Code in diesem Repository ist noch der von 0.10.0 unter seiner MIT-Lizenz.
-> **Bis dahin ist [0.9.0](https://github.com/BattleOnTheRock/VINCO/releases/tag/v0.9.0) die Version zum Herunterladen**, mit ihrer [eigenen Hauptseite](https://github.com/BattleOnTheRock/VINCO/blob/v0.9.0/README.md) (auf Englisch).
-
 > [!WARNING]
 > **Das ist VINCØ 1.0 Preview Alpha: die neueste Version, und diese solltest du benutzen. Fertig ist sie aber nicht.** Viele Teile sind eine erste
 > Ausbaustufe und wurden bisher wenig gespielt. Vieles davon lief im Spiel bisher nur in einem automatischen Test.
@@ -446,7 +441,7 @@ Das **[Wiki](https://github.com/BattleOnTheRock/VINCO/wiki)** entsteht aus diese
 [Beschreibungen der Funktionen](../specs/features.toml), die Testmatrix, die Lua-Schnittstelle und häufige Fragen. Dieselben Seiten liegen in
 [`docs/wiki`](wiki/Home.md).
 
-**Möchtest du helfen?** Probier etwas aus und schreib auf, was du gesehen hast: [so läuft das Testen](BETA.md),
+**Möchtest du helfen? Lass das Spiel sich selbst testen.** Alle unsere Testskripte sind im Menü: *OPTIONEN › Labs* einschalten, dann *OPTIONEN › Release-Test*, Hände weg, und schick uns das Log. [So geht es, und welche Dateien wir brauchen](releases/1.0.0.de.md#hilf-uns-lass-das-spiel-sich-selbst-testen). Oder probier selbst etwas aus und schreib auf, was du gesehen hast: [so läuft das Testen](BETA.md),
 [Formulare für Meldungen](https://github.com/BattleOnTheRock/VINCO/issues/new/choose).
 
 ## Datenschutz und Sicherheit

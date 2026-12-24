@@ -1,0 +1,52 @@
+id	title	worst	free0	free1	free2	free3	threshold	note
+cars/airgator	airgator	0.974	0.989	0.992	0.986	0.974	0.95	
+cars/ambulance2	ambulance2	0.976	0.976	0.980	0.989	0.992	0.96	
+cars/benson	benson	0.937	0.937	0.953	0.953	0.964	0.92	
+cars/bison	bison	0.979	0.979	0.987	0.983	0.982	0.96	
+cars/bmx	bmx	0.863	0.863	0.907	0.904	0.894	0.84	thin frame
+cars/buffalo	buffalo	0.981	0.982	0.984	0.984	0.981	0.96	
+cars/bulldozer	bulldozer	0.959	0.985	0.985	0.980	0.959	0.94	
+cars/bus2	bus2	0.973	0.973	0.974	0.981	0.990	0.95	
+cars/caddy	caddy	0.942	0.957	0.969	0.952	0.942	0.92	
+cars/cheetah2	cheetah2	0.982	0.982	0.982	0.986	0.986	0.96	
+cars/coquette	coquette	0.976	0.985	0.988	0.977	0.976	0.96	
+cars/crane	crane	0.607	0.729	0.762	0.607	0.769	0.59	thin lattice
+cars/cruiser	cruiser	0.769	0.805	0.792	0.773	0.769	0.75	thin frame, other rim
+cars/digger	digger	0.947	0.947	0.957	0.959	0.947	0.93	
+cars/dominatorclassic	dominatorclassic	0.981	0.981	0.985	0.983	0.983	0.96	
+cars/duster	duster	0.749	0.749	0.903	0.843	0.844	0.73	on purpose: gets its wheels, today it has none
+cars/dzy80	dzy80	0.870	0.895	0.870	0.932	0.937	0.85	thin guards
+cars/hauler	hauler	0.954	0.954	0.974	0.972	0.984	0.93	
+cars/jet	jet	0.906	0.906	0.926	0.960	0.940	0.89	
+cars/maverick	maverick	0.824	0.824	0.886	0.835	0.890	0.80	thin rotor
+cars/mobilityscooter	mobilityscooter	0.964	0.979	0.975	0.964	0.974	0.94	
+cars/phantom3	phantom3	0.947	0.947	0.971	0.974	0.971	0.93	
+cars/rhino	rhino	0.912	0.948	0.966	0.955	0.912	0.89	
+cars/riata	riata	0.985	0.985	0.989	0.986	0.988	0.96	
+cars/sanchez	sanchez	0.921	0.943	0.948	0.933	0.921	0.90	
+cars/seashark	seashark	0.972	0.974	0.972	0.982	0.983	0.95	
+cars/squalo	squalo	0.948	0.960	0.948	0.964	0.971	0.93	
+cars/tractor2	tractor2	0.971	0.971	0.974	0.984	0.983	0.95	
+cars/trailers	trailers	0.852	0.852	0.877	0.910	0.956	0.83	thin frame
+cars/trailersmall	trailersmall	0.978	0.978	0.984	0.979	0.979	0.96	
+cars/train	train	0.960	0.960	0.969	0.971	0.978	0.94	
+cars/wheelchair	wheelchair	0.926	0.936	0.926	0.938	0.952	0.91	
+items/01B42DD9	Kozlov Hind Assault Rifle	0.379	0.406	0.379	0.405	0.834	look	other parts, other model or laid down another way: look at the picture
+items/13A8DC79	Fortune & Son Laird 350	0.553	0.553	0.698	0.602	0.798	look	other parts, other model or laid down another way: look at the picture
+items/1FEF3CBD	Hauners H-AT (H-AT Launcher) 1	0.961	0.975	0.978	0.967	0.961	0.94	
+items/298D4E30	Duke 556 Assault Rifle	0.609	0.609	0.817	0.768	0.918	look	other parts, other model or laid down another way: look at the picture
+items/29E48687	Baseball Bat	0.960	0.960	0.961	0.977	0.972	0.94	
+items/2E40179C	Girardi AZ1200 Shotgun	0.761	0.801	0.825	0.761	0.896	look	other parts, other model or laid down another way: look at the picture
+items/3DB03763	Shrewsbury SM-69	0.671	0.671	0.791	0.784	0.795	look	other parts, other model or laid down another way: look at the picture
+items/42A2194A	Schlamm DW-9 SMG	0.656	0.656	0.832	0.763	0.828	look	other parts, other model or laid down another way: look at the picture
+items/517AB3F0	Molotov	0.769	0.769	0.828	0.813	0.991	look	other parts, other model or laid down another way: look at the picture
+items/5875B5DC	Klose K17 Pistol	0.693	0.693	0.851	0.713	0.948	look	other parts, other model or laid down another way: look at the picture
+items/63900E61	Duke Mustang .357 Revolver	0.853	0.896	0.859	0.853	0.972	look	other parts, other model or laid down another way: look at the picture
+items/6B992EEE	Hunting Knife	0.717	0.717	0.809	0.721	0.976	look	other parts, other model or laid down another way: look at the picture
+items/6D3C24F6	Golf Club (Wedge)	0.102	0.102	0.217	0.253	0.583	look	other parts, other model or laid down another way: look at the picture
+items/C24E18BF	Frag Grenade	0.560	0.582	0.600	0.631	0.560	look	other parts, other model or laid down another way: look at the picture
+items/CCCA787D	Fishing Rod	0.083	0.083	0.399	0.128	0.446	look	other parts, other model or laid down another way: look at the picture
+items/D1882243	AdB M350	0.954	0.957	0.972	0.967	0.954	0.93	
+items/E9578D10	Brass Knuckles	0.886	0.886	0.939	0.928	0.982	0.87	
+items/EBA4BBDE	Flashlight	0.953	0.977	0.985	0.984	0.953	0.93	
+items/F6F083A9	Fairview FF-50	0.611	0.611	0.786	0.772	0.891	look	other parts, other model or laid down another way: look at the picture

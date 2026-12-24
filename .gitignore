@@ -17,7 +17,7 @@
 
 # Build and runtime logs
 /logs/
-ViceLogs/
+VINCO/logs/
 *.log
 
 # Backups
@@ -27,25 +27,30 @@ ViceLogs/
 *.wave[0-9]
 *~
 
-# The picture and name library (thumbs/, ViceHook_*.tsv in the root) IS part of the repository.
+# The picture and name library (thumbs/, VINCO_*.tsv in the root) IS part of the repository.
 /thumbs.before-*/
 /clothing_map.tsv
-/data/reference/sixstarmods/
 
-# Runtime data the menu writes beside ViceMenu.asi
-ViceHook_Catalog*.tsv
-ViceHook_Candidates*
-ViceHook_Discoveries*.jsonl
-ViceHook_UserNames*.tsv
-ViceHook_ModelTraits*.tsv
-ViceHook_Signals*
-ViceHook_Journal*
-ViceHook_Discovery*
-ViceHook_NameGuesses.txt
-ViceMenu_*.ini
-ViceMenu_*.tsv
-ViceConsole.run
-ViceMenu.selftest
+# Runtime data the menu writes beside VINCO.asi
+VINCO_Catalog*.tsv
+VINCO_Candidates*
+VINCO_Discoveries*.jsonl
+VINCO_UserNames*.tsv
+VINCO_ModelTraits*.tsv
+VINCO_Signals*
+VINCO_Journal*
+VINCO_Discovery*
+VINCO_NameGuesses.txt
+VINCO_*.ini
+VINCO_*.tsv
+# ... but not the library in the root, see above
+!/VINCO_BaseCatalog.tsv
+!/VINCO_ModelNames.tsv
+!/VINCO_Clothing.tsv
+!/VINCO_Workshop.tsv
+!/VINCO_Thumbs.tsv
+VINCO_Console.run
+VINCO.selftest
 
 # Python, IDE, OS
 __pycache__/
@@ -64,3 +69,4 @@ Desktop.ini
 # a Lua mod's saved settings: the player's, never in the repository
 store.json
 store.json.bad
+/studio/build/

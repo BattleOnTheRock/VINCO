@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build the thumbnail atlas (ViceHook_Thumbs.tsv + thumbs/<type>_<page>.png) from the local crawler archives.
+"""Build the thumbnail atlas (VINCO_Thumbs.tsv + thumbs/<type>_<page>.png) from the local crawler archives.
 
 Only clearly assigned models get a tile; everything else is left out and listed, to be added later.
   vehicle (--archive, gta6.house crawler): the crawler entry names exactly one game model and no other entry names it
-          (tools/names_from_reference_docs.py: gta6house_unique), and the picture's caption names the vehicle.
+          (vehicles_with_one_page), and the picture's caption names the vehicle.
           Liveries, ambiguous and unmatched entries are left out.
   animal  (--explorer, six.mics.dev crawler, Peds/Animals and Peds/Creatures): the entry's item_id is the model name
           itself; it is used only when JOAAT(item_id) equals the entry's hash (typo guard), the dictionary
-          (ViceHook_ModelNames.tsv) lists the model as an animal, and the stored picture is that item's own
+          (VINCO_ModelNames.tsv) lists the model as an animal, and the stored picture is that item's own
           thumbnail (its file name is "<kind>_[<hex>_]<item_id>[_<view>]").
   ped     (--explorer, Peds/Story characters): same rules, the dictionary must list a ped; player models (cs_jason,
           cs_lucia, player_*) never get a tile. Street people are assembled by the site from wardrobe pieces and
@@ -22,13 +22,13 @@ Only clearly assigned models get a tile; everything else is left out and listed,
           weapon id's own word or "<maker of its page title> <its category>", no other weapon claims it, and it
           names exactly one model.
   weapon  (--explorer, Weapons/Stand-ins and Weapons/Weapons): keyed by the menu's 32-bit weapon hash
-          (menu/weapon_catalog.h, JOAAT of the weapon id). The weapon page must name exactly one weapon id ("from the
+          (JOAAT of the weapon id; the ids follow from the words in menu/game/goods_groups.h and menu/forward/MD.weapons.h). The weapon page must name exactly one weapon id ("from the
           game's weapon data for weapon_..."); when two pages name the same id, the one the game's ballistics data lists
           as that id's default spec wins. The page's name must title exactly one model page (w_..., its "_mid" detail
           variant aside), and that model page's own picture is used.
 
   clothing (--clothing-map, a reviewed table "item_hash<TAB>picture" -> tile): keyed by the item's 32-bit id
-          (native_hash32, "0x" + 8 upper-case hex) as listed in ViceHook_Clothing.tsv. There is no automatic matching:
+          (native_hash32, "0x" + 8 upper-case hex) as listed in VINCO_Clothing.tsv. There is no automatic matching:
           no source known so far links a picture to a catalog item id or name (six.mics.dev's Clothes section lists
           generic garment meshes, not the shop items), so only rows somebody has verified go in. Rows that name the
           same picture file share one tile (variants of one base garment); unknown hashes and missing pictures are
@@ -40,7 +40,7 @@ the models of one class sit on as few pages as possible: the menu keeps only 3 p
 Vehicle pictures are centre-cropped to 16:9. Animal pictures are square cut-outs on transparency: they are trimmed to
 the animal and fitted whole into the tile on the card colour (nothing is cut off). Pages are RGB PNG (no alpha).
 
-Building one type keeps the other types' rows in ViceHook_Thumbs.tsv and their pages.
+Building one type keeps the other types' rows in VINCO_Thumbs.tsv and their pages.
 Image sources gta6.house / six.mics.dev are credited in NOTICE.md.
 Needs Pillow with WebP support, e.g. the crawler's own venv:
   python -I tools/build_thumb_atlas.py --archive <gta6.house cache> --out package/bin
@@ -50,7 +50,6 @@ from __future__ import annotations
 
 import argparse
 import collections
-import importlib.util
 import json
 import pathlib
 import re
@@ -59,15 +58,67 @@ import sys
 from PIL import Image
 
 HERE = pathlib.Path(__file__).resolve().parent
-_spec = importlib.util.spec_from_file_location("names_from_reference_docs", HERE / "names_from_reference_docs.py")
-names = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(names)
+sys.path.insert(0, str(HERE))
+import model_names  # noqa: E402  (run with -I, so the folder of the tools is not searched by itself)
+from shared import joaat  # noqa: E402
+
+REF = HERE.parent / "data" / "reference"
+
+
+# --- which vehicle a page of the picture archive shows ----------------------------------------------------------------
+# The archive has no model names, only names to show ("Declasse Vamos", "'95 Grotti Cheetah").
+YEAR = re.compile(r"^'(\d\d)\s+|\s+'(\d\d)$")
+HOUSE_CLASS = (  # words of the page's class -> our word; the first that fits counts, so the narrow ones stand first
+    ("tank|military", "military"), ("emergency|police|ambulance|fire", "emergency"), ("helicopter", "helicopter"),
+    ("plane|blimp", "plane"), ("aircraft", "aircraft"), ("boat|jet ski", "boat"), ("^cycles?$|bicycle|bmx", "bicycle"),
+    ("motorcycle|bike", "motorcycle"), ("super", "super"), ("sport", "sports"), ("muscle|lowrider", "muscle"), ("pickup", "pickup"),
+    ("off-?road|4x4|buggy|monster", "offroad"), ("suv", "suv"), ("coupe", "coupe"), ("sedan", "sedan"), ("compact", "compact"),
+    ("^vans?$", "van"), ("bus", "bus"), ("industrial|commercial|truck", "truck"), ("utility|service", "service"))
+
+
+def house_class(text: str) -> str:
+    return next((word for pattern, word in HOUSE_CLASS if re.search(pattern, text.lower())), "")
+
+
+def plain(text: str) -> str:
+    return re.sub("[^a-z0-9]", "", text.lower().replace("&", "and"))
+
+
+def year_of(text: str) -> str:
+    m = YEAR.search(text)
+    return m[1] or m[2] if m else ""
+
+
+def vehicles_with_one_page(archive: pathlib.Path, vehicles_tsv: pathlib.Path) -> dict[str, tuple[pathlib.Path, dict]]:
+    """model -> (folder, facts) of the one page that names it. A page that fits several models names none of them, unless the year
+    in its title tells them apart; a model that several pages name is left out."""
+    models: dict[str, dict[str, str]] = {}  # plain name -> {model: year}
+    for line in vehicles_tsv.read_text(encoding="utf-8").splitlines()[1:]:
+        _, model, shown, make = (line.split("\t") + ["", ""])[:4]
+        bare = YEAR.sub("", shown.strip()).strip()
+        for key in {plain(model)} | ({plain(bare), plain(make + bare)} if bare else set()):
+            models.setdefault(key, {})[model] = year_of(shown.strip())
+    pages: dict[str, list[tuple[pathlib.Path, dict]]] = {}
+    for facts_file in sorted((archive / "Fahrzeuge").glob("*/Daten.json")):  # the archive's own names of folder and file
+        page = json.loads(facts_file.read_text(encoding="utf-8"))
+        title, maker = page.get("name", ""), page.get("facts", {}).get("Maker", "")
+        bare = YEAR.sub("", title).strip()
+        keys = [plain(bare)]
+        if maker and bare.lower().startswith(maker.lower()):
+            keys.append(plain(bare[len(maker):]))
+        fits = next((models[k] for k in keys if k in models), {})
+        if len(fits) > 1:
+            fits = {model: year for model, year in fits.items() if year == year_of(title)}
+        if len(fits) == 1:
+            pages.setdefault(next(iter(fits)), []).append((facts_file.parent, page))
+    return {model: found[0] for model, found in pages.items() if len(found) == 1}
+
 
 PAGE = 1024
 TILE_W, TILE_H, CELL_W, CELL_H = 240, 135, 244, 139
 COLS, ROWS = 4, 7
 PER_PAGE = COLS * ROWS
-CARD = (0x17, 0x22, 0x31)  # vice_ui.h kCardAlt: animal cut-outs sit on the card colour
+CARD = (0x17, 0x22, 0x31)  # vinco_ui.h kCardAlt: animal cut-outs sit on the card colour
 INDEX_HEADER = ["# entity_type\tmodel_id_kind\tmodel_hash\tpage\ttile",
                 "# Generated by tools/build_thumb_atlas.py from the crawler archives (sources: see NOTICE.md)."]
 
@@ -118,17 +169,17 @@ def picture_shows_vehicle(item: dict, display: str) -> bool:
     """The crawler stored the page's main picture, which is sometimes a generic one (cover art, a map, another vehicle).
     Use it only when its caption names this vehicle: the catalogue shots' caption is the vehicle's name, screenshots
     describe it ("In-game screenshot of a grey Vapid Aleutian SUV ...")."""
-    caption = names._norm(item.get("image_alt_or_caption", ""))
+    caption = plain(item.get("image_alt_or_caption", ""))
     if not caption:
         return False
-    base = names._norm(names.YEAR.sub("", display).strip())
-    words = [names._norm(w) for w in names.YEAR.sub("", item.get("name", "")).split()]
+    base = plain(YEAR.sub("", display).strip())
+    words = [plain(w) for w in YEAR.sub("", item.get("name", "")).split()]
     last = words[-1] if words else ""
     return bool((base and base in caption) or (len(last) >= 4 and last in caption))
 
 
 def load_dictionary(path: pathlib.Path) -> dict[tuple[str, int], tuple[str, str]]:
-    """(entity_type, spawn key) -> (name, class) from ViceHook_ModelNames.tsv."""
+    """(entity_type, spawn key) -> (name, class) from VINCO_ModelNames.tsv."""
     out = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line or line.startswith("#"):
@@ -154,7 +205,7 @@ def street_bridge(dictionary: dict) -> dict[int, tuple[str, int]]:
         if etype != "ped":
             continue
         name = model_of(text)
-        h = names.joaat(name)
+        h = joaat(name)
         if h in out and out[h][0] != name:
             clash.add(h)
         out[h] = (name, key)
@@ -171,7 +222,7 @@ def street_order(model: dict) -> tuple[int, int]:
 
 def vehicle_rows(archive: pathlib.Path, ref: pathlib.Path):
     vehicles_tsv = ref / "nothgm" / "vehicles.tsv"
-    unique = names.gta6house_unique(archive, vehicles_tsv)
+    unique = vehicles_with_one_page(archive, vehicles_tsv)
     display = {}
     for line in vehicles_tsv.read_text(encoding="utf-8").splitlines()[1:]:
         f = line.split("\t") + ["", ""]
@@ -185,8 +236,8 @@ def vehicle_rows(archive: pathlib.Path, ref: pathlib.Path):
         elif not picture_shows_vehicle(item, display.get(model, model)):
             left_out.setdefault("picture does not show the vehicle", []).append(model)
         else:
-            cls = names.house_class(item.get("facts", {}).get("Class", "")) or "~"
-            key = names.mm3_lo64(model.lower().encode("utf-8"))
+            cls = house_class(item.get("facts", {}).get("Class", "")) or "~"
+            key = model_names.spawn_key(model)
             rows.append((cls, display.get(model, model).lstrip("'0123456789 ").lower(), key, image))
     return rows, left_out
 
@@ -236,7 +287,7 @@ def index_picture(cache: pathlib.Path, model: dict) -> pathlib.Path | None:
 
 def hash_matches(name: str, hash_hex) -> bool:
     try:
-        return names.joaat(name) == int(str(hash_hex), 16)
+        return joaat(name) == int(str(hash_hex), 16)
     except ValueError:
         return False
 
@@ -253,9 +304,9 @@ def explorer_ped_rows(explorer: pathlib.Path | None, cache: pathlib.Path | None,
         if not hash_matches(model, hash_hex):
             left_out.setdefault("hash does not match the name", []).append(model)
             return
-        key = names.mm3_lo64(model.encode("utf-8"))
+        key = model_names.spawn_key(model)
         if (etype, key) not in dictionary:
-            left_out.setdefault(f"not a {etype} in ViceHook_ModelNames.tsv", []).append(model)
+            left_out.setdefault(f"not a {etype} in VINCO_ModelNames.tsv", []).append(model)
             return
         if etype == "ped" and PLAYER_MODELS.match(model):
             left_out.setdefault("player model", []).append(model)
@@ -284,7 +335,7 @@ def explorer_ped_rows(explorer: pathlib.Path | None, cache: pathlib.Path | None,
         elif etype == "ped" and model.get("sub") == "Animals":
             # some models the dictionary lists as peds (crabs, flies) are in the site's animal group
             name = (model.get("name") or "").lower()
-            if ("ped", names.mm3_lo64(name.encode("utf-8"))) in dictionary:
+            if ("ped", model_names.spawn_key(name)) in dictionary:
                 consider(name, model.get("hashHex", ""), index_picture(cache, model), "index")
     if etype == "ped":  # street people: named through JOAAT(dictionary name) == the site's hash, look 0 preferred
         bridge = street_bridge(dictionary)
@@ -319,11 +370,11 @@ def object_rows(explorer: pathlib.Path, dictionary: dict):
             if not model or model in seen:
                 continue
             seen.add(model)
-            key = names.mm3_lo64(model.encode("utf-8"))
+            key = model_names.spawn_key(model)
             if not hash_matches(model, info.get("hash_hex", "")):
                 left_out["hash does not match the name"] += 1
             elif ("object", key) not in dictionary:
-                left_out["not an object in ViceHook_ModelNames.tsv"] += 1
+                left_out["not an object in VINCO_ModelNames.tsv"] += 1
             else:
                 rel = own_picture(info, item_id)
                 if rel is None or not (explorer / rel).is_file():
@@ -340,13 +391,13 @@ def index_object_rows(cache: pathlib.Path, dictionary: dict, have: set[int]):
     rows, left_out = [], collections.Counter()
     for model in load_index(cache, "props"):
         name = (model.get("name") or "").lower()
-        key = names.mm3_lo64(name.encode("utf-8")) if name else 0
+        key = model_names.spawn_key(name) if name else 0
         if not name or key in have:
             continue
         if not hash_matches(name, model.get("hashHex", "")):
             left_out["hash does not match the name"] += 1
         elif ("object", key) not in dictionary:
-            left_out["not an object in ViceHook_ModelNames.tsv"] += 1
+            left_out["not an object in VINCO_ModelNames.tsv"] += 1
         elif (image := index_picture(cache, model)) is None:
             left_out["no own picture in the cache"] += 1
         else:
@@ -364,14 +415,14 @@ def index_vehicle_rows(cache: pathlib.Path, dictionary: dict, have: set[int]):
         name = (model.get("name") or "").lower()
         if not name:
             continue
-        key = names.mm3_lo64(name.encode("utf-8"))
+        key = model_names.spawn_key(name)
         if key in have:
             continue
         # a few entries carry the hash of their detail model "<name>_mid" (inflatabletowring)
         if not (hash_matches(name, model.get("hashHex", "")) or hash_matches(name + "_mid", model.get("hashHex", ""))):
             left_out.setdefault("hash does not match the name", []).append(name)
         elif ("vehicle", key) not in dictionary:
-            left_out.setdefault("not a vehicle in ViceHook_ModelNames.tsv", []).append(name)
+            left_out.setdefault("not a vehicle in VINCO_ModelNames.tsv", []).append(name)
         elif (image := index_picture(cache, model)) is None:
             left_out.setdefault("no own picture (index)", []).append(name)
         else:
@@ -401,7 +452,7 @@ def game_data_weapon_pictures(vidata: pathlib.Path | None, cache: pathlib.Path |
         w, key = entries.get(wid), int(hex_hash, 16)
         model = str((w or {}).get("model") or "").lower()
         try:
-            same = w is not None and int(str(w.get("hash", "")), 16) == key == names.joaat(wid)
+            same = w is not None and int(str(w.get("hash", "")), 16) == key == joaat(wid)
         except ValueError:
             same = False
         if not same or model not in renders:
@@ -414,13 +465,23 @@ def game_data_weapon_pictures(vidata: pathlib.Path | None, cache: pathlib.Path |
     return out
 
 
-def weapon_rows(explorer: pathlib.Path, catalog: pathlib.Path, cache: pathlib.Path | None = None,
+def weapon_ids(menu: pathlib.Path) -> list:
+    """(weapon id, class, hash) of every type of weapon the menu knows, as vhweapons::typeOf works it out."""
+    guns = (menu / "game" / "goods_groups.h").read_text(encoding="utf-8")
+    guns = re.findall(r'"(\w+)"', guns[guns.index("kGuns[] = {"):].split("};", 1)[0])
+    other = dict(re.findall(r'of\("weaponspec_(\w+)", "(\w+)"\)', (menu / "forward" / "MD.weapons.h").read_text(encoding="utf-8")))
+    words = {w for w in guns if w not in other and w + "_default" not in other} | set(other.values())
+    named = {"autorifle": "Assault Rifle", "tacrifle": "Rifle", "smg": "SMG", "heavy": "Machine Gun"}
+    return [("weapon_" + w, named.get(w.split("_")[0], w.split("_")[0].capitalize()), "%08X" % joaat("weapon_" + w)) for w in sorted(words)]
+
+
+def weapon_rows(explorer: pathlib.Path, menu: pathlib.Path, cache: pathlib.Path | None = None,
                 vidata: pathlib.Path | None = None):
     """(class, name, 32-bit hash, picture) for the Weapon Library, see the module doc. With the site's index (--index)
     the model list is complete; a weapon id without a crawled weapon page is matched to the index entry whose own
     page is /weapons/<id without "weapon_">, accepted only when that rule agrees with every crawled match."""
     root = explorer / "Weapons"
-    ids = re.findall(r'\{"(weapon_[a-z0-9_]+)", "([^"]+)", 0x([0-9A-F]{8})\}', catalog.read_text(encoding="utf-8"))
+    ids = weapon_ids(menu)
     left_out = {}
     # weapon id -> default spec name, from the game's ballistics data (page "ballistics").
     default_name = {}
@@ -503,7 +564,7 @@ def weapon_rows(explorer: pathlib.Path, catalog: pathlib.Path, cache: pathlib.Pa
     game_data = game_data_weapon_pictures(vidata, cache, ids)
     for wid, category, hex_hash in ids:
         key = int(hex_hash, 16)
-        if names.joaat(wid) != key:
+        if joaat(wid) != key:
             left_out.setdefault("hash does not match the id", []).append(wid)
             continue
         if key in game_data:  # the game's own weapon -> model link wins over page matching
@@ -545,12 +606,12 @@ def weapon_rows(explorer: pathlib.Path, catalog: pathlib.Path, cache: pathlib.Pa
 
 
 def clothing_rows(map_path: pathlib.Path, clothing_tsv: pathlib.Path):
-    """(category, base name, item hash, picture) from the reviewed map; an item must be in ViceHook_Clothing.tsv."""
+    """(category, base name, item hash, picture) from the reviewed map; an item must be in VINCO_Clothing.tsv."""
     known = {}
     for line in clothing_tsv.read_text(encoding="utf-8").splitlines():
         f = line.split("\t") + [""] * 4
         if line and not line.startswith("#") and re.fullmatch(r"0x[0-9A-F]{8}", f[0]):
-            known[int(f[0], 16)] = (f[1] or "~", f[2].lower())
+            known[int(f[0], 16)] = ("~", f[1].lower())
     rows, left_out = [], {}
     for line in map_path.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
@@ -563,7 +624,7 @@ def clothing_rows(map_path: pathlib.Path, clothing_tsv: pathlib.Path):
             continue
         image = (map_path.parent / f[1]) if len(f) > 1 else None
         if key not in known:
-            left_out.setdefault("not an item in ViceHook_Clothing.tsv", []).append(f[0])
+            left_out.setdefault("not an item in VINCO_Clothing.tsv", []).append(f[0])
         elif image is None or not image.is_file():
             left_out.setdefault("picture file missing", []).append(f[0])
         elif any(r[2] == key for r in rows):
@@ -625,7 +686,7 @@ def fetch_index(cache: pathlib.Path, dictionary: dict, delay: float = 0.3) -> No
     import urllib.request
 
     def get(rel: str, limit: int) -> bytes:
-        req = urllib.request.Request(INDEX_BASE + rel, headers={"User-Agent": "ViceHook-atlas/1.0 (personal, local use)"})
+        req = urllib.request.Request(INDEX_BASE + rel, headers={"User-Agent": "VINCOHook-atlas/1.0 (personal, local use)"})
         with urllib.request.urlopen(req, timeout=60) as resp:
             data = resp.read(limit + 1)
         if len(data) > limit:
@@ -645,7 +706,7 @@ def fetch_index(cache: pathlib.Path, dictionary: dict, delay: float = 0.3) -> No
             if not name or not (hash_matches(name, model.get("hashHex", ""))
                                 or section == "vehicles" and hash_matches(name + "_mid", model.get("hashHex", ""))):
                 continue
-            key = names.mm3_lo64(name.encode("utf-8"))
+            key = model_names.spawn_key(name)
             if section == "characters":
                 types = PED_GROUPS.get(model.get("sub"), ()) + (("ped",) if model.get("sub") == "Animals" else ())
                 ok = any((t, key) in dictionary for t in types) and not PLAYER_MODELS.match(name)
@@ -709,12 +770,12 @@ def main() -> int:
                          "sports, tools and the stun gun)")
     ap.add_argument("--clothing-map", type=pathlib.Path,
                     help="reviewed table 'item_hash<TAB>picture' (picture relative to the table): clothing tiles; "
-                         "needs ViceHook_Clothing.tsv (--clothing-list)")
-    ap.add_argument("--clothing-list", type=pathlib.Path, default=HERE.parent / "ViceHook_Clothing.tsv")
-    ap.add_argument("--weapons", type=pathlib.Path, default=HERE.parent / "menu" / "weapon_catalog.h")
-    ap.add_argument("--ref", type=pathlib.Path, default=names.REF)
-    ap.add_argument("--names", type=pathlib.Path, default=HERE.parent / "ViceHook_ModelNames.tsv")
-    ap.add_argument("--out", type=pathlib.Path, required=True, help="folder for ViceHook_Thumbs.tsv and thumbs/")
+                         "needs VINCO_Clothing.tsv (--clothing-list)")
+    ap.add_argument("--clothing-list", type=pathlib.Path, default=HERE.parent / "VINCO_Clothing.tsv")
+    ap.add_argument("--weapons", type=pathlib.Path, default=HERE.parent / "menu", help="the menu's source folder: the types of weapons")
+    ap.add_argument("--ref", type=pathlib.Path, default=REF)
+    ap.add_argument("--names", type=pathlib.Path, default=HERE.parent / "VINCO_ModelNames.tsv")
+    ap.add_argument("--out", type=pathlib.Path, required=True, help="folder for VINCO_Thumbs.tsv and thumbs/")
     args = ap.parse_args()
     if not args.archive and not args.explorer and not args.clothing_map:
         ap.error("give --archive (vehicles), --explorer (animals, story characters, props, weapons) and/or "
@@ -756,7 +817,7 @@ def main() -> int:
     if args.clothing_map:
         built["clothing"] = clothing_rows(args.clothing_map, args.clothing_list)
 
-    index_path = args.out / "ViceHook_Thumbs.tsv"
+    index_path = args.out / "VINCO_Thumbs.tsv"
     kept = []
     if index_path.exists():
         for line in index_path.read_text(encoding="utf-8").splitlines():

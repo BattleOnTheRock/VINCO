@@ -1,0 +1,7 @@
+name	id	place	type	seen
+GET_ENTITY_MODEL	0x6DEF2C9A2589560C	ret	uint64	in the game: the key of a model has 64 bits, and every spawn uses all of them
+GET_ENTITY_SPEED_VECTOR	0x95BE623A0D24F67E	0	entity	in the game: the menu calls it with an entity since 2026-12 and the answer is right
+GET_ENTITY_QUATERNION	0x2EDAE1E0ED4ED0A7	0	entity	by name
+GET_ENTITY_ROTATION_VELOCITY	0x9749C5EA51F1FB46	0	entity	by name
+_GET_ENTITY_FORWARD_VECTOR_YX	0x7704EFEB6CA5CF55	0	entity	by name
+_GET_ENTITY_WORLD_POSITION_OF_DIMENSIONS	0xE85EAEBA0C025659	0	entity	by name

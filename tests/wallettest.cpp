@@ -1,4 +1,5 @@
 // Wallet-cash checks (no game needed): pool slot logic, liveness, amount clamp, byte signatures.
+#include "../menu/game/first_bytes.h"
 #include "../menu/wallet_inventory.h"
 
 #include <iostream>
@@ -48,26 +49,39 @@ int main() {
 
     CHECK(plausiblePointer(0x10000) && !plausiblePointer(0xFFFF) && !plausiblePointer(0xFFFF800000000000ull));
 
-    const std::uint8_t code[] = {0x4D, 0x85, 0xC9, 0x0F, 0x8F, 0xA7, 0x7E, 0xCC, 0x01,
-                                 0x8B, 0x05, 0x41, 0x04, 0x94, 0x09, 0x89, 0x02, 0xC3};
-    CHECK(bytesMatch(code, sizeof(code), kInvAddItemsBytes, sizeof(kInvAddItemsBytes)));
-    CHECK(!bytesMatch(code, sizeof(code) - 1, kInvAddItemsBytes, sizeof(kInvAddItemsBytes)));  // short read
+    const std::uint8_t code[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    CHECK(bytesMatch(code, sizeof(code), code, sizeof(code)));
+    CHECK(!bytesMatch(code, sizeof(code) - 1, code, sizeof(code)));  // short read
     std::uint8_t changed[sizeof(code)];
     std::memcpy(changed, code, sizeof(code));
     changed[3] ^= 1;
-    CHECK(!bytesMatch(changed, sizeof(changed), kInvAddItemsBytes, sizeof(kInvAddItemsBytes)));
-    CHECK(!bytesMatch(nullptr, 0, kInvGetBytes, sizeof(kInvGetBytes)));
+    CHECK(!bytesMatch(changed, sizeof(changed), code, sizeof(code)));
+    CHECK(!bytesMatch(nullptr, 0, code, sizeof(code)));
 
-    // The add function's RIP-relative load must point at kRvaTxnNone: 0x11FC930 + 15 + 0x09940441.
-    const std::uint32_t disp = kInvAddItemsBytes[11] | (kInvAddItemsBytes[12] << 8) | (kInvAddItemsBytes[13] << 16) |
-                               (static_cast<std::uint32_t>(kInvAddItemsBytes[14]) << 24);
+    // The first bytes of the add function hold the way to kRvaTxnNone: 15 bytes behind its start plus the distance in bytes 11 to 14.
+    const vinco::image::Row* const add = vinco::image::rowOf(static_cast<std::uint32_t>(kRvaInvAddItems));
+    CHECK(add != nullptr);
+    std::uint32_t disp = 0;
+    std::memcpy(&disp, add->build[0].first.byte + 11, 4);
     CHECK(kRvaInvAddItems + 15 + disp == kRvaTxnNone);
+
+    // The weapon request, byte by byte: four numbers of ours, everything else 0.
+    WeaponRequest request;
+    request.weapon = 0x11223344u, request.ammo = 100;
+    CHECK(sizeof(request) == 0x90 && reinterpret_cast<std::uintptr_t>(&request) % 16 == 0);
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(&request);
+    const auto at = [&](std::size_t place) { std::uint32_t v; std::memcpy(&v, bytes + place, 4); return v; };
+    CHECK(at(0x28) == 1 && at(0x2C) == 1 && at(0x64) == 0x11223344u && at(0x70) == kWeaponReason && at(0x74) == 100 && at(0x78) == kWeaponSlotKey);
+    bool empty = true;
+    for (std::size_t i = 0; i < sizeof(request); i += 4)
+        if (i != 0x28 && i != 0x2C && i != 0x64 && i != 0x70 && i != 0x74 && i != 0x78) empty = empty && at(i) == 0;
+    CHECK(empty);
 
     if (g_failures) {
         std::cerr << "wallettest FAILED: " << g_failures << " of " << g_checks << " checks\n";
         return 1;
     }
     std::cout << "wallettest PASS (" << g_checks << " checks): ped-pool slot, liveness, amount clamp, code bytes, "
-                 "TXN_NONE reference\n";
+                 "TXN_NONE reference, weapon request\n";
     return 0;
 }

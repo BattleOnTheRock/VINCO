@@ -1,0 +1,134 @@
+# The people you know, what they have on their mind, and what else you can ask. Written like the other talk_ files (lines.lua).
+
+@hello
+known !dislikes | There you are again. I was hoping you'd come by | say=greet_friendly
+known likes | My favourite face in this whole street | say=greet_friendly
+known rain | You again, and in this weather! Now I know you're serious
+known night | Same place, same hour. We should put up a sign
+known dislikes | You. I know you now. That doesn't help you | do=arms
+known date_now !dislikes | You came! People say tomorrow and mean never | mood+1
+known date_now missed | Yesterday I waited an hour. With two coffees. I drank both
+
+@ask_more
+> [rumour] What are people talking about? | -> rumour
+> How is it around here? | once -> hood
+> [works !police] Does your boss need anybody? | once do=job -> job_tip / job_none
+> [!works] Do you know of any work? | once do=job -> job_tip / job_none
+> [!police] What worries you? | once -> worry
+> [mood>=1 !date_set !police] Shall we meet again? | do=meet -> meet_yes / meet_no
+> Back | -> ask
+
+@rumour
+> Really? | do=heard -> rumour_yes
+> I don't believe a word | do=heard -> rumour_no
+* | People say: {rumour}
+chatty | Haven't you heard? {rumour}. And that's only half of it
+nervous | I only know what I read: {rumour}
+hot | Read it yourself. {rumour}
+old | In my day that was news: {rumour}
+@rumour_yes
+* | That's what it says. I wasn't there
+chatty | My neighbour knows somebody who saw it. Nearly
+nervous | Yes. And I walk home that way
+@rumour_no
+* | Good. Keep it that way, you'll sleep better
+hot | Then don't ask me | mood-1
+old | Nobody believed in the moon landing either
+
+@hood
+* | It's all right. Loud by day, louder by night
+famous | Better, since people like you are around. They talk about you, you know | mood+1
+feared | It was quiet. Then they started talking about you | fear+1
+night | At this hour? Ask me in the morning, if I'm still here
+rich | The prices keep the wrong people out. Mostly
+broke | You learn who your friends are. It's a short list
+tourist | Wonderful! Is that siren always on?
+gang | It's ours. That's all you have to know
+police | Quiet, as long as nobody asks me that
+old | I've buried two landlords. So, it's good
+rural | Too many people. And no cows
+
+@worry
+* | The rent, the heat, the noise. In that order
+nervous | Everything. Do you want it by the alphabet?
+hot | People who ask me what worries me | mood-1
+tale | There is something, now that you ask. Do you have a minute?
+  > Tell me | do=story mood+1 -> story / no_story
+  > Another time | -> menu
+st_on | You know what. Tomorrow I'll tell you how it goes on
+@story
+* | Another day, maybe. I have to go | end
+@no_story
+* | Ah, forget it. Out loud it sounds silly
+
+@job_tip
+> I'll do it | do=job_take -> job_go / job_late
+> Not for me | -> menu
+* | They are looking for somebody: {job}. It pays {pay}
+chatty | You're in luck! {job}! My cousin did it for two days. {pay}
+hot | {job}. {pay}. Don't say I never helped anybody
+@job_go
+* | Then hurry. And don't say I sent you | end
+@job_late
+* | Too late. Somebody else was faster
+@job_none
+* | Not that I know of. Ask me another day
+works | We're not even enough work for us
+broke | If I knew of any, would I be standing here?
+
+@meet_yes
+* | Tomorrow, same time, right here. I'm {name}, by the way | end
+known | Tomorrow, then. As always | end
+likes | I'd like that. Tomorrow, same time? I'll be here | end
+@meet_no
+* | Let's leave that to chance
+
+@third
+* | Sorry, I couldn't help listening. That's not how I heard it
+easy | You two sound like my parents. That's a compliment
+nervous | Could you talk about it a little more quietly?
+hot | Are you done? Some of us are waiting here
+tourist | Is this a local thing? Can I film it?
+old | Let them talk. Nobody talks to each other any more
+police | Everything all right here?
+rain | You know there's a roof over there?
+
+# What People answer lets them say (event "talk_say"): what this part of town thinks of you, the news, your dog, your clothes, your car.
+@admired
+* | Hey, you're the one who helps people around here!
+chatty | My aunt talks about you all day long. Only good things!
+nervous | With you around I feel safer. A little
+old | We need more people like you in this street
+@shunned
+* | That's the one. Don't look, just keep walking
+nervous | Please. I have nothing you could want
+hot | We know what you did here. All of us
+old | Your grandmother would be ashamed
+@news
+* | I stopped reading the news. I sleep much better
+rumour | Did you see the news? {rumour}
+rumour chatty | Everybody talks about it: {rumour}
+@dog
+* | What a good dog! Can I pet it?
+nervous | It doesn't bite, does it?
+hot | Keep that dog away from my trousers
+@clothes
+* | New clothes? They suit you
+chatty | Turn around! No, really, that looks good
+hot | Did you lose a bet?
+@masked
+* | Why the mask? Should I be worried?
+nervous | A mask. That's never a good sign
+@wreck
+* | Does that thing still drive?
+hot | That's not a car, that's a crime scene
+old | I had one like that. In better shape, after the crash
+@kindly
+* | You're nice. That's rare around here
+dislikes | Hm. Maybe I was wrong about you
+chatty | See? A friendly word, and the day looks better
+@cheeky
+* | Very funny. Keep walking
+likes | Ha! That's why I like you
+hot | Say that again. Go on
+easy | Ha! All right, that one was good

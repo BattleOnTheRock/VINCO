@@ -1,0 +1,34 @@
+# Stations for Train driver: name|x|y|z (metres).
+# Places: "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6) and "GTA VI Landmarks Data" by
+# gtadb.org and its contributors (https://map.gtadb.org, heights from https://api.gtadb.org), both licensed CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). Changed: 29 stations picked, only name, position and ground kept (from Map markers' places.txt).
+# This file stays under CC BY 4.0; the mod around it has its own licence.
+Ambrosia Station|-2284.8|3715.2|24
+Amloco Railway|-4371.2|-1891.2|18
+Belville Train Station|-364.8|3004.8|10
+Capri Train Station|-6524.8|508.8|7
+Catalan Blvd Metromover Station|-403.2|-236.8|2
+Courthouse Station|-627.2|368.0|2
+Crosstown Metromover Station|-646.4|1001.6|2
+Downtown Metro Station (North)|-822.4|67.2|2
+Downtown Metro Station (South)|-854.4|-396.8|2
+Downtown Metromover Station|-521.6|3.2|2
+Draper Island Station|-7305.6|4864.0|5
+Draper Island Train Station|-7379.2|5113.6|4
+Fleeca Field Metro Station|-1529.6|1187.2|3
+Grayson Station|-5488.0|6774.4|15
+Lummox County Train Station|-5376.0|6896.0|15
+Millport Train Station|-745.6|6204.8|18
+Mule City Line 2|-822.4|-809.6|2
+Peacock Bay Metro Station|-1267.2|-1494.4|2
+Port Gellhorn Train Station|-6595.2|3600.0|4
+Redhill Train Station|-3862.4|7273.6|53
+Salton Metromover Station|-2368.0|176.0|3
+Tequesta Station|-905.6|-1222.4|2
+VCIA Metromover Station|-1555.2|-291.2|3
+VCIA Train Station|-1507.2|-224.0|2
+Vice City Airport Village Station|-2208.0|150.4|2
+Vice City Arts Center Metro Station|-560.0|764.8|2
+Vice City International Airport Metromover Stati|-2140.8|-774.4|3
+Vice-Dale County Train Station|-2400.0|1484.8|11
+Waning Sands Train Station|-25.6|3923.2|5

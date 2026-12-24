@@ -1,0 +1,132 @@
+# The empty safe. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+story: The empty safe
+about: A burglary, and a photo of the camera that does not fit.
+author: VINCØ
+minutes: 14
+call: marta, You find things out, they say? My safe is empty and the police only took a note. Come to the bar, please.
+
+person marta: Marta Bell, bar_woman
+person nico: Nico, night guard, guard
+person clerk: Woman from the insurance, office_woman
+person brother: Man with a bag, street
+
+place bar: bar food, 250 to 2500
+place home: hotel, 300 to 3000
+place station: gas shop, 300 to 3500
+place office: service civic, 400 to 4000
+
+clue photo: Camera photo, 02:10: a man in the jacket of the guard opens the safe.
+clue receipt: Receipt from the gas station, 02:05: Nico was across town.
+clue policy: Three weeks ago the safe was insured for twice as much.
+clue handover: Marta gives her brother a guard's jacket and an envelope.
+odd: photo + receipt = jacket: If Nico was across town, who wore his jacket?
+
+[meet]
+talk marta at bar
+  Eight thousand, gone in one night. The lock is fine. Somebody knew the number, and only two people know it: me and Nico.
+  - Is there a camera? -> look
+  - Where do I find Nico? -> nico
+  - That is not for me. -> leave
+
+[look]
+search bar
+  The camera hangs behind the house. Its box must be somewhere near {bar}.
+  finds: photo
+  next: seen
+
+[seen]
+talk marta at bar
+  That is Nico's jacket! I knew it. Go and tell him I want my money back. After that you get your share.
+  - I will talk to him. -> nico
+  - Who wore his jacket if he was not here? -> nervous, if jacket
+
+[nico]
+talk nico at home
+  Me? I bought coffee at {station} that night. My jacket has been missing for a week. Ask there, they know me.
+  - I will check that. -> gas
+  - Who could take your jacket? -> nico2
+
+[nico2]
+talk nico at home
+  It hung in the bar, behind the door. Marta has the only key to that room. She was odd lately: papers, phone calls, a woman from the insurance.
+  - First your coffee, then the insurance. -> gas
+  - Then I ask the insurance. -> clerk
+
+[gas]
+search station
+  The bin beside the pumps has not been emptied for days. Look for a receipt of that night.
+  finds: receipt
+  next: clerk
+
+[clerk]
+talk clerk at office
+  I should not say this. The safe was insured for four thousand. Three weeks ago she wanted eight. Tomorrow I sign the payment.
+  - Wait one more day with that. -> tail, clue policy
+  - Thank you. I know enough. -> face, clue policy
+
+[tail]
+follow marta at bar, 160 m
+  Marta leaves the bar on foot. Stay 15 to 40 metres behind her and see where she goes.
+  finds: handover
+  next: proof
+  seen: nervous
+  lost: face
+
+[proof]
+photo brother at home
+  The man she met waits at {home}, with the jacket over his arm. One photo of that is worth more than a story.
+  next: face
+
+[nervous]
+talk marta at bar
+  Why are you behind me? You work for me, not against me. Take five hundred and forget the jacket.
+  - Then there is something about the jacket. -> face
+  - Five hundred it is. -> small
+
+[face]
+talk marta at bar
+  Well? Did Nico say where my money is?
+  - Your brother wore the jacket. I saw you both. -> choice, if handover
+  - Nico was across town, and you raised the insurance. -> choice, if jacket, if policy
+  - I found nothing that helps you. -> cold
+
+[choice]
+choose
+  She says nothing for a while. "The bar was going under. Nobody was hurt." It is your word now that counts.
+  - Report the fraud -> report
+  - Take the money and say nothing -> money
+  - Make her call it off and pay Nico -> back
+
+[report]
+end
+  The insurance thanks you with a part of what it saved. The bar has new owners by next week. Nico got his jacket back.
+  pay: 1200
+  deed: 3
+  news: Bar owner robbed her own safe, insurance finds out
+
+[money]
+end
+  Two thousand in small notes. Nico lost his job, and he looks at you in the street as if he knew.
+  pay: 2000
+  deed: -5
+
+[back]
+end
+  Marta withdraws the claim and pays Nico a month. She pays you too, a little, and pours you a coffee without a word.
+  pay: 700
+  deed: 6
+
+[small]
+end
+  Five hundred for looking away. The insurance pays, Nico is out of work, and the case stays a burglary.
+  pay: 500
+  deed: -3
+
+[cold]
+end
+  Marta shrugs and pays for your time. Something about her smile stays with you.
+  pay: 200
+
+[leave]
+end
+  You leave the bar. Some doors are better closed from the outside.

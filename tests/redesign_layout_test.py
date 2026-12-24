@@ -13,18 +13,22 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]).resolve()
 menu_dir = ROOT / "menu"
-sources = "".join(p.read_text(encoding="utf-8") for p in sorted(menu_dir.glob("*.cpp")) + sorted(menu_dir.glob("*.inc"))
+sources = "".join(p.read_text(encoding="utf-8") for p in sorted(menu_dir.glob("*.cpp")) + sorted(menu_dir.glob("*.inc")) + sorted(menu_dir.glob("forward/*.inc"))
                   if p.name != "redesign_layout.inc")
 layout = (menu_dir / "redesign_layout.inc").read_text(encoding="utf-8")
 view = (menu_dir / "redesign_view.inc").read_text(encoding="utf-8")
 menu = (menu_dir / "menu.cpp").read_text(encoding="utf-8")
 
+sources = re.sub(r'R"(\w*)\(.*?\)\1"', "", sources, flags=re.S)  # Lua inside the C++ has quotes of its own
+sources = re.sub(r"'\\?\"'", "' '", sources)  # and the character '"' opens no text
 literals = set()
-for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', sources):
+for m in re.finditer(r'"((?:[^"\\\n]|\\.)*)"', sources):
     literals.add(m.group(1).encode("utf-8").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
                  if "\\x" in m.group(1) else m.group(1).replace('\\"', '"').replace("\\\\", "\\"))
 
 def unq(s: str) -> str:
+    if "\\x" in s:  # as the literals above: a label with a letter outside ASCII
+        return s[1:-1].encode("utf-8").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
     return s[1:-1].replace('\\"', '"').replace("\\\\", "\\")
 
 STR = r'"(?:[^"\\]|\\.)*"'
@@ -55,19 +59,19 @@ for label, body in mixes:
 # Every storage page keeps its rows; the tabs only point at them (settings keyed by page title + row label).
 for page in ("PLAYER_P", "WANTED_P", "DRIVING_P", "VEHICLE_P", "TELEPORT_P", "SETTINGS_P"):
     assert f"case {page}:" in view[view.index("int rdStorageTab(int page)"):view.index("bool rdIsStorage(")]
-assert "if (item.refPage >= 0 || !item.parts.empty()) return rdActivate(" in menu, "tab rows run the row they point at"
-assert "bool savableItem(const Item& item)" in menu and "return item.flag || item.value;" in menu, "tab rows are never saved"
-assert 'menuFile(L"ViceMenu_Pins.ini")' in view and "case VK_ADD: return K_PIN;" in menu
-assert 'VH_PERF_CALL("menu context read", rdReadSubject(group));' in view and "now - g_rdSubject.at >= 500" in view
+assert "if (item.stands.page >= 0 || !item.stands.parts.empty()) return rdActivate(" in menu, "tab rows run the row they point at"
+assert "bool savableItem(const MenuRow& item)" in menu and "return item.onOff.at || item.oneOf.at;" in menu, "tab rows are never saved"
+assert 'menuFile(L"VINCO_Pins.ini")' in view and "{VK_ADD, actPin}" in (menu_dir / "keys_core.h").read_text(encoding="utf-8")
+assert 'VH_PERF_CALL("menu context read", rdReadSubject(group, page));' in view and "now - g_rdSubject.at >= 500" in view
 # Texts name the new places (2026-12-19 review): no old group paths in rows, notes, guides or the built-in mods.
 OLD_PATHS = ("TOOLS > Lua Mods", "turn on System > Labs", "System > Labs > Experimental", "Settings > experimental spawning",
              "Settings > Enable experimental", "Wanted & Police > Uniforms", "(System > Explorer")
-texts = [(p.name, p.read_text(encoding="utf-8")) for p in sorted(menu_dir.glob("*.cpp")) + sorted(menu_dir.glob("*.inc"))]
+texts = [(p.name, p.read_text(encoding="utf-8")) for p in sorted(menu_dir.glob("*.cpp")) + sorted(menu_dir.rglob("*.inc"))]
 texts += [(p.parent.name + "/" + p.name, p.read_text(encoding="utf-8"))
-          for p in sorted((ROOT / "mods-builtin" / "scripts").glob("*/*")) if p.suffix in (".lua", ".txt")]
+          for p in sorted((ROOT / "mods-builtin" / "scripts").rglob("*")) if p.suffix in (".lua", ".txt")]
 for name, text in texts:
     for old_path in OLD_PATHS:
         assert old_path not in text, f"{name} still names the old place '{old_path}'"
 assert "rebuildBuiltinModsPage();  // a note until the Lua host has loaded the mods" in view, "MODS > Built-in is never blank"
-assert '"The mods start once you are in the game"' in (menu_dir / "upstream_features.inc").read_text(encoding="utf-8")
+assert '"The mods start once you are in the game"' in (menu_dir / "platform_pages.inc").read_text(encoding="utf-8")
 print(f"redesign_layout_test: PASS ({len(tabs)} tabs, {len(refs)} references, {len(mixes)} merged rows)")

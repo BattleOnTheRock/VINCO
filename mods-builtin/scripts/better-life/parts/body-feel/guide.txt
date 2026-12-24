@@ -1,0 +1,5 @@
+title: Body feedback
+Your state shows on your character and on the screen: sweat, wet clothes, a heartbeat when you are badly hurt.
+The *view sways* when you are out of breath, shivers when you are cold, and drifts when it is too hot or you are drunk. Only the strongest sign shows.
+With Injuries and Needs on, a hurt arm and frayed nerves make your aim unsteady.
+Every piece has its own switch on its page. Blood, the game's low-health look, the bleeding flag and the limp are in testing.

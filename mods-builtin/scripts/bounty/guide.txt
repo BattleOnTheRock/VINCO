@@ -1,4 +1,9 @@
 title: Bounty
-Nothing to switch: get wanted, keep the police on your tail for at least 20 s, then lose them.
-You get $250 for each star you had at the peak, straight into your wallet. Nothing after dying or an arrest.
-The mod's page shows what you have earned so far.
+The police set a price on your head, and *you* get it if you escape.
+Get wanted, stay ahead of the police for at least 20 seconds, then lose them. The bounty is shown at the top.
+You are paid for the *most stars* you had and for *every minute*. Swapping your car on the way adds 10 % each time.
+Escape again *within ten minutes* and the pay rises by a quarter each time, up to double. Dying or an arrest ends the run.
+The amounts, the shortest chase and your records are on the mod's panel.
+*Let it stand* on the mod's panel leaves the money on your head: a quarter more each game day, three days at most. Hunters want it too.
+In *other clothes* and without the car of the poster nobody knows you.
+The *bail office* looks for three people a day. Go to the marker, ask passers-by, and stop them: alive pays in full. In testing.

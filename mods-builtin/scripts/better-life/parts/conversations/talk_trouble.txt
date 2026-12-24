@@ -1,0 +1,291 @@
+# When it gets loud: insults, threats, apologies, a gun, the police on the phone. And what people say when something happens to
+# them outside of a conversation; the part People answer uses those (from @bumped on).
+
+@provoke
+>~ Nice haircut. Did you lose a bet? | once danger what=insult say=insult mood-2 -> insulted
+>~ I've had better talks with parking meters | once danger what=insult say=insult mood-2 -> insulted
+>~ Born this slow, or did you practise? | once danger what=insult say=insult mood-2 -> insulted
+>~ Your mother must be very patient | once danger what=insult say=insult mood-2 -> insulted
+>~ [tourist] Did you buy that shirt sober? | once danger what=insult say=insult mood-2 -> insulted
+>~ [rich] Money can't buy taste, I see | once danger what=insult say=insult mood-2 -> insulted
+>~ [police] Shouldn't you be eating a doughnut? | once danger what=insult say=insult mood-2 -> insulted
+>~ [office] Is that tie cutting off your blood? | once danger what=insult say=insult mood-2 -> insulted
+>~ [gang/crook] Scary. Did your mum pick the outfit? | once danger what=insult say=insult mood-2 -> insulted
+> Threaten them | danger what=threaten say=taunt mood-3 fear+2 -> threat
+> [!police] "Your money. Now" | danger what=rob say=taunt mood-4 fear+2 -> rob
+> "Get out of here" | what=away mood-1 -> sent_away
+> Back | -> back
+
+@insulted
+!police !gang easy | Wow. Did you practise that in front of a mirror?
+!police !gang easy | I've been called worse by better people | do=leave end
+!police !gang easy | Do you feel better now? | do=arms
+  > Honestly? No | mood+1 -> insulted_sad
+  > Much better | mood-1 -> insulted_go
+!police !gang nervous | That was... that was uncalled for | do=leave end
+!police !gang nervous | Why would you say that to me? | do=stress
+  > Sorry. Bad day | mood+2 forgive -> forgiven
+  > Because it's true | mood-1 fear+1 -> insulted_go
+!police !gang hot | Say that again! | do=arms
+  > You heard me | danger mood-1 say=taunt -> fight
+  > Nothing. Forget it | mood+1 -> cooled
+!police !gang hot dislikes | That's it. You asked for it! | do=fight+crowd say=insult end
+!police !gang chatty | Ha! My grandmother insults people better than that. And she likes them
+!police !gang old | In my day people had manners. And better insults | do=leave end
+police !warned | Careful. That's an officer you're talking to | do=arms set=warned
+police warned | That's enough. Hands behind your back | do=star end
+gang !hot | You've got a big mouth for somebody standing here alone | do=arms
+gang hot | Wrong street. Wrong person | do=fight+crowd say=insult end
+@insulted_sad
+* | Then try something else next time. Like breakfast | mood+1
+@insulted_go
+* | Good for you. Goodbye | do=leave end
+@cooled
+* | That's what I thought
+@fight
+* | All right. Let's do this! | do=fight+crowd say=insult end
+@forgiven
+* | ...Okay. I have those, too | mood+1
+
+@threat
+police | Threatening an officer? Hands where I can see them! | do=star end
+guard/soldier | You really don't want to do that | do=fight+crowd end
+gang | You threaten me? Here? | do=fight+crowd say=taunt end
+!police !guard !soldier !gang hot | You don't scare me! | do=fight+crowd say=taunt end
+!police !guard !soldier !gang nervous | Okay! Okay! Please don't hurt me! | do=hands_up+crowd end
+!police !guard !soldier !gang nervous | Help! Somebody help me! | do=flee+crowd end
+!police !guard !soldier !gang easy | Take it easy. I'm leaving, see? | do=leave+crowd end
+!police !guard !soldier !gang easy police_calls | That's it, I'm calling the police! | do=call+crowd end
+!police !guard !soldier !gang old | I've survived worse than you | do=arms
+@rob
+gang/guard/soldier | You picked the wrong pocket! | do=fight+crowd say=insult end
+!gang !guard !soldier hot | Come and get it! | do=fight+crowd say=taunt end
+!gang !guard !soldier !hot broke | Look at me. What would I have? | do=hands_up+crowd end
+!gang !guard !soldier !hot !broke | Here! Take it! Just let me go! | do=take:10-60+hands_up+crowd end
+!gang !guard !soldier !hot !broke police_calls | Fine. Here. And now I'm calling the police | do=take:10-60+call+crowd end
+!gang !guard !soldier !hot rich | That's my small change, and I'll still tell everybody about it | do=take:40-120+flee+crowd end
+@sent_away
+police | I decide who moves along here
+!police works | I work here. You leave | do=arms
+!works | Fine, fine. I'm going | do=leave end
+!works hot | It's a free country. ...Whatever | do=leave end
+!works nervous | Yes. Of course. Sorry | do=leave fear+1 end
+!works poor | People always say that. As if there were somewhere else | do=leave end
+
+@sorry
+* | What for? Did I miss something?
+dislikes | Hm. It's a start | mood+2
+insulted | All right. Apology accepted. Don't make it a habit | mood+2 forgive
+insulted hot | You're lucky I'm in a good mood | mood+2 forgive
+bumped | It happens. Eyes forward next time | mood+2 forgive
+honked | My ears forgive you. Slowly | mood+2 forgive
+aimed | You pointed a gun at me, and you're sorry? ...Just put it away for good | mood+1 forgive
+threatened | I just want you to leave me alone | mood+1 forgive do=leave end
+robbed | Sorry doesn't pay for the bus
+  > [cash>=50] Here, take this | do=give:50 right=$50 mood+3 forgive -> robbed_paid / no_money
+  > That's all I have | -> robbed_no
+@robbed_paid
+* | ...You're the strangest thief I've ever met | mood+1
+@robbed_no
+* | Then we have nothing to talk about | do=leave end
+
+@gun
+police | Weapon! Drop it! Now! | do=star end
+gang/guard/soldier | Wrong move | do=fight+crowd end
+!police !gang !guard !soldier hot | You think that makes you tall? | do=fight+crowd say=taunt end
+!police !gang !guard !soldier nervous | Oh God. Oh God. Please | do=hands_up+crowd end
+!police !gang !guard !soldier easy | Whoa! I'm gone! | do=flee+crowd end
+!police !gang !guard !soldier !hot | I haven't seen a thing! | do=flee+crowd end
+crook | Put that away! Do you want half the city here? | fear-1
+
+@interrupted
+> Put the phone down. Please | mood+1 -> phone_please
+> It was a joke! | -> phone_joke
+> [cash>=50] Take this and forget me | do=give:50 right=$50 mood+2 -> phone_paid / no_money
+> Hang up or else | danger what=threaten say=taunt mood-2 fear+2 -> phone_threat
+* | Police? Yes, there's somebody here who... wait, they're standing right in front of me
+nervous | Stay back! I've got them on the line!
+@phone_please
+scared | Okay, okay. I've hung up. Just go | forgive do=leave end
+!scared !hot | ...Fine. But you leave me alone from now on | forgive mood+1 do=leave end
+!scared hot | No. Explain it to them yourself | do=call end
+@phone_joke
+easy | Not funny. But all right. No police | forgive do=leave end
+!easy | Do I look like I'm laughing? | do=call end
+@phone_paid
+* | I'm so sorry, wrong number. ...There. They're gone | forgive do=leave end
+@phone_threat
+scared | I'm hanging up! I'm hanging up! | do=hands_up+crowd end
+!scared | Did you hear that? They're threatening me! | do=call+crowd end
+@called
+* | They're on their way. You'd better run
+nervous | The police are coming! I told you!
+
+@bystander
+* | Hey! Leave them alone!
+hot | Try that with me!
+old | Shame on you!
+tourist | Is this... is this a show?
+street/gang | Yo, did you see that?
+crowd | Is nobody going to do anything?
+badge | And that's supposed to be the police?
+
+# You wear police clothes (badge). An arrest is there while City services is on (patrol): its patrol car takes them away.
+@duty
+> "Your papers, please" | once what=chat -> papers
+> Did you see anything unusual? | once what=chat -> witness
+> "Move along, please" | what=away -> moved_on
+> [patrol] "You're under arrest" | danger what=arrest mood-2 fear+1 -> arrest
+> Back | -> back
+
+@papers
+* | Here you are. Is something wrong?
+* | It says {name}, and that's who I am | set=named
+easy | Sure. The photo is ten years old, so be kind
+nervous | Here. It's all in order. I think. Is it? | fear+1
+hot | What for? I'm not doing anything! | do=arms
+tourist | All I have is my passport. And a map
+rich | Do you know who I am? No? Then read it
+crook/gang | Papers? I must have left them in my other life
+poor | I have a library card. It's a good one
+old | My glasses first... there. {name}, that's me | set=named
+
+@witness
+* | Unusual? No. And I've been here a while
+* | Only you, officer
+chatty | Here? In this city? How much time do you have?
+nervous | No! I mean... no. Should I have?
+trouble | Over there! Somebody just ran off!
+crook/gang | I never see anything. It's a talent
+old !tourist | I see everything from my window. Nobody ever asks me
+guard | Two kids on the fence. I sent them home
+
+@moved_on
+* | I'm going, I'm going | do=leave end
+nervous | Yes, officer. Right away, officer | do=leave end
+hot | It's a free country! ...Fine | mood-1 do=leave end
+tourist | Oh! Is this a crime scene? | do=leave end
+
+@arrest
+* | What? What did I do? | do=arrest+crowd end
+easy | This has to be a mix-up. But fine | do=arrest+crowd end
+nervous | Please don't hurt me! Look, my hands are up! | do=arrest+crowd end
+hot | For what?! I want your badge number! | do=arrest+crowd end
+rich | My lawyer is going to enjoy this | do=arrest+crowd end
+tourist | But my flight leaves at six! | do=arrest+crowd end
+old | At my age! Well, there's a first time for everything | do=arrest+crowd end
+crook/gang | You'll have to catch me first | do=flee+crowd end
+crook/gang hot | Not today | do=fight+crowd end
+
+# Somebody who is under arrest and waits for the car.
+@arrested
+> The car is on its way | -> arrested_wait
+> "You can go" | do=release mood+2 forgive -> freed
+* | Well? What are we waiting for?
+* | Can I at least call somebody?
+nervous | I've never been in trouble before. Never
+hot | You'll hear from me. In writing
+tourist | Nobody at home is going to believe this
+@arrested_wait
+* | Take your time. No, really | end
+hot | I hope it has air conditioning | end
+nervous | Will it have the lights on? Please not the lights | end
+@freed
+* | Really? Then I was never here | do=leave end
+nervous | Thank you! Thank you, officer! | do=leave end
+hot | That's it? No apology? | do=leave end
+
+# What you did to them before the conversation started.
+@hello
+bumped | You just walked right into me! | do=arms
+bumped easy | You should look where you're going, you know
+aimed | You pointed a gun at me! What's wrong with you? | do=stress
+held | Please. I gave you what you wanted | do=stress
+saved | It's you! You saved my life back there! | mood+2 say=thanks
+  > Anybody would have done it | mood+1 -> saved_modest
+  > You owe me one | -> saved_owe
+honked | Was that you with the horn? I nearly had a heart attack
+helped | It's you! Thanks again for the help | say=thanks
+insulted | You've got some nerve, coming back after that | do=arms
+insulted hot | Here for round two?
+threatened | Stay back! I haven't done anything to you! | do=stress fear+1
+robbed | I've got nothing left! You took it all! | do=stress
+wanted !police | Aren't the police looking for you? Keep me out of it | fear+1
+wanted crook/gang | Half the force is after you, and you stop for a chat? I like you | mood+1
+bleeding | You're bleeding! You need a doctor, not a conversation
+bleeding medic | Sit down. Press on it. Who did this to you?
+hurt | You look like a truck ran over you
+bloody | Is that... is that blood? Whose is it? | fear+1
+  > Mine | mood+1 -> blood_mine
+  > Ketchup | -> blood_ketchup
+@saved_modest
+* | No. They wouldn't. They all just stood there | mood+1
+@saved_owe
+* | I do. Whatever you need. Within reason | mood+1
+@blood_mine
+* | Then why are you talking to me? Go to a hospital!
+@blood_ketchup
+* | That's a lot of ketchup | fear+1
+
+# From here on: one line each, said as it happens (People answer, or another mod with the event talk_say).
+@bumped
+* | Hey, eyes open!
+hot | Watch it!
+easy | Whoa. Slow down
+nervous | Oh! Sorry! Wait, why am I sorry?
+office | My coffee! That was my coffee!
+old | I'm not a turnstile!
+police | Slow down there
+tourist | Is that how people say hello here?
+gang | Did you just touch me?
+@aimed
+* | Whoa, easy! Put that away!
+nervous | Please, don't!
+hot | You'd better know how to use that
+tourist | I'm just visiting! Please!
+crook/gang | You don't want to do that
+@held
+* | Take what you want, just don't shoot!
+nervous | Okay, okay! I'm not moving!
+rich | Do you have any idea who I am? ...No? Good
+@saved
+* | You saved me. Thank you! | say=thanks
+easy | I owe you one! | say=thanks
+old | There are still good people in this city! | say=thanks
+@honk
+* | Yes, yes, I heard you!
+hot | Learn to drive!
+old | I'm walking as fast as I can!
+tourist | Hello to you, too!
+@hurt
+* | Are you all right? You look terrible
+nervous | You're bleeding! Oh no, I can't look
+medic | Come here, let me see that
+tourist | Should we call somebody? Who do we call here?
+@wanted
+* | They're looking for you!
+nervous | I didn't see anything. Really
+crook/gang | Left alley, then over the fence
+old | Run, dear, run!
+@car
+* | Now that is a car!
+nervous | Is that one stolen? No, don't tell me
+rich | I have the same one. In a better colour
+young | Can I get a ride?
+old | We had cars like that. They were called airplanes
+@rain
+* | And I left the umbrella at home
+easy | Lovely weather, isn't it?
+tourist | We were promised sunshine!
+@night
+* | Late, isn't it?
+easy | Nobody sleeps in this city
+party | The night is young! I'm not, but the night is
+nervous | You shouldn't walk around alone at this hour. Neither should I
+@friend
+* | Hey, good to see you again! | say=greet_friendly
+named | There you are! Everything okay? | say=greet_friendly
+@foe
+* | You again. Stay away from me
+hot | I haven't forgotten you
+nervous | Oh no. Not you

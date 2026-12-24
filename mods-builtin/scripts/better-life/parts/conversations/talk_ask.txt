@@ -1,0 +1,241 @@
+# Questions, offers, kind words. A list like @ask has no line of its own: what they said last stays on the panel.
+
+@ask
+> [!named] What's your name? | -> name
+> What time is it? | once -> time
+> Where are we here? | once -> where
+> [way] Where can I find ... | -> ask_way
+> [!police] Have you seen any police around? | once do=cops -> cops / nocops
+> [police] I want to report something | once -> report
+> [crook/gang/street/poor cash>=50] Do you know anything useful? | once do=car+give:50 right=$50 what=chat -> tip / no_tip
+> Do you have any advice for me? | once what=chat -> advice
+> Let me ask you something else | -> ask_more
+> Back | -> back
+
+@ask_way
+> Something to eat | do=way:food,snack -> way / noway
+> A bar | do=way:bar -> way / noway
+> A doctor | do=way:hospital,pharmacy -> way / noway
+> Petrol | do=way:gas -> way / noway
+> Clothes | do=way:clothes -> way / noway
+> A gun shop | do=way:gun -> way_gun / noway
+> A place to stay | do=way:hotel -> way / noway
+> Something worth seeing | do=way:sight -> way / noway
+> Back | -> ask
+
+@way
+> Can you show me the way? | do=guide mood+1 -> way_shown
+> Thank you! | say=thanks mood+1 -> welcome
+* | {place}. About {far} {dir}
+easy | {place}, {far} {dir}. Say hello from me
+hot | {place}. {far} {dir}. Do I look like a map?
+chatty | {place}! My cousin worked there. For a day. {far} {dir}
+nervous | I think there's {place}, {far} {dir}. But don't blame me if not
+driver | {place}. {far} {dir}, and don't take the main road
+tourist | Wait, it's on my map... {place}! {far} {dir}!
+broke | {place}. {far} {dir}. Ask for the day-old bread. Trust me
+@way_gun
+> Can you show me the way? | do=guide -> way_shown
+> Never mind | -> menu
+* | {place}, {far} {dir}. I'm not asking what for
+nervous | {place}, {far} {dir}. Please don't say I sent you | fear+1
+crook/gang | {place}, {far} {dir}. They ask for papers there. Just saying
+police | {place}, {far} {dir}. Bring your licence. I mean that
+@way_shown
+* | There, just follow the arrow. You can't miss it
+hot | There. Now you really can't get lost
+@noway
+* | Around here? Not that I know of
+nervous | I'm not sure. I don't want to send you the wrong way
+hot | Do I look like a travel guide?
+tourist | Sorry, I'm looking for the same thing!
+@welcome
+* | No problem
+easy | You're welcome. Enjoy!
+hot | Sure. Whatever
+old | A thank you! I'd nearly forgotten how that sounds | mood+1
+
+@name
+mood<=-2 | None of your business
+mood>=0 | {name}. And you? | set=named mood+1
+  > Just a friend | mood+1 -> nice_to_meet
+  > That's a secret | -> secret
+mood>=0 chatty | {name}! Like my aunt's dog. The dog was first | set=named mood+1
+mood>=0 old | {name}. Write it down, everybody forgets it | set=named mood+1
+mood>=0 vain | {name}. You'll hear it again. On television | set=named mood+1
+mood<1 mood>-2 nervous | Why do you want to know that?
+  > Just being friendly | mood+1 -> name_given
+  > Never mind, forget it | -> menu
+mood<0 mood>-2 | Let's leave it at "hey you"
+mood<2 crook/gang | People who need to know it, know it
+police | It's on the badge. {name} | set=named
+@name_given
+* | ...{name}. Okay? It's {name} | set=named
+@nice_to_meet
+* | Nice to meet you, whoever you are
+hot | Very funny. Nice to meet you, I guess
+@secret
+* | A secret! In this city? That won't last long | mood+1
+hot | Then why did you ask mine?
+
+@time
+* | It's {time}
+hot | {time}. They sell watches, you know
+nervous | {time}. Why, are you waiting for somebody?
+late | {time}. Way past anybody's bedtime
+old | {time}. And it goes faster every year
+works | {time}. Two more hours. Not that I'm counting
+@where
+road area | This is {street}, in {area}
+road !area | {street}, as far as I know
+!road area | {area}. More than that I can't tell you
+!road !area | Good question. Somewhere warm
+road hot | {street}. It's on the sign. The big one
+road chatty area | {street}! Best street in {area}, if you ask me. Don't ask anybody else
+tourist !old | I was about to ask you!
+
+@cops
+* | I counted {count} just now. Not that I count them
+crook/gang | {count} nearby. You didn't hear that from me
+nervous | {count}, and they look nervous. So I'm nervous
+@nocops
+* | Not one. They're never around when you need them
+crook/gang | It's clear. For now
+nervous | No. Should I be worried?
+@report
+* | Go ahead. But make it something I can put on a form
+  > Somebody stole my car | -> report_car
+  > There's an alligator in my garden | mood+1 -> report_gator
+  > It was nothing | -> menu
+@report_car
+* | Which one? I've had nine since lunch
+@report_gator
+* | Is it wearing a collar? Then it's a different department
+@tip
+* | See that car over there? Nobody's moved it for days. I've marked it for you
+crook | There's a car over there that nobody will miss before Monday. It's on your map now
+@no_tip
+* | Nothing today. Keep your money
+@advice
+easy | Drink water, park legally, don't feed anything with teeth
+nervous | Never sit with your back to a door
+hot | Ask fewer questions
+chatty | Never buy a boat with a friend. Neither the boat nor the friend survives
+old | Dance while your knees let you
+rich | Buy land. They've stopped making it
+poor | Keep one pair of socks dry. Always
+police | Indicators. Use them. It would make my day
+crook | If a deal sounds good, count your fingers afterwards
+gang | Know which street you're on
+tourist | Sunscreen. I learned that today
+rural | If a log blinks, it's not a log
+wanted | Yes. Turn yourself in
+bleeding | Hospital. Now. That's my advice
+
+@offer
+> [cash>=20] Give them some money | once do=give:20 what=give right=$20 mood+2 -> money / no_money
+> [!along] Come along, walk with me | what=along -> along
+> [!along] Could you wait here for a minute? | what=wait -> wait
+> [friends !number_given likes !police] Can I have your number? | do=number -> number / number_full
+> [friends !number_given !likes !police] Can I have your number? | -> number_no
+> [friends !number_given police] Can I have your number? | -> number_police
+> Let's take a photo | once -> photo
+> Back | -> back
+
+@money
+* | For me? Really? Thank you! | say=thanks
+poor | You have no idea what that means today. Thank you | say=thanks mood+1
+poor old | Bless you. I'm having soup tonight. Warm soup | say=thanks mood+1
+rich | Twenty dollars? How... sweet. I'll tip the valet with it
+police | Are you trying to bribe an officer? I'm going to pretend I didn't see that | mood-2
+guard | Quick, before the camera turns
+driver/shop/worker | A tip? You've just made my shift | say=thanks
+crook/street | I'll take it. What do you want for it?
+  > Nothing. Have a good day | mood+1 -> no_strings
+  > Remember my face | -> remember
+nervous | What's the catch? There's always a catch
+  > No catch | mood+1 -> no_strings
+  > You'll find out | fear+2 -> creepy
+hot | I'm not a charity. ...Okay. Thanks
+tourist | Do I look that lost? But thank you!
+young | Nice! That's lunch. And dinner. And rent, basically | say=thanks
+@no_strings
+* | Huh. That's new. Thank you | mood+1
+@remember
+* | Already forgotten. That costs extra
+@creepy
+* | I knew it. You can have it back. I'm leaving | do=leave end
+@no_money
+* | It's a nice thought. But your pockets look empty
+
+@along
+works !police !soldier !guard | I'm working. My boss would love to see that
+police/soldier/guard | I'm on duty. I'm not going anywhere
+!works mood<0 | With you? Not a chance
+!works mood=0 | We've barely said hello. Talk to me a little first
+!works mood=0 nervous | I don't know you well enough for that
+!works mood>=1 | Sure, why not. Lead the way | do=follow set=walked say=agree end
+!works mood>=1 chatty | Finally somebody with a plan! After you | do=follow set=walked say=agree end
+!works mood>=1 tourist | A tour with a local? Yes, please! | do=follow set=walked end
+!works mood>=1 hot | Fine. But I'm not carrying anything | do=follow set=walked end
+!works mood>=1 late | At this hour? You know what, why not | do=follow set=walked end
+!works likes | With you? Any time | do=follow set=walked say=agree end
+@wait
+mood<0 | I'm not waiting for you
+mood>=0 works | I'm here until my shift ends anyway
+mood>=0 !works | One minute. I'm counting | do=wait end
+mood>=0 !works easy | Take your time. Well, a minute of it | do=wait end
+mood>=0 !works nervous | Here? Alone? ...Okay, but hurry | do=wait end
+
+@number
+* | Sure. Type it in before I change my mind | set=number_given+named mood+1
+chatty | Call me! But not before noon. And not on Sundays. Actually, text me | set=number_given+named mood+1
+nervous | Only for emergencies. And birthdays | set=number_given+named mood+1
+@number_full
+* | I'd love to, but it looks like you have enough friends already
+@number_no
+mood<1 | I don't give that to strangers
+mood>=1 | Maybe later. We've only just met
+@number_police
+* | It has three digits. You know it
+@photo
+mood<0 | No. No photos
+mood>=0 crook/gang | No pictures. Ever
+mood>=0 police/guard/soldier | Not in uniform. Sorry
+mood>=0 !crook !gang !police !guard !soldier | Okay! Say "Vice City"! | do=cheer mood+1
+mood>=0 vain | Wait, this is my good side. Okay... now! | do=cheer mood+1
+mood>=0 tourist | Yes! And then one of all of us! | do=cheer mood+1
+mood>=0 nervous !crook !gang !police !guard !soldier | Of me? What do you need it for?
+  > For the memory | mood+1 -> photo_yes
+  > Never mind, forget it | -> menu
+@photo_yes
+* | All right. But I'm not smiling. ...Okay, I'm smiling | do=cheer mood+1
+
+@nice
+>~ That's a great outfit | once what=praise -> praised
+>~ You have a kind face | once what=praise -> praised
+>~ You're the nicest person I've met today | once what=praise -> praised
+>~ [works] This city runs on people like you | once what=praise mood+1 -> praised_work
+>~ [police/fire/medic/soldier] Thank you for what you do | once what=praise mood+1 say=thanks -> praised_work
+>~ [old] I hope I'm like you at your age | once what=praise mood+1 -> praised_old
+>~ [artist] You've got style. Real style | once what=praise mood+1 -> praised
+>~ [party/vain] You're going to turn heads tonight | once what=praise mood+1 -> praised
+>~ [rich] You've earned all of it, I'm sure | once what=praise -> praised_rich
+>~ [sport] I wish I had your energy | once what=praise mood+1 -> praised
+>~ [rural] It takes character to live out there | once what=praise mood+1 -> praised
+>~ [poor] You're tougher than most people here | once what=praise mood+1 -> praised
+> Back | -> back
+@praised
+* | Oh. Thank you! | mood+1 say=thanks
+nervous | You're making me blush. Stop. No, go on | mood+1
+hot | What do you want from me? ...Fine. Thanks | mood+1
+chatty | Say that again, I'm recording it for my mother | mood+1
+dislikes | You think that fixes it?
+vain | I know | mood+1
+@praised_work
+* | Tell that to my boss. Please. I'll give you the number | mood+1
+police/fire/medic/soldier | We don't get that every day. Thank you | mood+1 say=thanks
+@praised_old
+* | Flattery! It still works, go on | mood+1
+@praised_rich
+* | My grandfather did. I just didn't lose it | mood+1

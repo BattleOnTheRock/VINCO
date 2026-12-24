@@ -23,10 +23,11 @@ int add(const char* name) {
     g_s[g_n].name = name;
     return g_n++;
 }
+int g_entered = -1;  // the part entered last: after an exception, where it was
 struct Scope {
     int id;
     LARGE_INTEGER t;
-    explicit Scope(int i) : id(i) { QueryPerformanceCounter(&t); }
+    explicit Scope(int i) : id(i) { g_entered = i; QueryPerformanceCounter(&t); }
     ~Scope() {
         LARGE_INTEGER e;
         QueryPerformanceCounter(&e);

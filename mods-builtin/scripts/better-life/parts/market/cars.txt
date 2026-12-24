@@ -1,0 +1,182 @@
+# The cars of the app Forecourt. One line for each: class | model | name | top speed in mph | grade
+# The rule for every price, in dollars:
+#   new    base of its class x (top speed / usual top speed of its class) squared x grade, rounded to 50, 500 or 5,000
+#   used   new x (0.30 + 0.55 x state) x (1 - miles / 500,000, at most 0.3 off) x what each fault takes off
+# The game's own prices cannot be read by a mod, so speed and grade are our own estimates: change them here as you like.
+# class  id | name | base | usual top speed
+class | every | Everyday cars | 24000 | 120
+class | lux | Fine saloons | 95000 | 150
+class | suv | SUVs | 48000 | 120
+class | pickup | Pickups | 36000 | 110
+class | van | Vans | 26000 | 95
+class | muscle | Muscle cars | 42000 | 130
+class | classic | Classics | 52000 | 115
+class | sport | Sports cars | 115000 | 165
+class | super | Supercars | 780000 | 200
+class | offroad | Off the road | 17000 | 85
+class | bike | Motorcycles | 13000 | 125
+class | pedal | Bicycles | 600 | 25
+every | buffalo | '07 Buffalo | 135 | 1.0
+every | buffalo6 | '19 Buffalo | 150 | 1.5
+every | meritlx | '20 Impaler | 128 | 1.15
+every | blista2 | '85 Blista | 112 | 0.35
+every | emperor | '85 Emperor | 100 | 0.3
+every | futo | '85 Futo | 118 | 0.55
+every | grouse | '92 Grouse | 108 | 0.35
+every | arcturus | '93 Arcturus | 105 | 0.3
+every | impaler5 | '95 Impaler SZ | 118 | 0.4
+every | penumbraff | '97 Penumbra FF | 130 | 0.5
+every | feroci | '98 Feroci | 118 | 0.35
+every | stanier | '98 Stanier | 118 | 0.35
+every | akane | Akane | 125 | 0.95
+every | animus | Animus | 140 | 1.3
+every | zion2 | APOC | 145 | 1.6
+every | asterope2 | Asterope GZ | 125 | 1.1
+every | bogan | Bogan | 115 | 0.6
+every | chavosxs | Chavos XS | 125 | 1.0
+every | fr36 | FR36 | 145 | 1.0
+every | greta | Greta | 130 | 1.2
+every | intruder | Intruder | 120 | 0.6
+every | lowline | Lowline | 110 | 0.5
+every | penumbra | Penumbra | 130 | 0.8
+every | pmp700 | PMP 700 | 135 | 1.25
+every | primo | Primo | 115 | 0.5
+every | schutzen | Schutzen | 135 | 1.4
+every | stanierg2 | Stanier G2 | 118 | 0.5
+every | sugoi | Sugoi | 145 | 1.2
+every | sultan | Sultan | 140 | 1.1
+every | willard | Willard | 115 | 0.5
+lux | drafter | 8F Drafter | 155 | 0.8
+lux | cypher | Cypher | 155 | 0.7
+lux | jubilee | Jubilee | 150 | 2.6
+lux | paragon | Paragon | 160 | 2.0
+lux | raiden | Raiden | 145 | 0.95
+lux | schafters | Schafter S | 150 | 1.1
+lux | schafter3 | Schafter V12 | 160 | 1.2
+lux | tailgater2 | Tailgater S | 150 | 0.65
+lux | vstr | V-STR | 155 | 0.85
+lux | vectre | Vectre | 150 | 0.6
+lux | windsor2 | Windsor Drop | 150 | 3.0
+suv | aleutian | Aleutian | 125 | 1.5
+suv | allander | Allander | 115 | 0.7
+suv | astron | Astron | 135 | 1.2
+suv | baller2 | Baller | 120 | 1.4
+suv | baller8 | Baller ST-D | 135 | 2.2
+suv | cavalcade3 | Cavalcade XL | 125 | 1.6
+suv | dorado | Dorado | 120 | 1.1
+suv | dubsta | Dubsta | 120 | 2.2
+suv | granger | Granger | 115 | 0.9
+suv | granger3600lx | Granger 3600LX | 125 | 1.5
+suv | gresleyxt | Gresley XT | 120 | 0.9
+suv | hellion | '95 Hellion | 105 | 0.8
+suv | landstalker2 | Landstalker XL | 125 | 1.6
+suv | montagnexl | Montagne XL | 115 | 1.0
+suv | montagne | Montagne | 118 | 0.9
+suv | reblagts | Rebla GTS | 135 | 1.5
+suv | toros | Toros | 160 | 2.6
+suv | xls | XLS | 125 | 1.6
+suv | crawler | '82 Crawler | 95 | 0.6
+pickup | bison | Bison | 115 | 1.0
+pickup | bison1800 | Bison 1800 | 118 | 1.2
+pickup | bison3800 | Bison 3800 | 112 | 1.6
+pickup | bison900 | '95 Bison 900 | 105 | 0.4
+pickup | bobcatxl | '84 Bobcat XL | 105 | 0.4
+pickup | caracara4x4 | Caracara 4x4 | 115 | 2.0
+pickup | contender | Contender | 118 | 2.2
+pickup | kamacho | Kamacho | 118 | 1.7
+pickup | montagnepu | Montagne Pickup | 112 | 1.0
+pickup | rancher | '86 Rancher | 95 | 0.4
+pickup | rebel | '84 Rebel | 95 | 0.35
+pickup | reclaimer | Reclaimer | 112 | 1.3
+pickup | riata | Riata | 112 | 1.5
+pickup | sandkingxt | Sandking XT | 112 | 1.5
+pickup | sandking_4dr | Sandking XL | 110 | 1.6
+pickup | walton | '81 Walton | 90 | 0.35
+pickup | yosemite1500 | Yosemite 1500 | 115 | 1.2
+van | burrito | '98 Burrito | 95 | 0.6
+van | journey | '78 Journey | 70 | 0.9
+van | minivan | Sojourn | 110 | 0.7
+van | moocher | '83 Moocher | 85 | 0.6
+van | rumpo | Rumpo | 95 | 0.8
+van | shifter | Shifter | 95 | 1.1
+van | speedo | Speedo | 95 | 1.0
+van | trotter | '95 Trotter | 90 | 0.5
+van | voyager | Voyager | 105 | 1.0
+van | youga2 | '74 Youga | 80 | 0.9
+van | yougaxl | '79 Youga XL | 85 | 1.0
+muscle | buccaneer | '65 Buccaneer | 120 | 0.9
+muscle | chino | '65 Chino | 110 | 0.9
+muscle | deviant | '72 Deviant | 125 | 1.3
+muscle | dominator | Dominator | 145 | 1.0
+muscle | dominator7 | Dominator ASP | 150 | 1.0
+muscle | dominator9 | Dominator GT | 160 | 1.5
+muscle | dominatorclassic | '65 Dominator | 125 | 1.5
+muscle | gauntlet4 | Gauntlet Hellfire | 165 | 1.6
+muscle | gauntlet5 | '69 Gauntlet Custom | 135 | 1.9
+muscle | phoenix | '77 Phoenix | 125 | 1.0
+muscle | ruiner | '82 Ruiner | 125 | 0.7
+muscle | slamvan | '56 Slamvan | 110 | 1.2
+muscle | stallion | '68 Stallion | 120 | 1.1
+muscle | tulip | '72 Tulip | 120 | 1.0
+muscle | tulip2 | '78 Tulip M-100 | 118 | 0.8
+muscle | vamos | '74 Vamos | 118 | 0.9
+muscle | vigero3 | Vigero ZX Convertible | 155 | 1.2
+muscle | yosemite | '67 Yosemite | 112 | 1.1
+classic | cheetah2 | '95 Cheetah | 180 | 3.2
+classic | coquette2 | '64 Coquette | 135 | 1.6
+classic | devanity | '59 Devanity | 110 | 1.5
+classic | hermes | '50 Hermes | 95 | 1.2
+classic | hustler | '32 Hustler | 95 | 1.3
+classic | impaler6 | '80 Impaler | 105 | 0.6
+classic | infernus2 | '96 Infernus | 180 | 3.0
+classic | lasso | '90 Lasso | 125 | 0.7
+classic | mambagt | '64 Mamba GT | 140 | 3.0
+classic | manana | '77 Manana | 105 | 0.6
+classic | parkland | '71 Parkland | 105 | 0.6
+classic | sentinelclassic2 | '85 Sentinel | 130 | 0.7
+classic | stanier55 | '55 Stanier | 100 | 1.0
+classic | sungrazer | '61 Sungrazer | 125 | 1.4
+classic | woodland | '85 Woodland | 95 | 0.5
+sport | banshee | Banshee | 170 | 0.95
+sport | carbonizzare | Carbonizzare | 175 | 1.7
+sport | comet7 | Comet S2 | 175 | 1.3
+sport | cometretro | '88 Comet | 165 | 1.6
+sport | coquette | Coquette | 170 | 0.9
+sport | elegy | '90 Elegy | 160 | 0.8
+sport | growler | Growler | 170 | 1.1
+sport | italirsx | Itali RSX | 190 | 2.4
+sport | jugular | Jugular | 180 | 1.3
+sport | neon | Neon | 165 | 1.3
+super | coquette4 | Coquette D10 | 195 | 0.35
+super | emerus | Emerus | 212 | 1.25
+super | furia | Furia | 208 | 0.95
+super | tempesta | Tempesta | 204 | 0.6
+super | thrax | Thrax | 215 | 1.5
+super | vitello | Vitello | 205 | 0.7
+super | zorrusso | Zorrusso | 212 | 1.1
+offroad | bandito | '77 Bandito | 80 | 0.9
+offroad | bfinjection4 | '73 Injection | 85 | 0.9
+offroad | blazer4 | Street Blazer | 85 | 0.8
+offroad | dominatorbuggy | '67 Dominator Buggy | 100 | 1.6
+offroad | mesa | Mesa | 100 | 1.6
+offroad | outlaw | Outlaw | 90 | 1.3
+offroad | verus | Verus | 75 | 0.7
+bike | alvinov1 | Alvino V1 | 170 | 1.2
+bike | avarus | Avarus | 110 | 1.2
+bike | carbonrs | Carbon RS | 175 | 1.1
+bike | cliffhanger | '72 Cliffhanger | 115 | 1.3
+bike | double | Double-T | 180 | 1.2
+bike | enduro | '72 Enduro | 85 | 0.6
+bike | esskey | Esskey | 120 | 0.9
+bike | fcr | FCR 1000 | 135 | 1.1
+bike | lectro | Lectro | 125 | 1.3
+bike | manchez | Manchez | 105 | 0.7
+bike | nightblade2 | Nightblade | 115 | 1.6
+bike | sanchez | Sanchez | 95 | 0.6
+bike | sfb1000 | SFB 1000 | 175 | 1.1
+bike | sovereign107 | Sovereign 107 | 110 | 1.7
+bike | zombieb | Zombie Bobber | 105 | 1.3
+pedal | bmx | BMX | 22 | 0.6
+pedal | cruiser | Cruiser | 20 | 0.7
+pedal | scorcher | Scorcher | 26 | 1.1
+pedal | tribike | Aerobike | 32 | 1.3

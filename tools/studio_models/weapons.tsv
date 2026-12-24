@@ -1,0 +1,121 @@
+# The weapons and tools the 3D module can show, by the hash of the thing the menu gives. Input of tools/make_model_index.py. Our own table.
+# kind family: model is the root, the other parts are found by their sockets and compared with expected_parts ("~" is the family's name and "_").
+# check_in_game yes: chosen by look or by name, not yet compared with the model in the hand.
+key	title	kind	model	number	leave_out	lend	type_name	how	check_in_game	note	expected_parts	plugs_left_empty
+63701876	Duke 1922 Pistol	family	w_pi_duke_01_hi	1			pistol_service_default	maker in the title			~frame_01_hi ~barrel_01_hi ~mag_01_hi ~pgrip_01_hi ~slide_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi ~sight_r_01_hi	
+29EB8AE0	Fairview Kalinga .50	family	w_pi_fairview_01_hi	1			pistol_fiftycal_default	maker in the title			~frame_01_hi ~barrel_01_hi ~mag_01_hi ~pgrip_01_hi ~slide_01_hi ~trigger_01_hi ~muzzle_01_hi ~slide_01_cover_hi ~sight_r_01_hi ~sight_f_01_hi	
+362C337E	Girardi ES9 Pistol	family	w_pi_girardi_01_hi	1			pistol_military_default	maker in the title			~frame_01_hi ~barrel_01_hi ~mag_01_hi ~pgrip_01_hi ~slide_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi ~sight_r_01_hi	
+58A6DAA2	Klose K17 MCD Pistol	family	w_pi_klose_01_hi	2				maker in the title	yes	parts number 2	~frame_02_hi ~barrel_02_hi ~mag_02_hi ~slide_02_hi ~trigger_02_hi ~muzzle_01_hi ~slide_02_cover_hi ~sight_f_02_hi ~sight_r_02_hi	stock
+5875B5DC	Klose K17 Pistol	family	w_pi_klose_01_hi	1			pistol_polymer_default	maker in the title			~frame_01_hi ~barrel_01_hi ~mag_01_hi ~slide_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi ~sight_r_01_hi	stock
+7F0243FE	Pistol	-	-					open: read it in the game	yes			
+9FCAD864	Schlamm DRX Pistol	family	w_pi_schlamm_01_hi	1			pistol_tactical_default	maker in the title			~frame_01_hi ~barrel_01_hi ~mag_01_hi ~slide_01_hi ~trigger_01_hi ~muzzle_01_hi ~slide_cover_01_hi ~sight_f_01_hi ~sight_r_01_hi	
+A0F6D6A7	Scorpio Nipper .38	family	w_pi_scorpio_01_hi	1			pistol_civilian_default	maker in the title			~frame_01_hi ~barrel_01_hi ~mag_01_hi ~pgrip_01_hi ~slide_01_hi ~trigger_01_hi ~sight_f_01_hi ~sight_r_01_hi	
+63900E61	Duke Mustang .357 Revolver	family	w_rv_duke_01_hi	1			revolver_magnum_default	maker in the title			~frame_01_hi ~barrel_01_hi ~pgrip_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi	
+B0942FB7	Hawk & Little .38	family	w_rv_hawklittle_01_hi	1	reflexmount		revolver_civilian_default	maker in the title	yes	of the two families of this maker the short frame	~frame_01_hi ~barrel_01_hi ~pgrip_01_hi ~sight_r_01_hi ~trigger_01_hi ~sight_f_01_hi	
+796A1F2A	Hawk & Little Morgan	family	w_rv_hawklittle_02_hi	1			revolver_long_default	maker in the title	yes	of the two families of this maker the long barrel	~frame_01_hi ~barrel_01_hi ~pgrip_01_hi ~sight_r_01_hi ~trigger_01_hi ~sight_f_01_hi	
+A96D4140	Scorpio Akulus Revolver	family	w_rv_scorpio_01_hi	1			revolver_heavy_default	maker in the title			~frame_01_hi ~barrel_01_hi ~pgrip_01_hi ~sight_r_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi	
+40C2BFB8	Wortham WCR1	family	w_rv_wortham_01_hi	1			revolver_compact_default	maker in the title			~frame_01_hi ~barrel_01_hi ~pgrip_01_hi ~trigger_01_hi ~sight_f_01_hi	
+78F78BAD	AdB PD-90	family	w_smg_adb_01_hi	1			smg_assault_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handle_01_hi ~mag_01_hi ~ironsights_f_01_hi ~trigger_01_hi ~muzzle_01_hi	
+5EA6E528	BZI Vatra	family	w_smg_bzi_01_hi	1		mag=w_smg_wortham_01_mag_01_hi	smg_heavy_default	maker in the title	yes	magazine borrowed by look	~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi w_smg_wortham_01_mag_01_hi ~pgrip_01_hi ~sight_f_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi	
+3B209582	Deever Tech DSG SMG	family	w_smg_deever_01_hi	1		mag=w_smg_schlamm_01_mag_02_hi	smg_tactical_default	maker in the title	yes	magazine borrowed by look	~receiver_01_hi ~barrel_01_hi ~bolt_01_hi w_smg_schlamm_01_mag_02_hi ~stock_01_hi ~trigger_01_hi	pgrip sight_f sight_r slide
+42A2194A	Schlamm DW-9 SMG	family	w_smg_schlamm_01_hi	1			smg_combatpdw_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~mag_01_hi ~pgrip_01_hi ~selector_01_hi ~stock_01_hi ~trigger_01_hi	sight_r sight_f
+9B877501	Vom Feuer VF5	family	w_smg_vomfeuer_01_hi	1			smg_compact_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~mag_01_hi ~pgrip_01_hi ~selector_01_hi ~ironsights_r_01_hi ~stock_01_hi ~trigger_01_hi ~ironsights_f_01_hi	
+EDDA1BF8	Vom Feuer VF5C	family	w_smg_vomfeuer_01_hi	2				maker in the title	yes	parts number 2	~receiver_01_hi ~barrel_02_hi ~bolt_01_hi ~handguard_02_hi ~mag_02_hi ~pgrip_02_hi ~selector_01_hi ~ironsights_r_01_hi ~stock_02_hi ~trigger_02_hi ~ironsights_f_01_hi	
+241C85A2	Wortham W-10	family	w_smg_wortham_01_hi	1			smg_micro_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~mag_01_hi ~pgrip_01_hi ~stock_01_hi ~trigger_01_hi	
+817F229B	Zhang Wu Type 9	family	w_smg_zhangwu_01_hi	1			smg_machine_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~mag_01_hi ~sight_f_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi	pgrip
+73C0E6BD	Fortune & Son Gorse 425	family	w_sg_fortune_01_hi	2	pgrip			maker in the title	yes	parts number 2	~receiver_01_hi ~barrel_02_hi ~bolt_01_hi ~mag_02_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi ~sight_f_02_hi ~pump_02_hi	
+F238661C	Fortune & Son Moreland 850	family	w_sg_fortune_01_hi	1	pgrip		shotgun_pumpaction_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~mag_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi ~sight_f_01_hi ~pump_01_hi	
+2E40179C	Girardi AZ1200 Shotgun	family	w_sg_girardi_01_hi	1			shotgun_semiauto_default	maker in the title	yes	parts number 1	~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~mag_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi ~barrel_rail_01_hi ~muzzle_01_hi ~sight_f_01_hi ~charge_01_hi ~follower_01_hi	pgrip
+A4C51AAE	Girardi Super400 Shotgun	family	w_sg_girardi_01_hi	2			shotgun_combat_default	maker in the title	yes	parts number 2	~receiver_02_hi ~barrel_02_hi ~bolt_02_hi ~handguard_02_hi ~mag_02_hi ~sight_r_01_hi ~stock_02_hi ~trigger_01_hi ~barrel_rail_02_hi ~muzzle_01_hi ~sight_f_01_hi ~charge_02_hi ~follower_01_hi	pgrip
+218CBD7D	Girardi Verro Shotgun	family	w_sg_girardi_01_hi	3				maker in the title	yes	parts number 3	~receiver_01_hi ~barrel_03_hi ~bolt_01_hi ~handguard_03_hi ~mag_03_hi ~sight_r_01_hi ~stock_03_hi ~trigger_01_hi ~barrel_rail_03_hi ~muzzle_01_hi ~sight_f_01_hi ~charge_03_hi ~follower_01_hi	pgrip
+8A47693C	Goodwin Comshot 12	family	w_sg_goodwin_01_hi	1			shotgun_assault_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~mag_01_hi ~pgrip_01_hi ~trigger_01_hi ~sight_f_01_hi ~pump_01_hi ~sight_r_01_hi ~stock_01_hi	
+62315124	Kozlov KVGA-12	family	w_sg_kozlov_01_hi	1			shotgun_auto_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~dustcover_01_hi ~handguard_01_hi ~mag_01_hi ~pgrip_01_hi ~sight_f_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi	
+6EE185AC	Mason & Keen Longshot	family	w_sg_masonkeen_01_hi	1			shotgun_double_default	maker in the title			~receiver_01_hi ~handguard_01_hi ~stock_01_hi ~barrel_01_hi ~sight_f_01_hi	sight_r
+DD26FA33	Mason & Keen Shortstraw	family	w_sg_masonkeen_01_hi	2				maker in the title	yes	parts number 2 (short)	~receiver_01_hi ~handguard_01_hi ~stock_02_hi ~barrel_02_hi	sight_r
+E33BF980	Shotgun	-	-					open: read it in the game	yes			
+3A7F4DE1	Shrewsbury Drifter Shotgun	family	w_sg_shrewsbury_01_hi	1			shotgun_sbs_default	maker in the title			~receiver_01_hi ~handguard_01_hi ~stock_01_hi ~barrel_01_hi ~sight_f_01_hi	
+F6A49C8C	Shrewsbury Hobo Shotgun	family	w_sg_shrewsbury_01_hi	3				maker in the title	yes	parts number 3 (sawn off)	~receiver_01_hi ~handguard_01_hi ~stock_03_hi ~barrel_03_hi	
+D20C3144	AdB FRA	family	w_ar_adb_01_hi	1			autorifle_battle_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~dustcover_01_hi ~pgrip_01_hi ~handguard_01_hi ~mag_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi	
+A13BCF8E	Assault Rifle	-	-					open: read it in the game	yes			
+298D4E30	Duke 556 Assault Rifle	family	w_ar_duke_01_hi	1		mag=w_at_ar_mag_01a_hi	autorifle_carbine_default	maker in the title			~receiver_01_hi ~stock_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi w_at_ar_mag_01a_hi ~pgrip_01_hi ~safety_01_hi ~trigger_01_hi ~fsights_01_hi	
+1CDD313E	Hillinger Heathen	family	w_ar_hillinger_01_hi	1		mag=w_at_ar_mag_01a_hi,pgrip=w_ar_duke_01_pgrip_01_hi	autorifle_bullpup_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~carryhandle_01_hi ~handguard_01_hi w_at_ar_mag_01a_hi w_ar_duke_01_pgrip_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi ~fsights_01_hi ~rsights_01_hi	
+01B42DD9	Kozlov Hind Assault Rifle	family	w_ar_kozlov_01_hi	4				maker in the title	yes	parts number 4	~receiver_01_hi ~barrel_04_hi ~bolt_01_hi ~dustcover_01_hi ~handguard_04_hi ~mag_04_hi ~pgrip_01_hi ~stock_04_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi ~rearsight_01_hi	
+5DD5E66D	Kozlov KZ-59	family	w_ar_kozlov_01_hi	1			autorifle_assault_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~dustcover_01_hi ~handguard_01_hi ~mag_01_hi ~pgrip_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi ~rearsight_01_hi	
+B371B958	Vom Feuer VF-G1	family	w_ar_vomfeuer_01_hi	1		mag=w_at_ar_mag_01a_hi	autorifle_special_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi w_at_ar_mag_01a_hi ~pgrip_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi	carryhandle
+E685E32F	Hawk & Little Mediator	family	w_tr_hawklittle_01_hi	1		mag=w_at_ar_mag_01a_hi	tacrifle_carbine_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi w_at_ar_mag_01a_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi ~sight_r_01_hi ~charge_01_hi	pgrip
+ACBF3E81	Hillinger M306	family	w_tr_hillinger_01_hi	1			tacrifle_marksman_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~mag_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi	
+CF339C0D	Hillinger M306 TMR	family	w_tr_hillinger_01_hi	3				maker in the title	yes	parts number 3	~receiver_03_hi ~barrel_03_hi ~bolt_01_hi ~handguard_03_hi ~mag_03_hi ~pgrip_01_hi ~stock_03_hi ~trigger_03_hi ~muzzle_01_hi ~sight_f_01_hi	
+77080F3E	Wortham W-14	family	w_tr_wortham_02_hi	1			tacrifle_hunting_default	maker in the title	yes	of the two families of this maker the one with the folding stock	~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~mag_01_hi ~pgrip_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi ~sight_f_01_hi	safety
+5694B416	Wortham W-22	family	w_tr_wortham_01_hi	1			tacrifle_sporting_default	maker in the title	yes	of the two families of this maker the .22 look	~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~mag_02_hi ~stock_01_hi ~trigger_01_hi ~sight_f_01_hi ~sight_r_01_hi	
+F6F083A9	Fairview FF-50	family	w_sr_fairview_02_hi	1			sniper_heavy_default	maker in the title	yes	of the two families of this maker the bullpup .50	~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~mag_01_hi ~pgrip_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi	sight_f sight_r
+2F824957	Fairview FF-SR	family	w_sr_fairview_01_hi	1			sniper_service_default	maker in the title	yes	of the two families of this maker the chassis rifle	~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~mag_01_hi ~pgrip_01_hi ~stock_01_hi ~trigger_01_hi ~muzzle_01_hi	
+13A8DC79	Fortune & Son Laird 350	family	w_sr_fortune_01_hi	1			sniper_country_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~sight_r_01_hi ~stock_01_hi ~trigger_01_hi ~sight_f_01_hi	handguard mag pgrip
+3DB03763	Shrewsbury SM-69	family	w_sr_shrewsbury_01_hi	1			sniper_hunter_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~stock_01_hi ~trigger_01_hi	
+C4E9D4ED	Shrewsbury SMS-01	family	w_sr_shrewsbury_01_hi	3				maker in the title	yes	parts number 3	~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~stock_03_hi ~trigger_03_hi ~mag_01_hi	
+D1882243	AdB M350	family	w_mg_adb_01_hi	1			heavy_combatmg_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~heatshield_01_hi ~lid_01_hi ~mag_01_hi ~pgrip_01_hi ~stock_01_hi ~muzzle_01_hi ~sight_f_01_hi ~sight_r_01_hi	
+F2FB85F4	Goodwin LMG 6	family	w_mg_goodwin_01_hi	1			heavy_gpmg_default	maker in the title			~receiver_01_hi ~barrel_01_hi ~bolt_01_hi ~handguard_01_hi ~lid_01_hi ~mag_01_hi ~pgrip_01_hi ~sight_r_01_hi ~stock_01_hi ~muzzle_01_hi	
+9C7767FE	Arras Bullhead	family	w_lr_speargun_hi	1			launched_speargun_default	name of the thing			~frame_hi	
+7115D13A	Deever Tech GLR40	family	w_lr_deever_01_hi	1			launched_grenade_default	maker in the title			~frame_01_hi ~barrel_01_hi ~stock_01_hi	
+1FEF3CBD	Hauners H-AT (H-AT Launcher) 1	family	w_lr_hauners_01_hi	1			launched_rpg_default	maker in the title	yes	tube with sights	~receiver_01_hi ~stock_01_hi	
+5DDF8E20	Hauners H-AT (H-AT Launcher) 2	family	w_lr_hauners_02_hi	1				maker in the title	yes	tube without sights	~receiver_01_hi	
+9A605B86	Hillinger Boomer	family	w_lr_hillinger_01_hi	1			launched_compactgl_default	maker in the title			~receiver_01_hi ~handguard_01_hi ~stock_01_hi ~barrel_01_hi	
+82ACE2D4	Flash Grenade	family	w_ex_flashbang_01_hi	1			thrown_flashbang_default	name of the thing			w_ex_flashbang_body_01_hi w_ex_flashbang_safetylever_01_hi w_ex_flashbang_safetypin_01_hi	
+C24E18BF	Frag Grenade	family	w_ex_grenade_01_hi	1			thrown_grenade_default	name of the thing			w_ex_grenade_body_01_hi w_ex_grenade_safetylever_01_hi w_ex_grenade_safetypin_01_hi	
+517AB3F0	Molotov	family	w_ex_molotov_01_hi	1			thrown_molotov_default	name of the thing			~bottle_01_hi ~label_01_hi ~rag_01_hi	
+25EAE03C	Sticky Bomb	family	w_ex_remote_01_hi	1			thrown_bomb_default	name of the thing				
+CECD88AB	Arras Flasher	family	w_lr_flaregun_01_hi	1			special_flaregun_default	name of the thing	yes	break-open flare pistol	~frame_01_hi	
+F591E1D5	Coil Shocker	family	w_pi_shocker_hi	1			special_stungun_default	name of the thing	yes	stun gun	~frame_01_hi ~mag_01_hi	
+A856495A	Aluminum Bat	single	w_me_baseballbat_02_hi					name of the thing				
+29E48687	Baseball Bat	single	w_me_baseballbat_01_hi				melee_bat_default	name of the thing				
+304358ED	Baton	single	w_me_baton_01_hi				melee_baton_default	name of the thing				
+E9578D10	Brass Knuckles	single	w_me_knuckle_01_hi				melee_knuckle_default	name of the thing				
+8D6185FC	Bushcraft Knife	single	w_me_knife_03_hi					name of the thing	yes	plain fixed blade		
+98E79C22	Chef's Knife	single	prop_am_knife_chef_01a					name of the thing				
+3BB4EDF6	Claw Hammer (Hammer) 1	single	prop_am_tool_hammer_01a					name of the thing	yes	hammer 1 to 3 differ little		
+F59F9D17	Claw Hammer (Hammer) 2	single	prop_am_tool_hammer_01a				melee_hammer_01a	name of the thing	yes	hammer 1 to 3 differ little		
+573FE73A	Claw Hammer (Hammer) 3	single	prop_am_tool_hammer_03a				melee_hammer_03a	name of the thing	yes	hammer 1 to 3 differ little		
+D5B28DE0	Cleaver	single	prop_am_knife_cleaver_01a					name of the thing				
+92B24A47	Club Hammer	single	prop_am_tool_hammer_02a					name of the thing				
+4969611C	Combat Knife	single	w_me_knife_06_hi					name of the thing	yes	leather ring handle		
+D39BACD9	Crowbar	single	prop_am_tool_crowbar_01a				melee_crowbar_01a	name of the thing				
+EC26DA4A	Diving Knife	single	w_me_knife_02_hi					name of the thing	yes	line cutter and wave edge		
+BB98E9A9	EDC Knife	single	w_me_knife_04_hi					name of the thing	yes	folding knife		
+1F1A340C	Fillet Knife	single	prop_am_knife_fillet_anim_01a					name of the thing				
+6B992EEE	Hunting Knife	single	w_me_knife_01_hi				melee_knife_default	name of the thing				
+ED6E6008	Machete	single	w_me_machete_01_hi				melee_machete_default	name of the thing				
+72E7B75C	Mallet	single	prop_am_tool_mallet_01a					name of the thing				
+2EDAFB4B	Pipe	single	prop_am_tool_pipe_01a					name of the thing				
+DC972F17	Pipe Wrench (Wrench) 1	single	prop_am_tool_wrench_01a					name of the thing	yes	01a		
+2ADA4BA0	Pipe Wrench (Wrench) 2	single	prop_am_tool_wrench_01b					name of the thing	yes	01b		
+25DCBACC	Pool Cue	single	w_me_poolcue_01_hi				melee_poolcue_default	name of the thing				
+FB1F3128	Shovel (01a)	single	prop_am_tool_shovel_01a					name of the thing				
+57DF654F	Shovel (02a) 1	single	prop_am_tool_shovel_02a					name of the thing				
+CD41EFD4	Shovel (02a) 2	single	prop_am_tool_shovel_02a					name of the thing	yes	same model as the other 02a		
+027DF103	Sledgehammer	single	prop_am_tool_sledgehammer_01a				melee_sledgehammer_01a	name of the thing				
+44B3E022	Spade	single	prop_am_tool_spade_01a					name of the thing				
+A17B7528	Survival Knife	single	w_me_knife_05_hi					name of the thing	yes	saw back		
+3DEF9F33	Switchblade	single	w_me_knife_07_hi					name of the thing	yes	slim blade with a button		
+C64CC482	Torque Wrench	single	prop_am_tool_torque_wrench_01a					name of the thing				
+8A545EC9	Vegetable Knife	single	prop_am_knife_vegetable_01a					name of the thing				
+6531E559	Wrench	single	prop_am_tool_spanner_01a					name of the thing	yes	adjustable		
+9B1C613C	Binoculars (default)	single	w_kit_binoculars_01_hi				tool_binoculars_default	name of the thing				
+A120AF7B	Binoculars (hightech)	single	w_kit_binoculars_02_hi				tool_binoculars_hightech	name of the thing				
+A6023444	Camera	single	prop_am_camera_digital_01b				tool_camera_default	name of the thing	yes	of three cameras the one with the long lens		
+EBA4BBDE	Flashlight	single	w_kit_torch_01_hi				tool_flashlight_default	name of the thing				
+A2FB1CAE	Gas Can	single	prop_am_fuel_can_01a				tool_fuelcan_default	name of the thing				
+D17E2826	Metal Detector	family	w_kit_detector_01_hi	1			tool_detector_default	name of the thing			~receiver_01_hi	
+665A20B5	Basketball	family	w_sports_basketball_01_hi	1			sports_basketball_default	name of the thing			~ball_01_hi	
+CCCA787D	Fishing Rod	family	w_sports_fishingrod_01_hi	1			sports_fishingrod_default	name of the thing			~rod_01_hi ~reel_01_hi	
+300AEA9F	Football	family	w_sports_football_02_hi	1			sports_american_football_default	name of the thing	yes	three balls of the same shape	~ball_01_hi	
+0208AC5F	Golf Club (Driver)	single	w_me_golf_driver_01_hi					name of the thing				
+2B14D923	Golf Club (Iron)	single	w_me_golf_iron_01_hi					name of the thing				
+1D1EABBB	Golf Club (Putter)	single	w_me_golf_putter_01_hi					name of the thing				
+6D3C24F6	Golf Club (Wedge)	single	w_me_golf_wedge_01_hi					name of the thing				
+7B806ACE	Tennis Racket	single	prop_am_tennis_racket_01a				sports_tennis_racket_default	name of the thing				
+C35C9BF1	Volleyball	single	prop_am_volleyball_01a				sports_volleyball_default	name of the thing				
+48281305	Wheee Disc	single	prop_am_flying_disc_01a				sports_flying_disc_default	name of the thing				
+B77A8708	Easter Egg	single	prop_am_ld_easter_egg_01a					name of the thing				
+B46F4EFE	Girardi ES18 Pistol	family	w_pi_girardi_01_hi	2				maker in the title	yes	parts number 2	~frame_02_hi ~barrel_02_hi ~mag_02_hi ~pgrip_02_hi ~slide_02_hi ~trigger_02_hi ~muzzle_01_hi ~sight_f_02_hi ~sight_r_02_hi	
+74FBF8D2	Golf Club	single	w_me_golf_iron_01_hi					name of the thing		no own geometry in w_me_golfclub_01: the iron stands in		
+9BFBEA47	Mini Football	family	w_sports_football_01_hi	1				name of the thing	yes	three balls of the same shape	~ball_01_hi	
+535741A4	Wrench	single	prop_am_tool_spanner_02a					name of the thing	yes	open-ended		

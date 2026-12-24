@@ -3,14 +3,14 @@
 //  - The test list: every row of the tabs that is not confirmed in game yet (maturity Released, Testing or Lab; Stable
 //    and Known gap rows are left out), with what to check (the feature spec's preconditions and failure behaviour, else
 //    the row's own text) and a result per row: Not tested / Works / Does not work / Skipped. Results are kept in
-//    ViceMenu_TestResults.ini beside the menu (written on each change, never at start).
-//  - Live proof: when the list is opened or the report is written, this session's ViceHook log is read once (no loop,
+//    VINCO_TestResults.ini beside the menu (written on each change, never at start).
+//  - Live proof: when the list is opened or the report is written, this session's VINCOHook log is read once (no loop,
 //    the last 16 MB at most) and searched for lines that only appear when the game did what a row asks (the rules of
 //    tools/log_evidence.py, plus the new rows). A row with such a line is marked [log proof] and listed first.
-//  - The test report: a Markdown file VINCO-Test-<date>_<time>.md in ViceLogs in the shape of the beta report form
+//  - The test report: a Markdown file VINCO-Test-<date>_<time>.md in VINCO/logs in the shape of the beta report form
 //    (version, layer, game build, results, the proving log lines, the diagnostic report), also put on the clipboard.
 //    Paths and the Windows user name are replaced before anything is written. No network: the tester attaches the file.
-// Included by upstream_features.inc (after the diagnostic centre).
+// Included by platform_pages.inc (after the diagnostic centre).
 // =====================================================================================================================
 
 namespace vhtest {
@@ -46,7 +46,8 @@ const char* const kShow[] = {"Still to test", "All", "Works", "Does not work", "
 std::vector<Row> g_rows;
 std::deque<int> g_state;  // one per row; a deque so the pointers of the page's choice rows stay valid while it grows
 std::map<std::string, std::pair<int, std::string>> g_saved;  // key -> result, date
-bool g_savedRead = false, g_rebuild = false;
+KeptFile g_savedFile;
+bool g_rebuild = false;
 int g_show = 0;
 size_t g_logLines = 0;
 std::vector<std::string> g_proofLines;  // matching log lines of this session, scrubbed, at most 3 per rule
@@ -68,31 +69,38 @@ std::string scrub(std::string s) {
             std::replace(from.begin(), from.end(), '\\', '/');
         }
     };
-    replaceAll(moduleDirectory().parent_path().u8string(), "<game folder>");
-    char env[MAX_PATH] = {};
-    if (GetEnvironmentVariableA("USERPROFILE", env, MAX_PATH)) replaceAll(env, "<user folder>");
-    if (GetEnvironmentVariableA("USERNAME", env, MAX_PATH)) replaceAll(env, "<user>");
+    // As UTF-8 and in the code page of Windows: logs have both, and a name with an umlaut differs between them.
+    auto hide = [&replaceAll](const std::filesystem::path& p, const char* to) {
+        replaceAll(p.u8string(), to);
+        std::string old(p.native().size() * 4, '\0');
+        old.resize(static_cast<size_t>(std::max(0, WideCharToMultiByte(CP_ACP, 0, p.c_str(), static_cast<int>(p.native().size()), old.data(), static_cast<int>(old.size()), nullptr, nullptr))));
+        replaceAll(old, to);
+    };
+    for (const auto& folder : {layerFolder(), vhfolders::programFolder()}) hide(vhfolders::plain(folder), "<game folder>");
+    hide(vhfolders::setting(L"USERPROFILE"), "<user folder>");
+    hide(vhfolders::setting(L"USERNAME"), "<user>");
     return s;
 }
 
-void readSaved() {
-    g_savedRead = true;
-    g_saved.clear();
-    std::ifstream in(menuFile(L"ViceMenu_TestResults.ini"), std::ios::binary);
-    std::string line;
-    while (in && std::getline(in, line) && g_saved.size() < 4000) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.empty() || line[0] == '#') continue;
-        const auto f = splitTabs(line, '\t');
-        if (f.size() < 2) continue;
+bool readSaved() {  // false: another program holds the file, so nobody knows the results in it
+    return g_savedFile.read(menuFile(L"VINCO_TestResults.ini"), [](std::string_view line) {
+        const auto f = textcore::splitTabs(line);
+        if (f.size() < 2 || g_saved.size() >= 4000) return;
         const int state = std::atoi(f[1].c_str());
         if (state > 0 && state < 4) g_saved[f[0]] = {state, f.size() > 2 ? f[2] : std::string()};
-    }
+    });
 }
-void writeSaved() {
+bool mayChangeSaved() {  // false: the player was told
+    if (readSaved()) return true;
+    notify("Test list: VINCO_TestResults.ini is in use by another program, so nothing is changed");
+    return false;
+}
+bool writeSaved() {  // false: the player was told
     std::string text = "# VINCO test results: row<TAB>result (1 works, 2 does not work, 3 skipped)<TAB>date\n";
     for (const auto& [key, v] : g_saved) text += key + "\t" + std::to_string(v.first) + "\t" + v.second + "\n";
-    if (!writeFileAtomic(menuFile(L"ViceMenu_TestResults.ini"), text)) notify("Test list: writing ViceMenu_TestResults.ini failed");
+    if (g_savedFile.write(menuFile(L"VINCO_TestResults.ini"), text)) return true;
+    notify("Test list: writing VINCO_TestResults.ini failed");
+    return false;
 }
 
 std::string firstSentences(const std::string& d, size_t most) {
@@ -110,51 +118,51 @@ std::string firstSentences(const std::string& d, size_t most) {
 // Every row of the tabs that is not confirmed in game yet; a row shown in two tabs counts once.
 void collect() {
     g_rows.clear();
-    std::set<const Item*> seen;
+    std::set<const MenuRow*> seen;
     for (const RdTab& t : g_rdTabs) {
-        if (t.page < 0 || static_cast<size_t>(t.page) >= g_pages.size()) continue;
-        for (const Item& it : g_pages[static_cast<size_t>(t.page)].items) {
-            if (it.header) continue;
-            auto add = [&](const Item* leaf, const std::string& name) {
-                if (!leaf || leaf->header || leaf->infoOnly || (leaf->disabled && !leaf->lab)) return;
-                if (!leaf->flag && !leaf->value && !leaf->action) return;
+        if (t.page < 0 || static_cast<size_t>(t.page) >= g_book.sheets.size()) continue;
+        for (const MenuRow& it : g_book.sheets[static_cast<size_t>(t.page)].rows) {
+            if (it.read.heading) continue;
+            auto add = [&](const MenuRow* leaf, const std::string& name) {
+                if (!leaf || leaf->read.heading || leaf->read.details || (leaf->held.locked && !leaf->held.lab)) return;
+                if (!leaf->onOff.at && !leaf->oneOf.at && !leaf->button.run) return;
                 if (!seen.insert(leaf).second) return;
-                const std::string m = rdMaturity(*leaf);
+                const std::string m = rdMaturity(*leaf, t.name, name);
                 if (m == "Stable" || m == "Known gap") return;
                 Row r;
                 r.tab = t.name;
                 r.name = name;
                 r.key = t.name + " \xE2\x80\xBA " + name;
                 r.maturity = m;
-                r.lab = leaf->lab;
-                r.risky = !leaf->risk.empty();
+                r.lab = leaf->held.lab;
+                r.risky = !leaf->held.reach.empty();
                 if (const RdSpec* s = rdSpecFor(t.name, name)) {
                     r.spec = s->id;
                     r.criteria = std::string("Needs: ") + s->pre + " If it cannot work: " + s->failure;
                 } else {
-                    r.criteria = firstSentences(leaf->description, 320);
+                    r.criteria = firstSentences(leaf->help, 320);
                     if (r.criteria.empty()) r.criteria = "Does what the row says, and nothing else changes.";
                 }
                 if (r.lab) r.criteria += " (Lab row: SETTINGS > Labs > Experimental features must be ON.)";
-                if (r.risky) r.criteria += " Careful: " + leaf->risk;
+                if (r.risky) r.criteria += " Careful: " + leaf->held.reach;
                 g_rows.push_back(std::move(r));
             };
-            if (!it.parts.empty()) {
-                for (const RdPart& p : it.parts)
-                    if (p.kind == 0 || p.kind == 2) add(rdPartTarget(p), it.label + " \xE2\x80\xBA " + (p.text.empty() ? p.label : p.text));
-            } else if (it.refPage >= 0) {
-                add(rdRefTarget(it), it.label);
+            if (!it.stands.parts.empty()) {
+                for (const RdPart& p : it.stands.parts)
+                    if (p.kind == 0 || p.kind == 2) add(rdPartTarget(p), it.caption + " \xE2\x80\xBA " + (p.text.empty() ? p.label : p.text));
+            } else if (it.stands.page >= 0) {
+                add(rdRefTarget(it), it.caption);
             }
         }
     }
 }
 
-// This session's ViceHook log, read once (the last 16 MB at most), searched with the rules above.
+// This session's VINCOHook log, read once (the last 16 MB at most), searched with the rules above.
 void readLogProof() {
     g_proofLines.clear();
     g_logLines = 0;
     for (Row& r : g_rows) r.proof.clear();
-    const std::filesystem::path log = runLogPath("ViceHook");
+    const std::filesystem::path log = runLogPath("VINCOHook");
     if (log.empty()) return;
     std::ifstream in(log, std::ios::binary);
     if (!in) return;
@@ -184,7 +192,7 @@ void readLogProof() {
 }
 
 std::string reportText() {
-    if (!g_savedRead) readSaved();
+    readSaved();
     if (g_rows.empty()) collect();
     readLogProof();
     SYSTEMTIME t;
@@ -197,13 +205,13 @@ std::string reportText() {
         ++n[it == g_saved.end() ? 0 : it->second.first];
     }
     std::string s = "# VINCO test report\n\n";
-    s += std::string("- **VINCO pre-release:** ") + vhcompat::kVersion + "\n";
+    s += std::string("- **VINCO version:** ") + vhcompat::kVersion + " " + vhcompat::kReleaseStage + "\n";
     s += "- **Layer:** " + layerName() + "\n";
     s += "- **Game build:** " + std::to_string(getGameVersion()) + (vhcompat::known() ? " (supported)" : " (not supported)") + "\n";
     s += std::string("- **Written:** ") + when + "\n";
     s += "- **Rows to test:** " + std::to_string(g_rows.size()) + " - works " + std::to_string(n[1]) + ", does not work " +
          std::to_string(n[2]) + ", skipped " + std::to_string(n[3]) + ", not tested " + std::to_string(n[0]) + "\n\n";
-    s += "Paste this into a *Beta test result* issue (one issue per report is fine) and attach the ViceHook log of the "
+    s += "Paste this into a *Beta test result* issue (one issue per report is fine) and attach the VINCOHook log of the "
          "session if you can. Paths and the user name were replaced; check the text before you post it.\n\n";
     s += "## Results\n\n| Feature id or row | Result | Maturity | Log proof | Date |\n|---|---|---|---|---|\n";
     for (int pass = 0; pass < 2; ++pass)  // tested rows first
@@ -230,21 +238,21 @@ void writeReport() {
     GetLocalTime(&t);
     wchar_t name[64];
     swprintf(name, 64, L"VINCO-Test-%04u-%02u-%02u_%02u-%02u-%02u.md", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
-    std::filesystem::path dir = runLogPath("ViceHook").parent_path();
-    if (dir.empty()) dir = moduleDirectory() / L"ViceLogs";
+    std::filesystem::path dir = runLogPath("VINCOHook").parent_path();
+    if (dir.empty()) dir = logsFolder();
     const bool written = writeFileAtomic(dir / name, text);
     const bool copied = copyToClipboard(text);
     char b[200];
-    snprintf(b, sizeof(b), "ViceMenu: test report %ls %s, %s", name, written ? "written to ViceLogs" : "NOT written",
+    snprintf(b, sizeof(b), "VINCO: test report %ls %s, %s", name, written ? "written to VINCO/logs" : "NOT written",
              copied ? "copied to the clipboard" : "clipboard refused");
     logLine(b);
-    std::string w(name, name + wcslen(name));
-    notify(std::string(written ? "Test report ViceLogs\\" + w + " written" : std::string("Test report could not be written")) +
+    const std::string w = utf8Path(name);
+    notify(std::string(written ? "Test report VINCO/logs/" + w + " written" : std::string("Test report could not be written")) +
            (copied ? " and copied - paste it into a Beta test result issue" : ""));
 }
 
 void buildPage() {
-    if (!g_savedRead) readSaved();
+    readSaved();
     collect();
     readLogProof();
     std::stable_sort(g_rows.begin(), g_rows.end(), [](const Row& a, const Row& b) { return !a.proof.empty() && b.proof.empty(); });
@@ -256,26 +264,27 @@ void buildPage() {
         ++n[g_state.back()];
         proofs += !r.proof.empty();
     }
-    std::vector<Item> items;
-    items.push_back(section(std::to_string(g_rows.size()) + " rows not confirmed in game yet - " + std::to_string(n[1]) +
+    std::vector<MenuRow> items;
+    items.push_back(headline(std::to_string(g_rows.size()) + " rows not confirmed in game yet - " + std::to_string(n[1]) +
                             " work, " + std::to_string(n[2]) + " do not, " + std::to_string(n[3]) + " skipped"));
-    items.push_back(described(action("How to test", [] {}),
+    items.push_back(buttonFor("How to test", [] {}).explain(
         "Pick a row below, do what it says in the game (its text says what to check), then set Works, Does not work or "
-        "Skipped with left / right or a click. Results are kept in ViceMenu_TestResults.ini. Rows marked [log proof] did "
+        "Skipped with left / right or a click. Results are kept in VINCO_TestResults.ini. Rows marked [log proof] did "
         "something in this session that only shows when they work - check them first. Then write the report: it goes to "
-        "ViceLogs and onto the clipboard. Nothing is sent anywhere."));
-    items.push_back(described(choice("Show", &g_show, std::vector<std::string>(std::begin(kShow), std::end(kShow)),
-                                     [](int) { g_rebuild = true; }),
+        "VINCO/logs and onto the clipboard. Nothing is sent anywhere."));
+    items.push_back(oneOf("Show", &g_show, std::vector<std::string>(std::begin(kShow), std::end(kShow)),
+                                     [](int) { g_rebuild = true; }).explain(
         "Which rows the list shows. 'With log proof': " + std::to_string(proofs) + " row(s) this session."));
-    items.push_back(described(action("Write the test report", [] { writeReport(); }),
-        "Writes VINCO-Test-<date>_<time>.md to ViceLogs (version, layer, game build, your results, the proving log lines "
+    items.push_back(buttonFor("Write the test report", [] { writeReport(); }).explain(
+        "Writes VINCO-Test-<date>_<time>.md to VINCO/logs (version, layer, game build, your results, the proving log lines "
         "and the diagnostic report, in the shape of the Beta test result form) and copies it to the clipboard. Paths and "
         "the Windows user name are replaced. No network: attach or paste it yourself."));
-    items.push_back(confirmed(action("Clear all test results", [] {
+    items.push_back(confirmed(buttonFor("Clear all test results", [] {
+        if (!mayChangeSaved()) return;
         g_saved.clear();
-        writeSaved();
+        const bool saved = writeSaved();
         g_rebuild = true;
-        notify("Test list: all results cleared");
+        if (saved) notify("Test list: all results cleared");
     }), "Clear every result of the test list?", true));
     std::string tab;
     size_t shown = 0;
@@ -286,28 +295,29 @@ void buildPage() {
                           (g_show == 5 && !r.proof.empty());
         if (!show) continue;
         const std::string head = r.proof.empty() ? r.tab : "Log proof this session";
-        if (head != tab) items.push_back(section(tab = head));
+        if (head != tab) items.push_back(headline(tab = head));
         std::string d = "Tab: " + r.tab + ". Maturity: " + r.maturity + ". What to check: " + r.criteria;
         if (!r.proof.empty()) d += " Log proof: " + r.proof;
-        items.push_back(described(choice(r.name + (r.proof.empty() ? "" : "  [log proof]"), &g_state[i],
+        items.push_back(oneOf(r.name + (r.proof.empty() ? "" : "  [log proof]"), &g_state[i],
                                          std::vector<std::string>(std::begin(kStates), std::end(kStates)),
                                          [i](int v) {
                                              if (i >= g_rows.size()) return;
+                                             if (!mayChangeSaved()) { g_rebuild = true; return; }  // the row shows the old result again
                                              if (v <= 0) g_saved.erase(g_rows[i].key);
                                              else g_saved[g_rows[i].key] = {v, today()};
                                              writeSaved();
-                                         }),
+                                         }).explain(
                                   std::move(d)));
         ++shown;
     }
-    if (!shown) items.push_back(described(action("Nothing to show with this filter", [] {}), "Pick another filter in Show."));
+    if (!shown) items.push_back(buttonFor("Nothing to show with this filter", [] {}).explain("Pick another filter in Show."));
     replacePageItems(TEST_P, std::move(items));
-    g_pages[TEST_P].title = "Test list";
+    g_book.sheets[TEST_P].heading = "Test list";
 }
 
 void tick() {
     static bool wasOpen = false;
-    const bool open = g_open && !g_stack.empty() && g_stack.back() == TEST_P;
+    const bool open = g_open && !g_book.way.empty() && g_book.way.back() == TEST_P;
     if ((open && !wasOpen) || (open && g_rebuild)) buildPage();
     g_rebuild = false;
     wasOpen = open;

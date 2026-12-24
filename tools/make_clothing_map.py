@@ -1,7 +1,7 @@
 """Clothing picture map for build_thumb_atlas.py --clothing-map (2026-12-12).
 
 Reads the local viced/GTA Fits crawl (catalog.sqlite3, read only) and writes "item_hash<TAB>picture" for every
-ViceHook_Clothing.tsv item with an exact match. Licence: free use with a mention in the credits (cleared by the user
+VINCO_Clothing.tsv item with an exact match. Licence: free use with a mention in the credits (cleared by the user
 2026-12-12; credited on the Credits & Legal page and in NOTICE.md). Local data, not redistributed with the sources.
 
 Matching, exact only (nothing is guessed):
@@ -32,7 +32,7 @@ def slug(text: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("export", type=pathlib.Path, help="viced_gtafits_export folder (catalog.sqlite3 + images/)")
-    ap.add_argument("--clothing", type=pathlib.Path, default=HERE.parent / "ViceHook_Clothing.tsv")
+    ap.add_argument("--clothing", type=pathlib.Path, default=HERE.parent / "VINCO_Clothing.tsv")
     ap.add_argument("--out", type=pathlib.Path, required=True)
     args = ap.parse_args()
 
@@ -65,9 +65,6 @@ def main() -> int:
                 viced[k] = (rank, path)
 
     rows = [l.split("\t") for l in args.clothing.read_text(encoding="utf-8").splitlines() if l and not l.startswith("#")]
-    chars_of = {}
-    for r in rows:
-        chars_of.setdefault(slug(r[2]), set()).add(r[4])
     out, n_gf, n_vi = ["# item_hash\tpicture  (tools/make_clothing_map.py; viced.gg / GTA Fits, credited)"], 0, 0
     for r in rows:
         key = int(r[0], 16)
@@ -75,13 +72,11 @@ def main() -> int:
         if pic:
             n_gf += 1
         else:
-            b, v, c = slug(r[2]), slug(r[3]), slug(r[4])
-            hit = viced.get((b, f"{v}-{c}"))
-            # viced drops the -jason/-lucia suffix when a version looks the same on both: the plain file then is
-            # the only picture of that version (no suffixed one exists).
-            if not hit and (len(chars_of[b]) == 1 or
-                            ((b, f"{v}-jason") not in viced and (b, f"{v}-lucia") not in viced)):
-                hit = viced.get((b, v))
+            b, v = slug(r[1]), slug(r[2]) if len(r) > 2 else ""
+            both = [viced[b, f"{v}-{c}"] for c in ("jason", "lucia") if (b, f"{v}-{c}") in viced]
+            # The list does not say for whom a piece is. A suffix that only one of the two has is the picture; with both nobody
+            # can tell which one is meant, and the piece is left out. Without a suffix the version looks the same on both.
+            hit = both[0] if len(both) == 1 else viced.get((b, v)) if not both else None
             if hit:
                 pic = hit[1]
                 n_vi += 1

@@ -3,7 +3,7 @@
 ; The game stores each camera frame's vertical field of view with one instruction, vmovss [rcx+50h], xmm0, at
 ; image+0x053AFAC5 (5 bytes). The menu puts a 5-byte jump there; this stub keeps every register the game may hold
 ; (flags, rax rcx rdx r8-r11, xmm1-xmm5), asks vhFovFilter for the value to store, does the original store and jumps
-; back behind it. Method as in VI-FirstPerson (erfet, MIT) and gta6-fov-wheel (MIT); our own code.
+; back behind it.
 
 EXTERN vhFovFilter:PROC
 

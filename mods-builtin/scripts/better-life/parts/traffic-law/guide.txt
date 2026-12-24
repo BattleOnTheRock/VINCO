@@ -1,0 +1,8 @@
+title: Traffic rules
+Roads have their own *speed limit*: the game knows it, and this part shows it on the screen.
+Speeding, a red light, the pavement, driving against the traffic, hitting a car or a person and driving drunk are offences. An *officer has to see it*.
+The part *Traffic stop* sends the officer to your window. Without it *Police Supremacy* pulls you over, and without both you get a ticket.
+*Speed cameras*: thirty stand in the same places, three move every day. A flash, and an hour or two of the game later a *letter* with the fine and the points.
+Seven clean days of the game take *three points* off. The *driving course* on this page takes four: emergency stop, keep the limit, drive backwards.
+*How you drive* is a mark from 0 to 100. From 80 on the fines by letter cost less, below 35 more.
+Every offence has its own switch on the part's page. In testing, off at first: turning without an indicator.

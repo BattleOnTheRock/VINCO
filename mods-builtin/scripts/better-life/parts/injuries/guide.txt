@@ -1,0 +1,9 @@
+title: Injuries
+Shots, stabs, falls and crashes leave *wounds* that stay: they bleed, make you limp or shake, down to death.
+Bleeding? Stand still and hold {press} to *press on the wound*. After five seconds small wounds close.
+A *bandage* (the game's *Gauze*) halves the bleeding. *Painkillers*, *Adrenaline* and a *First Aid Kit* from your bag work too.
+Thirteen clinics are *red markers* on the map. Walk into one: a menu with every treatment opens. After surgery there is a free *follow-up*.
+Broken bones need a *splint*. Then every wound is treated, healing, good, by the game's clock. *Running* on it sets it back.
+Somebody lies unconscious in front of you? A prompt offers one of your bandages.
+Died? You wake up near a clinic, with a *hospital bill*. With *Economy & money balancer* on, unpaid bills become debts.
+It also runs in *missions*, so go prepared. *Light* never kills you by bleeding.

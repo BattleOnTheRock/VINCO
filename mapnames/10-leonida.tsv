@@ -1,0 +1,735 @@
+# Names of places and streets with a position, for printing on the map. Format: map-names.md
+# Positions: GTA VI Landmarks Data / gtageolib by gtadb.org and contributors, https://github.com/rolux/gtageolib, CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). Changed: label points, angles, size classes worked out from the shapes and roads. This file stays under CC BY 4.0.
+# source gtadb = the name is also in the game's own list of names; gtadb? = uncertain: not found there (a name of the
+# community), or a piece of street far away from the rest of that street.
+# label: the game's own text label of the street (street-names by the Street Names authors, https://github.com/DarthPotato/street-names, MIT licence, text in NOTICE.md), for markers in the game's language.
+# Metres, x east, y north. angle: degrees counter-clockwise from east. room: metres of straight space along the text.
+# In the game's list but without a known position, so not in here: Barracuda Way, Calle Paraíso, Emeline Cswy, Hardin Rd, Matchweed Rd, Milano Cswy, Moreau Ave, NW 12th Pl, Old Chickesaw Rd, Old Reef Rd, Port Vice City Tunnel, Rialto Way, Riverview Dr, Salt Marsh Ct, Salton St, Wonder Way
+kind	x	y	angle	size	name	source	room	label	name_de	name_es
+state	-3175.0	1250.0	0	1	Leonida	gtadb	11600
+county	-5765.0	3050.0	0	2	Kelly County	gtadb	7440
+county	-710.0	4190.0	0	2	Leonard County	gtadb	2940
+county	-3810.0	7450.0	0	2	Lummox County	gtadb	5900
+county	-4975.0	-5010.0	0	2	Mariana County	gtadb	6640
+county	-825.0	-490.0	0	2	Vice-Dale County	gtadb	6640
+region	-6490.0	2670.0	0	2	Gellhorn	gtadb	3380
+region	-4395.0	-3490.0	0	2	Grassrivers	gtadb	2200
+region	-7025.0	-6470.0	0	2	Leonida Keys	gtadb	3760
+town	-2945.0	3930.0	0	3	Ambrosia	gtadb	960
+town	-1285.0	2690.0	0	3	Belville	gtadb	1320
+town	-4000.0	8430.0	0	3	Bonanza	gtadb?	340
+town	-3265.0	8010.0	0	3	Buck Creek	gtadb?	360
+town	-3995.0	710.0	0	3	Buckskin	gtadb?	1440
+town	-6840.0	210.0	0	3	Capri	gtadb	1140
+town	-5430.0	6870.0	0	3	Grayson	gtadb	580
+town	-2845.0	-3330.0	0	3	Hamlet	gtadb	1200
+town	-2545.0	-6030.0	0	3	Key Lento	gtadb	400
+town	-1010.0	6470.0	0	3	Millport	gtadb	860
+town	-3560.0	7970.0	0	3	Moreau Point	gtadb?	300
+town	-2930.0	7430.0	0	3	Piedmont	gtadb?	380
+town	-6460.0	3770.0	0	3	Port Gellhorn	gtadb	620
+town	-6405.0	-6330.0	0	3	Southwind	gtadb	200
+town	-370.0	-3290.0	0	3	Stiltside	gtadb?	20
+town	1655.0	1110.0	0	3	Vice Beach	gtadb	840
+town	-700.0	-110.0	0	2	Vice City	gtadb	1220
+town	-520.0	4810.0	0	3	Waning Sands	gtadb	1420
+area	-8180.0	-550.0	0	4	Belpoint	gtadb	620
+area	-4950.0	-1770.0	0	4	Big Pine	gtadb	1220
+area	-2760.0	-2330.0	0	4	Bluegrass	gtadb	820
+area	-4595.0	-970.0	0	4	Breakwater Quarry	gtadb	2400
+area	-3200.0	1430.0	0	4	Buckskin Swamp	gtadb	340
+area	-280.0	2930.0	0	4	East Belville	gtadb?	980
+area	-6015.0	-10.0	0	4	East Capri	gtadb?	600
+area	-1445.0	7570.0	0	4	East Moreau	gtadb?	760
+area	-3450.0	2590.0	0	4	Emerald Springs	gtadb	1500
+area	-4305.0	4130.0	0	4	Frogswater	gtadb	1760
+area	-5465.0	5310.0	0	4	Manifest Canyon	gtadb	1640
+area	-1770.0	6570.0	0	4	Millport Forest	gtadb?	900
+area	-3500.0	7830.0	0	4	Moreau	gtadb	1820
+area	-3640.0	6390.0	0	4	Mount Kalaga National Park	gtadb	2540		Nationalpark Mount Kalaga	Parque Nacional Mount Kalaga
+area	-1325.0	3970.0	0	4	North Belville	gtadb?	1520
+area	-5585.0	3690.0	0	4	North Gellhorn	gtadb?	1320
+area	-5170.0	6670.0	0	4	North Grayson	gtadb?	540
+area	-3835.0	5490.0	0	4	North Kelly Vineyards	gtadb?	1640
+area	-2220.0	5790.0	0	4	North Leonard County	gtadb	1100
+area	-2880.0	-4230.0	0	4	Pelican Valley	gtadb	540
+area	-325.0	5810.0	0	4	Richard Barebone State Park	gtadb	640		Naturpark Richard Barebone	Parque estatal Richard Barebone
+area	-9250.0	3150.0	0	4	Sandbars	gtadb	180
+area	-5175.0	2090.0	0	4	South Gellhorn	gtadb?	800
+area	-5625.0	6210.0	0	4	South Grayson	gtadb?	800
+area	-5680.0	750.0	0	4	South Kelly County	gtadb	1740
+area	-1965.0	1790.0	0	4	South Leonard County	gtadb	1360
+area	-2065.0	7410.0	0	4	Tallaloko	gtadb	800
+area	-1620.0	-3730.0	0	4	Tortoise Head	gtadb?	420
+area	-2620.0	-690.0	0	4	Vice City International Airport	gtadb?	2260		Internationaler Flughafen Vice City	Aeropuerto Internacional de Vice City
+area	-6560.0	2030.0	0	4	West Gellhorn	gtadb?	2060
+area	-4285.0	130.0	0	4	West Vice-Dale County	gtadb	1560
+area	-7500.0	3210.0	0	4	Wild Hog Point	gtadb	500
+district	-2205.0	590.0	0	4	Balsero	gtadb	1240
+district	-390.0	1110.0	0	4	Bayside	gtadb	300
+district	-735.0	1030.0	0	4	Crosstown	gtadb	400
+district	-175.0	2190.0	0	4	Decor District	gtadb	520
+district	-605.0	-50.0	0	4	Downtown	gtadb	880		Innenstadt	Centro
+district	-925.0	1530.0	0	4	La Perle	gtadb	480
+district	600.0	2370.0	0	4	Leaf Links	gtadb	620
+district	-1195.0	110.0	0	4	Little Cuba	gtadb	400
+district	-1095.0	5710.0	0	4	Mount Hailes	gtadb	1080
+district	1735.0	450.0	0	4	Ocean Beach	gtadb	1000
+district	-1080.0	-2150.0	0	4	Peacock Bay	gtadb	980
+district	-1150.0	-2530.0	0	5	Peacock Estates	gtadb	180
+district	885.0	-550.0	0	4	Port Vice City	gtadb	1480		Hafen von Vice City	Puerto de Vice City
+district	-1330.0	890.0	0	4	Rockridge	gtadb	780
+district	-355.0	4710.0	0	4	Sabal Palms	gtadb?	920
+district	-1835.0	-10.0	0	4	Salton	gtadb	1160
+district	-1830.0	-2150.0	0	4	Southside	gtadb	580
+district	-345.0	1870.0	0	4	Stockyard	gtadb	320
+district	-910.0	-1130.0	0	4	Tequesta	gtadb	660
+district	-140.0	-1010.0	0	4	Tequesta Retreat	gtadb	500
+district	-2840.0	850.0	0	5	Tisha-Wocka	gtadb?	580
+district	545.0	4030.0	0	4	Vinewood Beach	gtadb	320
+district	1160.0	2050.0	0	4	Washington Beach	gtadb	1020
+island	-4705.0	-7330.0	0	4	Abismo Key	gtadb	1080
+island	770.0	2990.0	0	5	Atlantic Island	gtadb	380
+island	-6255.0	-2090.0	0	4	Bobcat Key	gtadb	280
+island	865.0	1350.0	0	5	Casanova Island	gtadb	360
+island	210.0	1210.0	0	5	Catalan Island	gtadb	420
+island	-205.0	-1950.0	0	4	Catalan Key	gtadb	680
+island	-1645.0	-4990.0	0	4	Corsair Key	gtadb	280
+island	-8455.0	2250.0	0	4	Crude Islands	gtadb	840
+island	1900.0	-1250.0	0	4	Dalton Island	gtadb	580
+island	-7370.0	5110.0	0	4	Draper Island	gtadb	1220
+island	-5435.0	8310.0	0	4	Featherstone Islands	gtadb	1600
+island	1055.0	3130.0	0	5	Flamingo Island	gtadb	280
+island	-1560.0	8330.0	0	4	Frampton Islands	gtadb	1420
+island	580.0	-1290.0	0	4	Gloriana Key	gtadb	700
+island	-6985.0	-6610.0	0	4	Goose Key	gtadb	1040
+island	-2555.0	8650.0	0	4	Hyde Island	gtadb	640
+island	585.0	6170.0	0	4	Little Hardin Island	gtadb	160
+island	-4410.0	-6830.0	0	4	Maroon Key	gtadb	420
+island	1560.0	1710.0	0	5	Oldby Island	gtadb	380
+island	1055.0	2070.0	0	5	Penmarch Isle	gtadb	640
+island	-5720.0	-6370.0	0	4	Permit Keys	gtadb	1180
+island	515.0	1230.0	0	4	Rialto Islands	gtadb	1200
+island	-8105.0	-5970.0	0	4	Riquezas Keys	gtadb	1480
+island	-3210.0	8670.0	0	4	Saint Attaway Islands	gtadb	740
+island	795.0	930.0	0	5	Salton Memorial Island	gtadb	120
+island	160.0	5290.0	0	4	Sharktooth Island	gtadb	140
+island	-3380.0	-5810.0	0	4	Shoeless Keys	gtadb	1260
+island	775.0	490.0	0	4	Starfish Island	gtadb	480
+island	545.0	1230.0	0	5	Vespucci Island	gtadb	240
+island	1520.0	2050.0	0	5	Washington Island	gtadb	340
+island	315.0	270.0	0	4	Waxman Island	gtadb	360
+island	-6660.0	6170.0	0	4	Zephyr Islands	gtadb	1100
+nature	-3360.0	6230.0	0	4	Mount Kalaga	gtadb?	980
+nature	-4235.0	6350.0	0	4	Stone Hills	gtadb?	1000
+nature	-2645.0	6230.0	0	4	Switchback Point	gtadb?	480
+water	-4060.0	7410.0	0	5	Adler Creek	gtadb	1060
+water	3300	6000	0	1	Atlantic Ocean	gtadb	3000		Atlantischer Ozean	Océano Atlántico
+water	-3241.7	-3938.3	-45	5	Atlee River	gtadb	260
+water	-1852.7	2560.6	-25	5	Belville Canal	gtadb	120
+water	-4786.5	-2073.5	-45	5	Big Pine Creek	gtadb	280
+water	-6952.4	-1118.3	-35	5	Bobcat Bight	gtadb	1000
+water	-5890.0	-2610.0	0	5	Bobcat Creek	gtadb	180
+water	-8320.0	2930.0	0	4	Borrachero Sound	gtadb	1660
+water	-2206.3	-4195.2	10	5	Bright Maw Pass	gtadb	480
+water	-5798.2	1361.8	45	5	Burial Creek	gtadb	360
+water	-2600.0	-4370.0	0	4	Cannon Sound	gtadb	180
+water	-7995.0	830.0	0	4	Capri Sound	gtadb	1720
+water	-3592.3	-927.7	-45	5	Caprice City Canal	gtadb	680
+water	-670.0	-2370.0	0	4	Catalan Bay	gtadb	940
+water	-3488.3	-4782.5	-30	5	Cottonmouth Lake	gtadb	640
+water	-7430.0	4170.0	0	4	Draper Bay	gtadb	740
+water	-2387.7	3994.6	-20	5	Edge Canal	gtadb	280
+water	-1677.0	-1617.0	45	5	Elysian Creek	gtadb	400
+water	-4411.2	2041.7	70	5	Emerald River	gtadb	400
+water	-6722.5	3857.6	60	5	Fotheringham Inlet	gtadb	440
+water	-1318.5	-2735.1	-55	5	Fuzzard Drain Canal	gtadb	400
+water	-3295.0	-5790.0	0	4	Gambit Bay	gtadb	1120
+water	-4240.0	-3210.0	0	5	Gavin's Creek	gtadb	260
+water	-7581.8	-6323.2	75	5	Gooseneck Channel	gtadb	1100
+water	-9900	-2500	0	1	Gulf of Leonida	gtadb	3000		Golf von Leonida	Golfo de Leonida
+water	-4045.0	-4330.0	0	5	Gullet Marsh	gtadb	480
+water	-2880.6	6732.7	-65	5	Kalaga Reservoir	gtadb	240
+water	-1780.0	7810.0	0	5	Kalaga River	gtadb	140
+water	-3412.7	3049.3	-15	5	Kelly River	gtadb	460
+water	-1955.0	4830.0	0	4	Lake Leonida	gtadb	1160		Leonidasee	Lago Leonida
+water	-1595.0	7010.0	0	4	Lake Tallaloko	gtadb	280
+water	91.3	5554.8	75	5	Leith River	gtadb	880
+water	-6355.0	-4470.0	0	4	Leonida Bay	gtadb	2760
+water	-2787.4	2895.2	-80	5	Leonida Canal	gtadb	160
+water	-1500	-8000	0	1	Leonida Straits	gtadb	3000		Leonidastraße	Estrecho de Leonida
+water	-2517.7	6398.6	35	5	Lonely Creek	gtadb	240
+water	530.0	-1690.0	0	4	Manatee Bay	gtadb?	580
+water	-5510.0	4890.0	0	5	Manifest Creek	gtadb	260
+water	-4575.0	5810.0	0	5	Manifest Reservoir	gtadb	120
+water	-250.0	6870.0	0	4	Millport Basin	gtadb	1140
+water	-2485.0	8050.0	0	4	Moreau Cove	gtadb?	400
+water	-2675.0	8270.0	0	5	Moreau River	gtadb	800
+water	-6841.7	750.9	-10	5	Muspachee River	gtadb	740
+water	-5445.0	-350.0	0	5	Nehrling River	gtadb	920
+water	-4475.0	-2870.0	0	5	North Heron River	gtadb	440
+water	-4250.0	8810.0	0	4	Okchiloha Bay	gtadb	1940
+water	-2110.0	8930.0	0	4	Partridge Bay	gtadb	980
+water	-1346.2	-2386.8	40	5	Pavo Canal	gtadb	320
+water	-4312.1	-3714.5	65	5	Pelican River	gtadb	960
+water	-1170.0	-4030.0	0	4	Peregrine Bay	gtadb	300
+water	-975.0	-2930.0	0	5	Peregrine Pass	gtadb	400
+water	-3830.0	6795.4	60	5	Pike River	gtadb	460
+water	-4015.0	5950.0	0	5	Purkiss Pool	gtadb	160
+water	-1436.0	1355.0	30	5	S-17 Canal	gtadb	660
+water	-6185.0	6650.0	0	4	San Malo Bay	gtadb	680
+water	-5839.7	4876.1	-5	5	Saputka River	gtadb	340
+water	-4685.0	-3490.0	0	5	Shell Bayou	gtadb	160
+water	-6326.4	-6741.5	35	5	Southwind Creek	gtadb	220
+water	-1020.0	6790.0	0	5	Tallaloko River	gtadb	380
+water	-3927.1	-402.8	-55	5	Three Toe Lake	gtadb	420
+water	-5490.0	-2590.0	0	4	Tola Bay	gtadb	380
+water	-6515.0	350.0	0	5	Tortoise Lake	gtadb	160
+water	-2967.3	-3760.6	-25	5	Turkey Creek	gtadb	120
+water	-1124.9	4578.5	-35	5	Tybee Channel	gtadb	280
+water	-1292.5	-151.0	-60	5	Vice City River	gtadb	360
+water	-4730.0	-3330.0	0	3	Watson Bay	gtadb	1340
+water	-4310.0	-4490.0	0	4	Wetman Bay	gtadb	340
+water	-7415.0	3490.0	0	5	Wild Hog Inlet	gtadb	480
+route	-3824.5	3214.0	-32.6	4	CR 62	gtadb	1091	0x8A4382C9
+route	-2433.2	2769.1	1.5	4	CR 62	gtadb	873	0x8A4382C9
+route	-5451.3	3174.4	38.4	4	CR 62	gtadb	698	0x8A4382C9
+route	-446.7	2873.9	-4.6	4	CR 62	gtadb	559	0x8A4382C9
+route	-2916.6	5739.8	-7.9	3	I-297	gtadb	1091	0x07120C82
+route	-1162.0	6145.9	-10.0	3	I-297	gtadb	559	0x07120C82
+route	-5119.6	5820.2	-54.5	3	I-297	gtadb	286	0x07120C82
+route	-2482.3	7915.9	86.5	3	I-297	gtadb	60	0x07120C82
+route	-129.8	2883.6	48.1	3	I-297	gtadb	44	0x07120C82
+route	-6317.4	2267.4	-88.6	3	I-404	gtadb	2665	0x64D0D0D6
+route	-4477.3	336.9	-4.4	3	I-404	gtadb	2132	0x64D0D0D6
+route	-2666.5	245.3	-0.2	3	I-404	gtadb	1705	0x64D0D0D6
+route	-884.0	550.1	8.8	3	I-404	gtadb	698	0x64D0D0D6
+route	-6192.2	4375.7	70.5	3	I-404	gtadb	183	0x64D0D0D6
+route	-59.4	4588.1	-76.3	3	I-97	gtadb	2665	0xEEB86544
+route	-923.7	296.5	84.9	3	I-97	gtadb	1705	0xEEB86544
+route	-1380.5	-1454.6	73.9	3	I-97	gtadb	1364	0xEEB86544
+route	-51.8	2778.6	60.4	3	I-97	gtadb	873	0xEEB86544
+route	-2268.0	-3035.0	88.5	3	I-97	gtadb	286	0xEEB86544
+route	-738.5	3369.1	88.0	4	SR-120	gtadb	1364	0xB9B0FA70
+route	-1619.9	1418.4	37.8	4	SR-120	gtadb	1091	0xB9B0FA70
+route	228.2	4244.6	20.9	4	SR-120	gtadb	117	0xB9B0FA70
+route	-2604.3	2596.9	87.0	4	SR-25	gtadb	1364	0x5F19F64A
+route	-2734.9	1239.6	-87.7	4	SR-25	gtadb	873	0x5F19F64A
+route	-1400.8	80.3	38.1	4	SR-25	gtadb	229	0x5F19F64A
+route	-2269.0	5412.2	24.3	4	SR-27	gtadb	1091	0xA4C2440C
+route	-1622.0	4226.0	40.3	4	SR-27	gtadb	559	0xA4C2440C
+route	-3742.3	5442.2	-65.0	4	SR-27	gtadb	183	0xA4C2440C
+route	-4519.8	3544.9	-87.3	4	SR-32	gtadb	873	0x8976A784
+route	-3467.6	2754.0	0.7	4	SR-32	gtadb	559	0x8976A784
+route	-5999.9	4407.0	-22.7	4	SR-32	gtadb	229	0x8976A784
+route	-6602.2	5337.2	8.9	4	SR-45	gtadb	873	0x9AC032E7
+route	-5764.8	6474.5	-85.1	4	SR-45	gtadb	229	0x9AC032E7
+route	-5420.3	6709.5	40.0	4	SR-73	gtadb	559	0xD208463A
+route	-5740.6	5301.0	-40.4	4	SR-73	gtadb	229	0xD208463A
+route	-2313.5	-4720.0	-68.0	4	US-1	gtadb	1091	0x84033213
+route	-2406.3	-3281.5	78.9	4	US-1	gtadb	873	0x84033213
+route	-1777.5	1431.0	27.2	4	US-10	gtadb	1705	0x27979127
+route	559.3	1967.0	-0.3	4	US-10	gtadb	698	0x27979127
+route	-2888.1	510.7	-64.5	4	US-10	gtadb	286	0x27979127
+route	-6095.0	399.6	49.7	4	US-183	gtadb	1364	0x2D45FEDC
+route	-4811.0	2150.2	-86.8	4	US-183	gtadb	1091	0x2D45FEDC
+route	-5242.7	3378.8	-66.8	4	US-183	gtadb	286	0x2D45FEDC
+route	-2858.7	2088.1	84.6	4	US-35	gtadb	2665	0xF5F7F738
+route	-2792.9	5393.5	-80.1	4	US-35	gtadb	873	0xF5F7F738
+route	-2694.7	3452.5	75.0	4	US-35	gtadb	873	0xF5F7F738
+route	-2817.6	488.2	-65.4	4	US-35	gtadb	698	0xF5F7F738
+route	-1513.0	-1606.4	-87.6	4	US-35	gtadb	698	0xF5F7F738
+route	-1730.7	-232.0	-36.2	4	US-35	gtadb	286	0xF5F7F738
+route	-3288.2	7526.6	30.5	4	US-628	gtadb	1364	0x2B28DCAC
+route	-5020.8	6478.4	57.2	4	US-628	gtadb	1091	0x2B28DCAC
+route	-1985.5	7685.1	-13.2	4	US-628	gtadb	447	0x2B28DCAC
+route	-1216.0	6577.0	50.7	4	US-628	gtadb	447	0x2B28DCAC
+route	-2238.0	2933.3	0.1	4	US-70	gtadb	1091	0x7E8618D9
+route	-4018.8	3565.9	-27.4	4	US-70	gtadb	873	0x7E8618D9
+route	-133.6	3611.6	69.5	4	US-70	gtadb	559	0x7E8618D9
+route	-5049.9	4495.9	79.9	4	US-70	gtadb	286	0x7E8618D9
+route	-987.9	2263.0	-17.8	4	US-7A	gtadb	447	0x53C8C21E
+route	-3682.1	-2526.0	-35.8	4	US-82	gtadb	1705	0x1C176CEA
+route	-6076.2	-859.4	-51.3	4	US-82	gtadb	1364	0x1C176CEA
+route	-4961.0	-1541.2	-8.1	4	US-82	gtadb	559	0x1C176CEA
+route	-2395.5	-2935.0	32.9	4	US-82	gtadb	229	0x1C176CEA
+route	-6698.4	4278.4	-77.3	4	US-9	gtadb	1705	0xEA7DDF20
+route	-6365.8	2998.0	-64.7	4	US-9	gtadb	358	0xEA7DDF20
+street	-2754.2	4073.9	-62.9	6	Acacia St	gtadb	247	0x65954F46
+street	1174.9	99.5	14.2	5	Admiral Cswy	gtadb	644	0xC2095F2F
+street	-136.7	564.4	-11.6	5	Admiral Cswy	gtadb	515	0xC2095F2F
+street	475.0	129.2	-15.8	5	Admiral Cswy	gtadb	169	0xC2095F2F
+street	250.7	392.5	-61.0	5	Admiral Dr	gtadb	220	0x64A93EFE
+street	-4354.7	-7043.6	86.5	6	Aerostat Rd	gtadb	378	0x848A1671
+street	-2552.4	-1922.3	17.6	6	Alligator Pear Ln	gtadb	467	0x8CC9DD48
+street	-2872.7	-4090.4	40.0	6	Aminita Rd	gtadb	429	0x27E83479
+street	280.8	1240.0	58.1	6	Arancia Ct	gtadb	43	0x083D3469
+street	-6616.9	-23.4	-15.7	6	Arowana St	gtadb	90	0x99B6C665
+street	-2709.4	4052.6	26.6	6	Ash Ln	gtadb	60	0x51E8E89C
+street	1857.5	620.7	85.3	5	Atlantic Ave	gtadb	1006	0x582A3F5D
+street	1293.1	2528.4	-43.8	5	Atlantic Ave	gtadb	1006	0x582A3F5D
+street	277.0	2972.1	8.4	5	Atlantic Ave	gtadb	805	0x582A3F5D
+street	1862.7	1446.8	-86.7	5	Atlantic Ave	gtadb	412	0x582A3F5D
+street	1767.7	-95.1	82.4	5	Atlantic Ave	gtadb	77	0x582A3F5D
+street	1818.7	902.0	84.9	6	Atlantic Ct	gtadb	378	0xB05BBA8B
+street	-6460.7	3834.0	-13.9	6	Aurora Ln	gtadb	32	0x6EAF641B
+street	-6682.0	-50.5	-16.0	6	Azalea St	gtadb	198	0xE31B0BC3
+street	1683.1	1538.8	1.7	5	Azelia St	gtadb	309	0xB7347A2F
+street	-628.4	-1677.8	-12.9	4	Barentine Dr	gtadb	644	0x95E87BD2
+street	1716.6	1399.5	6.8	5	Barlow St	gtadb	603	0x504D229D
+street	-4940.7	-3361.9	36.4	6	Barnacle Ln	gtadb	155	0xF090C1DD
+street	315.3	-512.3	6.6	5	Basin Dr	gtadb	141	0x988D092B
+street	-6879.1	3765.7	-36.9	6	Bastion St	gtadb	141	0xBF56DD32
+street	-4541.0	-3017.6	-87.7	6	Baypoint Rd	gtadb	46	0xFDB16788
+street	-1253.9	-860.2	-19.5	5	Bayside Dr	gtadb	671	0x63DA9F82
+street	-6763.8	56.7	70.7	5	Bayview Ave	gtadb	302	0xFF0F5436
+street	-6547.3	3854.3	-1.1	6	Baywood Rd	gtadb	112	0xE907F2A2
+street	-6876.0	219.7	79.8	5	Beacon Cir	gtadb	91	0xFDBE723A
+street	-1255.3	6877.8	73.3	5	Bear Hollow Dr	gtadb	158	0xDE3C627A
+street	-4998.1	-3178.3	-47.6	5	Beaumont Ave	gtadb	330	0xCF2011CD
+street	-2421.3	-5919.1	-36.1	6	Binnacle St	gtadb	99	0xE897A07F
+street	-3234.5	3873.6	-17.0	6	Birch St	gtadb	343	0x4C51200C
+street	-5598.4	-1329.7	-2.0	5	Bogwood Rd	gtadb	57	0x290117F8
+street	1463.9	2066.6	-82.5	5	Bonita Ct	gtadb	247	0x641D7B24
+street	-2536.0	-6086.2	-30.1	6	Booty Rd	gtadb	72	0x844D7990
+street	-2758.2	-4326.1	88.9	6	Boundary Rd	gtadb	193	0x28781E70
+street	139.0	338.4	-72.7	6	Bowsprit St	gtadb	99	0xEC019885
+street	-785.3	1081.3	49.3	6	Briarwood Ct	gtadb	63	0x7233B372
+street	-4535.0	-3209.3	-86.8	6	Buckeye Rd	gtadb	220	0x0FF2297D
+street	-3035.6	-6578.1	-57.8	6	Bullshark Ln	gtadb	92	0x45ACFA31
+street	-2916.6	-3366.5	58.5	6	Bush Ct	gtadb	48	0x7F51FDCF
+street	-3259.9	-4319.8	7.0	6	Bushwack Rd	gtadb	242	0x28FEAF0F
+street	-6171.9	3147.2	-1.2	5	Butternut Rd	gtadb	211	0x825C137E
+street	-5547.1	3521.8	70.7	5	Butternut Rd	gtadb	211	0x825C137E
+street	1570.0	1213.1	8.6	5	Cabega St	gtadb	309	0xF650203C
+street	-1987.1	-2581.9	-80.2	5	Calderone Ave	gtadb	872	0x2FAB7F3D
+street	-890.4	1745.8	-52.8	4	Caledonia Blvd	gtadb	1173	0x8BB5308F
+street	-2141.1	3370.4	-87.9	4	Caledonia Blvd	gtadb	751	0x8BB5308F
+street	-2231.8	-5598.2	-31.8	6	Calypso Ave	gtadb	155	0xA0C4BE41
+street	-6358.9	-6425.1	21.8	6	Cangrejo St	gtadb	99	0x40B55969
+street	-544.1	3795.5	-49.9	5	Caravel Ct	gtadb	2046	0x3ABE1031
+street	-988.3	4385.9	-47.9	5	Caravel Ct	gtadb	429	0x3ABE1031
+street	-30.9	3153.8	-39.7	5	Caravel Ct	gtadb	275	0x3ABE1031
+street	-3152.2	-1226.7	-36.5	4	Cargo Rd	gtadb	838	0xA75BBE71
+street	-3403.2	854.1	44.2	4	Cargo Rd	gtadb	671	0xA75BBE71
+street	-1925.3	1586.2	31.1	4	Cargo Rd	gtadb	671	0xA75BBE71
+street	-1888.0	-1660.7	-3.9	4	Cargo Rd	gtadb	112	0xA75BBE71
+street	-4866.3	-7204.7	-15.1	6	Cascade Dr	gtadb	429	0x145B4D8B
+street	-6562.2	8.0	77.1	5	Cassia St	gtadb	247	0x73995FC3
+street	174.7	3089.1	75.1	5	Catalan Blvd	gtadb	1006	0x64BAE9FC
+street	-230.2	1775.5	59.8	5	Catalan Blvd	gtadb	805	0x64BAE9FC
+street	-414.8	46.9	-87.8	5	Catalan Blvd	gtadb	805	0x64BAE9FC
+street	231.1	3850.3	-78.7	5	Catalan Blvd	gtadb	644	0x64BAE9FC
+street	-519.4	-677.4	66.2	5	Catalan Blvd	gtadb	330	0x64BAE9FC
+street	-545.3	1013.2	85.7	5	Catalan Blvd	gtadb	211	0x64BAE9FC
+street	-252.3	-110.4	-22.2	6	Catalan Way	gtadb	155	0x1BF9C205
+street	-6395.4	3312.9	14.1	6	Cavalry St	gtadb	176	0x5B1866C7
+street	-3720.5	7934.4	-89.7	6	Cedar Banks Rd	gtadb	158	0x85DEA64B
+street	-3201.9	4101.8	2.3	6	Cedar St	gtadb	343	0x178A64FB
+street	-1351.8	2747.5	88.7	5	Chastity Ave	gtadb	644	0xA079E462
+street	-1261.7	3507.3	-88.5	5	Chastity Ave	gtadb	412	0xA079E462
+street	-1428.1	4204.2	-59.3	5	Chastity Ave	gtadb	211	0xA079E462
+street	-990.5	6191.9	-16.4	6	Chestnut Dr	gtadb	242	0xEF6C476A
+street	-6363.9	3466.5	16.6	6	Chickweed St	gtadb	108	0x4790D963
+street	-2567.4	-3248.0	84.9	5	Cicada Ave	gtadb	671	0xB6740F01
+street	-1846.4	-2308.2	-6.3	5	Cicada Ave	gtadb	429	0xB6740F01
+street	-7009.4	474.8	1.8	6	Clovis Way	gtadb	176	0xAA0A71AB
+street	-7332.6	319.5	-50.5	6	Coconut Cove Ct	gtadb	135	0x1F063197
+street	-7285.4	351.3	35.0	6	Coontie Palm Ln	gtadb	116	0x98C03185
+street	-427.2	1854.8	1.9	5	Coral Ave	gtadb	603	0xA0A76358
+street	-3501.8	1828.4	80.2	6	Cottonmouth Rd	gtadb	158	0x77BA2F20
+street	-6563.9	3833.2	41.7	6	Crescent Ct	gtadb	60	0xE1DD413F
+street	-2373.7	673.1	-7.7	6	Criollo Way	gtadb	124	0x7C97C0EA
+street	-367.5	2226.3	-84.8	5	Crockett Ter	gtadb	169	0xFF3ADB76
+street	-3238.8	-1850.2	-28.2	5	Crow's Nest Ln	gtadb	751	0xA6C17D41
+street	1283.6	2634.9	-88.2	6	Cubera Ln	gtadb	61	0xE53734FE
+street	1717.1	1113.2	12.3	5	D St	gtadb	146	0xEE354F1E
+street	1683.0	897.5	-0.3	6	Dahlia Way	gtadb	112	0x19BF7112
+street	-322.9	2706.6	88.6	5	Del Rio Blvd	gtadb	515	0x001AD01C
+street	-1039.1	1387.6	85.8	5	Del Rio Blvd	gtadb	330	0x001AD01C
+street	-652.3	1998.2	60.3	5	Del Rio Blvd	gtadb	264	0x001AD01C
+street	-1723.1	991.0	-48.0	5	Del Rio Blvd	gtadb	44	0x001AD01C
+street	299.6	2554.3	53.6	6	Delamore Dr	gtadb	302	0x40065050
+street	685.6	2902.5	61.4	6	Delamore Dr	gtadb	193	0x40065050
+street	793.3	2273.9	34.8	6	Delamore Dr	gtadb	124	0x40065050
+street	-365.0	1025.2	-86.9	5	Delphino Cir	gtadb	135	0xB2956DF5
+street	-1640.4	2803.4	6.2	4	Discovery St	gtadb	644	0xA8101F83
+street	-2748.4	3913.7	28.2	6	Dogwood St	gtadb	275	0x7659AB46
+street	-1966.3	-5535.0	56.2	6	Dolphin Dr	gtadb	275	0xD1DFB286
+street	1309.4	2698.6	-46.9	6	Dominoe St	gtadb	112	0xAAC7FD3A
+street	-5012.4	-7300.3	1.1	6	Douglas Dr	gtadb	343	0xF021C552
+street	-6762.0	162.0	-20.9	5	East Buckley Dr	gtadb	211	0x847689C2
+street	-1804.4	-3181.6	-43.1	6	East Canal St	gtadb	286	0x8756A9BA
+street	-6771.1	329.3	36.6	5	East Mariana Ave	gtadb	225	0x4EFFBB28
+street	-526.3	-190.2	2.9	5	East Royale St	gtadb	246	0xC5908276
+street	-2120.8	-5288.7	12.3	6	Egret Ln	gtadb	90	0xBBC283F6
+street	-1647.7	-2021.7	-86.1	5	El Joven Blvd	gtadb	697	0x2AC27D49
+street	-1630.5	-1181.5	-76.6	5	El Joven Blvd	gtadb	286	0x2AC27D49
+street	-3260.9	3992.6	1.1	6	Elm St	gtadb	146	0x54E3ED62
+street	-3892.6	2437.5	72.2	5	Emerald Springs Dr	gtadb	618	0x42F0B97B
+street	-4595.0	1696.3	1.8	5	Emerald Springs Dr	gtadb	396	0x42F0B97B
+street	-2078.5	-3119.5	39.9	5	Emory Ave	gtadb	309	0xBA3C8D37
+street	-1561.4	-2492.3	59.5	5	Emory Ave	gtadb	247	0xBA3C8D37
+street	1904.8	941.6	-6.0	5	Escalera St	gtadb	242	0x40CFCF76
+street	-614.5	4588.2	-2.9	5	Fairview Dr	gtadb	472	0xC81107F1
+street	-1199.7	4980.8	-70.9	5	Fairview Dr	gtadb	99	0xC81107F1
+street	-1438.6	2585.9	-18.6	5	Faith Rd	gtadb	176	0x3E6BD296
+street	-2779.2	-2066.7	-72.5	5	Farmers Walk	gtadb	1006	0x8358192D
+street	-3117.7	-1368.9	-35.9	5	Farmers Walk	gtadb	412	0x8358192D
+street	1856.7	801.0	-12.1	5	Fig St	gtadb	286	0xCFD64FB9
+street	940.1	3215.7	-55.1	5	Flamingo Pkwy	gtadb	1362	0x37897EBF
+street	206.0	4745.0	-78.9	5	Flamingo Pkwy	gtadb	697	0x37897EBF
+street	547.4	3827.6	-59.0	5	Flamingo Pkwy	gtadb	446	0x37897EBF
+street	-2932.2	6839.2	-41.0	5	Forest Mill Rd	gtadb	601	0x62E0987C
+street	-4145.3	7049.0	-12.0	5	Forest Mill Rd	gtadb	385	0x62E0987C
+street	-882.4	6474.9	-62.7	5	Forest Mill Rd	gtadb	308	0x62E0987C
+street	-1659.3	6386.0	41.5	5	Forest Mill Rd	gtadb	197	0x62E0987C
+street	-2513.4	-3208.4	-3.3	5	Formosa Ave	gtadb	472	0x5DF56D78
+street	-6710.5	282.0	-56.1	5	Fortuna St	gtadb	275	0x66BF707F
+street	-1142.5	-2619.6	-51.7	6	Gable Dr	gtadb	275	0x2D05CFB0
+street	-2005.7	-5545.2	-28.3	6	Gale St	gtadb	63	0x127F5358
+street	-2666.9	-3297.6	-3.3	6	Galerina St	gtadb	738	0x288CF819
+street	-1219.5	649.2	-49.6	5	Gallery Pl	gtadb	37	0x2FA328EB
+street	-6916.5	3857.1	53.4	5	Gellhorn Ave	gtadb	515	0x9FFE6300
+street	-6385.8	4349.5	58.9	5	Gellhorn Ave	gtadb	412	0x9FFE6300
+street	-6456.7	3600.0	15.5	6	Glenwood Ave	gtadb	211	0xED31E47E
+street	610.8	-1929.8	16.8	5	Gloriana Key Rd	gtadb	515	0xD8F75C4D
+street	-1627.1	2873.7	35.6	6	Grace Ave	gtadb	309	0x736056D4
+street	1758.5	642.1	-6.5	5	Grape St	gtadb	429	0xAE36D08C
+street	-1218.0	3965.3	-1.6	4	Great Plain Rd	gtadb	939	0xA0E717A1
+street	-2786.5	-3398.1	85.1	5	Grisette Ave	gtadb	412	0x4039F092
+street	-2578.2	-6196.2	-30.2	6	Grouper Ln	gtadb	90	0x3FE448E2
+street	498.9	-456.4	-17.8	5	Gulf St	gtadb	469	0xA588008F
+street	-3144.0	-6657.1	-56.1	6	Gunwale Ln	gtadb	82	0xF17DC79E
+street	-212.9	-1027.1	73.5	6	Harbor Cove Dr	gtadb	36	0x0ACD20B9
+street	332.2	-1508.8	10.4	4	Harbor Key Loop	gtadb	805	0x5CAE989A
+street	-847.9	-1491.4	-18.3	6	Harbor Sound Dr	gtadb	264	0xA0237206
+street	377.0	-703.1	-14.7	5	Harbor St	gtadb	198	0xB51E1DB2
+street	-281.0	-1179.8	45.1	6	Harbor View Ct	gtadb	88	0xAA4094DE
+street	1412.7	648.2	-87.4	5	Harborside Ave	gtadb	939	0xE8914661
+street	-1267.2	2665.4	2.5	5	Harmony Dr	gtadb	275	0xFC182FC4
+street	-4812.6	-3108.4	-53.2	6	Harrows Ct	gtadb	31	0x239B23BC
+street	-3269.4	1810.6	-68.4	5	Hickory Rd	gtadb	536	0x72AC833F
+street	-3827.8	2236.8	-1.0	5	Hickory Rd	gtadb	275	0x72AC833F
+street	1800.2	493.2	-7.6	5	Huevo St	gtadb	275	0x6E9C03C2
+street	-6685.2	-337.2	15.0	6	Ibis Ln	gtadb	98	0x6AE12B0F
+street	-6832.9	3704.2	8.5	6	Ignatius Rd	gtadb	193	0xD79648C2
+street	1796.7	334.7	-3.9	5	Indigo St	gtadb	198	0xAF1F9F48
+street	-6696.1	4009.7	-61.3	6	Ironside Brg	gtadb	135	0xAE917E23
+street	-1075.7	6528.5	-17.7	6	Jackson Lane	gtadb	79	0xA28D7E0E
+street	1718.8	-5.9	-3.3	5	Jasmina Blvd	gtadb	330	0xD823E294
+street	-3667.6	-3133.5	8.8	5	Jupiter Rd	gtadb	671	0xDE8CC8CA
+street	-2132.8	-5386.2	-1.7	6	Keelhaul Ln	gtadb	124	0xBABABBA6
+street	-6435.5	3893.6	87.6	6	Kindly Way	gtadb	90	0x768E4534
+street	-4818.8	-2970.3	-29.8	6	Kingston Rd	gtadb	378	0xD630423D
+street	1744.1	-135.4	1.0	5	Koko Blvd	gtadb	309	0x1816C6C8
+street	-2690.2	-6175.2	-35.2	6	Laguna Ln	gtadb	81	0x72576A04
+street	-2638.0	4249.9	-62.3	6	Lakewood Way	gtadb	264	0x1AB35D11
+street	-6390.4	-6346.1	25.4	6	Langosta St	gtadb	99	0x9FD161DB
+street	-2959.0	-6426.4	-49.4	6	Lemon St	gtadb	72	0x627A2284
+street	-2237.7	979.1	13.8	5	Leone St	gtadb	343	0xD450B710
+street	-2743.3	-3527.8	85.0	5	Lepiota Way	gtadb	81	0x0549AC7B
+street	-6374.3	3764.6	-0.0	6	Lewis St	gtadb	90	0x288CCA6D
+street	-5714.3	-2677.5	-56.6	5	Loggerhead Rd	gtadb	357	0x0CAA582B
+street	-6404.4	-822.9	33.8	5	Loggerhead Rd	gtadb	357	0x0CAA582B
+street	-6351.9	-1917.7	-30.6	5	Loggerhead Rd	gtadb	146	0x0CAA582B
+street	-3115.7	-4725.1	56.0	6	Longneck Trl	gtadb	330	0x169D9ADB
+street	-5140.1	-3218.7	36.0	6	Longship Dr	gtadb	242	0x2C5866DD
+street	-1933.3	-5402.2	-25.5	6	Lookout Ln	gtadb	33	0x29FF235C
+street	-3516.8	3476.5	87.3	5	Magnolia Rd	gtadb	472	0xFFF9A5E8
+street	-3381.1	4165.1	-86.6	5	Magnolia Rd	gtadb	193	0xFFF9A5E8
+street	-2878.1	-6351.0	-45.4	6	Mahi St	gtadb	79	0x1404A840
+street	-4611.1	-3443.0	-80.5	6	Mallard Rd	gtadb	220	0x6275B502
+street	89.3	3692.2	-80.5	6	Mamey Cir	gtadb	483	0x6B6EF9D6
+street	-85.5	3644.6	-15.6	6	Mango Cir	gtadb	79	0x6B0C7504
+street	-3232.8	4109.1	-87.5	6	Maple Ln	gtadb	220	0xB2C078D2
+street	-1122.8	-1948.4	-60.7	5	Marina Vista Cir	gtadb	144	0x03EC9EC3
+street	-49.5	-507.1	-11.5	4	Mariner's Hwy	gtadb	1362	0x28770812
+street	1298.3	2477.7	70.7	5	Mariposa Ave	gtadb	264	0xA32E5CB7
+street	-2897.9	-3595.7	-12.6	6	Mayhaw St	gtadb	198	0x2897DEF5
+street	-3087.6	3914.4	89.8	6	Meadowlark Rd	gtadb	146	0x23A6D3D2
+street	-598.9	1176.5	-43.1	5	Mirimar Dr	gtadb	275	0x9FA68CF9
+street	-4559.4	5571.2	36.6	5	Moonstone Hwy	gtadb	558	0x1250C5DE
+street	-5319.3	5127.5	6.8	5	Moonstone Hwy	gtadb	446	0x1250C5DE
+street	-6031.8	4672.4	57.9	5	Moonstone Hwy	gtadb	446	0x1250C5DE
+street	-3822.0	5854.8	-42.5	5	Moonstone Hwy	gtadb	146	0x1250C5DE
+street	-625.1	1087.8	27.5	5	NE 10th St	gtadb	67	0x962B1C01
+street	-589.3	1575.7	-47.3	5	NE 13th St	gtadb	220	0x8949F710
+street	-445.4	1683.9	-27.9	5	NE 14th St	gtadb	275	0xA75EDCC5
+street	-350.8	1757.4	-30.3	5	NE 15th St	gtadb	176	0x2573C2EA
+street	-240.3	1923.9	-3.0	5	NE 16th St	gtadb	141	0x192097E8
+street	-397.7	2070.2	-2.6	5	NE 17th St	gtadb	141	0x38C2BFB1
+street	116.9	2017.3	-18.4	5	NE 17th St Ext	gtadb	246	0xB376B4D8
+street	-180.5	2154.2	7.9	5	NE 18th St	gtadb	343	0x80769BCD
+street	-390.9	2231.1	6.9	5	NE 19th St	gtadb	343	0xFE58C1AA
+street	23.7	2322.0	7.2	6	NE 19th St Ext	gtadb	71	0xD87DBE82
+street	-562.9	509.8	88.4	5	NE 1st Ave	gtadb	671	0x970A5F84
+street	-581.0	4.7	-89.2	5	NE 1st Ct	gtadb	101	0xA0BDDDFB
+street	-563.7	-55.5	5.1	5	NE 1st St	gtadb	198	0x32439F8F
+street	-413.3	2149.0	10.5	5	NE 20th St	gtadb	90	0x8828EFD6
+street	-652.5	851.4	-89.6	5	NE 2nd Ave	gtadb	275	0xBE63A525
+street	-569.1	62.1	1.8	5	NE 2nd St	gtadb	198	0x770315E5
+street	-621.0	1181.9	46.2	5	NE 3rd Ave	gtadb	429	0x0E3B44D3
+street	-571.1	174.5	4.0	5	NE 3rd St	gtadb	198	0x976F3C2B
+street	-572.9	1392.1	44.3	5	NE 4th Ave	gtadb	343	0xF4325E81
+street	-621.3	266.0	-0.1	5	NE 4th St	gtadb	81	0x243BB035
+street	-565.0	1517.8	40.3	5	NE 5th Ave	gtadb	220	0x062E1210
+street	-536.0	356.1	-1.6	5	NE 5th St	gtadb	198	0x003CF192
+street	-151.5	2183.7	-83.6	5	NE 6th Ave	gtadb	429	0x4D20FC07
+street	-561.0	454.2	2.7	5	NE 6th St	gtadb	247	0x7F94220F
+street	-548.5	518.5	-4.6	5	NE 7th St	gtadb	198	0xEDA1DDB4
+street	-587.4	822.2	-11.6	5	NE 9th St	gtadb	81	0xE403EC02
+street	-576.6	-350.1	85.1	5	NE Vice Ct	gtadb	275	0x17454ADB
+street	-1118.3	1067.3	15.3	5	NW 10th Ave	gtadb	302	0xF651F092
+street	-769.6	1691.0	38.9	5	NW 10th Ave	gtadb	99	0xF651F092
+street	-1145.7	1361.0	-89.8	6	NW 11th Pl	gtadb	112	0xAFA2358A
+street	-1119.2	1292.2	3.5	5	NW 11th St	gtadb	343	0x3357917D
+street	-1811.2	470.5	-86.0	6	NW 12th Ave	gtadb	124	0xF90D6C4C
+street	-904.0	1543.1	-48.7	5	NW 12th St	gtadb	176	0x514FFB57
+street	-1703.2	482.6	-84.0	6	NW 13th Ave	gtadb	124	0xB507D200
+street	-724.7	1725.9	-49.8	5	NW 13th St	gtadb	176	0x89D73CC4
+street	-1713.0	195.2	-42.9	5	NW 14th Ave	gtadb	155	0xB5D52943
+street	-1871.3	43.4	-33.7	5	NW 15th Ave	gtadb	302	0x143AE070
+street	-2440.0	550.3	-58.2	5	NW 15th Ave	gtadb	193	0x143AE070
+street	-1977.4	800.2	39.2	5	NW 15th St	gtadb	176	0xB92ECA3E
+street	-1475.6	-133.4	-52.9	5	NW 16th Ave	gtadb	193	0xD0821017
+street	-1714.1	560.9	12.0	4	NW 16th St	gtadb	141	0x9D8D436C
+street	-1499.4	-206.6	-55.0	5	NW 17th Ave	gtadb	302	0x8F320EB6
+street	-1909.9	391.2	5.8	5	NW 17th St	gtadb	536	0xDC4BA5A0
+street	-1577.4	-237.2	-52.5	5	NW 18th Ave	gtadb	302	0x9284C8B7
+street	-1645.5	238.6	33.2	5	NW 18th St	gtadb	112	0x06433862
+street	-1701.4	62.2	49.1	5	NW 19th St	gtadb	220	0x40ACCA13
+street	-801.6	76.5	-87.4	5	NW 1st Ave	gtadb	536	0x713E628A
+street	-1086.6	-141.3	4.8	5	NW 1st St	gtadb	198	0x017E9235
+street	-1515.7	-73.1	29.6	6	NW 20th St	gtadb	112	0xBE3ACE4E
+street	-2736.7	580.2	52.1	6	NW 21st Pl	gtadb	220	0x711ED37A
+street	-2696.5	540.5	49.4	6	NW 22nd Pl	gtadb	220	0x42184CA2
+street	-2618.5	580.1	49.7	6	NW 23rd Way	gtadb	193	0xA3AAC1D9
+street	-2691.3	432.2	49.9	6	NW 24th Pl	gtadb	68	0x285C0ED6
+street	-2661.0	428.4	47.5	6	NW 25th Pl	gtadb	85	0x36DC5094
+street	-2490.0	474.8	27.4	6	NW 26th St	gtadb	220	0x3C5F5C08
+street	-2344.1	1056.2	80.0	5	NW 27th St	gtadb	275	0x9117F63B
+street	-877.2	801.3	88.7	5	NW 2nd Ave	gtadb	90	0x88FF77EE
+street	-736.1	60.0	-0.0	5	NW 2nd St	gtadb	101	0x6D6A90DA
+street	-1086.7	168.3	-76.6	5	NW 3rd Ave	gtadb	176	0x748D7270
+street	-957.9	174.2	0.4	5	NW 3rd St	gtadb	483	0xEA9328DB
+street	-1191.8	-19.9	-85.5	5	NW 4th Ave	gtadb	536	0x87E0F293
+street	-1404.3	651.6	-50.2	5	NW 4th Ave	gtadb	141	0x87E0F293
+street	-1045.2	-374.4	5.7	5	NW 4th Ct	gtadb	127	0x265C21C1
+street	-874.2	261.1	16.2	5	NW 4th St	gtadb	101	0x232EAABE
+street	-1081.4	349.2	2.4	5	NW 5th St	gtadb	603	0x4439B3E4
+street	-1122.0	892.0	-77.1	5	NW 6th Ave	gtadb	112	0x79C71F10
+street	-763.2	444.5	0.4	6	NW 6th St	gtadb	101	0x2E63F35F
+street	-1239.6	1214.5	-89.5	5	NW 7th Ave	gtadb	112	0xAB327721
+street	-778.1	523.6	5.4	6	NW 7th St	gtadb	81	0xA1FAA6F4
+street	-1147.8	1173.9	89.1	5	NW 8th Ave	gtadb	176	0x486C01FE
+street	-1273.4	652.1	41.4	5	NW 8th Pl	gtadb	198	0x3916EBA4
+street	-1144.3	649.3	36.7	5	NW 8th St	gtadb	386	0xF45488B1
+street	-926.0	1266.6	87.6	5	NW 9th Ave	gtadb	275	0x39C3F470
+street	-949.2	830.7	1.4	5	NW 9th St	gtadb	386	0x49A9C291
+street	-1658.8	920.5	-70.6	5	NW 9th St	gtadb	54	0x49A9C291
+street	-2801.0	-6429.6	-54.2	6	Nautilus Ln	gtadb	99	0xF6FD061C
+street	506.2	1283.3	-77.2	6	Neptune Cir	gtadb	302	0x02A9C2C1
+street	-6920.1	386.2	86.7	5	North Cunningham Dr	gtadb	214	0x4A283AF9
+street	1694.0	1613.7	-63.7	5	North Thompson Ave	gtadb	162	0x59BEC22E
+street	-700.1	399.4	-85.4	5	North Vice Ave	gtadb	1173	0xF77001EA
+street	-1374.8	334.3	-85.0	5	Northbrook Dr	gtadb	446	0xCF06EB7E
+street	-1332.8	1048.4	81.5	5	Northbrook Dr	gtadb	117	0xCF06EB7E
+street	1448.4	2581.4	-42.9	5	Northside Ave	gtadb	229	0xAF914635
+street	1570.3	1511.4	24.8	5	Ocean Beach Rd	gtadb	107	0xEC4288DE
+street	-1604.3	-4932.6	52.6	5	Ocean Sound Rd	gtadb	1467	0xCC3B5CD0
+street	-889.4	-3802.3	64.2	5	Ocean Sound Rd	gtadb	1467	0xCC3B5CD0
+street	-346.9	-2791.3	52.7	5	Ocean Sound Rd	gtadb	939	0xCC3B5CD0
+street	-2032.1	-5506.4	61.5	5	Ocean Sound Rd	gtadb	246	0xCC3B5CD0
+street	-49.7	-2029.0	80.8	5	Ocean Sound Rd	gtadb	158	0xCC3B5CD0
+street	-5406.5	-3124.6	-50.6	6	Ockola Way	gtadb	112	0x874DF64D
+street	-1576.8	-4442.2	-38.5	5	Old Fort Rd	gtadb	590	0x70866D5A
+street	-2950.2	-4994.7	55.3	5	Old Fort Rd	gtadb	193	0x70866D5A
+street	-3782.4	-5158.8	-46.7	5	Old Fort Rd	gtadb	155	0x70866D5A
+street	-2401.1	-4412.4	23.5	5	Old Fort Rd	gtadb	124	0x70866D5A
+street	-6272.2	4576.1	72.5	6	Old Post Rd	gtadb	99	0xD9106264
+street	-4818.0	-3049.2	57.1	6	Old Slipway Rd	gtadb	120	0x1BF504D1
+street	1581.6	1934.2	-80.9	5	Oleander Blvd	gtadb	446	0x7184426A
+street	1064.9	2439.9	-27.8	5	Oleander Blvd	gtadb	446	0x7184426A
+street	-2770.5	887.8	6.7	4	Omega Pkwy	gtadb	2046	0x7B65D396
+street	-4539.2	907.4	-3.9	4	Omega Pkwy	gtadb	838	0x7B65D396
+street	-6520.0	3024.0	79.3	6	Orchard Ave	gtadb	302	0x4D617FC6
+street	-1179.6	-2742.4	-51.5	6	Palladia Ln	gtadb	124	0x55A21FAA
+street	-2497.9	-3512.2	-1.8	5	Palmetto Ave	gtadb	412	0x6238F151
+street	-3108.9	-3161.1	-57.0	5	Palmetto Ave	gtadb	412	0x6238F151
+street	-1124.3	-86.3	0.0	6	Papaya Ln	gtadb	101	0x90897ACC
+street	-213.8	2542.3	-39.1	5	Paradigm Dr	gtadb	193	0xCD93BB65
+street	-279.4	522.3	-9.9	5	Paradiso Cir	gtadb	264	0x1704E31F
+street	-2245.1	-5466.2	59.3	6	Peach Palm Dr	gtadb	229	0x02DD0428
+street	-2389.2	-5882.0	-52.7	6	Pelican Ln	gtadb	90	0xDE9AA286
+street	-2613.5	-3580.5	-4.8	5	Penny Bun St	gtadb	330	0x83D8CB0F
+street	-6913.7	3731.0	-37.2	6	Pennywort St	gtadb	108	0x12754339
+street	-1655.5	2650.8	18.0	5	Persistence Rd	gtadb	84	0xD8AE8916
+street	-5995.2	-334.6	62.2	5	Pigeon Plum Rd	gtadb	308	0x8652485C
+street	-3078.3	4195.2	-75.7	6	Pine St	gtadb	154	0xDCF6AF16
+street	-721.9	4868.4	8.3	5	Pitcher Rd	gtadb	343	0xDE577C3F
+street	-552.4	5627.5	53.8	5	Pitcher Rd	gtadb	176	0xDE577C3F
+street	-7089.3	2519.3	50.9	6	Pitchpole Rd	gtadb	1257	0x02BD040A
+street	-7396.7	1873.0	-60.9	6	Pitchpole Rd	gtadb	211	0x02BD040A
+street	-6621.5	2988.8	-1.1	6	Pitchpole Rd	gtadb	169	0x02BD040A
+street	1297.6	526.0	-88.5	5	Portside Ln	gtadb	242	0xFF8FA79C
+street	-5202.4	-3065.6	66.0	6	Powderhouse Rd	gtadb	40	0xB09C5BE8
+street	-4486.2	-3622.4	-86.2	6	Powerstation Rd	gtadb	169	0x4AE083C9
+street	-6442.0	3799.2	-33.2	6	Prairie Ct	gtadb	33	0x0096224E
+street	-1559.1	2979.4	-66.8	5	Prosperity St	gtadb	229	0x81AE56BD
+street	-2719.6	-3397.7	-4.4	6	Pusley Ln	gtadb	127	0x9AE4FD25
+street	-6371.8	-6366.1	-67.7	4	Queen Palm Ave	gtadb	246	0x77FA2D3F
+street	-6618.4	-343.8	-42.0	6	Ravella Dr	gtadb	176	0x56B13188
+street	-3075.2	-6511.9	-60.6	6	Reef St	gtadb	63	0x4F2926A8
+street	148.5	1209.4	14.0	6	Regent Ct	gtadb	127	0xE69A980D
+street	-2559.1	4280.9	-62.0	6	Reservoir St	gtadb	264	0x113F7759
+street	418.4	1232.3	13.8	5	Rialto Cswy	gtadb	2251	0xD31BC37B
+street	1096.8	1406.2	17.0	5	Rialto Cswy	gtadb	1153	0xD31BC37B
+street	-701.9	1001.2	3.9	5	Rialto Cswy	gtadb	922	0xD31BC37B
+street	-1420.2	951.8	-1.1	5	Rialto Cswy	gtadb	302	0xD31BC37B
+street	-4268.0	-360.9	-34.1	5	Riverbend Rd	gtadb	1257	0x5BF8CD76
+street	-4855.2	64.4	-27.2	5	Riverbend Rd	gtadb	169	0x5BF8CD76
+street	-4697.2	7142.3	43.4	5	Rockledge Rd	gtadb	330	0xE25893B9
+street	-3173.0	7780.4	-13.2	5	Rockledge Rd	gtadb	264	0xE25893B9
+street	-3922.7	7458.2	-71.1	5	Rockledge Rd	gtadb	169	0xE25893B9
+street	-532.6	-127.5	89.4	5	SE 1st Ave	gtadb	112	0x742620D0
+street	-585.1	-327.9	1.8	5	SE 1st St	gtadb	198	0x30E55DCF
+street	-718.4	-1036.1	72.4	5	SE 2nd Ave	gtadb	275	0xB299E971
+street	-655.9	-490.2	-11.8	5	SE 2nd St	gtadb	101	0xABA9E884
+street	-996.5	-1843.3	72.9	5	SE 3rd Ave	gtadb	176	0xD3F4224C
+street	-566.5	-612.5	-10.7	6	SE 3rd St	gtadb	101	0xD04F1945
+street	-1816.6	-2084.2	56.1	6	SW 10th Ave	gtadb	378	0xD82A97C4
+street	-1936.8	-2164.0	-32.7	6	SW 10th St	gtadb	343	0x4B8C513F
+street	-1786.3	-2035.9	-32.3	6	SW 11th St	gtadb	343	0xDD0EDACB
+street	-1770.2	-2246.3	38.8	6	SW 11th Way	gtadb	61	0x970351E7
+street	-1978.1	-2019.6	56.4	6	SW 12th Ave	gtadb	155	0x73B8E218
+street	-1735.2	-1963.3	-31.6	6	SW 12th St	gtadb	220	0x7258AAEB
+street	-1725.5	-686.2	77.6	5	SW 13th Ave	gtadb	378	0x8F0D3BB5
+street	-1735.2	-1852.3	-33.3	6	SW 13th St	gtadb	112	0x5A02C379
+street	-1284.5	-789.1	26.9	5	SW 16th St	gtadb	112	0x2CBFD7C1
+street	-1272.3	-665.8	22.3	5	SW 17th St	gtadb	176	0xB2D9AB28
+street	-1326.2	-523.9	24.9	5	SW 18th St	gtadb?	176
+street	-1523.1	-624.8	5.5	5	SW 19th St	gtadb	176	0xB12B8A3D
+street	-825.0	-348.0	79.4	5	SW 1st Ave	gtadb	220	0x0BEFDFEF
+street	-902.1	-206.2	-72.5	5	SW 1st St	gtadb	158	0x81AECBEB
+street	-772.1	-470.0	-10.3	5	SW 2nd St	gtadb	101	0xB6F4CC5B
+street	-3606.1	-2334.7	-28.2	5	SW 3rd Ave	gtadb	671	0xCB289BA6
+street	-1855.1	-2105.0	-30.2	5	SW 3rd Ave	gtadb	536	0xCB289BA6
+street	-2830.5	-2134.0	18.3	5	SW 3rd Ave	gtadb	429	0xCB289BA6
+street	-1096.6	-2087.3	46.6	5	SW 3rd Ave	gtadb	90	0xCB289BA6
+street	-895.4	-940.3	67.7	5	SW 3rd Ct	gtadb	81	0xECE077B7
+street	-885.8	-897.1	-20.8	5	SW 3rd St	gtadb	198	0x727947CA
+street	-1063.3	-956.9	70.7	5	SW 4th Ave	gtadb	220	0xBE648E14
+street	-1225.4	-1021.8	-17.0	5	SW 4th St	gtadb	754	0xF4CD77D7
+street	-369.9	1998.5	-8.9	5	SW 4th St	gtadb?	247	0xF4CD77D7
+street	1717.8	1766.9	-0.8	5	SW 4th St	gtadb?	127	0xF4CD77D7
+street	-1134.6	2112.9	-60.6	5	SW 4th St	gtadb?	72	0xF4CD77D7
+street	941.6	1965.2	-26.7	5	SW 4th St	gtadb?	36	0xF4CD77D7
+street	-1270.3	-1726.7	66.7	5	SW 5th Ave	gtadb	429	0x0E6A0DB1
+street	-1283.6	-1350.0	74.4	5	SW 5th St	gtadb	101	0xCB96C08B
+street	-1317.4	-553.7	-64.9	5	SW 6th Ave	gtadb	429	0xA6A67498
+street	-1217.2	-1356.7	-21.5	5	SW 6th St	gtadb	483	0x6B713574
+street	-1426.8	-1030.2	79.3	5	SW 7th Ave	gtadb	536	0x0387A012
+street	-1166.3	-1650.6	19.7	5	SW 7th St	gtadb	158	0x57BF7E82
+street	-1348.0	-1173.4	73.1	5	SW 8th Ave	gtadb	429	0x62DC4E77
+street	-1211.1	-1775.0	-71.6	5	SW 8th St	gtadb	198	0x5231ECC7
+street	-1784.2	-1807.5	42.4	5	SW 9th Ave	gtadb	343	0x71E14C66
+street	-1285.3	-1915.1	15.9	5	SW 9th St	gtadb	158	0x8B4F08BF
+street	784.2	475.3	35.1	6	Sabal Cir	gtadb	309	0xF8783405
+street	-4034.5	104.6	-3.7	5	Sallow Springs Dr	gtadb	1140	0xE85B464B
+street	-2584.8	-5.0	-15.9	5	Sallow Springs Dr	gtadb	912	0xE85B464B
+street	-3318.7	136.6	12.0	5	Sallow Springs Dr	gtadb	239	0xE85B464B
+street	-1201.7	1598.6	-17.6	5	Saltbank Rd	gtadb	155	0xC82FB0B8
+street	-1135.5	706.0	-42.3	5	Samba Pl	gtadb	72	0x877ED039
+street	579.2	1125.0	14.7	6	Sandy Ln	gtadb	61	0xC4CC5F2C
+street	-1387.0	769.6	-1.5	5	Santiago Ave	gtadb	169	0x2999D6DA
+street	-2029.6	7526.8	-5.4	5	Sassafrass Rd	gtadb	286	0xB9091D95
+street	-2842.9	7679.3	-30.0	5	Sassafrass Rd	gtadb	183	0xB9091D95
+street	-2184.8	-5513.4	62.2	6	Scuttlebutt Dr	gtadb	197	0xCD7FA539
+street	-3734.4	-1912.5	59.6	5	Seabell Ave	gtadb	1441	0xCA138799
+street	-4503.0	-3324.9	8.7	5	Seabell Ave	gtadb	472	0xCA138799
+street	-3941.3	-2887.1	-89.4	5	Seabell Ave	gtadb	302	0xCA138799
+street	-3375.2	-1304.6	71.0	5	Seabell Ave	gtadb	155	0xCA138799
+street	508.5	1389.2	15.3	6	Seabreeze Ln	gtadb	60	0x07002935
+street	1616.5	-1146.3	-5.6	6	Seafoam Dr	gtadb	220	0x76BF3BDA
+street	-4757.5	-3089.0	57.0	6	Seagrape Ln	gtadb	99	0x0F76F3BF
+street	-2270.7	-5827.6	-34.1	6	Seagull Ln	gtadb	90	0x7D309606
+street	1785.9	155.1	-3.1	5	Seaview Blvd	gtadb	211	0x850E7EA8
+street	-307.5	793.2	8.6	6	Seaview Cir	gtadb	193	0xEDEDA16D
+street	-2142.8	-3232.5	78.5	6	Service Rd	gtadb	220	0x36995247
+street	856.9	1340.7	-75.0	6	Setaria Way	gtadb	54	0x8CABEEE7
+street	1890.6	426.8	80.9	6	Shore Ct	gtadb	536	0x1E5DFABE
+street	1839.7	-76.9	89.8	6	Shore Ct	gtadb	90	0x1E5DFABE
+street	1940.9	344.1	83.8	5	Shore Dr	gtadb	1048	0x76C94BE8
+street	1901.6	1745.0	86.9	5	Shorebeach Rd	gtadb	229	0x5118D11A
+street	1611.2	885.1	86.9	5	Shorefront Ave	gtadb	939	0x97D32E48
+street	-349.0	183.7	88.1	6	Shoreline Dr	gtadb	211	0x7E5CD729
+street	-545.8	4791.9	-74.1	5	Sorrel Rd	gtadb	158	0x80179047
+street	-2065.3	-3523.7	-3.2	6	South Canal St	gtadb	385	0xF2169586
+street	-6674.7	-162.6	-22.1	5	South Cunningham Dr	gtadb	267	0xB93D81CA
+street	-775.4	-775.9	76.3	5	South Vice Ave	gtadb	1173	0x3ED9E4C1
+street	-1210.5	-2044.6	82.4	5	South Vice Ave	gtadb	308	0x3ED9E4C1
+street	1518.8	558.1	89.1	5	Spirea Ln	gtadb	158	0x02DE4BD8
+street	-5032.5	-3282.9	37.9	6	Spoonbill Ln	gtadb	135	0xD0FD1747
+street	-3137.1	4003.0	-87.7	6	Spruce Ln	gtadb	309	0x5BFB7B28
+street	784.5	1283.2	3.3	6	Starfish Way	gtadb	44	0x798A008D
+street	1802.7	-1005.4	46.3	6	Starling Port Ln	gtadb	81	0xF52A436C
+street	-3772.5	-3268.4	68.9	6	Stillwater Path	gtadb	211	0x99DFE973
+street	-3543.0	-6798.6	31.4	4	Sunbelt Hwy	gtadb	2251	0xD3753ADD
+street	-5393.2	-7089.4	-14.7	4	Sunbelt Hwy	gtadb	1801	0xD3753ADD
+street	-2520.6	-5987.1	59.4	4	Sunbelt Hwy	gtadb	378	0xD3753ADD
+street	-6460.8	-6317.2	-62.5	4	Sunbelt Hwy	gtadb	99	0xD3753ADD
+street	-2264.0	-3201.5	85.7	4	Sunbelt Hwy	gtadb?	35	0xD3753ADD
+street	-3030.4	-6407.2	39.3	6	Sunset Dr	gtadb	603	0x9DD95182
+street	-2684.4	-6024.4	56.1	6	Sunset Dr	gtadb	127	0x9DD95182
+street	-2937.6	-6573.9	32.9	6	Surfside Dr	gtadb	590	0x38E7D17D
+street	-2558.6	-6232.5	55.4	6	Surfside Dr	gtadb	378	0x38E7D17D
+street	-4461.4	2780.3	-66.7	5	Swamp Cabbage Rd	gtadb	180	0x85C40BB4
+street	-4526.8	-2447.1	-10.8	5	Sweetbay Rd	gtadb	378	0x2F1F742A
+street	-4998.9	-3315.8	-46.7	5	Sweetbay Rd	gtadb	378	0x2F1F742A
+street	-3854.8	-2657.1	-54.7	5	Sweetbay Rd	gtadb	155	0x2F1F742A
+street	-6377.0	296.2	77.3	5	Sweetbay Rd	gtadb?	124	0x2F1F742A
+street	-2116.4	704.9	-88.7	6	Switchman Rd	gtadb	211	0xD08E853E
+street	928.4	1400.0	2.3	6	Swordfish Way	gtadb	46	0x28B83610
+street	-4123.9	4128.7	8.6	5	Sycamore Ave	gtadb	805	0xA5A0BCE3
+street	-3422.7	4272.5	2.2	5	Sycamore Ave	gtadb	412	0xA5A0BCE3
+street	-1976.8	7438.4	8.6	5	Tallaloko Lake Rd	gtadb	467	0x6E3D3B44
+street	-2443.5	6811.0	57.0	5	Tallaloko Lake Rd	gtadb	374	0x6E3D3B44
+street	-1129.3	6894.2	-36.6	5	Tallaloko Lake Rd	gtadb	191	0x6E3D3B44
+street	-2730.6	5625.3	47.1	5	Tallaloko Lake Rd	gtadb	191	0x6E3D3B44
+street	-6526.1	3705.3	10.8	6	Tanglewood Ln	gtadb	117	0x8DC4565A
+street	-5451.2	-54.8	-2.3	5	Terrapin Rd	gtadb	590	0x74AA8F20
+street	-6271.6	321.8	-26.3	5	Terrapin Rd	gtadb	155	0x74AA8F20
+street	-788.5	1070.6	-45.2	6	Thicket Ln	gtadb	90	0x6C27F4FF
+street	1668.5	-3.0	-85.8	5	Thompson Ave	gtadb	264	0x875119C2
+street	1730.7	736.9	81.4	5	Thompson Ave	gtadb	211	0x875119C2
+street	1734.3	1451.7	-84.4	5	Thompson Ave	gtadb	169	0x875119C2
+street	1682.8	955.1	86.4	6	Thompson Ct	gtadb	242	0xAB654D9D
+street	1598.8	72.6	-87.1	6	Thompson Ct	gtadb	124	0xAB654D9D
+street	1100.4	2886.8	35.8	5	Tidal Ave	gtadb	158	0x2A59709E
+street	-1380.5	7600.6	-10.2	5	Tidewater Dr	gtadb	211	0x8C0C7A06
+street	-1371.3	-2427.9	46.2	6	Tubbs Pl	gtadb	112	0x98C31D5D
+street	-4351.8	-759.3	57.2	5	Union Rd	gtadb	1310	0x672B5ACA
+street	-5085.6	-1315.6	0.1	5	Union Rd	gtadb	671	0x672B5ACA
+street	-4013.6	-136.3	74.3	5	Union Rd	gtadb	429	0x672B5ACA
+street	-2073.4	-909.5	-1.7	5	VCIA Circular	gtadb	357	0x469ABE40
+street	-400.9	3781.2	-48.3	5	Valentine Dr	gtadb	264	0x9651CC96
+street	-7072.4	174.6	-53.7	5	Vela Rota Dr	gtadb	412	0xB8FCD7A9
+street	-324.8	1419.2	75.3	5	Velo Fino Dr	gtadb	330	0xE39DBCF2
+street	1479.4	1729.1	-88.9	5	Vickery Dr	gtadb	112	0xC11AC99E
+street	-3228.0	-1520.2	-39.7	6	Victoria Ln	gtadb	302	0x615C45F5
+street	-2982.1	-3304.8	83.2	6	Vine St	gtadb	61	0xA48C2006
+street	1196.9	2007.1	10.4	5	Vineyard Dr	gtadb	472	0x4288B352
+street	-6646.9	61.8	-16.2	6	Viola St	gtadb	176	0x497C8989
+street	1744.3	240.7	-89.2	6	Viola St	gtadb?	141	0x497C8989
+street	-6399.6	4161.2	-36.8	6	Washburn Ave	gtadb	135	0x6983EDE8
+street	-7069.7	296.4	-25.2	5	West Buckley Dr	gtadb	264	0x6939E5D6
+street	-492.2	3799.6	38.4	5	West Mall Dr	gtadb	108	0xE8B0CF67
+street	-6988.4	168.7	36.9	5	West Mariana Ave	gtadb	51	0xFC791EF6
+street	-1199.9	-277.7	20.4	5	West Royale St	gtadb	601	0x1B2218F9
+street	-1266.8	-453.0	-64.9	5	Westbrook Dr	gtadb	412	0x2A3AD609
+street	-1720.8	710.5	-45.6	5	Westbrook Dr	gtadb	412	0x2A3AD609
+street	-3045.2	4252.7	23.2	6	Willow Ave	gtadb	343	0xCE9A5C17
+street	949.4	1327.7	31.3	6	Yellowfin Way	gtadb	43	0x6D5BD657
+street	-828.5	-1264.8	-16.1	5	Yucatan Ct	gtadb	112	0xD2EB6EAF

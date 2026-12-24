@@ -1,6 +1,0 @@
-title: Hardcore
-Pick a level on the mod's page: Realistic or Hardcore. Custom keeps your own choice of the parts below.
-You heal slowly or not at all, take more damage, limp when badly hurt and run out of breath sooner under water.
-Headshots kill, shot cars stall and smoke instead of exploding. Dying costs a hospital bill.
-Buckle up with Delete in a car. Police remember the car you fled in and fine you for speeding when they see it.
-Every part has its own switch. Off puts everything back the way the game has it.

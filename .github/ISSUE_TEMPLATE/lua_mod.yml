@@ -3,6 +3,11 @@ description: A built-in Lua mod or the Lua API (vh.*) does not work as documente
 title: "[Lua] "
 labels: ["lua", "needs-triage"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Only the newest version is supported: [VINCØ 1.0 Preview Alpha](https://github.com/BattleOnTheRock/VINCO/releases/latest) (1.0.0).** Every version before it is
+        outdated and gets no more fixes. If you use one, please update first and look whether it still happens.
   - type: input
     id: mod
     attributes:

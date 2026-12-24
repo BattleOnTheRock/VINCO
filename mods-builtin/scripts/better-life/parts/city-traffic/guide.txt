@@ -1,0 +1,9 @@
+title: City traffic
+The other drivers get a character: they answer your lights, mind you in their way, and want accidents settled.
+do car: Get into a car and drive up behind someone.
+do key flash: Press {flash}: your lights flash at the car ahead. Some *speed up* or *move over*, some *brake* or get angry.
+You hit a car? The driver gets out. *Stand by them*: pay, report it to the insurance, argue, or ask somebody who saw it. Or drive off and hope nobody noted your plate.
+Somebody is *hurt*? Stay with them: an ambulance and a patrol car drive up. If you leave, it is a hit and run.
+*Parking:* a car left standing in the road gets a ticket after ten minutes. Beside the road and in the car parks it is safe.
+With a *siren* on, the cars ahead make way. *Rush hour* fills the streets by the time of day, and one part of town is worse than the rest: the news say why.
+*Traffic events:* a broken-down car, road rage, a hitchhiker, a car thief. They are marked on your map, the task is at the top.

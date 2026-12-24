@@ -1,0 +1,219 @@
+# Where Air service lands and what it shows: kind|x|y|z|name (z: the ground there, metres, a little off, - when unknown), taken from Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+hospital|-2941.0|4491.0|22|Adams-Olsen Medical Center
+hospital|-1718.4|-2288.0|4|Brooks Health Care
+hospital|-6862.3|-130.2|6|Capri Regional Medical Center
+hospital|1688.0|-1118.0|5|Dalton Island Medical Center
+hospital|-1414.4|2876.8|10|Donald West Medical Center
+hospital|-2004.0|-5183.0|4|Hamilton Private Health Clinic
+hospital|-2551.0|-3380.0|9|Hamlet Medical Center
+hospital|-6375.8|3694.9|11|Henderson Medical Center
+hospital|-2723.0|-6127.0|3|Key Lento Medical Offices
+hospital|1036.8|2105.6|2|St. Vitus Medical Center
+hospital|-1046.4|908.8|5|Vice City Hospital
+hospital|-1176.5|1070.5|5|Wellbeing Medical Center
+sight|-9113.8|1791.5|2|Abandoned Hovercraft
+sight|-4336.7|7392.1|6|Adler Creek
+sight|-3450.3|5626.2|117|Ambrosia Hill
+sight|-1376.6|2753.5|10|Anise Kohl Nutritionist
+sight|3147.4|1206.8|0|Atlantic Ocean
+sight|-3283.3|-3865.7|0|Atlee River
+sight|-5909.9|-6169.3|1|Beach Party Site
+sight|-1972.2|2611.8|9|Belville Canal
+sight|-1139.3|2872.3|10|Belville Community Recreation Center
+sight|-4573.7|-2161.8|0|Big Pine Creek
+sight|791.8|928.9|3|Blanco Memorial
+sight|-7239.6|-1321.6|0|Bobcat Bight
+sight|-5877.4|-2667.5|0|Bobcat Creek
+sight|-6938.2|4476.4|0|Bocamar Bay
+sight|-8061.9|2734.6|0|Borrachero Sound
+sight|-3845.4|1432.1|1|Buckskin Swamp
+sight|1835.4|1826.3|4|Canale Apts
+sight|-2714.0|-4534.7|0|Cannon Sound
+sight|-8048.5|890.5|0|Capri Sound
+sight|-4330.9|-482.6|0|Caprice City Canal
+sight|-5650.9|2617.3|81|Carousell Hill
+sight|556.0|-139.6|0|Catalan Bay
+sight|-4529.2|2691.2|16|Cave
+sight|-7010.2|-86.1|5|Chariot Capri
+sight|-1520.4|2778.9|10|Cool Beans-Sweet Thrills
+sight|-5986.9|2207.4|105|Corkscrew Hill
+sight|-1254.0|-4532.5|2|Corsair Key
+sight|-3480.2|-4788.0|0|Cottonmouth Lake
+sight|-6408.3|-2478.5|0|Cove
+sight|-8389.9|2292.5|0|Crude Islands
+sight|-4515.2|6258.3|297|Domed Hills
+sight|-228.8|2039.4|2|Doodlesack Graphic Design
+sight|-5691.9|3966.9|87|Easy Hill
+sight|-2639.0|4276.6|20|Edge Canal
+sight|-6887.4|145.8|12|Elegance
+sight|-1725.7|-1687.4|0|Elysian Creek
+sight|-4435.1|1967.1|1|Emerald River
+sight|-556.1|4068.9|13|Evergreen Mall Sign
+sight|-3400.0|-6839.4|2|Fatal Incursion Plaque
+sight|1572.3|2226.5|5|Fifty Fifty
+sight|-5965.1|-6243.7|1|Fingerpost
+sight|-6856.1|3823.3|0|Fotheringham Inlet
+sight|-2053.3|-2650.3|0|Fuzzard Drain Canal
+sight|-2779.3|-5237.1|0|Gambit Bay
+sight|-4771.8|-3263.8|0|Gavin's Creek
+sight|-6288.0|3921.9|18|Gellhorn Roadhouse Sign
+sight|-115.1|2025.8|2|Gimme All Your Oil
+sight|-2670.7|-4756.1|2|Grassrivers Visitor Center
+sight|-6862.9|-11.6|7|Groovy Nautical Sports
+sight|-9832.1|1219.1|0|Gulf of Leonida
+sight|-3679.1|-3600.7|1|Gullet Marsh
+sight|1887.2|242.3|3|Iguana
+sight|-2295.6|-5552.6|2|Intersection
+sight|-2005.8|-5709.9|0|Island Dreams Boat Charters
+sight|-2902.0|6720.9|106|Kalaga Reservoir
+sight|-2436.4|7531.2|33|Kalaga River
+sight|-5549.4|2985.6|92|Kelly Hill
+sight|-4152.6|3566.6|0|Kelly River
+sight|-4080.9|2034.2|8|Kudzu House
+sight|47.6|3511.9|0|Lake Bonner
+sight|-1975.2|4731.9|18|Lake Leonida
+sight|-1718.3|7122.4|24|Lake Tallaloko
+sight|1562.3|-309.0|4|Large Lure
+sight|257.2|4140.5|0|Leith River
+sight|-469.4|-242.3|2|Leonida Point
+sight|-2609.0|-8000.0|0|Leonida Straits
+sight|-2769.9|2347.4|0|Leonisa Canal
+sight|-4315.8|3220.5|53|Lollipop Ridge
+sight|-2282.6|6255.9|109|Lonely Creek
+sight|-4990.3|5126.7|66|Manifest Canyon
+sight|-5478.7|4875.9|1|Manifest Creek
+sight|-4577.5|5826.2|167|Manifest Reservoir
+sight|-5298.0|6315.9|141|Maple Syrup Hill
+sight|-7282.0|-3915.0|2|Mariana Island
+sight|-2619.2|8236.4|0|Moreau River
+sight|-3430.5|6370.6|402|Mount Kalaga
+sight|-2560.8|6297.3|214|Mount Leonida
+sight|-3844.6|7754.3|150|Mount Lummox
+sight|-4476.2|5312.8|179|Mount Mountain
+sight|-3020.6|7061.1|163|Mount Redhill
+sight|-5263.4|5579.0|204|Mount Waffles
+sight|-202.9|2158.1|2|Mural
+sight|-4933.8|201.3|0|Muspachee River
+sight|-6193.7|-442.2|0|Nehrling River
+sight|1292.0|2739.4|2|Neptune Rises
+sight|-4803.3|-2795.7|0|North Heron River
+sight|1755.7|1355.2|3|Oceanside Style
+sight|-4520.8|8752.9|0|Okchiloha Bay
+sight|-6659.2|-125.4|7|Old Liberty Pizzeria
+sight|-464.9|687.4|2|Palaestra Tower
+sight|-2161.4|8929.4|0|Partridge Bay
+sight|-1363.1|-2404.9|0|Pavo Canal
+sight|-3716.4|-3085.2|0|Pelican River
+sight|-5668.1|6871.4|1|Peninsula
+sight|-1199.8|-4093.9|0|Peregrine Bay
+sight|-5773.6|-6359.9|0|Permit Keys
+sight|-440.1|1521.2|2|Pfister Design
+sight|-3746.7|6955.7|99|Pike River
+sight|-755.3|-876.6|2|Pixel Fountain
+sight|-99.8|5941.3|11|Richard Barebone State Park
+sight|-8082.5|-5418.8|0|Riquezas Keys
+sight|-1137.1|1650.9|0|S-17 Canal
+sight|-3157.0|8508.4|2|Saint Attaway Islands
+sight|-5782.7|7101.8|0|San Malo Bay
+sight|-9256.0|3212.9|2|Sandbars
+sight|-4055.8|4964.8|12|Saputka River
+sight|-332.7|-328.4|1|Sculpture
+sight|155.9|5289.8|4|Sharktooth Island
+sight|-4695.2|-3505.3|0|Shell Bayou
+sight|-2413.8|-4859.3|0|Shoeless Keys
+sight|-5709.8|3553.4|93|Starlet Hill
+sight|-1180.1|6827.3|4|Tallaloko River
+sight|-962.1|-841.0|2|Temple Parks Offices
+sight|-732.7|-779.1|3|Tequesta on the Water
+sight|-5869.4|5539.0|90|The Monument of Leonidan Supremacy
+sight|-3935.8|-360.5|0|Three Toe Lake
+sight|-3644.0|4661.2|88|Thrillbilly Hill
+sight|1566.4|134.2|2|Timber Key
+sight|-5841.2|-2023.1|0|Tola Bay
+sight|-6508.3|341.0|3|Tortoise Lake
+sight|-2971.6|-3748.0|0|Turkey Creek
+sight|-557.3|3883.8|3|Tybee Canal
+sight|-3605.9|-7928.2|0|Vake Island
+sight|-1265.6|-224.0|0|Vice City River
+sight|-3767.2|-462.0|8|Vice City Sign
+sight|-2838.3|5997.7|115|Waterfall
+sight|-5009.3|-3344.7|2|Watson Bay Visitor Center
+sight|-6466.5|-341.2|9|Welcome Sign
+sight|-2221.1|-3214.9|9|Welcome to Hamlet" Sign
+sight|-6293.0|2851.5|9|Welcome to Port Gellhorn Sign
+sight|-4381.2|-4770.4|0|Wetman Bay
+sight|-5282.9|8117.8|0|Wreck of the Meerwunder
+plane|-4236.8|4070.4|32|Ambrosia Airfield
+plane|-4256.0|5552.0|108|Kelly County Airfield
+plane|-1574.4|3337.6|29|Leonard County Airfield
+plane|-2774.4|-4422.4|1|LTF Airfield
+plane|-3606.4|7824.0|96|Lummox County Airfield
+plane|-4105.6|-2918.4|2|Mariana County Airfield
+plane|-7120.0|-6600.0|3|Mile Zero Air Station
+plane|-7334.4|3251.2|5|Port Gellhorn Airfield
+plane|-6300.0|-6420.0|2|Sherwin Boatworks Seaplane Strip
+plane|-816.0|4358.4|19|Sundown Private Airfield
+plane|-2374.4|-774.4|4|Vice City International Airport
+plane|-5910.4|-2473.6|2|Watson Bay Airport
+heli|-2944.0|4448.0|23|Ambrosia Medical Center Helipad
+heli|-6526.0|-490.0|1|Capri Helipad
+heli|1068.0|-15.0|4|Coast Guard Base Helipad
+heli|-7630.0|1922.0|2|Coast Guard Helipad (Port Gellhorn)
+heli|1986.0|1397.0|5|Crystal Beach Club Helipad
+heli|1960.0|-1227.0|9|Dalton Island Helipad
+heli|-1392.0|1056.0|3|Fleeca Field Stadium Helipad
+heli|-787.0|768.0|3|Helipad: Crosstown
+heli|-696.0|764.0|2|Helipad: Crosstown
+heli|1569.0|-1503.0|2|Helipad: Dalton Island
+heli|1982.0|-325.0|8|Helipad: Dalton Island
+heli|-902.0|296.0|2|Helipad: Downtown
+heli|-744.0|286.0|2|Helipad: Downtown
+heli|-513.0|564.0|2|Helipad: Downtown
+heli|-474.0|-164.0|2|Helipad: Downtown
+heli|47.0|-1075.0|7|Helipad: Gloriana Key
+heli|-8613.0|2275.0|0|Helipad: Kelly County
+heli|-8505.0|2020.0|1|Helipad: Kelly County
+heli|-909.0|62.0|2|Helipad: Little Cuba
+heli|-888.0|-134.0|2|Helipad: Little Cuba
+heli|-743.0|-164.0|2|Helipad: Little Cuba
+heli|-2821.0|8005.0|7|Helipad: Lummox County
+heli|-1863.0|7260.0|31|Helipad: Lummox County
+heli|-4.0|-955.0|8|Helipad: Port Vice City
+heli|-801.0|-430.0|2|Helipad: Salton
+heli|-1114.0|-1202.0|2|Helipad: Tequesta
+heli|-872.0|-833.0|2|Helipad: Tequesta
+heli|-796.0|-1122.0|2|Helipad: Tequesta
+heli|-769.0|-1243.0|2|Helipad: Tequesta
+heli|-751.0|-988.0|3|Helipad: Tequesta
+heli|-627.0|-929.0|4|Helipad: Tequesta
+heli|-472.0|-302.0|2|Helipad: Vice City
+heli|-470.0|-238.0|2|Helipad: Vice City
+heli|-616.0|-784.0|2|Helipad: Vice-Dale County
+heli|-572.0|-558.0|2|Helipad: Vice-Dale County
+heli|-506.0|-793.0|3|Helipad: Vice-Dale County
+heli|-481.0|-853.0|4|Helipad: Vice-Dale County
+heli|-398.0|-511.0|14|Helipad: Vice-Dale County
+heli|1622.0|2514.0|2|Helipad: Washington Beach
+heli|1711.0|2256.0|4|Helipad: Washington Beach
+heli|1864.0|1948.0|3|Helipad: Washington Beach
+heli|-2040.0|-5151.0|3|Key Lento Fire Station Helipad
+heli|-4996.0|1673.0|26|Leonida State Prison Helipad
+heli|-3974.0|-2467.0|25|Mariana Sheriff Helipad
+heli|-4513.0|-6798.0|1|Maroon Key Helipad
+heli|-1154.0|-1976.0|7|Peacock Bay Condominiums Helipads
+heli|1038.0|2116.0|2|Penmarch Isle Hospital Helipad
+heli|-7320.0|3224.0|5|Port Gellhorn Helipad
+heli|196.0|-251.0|0|Port Vice City Cruise Ship Helipad
+heli|-1032.0|973.0|5|Rockridge Hospital Helipad
+heli|-1710.0|-2296.0|4|Southside Hospital Helipad
+heli|-6251.0|-6596.0|0|Southwind Helipad
+heli|-1353.0|-2094.0|8|SW 5th Ave Towers Helipads
+heli|-1969.0|-3549.0|3|T.H. Powerstation Helipad
+heli|-1192.0|-1409.0|3|Tesqueta Police Station Helipad (1)
+heli|-1115.0|-1456.0|2|Tesqueta Police Station Helipad (2)
+heli|-2212.0|-749.0|3|VCIA Helipad 1
+heli|1506.0|383.0|3|Vice Beach Police Station Helipad

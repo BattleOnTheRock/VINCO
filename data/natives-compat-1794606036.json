@@ -1121,5 +1121,5 @@
    "now": "_HAS_PLAYER_GOT_MISSION_INVENTORY"
   }
  },
- "note": "Old _0x names of natives that ScriptHook VI v0.6.0 (commit 013488c) named. tools/gen_natives.py keeps them as aliases so existing C++ and Lua mods still build."
+ "note": "Old _0x names of natives that ScriptHook VI v0.6.0 (commit 013488c) named. tools/native_lists.py keeps them as aliases so existing C++ and Lua mods still build."
 }

@@ -14,18 +14,28 @@ $NoInstall = $args -contains '/noinstall' -or $args -contains '-noinstall' -or $
 
 $Root = Split-Path -Parent $PSScriptRoot
 $LogDir = Join-Path $Root 'logs'
-New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+try { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null } catch { }  # Write-Line says so when the log cannot be written
 $LogFile = Join-Path $LogDir ("setup-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $script:Problems = New-Object System.Collections.Generic.List[string]
 
-function Say([string]$text, [string]$color = 'Gray') {
-    Write-Host $text -ForegroundColor $color
-    Add-Content -Path $LogFile -Value ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $text)
+$script:LogWorks = $true
+
+function Write-Line([string]$text = '', [string]$colour = 'Gray') {
+    # To the window, and with the time in front to the log file (UTF-8). A log that cannot be written stops nothing.
+    Write-Host $text -ForegroundColor $colour
+    if (-not $script:LogWorks) { return }
+    try { [IO.File]::AppendAllText($LogFile, "$(Get-Date -Format 'HH:mm:ss')  $text`r`n", (New-Object System.Text.UTF8Encoding($false))) }
+    catch {
+        $script:LogWorks = $false
+        Write-Host "The log $LogFile cannot be written ($($_.Exception.GetBaseException().Message)). Going on without it." -ForegroundColor Yellow
+    }
 }
-function Ok([string]$t) { Say ("  [OK]   " + $t) 'Green' }
-function Warn([string]$t) { Say ("  [WARN] " + $t) 'Yellow' }
-function Bad([string]$t) { Say ("  [MISS] " + $t) 'Red'; $script:Problems.Add($t) }
-function Step([string]$t) { Say ''; Say ("== " + $t) 'Cyan' }
+
+# Plain words as marks: the window of an old PowerShell shows symbols as boxes.
+function Write-Good([string]$text) { Write-Line "  ok    $text" 'Green' }
+function Write-Hint([string]$text) { Write-Line "  note  $text" 'Yellow' }
+function Write-Fault([string]$text) { Write-Line "  FAIL  $text" 'Red'; $script:Problems.Add($text) }
+function Write-Head([string]$text) { Write-Line; Write-Line $text 'Cyan' }
 
 function Update-SessionPath {
     # After an install the new folders are in the registry PATH, not yet in this window's PATH.
@@ -42,11 +52,11 @@ function Ask-Yes([string]$question) {
 
 function Install-WithWinget([string]$name, [string]$id, [string[]]$extra = @()) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        Warn "winget is not available. Install $name by hand (see README, 'Building by hand')."
+        Write-Hint "winget is not available. Install $name by hand (see README, 'Building by hand')."
         return $false
     }
     if (-not (Ask-Yes "Install $name now with winget (package $id)?")) { return $false }
-    Say "  winget install --id $id -e $($extra -join ' ')"
+    Write-Line "  winget install --id $id -e $($extra -join ' ')"
     & winget install --id $id -e @extra
     Update-SessionPath
     return $LASTEXITCODE -eq 0
@@ -87,117 +97,151 @@ function Find-Python {
     return $null
 }
 
-Say '============================================================' 'Cyan'
-Say ' VINCO - setup and build' 'Cyan'
-Say (" Repository: {0}" -f $Root) 'Cyan'
-if ($CheckOnly) { Say ' Mode: check only (nothing is installed or built)' 'Cyan' }
-Say '============================================================' 'Cyan'
+Write-Line '============================================================' 'Cyan'
+Write-Line ' VINCO - setup and build' 'Cyan'
+Write-Line (" Repository: {0}" -f $Root) 'Cyan'
+if ($CheckOnly) { Write-Line ' Mode: check only (nothing is installed or built)' 'Cyan' }
+Write-Line '============================================================' 'Cyan'
 
 # ---- 1. PC ---------------------------------------------------------------------------------------------------
-Step '1/5  PC'
+Write-Head '1/5  PC'
 $os = Get-CimInstance Win32_OperatingSystem
-if ([Environment]::Is64BitOperatingSystem) { Ok ("{0} (build {1}, 64-bit)" -f $os.Caption, $os.BuildNumber) }
-else { Bad 'Windows is 32-bit: the mod needs 64-bit Windows 10 or 11' }
-if ([int]$os.BuildNumber -lt 17763) { Warn 'Windows older than 10 (1809): winget and the build tools may not install' }
-Ok ("PowerShell {0}" -f $PSVersionTable.PSVersion)
+if ([Environment]::Is64BitOperatingSystem) { Write-Good ("{0} (build {1}, 64-bit)" -f $os.Caption, $os.BuildNumber) }
+else { Write-Fault 'Windows is 32-bit: the mod needs 64-bit Windows 10 or 11' }
+if ([int]$os.BuildNumber -lt 17763) { Write-Hint 'Windows older than 10 (1809): winget and the build tools may not install' }
+Write-Good ("PowerShell {0}" -f $PSVersionTable.PSVersion)
 $drive = (Get-Item $Root).PSDrive
 $freeGb = [math]::Round($drive.Free / 1GB, 1)
-if ($freeGb -lt 2) { Bad "only $freeGb GB free on drive $($drive.Name): the build needs about 2 GB" }
-elseif ($freeGb -lt 12) { Warn "$freeGb GB free on drive $($drive.Name): enough to build, not enough to install Visual Studio Build Tools (about 8-10 GB)" }
-else { Ok "$freeGb GB free on drive $($drive.Name)" }
-try { [void][System.Net.Dns]::GetHostAddresses('github.com'); Ok 'internet reachable (the build downloads MinHook and Lua)' }
-catch { Warn 'github.com not reachable: the first build downloads MinHook and Lua and will fail offline' }
+if ($freeGb -lt 2) { Write-Fault "only $freeGb GB free on drive $($drive.Name): the build needs about 2 GB" }
+elseif ($freeGb -lt 12) { Write-Hint "$freeGb GB free on drive $($drive.Name): enough to build, not enough to install Visual Studio Build Tools (about 8-10 GB)" }
+else { Write-Good "$freeGb GB free on drive $($drive.Name)" }
+try { [void][System.Net.Dns]::GetHostAddresses('github.com'); Write-Good 'internet reachable (the build downloads MinHook and Lua)' }
+catch { Write-Hint 'github.com not reachable: the first build downloads MinHook and Lua and will fail offline' }
 
 # ---- 2. Repository folders -----------------------------------------------------------------------------------
-Step '2/5  Repository folders'
-foreach ($need in @('CMakeLists.txt', 'src', 'menu', 'sdk\inc', 'tests', 'tools\build-windows.ps1', 'assets\brand\VINCO_Logo.png')) {
-    if (Test-Path (Join-Path $Root $need)) { Ok $need } else { Bad "missing in the repository: $need (download the repository again)" }
+Write-Head '2/5  Repository folders'
+foreach ($need in @('CMakeLists.txt', 'cmake', 'hook', 'menu', 'sdk\vinco', 'mods-builtin', 'lang', 'tests', 'tools\build-windows.ps1', 'assets\brand\VINCO_Logo.png')) {
+    if (Test-Path (Join-Path $Root $need)) { Write-Good $need } else { Write-Fault "missing in the repository: $need (download the repository again)" }
 }
-foreach ($optional in @('ViceHook_ModelNames.tsv', 'ViceHook_Clothing.tsv', 'ViceHook_Thumbs.tsv', 'thumbs')) {
-    if (Test-Path (Join-Path $Root $optional)) { Ok "$optional (picture and name library, will be installed)" }
-    else { Say "  [info] $optional not present: the menu works without it, but shows no names or pictures (README, 'Picture and name library')" }
+foreach ($optional in @('VINCO_BaseCatalog.tsv', 'VINCO_ModelNames.tsv', 'VINCO_Thumbs.tsv', 'thumbs')) {
+    if (Test-Path (Join-Path $Root $optional)) { Write-Good "$optional (picture and name library, will be installed)" }
+    else { Write-Hint "$optional not present: the menu works without it, but shows no names or pictures (README, 'Picture and name library')" }
 }
+
+if (Test-Path (Join-Path $Root 'mapnames')) { Write-Good 'mapnames (names for the world map, will be installed)' }
+else { Write-Hint "mapnames not present: the menu works without it, but 'Names on the world map' has no names" }
 
 # ---- 3. Build tools ------------------------------------------------------------------------------------------
-Step '3/5  Build tools'
-if (Get-Command git -ErrorAction SilentlyContinue) { Ok ("Git: " + (& git --version)) }
-elseif ((Install-WithWinget 'Git' 'Git.Git') -and (Get-Command git -ErrorAction SilentlyContinue)) { Ok 'Git installed' }
-else { Bad 'Git (https://git-scm.com) - needed to fetch MinHook' }
+Write-Head '3/5  Build tools'
+if (Get-Command git -ErrorAction SilentlyContinue) { Write-Good ("Git: " + (& git --version)) }
+elseif ((Install-WithWinget 'Git' 'Git.Git') -and (Get-Command git -ErrorAction SilentlyContinue)) { Write-Good 'Git installed' }
+else { Write-Fault 'Git (https://git-scm.com) - needed to fetch MinHook' }
 
 $vs = Find-VisualStudio
-if ($vs) { Ok "Visual Studio C++ tools: $vs" }
+if ($vs) { Write-Good "Visual Studio C++ tools: $vs" }
 else {
     $vsArgs = @('--override', '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended')
     if ((Install-WithWinget 'Visual Studio 2022 Build Tools (C++ workload, about 8 GB)' 'Microsoft.VisualStudio.2022.BuildTools' $vsArgs) -and ($vs = Find-VisualStudio)) {
-        Ok "Visual Studio C++ tools installed: $vs"
-    } else { Bad 'Visual Studio 2022 or Build Tools 2022 with "Desktop development with C++"' }
+        Write-Good "Visual Studio C++ tools installed: $vs"
+    } else { Write-Fault 'Visual Studio 2022 or Build Tools 2022 with "Desktop development with C++"' }
 }
 
 $cmake = Find-CMake $vs
 if ($cmake) {
     $cv = (& $cmake --version | Select-Object -First 1)
-    if ($cv -match '(\d+)\.(\d+)' -and ([int]$Matches[1] -gt 3 -or ([int]$Matches[1] -eq 3 -and [int]$Matches[2] -ge 21))) { Ok "$cv ($cmake)" }
-    else { Bad "$cv is too old: CMake 3.21 or newer is needed" }
-} elseif ((Install-WithWinget 'CMake' 'Kitware.CMake') -and ($cmake = Find-CMake $vs)) { Ok "CMake installed: $cmake" }
-else { Bad 'CMake 3.21+ (https://cmake.org/download)' }
+    if ($cv -match '(\d+)\.(\d+)' -and ([int]$Matches[1] -gt 3 -or ([int]$Matches[1] -eq 3 -and [int]$Matches[2] -ge 21))) { Write-Good "$cv ($cmake)" }
+    else { Write-Fault "$cv is too old: CMake 3.21 or newer is needed" }
+} elseif ((Install-WithWinget 'CMake' 'Kitware.CMake') -and ($cmake = Find-CMake $vs)) { Write-Good "CMake installed: $cmake" }
+else { Write-Fault 'CMake 3.21+ (https://cmake.org/download)' }
 
 $py = Find-Python
-if ($py) { Ok ("{0} (for the Python tests)" -f $py.Version) }
-elseif ((Install-WithWinget 'Python 3.12 (optional, for the Python tests)' 'Python.Python.3.12') -and ($py = Find-Python)) { Ok "Python installed: $($py.Version)" }
-else { Warn 'Python 3 not found: the build works, the Python tests are skipped' }
+if ($py) { Write-Good ("{0} (for the Python tests)" -f $py.Version) }
+elseif ((Install-WithWinget 'Python 3.12 (optional, for the Python tests)' 'Python.Python.3.12') -and ($py = Find-Python)) { Write-Good "Python installed: $($py.Version)" }
+else { Write-Hint 'Python 3 not found: the build works, the Python tests are skipped' }
 
 if ($script:Problems.Count -gt 0) {
-    Say ''
-    Say 'Missing before the mod can be built:' 'Red'
-    $script:Problems | ForEach-Object { Say "  - $_" 'Red' }
-    Say "Log: $LogFile"
+    Write-Line ''
+    Write-Line 'Missing before the mod can be built:' 'Red'
+    $script:Problems | ForEach-Object { Write-Line "  - $_" 'Red' }
+    Write-Line "Log: $LogFile"
     exit 1
 }
 if ($CheckOnly) {
-    Say ''
-    Say 'Check finished: everything needed for the build is there.' 'Green'
-    Say "Log: $LogFile"
+    Write-Line ''
+    Write-Line 'Check finished: everything needed for the build is there.' 'Green'
+    Write-Line "Log: $LogFile"
     exit 0
 }
 
 # ---- 4. Build and tests --------------------------------------------------------------------------------------
-Step '4/5  Build and tests'
+Write-Head '4/5  Build and tests'
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'tools\build-windows.ps1')
 if ($LASTEXITCODE -ne 0) {
-    Say "Build FAILED (exit code $LASTEXITCODE). The newest logs\build-*.log says why (OPEN-LATEST-LOG.bat)." 'Red'
+    Write-Line "Build FAILED (exit code $LASTEXITCODE). The newest logs\build-*.log says why (OPEN-LATEST-LOG.bat)." 'Red'
     exit $LASTEXITCODE
 }
-Ok 'build, reload test and CTest passed'
+Write-Good 'build, CTest and package'
 if ($py) {
+    # Every Python test there is, but for those CTest has just run (tools/release_gate.py takes the same list).
+    $ran = [IO.File]::ReadAllText((Join-Path $Root 'build\CTestTestfile.cmake'))
+    $tests = @(Get-ChildItem (Join-Path $Root 'tests') -Filter '*_test.py') + @(Get-Item (Join-Path $Root 'tests\source_sanity.py')) | Where-Object { -not $ran.Contains($_.Name) }
     Push-Location $Root
     try {
-        foreach ($t in @('ui_contract_test', 'source_sanity', 'model_names_test', 'thumb_atlas_files_test')) {
-            $out = if ($py.Cmd -eq 'py') { & py -3 -I "tests\$t.py" . 2>&1 } else { & python -I "tests\$t.py" . 2>&1 }
-            if ($LASTEXITCODE -eq 0) { Ok "$t" } else { Say ($out | Out-String) 'Red'; Bad "Python test $t failed" }
+        foreach ($t in $tests) {
+            # A program that writes to its error output must not stop this script: its exit code counts.
+            $ErrorActionPreference = 'Continue'
+            $with = @("tests\$($t.Name)")
+            if ([IO.File]::ReadAllText($t.FullName).Contains('argv[1]')) { $with += '.' }  # the source folder, for those that ask for it (as in CMakeLists.txt)
+            $out = if ($py.Cmd -eq 'py') { & py -3 -I @with 2>&1 } else { & python -I @with 2>&1 }
+            $code = $LASTEXITCODE
+            $ErrorActionPreference = 'Stop'
+            $skipped = "$($out | Where-Object { "$_" -match 'SKIPPED' } | Select-Object -First 1)"
+            if ($code -eq 0 -and $skipped) { Write-Hint $skipped } elseif ($code -eq 0) { Write-Good $t.BaseName } else { Write-Line ($out | Out-String) 'Red'; Write-Fault "Python test $($t.BaseName) failed" }
         }
-    } finally { Pop-Location }
-    if ($script:Problems.Count -gt 0) { Say "Log: $LogFile"; exit 1 }
+    } finally { Pop-Location; $ErrorActionPreference = 'Stop' }
+    if ($script:Problems.Count -gt 0) { Write-Line "Log: $LogFile"; exit 1 }
 }
 
 # ---- 5. Copy into <repository>\mods --------------------------------------------------------------------------
-Step '5/5  Copy into the mods folder of the repository'
+Write-Head '5/5  Copy into the mods folder of the repository'
 $bin = Join-Path $Root 'package\bin'
 $mods = Join-Path $Root 'mods'
+if (Test-Path $mods) {
+    # What an earlier run left goes aside: files of two versions must not lie in one folder.
+    $aside = Join-Path $Root 'build\mods-before'
+    if (Test-Path $aside) { [IO.Directory]::Delete($aside, $true) }  # a link inside goes, not what it leads to
+    Move-Item $mods $aside
+    Write-Good 'the last result is in build\mods-before'
+}
 New-Item -ItemType Directory -Force -Path $mods | Out-Null
 Copy-Item -Path (Join-Path $bin '*') -Destination $mods -Recurse -Force
-foreach ($f in Get-ChildItem $mods -File) { Ok ("mods\{0}  ({1:N0} KB)" -f $f.Name, ($f.Length / 1KB)) }
-if (Test-Path (Join-Path $mods 'thumbs')) { Ok ("mods\thumbs  ({0} pages)" -f (Get-ChildItem (Join-Path $mods 'thumbs') -File).Count) }
-foreach ($lic in @('LICENSE', 'NOTICE.md', 'third_party\LICENSE-MinHook.txt', 'third_party\LICENSE-Lua.txt', 'third_party\LICENSE-Kerosene.txt')) {
-    Copy-Item -Path (Join-Path $Root $lic) -Destination (Join-Path $mods ('VINCO-' + (Split-Path $lic -Leaf))) -Force
+foreach ($page in @('LICENSE.md', 'LICENSE-EXPLAINED.md', 'NOTICE.md', 'CREDITS.md')) {
+    Copy-Item -Path (Join-Path $Root $page) -Destination (Join-Path $mods 'VINCO') -Force
 }
+# The version and the list of files, as tools/make_release.py writes them: tools\install-vinco.ps1 needs both.
+$version = if ([IO.File]::ReadAllText((Join-Path $Root 'CMakeLists.txt')) -match 'project\s*\(\s*VINCO\s+VERSION\s+([\d.]+)') { $Matches[1] } else { '0.0.0' }
+[IO.File]::WriteAllText((Join-Path $mods 'VINCO\VINCO-VERSION.txt'), "$version`r`n")
+$sha = [Security.Cryptography.SHA256]::Create()
+$pages = 0
+$rows = foreach ($f in Get-ChildItem $mods -File -Recurse | Sort-Object FullName) {
+    $rel = $f.FullName.Substring($mods.Length + 1).Replace('\', '/')
+    if ($rel -like 'VINCO/thumbs/*') { $pages++; continue }
+    $stream = [IO.File]::OpenRead($f.FullName)
+    try { ([BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant() + '  ' + $rel } finally { $stream.Dispose() }
+}
+$first = "# VINCO ${version}: the files of this version with their SHA-256, without the pages in VINCO/thumbs ($pages picture pages)."
+[IO.File]::WriteAllLines((Join-Path $mods 'VINCO\VINCO-FILES.txt'), [string[]](@($first) + $rows), (New-Object System.Text.UTF8Encoding($false)))
+foreach ($f in Get-ChildItem $mods -File -Recurse | Where-Object { $_.Extension -in '.dll', '.asi' }) { Write-Good ("mods\{0}  ({1:N0} KB)" -f $f.FullName.Substring($mods.Length + 1), ($f.Length / 1KB)) }
+Write-Good ("{0} files, {1} picture pages, {2} Lua mods" -f $rows.Count, $pages, @(Get-ChildItem (Join-Path $mods 'scripts') -Directory).Count)
 
-Say ''
-Say '============================================================' 'Green'
-Say ' Done. Copy everything in this folder into your layer''s mods folder:' 'Green'
-Say ("   {0}" -f $mods) 'Green'
-Say ' CNF-Larp / Larp forks: the "mods" folder beside larp.exe' 'Green'
-Say ' VIctory: %LOCALAPPDATA%\victory\mods' 'Green'
-Say ' Then start the game and press F4.' 'Green'
-Say '============================================================' 'Green'
-Say "Log: $LogFile"
+Write-Line ''
+Write-Line '============================================================' 'Green'
+Write-Line " Done: VINCO $version. Copy everything in this folder into your layer's mods folder:" 'Green'
+Write-Line ("   {0}" -f $mods) 'Green'
+Write-Line ' VODKA: the "mods" folder beside vodka.exe. Other layers: docs\INSTALL.md' 'Green'
+Write-Line ' Or, with a backup of the version you have there (game closed):' 'Green'
+Write-Line '   powershell -ExecutionPolicy Bypass -File tools\install-vinco.ps1 -Mods "<your layer>\mods"' 'Green'
+Write-Line ' Then start the game and press F4.' 'Green'
+Write-Line '============================================================' 'Green'
+Write-Line "Log: $LogFile"
 exit 0

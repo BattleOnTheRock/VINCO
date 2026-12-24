@@ -1,0 +1,129 @@
+# The courier who never arrived. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+story: The courier who never arrived
+about: A van stands empty. Drive his last round once more.
+author: VINCØ
+minutes: 16
+call: boss, One of my drivers did not come back last night. The van is there, he is not. No police yet. Can you look into it?
+
+person boss: Mr. Doyle, dispatcher, office_man
+person cook: The cook, bar_man
+person rosa: Rosa, his sister, woman
+person ben: Ben, the courier, courier
+person men: Man in a dark shirt, crook
+
+place depot: service shop, 250 to 2500
+place first: food, 300 to 2500
+place second: shop clothes, 300 to 3000
+place third: garage repair, 300 to 3500
+place boat: boat hotel, 400 to 5000
+
+clue round: His round: a restaurant, a shop, then a workshop. He never signed at the workshop.
+clue calm: The cook: Ben was cheerful at eight and whistled.
+clue torn: A torn parcel at the workshop. In it: bundles of cash, a few notes left behind.
+clue boss_knew: Doyle asked about "the brown parcel" before anybody had named it.
+odd: calm + torn = why: He was cheerful at eight. What did he see in that parcel?
+
+[meet]
+talk boss at depot
+  Ben, two years with us, never late. The van stood at the third stop with the door open. Here is his list. Find him, and find the brown parcel.
+  - Give me the list. -> tour, clue round
+  - Why the brown parcel? -> parcel, clue round, clue boss_knew
+  - Call the police. -> leave
+
+[parcel]
+talk boss at depot
+  Did I say brown? A customer asks for it, that is all. Drive his round, stop by stop. Somebody will have seen him.
+  - I am on my way. -> tour
+
+[tour]
+drive first
+  First stop: {first}. Ben was here at eight.
+  next: cook
+  failed: cook
+
+[cook]
+talk cook at first
+  Ben? Sure. Eight o'clock, two boxes of plates. He whistled. Said he would take his sister to the sea on Sunday.
+  - Where does she work? -> rosa, clue calm
+  - Thank you. On to the next stop. -> van, clue calm
+
+[rosa]
+talk rosa at second
+  He called at ten. He said: I looked where I should not have looked. Then he hung up. Please do not tell his boss that I know something.
+  - I say nothing. Where would he go? -> rosa2
+  - First I look at the van. -> van
+
+[rosa2]
+talk rosa at second
+  When we were children we hid near {boat}. If he is afraid, he is there. But look at the van first, so you know from what.
+  - Good. The van, then the sea. -> van
+
+[van]
+search third
+  The van was found here, the door open. Look round {third}: he must have thrown something away.
+  finds: torn
+  next: men
+
+[men]
+wait third, 25 s
+  Somebody else is interested in this place. Stay near and watch for a moment.
+  next: visit
+
+[visit]
+talk men at third
+  You are looking for the boy? So are we. The brown parcel was ours. Tell us where he is, and nobody gets hurt.
+  - I know nothing about a boy. -> ben
+  - Get lost. -> fight
+  - Doyle sent me. Ask him about the parcel. -> ben, if boss_knew
+
+[fight]
+fight 2 men at third
+  They do not take no for an answer. Fight them off, or get far away.
+  won: ben
+  lost: ben
+
+[ben]
+talk ben at boat
+  You are alone? Good. The parcel tore, and there was more money in it than I earn in ten years. Doyle sends that stuff with us, and we do not know it.
+  - What do you want to do? -> ben2
+  - You were cheerful at eight. What happened at ten? -> ben3, if why
+
+[ben2]
+talk ben at boat
+  Leave. My aunt has a farm in the north. Only nobody may know that you found me. Or you tell Doyle, and get your money.
+  - Let me think. -> choice
+
+[ben3]
+talk ben at boat
+  Doyle called me. He knew that it had torn, before I said a word. And I kept the note with his number. Take it, it is his handwriting.
+  - With that we can go to the police. -> police
+  - Let me think. -> choice
+
+[choice]
+choose
+  Ben looks at the water. Doyle waits for a call. What do you tell him?
+  - You never found him -> silent
+  - Where Ben is -> told
+  
+[police]
+end
+  The note is enough. Doyle is fetched from his office at noon. Ben drives again, for another firm, and whistles.
+  pay: 1000
+  deed: 7
+  news: Dispatcher arrested: couriers carried dirty money without knowing it
+
+[silent]
+end
+  Doyle pays for your time and does not believe you. Two days later a card comes from the north: a cow, and "thank you".
+  pay: 400
+  deed: 5
+
+[told]
+end
+  Doyle pays at once, and well. Rosa calls you once more. You do not answer.
+  pay: 2200
+  deed: -7
+
+[leave]
+end
+  Doyle nods, and calls nobody. You read about the van in the paper.

@@ -1,0 +1,129 @@
+# Bus lines of City jobs: line|street|x|y|z|stop, in the order a bus passes them (z: the ground there, metres, a little off).
+# Taken from Map markers' places.txt: the bus stops of one street, put in order; two stops closer than 60 m count as one.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+1|Atlantic Ave|1411.2|2403.2|2|Atlantic Ave - S
+1|Atlantic Ave|1539.2|2294.4|3|Atlantic Ave - R
+1|Atlantic Ave|1705.6|2131.2|3|Atlantic Ave - Q
+1|Atlantic Ave|1801.6|1865.6|4|Atlantic Ave - O
+1|Atlantic Ave|1846.4|1689.6|4|Atlantic Ave - M
+1|Atlantic Ave|1881.6|1516.8|5|Atlantic Ave - K
+1|Atlantic Ave|1862.4|1443.2|3|Atlantic Ave - J
+1|Atlantic Ave|1862.4|1289.6|3|Atlantic Ave - I
+1|Atlantic Ave|1904|966.4|4|Atlantic Ave - F
+1|Atlantic Ave|1872|691.2|4|Atlantic Ave - E
+1|Atlantic Ave|1833.6|435.2|3|Atlantic Ave - D
+1|Atlantic Ave|1827.2|233.6|3|Atlantic Ave - B
+2|Catalan Blvd|-611.2|-816|2|Catalan Blvd - B
+2|Catalan Blvd|-432|-467.2|2|Catalan Blvd - D
+2|Catalan Blvd|-387.2|-51.2|1|Catalan Blvd - F
+2|Catalan Blvd|-480|3.2|2|Catalan Blvd - G
+2|Catalan Blvd|-409.6|252.8|2|Catalan Blvd - H
+2|Catalan Blvd|-409.6|508.8|2|Catalan Blvd - I
+2|Catalan Blvd|-419.2|710.4|2|Catalan Blvd - K
+2|Catalan Blvd|-547.2|950.4|2|Catalan Blvd - M
+2|Catalan Blvd|-419.2|1308.8|2|Catalan Blvd - N
+2|Catalan Blvd|-422.4|1414.4|2|Catalan Blvd - O
+2|Catalan Blvd|-352|1580.8|2|Catalan Blvd - Q
+2|Catalan Blvd|-262.4|1740.8|2|Catalan Blvd - R
+2|Catalan Blvd|-211.2|1782.4|2|Catalan Blvd - S
+2|Catalan Blvd|-89.6|2019.2|2|Catalan Blvd - T
+2|Catalan Blvd|-57.6|2131.2|2|Catalan Blvd - U
+3|Cicada Ave|-2565|-3344|8|Cicada Ave - A
+3|Cicada Ave|-2569|-3167|8|Cicada Ave - C
+3|Cicada Ave|-2575|-2916|11|Cicada Ave - B
+3|Cicada Ave|-1750.4|-2368|4|Cicada Ave - D
+4|Del Rio Blvd|-1692.8|1104|2|Del Rio Blvd - A
+4|Del Rio Blvd|-1660.8|1161.6|2|Del Rio Blvd - B
+4|Del Rio Blvd|-1545.6|1171.2|2|Del Rio Blvd - C
+4|Del Rio Blvd|-1491.2|1145.6|2|Del Rio Blvd - D
+4|Del Rio Blvd|-1385.6|1168|2|Del Rio Blvd - E
+4|Del Rio Blvd|-1033.6|1238.4|4|Del Rio Blvd - H
+4|Del Rio Blvd|-1020.8|1360|4|Del Rio Blvd - J
+4|Del Rio Blvd|-1030.4|1593.6|3|Del Rio Blvd - I
+4|Del Rio Blvd|-905.6|1670.4|5|Del Rio Blvd - K
+4|Del Rio Blvd|-838.4|1769.6|5|Del Rio Blvd - L
+4|Del Rio Blvd|-729.6|1817.6|4|Del Rio Blvd - M
+5|NE 5th Ave|-460.8|1600|2|NE 5th Ave - A
+5|NE 5th Ave|-377.6|1744|2|NE 5th Ave - C
+5|NE 5th Ave|-358.4|1811.2|2|NE 5th Ave - D
+5|NE 5th Ave|-313.6|1884.8|3|NE 5th Ave - E
+5|NE 5th Ave|-316.8|1955.2|3|NE 5th Ave - F
+6|NW 17th St|-2096|380.8|2|NW 17th St - A
+6|NW 17th St|-1977.6|390.4|2|NW 17th St - B
+6|NW 17th St|-1657.6|422.4|2|NW 17th St - C
+6|NW 17th St|-1580.8|428.8|2|NW 17th St - D
+7|NW 4th Ave|-1232|403.2|1|NW 4th Ave - I
+7|NW 4th Ave|-1196.8|265.6|1|NW 4th Ave - G
+7|NW 4th Ave|-1203.2|41.6|0|NW 4th Ave - F
+7|NW 4th Ave|-1174.4|-44.8|1|NW 4th Ave - E
+7|NW 4th Ave|-1187.2|-204.8|1|NW 4th Ave - D
+7|NW 4th Ave|-1094.4|-428.8|2|NW 4th Ave - B
+8|NW 9th Ave|-963.2|870.4|3|NW 9th Ave - A
+8|NW 9th Ave|-928|1078.4|3|NW 9th Ave - B
+8|NW 9th Ave|-934.4|1212.8|3|NW 9th Ave - D
+8|NW 9th Ave|-902.4|1376|2|NW 9th Ave - E
+9|North Vice Ave|-755.2|880|2|North Vice Ave - K
+9|North Vice Ave|-710.4|720|2|North Vice Ave - I
+9|North Vice Ave|-707.2|464|2|North Vice Ave - G
+9|North Vice Ave|-675.2|300.8|2|North Vice Ave - F
+9|North Vice Ave|-675.2|195.2|3|North Vice Ave - E
+9|North Vice Ave|-656|134.4|2|North Vice Ave - D
+9|North Vice Ave|-672|19.2|2|North Vice Ave - C
+9|North Vice Ave|-668.8|-172.8|2|North Vice Ave - A
+10|Rialto Cswy|-1545.6|960|3|Rialto Cswy - A
+10|Rialto Cswy|-1276.8|937.6|5|Rialto Cswy - B
+10|Rialto Cswy|-1203.2|963.2|5|Rialto Cswy - C
+10|Rialto Cswy|-995.2|1014.4|4|Rialto Cswy - E
+10|Rialto Cswy|-816|995.2|2|Rialto Cswy - F
+10|Rialto Cswy|-726.4|1024|2|Rialto Cswy - G
+10|Rialto Cswy|-601.6|1004.8|2|Rialto Cswy - I
+10|Rialto Cswy|-425.6|1024|2|Rialto Cswy - K
+10|Rialto Cswy|-326.4|995.2|2|Rialto Cswy - L
+10|Rialto Cswy|259.2|1193.6|3|Rialto Cswy - N
+10|Rialto Cswy|489.6|1232|2|Rialto Cswy - O
+10|Rialto Cswy|550.4|1267.2|1|Rialto Cswy - P
+10|Rialto Cswy|800|1302.4|2|Rialto Cswy - Q
+10|Rialto Cswy|924.8|1379.2|2|Rialto Cswy - R
+10|Rialto Cswy|1417.6|1516.8|4|Rialto Cswy - S
+11|SR-25|-2713.6|825.6|3|SR-25 - A
+11|SR-25|-2044.8|416|2|SR-25 - B
+11|SR-25|-1651.2|-44.8|2|SR-25 - C
+11|SR-25|-1561.6|-44.8|3|SR-25 - E
+12|SW 5th Ave|-1408|-2057.6|4|SW 5th Ave - A
+12|SW 5th Ave|-1292.8|-1782.4|3|SW 5th Ave - B
+12|SW 5th Ave|-1212.8|-1638.4|3|SW 5th Ave - C
+12|SW 5th Ave|-1152|-1430.4|2|SW 5th Ave - F
+12|SW 5th Ave|-1104|-1292.8|2|SW 5th Ave - G
+12|SW 5th Ave|-1036.8|-1158.4|2|SW 5th Ave - H
+13|South Vice Ave|-1190.4|-2012.8|2|South Vice Ave - A
+13|South Vice Ave|-1104|-1792|3|South Vice Ave - B
+13|South Vice Ave|-976|-1510.4|2|South Vice Ave - C
+13|South Vice Ave|-908.8|-1334.4|2|South Vice Ave - E
+13|South Vice Ave|-835.2|-1126.4|2|South Vice Ave - F
+13|South Vice Ave|-777.6|-844.8|2|South Vice Ave - H
+13|South Vice Ave|-662.4|-272|2|South Vice Ave - J
+14|Thompson Ave|1753.6|1488|5|Thompson Ave - P
+14|Thompson Ave|1737.6|1353.6|3|Thompson Ave - O
+14|Thompson Ave|1760|1212.8|4|Thompson Ave - N
+14|Thompson Ave|1776|1091.2|3|Thompson Ave - L
+14|Thompson Ave|1747.2|940.8|3|Thompson Ave - K
+14|Thompson Ave|1772.8|876.8|3|Thompson Ave - J
+14|Thompson Ave|1721.6|704|3|Thompson Ave - I
+14|Thompson Ave|1740.8|611.2|3|Thompson Ave - H
+14|Thompson Ave|1708.8|531.2|2|Thompson Ave - G
+14|Thompson Ave|1734.4|400|2|Thompson Ave - F
+14|Thompson Ave|1683.2|275.2|2|Thompson Ave - D
+14|Thompson Ave|1692.8|211.2|2|Thompson Ave - C
+14|Thompson Ave|1804.8|-281.6|4|Thompson Ave - B
+14|Thompson Ave|1891.2|-297.6|3|Thompson Ave - A
+15|Westbrook Dr|-1558.4|211.2|2|Westbrook Dr - I
+15|Westbrook Dr|-1494.4|44.8|1|Westbrook Dr - H
+15|Westbrook Dr|-1440|-89.6|2|Westbrook Dr - G
+15|Westbrook Dr|-1369.6|-275.2|2|Westbrook Dr - F
+15|Westbrook Dr|-1267.2|-448|2|Westbrook Dr - E
+15|Westbrook Dr|-1209.6|-569.6|2|Westbrook Dr - D
+15|Westbrook Dr|-1180.8|-649.6|2|Westbrook Dr - C
+15|Westbrook Dr|-1196.8|-723.2|2|Westbrook Dr - A

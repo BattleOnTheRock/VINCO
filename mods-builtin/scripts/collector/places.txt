@@ -1,0 +1,24 @@
+# Pawn shops and jewellers for the collector in person, when Map markers is off: kind|x|y|z|name. Chosen from places.txt of Map markers, which was made
+# from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Placed by people on a map, so some are a little off.
+pawn|-1194.0|697.5|3|Dorado Pawn Shop
+pawn|-1225.9|2895.3|11|Brilliant Cuts
+pawn|-132.3|3967.9|6|Skala
+pawn|-1326.2|-1606.4|3|Golden Express
+pawn|-1452.1|-591.3|2|Pawn City
+pawn|-1762.5|-2212.1|4|Joyeria Empeños
+pawn|-2545.1|-3629.2|8|Hamlet Pawn Shop
+pawn|-2785.1|4568.4|23|Florence & Co Jewelers
+pawn|-2787.7|757.2|3|The Jewelry Place
+pawn|-2964.1|-6402.4|2|Ladybug Handmade Jewelry
+pawn|-312.8|2304.3|2|Covgari
+pawn|-4874.8|-3427.3|2|Timeless Peculiars
+pawn|-621.8|-175.0|2|ICEGEM Diamonds & Watches
+pawn|-622.8|1657.3|2|Pawn Stash
+pawn|-6976.9|215.0|12|Montoya Jewelers
+pawn|-919.0|-1040.0|2|Plush
+pawn|1657.8|1344.8|2|Akoya Jewelers
+pawn|1763.6|-147.4|4|Master Jeweler

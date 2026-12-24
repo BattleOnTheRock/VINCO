@@ -1,0 +1,19 @@
+# Named goals for passengers and parcels: name|x|y|z (z: the ground there, metres, a little off).
+# Places: "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6) and "GTA VI Landmarks Data" by
+# gtadb.org and its contributors (https://map.gtadb.org, heights from https://api.gtadb.org), both licensed CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). Changed: 14 places picked, some names shortened or put into a sentence.
+# This file stays under CC BY 4.0; the mod around it has its own licence. Made by make_data.py from Map markers' places.txt.
+Filo Kitchen, Bayside|-398.6|1304.0|2
+the Y Hotel|1958.1|1590.8|4
+the 247 downtown|-899.2|102.4|2
+the Sherman, Vice Beach|1932.3|594.0|3
+the zoo on Waxman Island|355.0|310.0|3
+NW 4th Avenue, Little Cuba|-1164.8|-243.2|2
+the airport|-2374.4|-774.4|4
+the casino|-113.9|3103.4|2
+the NINE1NINE club|-672.0|483.2|2
+Phil's Ammu-Nation|-1785.6|-2473.6|4
+Muscle Sands beach|2021.7|388.1|2
+the town hall, Port Gellhorn|-6239.5|3063.5|5
+Biff's Gun Supply, Ambrosia|-3296.0|4246.4|30
+the visitor centre, Watson Bay|-5009.3|-3344.7|2

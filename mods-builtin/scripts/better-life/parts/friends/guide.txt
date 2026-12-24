@@ -1,0 +1,8 @@
+title: Friends
+Stand next to somebody in the street and choose *Get to know the person next to me*. Up to six people can be your friends.
+*Meet up:* a friend waits not far away, with *Map markers* on at a real cafe, bar, sight, range or track. At the place they ask you two small things.
+Each has a *nature*, a *job*, two likes and a birthday. The job helps once in three game days: a mechanic, a nurse, a cook.
+They call you, too, to meet or because they need you: *ten real minutes* for it. No is fine, letting it ring or not coming is not.
+Time together makes the friendship grow and calms your *nerves*. Standing them up, or bringing the police along, does not.
+Good friends lend you money and introduce somebody. From 75 they would *work for you* (the mod Crew). Whoever you forget for too long is gone.
+The meeting needs *SETTINGS > Labs > experimental spawning*. *Talk on the phone* works without it. *Right click* on them to talk.

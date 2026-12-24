@@ -1,0 +1,17 @@
+# The hospitals, for City jobs: kind|x|y|z|name (z: the ground there, metres, a little off), taken from Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+hospital|-2941.0|4491.0|22|Adams-Olsen Medical Center
+hospital|-1718.4|-2288.0|4|Brooks Health Care
+hospital|-6862.3|-130.2|6|Capri Regional Medical Center
+hospital|1688.0|-1118.0|5|Dalton Island Medical Center
+hospital|-1414.4|2876.8|10|Donald West Medical Center
+hospital|-2004.0|-5183.0|4|Hamilton Private Health Clinic
+hospital|-2551.0|-3380.0|9|Hamlet Medical Center
+hospital|-6375.8|3694.9|11|Henderson Medical Center
+hospital|-2723.0|-6127.0|3|Key Lento Medical Offices
+hospital|1036.8|2105.6|2|St. Vitus Medical Center
+hospital|-1046.4|908.8|5|Vice City Hospital
+hospital|-1176.5|1070.5|5|Wellbeing Medical Center

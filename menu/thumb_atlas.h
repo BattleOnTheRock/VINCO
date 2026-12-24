@@ -1,7 +1,7 @@
 // Thumbnail atlas: index file, tile geometry and a small page cache. Native-free and
 // overlay-agnostic (texture functions are passed in), so thumbtest checks it offline.
 //
-// Index  ViceHook_Thumbs.tsv  (beside the catalog files; '#' lines are comments)
+// Index  VINCO_Thumbs.tsv  (beside the catalog files; '#' lines are comments)
 //   entity_type  model_id_kind  model_hash  page  tile
 //   vehicle      spawn_key64    0x3D45E1E69EC09232  0  5
 // Pages  thumbs/<entity_type>_<page>.png, 1024 x 1024, 4 x 7 tiles of 240 x 135 on a
@@ -20,6 +20,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+#include "text_core.h"
 
 namespace vhthumbs {
 
@@ -40,18 +42,14 @@ inline SourceRect tileRect(int tile) {
 
 // "weapon": Weapon Library cards, keyed by the 32-bit weapon hash (native_hash32, JOAAT of the weapon id).
 inline bool knownEntityType(const std::string& t) {
-    // "clothing": Clothing Library cards, keyed by the 32-bit item id (native_hash32) from ViceHook_Clothing.tsv.
+    // "clothing": Clothing Library cards, keyed by the 32-bit item id (native_hash32).
     return t == "vehicle" || t == "ped" || t == "animal" || t == "object" || t == "weapon" || t == "clothing";
 }
 inline bool knownIdKind(const std::string& k) { return k == "native_hash32" || k == "spawn_key64"; }
 
 // Same canonical form as the catalog: "0x" + upper-case hex digits, width of the id kind.
 inline bool normalizeHash(const std::string& kind, std::string text, std::string& out) {
-    auto trimmed = [](std::string v) {
-        const auto a = v.find_first_not_of(" \r\n"), b = v.find_last_not_of(" \r\n");
-        return a == std::string::npos ? std::string() : v.substr(a, b - a + 1);
-    };
-    text = trimmed(text);
+    text = textcore::trim(text);
     if (text.size() < 3 || text[0] != '0' || (text[1] != 'x' && text[1] != 'X')) return false;
     std::string digits = text.substr(2);
     const size_t width = kind == "spawn_key64" ? 16 : 8;
@@ -73,53 +71,43 @@ struct LoadReport {
 
 class AtlasIndex {
 public:
-    // Replaces the index with `text`. Bad lines are skipped and reported; the first entry
-    // for a model wins; a second model on an occupied (type, page, tile) is rejected.
+    // Reads the whole index anew. A line that cannot be used is counted and left out; the first eight say why (for the log).
     LoadReport Parse(const std::string& text) {
         entries_.clear();
         pages_.clear();
         LoadReport report;
-        std::unordered_set<std::string> occupied;
-        std::istringstream in(text);
-        std::string line;
-        size_t number = 0;
-        auto problem = [&](const std::string& why) {
-            if (report.problems.size() < 8) report.problems.push_back("line " + std::to_string(number) + ": " + why);
+        std::vector<std::string> types;             // types met so far; the place in here is the type's number
+        std::unordered_set<uint32_t> occupied;      // tiles that have their model: type number, page, tile
+        textcore::Lines lines = textcore::Lines::of(text);
+        const auto problem = [&](const std::string& why) {
+            if (report.problems.size() < 8) report.problems.push_back("line " + std::to_string(lines.number()) + ": " + why);
         };
-        while (std::getline(in, line)) {
-            ++number;
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.empty() || line[0] == '#') continue;
-            std::vector<std::string> f;
-            for (size_t start = 0;;) {
-                const size_t tab = line.find('\t', start);
-                f.push_back(line.substr(start, tab == std::string::npos ? std::string::npos : tab - start));
-                if (tab == std::string::npos) break;
-                start = tab + 1;
-            }
+        const auto reject = [&](const std::string& why) { ++report.rejected, problem(why); };
+        for (std::string_view line; lines.next(line);) {
+            const auto cell = textcore::cells(line, '\t');
+            if (cell.size() < 5) { reject("fewer than five cells"); continue; }
+            const std::string type(cell[0]), kind(cell[1]);
+            if (!knownEntityType(type)) { reject("unknown type " + type); continue; }
+            if (!knownIdKind(kind)) { reject("unknown kind of id " + kind); continue; }
             std::string hash;
-            int page = -1, tile = -1;
-            if (f.size() < 5) { ++report.rejected; problem("expected 5 tab-separated columns"); continue; }
-            if (!knownEntityType(f[0]) || !knownIdKind(f[1])) { ++report.rejected; problem("unknown entity type or id kind"); continue; }
-            if (!normalizeHash(f[1], f[2], hash)) { ++report.rejected; problem("bad model hash"); continue; }
-            if (!parseInt(f[3], kMaxPage, page) || !parseInt(f[4], kTilesPerPage - 1, tile)) {
-                ++report.rejected;
-                problem("page must be 0-999, tile 0-27");
-                continue;
+            if (!normalizeHash(kind, std::string(cell[2]), hash)) { reject("no hash for " + kind); continue; }
+            TileRef ref;
+            if (!parseInt(textcore::trim(cell[3]), kMaxPage, ref.page)) { reject("page not 0 to " + std::to_string(kMaxPage)); continue; }
+            if (!parseInt(textcore::trim(cell[4]), kTilesPerPage - 1, ref.tile)) { reject("tile not 0 to " + std::to_string(kTilesPerPage - 1)); continue; }
+            const std::string key = type + '\x1f' + kind + '\x1f' + hash;
+            if (entries_.count(key)) { ++report.duplicates, problem("a second picture for " + hash); continue; }
+            if (type != "clothing") {  // variants of one garment share a picture on purpose
+                const size_t number = static_cast<size_t>(std::find(types.begin(), types.end(), type) - types.begin());
+                if (number == types.size()) types.push_back(type);
+                const uint32_t tile = static_cast<uint32_t>((static_cast<int>(number) * (kMaxPage + 1) + ref.page) * kTilesPerPage + ref.tile);
+                if (!occupied.insert(tile).second) { ++report.conflicts, problem("the picture belongs to another model"); continue; }
             }
-            const std::string key = f[0] + '\x1f' + f[1] + '\x1f' + hash;
-            if (entries_.count(key)) { ++report.duplicates; problem("model listed twice, first entry kept"); continue; }
-            const std::string slot = f[0] + '\x1f' + std::to_string(page) + '\x1f' + std::to_string(tile);
-            // Clothing: variants of one base garment share a picture on purpose (build_thumb_atlas.py); everything else
-            // has its own tile. Up to 2026-12-16 the second variant was refused, so 366 pieces had no picture.
-            if (!occupied.insert(slot).second && f[0] != "clothing") { ++report.conflicts; problem("tile already used by another model"); continue; }
-            entries_[key] = TileRef{page, tile};
-            pages_.insert(f[0] + '_' + std::to_string(page));
-            ++report.entries;
+            entries_.emplace(key, ref);
+            pages_.insert(type + '_' + std::to_string(ref.page));
         }
+        report.entries = entries_.size();
         return report;
     }
-
     bool Find(const std::string& entityType, const std::string& idKind, const std::string& modelHash, TileRef& out) const {
         std::string hash;
         if (!normalizeHash(idKind, modelHash, hash)) return false;

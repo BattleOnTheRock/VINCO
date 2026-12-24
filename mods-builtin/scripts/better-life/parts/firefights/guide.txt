@@ -1,0 +1,6 @@
+title: Firefights
+Three profiles for how a gun fight plays: Film (they miss a lot, you last), Street (even), Serious (a few hits end it).
+It sets how well they aim, how fast they fire, how much they take and what their weapons do to you, for the people in a fight with you.
+Opponents have *nerves*: the wounded may run, the last one may *give up*, one may *call for help*: stop the call within five seconds. The police never give up.
+After the fight walk up to who gave up or is wounded: *bandage* them, *ask them out* or let them go. People remember it.
+Each piece can be set on its own on the part's page; Off puts the game's values back.

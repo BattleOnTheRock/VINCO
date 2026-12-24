@@ -1,7 +1,0 @@
-title: Buy a home
-Four homes are for sale, marked green on the map: from the Starlet Motel ($2,500) to the Y Hotel ($14,000).
-Stand at the door of one (within 30 m) and use the mod's page > Buy the home I am standing at. The price comes out of your wallet.
-Or stand anywhere you like and use 'Make this spot my home' ($5,000, up to three spots of your own).
-A home is the spot at its door: buildings stay as the game has them, many cannot be entered.
-Your homes get the safehouse icon. 'Rest at home' gives 8 hours of sleep and full health; 'Go home' takes you to the nearest.
-'Sell this home' pays back half the price, at most $5,000.

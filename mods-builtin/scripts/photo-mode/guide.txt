@@ -1,4 +1,8 @@
 title: Photo mode
-Press Home (or the key on the mod's page): the world stops, everything VINCO draws goes and the free camera starts.
-Fly with the freecam keys, Page Down changes the screen filter. Take the picture with your own screenshot key.
-Press Home again: the camera, the clock, the game speed and the filter are back as they were.
+Freezes the world and gives you a free camera for a good picture. And it pays: magazines, estate agents and a racing team buy pictures.
+do key photo: Press {photo}. The world stops and the camera is yours: fly with the freecam keys.
+{filter} changes the screen filter. Take the real picture with your own screenshot key.
+do key photo: Press {photo} again and everything is back as it was. The *self-timer* lets the world run on for a few seconds first.
+Give *Shutter* a key on the mod's panel. It works with and without photo mode and tells you what is in the picture, with a mark from 1 to 5.
+*Orders and album*: three orders each game day, $150 to $900 by the mark. Large enough, in the middle, nothing in front of it.
+The *famous one* has a bodyguard. Take the picture, then get 50 m away, or pay him. The album keeps the last thirty as a list.

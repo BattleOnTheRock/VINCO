@@ -1,168 +1,139 @@
-// The game's own HUD messages with our words (2026-12-19): the hint box (title and body, the box the game's own
-// tutorials use), a tip and a toast. Included by menu.cpp inside its namespace.
+// The game's own notices with our words (2026-12-19): the hint box with a title and a text (the box of the game's tutorials), a tip and
+// a toast. Included by menu.cpp inside its namespace; script thread only. tests/screentest.cpp runs this file against made-up functions
+// and compares the addresses with the game's own file.
 //
-// Method: ViceHook v0.18.0 src/spawn.cpp (hudHint, hudNotice; MIT), which has it from VISE (core/src/hud_hint.cpp, MIT).
-// A hint is a HUD message of type 7 (0xF8 bytes) built the way the game's own builder builds one, its texts written by
-// the game's set_string (title +0x60, body +0x70), then posted to the message manager under the scripts' UI lock. A tip
-// (type 4) and a toast (type 11) are 0x68 bytes from their own constructors, the line at +0x60. ViceHook finds the
-// functions by byte pattern; we use the five places those patterns have in build 1.0.2.1 (checked against the game's
-// executable: one match each) and check the same bytes in memory before any call, then every function the calls lead
-// to by its first bytes, as ViceHook does. Anything that does not match: our own notification instead.
+// Known: the game has a queue of messages with a manager. A hint is a message of type 7, built from its parts by hand, as the game's
+// own builder does it. A tip (type 4) and a toast (type 11) come ready from a function of their own and want only their text. All of it
+// happens under the lock that the game's scripts take for their displays. Seen in our game since 2026-12-19 (the hint box).
+// Every function of the game used here is compared by its first bytes before the first call (game/first_bytes.h). Where one differs the
+// menu's own notification is shown instead.
+}  // namespace
+#include "game/image.h"
+#include "text_core.h"
+namespace {
 namespace vhhud {
-constexpr uint64_t kRvaObjectiveSet = 0x044CD584, kRvaHintBuilder = 0x044F2520, kRvaTipCtor = 0x0237EA50,
-                   kRvaToastCtor = 0x05A7A130;
-constexpr uint8_t kObjectiveSetSig[] = {0x48, 0x8B, 0x06, 0x48, 0xB9, 0x1E, 0x2E, 0x4A, 0xF3, 0x5A, 0x27, 0x8C, 0xBB, 0x48, 0x89, 0x08, 0xE9};
-constexpr uint8_t kHintBuilderSig[] = {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8D, 0x41, 0x08, 0x48, 0x8D, 0x74,
-                                       0x24, 0x20, 0x48, 0x89, 0x06, 0x48, 0x8B, 0x39, 0xE8};
-constexpr uint8_t kTipSig[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x04, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8};
-constexpr uint8_t kToastSig[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x0B, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8};
+enum Kind { TIP = 4, HINT = 7, TOAST = 11 };
 
-struct Fns {
-    uint8_t *nativeLock, *lock, *unlock, *manager, *allocate, *ctor, *post, *baseInit, *partInit, *setString;
-    void *vtable, *vtable2;
-    uint8_t *tip, *toast;
-};
-uint8_t* relAt(uint8_t* p, int at) { int32_t d; memcpy(&d, p + at, 4); return p + at + 4 + d; }
-bool startsWith(const uint8_t* p, const char* hex) {
-    for (const char* s = hex; *s;) {
-        if (*s == ' ') { s++; continue; }
-        if (*s == '?') { p++, s++; continue; }
-        char two[3] = {s[0], s[1], 0};
-        if (*p++ != static_cast<uint8_t>(strtoul(two, nullptr, 16))) return false;
-        s += 2;
-    }
-    return true;
-}
-// No C++ objects in this frame (SEH).
-bool resolveGuarded(uint64_t base, Fns* f) {
-    __try {
-        uint8_t* body = relAt(reinterpret_cast<uint8_t*>(base + kRvaObjectiveSet), 0x11);
-        if (body[0] != 0x48 || body[1] != 0x8D || body[2] != 0x0D || body[7] != 0xE8 || body[0x6A] != 0xE8) return false;
-        f->nativeLock = relAt(body, 0x03), f->lock = relAt(body, 0x08), f->unlock = relAt(body, 0x77);
-        uint8_t* b = reinterpret_cast<uint8_t*>(base + kRvaHintBuilder);
-        f->manager = relAt(b, 0x19), f->allocate = relAt(b, 0x26), f->ctor = relAt(b, 0x37), f->post = relAt(b, 0x58);
-        uint8_t* fields = f->ctor + 0x25;
-        f->baseInit = relAt(f->ctor, 0x21), f->vtable = relAt(fields, 3), f->vtable2 = relAt(fields, 0x11), f->partInit = relAt(fields, 0x2A);
-        f->setString = relAt(f->ctor + 0xEF, 0x10);
-        f->tip = reinterpret_cast<uint8_t*>(base + kRvaTipCtor), f->toast = reinterpret_cast<uint8_t*>(base + kRvaToastCtor);
-        return startsWith(f->lock, "41 57 41 56 56 57 55 53 48 83 EC 28 8B 69 1C") && startsWith(f->unlock, "48 8B 01 FF 49 10") &&
-               startsWith(f->manager, "48 8B 05 ? ? ? ? C3") && startsWith(f->allocate, "BA 10 00 00 00 E9") &&
-               startsWith(f->ctor, "41 57 41 56 56 57 53 48 83 EC 60 4D 8B 48 20") &&
-               startsWith(f->post, "56 57 55 53 48 83 EC 38 4C 89 C6 45 8B 40 34") &&
-               startsWith(f->baseInit, "41 56 56 57 55 53 48 83 EC 50") && startsWith(fields, "48 8D 05") &&
-               startsWith(fields + 0x0E, "48 8D 05") && startsWith(f->partInit, "48 89 C8 48 8D 15") &&
-               startsWith(f->ctor + 0xEF, "4C 8D 76 60 E8") &&
-               startsWith(f->setString, "56 57 48 83 EC 28 48 89 CE 48 89 D1 BA FF FF FF FF");
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-// The message's id, 0 when the game took none, -1 when it faulted.
-int hintGuarded(const Fns& f, const char* title, const char* body, float seconds) {
-    reinterpret_cast<void (*)(void*)>(f.lock)(f.nativeLock);
-    int id = 0;
-    __try {
-        void* mgr = reinterpret_cast<void* (*)()>(f.manager)();
-        uint8_t* msg = mgr ? reinterpret_cast<uint8_t* (*)(uint64_t)>(f.allocate)(0xF8) : nullptr;
-        if (msg) {
-            void* noSource = nullptr;
-            reinterpret_cast<void (*)(void*, int, void**, void*)>(f.baseInit)(msg, 7, &noSource, nullptr);
-            *reinterpret_cast<void**>(msg) = f.vtable, *reinterpret_cast<void**>(msg + 0x10) = f.vtable2;
-            *reinterpret_cast<uint32_t*>(msg + 0x58) = 0, *reinterpret_cast<uint64_t*>(msg + 0x60) = 0;
-            *reinterpret_cast<uint32_t*>(msg + 0x68) = 0, *reinterpret_cast<uint64_t*>(msg + 0x70) = 0;
-            for (int off = 0x78; off < 0xF8; off += 0x10) reinterpret_cast<void (*)(void*)>(f.partInit)(msg + off);
-            auto setString = reinterpret_cast<void (*)(void*, const char*)>(f.setString);
-            if (title && *title) setString(msg + 0x60, title);
-            setString(msg + 0x70, body);
-            *reinterpret_cast<uint32_t*>(msg + 0x34) = 0xF77A5ECE;  // the hint's category, as the game's own hints carry
-            *reinterpret_cast<uint32_t*>(msg + 0x38) = 0, *reinterpret_cast<uint32_t*>(msg + 0x3C) = 0, *reinterpret_cast<uint32_t*>(msg + 0x40) = 0;
-            *reinterpret_cast<uint32_t*>(msg + 0x48) = 7;
-            *reinterpret_cast<float*>(msg + 0x4C) = seconds;
-            id = reinterpret_cast<int (*)(void*, int, void*)>(f.post)(mgr, 7, msg);
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        id = -1;
-    }
-    reinterpret_cast<void (*)(void*)>(f.unlock)(f.nativeLock);
-    return id;
-}
-int noticeGuarded(const Fns& f, uint8_t* ctor, int type, const char* text, float seconds) {
-    reinterpret_cast<void (*)(void*)>(f.lock)(f.nativeLock);
-    int id = 0;
-    __try {
-        void* mgr = reinterpret_cast<void* (*)()>(f.manager)();
-        uint8_t* msg = mgr ? reinterpret_cast<uint8_t* (*)(uint64_t)>(f.allocate)(0x68) : nullptr;
-        if (msg) {
-            reinterpret_cast<void* (*)(void*)>(ctor)(msg);
-            if (type == 4) *reinterpret_cast<uint32_t*>(msg + 0x34) = 0xEDE11BCF;  // the tips' category
-            *reinterpret_cast<uint32_t*>(msg + 0x48) = static_cast<uint32_t>(type);
-            *reinterpret_cast<float*>(msg + 0x4C) = seconds;
-            reinterpret_cast<void (*)(void*, const char*)>(f.setString)(msg + 0x60, text);
-            id = reinterpret_cast<int (*)(void*, int, void*)>(f.post)(mgr, type, msg);
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        id = -1;
-    }
-    reinterpret_cast<void (*)(void*)>(f.unlock)(f.nativeLock);
-    return id;
-}
+struct Functions {  // of the game
+    void* lockObject;
+    const void *table, *secondTable;  // of a hint
+    void (*lock)(void* lockObject);
+    void (*unlock)(void* lockObject);
+    void* (*manager)();
+    uint8_t* (*allocate)(uint64_t bytes);
+    void (*baseInit)(uint8_t* message, uint32_t type, void* const* nothing, void* none);
+    void (*partInit)(uint8_t* part);
+    void (*setText)(uint8_t* text, const char* utf8);
+    void (*makeTip)(uint8_t* message);
+    void (*makeToast)(uint8_t* message);
+    int (*post)(void* manager, int type, uint8_t* message);
+} g_game{};
+enum class State { notAsked, usable, off } g_state = State::notAsked;
 
-int g_state = 0;  // 0 unchecked, 1 ready, -1 off
-Fns g_fns{};
+// Null when everything is where we expect it, else the first thing that is not. What the game calls itself stands in game/first_bytes.h, the
+// lock and the two tables where its own instructions say (game/image.cpp, kLinks).
+const char* findFunctions(Functions& f) {
+    const auto take = [](auto& to, uint64_t address) { return (to = reinterpret_cast<std::remove_reference_t<decltype(to)>>(address)) != nullptr; };
+    using vinco::image::at;
+    using vinco::image::reach;
+    if (!take(f.lockObject, reach(0x44CD502))) return "the lock";
+    if (!take(f.lock, at(0x0004B40))) return "taking the lock";
+    if (!take(f.unlock, at(0x4D9DAB0))) return "giving the lock back";
+    if (!take(f.manager, at(0x1390610))) return "the manager";
+    if (!take(f.allocate, at(0x4F97130))) return "memory for a message";
+    if (!take(f.post, at(0x1CA1CD0))) return "handing a message in";
+    // The game puts a hint together here. We never call it: fill() does the same by hand, with the same two tables.
+    if (!at(0x23C0400)) return "putting a hint together";
+    if (!take(f.table, reach(0x23C0425)) || !take(f.secondTable, reach(0x23C0433))) return "the tables of a hint";
+    if (!take(f.baseInit, at(0x58B8960))) return "the front of a hint";
+    if (!take(f.partInit, at(0x58E5090))) return "the parts of a hint";
+    if (!take(f.setText, at(0x0C1B970))) return "setting a text";
+    if (!take(f.makeTip, at(0x237EA50))) return "making a tip";
+    if (!take(f.makeToast, at(0x5A7A130))) return "making a toast";
+    return nullptr;
+}
+// Asked once, the answer stays; after a fault it is a no for the rest of the session.
 bool ready() {
-    if (g_state) return g_state > 0;
-    g_state = -1;
-    const uint64_t base = reinterpret_cast<uintptr_t>(getGameBase());
-    if (!base || !vhcompat::known()) return false;
-    if (!gameCodeMatches(base + kRvaObjectiveSet, kObjectiveSetSig, sizeof(kObjectiveSetSig)) ||
-        !gameCodeMatches(base + kRvaHintBuilder, kHintBuilderSig, sizeof(kHintBuilderSig)) ||
-        !gameCodeMatches(base + kRvaTipCtor, kTipSig, sizeof(kTipSig)) ||
-        !gameCodeMatches(base + kRvaToastCtor, kToastSig, sizeof(kToastSig)) || !resolveGuarded(base, &g_fns)) {
-        logLine("ViceMenu: hud: the game's hint box is not where 1.0.2.1 has it - guides use the menu's notifications");
+    if (g_state == State::notAsked) {
+        const char* const missing = vhcompat::known() ? findFunctions(g_game) : "another build of the game";
+        g_state = missing ? State::off : State::usable;
+        if (missing) logLine((std::string("VINCO: the game's own hint box and tips are not used (") + missing + "): the menu's notifications take their place").c_str());
+    }
+    return g_state == State::usable;
+}
+
+template <class T>
+void set(uint8_t* message, std::size_t at, T value) { std::memcpy(message + at, &value, sizeof value); }
+// Puts one message together. Everything the game touches lies in the message itself, except for the texts, which it copies.
+void fill(const Functions& f, uint8_t* m, int type, const char* title, const char* body, float seconds) {
+    if (type == HINT) {
+        void* const nothing = nullptr;
+        f.baseInit(m, HINT, &nothing, nullptr);
+        set(m, 0x00, f.table), set(m, 0x10, f.secondTable);
+        for (const std::size_t at : {0x58, 0x68}) set<uint32_t>(m, at, 0), set<uint64_t>(m, at + 8, 0);  // two empty texts
+        for (std::size_t at = 0x78; at <= 0xE8; at += 0x10) f.partInit(m + at);
+        if (*title) f.setText(m + 0x60, title);
+        f.setText(m + 0x70, body);
+        set<uint32_t>(m, 0x34, 0xF77A5ECE);  // what sort of hint
+        for (const std::size_t at : {0x38, 0x3C, 0x40}) set<uint32_t>(m, at, 0);
+    } else {
+        (type == TIP ? f.makeTip : f.makeToast)(m);
+        f.setText(m + 0x60, body);
+        if (type == TIP) set<uint32_t>(m, 0x34, 0xEDE11BCF);
+    }
+    set<uint32_t>(m, 0x48, static_cast<uint32_t>(type)), set(m, 0x4C, seconds);
+}
+// The number the game gives the message, 0: it did not take it. False: a fault. The game's lock is given back in every case.
+bool hand(const Functions& f, int type, const char* title, const char* body, float seconds, int& number, unsigned long& fault) {
+    __try {
+        bool held = false;
+        __try {
+            f.lock(f.lockObject);
+            held = true;
+            if (void* const manager = f.manager())  // none: no messages now
+                if (uint8_t* const message = f.allocate(type == HINT ? 0xF8 : 0x68)) {
+                    fill(f, message, type, title, body, seconds);
+                    number = f.post(manager, type, message);
+                }
+        } __finally {
+            if (held) f.unlock(f.lockObject);
+        }
+        return true;
+    } __except (fault = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
-    g_state = 1;
-    return true;
 }
-// The game's text takes UTF-8 without control characters, up to 255 bytes.
-std::string clean(const std::string& s) {
-    std::string out;
-    for (unsigned char c : s) out += (c < 0x20 || c == 0x7F) ? ' ' : static_cast<char>(c);
-    if (out.size() > 255) {
-        size_t cut = 252;
-        while (cut > 0 && (static_cast<unsigned char>(out[cut]) & 0xC0) == 0x80) --cut;  // not inside a UTF-8 letter
-        out = out.substr(0, cut) + "...";
-    }
-    return out;
+
+// The game draws the text, so the filter that translates on the way to the screen never sees it: here it is translated, made one line,
+// and cut to what the box takes, between two letters.
+std::string forTheGame(const std::string& english) {
+    std::string s = vhlang::tr(english);
+    for (char& c : s)
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) c = ' ';
+    return s.size() <= 255 ? s : std::string(textcore::cutLetters(s, 252)) + "...";
 }
-// The hint box. Its id, or 0 when our own notification was shown instead.
-int hint(const std::string& title, const std::string& body, float seconds) {
-    const std::string t = clean(title), b = clean(body);
-    if (b.empty()) return 0;
-    seconds = std::clamp(seconds, 1.f, 60.f);
+int show(int type, const std::string& title, const std::string& body, float seconds) {
+    if (body.empty()) return 0;
     if (ready()) {
-        const int id = hintGuarded(g_fns, t.c_str(), b.c_str(), seconds);
-        if (id > 0) return id;
-        if (id < 0) { g_state = -1; logLine("ViceMenu: hud: building a hint faulted - switched off for this session"); }
+        const std::string head = forTheGame(title), text = forTheGame(body);
+        int number = 0;
+        unsigned long fault = 0;
+        const float shown = seconds >= 1.f ? std::min(seconds, 60.f) : 1.f;
+        if (!hand(g_game, type, head.c_str(), text.c_str(), shown, number, fault)) {
+            char b[140];
+            snprintf(b, sizeof(b), "VINCO: the game's own hint box: fault 0x%08lX, the menu's notifications take its place until the next start", fault);
+            logLine(b);
+            g_state = State::off, number = 0;
+        }
+        if (number > 0) return number;
     }
-    notify(t.empty() ? b : t + ": " + b);
+    notify(title.empty() ? body : title + ": " + body);
     return 0;
 }
-// A tip (kind 4) or a toast (kind 11).
-int notice(int kind, const std::string& text, float seconds) {
-    const std::string s = clean(text);
-    if (s.empty() || (kind != 4 && kind != 11)) return 0;
-    seconds = std::clamp(seconds, 1.f, 60.f);
-    if (ready()) {
-        const int id = noticeGuarded(g_fns, kind == 4 ? g_fns.tip : g_fns.toast, kind, s.c_str(), seconds);
-        if (id > 0) return id;
-        if (id < 0) { g_state = -1; logLine("ViceMenu: hud: building a notice faulted - switched off for this session"); }
-    }
-    notify(s);
-    return 0;
-}
+
+int hint(const std::string& title, const std::string& body, float seconds) { return show(HINT, title, body, seconds); }
+int notice(int kind, const std::string& text, float seconds) { return kind == TIP || kind == TOAST ? show(kind, "", text, seconds) : 0; }
 void hintClear(int id) {
-    if (id <= 0) return;
-    nativeInit(0x028F05B3DB4CB0FAull), nativePush64(7), nativePush64(static_cast<uint32_t>(id)), nativeCall();
+    if (id > 0) vh::invoke<void>(0x028F05B3DB4CB0FAull, static_cast<int>(HINT), id);
 }
 }  // namespace vhhud

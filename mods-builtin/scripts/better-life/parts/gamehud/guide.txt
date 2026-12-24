@@ -1,0 +1,5 @@
+title: Game HUD automatic
+Hides the game's own HUD while the Status display is on, and its minimap with it: the game never draws that alone.
+In a *mission* both come back by themselves: only they show the objective. Afterwards they go again.
+*Profiles*: a choice of its own for on foot, in a fight, at the wheel and taking pictures. Off until you switch it on.
+Everything about it is set on its own page.

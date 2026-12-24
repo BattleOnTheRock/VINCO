@@ -1,0 +1,212 @@
+# Somebody speaks to you first (the setting "They speak to you first"). The line stands beside them for about ten seconds; a
+# right click on them answers it. Only the lines of @first come up by themselves, the moments below are where they lead.
+
+@first
+tourist | Excuse me! Do you know the way to the beach?
+  > Straight on, follow the smell of sunscreen | mood+2 -> f_beach
+  > No idea, sorry | -> f_beach_no
+  > This is the beach | mood-1 -> f_beach_joke
+tourist | Could you take a picture of us? Well, of me. The others got lost
+  > Sure. Smile! | mood+2 -> f_photo
+  > No time | mood-1 -> f_pity
+tourist | Is it safe to drink the water from that fountain? Asking for a friend. He already did
+  > He'll be fine | mood+1 -> f_water_ok
+  > Call a doctor | mood+1 fear+1 -> f_water_bad
+poor | Spare a dollar? I'm collecting for a yacht
+  > [cash>=20] Here, for the anchor | do=give:20 right=$20 what=give mood+3 -> f_yacht / no_money
+  > Not today | -> f_not_today
+  > Get a job | what=insult mood-2 danger -> f_job
+poor | You've got honest eyes. Can you watch my bag for a second?
+  > Of course | mood+2 -> f_bag
+  > What's in it? | -> f_bag_what
+crook | Psst. Watch, phone, sunglasses. All of it nearly legal
+  > [cash>=20] Show me the sunglasses | do=give:20 right=$20 -> f_glasses / no_money
+  > No, thanks | -> f_no_deal
+  > I'm a cop | fear+3 -> f_cop
+crook !badge | You look like somebody who can keep a secret
+  > Try me | mood+1 -> f_secret
+  > I'd rather not know | -> f_wise
+party | Heyyy! Where did you get that? It looks so good on you!
+  > Thanks! You look great, too | say=thanks mood+2 what=praise -> f_love
+  > From a dead man | fear+1 -> f_dead
+party night | Do you have a phone? Mine is in the pool. So is my friend
+  > Is your friend okay? | mood+1 -> f_pool
+  > Sounds like a good party | mood+1 -> f_pool_party
+office | Sorry, quick question. Do I have something on my shirt?
+  > No, you look fine | mood+1 -> f_shirt_ok
+  > Coffee. A lot of it | mood+1 -> f_shirt_coffee
+office | You there! What do you associate with the word "synergy"? It's for a survey
+  > Pain | mood+2 -> f_synergy
+  > Growth! | mood-1 -> f_synergy_no
+rich | You. Yes, you. Did you see who scratched my car?
+  > It was a pelican | mood+1 -> f_scratch_bird
+  > No. But it suits the car | mood-1 -> f_scratch
+seller | Two minutes! Two minutes that will change your finances forever!
+  > You have ten seconds | -> f_pitch
+  > I like being poor | mood+1 -> f_pitch_no
+sport | Hey! Want to race to that corner?
+  > You'd lose | mood+1 -> f_race
+  > I just ate | -> f_race_no
+artist | Can I ask you something? Is this city beautiful or just well lit?
+  > Beautiful | mood+1 -> f_pretty
+  > Well lit | mood+1 -> f_lit
+odd | Have you got a minute to talk about the lizards?
+  > Which lizards? | mood+2 -> f_lizards
+  > No | -> f_lizards_no
+rural | Say, is it always this loud here, or is it a holiday?
+  > This is the quiet part | mood+1 -> f_quiet
+  > You get used to it | -> f_used
+street | Yo, was that your car that just got towed?
+  > What? Where? | fear+1 -> f_towed
+  > Not mine. Not really | mood+1 -> f_towed_no
+old | Excuse me, dear. Is this the queue for the bus or are you all just standing here?
+  > I'll wait with you | mood+2 what=chat -> f_bus
+  > The bus isn't coming | mood-1 -> f_bus_no
+fan | Tell me you saw the game yesterday!
+  > What a finish! | mood+2 -> f_game
+  > Which game? | mood-1 -> f_game_no
+local/beach easy | Hey, sorry. Did you drop this? No? Then it's my lucky day
+  > What is it? | -> f_found
+  > Yes! That's mine! | mood-1 -> f_found_lie
+local/office nervous | Excuse me, is that man still behind me? Don't look! ...Is he?
+  > There's nobody there | mood+2 -> f_followed_no
+  > I'll walk with you for a bit | mood+3 -> f_followed
+  > Yes. Run | fear+3 -> f_followed_run
+local/street/office hot | Can you believe these people? Parked right across the pavement!
+  > Some people. Unbelievable | mood+2 -> f_parked
+  > That's my car | mood-2 -> f_parked_mine
+local chatty | You look like you could use some company. Or directions. Or a sandwich
+  > Company sounds good | mood+2 what=chat -> f_company
+  > The sandwich | mood+1 -> f_sandwich
+rain | Is there room under your umbrella? Oh. You haven't got one either
+  > We'll get wet together | mood+2 -> f_wet
+  > Buy one | mood-1 -> f_wet_no
+bleeding | You're hurt! Do you want me to call somebody?
+  > It's only a scratch | mood+1 -> f_scratch_me
+  > [way] Where's the nearest doctor? | do=way:hospital,pharmacy mood+1 -> way / noway
+famous | It is you! My sister won't believe this! | say=greet_friendly
+  > Want a photo? | mood+3 -> photo_yes
+  > You must have the wrong person | mood+1 -> f_humble
+
+@f_beach
+* | Sunscreen, got it! Everybody here is so funny! | say=thanks end
+@f_beach_no
+* | No problem! We'll ask the next one. We've asked nineteen | end
+@f_beach_joke
+* | It's... smaller than on the website | end
+@f_photo
+* | One more! With the palm tree! ...Perfect. You're a natural | do=cheer mood+1 say=thanks end
+@f_pity
+* | Too bad. Then it'll be a picture of my thumb again | end
+@f_water_ok
+* | Good. He says it tastes like coins | mood+1 end
+@f_water_bad
+* | Oh no. Kevin! KEVIN! Stop drinking! | do=leave end
+@f_yacht
+* | An anchor! Now I only need the rest. You're invited on the first trip | say=thanks
+@f_not_today
+* | That's fine. I'm here tomorrow. I'm always here tomorrow | end
+@f_job
+* | I had one. It got moved to another country. I didn't | do=arms end
+@f_bag
+* | Thank you. ...Okay, I'm back. I only wanted to see if there's anybody left who says yes | mood+1
+@f_bag_what
+* | My whole life. And half a sandwich
+  > Then I'll be careful with it | mood+2 -> f_bag
+  > Watch it yourself | mood-1 -> f_pity_bag
+@f_pity_bag
+* | Fair enough. Can't trust anybody these days. Not even me | end
+@f_glasses
+* | Good choice. They were... imported this morning | mood+1 end
+@f_no_deal
+* | Your loss. Tomorrow I'll have umbrellas | end
+@f_cop
+* | Ha ha. Good one. ...It was a joke, right? ...Right? | do=flee end
+@f_secret
+* | There's a car nearby that nobody's asking about. That's all I'm saying
+  > Show me | do=car mood+1 -> tip / f_secret_gone
+  > I didn't hear that | -> f_wise
+@f_secret_gone
+* | Huh. Somebody asked after all | end
+@f_wise
+* | Smart. That's how you get old here | end
+@f_love
+* | I love you! I love this city! I need to sit down | do=cheer mood+1 end
+@f_dead
+* | ...That's so vintage | end
+@f_pool
+* | He's a great swimmer. Usually. Oh, there he is | end
+@f_pool_party
+* | The best! The police came and stayed! | do=cheer end
+@f_shirt_ok
+* | Thank God. My boss stares at my shirt. Now I know it's just him | mood+1 say=thanks end
+@f_shirt_coffee
+* | No. No, no, no. I'm presenting in six minutes! | do=leave end
+@f_synergy
+* | Finally an honest answer. I'll write down "growth", but thank you | mood+1 end
+@f_synergy_no
+* | You work in marketing, too, don't you? I'm so sorry | end
+@f_scratch_bird
+* | Again! I'm going to sue that bird | end
+@f_scratch
+* | It cost more than your street | do=arms end
+@f_pitch
+* | You give me money, I have money, one of us is happy! | mood+1
+@f_pitch_no
+* | I respect that. I'm not allowed to, but I do | end
+@f_race
+* | Ha! Tomorrow, same place. Bring water | mood+1 end
+@f_race_no
+* | That's what they all say | end
+@f_pretty
+* | An optimist! I didn't know there were any left | mood+1
+@f_lit
+* | Exactly. That's going to be the title | mood+1
+@f_lizards
+* | They're on every wall. They don't pay rent. And nobody says a word | mood+1
+@f_lizards_no
+* | That's exactly what a lizard would say | do=leave end
+@f_quiet
+* | Lord have mercy | end
+@f_used
+* | That's what I'm afraid of | end
+@f_towed
+* | Around the corner. Red truck. He was singing | end
+@f_towed_no
+* | Ha! Say no more | mood+1 end
+@f_bus
+* | How kind. My grandson says nobody talks to each other any more. I'll tell him | mood+2 say=thanks
+@f_bus_no
+* | It never does. But I like the bench | end
+@f_game
+* | I know! I cried! I hugged a policeman! | do=cheer mood+1
+@f_game_no
+* | Which... I can't talk to you | do=leave end
+@f_found
+* | A key. Now I just need to find the door | mood+1
+@f_found_lie
+* | Then tell me what it is. ...That's what I thought | end
+@f_followed_no
+* | Oh, thank you. I should drink less coffee | mood+1 say=thanks end
+@f_followed
+* | Really? You'd do that? Just to the next corner | mood+1 do=follow set=walked say=thanks end
+@f_followed_run
+* | I KNEW IT! | do=flee end
+@f_parked
+* | Thank you! Finally somebody who sees it! | mood+1
+@f_parked_mine
+* | Then move it before I do | do=arms
+  > All right, all right | mood+2 -> cooled
+  > Go on, try it | danger mood-1 say=taunt -> fight
+@f_company
+* | Good! I'll talk, you nod. That's how it works in my family | mood+1
+@f_sandwich
+* | I was hoping you'd say company. I ate the sandwich
+@f_wet
+* | Ha! Romantic and stupid. Like everything here | mood+1
+@f_wet_no
+* | Great tip. Really. Life-changing | do=leave end
+@f_scratch_me
+* | That's what my uncle said. About the shark | end
+@f_humble
+* | Famous AND modest! | mood+1 end

@@ -1,138 +1,201 @@
-// Garage experiment [Lab] (2026-12-14, docs/GARAGE-RESEARCH.md): the pure part, no game access, tested by
-// tests/garagetest.cpp. Garage items are named garage_0N (N parking spots); a parked car is an item whose slot is
-// slotid_vehicle_K under the garage item, its parts are child items under the car.
-// The item layout and the garage naming follow worldsmith by worldsmithh (as used in Raxu14/palmline, GPL-3.0);
-// this is our own code, see NOTICE.md.
+// The garages of the player's inventory: the pure part, no access to the game, tested by tests/garagetest.cpp.
+// Read in the game (docs/GARAGE-RESEARCH.md): a parked car is an item in a slot slotid_vehicle_K of a garage item garage_NN,
+// which has NN spots, 0 to NN - 1. The parts of a car are items under the car. The garage item lies in a container and the
+// container in the property.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
+
+#include "text_core.h"
 
 namespace vhgarage {
 
-// The garage items in the game's item database (read in game 2026-12-17): garage_01, 02, 03, 05 and 10.
-constexpr int kMaxGarageSize = 10;
-constexpr int kMaxSpot = 39;        // slotid_vehicle_0 .. slotid_vehicle_39
+constexpr int kMaxGarageSize = 10;                       // garage_10 is the largest one
+constexpr int kGarageSizes[] = {1, 2, 3, 5, 10};         // all garage items of the game
+// The highest spot we know by its slot. More than the ten of the largest garage, because all 388 items that fit into a spot
+// fit into slotid_vehicle_0 to _19: a car can lie beyond the size of its garage, and the list has to show it.
+constexpr int kMaxSpot = 19;
 
-// Rockstar's one-at-a-time hash, as the game hashes item and slot names (names here are lower case already).
-inline uint32_t joaat(const std::string& s) {
-    uint32_t h = 0;
-    for (unsigned char c : s) {
-        h += c;
-        h += h << 10;
-        h ^= h >> 6;
-    }
-    h += h << 3;
-    h ^= h >> 11;
-    return h + (h << 15);
+constexpr uint32_t joaat(std::string_view name) { return textcore::nameHash(name); }
+
+// The hash of a name that ends in a number of at least `digits` digits. The texts are short and ours.
+constexpr uint32_t numberedHash(std::string_view name, int number, int digits) {
+    char text[40] = {}, turned[12] = {};
+    std::size_t length = 0;
+    int count = 0;
+    for (const char c : name) text[length++] = c;
+    for (; number > 0 || count < digits; number /= 10) turned[count++] = static_cast<char>('0' + number % 10);
+    while (count > 0) text[length++] = turned[--count];
+    return joaat({text, length});
 }
 
-inline uint32_t garageHash(int spots) { return joaat((spots < 10 ? "garage_0" : "garage_") + std::to_string(spots)); }
-inline uint32_t spotSlot(int spot) { return joaat("slotid_vehicle_" + std::to_string(spot)); }
+// 0 for a negative number.
+constexpr uint32_t garageHash(int spots) { return spots < 0 ? 0 : numberedHash("garage_", spots, 2); }
 
-// N for garage_0N, 0 for anything else.
-inline int garageSpots(uint32_t itemHash) {
-    for (int n = 1; n <= kMaxGarageSize; ++n)
-        if (garageHash(n) == itemHash) return n;
-    return 0;
+// Made once, at compile time: the list of garages asks thousands of times.
+constexpr auto kGarageHashes = [] {
+    std::array<uint32_t, std::size(kGarageSizes)> all{};
+    for (std::size_t i = 0; i < all.size(); ++i) all[i] = garageHash(kGarageSizes[i]);
+    return all;
+}();
+constexpr auto kSpotSlots = [] {
+    std::array<uint32_t, kMaxSpot + 1> all{};
+    for (std::size_t i = 0; i < all.size(); ++i) all[i] = numberedHash("slotid_vehicle_", static_cast<int>(i), 1);
+    return all;
+}();
+
+// The slot of a spot; 0 for a negative number. A number above kMaxSpot has its slot as well: who counts up the slots that
+// an item offers must find an end.
+constexpr uint32_t spotSlot(int spot) {
+    if (spot < 0) return 0;
+    return spot <= kMaxSpot ? kSpotSlots[static_cast<std::size_t>(spot)] : numberedHash("slotid_vehicle_", spot, 1);
 }
-// K for slotid_vehicle_K, -1 for anything else.
-inline int vehicleSpot(uint32_t slot) {
-    for (int k = 0; k <= kMaxSpot; ++k)
-        if (spotSlot(k) == slot) return k;
+// The spot of a slot, -1 when it is none.
+constexpr int vehicleSpot(uint32_t slot) {
+    for (int spot = 0; spot <= kMaxSpot; ++spot)
+        if (kSpotSlots[static_cast<std::size_t>(spot)] == slot) return spot;
     return -1;
 }
+// The number of spots of a garage item, 0 for any other item.
+constexpr int garageSpots(uint32_t itemHash) {
+    for (std::size_t i = 0; i < kGarageHashes.size(); ++i)
+        if (kGarageHashes[i] == itemHash) return kGarageSizes[i];
+    return 0;
+}
 
+// One item of the inventory.
 struct InvItem {
-    uint64_t ptr = 0;
-    uint32_t hash = 0;
-    uint64_t parent = 0;
+    uint64_t ptr = 0;     // its address
+    uint32_t hash = 0;    // 0: its definition could not be read
+    uint64_t parent = 0;  // address of the item it belongs to, 0 for none
     uint32_t slot = 0;
 };
 
-inline const InvItem* byPtr(const std::vector<InvItem>& all, uint64_t p) {
-    for (const InvItem& i : all)
-        if (i.ptr == p) return &i;
-    return nullptr;
+inline const InvItem* byPtr(const std::vector<InvItem>& all, uint64_t ptr) {
+    if (!ptr) return nullptr;
+    const auto it = std::find_if(all.begin(), all.end(), [ptr](const InvItem& i) { return i.ptr == ptr; });
+    return it == all.end() ? nullptr : &*it;
 }
 
-// Which car to copy and where. The car's parts are copied with it.
-struct Plan {
-    bool ok = false;
-    std::string why;              // when !ok
-    uint64_t garage = 0;          // garage item
-    int spots = 0;                // N of garage_0N
-    uint32_t property = 0;        // hash of the garage's grandparent (the property it belongs to)
-    uint64_t source = 0;          // car item to copy
-    uint32_t sourceHash = 0;
-    int extraSpot = -1;           // the spot it goes to
-    std::vector<std::pair<uint32_t, uint32_t>> parts;  // (slot, hash) of the source car's children
+// A garage one drives into; the others are the parking of a safehouse.
+inline bool inRealGarage(const std::vector<InvItem>& all, const InvItem& garage) {
+    constexpr uint32_t kDriveIn = joaat("slotid_garage_container");
+    const InvItem* container = byPtr(all, garage.parent);
+    return container && container->slot == kDriveIn;
+}
+
+struct CarPart {
+    uint32_t slot = 0, hash = 0;
+    friend bool operator==(const CarPart& a, const CarPart& b) { return a.slot == b.slot && a.hash == b.hash; }
+    friend bool operator<(const CarPart& a, const CarPart& b) { return a.slot != b.slot ? a.slot < b.slot : a.hash < b.hash; }
 };
 
-// A garage_0N sits in slotid_garage of a container, the container in a property. slotid_garage_container is a garage you
-// drive into; slotid_garage_container_ambient is the parking of a safehouse (fact from NotHGM/save-garage).
-inline bool inRealGarage(const std::vector<InvItem>& all, const InvItem& garage) {
-    const InvItem* container = byPtr(all, garage.parent);
-    return container && container->slot == joaat("slotid_garage_container");
-}
-
-// The first free spot 0..N-1, in a garage you drive into when there is one, and the first parked car as the source.
-// source / target: the item of the car / garage the user chose, 0 = take the first one.
-inline Plan planFreeSpot(const std::vector<InvItem>& all, uint64_t source = 0, uint64_t target = 0) {
-    Plan p;
-    p.why = source ? "the chosen car is not parked there any more" : "no parked car found (garage_01..09)";
-    for (const InvItem& i : all) {
-        if (source && i.ptr != source) continue;
-        const InvItem* g = byPtr(all, i.parent);
-        const int n = g ? garageSpots(g->hash) : 0, k = vehicleSpot(i.slot);
-        if (!n || k < 0 || k >= n || i.hash == 0) continue;
-        p.source = i.ptr;
-        p.sourceHash = i.hash;
-        break;
-    }
-    if (!p.source) return p;
-    p.why = target ? "the chosen garage has no free spot" : "every garage is full, no free spot";
-    for (std::size_t pass = 0; pass < 2 * all.size(); ++pass) {  // garages you drive into first, then any
-        const InvItem& g = all[pass % all.size()];
-        const int n = garageSpots(g.hash);
-        if (!n || (target ? g.ptr != target : pass < all.size() && !inRealGarage(all, g))) continue;
-        for (int k = 0; k < n && !p.ok; ++k) {
-            bool used = false;
-            for (const InvItem& i : all) used = used || (i.parent == g.ptr && i.slot == spotSlot(k));
-            if (used) continue;
-            p.ok = true;
-            p.garage = g.ptr;
-            p.spots = n;
-            p.extraSpot = k;
-            const InvItem* parent = byPtr(all, g.parent);
-            const InvItem* grand = parent ? byPtr(all, parent->parent) : nullptr;
-            p.property = grand ? grand->hash : 0;
-        }
-        if (p.ok) break;
-    }
-    if (!p.ok) return p;
-    for (const InvItem& i : all)
-        if (i.parent == p.source) p.parts.push_back({i.slot, i.hash});
-    return p;
-}
-
-inline std::vector<std::pair<uint32_t, uint32_t>> partsOf(const std::vector<InvItem>& all, uint64_t car) {
-    std::vector<std::pair<uint32_t, uint32_t>> parts;
+// What sits directly on this car, sorted, so that two cars can be compared. Empty when the car is not in the list.
+inline std::vector<CarPart> partsOf(const std::vector<InvItem>& all, uint64_t car) {
+    std::vector<CarPart> parts;
+    if (!byPtr(all, car)) return parts;
     for (const InvItem& i : all)
         if (i.parent == car) parts.push_back({i.slot, i.hash});
     std::sort(parts.begin(), parts.end());
     return parts;
 }
 
-// Another parked car with the same item and the same parts exists.
+// Whether and where a parked car can be copied.
+struct Plan {
+    bool ok = false;
+    std::string why;  // when not ok: the reason, for the player
+    uint64_t garage = 0;
+    int spots = 0;
+    uint32_t property = 0;  // 0: unknown
+    uint64_t source = 0;    // the car
+    uint32_t sourceHash = 0;
+    int extraSpot = -1;     // the free spot
+    std::vector<CarPart> parts;  // all of them, each with its item
+};
+
+// car, garage: what the player chose, 0 for no choice. Then it is the first parked car and the first garage with a free spot,
+// the garages one drives into before the parking of a safehouse. A car with a part that could not be read is not copied: the copy
+// would lack that part, and as it is no exact copy, planRemoveCopy would not take it out again.
+inline Plan planFreeSpot(const std::vector<InvItem>& all, uint64_t car = 0, uint64_t garage = 0) {
+    struct Room {
+        const InvItem* item;
+        int spots;
+        uint32_t taken;  // one bit for each spot
+    };
+    static_assert(kMaxGarageSize < 32, "the spots of a garage fit into Room::taken");
+    std::vector<Room> rooms;
+    for (const InvItem& i : all)
+        if (const int spots = i.ptr ? garageSpots(i.hash) : 0) rooms.push_back({&i, spots, 0});
+
+    Plan plan;
+    const InvItem* source = nullptr;
+    for (const InvItem& i : all) {
+        const int spot = vehicleSpot(i.slot);
+        if (spot < 0) continue;
+        const auto room = std::find_if(rooms.begin(), rooms.end(), [&i](const Room& r) { return r.item->ptr == i.parent; });
+        if (room == rooms.end() || spot >= room->spots) continue;
+        room->taken |= 1u << spot;  // also by an item that could not be read
+        if (!source && i.ptr && i.hash && (!car || i.ptr == car)) source = &i;
+    }
+    if (!source) {
+        plan.why = car ? "the chosen car is not parked there any more" : "no parked car found (garage_01..09)";
+        return plan;
+    }
+
+    const auto freeSpot = [](const Room& r) {
+        int spot = 0;
+        while (spot < r.spots && ((r.taken >> spot) & 1u)) ++spot;
+        return spot < r.spots ? spot : -1;
+    };
+    const Room* to = nullptr;
+    for (const Room& r : rooms) {
+        if (garage && r.item->ptr != garage) continue;
+        if (freeSpot(r) < 0) continue;
+        const bool driveIn = inRealGarage(all, *r.item);
+        if (!to || driveIn) to = &r;
+        if (driveIn) break;
+    }
+    if (!to) {
+        plan.why = garage ? "the chosen garage has no free spot" : "every garage is full, no free spot";
+        return plan;
+    }
+
+    std::vector<CarPart> parts = partsOf(all, source->ptr);
+    if (std::any_of(parts.begin(), parts.end(), [](const CarPart& p) { return !p.hash; })) {
+        plan.why = "a part of this car could not be read, so it is not copied";
+        return plan;
+    }
+
+    plan.ok = true;
+    plan.garage = to->item->ptr;
+    plan.spots = to->spots;
+    plan.extraSpot = freeSpot(*to);
+    if (const InvItem* container = byPtr(all, to->item->parent))
+        if (const InvItem* property = byPtr(all, container->parent)) plan.property = property->hash;
+    plan.source = source->ptr;
+    plan.sourceHash = source->hash;
+    plan.parts = std::move(parts);
+    return plan;
+}
+
+// Another parked car with the same item and the same parts stands in a spot its garage has. What could not be read is never
+// taken for the same: the answer decides whether a car may leave the save.
 inline bool hasExactCopy(const std::vector<InvItem>& all, const InvItem& car, uint64_t notInGarage = 0) {
     const auto parts = partsOf(all, car.ptr);
+    if (!car.hash || std::any_of(parts.begin(), parts.end(), [](const CarPart& p) { return !p.hash; })) return false;
     for (const InvItem& o : all) {
-        if (o.hash != car.hash || o.ptr == car.ptr || o.parent == notInGarage || vehicleSpot(o.slot) < 0) continue;
+        const int spot = vehicleSpot(o.slot);
+        if (o.hash != car.hash || o.ptr == car.ptr || o.parent == notInGarage || spot < 0) continue;
         const InvItem* g = byPtr(all, o.parent);
-        if (g && garageSpots(g->hash) && partsOf(all, o.ptr) == parts) return true;
+        if (g && spot < garageSpots(g->hash) && partsOf(all, o.ptr) == parts) return true;
     }
     return false;
 }

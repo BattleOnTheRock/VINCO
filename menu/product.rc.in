@@ -1,0 +1,32 @@
+// What Windows shows about our DLLs under Properties, Details. Written by CMake for each of them (cmake/vinco_version.cmake).
+#pragma code_page(65001)
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @VINCO_RELEASE_MAJOR@, @VINCO_RELEASE_MINOR@, @VINCO_RELEASE_PATCH@, 0
+ PRODUCTVERSION @VINCO_RELEASE_MAJOR@, @VINCO_RELEASE_MINOR@, @VINCO_RELEASE_PATCH@, 0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", L"VINC\x00D8 (github.com/BattleOnTheRock/VINCO)"
+            VALUE "FileDescription", L"@PRODUCT_ABOUT@"
+            VALUE "FileVersion", L"@VINCO_RELEASE@"
+            VALUE "InternalName", L"@PRODUCT_TARGET@"
+            VALUE "LegalCopyright", L"Copyright (c) 2026 BattleOnTheRock. PolyForm Noncommercial License 1.0.0, see LICENSE.md"
+            VALUE "OriginalFilename", L"@PRODUCT_FILE@"
+            VALUE "ProductName", L"VINC\x00D8"
+            VALUE "ProductVersion", L"@VINCO_RELEASE@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

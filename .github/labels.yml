@@ -26,4 +26,4 @@
 - {name: "priority: P1", color: d93f0b, description: Menu, features, Lua}
 - {name: "priority: P2", color: fbca04, description: Product maturity}
 # Beta programme (docs/BETA.md, since 0.9.0)
-- {name: beta, color: 1d76db, description: Found or checked in a pre-release by a beta tester}
+- {name: beta, color: 1d76db, description: Found or checked by a beta tester}

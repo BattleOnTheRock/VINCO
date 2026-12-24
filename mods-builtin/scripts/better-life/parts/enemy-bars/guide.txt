@@ -1,0 +1,5 @@
+title: Enemy health bars
+A thin red bar over the head of people you fight. It empties with the health they lose.
+Who gives up gets a *pale* bar.
+With a switch, people you hunt for the bail office and hunters who are after you get their *name* over it.
+Everything about it is set on its own page.

@@ -1,5 +1,7 @@
 title: Sandbox guns
-Pick a gun on the mod's page (MODS > Built-in > Sandbox guns > OPEN). Experimental: switch the mod off if anything misbehaves.
-Ragdoll gun: the people you shoot fall over. Freeze gun: what you shoot stops where it is; shoot it again to let it go.
-Gravity gun: aim at a person, car or thing and press numpad . to grab it; it floats in front of you. Numpad * again throws it where you look.
-Never you, your car, the other character or your bodyguards.
+Three toys for your weapon: *ragdoll*, *freeze* and *gravity*. Pick one on the mod's panel.
+*Ragdoll:* aim at someone and press {use}: they fall over. A shot works too.
+*Freeze:* the person or car stops where it is. Once more lets it go.
+*Gravity:* {use} grabs what you aim at and it floats in front of you. {use} again throws it where you look.
+*Small tasks* on the panel: a car into a circle, somebody floating for 30 seconds, cars on top of each other. *Everything back* tidies up.
+You, your car and the other character are never touched. Experimental: switch the mod off if anything misbehaves.

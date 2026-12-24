@@ -1,0 +1,3147 @@
+---@meta
+-- The functions of VINCØ for Lua mods and the natives of the game, for code editors with the Lua language server.
+-- Made by tools/natives.py stubs: do not edit, and do not copy it into a mod. How to use it: examples/README.md.
+-- The names and kinds of the natives: GTA VI NativeDB 0.6.0 of ScriptHook VI by modpapi and its contributors, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/;
+-- changed: put into this form, some kinds corrected, without unnamed ones and those that end the game. The rest of this file is
+-- by BattleOnTheRock (VINCØ), under the same licence.
+
+---A person, a vehicle or a thing of the game. nil stands for nobody. Compare with ==, use tostring(entity) as the key of a table.
+---@class vinco.Entity: userdata
+
+---@class vinco.Vector
+---@field x number
+---@field y number
+---@field z number
+
+---One entry of page:settings: options makes a choice, else min a slider, else it is a switch.
+---@class vinco.Setting
+---@field id string
+---@field label string|number
+---@field section? string|number
+---@field help? string|number
+---@field default? boolean|number
+---@field was? any
+---@field options? string[]
+---@field min? number
+---@field max? number
+---@field step? number
+---@field unit? string|number
+
+---@class vinco.Page
+local page = {}
+
+---@class vinco.Api
+---@field mod {folder: string, name: string, version: string, author: string}
+vh = {}
+---The same table under its long name.
+vinco = vh
+
+vh.json = {}
+vh.store = {}
+vh.hud = {}
+
+-- The mod, time and events
+
+---vh.has(path) -> bool
+---@param path string
+---@return boolean # bool
+function vh.has(path) end
+
+---vh.log(...) -> nothing
+---@param ... any
+function vh.log(...) end
+
+---vh.notify(text) -> nothing
+---@param text string|number
+function vh.notify(text) end
+
+---vh.translate(text) -> text
+---@param text string|number
+---@return string # text
+function vh.translate(text) end
+
+---vh.version() -> text a.b.c
+---@return string # text a.b.c
+function vh.version() end
+
+---vh.on_frame(fn) -> nothing
+---@param fn function
+function vh.on_frame(fn) end
+
+---vh.on_stop(fn) -> nothing
+---@param fn function
+function vh.on_stop(fn) end
+
+---vh.on_talk(fn or nil) -> nothing
+---@param fn? function
+function vh.on_talk(fn) end
+
+---vh.emit(event, [value]) -> true
+---@param event string
+---@param value? any
+---@return boolean # true
+function vh.emit(event, value) end
+
+---vh.off(id) -> bool
+---@param id integer
+---@return boolean # bool
+function vh.off(id) end
+
+---vh.on(event or "*", fn) -> id
+---@param event string
+---@param fn function
+---@return integer # id
+function vh.on(event, fn) end
+
+---vh.after(ms, fn) -> id
+---@param ms integer
+---@param fn function
+---@return integer # id
+function vh.after(ms, fn) end
+
+---vh.cancel(id) -> bool
+---@param id integer
+---@return boolean # bool
+function vh.cancel(id) end
+
+---vh.cancel_all() -> count
+---@return integer # count
+function vh.cancel_all() end
+
+---vh.clock() -> ms with fractions, natives called
+---@return number # ms with fractions
+---@return integer # natives called
+function vh.clock() end
+
+---vh.every(ms, fn) -> id
+---@param ms integer
+---@param fn function
+---@return integer # id
+function vh.every(ms, fn) end
+
+---vh.game_time() -> integer ms
+---@return integer # integer ms
+function vh.game_time() end
+
+---vh.paused() -> bool
+---@return boolean # bool
+function vh.paused() end
+
+---vh.ticks() -> integer ms
+---@return integer # integer ms
+function vh.ticks() end
+
+---vh.wait([ms = 0]) -> nothing
+---@param ms? integer
+function vh.wait(ms) end
+
+-- Natives, models, spawning
+
+---vh.joaat(text) -> integer
+---@param text string|number
+---@return integer # integer
+function vh.joaat(text) end
+
+---vh.native(name, ...) -> what the native gives  
+---needs `permissions = natives`
+---@param name vinco.Native|string
+---@param ... any
+---@return any # what the native gives
+function vh.native(name, ...) end
+
+---vh.find_model(name) -> key, kind; or nil
+---@param name string
+---@return integer? # key or nil
+---@return string? # kind or nil
+function vh.find_model(name) end
+
+---vh.model_key(entity) -> integer or nil
+---@param entity vinco.Entity?
+---@return integer? # integer or nil
+function vh.model_key(entity) end
+
+---vh.model_name(key) -> name, kind; or nil
+---@param key integer?
+---@return string? # name or nil
+---@return string? # kind or nil
+function vh.model_name(key) end
+
+---vh.spawn_object(model, vector, [heading = 0]) -> entity or nil  
+---needs `permissions = spawn`
+---@param model integer
+---@param vector vinco.Vector
+---@param heading? number
+---@return vinco.Entity? # entity or nil
+function vh.spawn_object(model, vector, heading) end
+
+---vh.spawn_ped(model, vector, [heading = 0]) -> entity or nil  
+---needs `permissions = spawn`
+---@param model integer
+---@param vector vinco.Vector
+---@param heading? number
+---@return vinco.Entity? # entity or nil
+function vh.spawn_ped(model, vector, heading) end
+
+---vh.spawn_vehicle(model, vector, [heading = 0]) -> entity or nil  
+---needs `permissions = spawn`
+---@param model integer
+---@param vector vinco.Vector
+---@param heading? number
+---@return vinco.Entity? # entity or nil
+function vh.spawn_vehicle(model, vector, heading) end
+
+---vh.add_part(entity, part id) -> bool  
+---needs `permissions = spawn`
+---@param entity vinco.Entity?
+---@param part_id integer
+---@return boolean # bool
+function vh.add_part(entity, part_id) end
+
+---vh.give_weapon(ped, hash or name) -> bool  
+---needs `permissions = spawn`
+---@param ped vinco.Entity?
+---@param hash integer|string
+---@return boolean # bool
+function vh.give_weapon(ped, hash) end
+
+---vh.remove_part(entity, part id) -> bool  
+---needs `permissions = spawn`
+---@param entity vinco.Entity?
+---@param part_id integer
+---@return boolean # bool
+function vh.remove_part(entity, part_id) end
+
+---vh.hands_up(ped, [ms = 10000], [towards]) -> bool  
+---needs `permissions = natives`
+---@param ped vinco.Entity?
+---@param ms? integer
+---@param towards? vinco.Entity?
+---@return boolean # bool
+function vh.hands_up(ped, ms, towards) end
+
+---vh.session() -> integer
+---@return integer # integer
+function vh.session() end
+
+---vh.vehicle_parts(entity) -> list of part ids, bool
+---@param entity vinco.Entity?
+---@return integer[] # list of part ids
+---@return boolean # bool
+function vh.vehicle_parts(entity) end
+
+-- Pages of the menu, keys
+
+---vh.page(title) -> page
+---@param title string|number
+---@return vinco.Page # page
+function vh.page(title) end
+
+---page:action(label, fn) -> row number
+---@param label string|number
+---@param fn function
+---@return integer # row number
+function page:action(label, fn) end
+
+---page:toggle(label, on, [fn]) -> row number
+---@param label string|number
+---@param on boolean?
+---@param fn? function
+---@return integer # row number
+function page:toggle(label, on, fn) end
+
+---page:choice(label, options, [at = 1], [fn]) -> row number
+---@param label string|number
+---@param options table
+---@param at? integer
+---@param fn? function
+---@return integer # row number
+function page:choice(label, options, at, fn) end
+
+---page:slider(label, low, high, step, [value = low], [fn], [unit]) -> row number
+---@param label string|number
+---@param low number
+---@param high number
+---@param step number
+---@param value? number
+---@param fn? function
+---@param unit? string|number
+---@return integer # row number
+function page:slider(label, low, high, step, value, fn, unit) end
+
+---page:section(title) -> nothing
+---@param title string|number
+function page:section(title) end
+
+---page:info(text) -> nothing
+---@param text string|number
+function page:info(text) end
+
+---page:status(label, fn) -> row number
+---@param label string|number
+---@param fn function
+---@return integer # row number
+function page:status(label, fn) end
+
+---page:link(label, page) -> nothing
+---@param label string|number
+---@param page vinco.Page
+function page:link(label, page) end
+
+---page:help(text) -> nothing
+---@param text string|number
+function page:help(text) end
+
+---page:set(row, value) -> nothing
+---@param row integer
+---@param value boolean|number|nil
+function page:set(row, value) end
+
+---page:key(id, label, key or nil, fn) -> row number
+---@param id string|number
+---@param label string|number
+---@param key? string
+---@param fn function
+---@return integer # row number
+function page:key(id, label, key, fn) end
+
+---page:settings(list, [changed]) -> table id -> value
+---@param list vinco.Setting[]
+---@param changed? fun(id: string, value: any)
+---@return table<string, any> # table id -> value
+function page:settings(list, changed) end
+
+---page:clear() -> nothing
+function page:clear() end
+
+---page:title(text) -> nothing
+---@param text string|number
+function page:title(text) end
+
+---page:open() -> nothing
+function page:open() end
+
+---vh.back() -> nothing
+function vh.back() end
+
+---vh.open_page([title]) -> bool
+---@param title? string|number
+---@return boolean # bool
+function vh.open_page(title) end
+
+---vh.ask_text(title, [start], fn) -> nothing
+---@param title string|number
+---@param start? string|number
+---@param fn function
+function vh.ask_text(title, start, fn) end
+
+---vh.row(tab, row, [value]) -> true, state; or nil, why  
+---needs `permissions = menu`
+---@param tab string
+---@param row string
+---@param value? boolean|integer
+---@return boolean? # true or nil
+---@return boolean|integer|string|nil # state or why
+function vh.row(tab, row, value) end
+
+---vh.row_state(tab, row) -> true, state; or nil, why
+---@param tab string
+---@param row string
+---@return boolean? # true or nil
+---@return boolean|integer|string|nil # state or why
+function vh.row_state(tab, row) end
+
+---vh.widget_look(name, [{size, opacity, design}]) -> {size, opacity, design} or nil  
+---needs `permissions = menu`
+---@param name string
+---@param options? table
+---@return {size: integer, opacity: integer, design: integer}? # {size, opacity, design} or nil
+function vh.widget_look(name, options) end
+
+---vh.shown(value, [tell]) -> true, {x, y, w, h}; false; or nil
+---@param value "speed"|"fuel"|"belt"|"speed_limit"|"money"|"stars"|"ammunition"|"weather"|"time"|"street"|"turn"|"health"|"stamina"|"values"
+---@param tell? boolean
+---@return boolean? # true or false or nil
+---@return {x: number, y: number, w: number, h: number}? # {x, y, w, h} or nil
+function vh.shown(value, tell) end
+
+---vh.hotkey(key name, fn or nil) -> nothing
+---@param key_name string
+---@param fn? function
+function vh.hotkey(key_name, fn) end
+
+---vh.key_code(key name) -> integer or nil
+---@param key_name string
+---@return integer? # integer or nil
+function vh.key_code(key_name) end
+
+---vh.key_down(key name or code) -> bool
+---@param key_name string|integer
+---@return boolean # bool
+function vh.key_down(key_name) end
+
+-- Files, JSON, storage
+
+---vh.read_file(path) -> text; or nil, why or nil  
+---needs `permissions = files`
+---@param path string
+---@return string? # text or nil
+---@return string? # nil or why
+function vh.read_file(path) end
+
+---vh.write_file(name, text) -> nothing  
+---needs `permissions = files`
+---@param name string
+---@param text string|number
+function vh.write_file(name, text) end
+
+---vh.json.encode(value) -> text
+---@param value any
+---@return string # text
+function vh.json.encode(value) end
+
+---vh.json.decode(text) -> value; or nil, why
+---@param text string|number
+---@return any # value or nil
+---@return string? # nil or why
+function vh.json.decode(text) end
+
+---vh.store.get(key, [default]) -> value or default
+---@param key string|number
+---@param default? any
+---@return any # value or default
+function vh.store.get(key, default) end
+
+---vh.store.set(key, value) -> nothing
+---@param key string|number
+---@param value any
+function vh.store.set(key, value) end
+
+---vh.store.delete(key) -> nothing
+---@param key string|number
+function vh.store.delete(key) end
+
+---vh.store.keys() -> list of texts
+---@return string[] # list of texts
+function vh.store.keys() end
+
+---vh.store.clear() -> nothing
+function vh.store.clear() end
+
+-- Notes, questions, the phone
+
+---vh.note(text or {kind, title, text, amount, seconds}) -> bool
+---@param text string|number|table
+---@return boolean # bool
+function vh.note(text) end
+
+---vh.task_line(id, [{left, mid, right, progress, warn}]) -> nothing
+---@param id string|number
+---@param options? table
+function vh.task_line(id, options) end
+
+---vh.prompt({text, price, at or entity, radius, on_use}) -> id or nil
+---@param options table
+---@return integer? # id or nil
+function vh.prompt(options) end
+
+---vh.talk({text, name, side, level, options, ped, seconds, on_answer}) -> id or nil
+---@param options table
+---@return integer? # id or nil
+function vh.talk(options) end
+
+---vh.call({text, name, yes, no, ped, seconds, on_answer}) -> id or nil
+---@param options table
+---@return integer? # id or nil
+function vh.call(options) end
+
+---vh.decide({title, text, note, options, confirm, cancel, seconds, on_answer}) -> id or nil
+---@param options table
+---@return integer? # id or nil
+function vh.decide(options) end
+
+---vh.note_close(id or nil) -> nothing
+---@param id? integer
+function vh.note_close(id) end
+
+---vh.note_keys() -> three texts
+---@return string # text
+---@return string # text
+---@return string # text
+function vh.note_keys() end
+
+---vh.guide([steps], [title]) -> bool
+---@param steps? string[]
+---@param title? string|number
+---@return boolean # bool
+function vh.guide(steps, title) end
+
+---vh.hud.hint(body, [title], [seconds = 8]) -> id or nil
+---@param body string|number
+---@param title? string|number
+---@param seconds? number
+---@return integer? # id or nil
+function vh.hud.hint(body, title, seconds) end
+
+---vh.hud.tip(text, [seconds = 7.5]) -> id or nil
+---@param text string|number
+---@param seconds? number
+---@return integer? # id or nil
+function vh.hud.tip(text, seconds) end
+
+---vh.hud.toast(text, [seconds = 5]) -> id or nil
+---@param text string|number
+---@param seconds? number
+---@return integer? # id or nil
+function vh.hud.toast(text, seconds) end
+
+---vh.hud.clear(id) -> nothing
+---@param id integer
+function vh.hud.clear(id) end
+
+---vh.meter(id, [label, value, [icon = "none"]]) -> bool
+---@param id string|number
+---@param label? string|number
+---@param value? number
+---@param icon? string
+---@return boolean # bool
+function vh.meter(id, label, value, icon) end
+
+---vh.dim(alpha, [ms = 500], [caption]) -> nothing
+---@param alpha number
+---@param ms? integer
+---@param caption? string|number
+function vh.dim(alpha, ms, caption) end
+
+---vh.phone_app({id, name, icon, colour, view}) -> bool
+---@param options table
+---@return boolean # bool
+function vh.phone_app(options) end
+
+---vh.phone_remove(id) -> nothing
+---@param id string|number
+function vh.phone_remove(id) end
+
+---vh.phone_badge(id, n) -> nothing
+---@param id string|number
+---@param n integer
+function vh.phone_badge(id, n) end
+
+---vh.phone_open(id, [path]) -> bool
+---@param id string|number
+---@param path? string
+---@return boolean # bool
+function vh.phone_open(id, path) end
+
+-- The world, people, money
+
+---vh.delete(entity) -> bool  
+---needs `permissions = spawn`
+---@param entity vinco.Entity?
+---@return boolean # bool
+function vh.delete(entity) end
+
+---vh.release(entity) -> bool  
+---needs `permissions = spawn`
+---@param entity vinco.Entity?
+---@return boolean # bool
+function vh.release(entity) end
+
+---vh.throw(entity, vx, vy, vz) -> bool  
+---needs `permissions = natives`
+---@param entity vinco.Entity?
+---@param vx number
+---@param vy number
+---@param vz number
+---@return boolean # bool
+function vh.throw(entity, vx, vy, vz) end
+
+---vh.aimed_entity([within = 0]) -> entity or nil
+---@param within? integer
+---@return vinco.Entity? # entity or nil
+function vh.aimed_entity(within) end
+
+---vh.nearby_people([radius = 60], [max = 24]) -> list of entities
+---@param radius? number
+---@param max? integer
+---@return vinco.Entity[] # list of entities
+function vh.nearby_people(radius, max) end
+
+---vh.nearby_vehicles([radius = 60], [max = 16]) -> list of entities
+---@param radius? number
+---@param max? integer
+---@return vinco.Entity[] # list of entities
+function vh.nearby_vehicles(radius, max) end
+
+---vh.road_near(vector) -> vector, heading; or nil  
+---needs `permissions = natives`
+---@param vector vinco.Vector
+---@return vinco.Vector? # vector or nil
+---@return number? # heading or nil
+function vh.road_near(vector) end
+
+---vh.street(vector) -> road, crossing, area, region
+---@param vector vinco.Vector
+---@return string? # road
+---@return string? # crossing
+---@return string? # area
+---@return string? # region
+function vh.street(vector) end
+
+---vh.gps_route([ahead = 120], [step = 8]) -> list or nil
+---@param ahead? number
+---@param step? number
+---@return table[]? # list or nil
+function vh.gps_route(ahead, step) end
+
+---vh.doors_near(x, y, z, [radius = 45]) -> list or nil
+---@param x number
+---@param y number
+---@param z number
+---@param radius? number
+---@return table[]? # list or nil
+function vh.doors_near(x, y, z, radius) end
+
+---vh.door_lock(id, bool) -> ok, message  
+---needs `permissions = natives`
+---@param id integer
+---@param bool boolean?
+---@return boolean # ok
+---@return string # message
+function vh.door_lock(id, bool) end
+
+---vh.weapon(ped) -> hash or nil  
+---needs `permissions = natives`
+---@param ped vinco.Entity?
+---@return integer? # hash or nil
+function vh.weapon(ped) end
+
+---vh.hit_bone(ped) -> hash or nil
+---@param ped vinco.Entity?
+---@return integer? # hash or nil
+function vh.hit_bone(ped) end
+
+---vh.wears(ped) -> list of hashes or nil  
+---needs `permissions = natives`
+---@param ped vinco.Entity?
+---@return integer[]? # list of hashes or nil
+function vh.wears(ped) end
+
+---vh.outfit(ped) -> {pieces, known, warm, jacket, mask, uniform} or nil  
+---needs `permissions = natives`
+---@param ped vinco.Entity?
+---@return {pieces: integer, known: integer, warm: number, jacket: boolean, mask: boolean, uniform?: string}? # {pieces, known, warm, jacket, mask, uniform} or nil
+function vh.outfit(ped) end
+
+---vh.story_person(ped) -> bool
+---@param ped vinco.Entity?
+---@return boolean # bool
+function vh.story_person(ped) end
+
+---vh.say(ped, line, [take = -1]) -> true; or false, why  
+---needs `permissions = natives`
+---@param ped vinco.Entity?
+---@param line string|integer
+---@param take? integer
+---@return boolean # true or false
+---@return string? # nil or why
+function vh.say(ped, line, take) end
+
+---vh.speaking(ped) -> false; or true, number, name or nil  
+---needs `permissions = natives`
+---@param ped vinco.Entity?
+---@return boolean # false or true
+---@return integer? # nil or number
+---@return string? # nil or name
+function vh.speaking(ped) end
+
+---vh.last_line(ped) -> number, name or nil; or nil  
+---needs `permissions = natives`
+---@param ped vinco.Entity?
+---@return integer? # number or nil
+---@return string? # name or nil
+function vh.last_line(ped) end
+
+---vh.hush(ped) -> bool  
+---needs `permissions = natives`
+---@param ped vinco.Entity?
+---@return boolean # bool
+function vh.hush(ped) end
+
+---vh.lines() -> list of {say, name, number, heard}
+---@return {say: string, name: string, number: integer, heard: boolean}[] # list of {say, name, number, heard}
+function vh.lines() end
+
+---vh.cash() -> dollars or nil
+---@return integer? # dollars or nil
+function vh.cash() end
+
+---vh.bank() -> dollars or nil
+---@return integer? # dollars or nil
+function vh.bank() end
+
+---vh.cash_add(amount) -> ok, message  
+---needs `permissions = cash`
+---@param amount integer
+---@return boolean # ok
+---@return string # message
+function vh.cash_add(amount) end
+
+---vh.cash_take(amount) -> ok, message  
+---needs `permissions = cash`
+---@param amount integer
+---@return boolean # ok
+---@return string # message
+function vh.cash_take(amount) end
+
+---vh.bank_add(amount) -> ok, message  
+---needs `permissions = cash`
+---@param amount integer
+---@return boolean # ok
+---@return string # message
+function vh.bank_add(amount) end
+
+---vh.bank_take(amount) -> ok, message  
+---needs `permissions = cash`
+---@param amount integer
+---@return boolean # ok
+---@return string # message
+function vh.bank_take(amount) end
+
+---vh.give_item(hash, [count = 1]) -> ok, message  
+---needs `permissions = cash`
+---@param hash integer
+---@param count? integer
+---@return boolean # ok
+---@return string # message
+function vh.give_item(hash, count) end
+
+---vh.take_item(hash, [count = 1]) -> ok, message  
+---needs `permissions = cash`
+---@param hash integer
+---@param count? integer
+---@return boolean # ok
+---@return string # message
+function vh.take_item(hash, count) end
+
+---vh.mission() -> bool or nil
+---@return boolean? # bool or nil
+function vh.mission() end
+
+---vh.units() -> "imperial" or "metric"
+---@return "imperial"|"metric" # "imperial" or "metric"
+function vh.units() end
+
+---vh.scene() -> text, text; or nil
+---@return string? # text or nil
+---@return string? # text or nil
+function vh.scene() end
+
+---vh.speedometer_cruise() -> bool
+---@return boolean # bool
+function vh.speedometer_cruise() end
+
+-- Goods and weather
+
+---vh.goods(group) -> list of {hash, name, kind}; or nil, why
+---@param group string
+---@return {hash: integer, name: string, kind: string}[]? # list of {hash, name, kind} or nil
+---@return string? # nil or why
+function vh.goods(group) end
+
+---vh.weather_name(hash) -> text or nil
+---@param hash integer
+---@return string? # text or nil
+function vh.weather_name(hash) end
+
+-- Markers on the map
+
+---vh.marker_add(vector, [style = "waypoint"]) -> id or nil
+---@param vector vinco.Vector
+---@param style? string|integer
+---@return integer? # id or nil
+function vh.marker_add(vector, style) end
+
+---vh.marker_add_for(entity, [style = "waypoint"]) -> id or nil
+---@param entity vinco.Entity?
+---@param style? string|integer
+---@return integer? # id or nil
+function vh.marker_add_for(entity, style) end
+
+---vh.marker_remove(id) -> bool
+---@param id integer
+---@return boolean # bool
+function vh.marker_remove(id) end
+
+---vh.marker_colour(id, name or hash or nil) -> bool
+---@param id integer
+---@param name? string|integer
+---@return boolean # bool
+function vh.marker_colour(id, name) end
+
+---vh.marker_move(id, vector) -> bool
+---@param id integer
+---@param vector vinco.Vector
+---@return boolean # bool
+function vh.marker_move(id, vector) end
+
+---vh.marker_name(id, text or hash) -> bool
+---@param id integer
+---@param text string|number
+---@return boolean # bool
+function vh.marker_name(id, text) end
+
+---vh.marker_scale(id, size) -> bool
+---@param id integer
+---@param size number
+---@return boolean # bool
+function vh.marker_scale(id, size) end
+
+---vh.marker_sprite(id, name or hash) -> bool
+---@param id integer
+---@param name string|integer
+---@return boolean # bool
+function vh.marker_sprite(id, name) end
+
+-- Drawing
+
+---vh.world_to_screen(x, y, z) -> sx, sy; or nil
+---@param x number
+---@param y number
+---@param z number
+---@return number? # sx or nil
+---@return number? # sy or nil
+function vh.world_to_screen(x, y, z) end
+
+---vh.draw_as(kind) -> nothing
+---@param kind string
+function vh.draw_as(kind) end
+
+---vh.draw_rect(x, y, w, h, rgba) -> nothing
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param rgba integer
+function vh.draw_rect(x, y, w, h, rgba) end
+
+---vh.draw_text(text, x, y, size, rgba, [align = 0]) -> nothing
+---@param text string|number
+---@param x number
+---@param y number
+---@param size number
+---@param rgba integer
+---@param align? integer
+function vh.draw_text(text, x, y, size, rgba, align) end
+
+---vh.draw_icon(name, x, y, size, rgba, [plate = 0]) -> bool
+---@param name string
+---@param x number
+---@param y number
+---@param size number
+---@param rgba integer
+---@param plate? integer
+---@return boolean # bool
+function vh.draw_icon(name, x, y, size, rgba, plate) end
+
+---vh.draw_mark(x, y, size, angle, rgba) -> nothing
+---@param x number
+---@param y number
+---@param size number
+---@param angle number
+---@param rgba integer
+function vh.draw_mark(x, y, size, angle, rgba) end
+
+---vh.draw_arrow(x, y, size, angle, [opacity = 1]) -> nothing
+---@param x number
+---@param y number
+---@param size number
+---@param angle number
+---@param opacity? number
+function vh.draw_arrow(x, y, size, angle, opacity) end
+
+---vh.draw_arrow3d(x, y, z, heading, [{size, opacity, pitch, height, lead, color, turn, hover, light, style}]) -> nothing
+---@param x number
+---@param y number
+---@param z number
+---@param heading number
+---@param options? table
+function vh.draw_arrow3d(x, y, z, heading, options) end
+
+---What vh.native takes first. Behind the name: the kinds of its arguments and its answer, or the function of vh to take instead.
+---any: nobody has written down what belongs there. Often it is an address, and a native that wants one cannot be called from Lua.
+---@alias vinco.Native
+---| '"AICOVERPOINT::TASK_ENTER_COVER"' # (any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any) -> nothing
+---| '"AITRANSPORT::GET_TRANSPORT_CONFIG_FLAG"' # (entity, integer) -> bool
+---| '"AITRANSPORT::IS_PED_ENTERING_TRANSPORT"' # (entity, entity, bool) -> bool
+---| '"AITRANSPORT::IS_PED_EXITING_TRANSPORT"' # (entity, entity) -> bool
+---| '"AITRANSPORT::SET_PED_OFF_TRANSPORT_SEAT"' # (entity, integer) -> nothing
+---| '"AITRANSPORT::SET_TRANSPORT_CONFIG_FLAG"' # (entity, integer, bool) -> nothing
+---| '"AITRANSPORT::TASK_ENTER_TRANSPORT"' # (any) -> nothing
+---| '"AITRANSPORT::TASK_EXIT_TRANSPORT"' # (any) -> nothing
+---| '"AITRANSPORT::_CLEAR_ALL_SEAT_PREFERENCE_SLOTS"' # (entity) -> nothing
+---| '"AITRANSPORT::_GET_PED_IN_TRANSPORT_SEAT"' # (entity, integer) -> entity
+---| '"AITRANSPORT::_IS_PED_ON_TRANSPORT_ENTITY"' # (entity, entity) -> bool
+---| '"AITRANSPORT::_IS_TRANSPORT_SEAT_OCCUPIED"' # (entity, integer) -> bool
+---| '"AITRANSPORT::_SET_PED_USE_TRANSPORT_SEAT_PREFERENCE"' # (entity, entity, integer, integer, integer) -> nothing
+---| '"ANIMSCENE::IS_ENTITY_PLAYING_ANIM_SCENE"' # (entity, integer, entity) -> bool
+---| '"ANIMSCENE::_SET_BREAKOUT_ARCHETYPE"' # (entity, integer) -> integer
+---| '"ATTRIBUTE::GET_ATTRIBUTE_RANK"' # (entity, integer) -> integer
+---| '"ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK"' # (entity, integer, integer) -> nothing
+---| '"AUDIO::ACTIVATE_AUDIO_SLOWMO_MODE"' # (integer) -> nothing
+---| '"AUDIO::ADD_ENTITY_TO_AUDIO_MIX_GROUP"' # (entity, integer, number) -> nothing
+---| '"AUDIO::ADD_PED_TO_CONVERSATION"' # (integer, entity, integer) -> nothing
+---| '"AUDIO::AUDIO_IS_MUSIC_PLAYING"' # () -> bool
+---| '"AUDIO::CANCEL_ALL_POLICE_REPORTS"' # () -> nothing
+---| '"AUDIO::CLEAR_CONVERSATION_HISTORY"' # () -> nothing
+---| '"AUDIO::CREATE_NEW_SCRIPTED_CONVERSATION"' # (integer) -> bool
+---| '"AUDIO::DEACTIVATE_AUDIO_SLOWMO_MODE"' # (integer) -> nothing
+---| '"AUDIO::DISABLE_PED_PAIN_AUDIO"' # (entity, bool) -> nothing
+---| '"AUDIO::DOES_CONTEXT_EXIST_FOR_THIS_PED"' # (entity, hash, bool) -> bool
+---| '"AUDIO::DOES_PLAYER_VEH_HAVE_RADIO"' # () -> bool
+---| '"AUDIO::ENABLE_STALL_WARNING_SOUNDS"' # (entity, bool) -> nothing
+---| '"AUDIO::GET_AMBIENT_VOICE_NAME_HASH"' # (entity) -> hash
+---| '"AUDIO::GET_CURRENT_SCRIPTED_CONVERSATION_LINE"' # (integer) -> integer
+---| '"AUDIO::GET_MUSIC_PLAYTIME"' # () -> integer
+---| '"AUDIO::GET_NUM_UNLOCKED_RADIO_STATIONS"' # () -> integer
+---| '"AUDIO::GET_PLAYER_RADIO_STATION_GENRE"' # () -> integer
+---| '"AUDIO::GET_PLAYER_RADIO_STATION_INDEX"' # () -> integer
+---| '"AUDIO::GET_RADIO_STATION_NAME"' # (integer) -> integer
+---| '"AUDIO::IS_AMBIENT_SPEECH_DISABLED"' # (entity) -> bool
+---| '"AUDIO::IS_AMBIENT_SPEECH_PLAYING"' # (entity) -> bool
+---| '"AUDIO::IS_ANY_SPEECH_PLAYING"' # (entity) -> bool
+---| '"AUDIO::IS_AUDIO_SCENE_ACTIVE"' # (integer) -> bool
+---| '"AUDIO::IS_MISSION_NEWS_STORY_UNLOCKED"' # (integer) -> bool
+---| '"AUDIO::IS_PED_IN_CURRENT_CONVERSATION"' # (integer, entity, bool) -> bool
+---| '"AUDIO::IS_RADIO_RETUNING"' # () -> bool
+---| '"AUDIO::IS_SCRIPTED_CONVERSATION_LOADED"' # (integer) -> bool
+---| '"AUDIO::IS_SCRIPTED_CONVERSATION_PLAYING"' # (integer) -> bool
+---| '"AUDIO::IS_SCRIPTED_SPEECH_PLAYING"' # (entity) -> bool
+---| '"AUDIO::PAUSE_SCRIPTED_CONVERSATION"' # (integer, bool, bool, bool, bool) -> nothing
+---| '"AUDIO::PLAY_AMBIENT_SPEECH_FROM_POSITION_NATIVE"' # (vector, any) -> bool
+---| '"AUDIO::PLAY_PAIN"' # (entity, integer, number, bool, bool) -> nothing
+---| '"AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE"' # not from Lua, take vh.say(ped, line)
+---| '"AUDIO::RELEASE_SCRIPT_AUDIO_BANK"' # () -> nothing
+---| '"AUDIO::REMOVE_ENTITY_FROM_AUDIO_MIX_GROUP"' # (entity, number) -> nothing
+---| '"AUDIO::RESTART_SCRIPTED_CONVERSATION"' # (integer) -> nothing
+---| '"AUDIO::SET_AMBIENT_ZONE_STATE"' # (integer, bool, bool) -> nothing
+---| '"AUDIO::SET_ENTITY_FOR_NULL_CONV_PED"' # (integer, hash, entity) -> nothing
+---| '"AUDIO::SET_HORN_ENABLED"' # (entity, bool) -> nothing
+---| '"AUDIO::SET_IS_SCRIPTED_SPEECH_DISABLED"' # (entity, bool) -> nothing
+---| '"AUDIO::SET_POSITION_FOR_NULL_CONV_PED"' # (integer, integer, vector) -> nothing
+---| '"AUDIO::SET_SIREN_BYPASS_MP_DRIVER_CHECK"' # (entity, bool) -> nothing
+---| '"AUDIO::SET_SIREN_WITH_NO_DRIVER"' # (entity, bool) -> nothing
+---| '"AUDIO::SET_VEHICLE_CONVERSATIONS_PERSIST"' # (bool, bool, bool) -> nothing
+---| '"AUDIO::SET_VEH_HAS_NORMAL_RADIO"' # (entity) -> nothing
+---| '"AUDIO::SKIP_RADIO_FORWARD"' # () -> nothing
+---| '"AUDIO::SKIP_TO_NEXT_SCRIPTED_CONVERSATION_LINE"' # (integer) -> nothing
+---| '"AUDIO::STOP_CURRENT_PLAYING_AMBIENT_SPEECH"' # (entity, integer) -> nothing
+---| '"AUDIO::STOP_CURRENT_PLAYING_SPEECH"' # (entity, integer) -> nothing
+---| '"AUDIO::STOP_PED_SPEAKING"' # (entity, bool) -> nothing
+---| '"AUDIO::STOP_SCRIPTED_CONVERSATION"' # (integer, bool, bool) -> integer
+---| '"AUDIO::UNLOCK_MISSION_NEWS_STORY"' # (integer) -> nothing
+---| '"AUDIO::USE_FOOTSTEP_SCRIPT_SWEETENERS"' # (entity, integer, hash) -> nothing
+---| '"AUDIO::VI_RELEASE_AUDIO_OBJECT"' # (integer) -> nothing
+---| '"AUDIO::VI_RELEASE_AUDIO_OBJECT_SET"' # (integer) -> nothing
+---| '"AUDIO::VI_RELEASE_MIXER_SCENE"' # (integer) -> nothing
+---| '"AUDIO::VI_RELEASE_MIXER_SCENE_SET"' # (integer) -> nothing
+---| '"AUDIO::VI_RELEASE_SOUND"' # (integer) -> nothing
+---| '"AUDIO::VI_RELEASE_SOUND_SET"' # (integer) -> nothing
+---| '"AUDIO::_CLEAR_CONVERSATION_HISTORY_FOR_SCRIPTED_CONVERSATION"' # (integer) -> nothing
+---| '"AUDIO::_CLEAR_SCRIPT_SPEECH_OPTION"' # (integer) -> nothing
+---| '"AUDIO::_CREATE_NEW_SCRIPTED_PED_AMBIENT_SPEECH"' # (entity, any) -> hash
+---| '"AUDIO::_GET_ANIM_SCENE_AUXILIARY_STATE"' # (integer) -> integer
+---| '"AUDIO::_GET_ANIM_SCENE_PLAYBACK_STATE"' # (integer) -> hash
+---| '"AUDIO::_GET_LAST_PLAYED_SPEECH_FOR_PED"' # (entity) -> hash
+---| '"AUDIO::_IS_ANY_CONVERSATION_PLAYING"' # (bool) -> bool
+---| '"AUDIO::_IS_PED_IN_ANY_CONVERSATION"' # (entity, bool) -> bool
+---| '"AUDIO::_IS_SCRIPTED_CONVERSATION_CREATED"' # (integer) -> bool
+---| '"AUDIO::_IS_SCRIPTED_CONVERSION_ONGOING"' # (integer) -> bool
+---| '"AUDIO::_PLAY_SOUND_FROM_SCRIPTED_PED_AMBIENT_SPEECH"' # (integer) -> integer
+---| '"AUDIO::_QUEUE_SCRIPT_PLAYBACK_SLOT_DESCRIPTOR"' # (entity, any, integer) -> nothing
+---| '"AUDIO::_RELEASE_ANIM_SCENE_BY_SECONDARY_KEY"' # (integer) -> nothing
+---| '"AUDIO::_RELEASE_SCRIPT_PLAYBACK_HANDLE"' # (any, bool) -> nothing
+---| '"AUDIO::_RESET_SCRIPT_PLAYBACK_SLOT"' # (entity, integer) -> nothing
+---| '"AUDIO::_SET_PED_VEHICLE_COMPONENT_FLAG_BIT_4"' # (entity, bool) -> nothing
+---| '"AUDIO::_SET_SCRIPT_PLAYBACK_PED_PARTICIPANT"' # (entity, integer, entity) -> nothing
+---| '"AUDIO::_SET_SCRIPT_SPEECH_OPTION"' # (integer, integer, bool) -> nothing
+---| '"AUDIO::_SET_WHISTLE_CONFIG_FOR_PED"' # (entity, integer, number) -> nothing
+---| '"AUDIO::_STOP_ALL_SCRIPTED_CONVERSIONS"' # (bool, bool, bool) -> nothing
+---| '"AUDIO::_TRIGGER_MUSIC_EVENT_WITH_HASH"' # (hash) -> bool
+---| '"AUDIO::_TRY_REGISTER_ANIM_SCENE"' # (integer, integer) -> bool
+---| '"CAM::ALLOW_MOTION_BLUR_DECAY"' # (integer, bool) -> nothing
+---| '"CAM::ATTACH_CAM_TO_ENTITY"' # (integer, entity, vector, bool) -> nothing
+---| '"CAM::ATTACH_CAM_TO_PED_BONE"' # (integer, entity, integer, vector, bool) -> nothing
+---| '"CAM::CREATE_CAMERA"' # (hash, bool) -> integer
+---| '"CAM::CREATE_CAMERA_WITH_PARAMS"' # (hash, vector, vector, number, bool, integer) -> integer
+---| '"CAM::DESTROY_CAM"' # (integer, bool) -> nothing
+---| '"CAM::DETACH_CAM"' # (integer) -> nothing
+---| '"CAM::DISABLE_CINEMATIC_SLOW_MO_THIS_UPDATE"' # (entity) -> bool
+---| '"CAM::DOES_CAM_EXIST"' # (integer) -> bool
+---| '"CAM::GET_CAM_COORD"' # (integer) -> vector
+---| '"CAM::GET_CAM_FOV"' # (integer) -> number
+---| '"CAM::GET_CAM_ROT"' # (integer, integer) -> vector
+---| '"CAM::GET_FINAL_RENDERED_CAM_COORD"' # () -> vector
+---| '"CAM::GET_FINAL_RENDERED_CAM_FOV"' # () -> number
+---| '"CAM::GET_FINAL_RENDERED_CAM_ROT"' # (integer) -> vector
+---| '"CAM::GET_GAMEPLAY_CAM_COORD"' # () -> vector
+---| '"CAM::GET_GAMEPLAY_CAM_FOV"' # () -> number
+---| '"CAM::GET_GAMEPLAY_CAM_RELATIVE_HEADING"' # () -> number
+---| '"CAM::GET_GAMEPLAY_CAM_RELATIVE_PITCH"' # () -> number
+---| '"CAM::GET_GAMEPLAY_CAM_ROT"' # (integer) -> vector
+---| '"CAM::IS_AIM_CAM_ACTIVE"' # () -> bool
+---| '"CAM::IS_CAM_ACTIVE"' # (integer) -> bool
+---| '"CAM::IS_CAM_INTERPOLATING"' # (integer) -> bool
+---| '"CAM::IS_CAM_RENDERING"' # (integer) -> bool
+---| '"CAM::IS_CAM_SHAKING"' # (integer) -> bool
+---| '"CAM::IS_CINEMATIC_CAM_RENDERING"' # () -> bool
+---| '"CAM::IS_CINEMATIC_CAM_SHAKING"' # () -> bool
+---| '"CAM::IS_CINEMATIC_FIRST_PERSON_VEHICLE_INTERIOR_CAM_RENDERING"' # () -> bool
+---| '"CAM::IS_CINEMATIC_IDLE_CAM_RENDERING"' # () -> bool
+---| '"CAM::IS_FIRST_PERSON_AIM_CAM_ACTIVE"' # () -> bool
+---| '"CAM::IS_FIRST_PERSON_CAMERA_ACTIVE"' # (bool, bool, bool) -> bool
+---| '"CAM::IS_GAMEPLAY_CAM_LOOKING_BEHIND"' # () -> bool
+---| '"CAM::IS_GAMEPLAY_CAM_RENDERING"' # () -> bool
+---| '"CAM::IS_GAMEPLAY_CAM_SHAKING"' # () -> bool
+---| '"CAM::IS_GAMEPLAY_HINT_ACTIVE"' # () -> bool
+---| '"CAM::IS_INTERPOLATING_FROM_SCRIPT_CAMS"' # () -> bool
+---| '"CAM::IS_INTERPOLATING_TO_SCRIPT_CAMS"' # () -> bool
+---| '"CAM::IS_SCREEN_FADED_IN"' # () -> bool
+---| '"CAM::IS_SCREEN_FADED_OUT"' # () -> bool
+---| '"CAM::IS_SCREEN_FADING_IN"' # () -> bool
+---| '"CAM::IS_SCREEN_FADING_OUT"' # () -> bool
+---| '"CAM::IS_SCRIPT_GLOBAL_SHAKING"' # () -> bool
+---| '"CAM::IS_SPHERE_VISIBLE"' # (vector, number) -> bool
+---| '"CAM::POINT_CAM_AT_COORD"' # (integer, vector) -> nothing
+---| '"CAM::POINT_CAM_AT_ENTITY"' # (integer, entity, vector, bool) -> nothing
+---| '"CAM::POINT_CAM_AT_PED_BONE"' # (integer, entity, integer, vector, bool) -> nothing
+---| '"CAM::RENDER_SCRIPT_CAMS"' # (bool, bool, integer, bool, bool, integer) -> nothing
+---| '"CAM::SET_CAM_ACTIVE"' # (integer, bool) -> nothing
+---| '"CAM::SET_CAM_ACTIVE_WITH_INTERP"' # (integer, integer, integer, integer, integer) -> nothing
+---| '"CAM::SET_CAM_CONTROLS_MINI_MAP_HEADING"' # (integer, bool) -> nothing
+---| '"CAM::SET_CAM_COORD"' # (integer, vector, bool) -> nothing
+---| '"CAM::SET_CAM_FAR_CLIP"' # (integer, number) -> nothing
+---| '"CAM::SET_CAM_FOV"' # (integer, number) -> nothing
+---| '"CAM::SET_CAM_MOTION_BLUR_STRENGTH"' # (integer, number) -> nothing
+---| '"CAM::SET_CAM_NEAR_CLIP"' # (integer, number) -> nothing
+---| '"CAM::SET_CAM_PARAMS"' # (integer, vector, vector, number, integer, integer, integer, integer, bool, bool) -> nothing
+---| '"CAM::SET_CAM_ROT"' # (integer, vector, integer, bool) -> nothing
+---| '"CAM::SET_GAMEPLAY_CAM_SHAKE_AMPLITUDE"' # (number) -> nothing
+---| '"CAM::SHAKE_CAM"' # (integer, integer, number) -> nothing
+---| '"CAM::SHAKE_CINEMATIC_CAM"' # (integer, number) -> nothing
+---| '"CAM::SHAKE_GAMEPLAY_CAM"' # (integer, number) -> nothing
+---| '"CAM::STOP_CAM_POINTING"' # (integer) -> nothing
+---| '"CAM::STOP_CAM_SHAKING"' # (integer, bool) -> nothing
+---| '"CAM::STOP_GAMEPLAY_CAM_SHAKING"' # (bool) -> nothing
+---| '"CAM::STOP_RENDERING_SCRIPT_CAMS_USING_CATCH_UP"' # (bool, number, integer, bool) -> nothing
+---| '"CAM::_APPLY_CONTROL_FLAG_UPDATE"' # (any, bool, integer, integer, integer) -> nothing
+---| '"CAM::_CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH"' # (number, number) -> nothing
+---| '"CAM::_INITIATE_SCREEN_FADE_OUT"' # (integer, integer, integer, integer, integer, bool, integer, integer) -> nothing
+---| '"CAM::_IS_CAM_DATA_DICT_LOADED"' # (integer) -> bool
+---| '"CAM::_LOAD_CAMERA_DATA_DICT"' # (integer) -> nothing
+---| '"CAM::_REACTIVATE_PED_HEADSHOT_EXECUTE_SLOWCAM"' # (entity, bool, bool) -> nothing
+---| '"CAM::_REVOKE_SCREEN_FADE_OUT"' # (integer, integer, integer) -> nothing
+---| '"CAM::_SET_CAM_DOF_PARAMS"' # (integer, any) -> nothing
+---| '"CAM::_SET_CAM_FOCUS_DISTANCE"' # (integer, number) -> nothing
+---| '"CAM::_UNLOAD_CAMERA_DATA_DICT"' # (integer) -> nothing
+---| '"CLOCK::ADD_TO_CLOCK_TIME"' # (integer, integer, integer) -> nothing
+---| '"CLOCK::ADVANCE_CLOCK_TIME_TO"' # (integer, integer, integer) -> nothing
+---| '"CLOCK::GET_CLOCK_DAY_OF_MONTH"' # () -> integer
+---| '"CLOCK::GET_CLOCK_DAY_OF_WEEK"' # () -> integer
+---| '"CLOCK::GET_CLOCK_HOURS"' # () -> integer
+---| '"CLOCK::GET_CLOCK_MINUTES"' # () -> integer
+---| '"CLOCK::GET_CLOCK_MONTH"' # () -> integer
+---| '"CLOCK::GET_CLOCK_SECONDS"' # () -> integer
+---| '"CLOCK::GET_CLOCK_YEAR"' # () -> integer
+---| '"CLOCK::GET_MILLISECONDS_PER_GAME_MINUTE"' # () -> integer
+---| '"CLOCK::GET_POSIX_TIME"' # (any, any, any, any, entity) -> nothing
+---| '"CLOCK::PAUSE_CLOCK"' # (bool, bool) -> nothing
+---| '"CLOCK::SET_CLOCK_DATE"' # (integer, integer, integer) -> nothing
+---| '"CLOCK::SET_CLOCK_TIME"' # (integer, integer, integer, bool) -> nothing
+---| '"CLOCK::VI_GET_CLOCK_EPOCH_SECONDS"' # () -> integer
+---| '"CLOCK::_ADD_DATE_TIME_OFFSET_TO_EPOCH_SECONDS"' # (any, integer, integer, integer, integer, integer, integer) -> nothing
+---| '"CLOCK::_SET_MILLISECONDS_PER_GAME_MINUTE"' # (integer) -> nothing
+---| '"COLLECTABLE::_COLLECTABLE_CATEGORY_GET_NUM_COLLECTABLES"' # (hash, hash) -> integer
+---| '"COLLECTABLE::_COLLECTABLE_CATEGORY_GET_NUM_FOUND"' # (hash, hash) -> integer
+---| '"COLLECTABLE::_COLLECTABLE_CATEGORY_GET_NUM_TURNED_IN"' # (hash, hash) -> integer
+---| '"COLLECTABLE::_COLLECTABLE_GET_CATEGORY"' # (hash) -> hash
+---| '"COLLECTABLE::_COLLECTABLE_GET_NUM_FOUND"' # (hash) -> integer
+---| '"COLLECTABLE::_COLLECTABLE_GET_NUM_TURNED_IN"' # (hash) -> integer
+---| '"COLLECTABLE::_COLLECTABLE_GET_SUBCATEGORY"' # (hash) -> hash
+---| '"COLLECTABLE::_COLLECTABLE_INCREMENT_NUM_FOUND"' # (hash, integer) -> nothing
+---| '"DATABINDING::DATABINDING_READ_INT"' # (integer) -> integer
+---| '"DATABINDING::_DATABINDING_ADD_DATA_BOOL_BY_HASH"' # (integer, hash, bool) -> hash
+---| '"DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_BY_HASH"' # (integer, hash) -> hash
+---| '"DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_FROM_PATH_BY_HASH"' # (any, hash) -> hash
+---| '"DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH"' # (integer, hash, integer) -> hash
+---| '"DATABINDING::_DATABINDING_READ_DATA_BOOL"' # (integer) -> bool
+---| '"DATABINDING::_DATABINDING_REMOVE_DATA_ENTRY"' # (hash) -> nothing
+---| '"DATABINDING::_DATABINDING_WRITE_DATA_BOOL"' # (integer, bool) -> nothing
+---| '"DATABINDING::_DATABINDING_WRITE_DATA_FLOAT"' # (integer, number) -> nothing
+---| '"DATABINDING::_DATABINDING_WRITE_DATA_INT"' # (integer, integer) -> nothing
+---| '"DATAFILE::PARSEDDATA_IS_FILE_LOADED"' # (integer) -> bool
+---| '"DATAFILE::_PARSEDDATA_GET_NUM_CHILDREN"' # (integer, integer) -> integer
+---| '"DATAFILE::_PARSEDDATA_LOAD_FILE_HASH"' # (hash) -> integer
+---| '"DATAFILE::_PARSEDDATA_UNLOAD_FILE"' # (integer) -> nothing
+---| '"DEBUG::PRINTBOOL"' # (bool) -> nothing
+---| '"DEBUG::PRINTFLOAT"' # (number) -> nothing
+---| '"DEBUG::PRINTINT"' # (integer) -> nothing
+---| '"DEBUG::PRINTSTRING"' # (any) -> nothing
+---| '"DEBUG::PRINTVECTOR"' # (vector) -> nothing
+---| '"DECORATOR::DECOR_EXIST_ON"' # (entity, integer) -> bool
+---| '"DECORATOR::DECOR_GET_BOOL"' # (entity, integer) -> bool
+---| '"DECORATOR::DECOR_GET_INT"' # (entity, integer) -> integer
+---| '"DECORATOR::DECOR_IS_REGISTERED_AS_TYPE"' # (integer, integer) -> bool
+---| '"DECORATOR::DECOR_REGISTER"' # (integer, integer) -> nothing
+---| '"DECORATOR::DECOR_REGISTER_LOCK"' # () -> nothing
+---| '"DECORATOR::DECOR_REMOVE"' # (entity, integer) -> bool
+---| '"DECORATOR::DECOR_SET_BOOL"' # (entity, integer, bool) -> bool
+---| '"DECORATOR::DECOR_SET_INT"' # (entity, integer, integer) -> bool
+---| '"DECORATOR::DECOR_SET_STRING"' # (entity, integer, integer) -> bool
+---| '"DECORATOR::DECOR_SET_TIME"' # (entity, integer, integer) -> bool
+---| '"DECORATOR::_DECOR_REGISTER_NETWORKED"' # (integer, integer, bool) -> nothing
+---| '"DLC::GET_IS_LOADING_SCREEN_ACTIVE"' # () -> bool
+---| '"ENTITY::APPLY_FORCE_TO_ENTITY"' # (entity, integer, vector, vector, integer, bool, bool, bool, bool, bool) -> nothing
+---| '"ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS"' # (entity, integer, vector, bool, bool, bool, bool) -> nothing
+---| '"ENTITY::ATTACH_ENTITY_TO_ENTITY"' # (entity, entity, integer, vector, vector, bool, bool, bool, bool, integer) -> nothing
+---| '"ENTITY::ATTACH_ENTITY_TO_ENTITY_PHYSICALLY"' # (entity, integer) -> nothing
+---| '"ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY"' # (entity) -> nothing
+---| '"ENTITY::CREATE_MODEL_HIDE"' # (vector, number, hash, bool, bool) -> nothing
+---| '"ENTITY::CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS"' # (vector, number, hash, bool) -> nothing
+---| '"ENTITY::CREATE_MODEL_SWAP"' # (vector, number, hash, hash, bool) -> nothing
+---| '"ENTITY::DELETE_ENTITY"' # not from Lua, take vh.delete(entity)
+---| '"ENTITY::DETACH_ENTITY"' # (entity, bool, bool) -> nothing
+---| '"ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT"' # (entity) -> bool
+---| '"ENTITY::DOES_ENTITY_EXIST"' # (entity) -> bool
+---| '"ENTITY::DOES_ENTITY_HAVE_DRAWABLE"' # (entity) -> bool
+---| '"ENTITY::DOES_ENTITY_HAVE_PHYSICS"' # (entity) -> bool
+---| '"ENTITY::FORCE_ENTITY_AI_AND_ANIMATION_UPDATE"' # (entity, bool) -> nothing
+---| '"ENTITY::FREEZE_ENTITY_POSITION"' # (entity, bool) -> nothing
+---| '"ENTITY::GET_CARRIABLE_ENTITY_STATE"' # (entity) -> hash
+---| '"ENTITY::GET_ENTITY_ALPHA"' # (entity) -> integer
+---| '"ENTITY::GET_ENTITY_ANIM_CURRENT_TIME"' # (entity, integer, integer) -> number
+---| '"ENTITY::GET_ENTITY_ATTACHED_TO"' # (entity) -> entity
+---| '"ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME"' # (entity, integer) -> integer
+---| '"ENTITY::GET_ENTITY_CAN_BE_DAMAGED"' # (entity) -> bool
+---| '"ENTITY::GET_ENTITY_COLLISION_DISABLED"' # (entity) -> bool
+---| '"ENTITY::GET_ENTITY_COORDS"' # (entity, bool) -> vector
+---| '"ENTITY::GET_ENTITY_FORWARD_VECTOR"' # (entity) -> vector
+---| '"ENTITY::GET_ENTITY_HEADING"' # (entity) -> number
+---| '"ENTITY::GET_ENTITY_HEALTH"' # (entity) -> integer
+---| '"ENTITY::GET_ENTITY_HEIGHT"' # (entity, vector, bool, bool) -> number
+---| '"ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND"' # (entity, bool) -> number
+---| '"ENTITY::GET_ENTITY_LOD_DIST"' # (entity) -> integer
+---| '"ENTITY::GET_ENTITY_MAX_HEALTH"' # (entity, bool) -> integer
+---| '"ENTITY::GET_ENTITY_MODEL"' # (entity) -> integer
+---| '"ENTITY::GET_ENTITY_POPULATION_TYPE"' # (entity) -> hash
+---| '"ENTITY::GET_ENTITY_PROOFS"' # (entity) -> hash
+---| '"ENTITY::GET_ENTITY_QUATERNION"' # (entity, any, any, any, any) -> nothing
+---| '"ENTITY::GET_ENTITY_ROTATION"' # (entity, integer) -> vector
+---| '"ENTITY::GET_ENTITY_ROTATION_VELOCITY"' # (entity) -> vector
+---| '"ENTITY::GET_ENTITY_SCRIPT"' # (entity) -> hash
+---| '"ENTITY::GET_ENTITY_SPEED"' # (entity) -> number
+---| '"ENTITY::GET_ENTITY_SPEED_VECTOR"' # (entity, bool) -> vector
+---| '"ENTITY::GET_ENTITY_SUBMERGED_LEVEL"' # (entity) -> number
+---| '"ENTITY::GET_ENTITY_TYPE"' # (entity) -> hash
+---| '"ENTITY::GET_ENTITY_UPRIGHT_VALUE"' # (entity) -> number
+---| '"ENTITY::GET_IS_ANIMAL"' # (entity) -> bool
+---| '"ENTITY::GET_MATCHING_ENTITIES"' # (integer, integer, integer, integer, hash, any) -> integer
+---| '"ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS"' # (entity, vector) -> vector
+---| '"ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"' # (entity, vector) -> vector
+---| '"ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE"' # (entity, integer) -> vector
+---| '"ENTITY::HAS_ANIM_EVENT_FIRED"' # (entity, hash) -> bool
+---| '"ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY"' # (entity) -> bool
+---| '"ENTITY::HAS_COLLISION_LOADED_AROUND_POSITION"' # (vector) -> bool
+---| '"ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_OBJECT"' # (entity) -> bool
+---| '"ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED"' # (entity) -> bool
+---| '"ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE"' # (entity) -> bool
+---| '"ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY"' # (entity, entity, bool, bool) -> bool
+---| '"ENTITY::HAS_ENTITY_CLEAR_LOS_TO_COORD"' # (entity, vector, bool, bool) -> bool
+---| '"ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY"' # (entity, entity, bool, bool) -> bool
+---| '"ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_AN_OBJECT"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_ATTACHED"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_ATTACHED_TO_ANY_OBJECT"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_ATTACHED_TO_ANY_PED"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_ATTACHED_TO_ANY_VEHICLE"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"' # (entity, entity) -> bool
+---| '"ENTITY::IS_ENTITY_AT_COORD"' # (entity, vector, vector, bool, bool, integer) -> bool
+---| '"ENTITY::IS_ENTITY_AT_ENTITY"' # (entity, entity, vector, bool, bool, integer) -> bool
+---| '"ENTITY::IS_ENTITY_A_MISSION_ENTITY"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_A_PED"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_A_VEHICLE"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_DEAD"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_IN_AIR"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_IN_AREA"' # (entity, vector, vector, bool, bool, integer) -> bool
+---| '"ENTITY::IS_ENTITY_IN_WATER"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_OCCLUDED"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_ON_SCREEN"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_PLAYING_ANIM"' # (entity, integer, integer, integer) -> bool
+---| '"ENTITY::IS_ENTITY_STATIC"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_TOUCHING_ENTITY"' # (entity, entity) -> bool
+---| '"ENTITY::IS_ENTITY_TOUCHING_MODEL"' # (entity, hash) -> bool
+---| '"ENTITY::IS_ENTITY_UPRIGHT"' # (entity, number) -> bool
+---| '"ENTITY::IS_ENTITY_UPSIDEDOWN"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_VISIBLE"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_VISIBLE_TO_SCRIPT"' # (entity) -> bool
+---| '"ENTITY::IS_ENTITY_WAITING_FOR_WORLD_COLLISION"' # (entity) -> bool
+---| '"ENTITY::IS_MAP_ENTITY_PINNED"' # (integer) -> bool
+---| '"ENTITY::PIN_CLOSEST_MAP_ENTITY"' # (hash, vector, integer) -> integer
+---| '"ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY"' # (entity, bool) -> bool
+---| '"ENTITY::REMOVE_MODEL_HIDE"' # (vector, number, hash, bool) -> nothing
+---| '"ENTITY::REMOVE_MODEL_SWAP"' # (vector, number, hash, hash, bool) -> nothing
+---| '"ENTITY::RESET_ENTITY_ALPHA"' # (entity) -> nothing
+---| '"ENTITY::SCRIPT_OVERRIDE_ENTITY_LOOT_TABLE_PERMANENT"' # (entity, hash) -> bool
+---| '"ENTITY::SET_CAN_AUTO_VAULT_ON_ENTITY"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_CAN_CLIMB_ON_ENTITY"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_ALPHA"' # (entity, integer, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_ANGULAR_VELOCITY"' # (entity, vector) -> nothing
+---| '"ENTITY::SET_ENTITY_AS_MISSION_ENTITY"' # (entity, bool, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED"' # not from Lua, take vh.release(entity)
+---| '"ENTITY::SET_ENTITY_CAN_BE_DAMAGED"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP"' # (entity, bool, hash) -> nothing
+---| '"ENTITY::SET_ENTITY_CAN_BE_TARGETED_WITHOUT_LOS"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_CAN_ONLY_BE_DAMAGED_BY_SCRIPT_PARTICIPANTS"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_COLLISION"' # (entity, bool, bool, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_COMPLETELY_DISABLE_COLLISION"' # (entity, bool, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_COORDS"' # (entity, vector, bool, bool, bool, bool, number) -> nothing
+---| '"ENTITY::SET_ENTITY_COORDS_NO_OFFSET"' # (entity, vector, bool, bool, bool, number) -> nothing
+---| '"ENTITY::SET_ENTITY_DYNAMIC"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_HAS_GRAVITY"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_HEADING"' # (entity, number) -> nothing
+---| '"ENTITY::SET_ENTITY_HEALTH"' # (entity, integer, entity, bool, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_INVINCIBLE"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_IS_TARGET_PRIORITY"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_LIGHTS"' # (entity) -> nothing
+---| '"ENTITY::SET_ENTITY_LOAD_COLLISION_FLAG"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_LOD_DIST"' # (entity, integer) -> nothing
+---| '"ENTITY::SET_ENTITY_MAX_HEALTH"' # (entity, integer) -> nothing
+---| '"ENTITY::SET_ENTITY_MAX_SPEED"' # (entity, number) -> nothing
+---| '"ENTITY::SET_ENTITY_NOWEAPONDECALS"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_NO_COLLISION_ENTITY"' # (entity, entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_ONLY_DAMAGED_BY_PLAYER"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_ONLY_DAMAGED_BY_RELATIONSHIP_GROUP"' # (entity, bool, hash) -> nothing
+---| '"ENTITY::SET_ENTITY_PROOFS"' # (entity, integer, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_ROTATION"' # (entity, vector, integer, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_SHOULD_FREEZE_WAITING_ON_COLLISION"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_ENTITY_TRAFFICLIGHT_OVERRIDE"' # (entity, integer) -> nothing
+---| '"ENTITY::SET_ENTITY_VELOCITY"' # (entity, vector) -> nothing
+---| '"ENTITY::SET_ENTITY_VISIBLE"' # (entity, bool) -> nothing
+---| '"ENTITY::SET_OBJECT_AS_NO_LONGER_NEEDED"' # not from Lua, take vh.release(entity)
+---| '"ENTITY::SET_PED_AS_NO_LONGER_NEEDED"' # not from Lua, take vh.release(entity)
+---| '"ENTITY::SET_VEHICLE_AS_NO_LONGER_NEEDED"' # not from Lua, take vh.release(entity)
+---| '"ENTITY::SET_WAIT_FOR_COLLISIONS_BEFORE_PROBE"' # (entity, bool) -> nothing
+---| '"ENTITY::STOP_ENTITY_ANIM"' # (entity, integer, integer, number) -> nothing
+---| '"ENTITY::VI_GET_ENTITY_BONE_POSITION_PACKED"' # (entity, integer) -> vector
+---| '"ENTITY::VI_PIN_MAP_ENTITY"' # (entity, vector, integer) -> integer
+---| '"ENTITY::WOULD_ENTITY_BE_OCCLUDED"' # (hash, vector, bool) -> bool
+---| '"ENTITY::_ADD_ENTITY_TRACKING_TRAILS"' # (entity) -> nothing
+---| '"ENTITY::_CREATE_FOOTPATH_TRAIL"' # (entity, integer, bool, number, number, bool, number, number, number, number, bool, bool) -> bool
+---| '"ENTITY::_DELETE_CARRIABLE"' # (any) -> nothing
+---| '"ENTITY::_DOES_ENTITY_OVERLAP_VOLUME_BOUNDS"' # (entity, integer, integer) -> bool
+---| '"ENTITY::_DOES_ENTITY_OVERLAP_VOLUME_BY_ID"' # (entity, integer, integer) -> bool
+---| '"ENTITY::_DOES_THREAD_OWN_THIS_ENTITY"' # (entity) -> bool
+---| '"ENTITY::_FIND_ENTITY_LOOTING_PED"' # (entity) -> entity
+---| '"ENTITY::_GET_COLLISION_INTENSITY"' # (entity) -> number
+---| '"ENTITY::_GET_ENTITIES_IN_VOLUME"' # (integer, integer, integer) -> integer
+---| '"ENTITY::_GET_ENTITIES_NEAR_POINT"' # (vector, number, integer, integer) -> integer
+---| '"ENTITY::_GET_ENTITY_CARRYING_FLAG"' # (entity, integer) -> bool
+---| '"ENTITY::_GET_ENTITY_COMPONENT_46_BYTE_134"' # (entity) -> bool
+---| '"ENTITY::_GET_ENTITY_FORWARD_VECTOR_YX"' # (entity) -> vector
+---| '"ENTITY::_GET_ENTITY_WORLD_POSITION_OF_DIMENSIONS"' # (entity, any, any) -> nothing
+---| '"ENTITY::_GET_HEADING_OF_ENTITY_BONE"' # (entity, integer, bool, integer) -> vector
+---| '"ENTITY::_GET_IS_BIRD"' # (entity) -> bool
+---| '"ENTITY::_GET_OPTIMAL_CARRY_CONFIG"' # (entity, integer) -> hash
+---| '"ENTITY::_GET_PED_LEFT_HAND_ENTITY"' # (entity) -> entity
+---| '"ENTITY::_GET_PED_RIGHT_HAND_ENTITY"' # (entity) -> entity
+---| '"ENTITY::_GET_PINNED_MAP_ENTITY"' # (integer) -> entity
+---| '"ENTITY::_HAS_ANY_ENTITY_COMPONENT_46_FLAG_IN_MASK_0A"' # (entity) -> bool
+---| '"ENTITY::_IS_ENTITY_FROZEN"' # (entity) -> bool
+---| '"ENTITY::_IS_ENTITY_FULLY_LOOTED"' # (entity) -> bool
+---| '"ENTITY::_IS_ENTITY_ON_TRAIN_TRACK"' # (entity) -> bool
+---| '"ENTITY::_IS_TRACKED_ENTITY_VISIBLE"' # (entity) -> bool
+---| '"ENTITY::_PIN_MAP_ENTITY"' # (entity) -> integer
+---| '"ENTITY::_REQUEST_ENTITY_VISIBILITY_TRACKING"' # (entity) -> nothing
+---| '"ENTITY::_SET_CARRIABLE_PICKUP_LIGHT"' # (entity, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_CARRYING_FLAG"' # (entity, integer, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_COMPONENT_22_FLAG"' # (entity, integer, bool, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_COORDS_AND_HEADING"' # (entity, vector, number, bool, bool, number) -> nothing
+---| '"ENTITY::_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET"' # (entity, vector, number, bool, bool, number) -> nothing
+---| '"ENTITY::_SET_ENTITY_DISABLE_FIRE"' # (entity, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_FADE_IN"' # (entity) -> nothing
+---| '"ENTITY::_SET_ENTITY_FLAG_34_BIT_20"' # (entity, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_FULLY_LOOTED"' # (entity, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_LIGHTS_ENABLED"' # (entity, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_LOCKON_POINT_OFFSET"' # (entity, vector) -> nothing
+---| '"ENTITY::_SET_ENTITY_ROTATION_PARALLEL_TO_LINE"' # (entity, vector, vector, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_THREAT_TIER"' # (entity, integer, bool) -> nothing
+---| '"ENTITY::_SET_MATERIAL_FILL_LEVEL_FOR_ENTITY"' # (entity, integer, integer, number) -> nothing
+---| '"ENTITY::_UNPIN_MAP_ENTITY"' # (integer) -> nothing
+---| '"EVENT::IS_SHOCKING_EVENT_IN_SPHERE"' # (integer, vector, number) -> bool
+---| '"EVENT::REMOVE_ALL_SHOCKING_EVENTS"' # (bool) -> nothing
+---| '"EVENT::REMOVE_ALL_SHOCKING_EVENTS_OF_TYPE"' # (hash, bool) -> nothing
+---| '"EVENT::REMOVE_SHOCKING_EVENT"' # (integer) -> bool
+---| '"EVENT::REMOVE_SHOCKING_EVENT_SPAWN_BLOCKING_AREAS"' # () -> nothing
+---| '"EVENT::SET_DECISION_MAKER"' # (entity, hash) -> nothing
+---| '"EVENT::SET_DECISION_MAKER_TO_DEFAULT"' # (entity) -> nothing
+---| '"EVENT::SUPPRESS_SHOCKING_EVENTS_NEXT_FRAME"' # () -> nothing
+---| '"EVENT::_ADD_MODEL_TO_EVENT_MONITOR"' # (hash, bool, bool) -> nothing
+---| '"EVENT::_CREATE_SHOCKING_EVENT"' # (any) -> integer
+---| '"EVENT::_EVENT_FLUSH_ALL_EVENT_TRACKERS"' # (entity) -> nothing
+---| '"EVENT::_EVENT_GET_SOURCE_ENTITY_FROM_EVENT"' # (entity, hash, integer, integer) -> entity
+---| '"EVENT::_EVENT_GET_TIME_SINCE_EVENT"' # (entity, hash, integer, integer) -> integer
+---| '"EVENT::_SET_EVENT_TRACKER_FOR_PED"' # (entity, integer, integer) -> nothing
+---| '"FIRE::ADD_EXPLOSION"' # (vector, integer, number, bool, bool, number) -> nothing
+---| '"FIRE::ADD_EXPLOSION_WITH_USER_VFX"' # (vector, integer, hash, number, bool, bool, number) -> nothing
+---| '"FIRE::ADD_OWNED_EXPLOSION"' # (entity, vector, integer, number, bool, bool, number) -> nothing
+---| '"FIRE::GET_CLOSEST_FIRE_POS"' # (any, vector) -> bool
+---| '"FIRE::GET_NUMBER_OF_FIRES_IN_RANGE"' # (vector, number) -> integer
+---| '"FIRE::IS_ENTITY_ON_FIRE"' # (entity) -> bool
+---| '"FIRE::IS_EXPLOSION_ACTIVE_IN_AREA"' # (integer, vector, vector) -> bool
+---| '"FIRE::IS_EXPLOSION_IN_AREA"' # (integer, vector, vector) -> bool
+---| '"FIRE::IS_EXPLOSION_IN_SPHERE"' # (integer, vector, number) -> bool
+---| '"FIRE::START_ENTITY_FIRE"' # (entity, number, integer, integer) -> nothing
+---| '"FIRE::START_SCRIPT_FIRE"' # (vector, number, any, number, integer) -> integer
+---| '"FIRE::STOP_ENTITY_FIRE"' # (entity, bool, bool) -> nothing
+---| '"FIRE::STOP_FIRE_IN_RANGE"' # (vector, number) -> nothing
+---| '"FIRE::_IS_ENTITY_BEING_DAMAGED_BY_FIRE"' # (entity) -> bool
+---| '"FIRE::_IS_ENTITY_CONSUMED_BY_FIRE"' # (entity) -> bool
+---| '"FIRE::_IS_EXPLOSION_IN_VOLUME"' # (integer, integer) -> bool
+---| '"FLOCK::GET_ANIMAL_TUNING_BOOL_PARAM"' # (entity, integer) -> bool
+---| '"FLOCK::SET_ANIMAL_TUNING_BOOL_PARAM"' # (entity, integer, bool) -> nothing
+---| '"FLOCK::SET_ANIMAL_TUNING_FLOAT_PARAM"' # (entity, integer, number) -> nothing
+---| '"FLOCK::_SET_ANIMAL_IS_WILD"' # (entity, integer) -> nothing
+---| '"GRAPHICS::ADD_PETROL_TRAIL_DECAL_INFO"' # (vector, number) -> nothing
+---| '"GRAPHICS::ADD_VEG_MODIFIER_SPHERE"' # (vector, number, integer, integer, entity) -> integer
+---| '"GRAPHICS::ANIMPOSTFX_IS_PRELOADING_BY_STACKHASH"' # (hash) -> bool
+---| '"GRAPHICS::ANIMPOSTFX_STOP_ALL"' # () -> nothing
+---| '"GRAPHICS::ATTACH_BINK_AUDIO_TO_ENTITY"' # (integer, entity, integer) -> nothing
+---| '"GRAPHICS::BEGIN_CREATE_MISSION_CREATOR_PHOTO_PREVIEW"' # () -> bool
+---| '"GRAPHICS::BEGIN_TAKE_HIGH_QUALITY_PHOTO"' # () -> bool
+---| '"GRAPHICS::CLEAR_TIMECYCLE_MODIFIER"' # () -> nothing
+---| '"GRAPHICS::CREATE_TRACKED_POINT"' # () -> hash
+---| '"GRAPHICS::DESTROY_TRACKED_POINT"' # (integer) -> nothing
+---| '"GRAPHICS::DISABLE_ENTITYMASK"' # () -> nothing
+---| '"GRAPHICS::DOES_LATEST_BRIEF_STRING_EXIST"' # (integer) -> bool
+---| '"GRAPHICS::DOES_PARTICLE_FX_LOOPED_EXIST"' # (integer) -> bool
+---| '"GRAPHICS::DRAW_BINK_MOVIE"' # (integer, number, number, number, number, number, integer, integer, integer, integer) -> nothing
+---| '"GRAPHICS::DRAW_LIGHT_WITH_RANGE"' # (vector, integer, integer, integer, number, number) -> nothing
+---| '"GRAPHICS::ENABLE_ENTITYMASK"' # () -> nothing
+---| '"GRAPHICS::ENABLE_MOVIE_SUBTITLES"' # (bool) -> nothing
+---| '"GRAPHICS::ENABLE_PROCOBJ_CREATION"' # () -> nothing
+---| '"GRAPHICS::END_PETROL_TRAIL_DECALS"' # () -> nothing
+---| '"GRAPHICS::FORCE_EXPOSURE_READBACK"' # (integer) -> nothing
+---| '"GRAPHICS::FREE_MEMORY_FOR_HIGH_QUALITY_PHOTO"' # () -> nothing
+---| '"GRAPHICS::GET_ACTUAL_SCREEN_RESOLUTION"' # (any, any) -> nothing
+---| '"GRAPHICS::GET_BINK_MOVIE_TIME"' # (integer) -> number
+---| '"GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD"' # not from Lua, take vh.world_to_screen(x, y, z)
+---| '"GRAPHICS::GET_STATUS_OF_SAVE_HIGH_QUALITY_PHOTO"' # () -> integer
+---| '"GRAPHICS::GET_STATUS_OF_SORTED_LIST_OPERATION"' # () -> integer
+---| '"GRAPHICS::GET_STATUS_OF_TAKE_HIGH_QUALITY_PHOTO"' # () -> integer
+---| '"GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX"' # () -> integer
+---| '"GRAPHICS::GET_TV_VOLUME"' # () -> number
+---| '"GRAPHICS::GET_USINGNIGHTVISION"' # () -> bool
+---| '"GRAPHICS::GET_USINGSEETHROUGH"' # () -> bool
+---| '"GRAPHICS::IS_TRACKED_POINT_VISIBLE"' # (integer) -> bool
+---| '"GRAPHICS::PAUSE_BINK_MOVIE"' # (integer) -> nothing
+---| '"GRAPHICS::PLAY_BINK_MOVIE"' # (integer) -> nothing
+---| '"GRAPHICS::QUEUE_OPERATION_TO_CREATE_SORTED_LIST_OF_PHOTOS"' # () -> bool
+---| '"GRAPHICS::RELEASE_BINK_MOVIE"' # (integer) -> nothing
+---| '"GRAPHICS::REMOVE_DECAL"' # (integer) -> nothing
+---| '"GRAPHICS::REMOVE_DECALS_FROM_OBJECT"' # (entity) -> nothing
+---| '"GRAPHICS::REMOVE_DECALS_FROM_VEHICLE"' # (entity) -> nothing
+---| '"GRAPHICS::REMOVE_DECALS_IN_RANGE"' # (vector, number) -> nothing
+---| '"GRAPHICS::REMOVE_PARTICLE_FX"' # (integer, bool) -> nothing
+---| '"GRAPHICS::REMOVE_PARTICLE_FX_IN_RANGE"' # (vector, number) -> nothing
+---| '"GRAPHICS::REMOVE_VEG_MODIFIER_SPHERE"' # (integer, bool) -> nothing
+---| '"GRAPHICS::REMOVE_VEHICLE_CREW_EMBLEM"' # (entity, integer) -> nothing
+---| '"GRAPHICS::REQUEST_STREAMED_TEXTURE_DICT"' # (any, bool) -> nothing
+---| '"GRAPHICS::RESET_PARTICLE_FX_OVERRIDE"' # (integer) -> nothing
+---| '"GRAPHICS::SAVE_HIGH_QUALITY_PHOTO"' # (bool) -> bool
+---| '"GRAPHICS::SET_BINK_MOVIE"' # (integer, bool, bool, integer, bool, number) -> integer
+---| '"GRAPHICS::SET_BINK_MOVIE_TIME"' # (integer, number) -> nothing
+---| '"GRAPHICS::SET_BINK_MOVIE_VOLUME"' # (integer, number) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_LOOPED_ALPHA"' # (integer, number) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_LOOPED_COLOUR"' # (integer, number, number, number, bool) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_LOOPED_EVOLUTION"' # (integer, integer, number, bool) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_LOOPED_FAR_CLIP_DIST"' # (integer, number) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_LOOPED_OFFSETS"' # (integer, vector, vector) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_LOOPED_SCALE"' # (integer, number) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_NON_LOOPED_ALPHA"' # (number) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_NON_LOOPED_COLOUR"' # (number, number, number) -> nothing
+---| '"GRAPHICS::SET_PARTICLE_FX_OVERRIDE"' # (integer, integer) -> nothing
+---| '"GRAPHICS::SET_SCRIPT_GFX_DRAW_ORDER"' # (integer) -> nothing
+---| '"GRAPHICS::SET_SKIDMARK_RANGE_SCALE"' # (number) -> nothing
+---| '"GRAPHICS::SET_TIMECYCLE_MODIFIER_STRENGTH"' # (number) -> nothing
+---| '"GRAPHICS::SET_TRACKED_POINT_INFO"' # (integer, vector, number) -> nothing
+---| '"GRAPHICS::SET_TRANSITION_OUT_OF_TIMECYCLE_MODIFIER"' # (number) -> nothing
+---| '"GRAPHICS::SET_TRANSITION_TIMECYCLE_MODIFIER"' # (integer, number) -> nothing
+---| '"GRAPHICS::START_PETROL_TRAIL_DECALS"' # (integer, number) -> nothing
+---| '"GRAPHICS::STOP_BINK_MOVIE"' # (integer) -> nothing
+---| '"GRAPHICS::STOP_PARTICLE_FX_LOOPED"' # (integer, bool) -> nothing
+---| '"GRAPHICS::UI3DSCENE_CLEAR_PATCHED_DATA"' # () -> nothing
+---| '"GRAPHICS::USE_PARTICLE_FX_ASSET"' # (integer) -> nothing
+---| '"GRAPHICS::VI_ATTACH_BINK_MOVIE_TO_ENTITY"' # (integer, entity) -> nothing
+---| '"GRAPHICS::VI_DRAW_SPRITE_BY_KEY"' # (any, integer, number, number, number, number, number, integer, integer, integer, integer, number, number, number, number) -> nothing
+---| '"GRAPHICS::VI_DRAW_SPRITE_WITH_UV"' # (any, any, number, number, number, number, number, integer, integer, integer, integer, number, number, number, number) -> nothing
+---| '"GRAPHICS::VI_GET_BINK_MOVIE_STATE"' # (integer) -> integer
+---| '"GRAPHICS::VI_SET_ENTITY_BINK_MOVIE"' # (entity, integer, integer) -> bool
+---| '"GRAPHICS::VI_SET_MAP_ENTITY_BINK_MOVIE"' # (integer, integer, integer) -> bool
+---| '"GRAPHICS::VI_SET_MODEL_BINK_MOVIE"' # (any, integer, integer) -> bool
+---| '"GRAPHICS::WASH_DECALS_FROM_VEHICLE"' # (entity, number) -> nothing
+---| '"GRAPHICS::WASH_DECALS_IN_RANGE"' # (vector, number, number) -> nothing
+---| '"GRAPHICS::_ADD_BLOOD_POOL"' # (vector, bool) -> nothing
+---| '"GRAPHICS::_ADD_BLOOD_POOLS_FOR_PED"' # (entity) -> nothing
+---| '"GRAPHICS::_ADD_BLOOD_POOLS_FOR_PED_WITH_PARAMS"' # (entity, number, number, number, integer) -> nothing
+---| '"GRAPHICS::_ADD_BLOOD_POOL_2"' # (vector, number, number, number, bool, number, bool) -> nothing
+---| '"GRAPHICS::_ADD_ENTITY_TO_ENTITY_MASK"' # (entity, integer) -> nothing
+---| '"GRAPHICS::_ADD_ENTITY_TO_ENTITY_MASK_WITH_INTENSITY"' # (entity, integer, number) -> nothing
+---| '"GRAPHICS::_ADD_VEG_MODIFIER_ZONE"' # (integer, integer, integer, entity) -> integer
+---| '"GRAPHICS::_ANIMPOSTFX_GET_STACKHASH"' # (integer) -> hash
+---| '"GRAPHICS::_ANIMPOSTFX_IS_STACKHASH_PLAYING"' # (hash) -> bool
+---| '"GRAPHICS::_ANIMPOSTFX_PLAY_TAG"' # (hash) -> nothing
+---| '"GRAPHICS::_ANIMPOSTFX_PRELOAD_POSTFX_BY_STACKHASH"' # (hash) -> nothing
+---| '"GRAPHICS::_ANIMPOSTFX_SET_POTENCY"' # (integer, integer, number) -> nothing
+---| '"GRAPHICS::_ANIMPOSTFX_SET_STRENGTH"' # (integer, number) -> nothing
+---| '"GRAPHICS::_ANIMPOSTFX_STOP_STACKHASH_POSTFX"' # (hash) -> nothing
+---| '"GRAPHICS::_ANIMPOSTFX_STOP_TAG"' # (integer) -> nothing
+---| '"GRAPHICS::_BLOCK_PICKUP_OBJECT_LIGHT"' # (entity, bool) -> nothing
+---| '"GRAPHICS::_DISABLE_FAR_ARTIFICIAL_LIGHTS"' # (bool) -> nothing
+---| '"GRAPHICS::_GET_ASPECT_RATIO"' # () -> number
+---| '"GRAPHICS::_GET_CURRENT_NUMBER_OF_LOCAL_PHOTOS"' # () -> integer
+---| '"GRAPHICS::_IS_TEXTURE_IN_DICT"' # (any, hash) -> bool
+---| '"GRAPHICS::_NUM_PIXELS_VISIBLE_AT_TRACKED_POINT"' # (integer) -> integer
+---| '"GRAPHICS::_REMOVE_ENTITY_FROM_ENTITY_MASK"' # (entity) -> nothing
+---| '"GRAPHICS::_SET_COMPOUND_FLAG_BY_INDEX"' # (integer, integer, bool, integer) -> nothing
+---| '"GRAPHICS::_SET_LIGHTS_COLOR_FOR_ENTITY"' # (entity, integer, integer, integer) -> nothing
+---| '"GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY"' # (entity, number) -> nothing
+---| '"HUD::BUSYSPINNER_IS_ON"' # () -> bool
+---| '"HUD::BUSYSPINNER_OFF"' # () -> nothing
+---| '"HUD::DOES_BLIP_EXIST"' # (integer) -> bool
+---| '"HUD::GET_BLIP_COORDS"' # (integer) -> vector
+---| '"HUD::GET_BLIP_FROM_ENTITY"' # (entity, hash) -> integer
+---| '"HUD::GET_HUD_SCREEN_POSITION_FROM_WORLD_POSITION"' # (vector, any, any) -> integer
+---| '"HUD::IS_WAYPOINT_ACTIVE"' # () -> bool
+---| '"HUD::OPEN_REPORTUGC_MENU"' # () -> nothing
+---| '"HUD::REMOVE_BLIP"' # not from Lua, take vh.marker_remove(id)
+---| '"HUD::SET_BLIP_COORDS"' # (integer, vector) -> bool
+---| '"HUD::SET_BLIP_NAME_TO_PLAYER_NAME"' # (integer, integer) -> nothing
+---| '"HUD::SET_BLIP_SCALE"' # (integer, number) -> bool
+---| '"HUD::SET_BLIP_SPRITE"' # (integer, hash, bool) -> nothing
+---| '"HUD::SET_MINIMAP_FOW_REVEAL_COORDINATE"' # (vector, hash) -> nothing
+---| '"HUD::SET_TEXT_RENDER_ID"' # (integer) -> nothing
+---| '"HUD::SET_WAYPOINT_OFF"' # () -> nothing
+---| '"HUD::TEXT_BLOCK_DELETE"' # (integer) -> nothing
+---| '"HUD::TEXT_BLOCK_IS_LOADED"' # (integer) -> bool
+---| '"HUD::TEXT_BLOCK_REQUEST"' # (integer) -> bool
+---| '"HUD::TRIGGER_SONAR_BLIP"' # (hash, number, number, number) -> nothing
+---| '"HUD::UNLOCK_MINIMAP_ANGLE"' # () -> nothing
+---| '"HUD::VI_DOES_TEXT_BLOCK_EXIST"' # (integer) -> bool
+---| '"HUD::_BUSYSPINNER_SET_TEXT"' # (any) -> nothing
+---| '"HUD::_GET_COLOR_FROM_NAME"' # (hash, any, any, any, any) -> nothing
+---| '"HUD::_UI_PROMPT_CLEAR_HORIZONTAL_ORIENTATION"' # (integer) -> nothing
+---| '"HUD::_UI_PROMPT_CONTEXT_SET_POINT"' # (integer, vector) -> nothing
+---| '"HUD::_UI_PROMPT_CONTEXT_SET_RADIUS"' # (integer, number) -> nothing
+---| '"HUD::_UI_PROMPT_CONTEXT_SET_VOLUME"' # (integer, entity) -> nothing
+---| '"HUD::_UI_PROMPT_DELETE"' # (integer) -> nothing
+---| '"HUD::_UI_PROMPT_HAS_HOLD_MODE_COMPLETED"' # (integer) -> bool
+---| '"HUD::_UI_PROMPT_IS_ENABLED"' # (integer) -> bool
+---| '"HUD::_UI_PROMPT_IS_JUST_PRESSED"' # (integer) -> bool
+---| '"HUD::_UI_PROMPT_IS_PRESSED"' # (integer) -> bool
+---| '"HUD::_UI_PROMPT_IS_VALID"' # (integer) -> bool
+---| '"HUD::_UI_PROMPT_REGISTER_BEGIN"' # () -> integer
+---| '"HUD::_UI_PROMPT_REGISTER_END"' # (integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_ALLOWED_ACTION"' # (integer, hash) -> nothing
+---| '"HUD::_UI_PROMPT_SET_ATTRIBUTE"' # (integer, integer, bool) -> nothing
+---| '"HUD::_UI_PROMPT_SET_CONTROL_ACTION"' # (integer, hash) -> integer
+---| '"HUD::_UI_PROMPT_SET_ENABLED"' # (integer, bool) -> nothing
+---| '"HUD::_UI_PROMPT_SET_HOLD_AUTO_FILL_MODE"' # (integer, integer, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_HOLD_INDEFINITELY_MODE"' # (integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_MASH_AUTO_FILL_MODE"' # (integer, integer, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_MASH_INDEFINITELY_MODE"' # (integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_MASH_MANUAL_MODE"' # (integer, number, number, number, number) -> nothing
+---| '"HUD::_UI_PROMPT_SET_MASH_MANUAL_MODE_DECAY_SPEED"' # (integer, number) -> nothing
+---| '"HUD::_UI_PROMPT_SET_MASH_MANUAL_MODE_INCREASE_PER_PRESS"' # (integer, number) -> nothing
+---| '"HUD::_UI_PROMPT_SET_MASH_MANUAL_MODE_PRESSED_GROWTH_SPEED"' # (integer, number) -> nothing
+---| '"HUD::_UI_PROMPT_SET_MASH_MODE"' # (integer, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_MASH_WITH_RESISTANCE_MODE"' # (integer, integer, number, number) -> nothing
+---| '"HUD::_UI_PROMPT_SET_PRESSED_TIMED_MODE"' # (integer, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_PRIORITY"' # (integer, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_REGISTER_HORIZONTAL_ORIENTATION"' # () -> hash
+---| '"HUD::_UI_PROMPT_SET_ROTATE_MODE"' # (integer, number, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_STANDARD_MODE"' # (integer, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_TRANSPORT_MODE"' # (integer, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_TYPE"' # (integer, integer) -> nothing
+---| '"HUD::_UI_PROMPT_SET_URGENT_PULSING_ENABLED"' # (integer, bool) -> nothing
+---| '"HUD::_UI_PROMPT_SET_VISIBLE"' # (integer, bool) -> nothing
+---| '"IK::_INVERSE_KINEMATICS_IS_ACTIVE"' # (entity, integer) -> bool
+---| '"IK::_INVERSE_KINEMATICS_POINT_AT"' # (entity, any) -> nothing
+---| '"IK::_INVERSE_KINEMATICS_REQUEST_LOOK_AT"' # (entity, any) -> nothing
+---| '"IK::_INVERSE_KINEMATICS_SET_DISABLED_FOR_PED"' # (entity, integer, bool) -> nothing
+---| '"INTERIOR::ACTIVATE_INTERIOR_ENTITY_SET"' # (integer, integer, integer, bool) -> nothing
+---| '"INTERIOR::CLEAR_ROOM_FOR_ENTITY"' # (entity) -> nothing
+---| '"INTERIOR::DEACTIVATE_INTERIOR_ENTITY_SET"' # (integer, integer, bool) -> nothing
+---| '"INTERIOR::FORCE_ROOM_FOR_ENTITY"' # (entity, integer, hash) -> nothing
+---| '"INTERIOR::GET_INTERIOR_AT_COORDS"' # (vector) -> integer
+---| '"INTERIOR::GET_INTERIOR_AT_COORDS_WITH_TYPE"' # (vector, any) -> integer
+---| '"INTERIOR::GET_INTERIOR_FROM_COLLISION"' # (vector) -> integer
+---| '"INTERIOR::GET_INTERIOR_FROM_ENTITY"' # (entity) -> integer
+---| '"INTERIOR::GET_INTERIOR_FROM_PRIMARY_VIEW"' # () -> integer
+---| '"INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH"' # (integer, any, any) -> nothing
+---| '"INTERIOR::GET_KEY_FOR_ENTITY_IN_ROOM"' # (entity) -> hash
+---| '"INTERIOR::GET_ROOM_KEY_FROM_ENTITY"' # (entity) -> hash
+---| '"INTERIOR::IS_COLLISION_MARKED_OUTSIDE"' # (vector) -> bool
+---| '"INTERIOR::IS_INTERIOR_ENTITY_SET_ACTIVE"' # (integer, integer) -> bool
+---| '"INTERIOR::IS_INTERIOR_READY"' # (integer) -> bool
+---| '"INTERIOR::IS_INTERIOR_SCENE"' # (entity) -> bool
+---| '"INTERIOR::IS_VALID_INTERIOR"' # (integer) -> bool
+---| '"INTERIOR::PIN_INTERIOR_IN_MEMORY"' # (integer) -> nothing
+---| '"INTERIOR::RETAIN_ENTITY_IN_INTERIOR"' # (entity, integer) -> nothing
+---| '"INTERIOR::UNPIN_INTERIOR"' # (integer) -> nothing
+---| '"INTERIOR::_IS_INTERIOR_ENTITY_SET_VALID"' # (integer, integer) -> bool
+---| '"INVENTORY::INVENTORY_GET_CHILDREN_IN_SLOT_COUNT"' # (integer, any, hash) -> integer
+---| '"INVENTORY::INVENTORY_GET_GUID_FROM_ITEMID"' # (integer, any, hash, hash, any) -> bool
+---| '"INVENTORY::INVENTORY_GET_INVENTORY_ITEM"' # (integer, any, any, bool) -> bool
+---| '"INVENTORY::_GET_DEFAULT_ITEM_SLOT_INFO"' # (integer, hash, hash) -> hash
+---| '"INVENTORY::_GET_ITEM_ROLE_MAX_LEVEL_COUNT"' # (integer, integer, hash) -> integer
+---| '"INVENTORY::_GET_ITEM_SLOT_MAX_COUNT"' # (integer, hash, hash) -> integer
+---| '"INVENTORY::_INVENTORY_CREATE_ITEM_COLLECTION_WITH_FILTER"' # (integer, any, any) -> integer
+---| '"INVENTORY::_INVENTORY_EQUIP_ITEM_WITH_GUID"' # (integer, any, bool, hash) -> integer
+---| '"INVENTORY::_INVENTORY_GET_FULL_INVENTORY_ITEM_DATA"' # (integer, integer) -> integer
+---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED"' # (entity) -> integer
+---| '"INVENTORY::_INVENTORY_GET_INVENTORY_IS_VALID"' # (integer) -> bool
+---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_CHILD"' # (integer, any, integer, any) -> bool
+---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COMPATIBLE_SLOTS"' # (hash, any, integer) -> bool
+---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_GUID"' # (integer, any, bool) -> integer
+---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID"' # (integer, hash, bool) -> integer
+---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_EQUIPPED_IN_SLOT"' # (integer, any, hash, integer, any) -> bool
+---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_FIT_SLOT"' # (hash, any, integer) -> bool
+---| '"INVENTORY::_INVENTORY_GET_ITEM_FROM_COLLECTION_INDEX"' # (integer, integer, any) -> bool
+---| '"INVENTORY::_INVENTORY_RELEASE_ITEM_COLLECTION"' # (integer) -> bool
+---| '"INVENTORY::_INVENTORY_SWAP_INVENTORY_ITEM"' # (integer, any) -> integer
+---| '"INVENTORY::_INVENTORY_USE_MISSION_INVENTORY"' # (bool, any, bool) -> bool
+---| '"INVENTORY::_SET_ITEM_PROMPT_INFO_REQUEST"' # (entity, any) -> nothing
+---| '"ITEMDATABASE::ITEMDATABASE_FILLOUT_ITEM_BY_NAME"' # (hash, any, integer) -> bool
+---| '"ITEMDATABASE::ITEMDATABASE_FILLOUT_ITEM_EFFECT_ID_INFO"' # (hash, any, integer) -> bool
+---| '"ITEMDATABASE::ITEMDATABASE_FILLOUT_ITEM_INFO"' # (hash, any, integer) -> bool
+---| '"ITEMDATABASE::ITEMDATABASE_IS_BUYABLE_AWARD_VALID"' # (integer, hash) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_CAN_EQUIP_ITEM_ON_CATEGORY"' # (integer, hash, hash, hash) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_CREATE_ITEM_COLLECTION"' # (any, any, any, any, any, any, any, integer, any, integer, integer) -> integer
+---| '"ITEMDATABASE::_ITEMDATABASE_DOES_ITEM_HAVE_TAG"' # (hash, hash, hash) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_FILLOUT_AWARD_ITEM_INFO"' # (hash, integer, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_FILLOUT_AWARD_UNLOCK_FLAG"' # (hash, integer, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_FILLOUT_BUNDLE_UI_DATA"' # (hash, any, integer) -> integer
+---| '"ITEMDATABASE::_ITEMDATABASE_FILLOUT_BUY_AWARD_ACQUIRE_COSTS"' # (hash, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_FILLOUT_BUY_AWARD_UI_DATA"' # (hash, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_FILLOUT_ITEM_EFFECT_IDS"' # (hash, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_FILLOUT_UI_DATA"' # (hash, any, integer) -> integer
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_ACQUIRE_COST"' # (hash, integer, any, integer, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_ACQUIRE_COSTS_COUNT"' # (integer, hash) -> hash
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_AWARD_COST_MODIFIERS"' # (hash, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_AWARD_ITEM_COUNT"' # (integer, hash) -> hash
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_AWARD_UNLOCK_FLAG_COUNT"' # (integer, hash) -> hash
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ACQUIRE_COST"' # (hash, integer, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ACQUIRE_COSTS_COUNT"' # (integer, hash) -> hash
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ID"' # (integer, hash) -> integer
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ITEM_COUNT"' # (integer, any, integer) -> integer
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ITEM_INFO"' # (integer, any, integer, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_COMPONENT_ITEM"' # (integer, integer, any) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_FITS_SLOT_COUNT"' # (integer, hash) -> hash
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_FITS_SLOT_INFO"' # (hash, integer, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_HAS_SLOT_COUNT"' # (integer, hash) -> hash
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_HAS_SLOT_INFO"' # (hash, integer, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_ITEM_PATHSET"' # (integer, hash, hash) -> integer
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_ITEM_PRICE_MODIFIERS"' # (hash, any, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_PRIORITY_ACCESS_AWARD"' # (integer, hash) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_IS_BUNDLE_VALID"' # (hash, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_IS_INTRINSIC_ITEM"' # (integer, hash) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_IS_KEY_VALID"' # (hash, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_LOCALIZATION_GET_NUM_LABEL_TYPES"' # (integer, integer) -> hash
+---| '"ITEMDATABASE::_ITEMDATABASE_LOCALIZATION_GET_NUM_VALUES"' # (integer, integer, integer) -> hash
+---| '"ITEMDATABASE::_ITEMDATABASE_LOCALIZATION_GET_TYPE"' # (integer, integer, integer) -> integer
+---| '"ITEMDATABASE::_ITEMDATABASE_LOCALIZATION_GET_VALUE"' # (integer, integer, hash, integer) -> integer
+---| '"ITEMDATABASE::_ITEMDATABASE_RELEASE_ITEM_COLLECTION"' # (integer) -> bool
+---| '"ITEMSET::CREATE_ITEMSET"' # (bool) -> integer
+---| '"ITEMSET::DESTROY_ITEMSET"' # (integer) -> nothing
+---| '"ITEMSET::GET_INDEXED_ITEM_IN_ITEMSET"' # (integer, integer) -> integer
+---| '"ITEMSET::GET_ITEMSET_SIZE"' # (integer) -> integer
+---| '"ITEMSET::IS_ITEMSET_VALID"' # (integer) -> bool
+---| '"ITEMSET::REMOVE_FROM_ITEMSET"' # (integer, integer) -> nothing
+---| '"ITEMSET::_CLEAR_ITEMSET"' # (integer) -> nothing
+---| '"LAW::ARE_WITNESSES_ACTIVE"' # (entity) -> bool
+---| '"LAW::GET_WANTED_SCORE"' # (entity) -> integer
+---| '"LAW::IS_LAW_INCIDENT_ACTIVE"' # (entity, integer, bool) -> bool
+---| '"LAW::NUM_CRIMES_SUPPRESSED"' # (entity, hash) -> integer
+---| '"LAW::_ARE_ANY_LAW_PEDS_INVESTIGATING"' # (entity, bool) -> nothing
+---| '"LAW::_ARE_LAW_PEDS_ENABLED_FOR_TRAIN"' # (entity) -> bool
+---| '"LAW::_CREATE_GUARD_ZONE_FOR_ENTITY"' # (integer, vector) -> bool
+---| '"LAW::_CREATE_LAW_DISPATCH_RESPONSE_FOR_COORDS"' # (entity, vector, integer, integer, hash, integer, bool) -> integer
+---| '"LAW::_ENABLE_DISPATCH_LAW_2"' # (entity, bool) -> nothing
+---| '"LAW::_FORCE_LAW_ON_LOCAL_PLAYER_IMMEDIATELY"' # (entity, integer, hash) -> integer
+---| '"LAW::_GET_CRIME_DISPATCH_TYPE_FOR_PLAYER"' # (entity, integer, bool) -> hash
+---| '"LAW::_GET_TIME_SINCE_LAST_SEEN_BY_LAW"' # (entity, integer, bool) -> number
+---| '"LAW::_HAS_PLAYER_BEEN_FOUND_BY_LAW_ACTIVE_SEARCH"' # (entity, integer, bool) -> bool
+---| '"LAW::_IS_GUARD_PED_INVESTIGATING"' # (entity, bool) -> bool
+---| '"LAW::_SET_CUSTOM_LAW_DISPATCH_RESPONSE"' # (entity, hash, integer) -> nothing
+---| '"LAW::_SET_PED_LAW_BEHAVIOUR"' # (entity, integer) -> nothing
+---| '"LOCALIZATION::GET_CURRENT_LANGUAGE"' # () -> integer
+---| '"MAP::BLIP_ADD_FOR_COORDS"' # (hash, vector) -> integer
+---| '"MAP::BLIP_ADD_FOR_ENTITY"' # (hash, entity, hash, integer, vector, bool) -> integer
+---| '"MAP::BLIP_ADD_FOR_RADIUS"' # (hash, vector, number, bool) -> integer
+---| '"MAP::BLIP_ADD_MODIFIER"' # (integer, hash) -> bool
+---| '"MAP::BLIP_REMOVE_MODIFIER"' # (integer, hash) -> bool
+---| '"MAP::RESET_MINIMAP_FOW"' # (hash) -> nothing
+---| '"MAP::_ADD_PROP_TO_MINIMAP"' # (hash, number, number, integer, integer) -> nothing
+---| '"MAP::_BLIP_ADD_FOR_STYLE"' # (hash) -> integer
+---| '"MAP::_BLIP_ADD_FOR_VOLUME"' # (hash, integer, bool) -> integer
+---| '"MAP::_BLIP_ADD_STYLE"' # (integer, hash) -> bool
+---| '"MAP::_BLIP_SET_STYLE"' # (integer, hash) -> bool
+---| '"MAP::_CLEAR_BLIP"' # (integer) -> bool
+---| '"MAP::_CLEAR_PAUSEMAP_COORDS"' # () -> nothing
+---| '"MAP::_GET_WAYPOINT_COORDS"' # () -> vector
+---| '"MAP::_IS_BLIP_ATTACHED_TO_ANY_ENTITY"' # (integer) -> bool
+---| '"MAP::_REMOVE_PROP_FROM_MINIMAP"' # (hash) -> nothing
+---| '"MAP::_SET_MINIMAP_FOW_SHOULD_UPDATE"' # (bool, hash) -> nothing
+---| '"MAP::_SET_MINIMAP_ZONE"' # (hash) -> nothing
+---| '"MAP::_SET_PAUSEMAP_COORDS_WITH_RADIUS"' # (vector, number, bool) -> nothing
+---| '"MAP::_TRIGGER_SONAR_BLIP_ON_ENTITY"' # (hash, entity, number) -> nothing
+---| '"MISC::CLEAR_AREA"' # (vector, number, integer) -> nothing
+---| '"MISC::CLEAR_OVERRIDE_WEATHER"' # () -> nothing
+---| '"MISC::CLEAR_SCENARIO_SPAWN_HISTORY"' # () -> nothing
+---| '"MISC::CLEAR_WEATHER_TYPE_PERSIST"' # () -> nothing
+---| '"MISC::DELETE_INCIDENT"' # (integer) -> nothing
+---| '"MISC::FIRE_SINGLE_BULLET"' # (any) -> nothing
+---| '"MISC::FORCE_LIGHTNING_FLASH"' # () -> nothing
+---| '"MISC::GET_ANGLE_BETWEEN_2D_VECTORS"' # (number, number, number, number) -> number
+---| '"MISC::GET_CITY_DENSITY"' # () -> number
+---| '"MISC::GET_CLOSEST_POINT_ON_LINE"' # (vector, vector, vector, bool) -> vector
+---| '"MISC::GET_COORDS_OF_PROJECTILE_TYPE_WITHIN_DISTANCE"' # (entity, hash, number, any, bool, bool) -> bool
+---| '"MISC::GET_CURR_WEATHER_STATE"' # (any, any, any) -> nothing
+---| '"MISC::GET_FRAME_COUNT"' # () -> integer
+---| '"MISC::GET_FRAME_TIME"' # () -> number
+---| '"MISC::GET_GAME_TIMER"' # () -> integer
+---| '"MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD"' # (vector, any, any) -> bool
+---| '"MISC::GET_HASH_KEY"' # (any) -> hash
+---| '"MISC::GET_HEADING_FROM_VECTOR_2D"' # (number, number) -> number
+---| '"MISC::GET_LINE_PLANE_INTERSECTION"' # (vector, vector, vector, vector, any) -> bool
+---| '"MISC::GET_MODEL_DIMENSIONS"' # (hash, any, any) -> nothing
+---| '"MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME"' # () -> hash
+---| '"MISC::GET_PREV_WEATHER_TYPE_HASH_NAME"' # () -> hash
+---| '"MISC::GET_PROJECTILE_OF_PROJECTILE_TYPE_WITHIN_DISTANCE"' # (entity, hash, number, any, any, bool, bool) -> bool
+---| '"MISC::GET_RAIN_LEVEL"' # () -> number
+---| '"MISC::GET_REAL_WORLD_TIME"' # () -> hash
+---| '"MISC::GET_SCRIPT_TIME_WITHIN_FRAME_IN_MICROSECONDS"' # () -> number
+---| '"MISC::GET_SNOW_LEVEL"' # () -> number
+---| '"MISC::GET_SYSTEM_TIME"' # () -> integer
+---| '"MISC::GET_SYSTEM_TIME_STEP"' # () -> number
+---| '"MISC::GET_WIND_SPEED"' # () -> number
+---| '"MISC::HAS_BULLET_IMPACTED_IN_AREA"' # (vector, number, bool, bool) -> bool
+---| '"MISC::IS_BULLET_IN_AREA"' # (vector, number, bool) -> bool
+---| '"MISC::IS_INCIDENT_VALID"' # (integer, bool) -> bool
+---| '"MISC::IS_POSITION_OCCUPIED"' # (vector, number, bool, bool, bool, bool, bool, entity, bool) -> bool
+---| '"MISC::IS_PROJECTILE_IN_AREA"' # (vector, vector, bool) -> bool
+---| '"MISC::IS_PROJECTILE_TYPE_IN_AREA"' # (vector, vector, hash, bool) -> bool
+---| '"MISC::IS_PROJECTILE_TYPE_WITHIN_DISTANCE"' # (vector, hash, number, bool) -> bool
+---| '"MISC::NETWORK_SET_SCRIPT_IS_SAFE_FOR_NETWORK_GAME"' # () -> nothing
+---| '"MISC::REMOVE_DISPATCH_SPAWN_BLOCKING_AREA"' # (integer) -> nothing
+---| '"MISC::SET_CURR_WEATHER_STATE"' # (hash, hash, number, bool) -> nothing
+---| '"MISC::SET_GAME_PAUSED"' # (bool) -> nothing
+---| '"MISC::SET_GRAVITY_LEVEL"' # (integer) -> nothing
+---| '"MISC::SET_MISSION_FLAG"' # (bool) -> nothing
+---| '"MISC::SET_RAIN"' # (number) -> nothing
+---| '"MISC::SET_RANDOM_WEATHER_TYPE"' # (bool, bool) -> nothing
+---| '"MISC::SET_STUNT_JUMPS_CAN_TRIGGER"' # (bool) -> nothing
+---| '"MISC::SET_THIS_SCRIPT_CAN_BE_PAUSED"' # (bool) -> nothing
+---| '"MISC::SET_TIME_SCALE"' # (number) -> nothing
+---| '"MISC::SET_WEATHER_TYPE"' # (hash, bool, bool, bool, number, bool, bool) -> nothing
+---| '"MISC::SET_WIND_DIRECTION"' # (number) -> nothing
+---| '"MISC::SET_WIND_SPEED"' # (number) -> nothing
+---| '"MISC::SHOOT_SINGLE_BULLET_BETWEEN_COORDS"' # (vector, vector, integer, bool, hash, entity, bool, number, bool) -> nothing
+---| '"MISC::SHOOT_SINGLE_BULLET_BETWEEN_COORDS_IGNORE_ENTITY"' # (vector, vector, integer, bool, hash, entity, bool, number, bool, entity, entity) -> nothing
+---| '"MISC::SHOOT_SINGLE_BULLET_BETWEEN_COORDS_IGNORE_ENTITY_NEW"' # (vector, vector, integer, bool, hash, entity, bool, number, entity, bool, bool, bool, entity) -> nothing
+---| '"MISC::SHOULD_USE_METRIC_MEASUREMENTS"' # () -> bool
+---| '"MISC::VI_TEXT_LABEL_TO_STRING"' # (any, any) -> integer
+---| '"MISC::WATER_OVERRIDE_SET_STRENGTH"' # (number) -> nothing
+---| '"MISC::_ADD_DISPATCH_SPAWN_BLOCKING_AREA"' # (integer) -> integer
+---| '"MISC::_CLEAR_VOLUME_AREA"' # (integer, integer) -> nothing
+---| '"MISC::_DOES_ITEM_HAVE_VALID_BASE"' # (integer) -> bool
+---| '"MISC::_FORCE_LIGHTNING_FLASH_AT_COORDS"' # (vector) -> nothing
+---| '"MISC::_GET_ENTITY_FROM_ITEM"' # (integer) -> entity
+---| '"MISC::_GET_EQUIPPED_ITEM_KIT_DATA_FOR_PED"' # (entity) -> integer
+---| '"MISC::_GET_FORCED_WEATHER"' # (any, any) -> nothing
+---| '"MISC::_GET_GAME_TIMER_NON_SCALED_CLIPPED"' # () -> integer
+---| '"MISC::_GET_GROUND_Z_AND_MATERIAL_FOR_3D_COORD"' # (vector, integer, integer, any, entity) -> bool
+---| '"MISC::_GET_ITEM_TYPE"' # (integer) -> hash
+---| '"MISC::_GET_NUMBER_OF_BULLETS_IMPACTED_ENTITY"' # (entity, bool, bool) -> integer
+---| '"MISC::_GET_OBJECT_FROM_INDEXED_ITEM"' # (integer) -> entity
+---| '"MISC::_GET_PED_FROM_INDEXED_ITEM"' # (integer) -> entity
+---| '"MISC::_GET_SCRIPT_PLACEMENT_KEY"' # (integer) -> integer
+---| '"MISC::_GET_STATUS_OF_SAVEGAME_OPERATION"' # (integer) -> integer
+---| '"MISC::_GET_VEHICLE_FROM_INDEXED_ITEM"' # (integer) -> entity
+---| '"MISC::_QUEUE_SAVEGAME_OPERATION"' # (integer) -> bool
+---| '"MISC::_SET_WEATHER_TYPE_FROZEN"' # (bool) -> nothing
+---| '"MISC::_SHOULD_USE_24_HOUR_CLOCK"' # () -> bool
+---| '"MISC::_SHOULD_USE_METRIC_MEASUREMENTS_2"' # () -> bool
+---| '"MISC::_SHOULD_USE_METRIC_TEMPERATURE"' # () -> bool
+---| '"MISC::_SHOULD_USE_METRIC_WEIGHT"' # () -> bool
+---| '"NETWORK::GET_NETWORK_TIME"' # () -> integer
+---| '"NETWORK::GET_NETWORK_TIME_ACCURATE"' # () -> integer
+---| '"NETWORK::GET_TIME_DIFFERENCE"' # (integer, integer) -> integer
+---| '"NETWORK::NETWORK_ARE_HANDLES_THE_SAME"' # (any, any) -> bool
+---| '"NETWORK::NETWORK_CAN_BAIL"' # () -> integer
+---| '"NETWORK::NETWORK_CHECK_ACCESS_AND_ALERT_IF_FAIL"' # () -> integer
+---| '"NETWORK::NETWORK_GET_ENTITY_IS_NETWORKED"' # (entity) -> integer
+---| '"NETWORK::NETWORK_GET_LOCAL_HANDLE"' # (any) -> nothing
+---| '"NETWORK::NETWORK_GET_PLAYER_FROM_GAMER_HANDLE"' # (any) -> integer
+---| '"NETWORK::NETWORK_GET_PLAYER_INDEX_FROM_PED"' # (entity) -> bool
+---| '"NETWORK::NETWORK_GET_THIS_SCRIPT_IS_NETWORK_SCRIPT"' # () -> integer
+---| '"NETWORK::NETWORK_HANDLE_FROM_FRIEND"' # (integer, any) -> nothing
+---| '"NETWORK::NETWORK_HANDLE_FROM_MEMBER_ID"' # (any, integer) -> nothing
+---| '"NETWORK::NETWORK_HANDLE_FROM_PLAYER"' # (any, any) -> nothing
+---| '"NETWORK::NETWORK_HANDLE_FROM_USER_ID"' # (any, integer) -> nothing
+---| '"NETWORK::NETWORK_HASH_FROM_GAMER_HANDLE"' # (any) -> hash
+---| '"NETWORK::NETWORK_HAS_AGE_RESTRICTIONS"' # () -> bool
+---| '"NETWORK::NETWORK_HAS_CONTROL_OF_NETWORK_ID"' # (entity) -> integer
+---| '"NETWORK::NETWORK_IS_HANDLE_VALID"' # (any) -> bool
+---| '"NETWORK::NETWORK_IS_HOST_OF_THIS_SCRIPT"' # () -> integer
+---| '"NETWORK::NETWORK_IS_PLAYER_ACTIVE"' # (integer) -> bool
+---| '"NETWORK::NETWORK_IS_PLAYER_A_PARTICIPANT"' # (integer) -> bool
+---| '"NETWORK::NETWORK_IS_PLAYER_INDEX_VALID"' # (integer) -> bool
+---| '"NETWORK::NETWORK_REQUEST_CONTROL_OF_NETWORK_ID"' # (entity) -> nothing
+---| '"NETWORK::NETWORK_RESURRECT_LOCAL_PLAYER"' # (vector, number, integer, bool, entity, bool) -> nothing
+---| '"NETWORK::NETWORK_SET_SCRIPT_READY_FOR_EVENTS"' # (bool) -> nothing
+---| '"NETWORK::NETWORK_SPAWN_CONFIG_SET_FLAGS"' # (integer) -> nothing
+---| '"NETWORK::NETWORK_SPAWN_CONFIG_SET_GROUND_TO_ROOT_OFFSET"' # (number) -> nothing
+---| '"NETWORK::NETWORK_SPAWN_CONFIG_SET_TUNING_FLOAT"' # (hash, number) -> nothing
+---| '"NETWORK::NETWORK_TRY_ACCESS_TUNABLE_BOOL_HASH"' # (hash, hash, bool) -> bool
+---| '"NETWORK::NETWORK_TRY_ACCESS_TUNABLE_INT_HASH"' # (hash, hash, integer) -> integer
+---| '"NETWORK::NETWORK_UNREGISTER_NETWORKED_ENTITY"' # (entity) -> nothing
+---| '"NETWORK::NETWORK_USE_LOGARITHMIC_BLENDING_THIS_FRAME"' # (entity) -> nothing
+---| '"NETWORK::RELEASE_ALL_COMMERCE_ITEM_IMAGES"' # () -> nothing
+---| '"NETWORK::REMOVE_ALL_STICKY_BOMBS_FROM_ENTITY"' # (any, any) -> nothing
+---| '"NETWORK::SET_NETWORK_ID_EXISTS_ON_ALL_MACHINES"' # (entity, bool) -> nothing
+---| '"NETWORK::_NETWORK_GET_PLAYER_OWNER_OF_NETWORK_ID"' # (entity) -> integer
+---| '"NETWORK::_NETWORK_RESURRECT_LOCAL_PLAYER_2"' # (any, any, any, any, any, any, any, any, any, any, any, any) -> nothing
+---| '"NETWORK::_NETWORK_SPAWN_CONFIG_SET_LEVEL_WATER_DEPTH"' # (integer) -> nothing
+---| '"OBJECT::BLOCK_PICKUP_FROM_PLAYER_COLLECTION"' # (entity, bool) -> nothing
+---| '"OBJECT::CREATE_PICKUP"' # (hash, vector, hash, integer, bool, hash, integer, number, entity, integer) -> entity
+---| '"OBJECT::DELETE_OBJECT"' # not from Lua, take vh.delete(entity)
+---| '"OBJECT::DOES_OBJECT_OF_TYPE_EXIST_AT_COORDS"' # (vector, number, hash, bool) -> bool
+---| '"OBJECT::DOES_PICKUP_EXIST"' # (entity) -> bool
+---| '"OBJECT::DOES_PICKUP_OBJECT_EXIST"' # (entity) -> bool
+---| '"OBJECT::DOOR_SYSTEM_GET_IS_PHYSICS_LOADED"' # (any) -> bool
+---| '"OBJECT::FIX_OBJECT_FRAGMENT"' # (entity) -> nothing
+---| '"OBJECT::GET_CLOSEST_OBJECT_OF_TYPE"' # (entity, number, hash, bool, bool, bool) -> entity
+---| '"OBJECT::GET_OBJECT_FRAGMENT_DAMAGE_HEALTH"' # (entity, bool, bool) -> number
+---| '"OBJECT::GET_OBJECT_TINT_INDEX"' # (entity) -> integer
+---| '"OBJECT::GET_OFFSET_FROM_COORD_AND_HEADING_IN_WORLD_COORDS"' # (vector, number, vector) -> vector
+---| '"OBJECT::GET_PICKUP_OBJECT"' # (entity) -> entity
+---| '"OBJECT::HAS_OBJECT_BEEN_BROKEN"' # (entity, bool) -> bool
+---| '"OBJECT::HIDE_PORTABLE_PICKUP_WHEN_DETACHED"' # (entity, bool) -> nothing
+---| '"OBJECT::IS_DOOR_CLOSED"' # (hash) -> bool
+---| '"OBJECT::IS_POINT_IN_ANGLED_AREA"' # (entity, vector, vector, number, bool, bool) -> bool
+---| '"OBJECT::ONLY_CLEAN_UP_OBJECT_WHEN_OUT_OF_RANGE"' # (entity) -> nothing
+---| '"OBJECT::PLACE_OBJECT_ON_GROUND_PROPERLY"' # (entity, bool, bool) -> bool
+---| '"OBJECT::PREVENT_COLLECTION_OF_PORTABLE_PICKUP"' # (entity, bool, bool) -> nothing
+---| '"OBJECT::REMOVE_OBJECT_HIGH_DETAIL_MODEL"' # (any) -> nothing
+---| '"OBJECT::REMOVE_PICKUP"' # (entity) -> nothing
+---| '"OBJECT::SET_ACTIVATE_OBJECT_PHYSICS_AS_SOON_AS_IT_IS_UNFROZEN"' # (entity, bool) -> nothing
+---| '"OBJECT::SET_CUTSCENES_WEAPON_FLASHLIGHT_ON_THIS_FRAME"' # (entity, bool) -> nothing
+---| '"OBJECT::SET_FORCE_OBJECT_THIS_FRAME"' # (vector, number) -> nothing
+---| '"OBJECT::SET_OBJECT_ALLOW_LOW_LOD_BUOYANCY"' # (entity, bool) -> nothing
+---| '"OBJECT::SET_OBJECT_FORCE_VEHICLES_TO_AVOID"' # (entity, bool) -> nothing
+---| '"OBJECT::SET_OBJECT_GLOW_IN_SAME_TEAM"' # (entity, number) -> nothing
+---| '"OBJECT::SET_OBJECT_PHYSICS_PARAMS"' # (entity, number, number, vector, vector, number, number, number) -> nothing
+---| '"OBJECT::SET_OBJECT_SPEED_BOOST_AMOUNT"' # (entity, bool) -> nothing
+---| '"OBJECT::SET_OBJECT_TAKES_DAMAGE_FROM_COLLIDING_WITH_BUILDINGS"' # (entity, bool) -> nothing
+---| '"OBJECT::SET_OBJECT_TARGETTABLE"' # (entity, bool) -> nothing
+---| '"OBJECT::SET_OBJECT_TINT_INDEX"' # (entity, integer) -> nothing
+---| '"OBJECT::SET_PICKUP_NOT_LOOTABLE"' # (entity, bool) -> nothing
+---| '"OBJECT::VI_CREATE_OBJECT_ASYNC"' # (any, vector, bool, bool, any, bool, bool, integer, any, integer) -> integer
+---| '"OBJECT::VI_CREATE_OBJECT_ASYNC_V2"' # (any, vector, bool, bool, any, bool, integer, any, integer) -> integer
+---| '"OBJECT::VI_CREATE_PROP_ASYNC"' # (integer, vector, vector, bool, any, integer) -> integer
+---| '"OBJECT::_DAMAGE_OBJECT_FRAGMENT_BY_INDEX"' # (entity, integer) -> nothing
+---| '"OBJECT::_DOOR_SYSTEM_CHECK_ACTION_FLAG"' # (hash, integer) -> bool
+---| '"OBJECT::_DOOR_SYSTEM_CLEAR_FORCED_OPEN_PLAYER"' # (any) -> nothing
+---| '"OBJECT::_SET_ENTITY_COMPONENT_33_KEY"' # (entity, integer) -> nothing
+---| '"OBJECT::_SET_OBJECT_BREAK_SCALE"' # (entity, number) -> nothing
+---| '"OBJECT::_SET_OBJECT_BURN_LEVEL"' # (entity, number, bool) -> nothing
+---| '"OBJECT::_SET_OBJECT_INTERACTION_PRESET"' # (entity, integer) -> nothing
+---| '"OBJECT::_SET_OBJECT_KICKABLE"' # (entity, bool) -> nothing
+---| '"OBJECT::_SET_OBJECT_TARGETTABLE_FOCUS"' # (entity, bool, bool) -> nothing
+---| '"PAD::DISABLE_CONTROL_ACTION"' # (integer, hash, bool) -> nothing
+---| '"PAD::ENABLE_CONTROL_ACTION"' # (integer, hash, bool) -> nothing
+---| '"PAD::GET_CONTROL_HOW_LONG_AGO"' # (integer) -> integer
+---| '"PAD::GET_CONTROL_NORMAL"' # (integer, hash) -> number
+---| '"PAD::GET_CONTROL_UNBOUND_NORMAL"' # (integer, hash) -> number
+---| '"PAD::GET_CONTROL_VALUE"' # (integer, hash) -> hash
+---| '"PAD::IS_CONTROL_JUST_PRESSED"' # (integer, hash) -> bool
+---| '"PAD::IS_CONTROL_JUST_RELEASED"' # (integer, hash) -> bool
+---| '"PAD::IS_CONTROL_PRESSED"' # (integer, hash) -> bool
+---| '"PAD::IS_CONTROL_RELEASED"' # (integer, hash) -> bool
+---| '"PAD::IS_LOOK_INVERTED"' # () -> bool
+---| '"PAD::IS_USING_KEYBOARD_AND_MOUSE"' # (integer) -> integer
+---| '"PAD::SET_CONTROL_SHAKE"' # (integer, integer, integer) -> nothing
+---| '"PAD::SET_CONTROL_VALUE_NEXT_FRAME"' # (integer, hash, number) -> bool
+---| '"PAD::SET_INPUT_EXCLUSIVE"' # (integer, hash) -> nothing
+---| '"PAD::STOP_CONTROL_SHAKE"' # (integer) -> nothing
+---| '"PATHFIND::ADD_NAVMESH_BLOCKING_OBJECT"' # (vector, vector, number, bool, integer) -> integer
+---| '"PATHFIND::ADD_NAVMESH_REQUIRED_REGION"' # (number, number, number) -> nothing
+---| '"PATHFIND::ARE_ALL_NAVMESH_REGIONS_LOADED"' # () -> bool
+---| '"PATHFIND::DOES_NAVMESH_BLOCKING_OBJECT_EXIST"' # (integer) -> bool
+---| '"PATHFIND::GET_APPROX_FLOOR_FOR_POINT"' # (number, number) -> number
+---| '"PATHFIND::GET_APPROX_HEIGHT_FOR_POINT"' # (number, number) -> number
+---| '"PATHFIND::GET_CLOSEST_ROAD"' # (vector, number, bool, any, any, any, entity, bool) -> bool
+---| '"PATHFIND::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING"' # not from Lua, take vh.road_near(vector)
+---| '"PATHFIND::GET_GPS_BLIP_ROUTE_FOUND"' # () -> bool
+---| '"PATHFIND::GET_GPS_BLIP_ROUTE_LENGTH"' # () -> integer
+---| '"PATHFIND::GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION"' # (vector, vector, integer, integer, entity, integer) -> bool
+---| '"PATHFIND::GET_NTH_CLOSEST_VEHICLE_NODE_ID_WITH_HEADING"' # (vector, integer, any, any, integer, number, bool) -> integer
+---| '"PATHFIND::GET_POSITION_BY_SIDE_OF_ROAD"' # (vector, integer, any) -> bool
+---| '"PATHFIND::GET_RANDOM_VEHICLE_NODE"' # (vector, number, bool, bool, bool, any, any) -> bool
+---| '"PATHFIND::GET_SAFE_COORD_FOR_PED"' # (vector, bool, any, integer) -> bool
+---| '"PATHFIND::GET_STREET_NAME_AT_COORD"' # not from Lua, take vh.street(vector)
+---| '"PATHFIND::GET_VEHICLE_NODE_IS_GPS_ALLOWED"' # (integer) -> bool
+---| '"PATHFIND::GET_VEHICLE_NODE_IS_SWITCHED_OFF"' # (integer) -> integer
+---| '"PATHFIND::GET_VEHICLE_NODE_POSITION"' # (integer, any) -> nothing
+---| '"PATHFIND::GET_VEHICLE_NODE_PROPERTIES"' # (vector, any, any) -> bool
+---| '"PATHFIND::IS_NAVMESH_LOADED_IN_AREA"' # (vector, entity) -> bool
+---| '"PATHFIND::IS_POINT_ON_ROAD"' # (vector, entity) -> bool
+---| '"PATHFIND::IS_VEHICLE_NODE_ID_VALID"' # (integer) -> bool
+---| '"PATHFIND::NAVMESH_REQUEST_PATH"' # (entity, vector, vector, integer) -> integer
+---| '"PATHFIND::REMOVE_NAVMESH_BLOCKING_OBJECT"' # (any) -> nothing
+---| '"PATHFIND::SIMULATED_ROUTE_GET_ETA"' # (integer) -> number
+---| '"PATHFIND::SIMULATED_ROUTE_IS_LOADED"' # (integer) -> bool
+---| '"PATHFIND::UPDATE_NAVMESH_BLOCKING_OBJECT"' # (integer, vector, vector, number, integer) -> nothing
+---| '"PATHFIND::_ADD_NAVMESH_BLOCKING_VOLUME"' # (integer, integer) -> bool
+---| '"PATHFIND::_GET_SPAWN_DATA_FOR_ROAD_NODE"' # (integer, vector, any, any) -> nothing
+---| '"PATHFIND::_NAVMESH_ACTIVATE_SWAP"' # (any) -> integer
+---| '"PATHFIND::_NAVMESH_CLEAR_REQUESTED_PATH"' # (integer) -> bool
+---| '"PATHFIND::_NAVMESH_DEACTIVATE_SWAP"' # (any) -> integer
+---| '"PATHFIND::_NAVMESH_IS_SWAP_ACTIVE"' # (any) -> bool
+---| '"PATHFIND::_NAVMESH_REQUESTED_PATH_NUM_WAYPOINTS"' # (integer) -> integer
+---| '"PATHFIND::_NAVMESH_REQUESTED_PATH_QUERY_STATUS"' # (integer) -> hash
+---| '"PATHFIND::_NAVMESH_REQUESTED_PATH_WAYPOINTS_FOUND"' # (integer) -> bool
+---| '"PATHFIND::_NAVMESH_REQUESTED_PATH_WAYPOINTS_TERRAIN"' # (integer) -> integer
+---| '"PATHFIND::_NAVMESH_REQUESTED_PATH_WAYPOINT_BY_INDEX"' # (integer, integer) -> vector
+---| '"PATHFIND::_REMOVE_NAVMESH_BLOCKING_VOLUME"' # (integer) -> nothing
+---| '"PATHFIND::_SIMULATED_ROUTE_CREATE"' # (vector, vector) -> integer
+---| '"PATHFIND::_SIMULATED_ROUTE_DELETE"' # (integer) -> nothing
+---| '"PATHFIND::_SIMULATED_ROUTE_EXISTS"' # (integer) -> bool
+---| '"PED::ADD_RELATIONSHIP_GROUP"' # (integer, any) -> bool
+---| '"PED::APPLY_DAMAGE_TO_PED"' # (entity, integer, integer, entity, bool, hash) -> nothing
+---| '"PED::APPLY_PED_BLOOD_DAMAGE_BY_ZONE"' # (entity, number, number, number, number) -> nothing
+---| '"PED::APPLY_PED_DAMAGE_PACK"' # (entity, hash, number, number) -> nothing
+---| '"PED::CAN_PED_IN_COMBAT_SEE_TARGET"' # (entity, entity) -> bool
+---| '"PED::CAN_PED_SEE_PED_CACHED"' # (entity, entity) -> hash
+---| '"PED::CLEAR_FACIAL_IDLE_ANIM_OVERRIDE"' # (entity) -> nothing
+---| '"PED::CLEAR_PED_BLOOD_DAMAGE"' # (entity) -> nothing
+---| '"PED::CLEAR_PED_BLOOD_DAMAGE_BY_ZONE"' # (entity, integer) -> nothing
+---| '"PED::CLEAR_PED_DAMAGE_DECAL_BY_ZONE"' # (entity, integer, integer) -> nothing
+---| '"PED::CLEAR_PED_ENV_DIRT"' # (entity) -> nothing
+---| '"PED::CLEAR_PED_WETNESS"' # (entity) -> nothing
+---| '"PED::CLEAR_RAGDOLL_BLOCKING_FLAGS"' # (entity, hash) -> nothing
+---| '"PED::COUNT_PEDS_IN_COMBAT_WITH_TARGET"' # (entity, hash) -> integer
+---| '"PED::COUNT_PEDS_IN_COMBAT_WITH_TARGET_WITHIN_RADIUS"' # (entity, vector, number, integer) -> integer
+---| '"PED::CREATE_GROUP"' # (integer) -> entity
+---| '"PED::DELETE_PED"' # not from Lua, take vh.delete(entity)
+---| '"PED::DETACH_CARRIABLE_ENTITY"' # (entity, bool, bool) -> nothing
+---| '"PED::DISABLE_PED_HEATSCALE_OVERRIDE"' # (entity) -> nothing
+---| '"PED::DISABLE_PED_INJURED_ON_GROUND_BEHAVIOUR"' # (entity) -> nothing
+---| '"PED::DOES_GROUP_EXIST"' # (entity) -> bool
+---| '"PED::DROP_AMBIENT_PROP"' # (entity) -> nothing
+---| '"PED::EXPLODE_PED_HEAD"' # (entity, hash) -> nothing
+---| '"PED::FIND_ALL_ATTACHED_CARRIABLE_ENTITIES"' # (entity, integer) -> nothing
+---| '"PED::FORCE_INSTANT_LEG_IK_SETUP"' # (entity) -> nothing
+---| '"PED::FORCE_PED_AI_AND_ANIMATION_UPDATE"' # (entity, bool, bool) -> nothing
+---| '"PED::FORCE_PED_MOTION_STATE"' # (entity, hash, bool, integer, bool) -> bool
+---| '"PED::FORCE_PED_TO_OPEN_PARACHUTE"' # (entity) -> nothing
+---| '"PED::GET_CLOSEST_PED"' # (vector, number, bool, bool, any, bool, bool, bool, bool) -> bool
+---| '"PED::GET_COMBAT_FLOAT"' # (entity, integer) -> number
+---| '"PED::GET_CURRENT_TARGET_FOR_PED"' # (entity) -> entity
+---| '"PED::GET_GROUP_SIZE"' # (entity, any, any) -> nothing
+---| '"PED::GET_IS_PED_RESPONDING_TO_NEGATIVE_INTERACTION"' # (entity, entity) -> bool
+---| '"PED::GET_IS_PED_RESPONDING_TO_POSITIVE_INTERACTION"' # (entity, entity) -> bool
+---| '"PED::GET_JACK_TARGET"' # (entity) -> entity
+---| '"PED::GET_LOOTING_PICKUP_TARGET_ENTITY"' # (entity) -> entity
+---| '"PED::GET_MELEE_TARGET_FOR_PED"' # (entity) -> entity
+---| '"PED::GET_PEDS_JACKER"' # (entity) -> entity
+---| '"PED::GET_PED_ACCURACY"' # (entity) -> integer
+---| '"PED::GET_PED_AS_GROUP_LEADER"' # (entity) -> entity
+---| '"PED::GET_PED_AS_GROUP_MEMBER"' # (entity, integer) -> entity
+---| '"PED::GET_PED_BLACKBOARD_SCRIPT_BOOL"' # (entity, integer) -> bool
+---| '"PED::GET_PED_BLACKBOARD_SCRIPT_FLOAT"' # (entity, integer) -> number
+---| '"PED::GET_PED_BLACKBOARD_SCRIPT_INT"' # (entity, integer) -> integer
+---| '"PED::GET_PED_BONE_COORDS"' # (entity, integer, vector) -> vector
+---| '"PED::GET_PED_BONE_INDEX"' # (entity, integer) -> integer
+---| '"PED::GET_PED_CAUSE_OF_DEATH"' # (entity) -> hash
+---| '"PED::GET_PED_COMBAT_MOVEMENT"' # (entity) -> integer
+---| '"PED::GET_PED_COMBAT_RANGE"' # (entity) -> integer
+---| '"PED::GET_PED_CONFIG_FLAG"' # (entity, integer) -> bool
+---| '"PED::GET_PED_CROUCH_MOVEMENT"' # (entity, entity) -> integer
+---| '"PED::GET_PED_CURRENT_MOVE_BLEND_RATIO"' # (entity, any, any) -> bool
+---| '"PED::GET_PED_DEFENSIVE_AREA_POSITION"' # (entity, bool) -> vector
+---| '"PED::GET_PED_GRAPPLE_STATE"' # (entity) -> integer
+---| '"PED::GET_PED_GROUP_INDEX"' # (entity) -> entity
+---| '"PED::GET_PED_IS_BEING_GRAPPLED"' # (entity) -> bool
+---| '"PED::GET_PED_IS_DOING_COMBAT_ROLL"' # (entity) -> bool
+---| '"PED::GET_PED_IS_GRAPPLING"' # (entity) -> bool
+---| '"PED::GET_PED_LAST_DAMAGE_BONE"' # not from Lua, take vh.hit_bone(ped)
+---| '"PED::GET_PED_MAX_HEALTH"' # (entity) -> integer
+---| '"PED::GET_PED_MONEY"' # (entity) -> hash
+---| '"PED::GET_PED_NEARBY_PEDS"' # not from Lua, take vh.nearby_people()
+---| '"PED::GET_PED_NEARBY_VEHICLES"' # not from Lua, take vh.nearby_vehicles()
+---| '"PED::GET_PED_PARACHUTE_STATE"' # (entity) -> integer
+---| '"PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH"' # (entity) -> hash
+---| '"PED::GET_PED_RELATIONSHIP_GROUP_HASH"' # (entity) -> hash
+---| '"PED::GET_PED_SOURCE_OF_DEATH"' # (entity) -> entity
+---| '"PED::GET_PED_TIME_OF_DEATH"' # (entity) -> hash
+---| '"PED::GET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER"' # (entity) -> number
+---| '"PED::GET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER_F51D"' # (entity) -> number
+---| '"PED::GET_RELATIONSHIP_BETWEEN_PEDS"' # (entity, entity) -> hash
+---| '"PED::GET_SEAT_PED_IS_TRYING_TO_ENTER"' # (entity) -> integer
+---| '"PED::GET_SEAT_PED_IS_USING"' # (entity) -> integer
+---| '"PED::GET_VEHICLE_PED_IS_ENTERING"' # (entity, bool) -> entity
+---| '"PED::GET_VEHICLE_PED_IS_USING"' # (entity, bool) -> entity
+---| '"PED::HAS_MOTION_TYPE_ASSET_LOADED"' # (hash, entity) -> bool
+---| '"PED::INSTANTLY_FILL_PED_POPULATION"' # () -> nothing
+---| '"PED::IS_ANY_HOSTILE_PED_NEAR_POINT"' # (entity, vector, number) -> bool
+---| '"PED::IS_CONVERSATION_PED_DEAD"' # (entity) -> bool
+---| '"PED::IS_INSTANTLY_FILL_PED_POPULATION_FINISHED"' # () -> bool
+---| '"PED::IS_PED_AIMING_FROM_COVER"' # (entity) -> integer
+---| '"PED::IS_PED_A_PLAYER"' # (entity) -> bool
+---| '"PED::IS_PED_BEING_JACKED"' # (entity) -> bool
+---| '"PED::IS_PED_BEING_STEALTH_KILLED"' # (entity) -> bool
+---| '"PED::IS_PED_BEING_STUNNED"' # (entity, integer) -> bool
+---| '"PED::IS_PED_CARRYING_SOMETHING"' # (entity, hash) -> bool
+---| '"PED::IS_PED_CLIMBING"' # (entity) -> bool
+---| '"PED::IS_PED_DEAD_OR_DYING"' # (entity, bool) -> bool
+---| '"PED::IS_PED_DEFENSIVE_AREA_ACTIVE"' # (entity, bool) -> bool
+---| '"PED::IS_PED_DIVING"' # (entity) -> bool
+---| '"PED::IS_PED_DOING_DRIVEBY"' # (entity) -> bool
+---| '"PED::IS_PED_DUCKING"' # (entity) -> bool
+---| '"PED::IS_PED_ENTERING_ANY_TRANSPORT"' # (entity) -> bool
+---| '"PED::IS_PED_EVASIVE_DIVING"' # (entity, any) -> bool
+---| '"PED::IS_PED_FACING_PED"' # (entity, entity, number) -> bool
+---| '"PED::IS_PED_FALLING"' # (entity) -> bool
+---| '"PED::IS_PED_FALLING_OVER"' # (entity) -> bool
+---| '"PED::IS_PED_FATALLY_INJURED"' # (entity) -> bool
+---| '"PED::IS_PED_FLEEING"' # (entity) -> bool
+---| '"PED::IS_PED_GETTING_INTO_A_VEHICLE"' # (entity) -> bool
+---| '"PED::IS_PED_GOING_INTO_COVER"' # (entity) -> integer
+---| '"PED::IS_PED_GROUP_LEADER"' # (entity, entity) -> bool
+---| '"PED::IS_PED_GROUP_MEMBER"' # (entity, entity, bool) -> bool
+---| '"PED::IS_PED_HEADING_TOWARDS_POSITION"' # (entity, vector, number) -> bool
+---| '"PED::IS_PED_HELMET_VISOR_UP"' # (entity) -> bool
+---| '"PED::IS_PED_HUMAN"' # (entity) -> bool
+---| '"PED::IS_PED_INVESTIGATING"' # (entity) -> bool
+---| '"PED::IS_PED_IN_ANY_VEHICLE"' # (entity, bool, bool, bool) -> bool
+---| '"PED::IS_PED_IN_COMBAT"' # (entity, entity) -> bool
+---| '"PED::IS_PED_IN_GROUP"' # (entity, bool) -> bool
+---| '"PED::IS_PED_IN_MELEE_COMBAT"' # (entity) -> bool
+---| '"PED::IS_PED_IN_PARACHUTE_FREE_FALL"' # (entity) -> bool
+---| '"PED::IS_PED_IN_VEHICLE"' # (entity, entity, bool, bool, bool) -> bool
+---| '"PED::IS_PED_JACKING"' # (entity) -> bool
+---| '"PED::IS_PED_JUMPING"' # (entity) -> bool
+---| '"PED::IS_PED_JUMPING_OUT_OF_VEHICLE"' # (entity) -> bool
+---| '"PED::IS_PED_MALE"' # (entity) -> bool
+---| '"PED::IS_PED_MODEL"' # (entity, hash) -> bool
+---| '"PED::IS_PED_ON_ANY_BIKE"' # (entity) -> bool
+---| '"PED::IS_PED_ON_FOOT"' # (entity) -> bool
+---| '"PED::IS_PED_ON_SPECIFIC_VEHICLE"' # (entity, entity) -> bool
+---| '"PED::IS_PED_ON_VEHICLE"' # (entity, bool) -> bool
+---| '"PED::IS_PED_PERFORMING_MELEE_ACTION"' # (entity, integer, hash) -> bool
+---| '"PED::IS_PED_RAGDOLL"' # (entity) -> bool
+---| '"PED::IS_PED_READY_TO_RENDER"' # (entity) -> bool
+---| '"PED::IS_PED_RELOADING"' # (entity) -> bool
+---| '"PED::IS_PED_RESPONDING_TO_EVENT"' # (entity, hash) -> bool
+---| '"PED::IS_PED_RESPONDING_TO_THREAT"' # (entity) -> bool
+---| '"PED::IS_PED_RUNNING_MELEE_TASK"' # (entity) -> bool
+---| '"PED::IS_PED_RUNNING_MOBILE_PHONE_TASK"' # (entity, bool) -> bool
+---| '"PED::IS_PED_SHOOTING"' # (entity) -> bool
+---| '"PED::IS_PED_SITTING_IN_ANY_VEHICLE"' # (entity) -> bool
+---| '"PED::IS_PED_SITTING_IN_VEHICLE"' # (entity, entity) -> bool
+---| '"PED::IS_PED_STOPPED"' # (entity) -> bool
+---| '"PED::IS_PED_SWIMMING"' # (entity) -> bool
+---| '"PED::IS_PED_SWIMMING_UNDER_WATER"' # (entity) -> bool
+---| '"PED::IS_PED_TRYING_TO_ENTER_A_LOCKED_VEHICLE"' # (entity) -> bool
+---| '"PED::IS_PED_USING_ACTION_MODE"' # (entity) -> bool
+---| '"PED::IS_PED_USING_ANY_SCENARIO"' # (entity, bool) -> bool
+---| '"PED::IS_PED_USING_SCENARIO_HASH"' # (entity, hash) -> bool
+---| '"PED::IS_PED_USING_THIS_SCENARIO"' # (entity, entity) -> bool
+---| '"PED::IS_PED_VAULTING"' # (entity) -> bool
+---| '"PED::KNOCK_OFF_PED_PROP"' # (entity, bool, bool, bool, bool) -> nothing
+---| '"PED::KNOCK_PED_OFF_VEHICLE"' # (entity) -> nothing
+---| '"PED::PLAY_FACIAL_ANIM"' # (entity, integer, integer) -> nothing
+---| '"PED::REGISTER_HATED_TARGETS_AROUND_PED"' # (entity, number, bool) -> nothing
+---| '"PED::REGISTER_HATED_TARGETS_IN_AREA"' # (entity, vector, number, bool) -> nothing
+---| '"PED::REGISTER_TARGET"' # (entity, entity, bool) -> nothing
+---| '"PED::REMOVE_GROUP"' # (entity) -> nothing
+---| '"PED::REMOVE_PED_DEFENSIVE_AREA"' # (entity, bool) -> nothing
+---| '"PED::REMOVE_PED_FROM_GROUP"' # (entity) -> nothing
+---| '"PED::REMOVE_PED_FROM_MOUNT"' # (entity, bool, bool) -> nothing
+---| '"PED::REMOVE_RELATIONSHIP_GROUP"' # (hash) -> nothing
+---| '"PED::REMOVE_SCENARIO_BLOCKING_AREA"' # (integer, bool) -> nothing
+---| '"PED::REMOVE_SCENARIO_BLOCKING_AREAS"' # () -> nothing
+---| '"PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER"' # () -> nothing
+---| '"PED::RESET_AI_WEAPON_DAMAGE_MODIFIER"' # (entity) -> nothing
+---| '"PED::RESET_PED_LAST_VEHICLE"' # (entity) -> nothing
+---| '"PED::RESURRECT_PED"' # (entity) -> nothing
+---| '"PED::REVIVE_INJURED_PED"' # (entity) -> nothing
+---| '"PED::SET_AI_MELEE_WEAPON_DAMAGE_MODIFIER"' # (number) -> nothing
+---| '"PED::SET_AI_WEAPON_DAMAGE_MODIFIER"' # (entity) -> nothing
+---| '"PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS"' # (entity, bool) -> nothing
+---| '"PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS_FOR_AMBIENT_PEDS_THIS_FRAME"' # (bool) -> nothing
+---| '"PED::SET_COMBAT_FLOAT"' # (entity, integer, number) -> nothing
+---| '"PED::SET_CORPSE_RAGDOLL_FRICTION"' # (entity, number) -> nothing
+---| '"PED::SET_CREATE_RANDOM_COPS"' # (bool) -> nothing
+---| '"PED::SET_DRIVER_ABILITY"' # (entity, number) -> nothing
+---| '"PED::SET_DRIVER_AGGRESSIVENESS"' # (entity, number) -> nothing
+---| '"PED::SET_DRIVER_RACING_MODIFIER"' # (entity, number) -> nothing
+---| '"PED::SET_ENABLE_BOUND_ANKLES"' # (entity, bool) -> nothing
+---| '"PED::SET_ENABLE_HANDCUFFS"' # (entity, bool, bool) -> nothing
+---| '"PED::SET_ENABLE_PED_ENVEFF_SCALE"' # (entity, bool) -> nothing
+---| '"PED::SET_FORCE_FOOTSTEP_UPDATE"' # (entity, integer) -> nothing
+---| '"PED::SET_GROUP_FORMATION"' # (entity, integer) -> nothing
+---| '"PED::SET_GROUP_FORMATION_SPACING"' # (entity, number, number, number) -> nothing
+---| '"PED::SET_GROUP_SEPARATION_RANGE"' # (entity, number) -> nothing
+---| '"PED::SET_IK_TARGET"' # (entity, integer, entity, integer, vector, integer, integer, integer) -> nothing
+---| '"PED::SET_LOOTING_FLAG"' # (entity, integer, bool) -> nothing
+---| '"PED::SET_PED_ACCURACY"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_AS_GROUP_LEADER"' # (entity, entity, bool) -> nothing
+---| '"PED::SET_PED_AS_GROUP_MEMBER"' # (entity, entity) -> nothing
+---| '"PED::SET_PED_BOUNDS_ORIENTATION"' # (entity, number) -> nothing
+---| '"PED::SET_PED_CAN_ARM_IK"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_CAN_BE_TARGETED_WHEN_INJURED"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_CAN_HEAD_IK"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_CAN_PLAY_GESTURE_ANIMS"' # (entity, bool, integer) -> nothing
+---| '"PED::SET_PED_CAN_RAGDOLL"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER"' # (entity, entity, bool) -> nothing
+---| '"PED::SET_PED_CAN_USE_AUTO_CONVERSATION_LOOKAT"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_CAPSULE"' # (entity, number, bool) -> nothing
+---| '"PED::SET_PED_COMBAT_ABILITY"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_COMBAT_ATTRIBUTES"' # (entity, integer, bool) -> nothing
+---| '"PED::SET_PED_COMBAT_MOVEMENT"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_COMBAT_RANGE"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_CONFIG_FLAG"' # (entity, integer, bool) -> nothing
+---| '"PED::SET_PED_DEFENSIVE_AREA_DIRECTION"' # (entity, vector, bool) -> nothing
+---| '"PED::SET_PED_DEFENSIVE_AREA_VOLUME"' # (entity, integer, bool, bool, bool) -> nothing
+---| '"PED::SET_PED_DENSITY_MULTIPLIER_THIS_FRAME"' # (number) -> nothing
+---| '"PED::SET_PED_DESIRED_HEADING"' # (entity, number) -> nothing
+---| '"PED::SET_PED_EMISSIVE_SCALE"' # (entity, number) -> nothing
+---| '"PED::SET_PED_FIRING_PATTERN"' # (entity, hash) -> nothing
+---| '"PED::SET_PED_FLEE_ATTRIBUTES"' # (entity, integer, bool) -> nothing
+---| '"PED::SET_PED_GRAVITY"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_GROUP_MEMBER_PASSENGER_INDEX"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_INTO_VEHICLE"' # (entity, entity, integer) -> nothing
+---| '"PED::SET_PED_IS_IGNORED_BY_AUTO_OPEN_DOORS"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_KEEP_TASK"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_LASSO_HOGTIE_FLAG"' # (entity, integer, bool) -> nothing
+---| '"PED::SET_PED_LEG_IK_MODE"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_MAX_HEALTH"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_MAX_MOVE_BLEND_RATIO"' # (entity, number) -> nothing
+---| '"PED::SET_PED_MAX_TIME_IN_WATER"' # (entity, number) -> nothing
+---| '"PED::SET_PED_MAX_TIME_UNDERWATER"' # (entity, number) -> nothing
+---| '"PED::SET_PED_MONEY"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_MOVE_RATE_OVERRIDE"' # (entity, number) -> nothing
+---| '"PED::SET_PED_PLAYS_HEAD_ON_HORN_ANIM_WHEN_DIES_IN_VEHICLE"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH"' # (entity, hash) -> nothing
+---| '"PED::SET_PED_RELATIONSHIP_GROUP_HASH"' # (entity, hash) -> nothing
+---| '"PED::SET_PED_SHOOT_RATE"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_SHOULD_PLAY_COMBAT_SCENARIO_EXIT"' # (entity, vector, integer) -> bool
+---| '"PED::SET_PED_SHOULD_PLAY_DIRECTED_NORMAL_SCENARIO_EXIT"' # (entity, vector) -> bool
+---| '"PED::SET_PED_SHOULD_PLAY_EMOTIONAL_SCENARIO_EXIT"' # (entity, vector, integer) -> bool
+---| '"PED::SET_PED_SHOULD_PLAY_FLEE_SCENARIO_EXIT"' # (entity, vector, integer) -> bool
+---| '"PED::SET_PED_SHOULD_PLAY_IMMEDIATE_SCENARIO_EXIT"' # (entity) -> nothing
+---| '"PED::SET_PED_SHOULD_PLAY_NORMAL_SCENARIO_EXIT"' # (entity) -> nothing
+---| '"PED::SET_PED_SHOULD_PLAY_QUICK_SCENARIO_EXIT"' # (entity, vector, integer) -> bool
+---| '"PED::SET_PED_SPHERE_DEFENSIVE_AREA"' # (entity, vector, number, bool, bool, bool) -> nothing
+---| '"PED::SET_PED_SWEAT"' # (entity, number) -> nothing
+---| '"PED::SET_PED_TARGET_LOSS_RESPONSE"' # (entity, integer) -> nothing
+---| '"PED::SET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER"' # (entity, number) -> nothing
+---| '"PED::SET_PED_UPPER_BODY_DAMAGE_ONLY"' # (entity, bool) -> nothing
+---| '"PED::SET_PED_USING_ACTION_MODE"' # (entity, bool, integer) -> nothing
+---| '"PED::SET_PED_WETNESS_ENABLED_THIS_FRAME"' # (entity) -> nothing
+---| '"PED::SET_PED_WETNESS_HEIGHT"' # (entity, number) -> nothing
+---| '"PED::SET_POP_CONTROL_SPHERE_THIS_FRAME"' # (vector, number, number) -> nothing
+---| '"PED::SET_RAGDOLL_BLOCKING_FLAGS"' # (entity, integer) -> nothing
+---| '"PED::SET_RELATIONSHIP_BETWEEN_GROUPS"' # (integer, hash, hash) -> nothing
+---| '"PED::SET_RELATIONSHIP_GROUP_AFFECTS_WANTED_LEVEL"' # (hash, bool) -> nothing
+---| '"PED::SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME"' # (number) -> nothing
+---| '"PED::SET_SCRIPTED_ANIM_SEAT_OFFSET"' # (entity, number) -> nothing
+---| '"PED::SPAWNPOINTS_CANCEL_SEARCH"' # () -> nothing
+---| '"PED::SPAWNPOINTS_GET_NUM_SEARCH_RESULTS"' # () -> integer
+---| '"PED::SPAWNPOINTS_GET_SEARCH_RESULT"' # (integer, any, any, any) -> nothing
+---| '"PED::SPAWNPOINTS_IS_SEARCH_ACTIVE"' # () -> bool
+---| '"PED::SPAWNPOINTS_IS_SEARCH_COMPLETE"' # () -> bool
+---| '"PED::SPAWNPOINTS_IS_SEARCH_FAILED"' # () -> bool
+---| '"PED::SPAWNPOINTS_START_SEARCH"' # (vector, number, number, integer, number, integer, number, number) -> nothing
+---| '"PED::TIME_SINCE_PED_LAST_SHOT"' # (entity) -> number
+---| '"PED::VI_CREATE_PED_ASYNC"' # (any, vector, number, bool, bool, bool, any, any, integer, bool, entity, integer) -> integer
+---| '"PED::VI_CREATE_PED_ASYNC_V2"' # (integer, vector, number, bool, bool, bool, any, bool, number, any, integer) -> integer
+---| '"PED::VI_CREATE_PED_ASYNC_V3"' # (integer, vector, number, bool, bool, bool, any, bool, number, any, integer) -> integer
+---| '"PED::VI_CREATE_PED_ASYNC_V4"' # (integer, vector, number, bool, bool, bool, any, bool, number, any, integer) -> integer
+---| '"PED::VI_CREATE_PED_FROM_MODEL_ASYNC"' # (any, vector, number, bool, bool, any, any, integer, bool, entity, integer) -> integer
+---| '"PED::VI_CREATE_PED_INSIDE_VEHICLE_ASYNC"' # (entity, integer, integer, bool, bool, bool, any, integer) -> integer
+---| '"PED::VI_GET_PED_VITAL"' # (entity, integer) -> number
+---| '"PED::VI_GET_PED_VITAL_MAX"' # (entity, integer) -> number
+---| '"PED::VI_IS_PED_USABLE"' # (entity, integer) -> bool
+---| '"PED::VI_SET_PED_VITAL"' # (entity, number, integer) -> nothing
+---| '"PED::WAS_PED_KILLED_BY_STEALTH"' # (entity) -> bool
+---| '"PED::WAS_PED_KILLED_BY_TAKEDOWN"' # (entity) -> bool
+---| '"PED::WAS_PED_KNOCKED_OUT"' # (entity) -> bool
+---| '"PED::WAS_PED_SKELETON_UPDATED"' # (entity) -> bool
+---| '"PED::_ADD_PED_BEHAVIOR_TAG"' # (entity, hash) -> nothing
+---| '"PED::_ADD_PED_STAY_OUT_VOLUME"' # (entity, integer) -> integer
+---| '"PED::_ADD_PED_TARGET_REFERENCE"' # (entity, entity) -> nothing
+---| '"PED::_ADD_SCENARIO_BLOCKING_VOLUME"' # (integer, bool, integer) -> integer
+---| '"PED::_ARE_ALL_AMBIENT_PED_RESERVATIONS_READY"' # () -> bool
+---| '"PED::_ATTACH_VOLUME_TO_ENTITY"' # (integer, entity, vector, vector, integer, bool) -> nothing
+---| '"PED::_CAN_PED_HEAR_TARGET_PED"' # (entity, entity) -> bool
+---| '"PED::_CHANGE_PED_STAMINA"' # (entity, number) -> bool
+---| '"PED::_CLEAR_PED_COMBAT_STYLE"' # (entity, integer) -> nothing
+---| '"PED::_CLEAR_PED_COMBAT_STYLE_MOD"' # (entity, hash) -> nothing
+---| '"PED::_CLEAR_PED_COMBAT_TARGETS"' # (entity) -> nothing
+---| '"PED::_CLEAR_PED_COMPONENT_2A_FLAG_620_BY_INDEX"' # (entity, integer) -> nothing
+---| '"PED::_CLEAR_PED_DESIRED_LOCO_MOTION_TYPE"' # (entity) -> nothing
+---| '"PED::_COMPUTE_PED_MOVE_BLEND_RATIO_FOR_MAX_SPEED"' # (entity, number) -> number
+---| '"PED::_DETACH_VOLUME_FROM_ENTITY"' # (integer, entity) -> nothing
+---| '"PED::_ENABLE_CHARACTER_BY_NAME"' # (hash) -> nothing
+---| '"PED::_FAKE_SET_PED_LOCO_INJURED"' # (entity, bool, number) -> nothing
+---| '"PED::_FORCE_PED_DEATH"' # (entity, entity, hash) -> nothing
+---| '"PED::_GET_ACCURACY_AGAINST_LOCAL_PLAYER_MODIFIER"' # (entity) -> number
+---| '"PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS"' # (entity) -> bool
+---| '"PED::_GET_CARRIER_AS_HUMAN"' # (entity) -> entity
+---| '"PED::_GET_CARRIER_AS_PED"' # (entity) -> entity
+---| '"PED::_GET_FIRST_ENTITY_PED_IS_CARRYING"' # (entity) -> entity
+---| '"PED::_GET_GROUP_FORMATION"' # (entity) -> integer
+---| '"PED::_GET_IS_PED_IN_DISPUTE_WITH_PED"' # (entity, entity) -> bool
+---| '"PED::_GET_NUM_FREE_SLOTS_IN_PED_POOL"' # () -> hash
+---| '"PED::_GET_NUM_RESERVED_AMBIENT_PEDS_DESIRED"' # () -> hash
+---| '"PED::_GET_NUM_RESERVED_AMBIENT_PEDS_READY"' # () -> hash
+---| '"PED::_GET_PED_BLACKBOARD_BOOL"' # (entity, integer) -> bool
+---| '"PED::_GET_PED_BLACKBOARD_FLOAT"' # (entity, integer) -> number
+---| '"PED::_GET_PED_BLACKBOARD_HASH"' # (entity, integer) -> hash
+---| '"PED::_GET_PED_BRAWLING_STYLE"' # (entity) -> hash
+---| '"PED::_GET_PED_COMBAT_ATTRIBUTE"' # (entity, integer) -> bool
+---| '"PED::_GET_PED_COMPONENT_2C_VALUE_14"' # (entity) -> integer
+---| '"PED::_GET_PED_DAMAGE_CLEANLINESS"' # (entity) -> integer
+---| '"PED::_GET_PED_DEFENSIVE_VOLUME"' # (entity, bool) -> integer
+---| '"PED::_GET_PED_DRUNKNESS"' # (entity) -> number
+---| '"PED::_GET_PED_GRAPPLER"' # (entity) -> entity
+---| '"PED::_GET_PED_GRAPPLE_STYLE"' # (entity) -> hash
+---| '"PED::_GET_PED_HAS_INTERACTED_WITH_PLAYER"' # (entity, integer, integer, integer) -> bool
+---| '"PED::_GET_PED_HAS_SIMPLE_PLAYER_MEMORY_CHANGED"' # (entity, integer, integer) -> bool
+---| '"PED::_GET_PED_HEIGHT"' # (entity) -> number
+---| '"PED::_GET_PED_INDEXED_STATE_BYTE"' # (entity) -> hash
+---| '"PED::_GET_PED_INTERACTION_PERSONALITY"' # (entity) -> hash
+---| '"PED::_GET_PED_LAST_DROPPED_HAT"' # (entity) -> entity
+---| '"PED::_GET_PED_MAX_STAMINA"' # (entity) -> number
+---| '"PED::_GET_PED_REGISTER_PROP"' # (entity, integer, bool) -> entity
+---| '"PED::_GET_PED_SEEING_RANGE"' # (entity) -> number
+---| '"PED::_GET_PED_STAMINA"' # (entity) -> number
+---| '"PED::_GET_STAMINA_DEPLETION_MULTIPLIER"' # (entity) -> number
+---| '"PED::_GET_STAMINA_RECHARGE_MULTIPLIER"' # (entity) -> number
+---| '"PED::_GET_TOTAL_PED_DAMAGE_FROM_AI"' # (entity) -> number
+---| '"PED::_HAS_PED_BEEN_SHOVED_RECENTLY"' # (entity, integer) -> bool
+---| '"PED::_HAS_PED_EMOTIONAL_PRESET_LOADED"' # (entity, integer) -> bool
+---| '"PED::_HAS_PED_SHOT_RECENTLY"' # (entity, number) -> bool
+---| '"PED::_IS_ANIMAL_SKINNED"' # (entity) -> bool
+---| '"PED::_IS_PED_CLIMBING_LADDER"' # (entity) -> bool
+---| '"PED::_IS_PED_COWERING"' # (entity) -> integer
+---| '"PED::_IS_PED_DRUNK"' # (entity) -> bool
+---| '"PED::_IS_PED_INTIMIDATED"' # (entity) -> bool
+---| '"PED::_IS_PED_IN_NAVIGABLE_WATER"' # (entity) -> bool
+---| '"PED::_IS_PED_IN_POINT"' # (entity, vector, number, bool) -> bool
+---| '"PED::_IS_PED_IN_STATE_3"' # (entity) -> bool
+---| '"PED::_IS_PED_LEADING_ANY_GROUP"' # (entity, bool) -> bool
+---| '"PED::_IS_PED_USING_ACTION_MODE_2"' # (entity) -> bool
+---| '"PED::_IS_PED_USING_RESPONSE"' # (entity, hash) -> bool
+---| '"PED::_IS_PED_VISIBILITY_TRACKED"' # (entity) -> bool
+---| '"PED::_IS_SCENARIO_BLOCKING_AREA_VALID"' # (integer) -> bool
+---| '"PED::_PED_APPLY_SPEECH_RELATIONSHIP"' # (entity, hash) -> bool
+---| '"PED::_PED_CLEAR_LOCO_MOTION"' # (entity) -> nothing
+---| '"PED::_PED_EMOTIONAL_PRESET_LOCO_MOTION"' # (entity, integer, entity, integer, integer) -> nothing
+---| '"PED::_PED_REMOVE_SPEECH_RELATIONSHIP"' # (entity, hash) -> nothing
+---| '"PED::_PED_SET_SIMPLE_PLAYER_MEMORY"' # (entity, integer) -> nothing
+---| '"PED::_PED_WAS_KILLED_BY_HEADSHOT"' # (entity) -> bool
+---| '"PED::_REMOVE_CONTROL_FLAG_REQUEST"' # (integer) -> bool
+---| '"PED::_REMOVE_MOTION_TYPE_ASSET"' # (hash, entity) -> nothing
+---| '"PED::_REMOVE_PED_BLACKBOARD_BOOL"' # (entity, integer) -> nothing
+---| '"PED::_REMOVE_PED_BLACKBOARD_FLOAT"' # (entity, integer) -> nothing
+---| '"PED::_REMOVE_PED_BLACKBOARD_HASH"' # (entity, integer) -> nothing
+---| '"PED::_REMOVE_PED_BLACKBOARD_INT"' # (entity, integer) -> nothing
+---| '"PED::_REMOVE_PED_EMOTIONAL_PRESET"' # (entity, integer) -> nothing
+---| '"PED::_REMOVE_PED_STAY_OUT_VOLUME"' # (entity, integer) -> bool
+---| '"PED::_REMOVE_TARGET"' # (entity, entity) -> nothing
+---| '"PED::_REQUEST_MOTION_TYPE_ASSET"' # (hash, entity) -> nothing
+---| '"PED::_REQUEST_PED_EMOTIONAL_PRESET"' # (entity, integer) -> nothing
+---| '"PED::_RESERVE_AMBIENT_PEDS"' # (integer) -> nothing
+---| '"PED::_RESERVE_AMBIENT_PEDS_TOTAL"' # (integer) -> nothing
+---| '"PED::_RESET_PED_STAMINA"' # (entity) -> nothing
+---| '"PED::_RESTORE_PED_STAMINA"' # (entity, number) -> nothing
+---| '"PED::_SET_ACCURACY_AGAINST_LOCAL_PLAYER_MODIFIER"' # (entity, number) -> nothing
+---| '"PED::_SET_AMBIENT_PED_DENSITY_MULTIPLIER_THIS_FRAME"' # (number) -> nothing
+---| '"PED::_SET_CURRENT_DEFENSE_AGAINST_PLAYERS_MODIFIER"' # (entity, number) -> nothing
+---| '"PED::_SET_FORMATION_AUTO_ASSIGN_POSITION"' # (entity, bool) -> nothing
+---| '"PED::_SET_HEALTH_RECHARGE_MULTIPLIER"' # (entity, number) -> nothing
+---| '"PED::_SET_PED_ACTIVATE_WOUND_EFFECT"' # (entity, integer, integer, vector, vector, number) -> nothing
+---| '"PED::_SET_PED_ACTIVE_PLAYER_TYPE"' # (entity, hash) -> nothing
+---| '"PED::_SET_PED_BLACKBOARD_BOOL"' # (entity, integer, bool, integer) -> nothing
+---| '"PED::_SET_PED_BLACKBOARD_FLOAT"' # (entity, integer, number, integer) -> nothing
+---| '"PED::_SET_PED_BLACKBOARD_HASH"' # (entity, integer, integer, integer) -> nothing
+---| '"PED::_SET_PED_BLACKBOARD_INT"' # (entity, integer, integer, integer) -> nothing
+---| '"PED::_SET_PED_BRAWLING_STYLE"' # (entity, hash) -> nothing
+---| '"PED::_SET_PED_CAN_BE_LASSOED"' # (entity, bool) -> nothing
+---| '"PED::_SET_PED_COMBAT_ATTRIBUTE_HASH"' # (entity, hash) -> nothing
+---| '"PED::_SET_PED_COMBAT_BEHAVIOUR"' # (entity, hash) -> nothing
+---| '"PED::_SET_PED_COMBAT_PROFILE"' # (entity, hash) -> nothing
+---| '"PED::_SET_PED_COMBAT_STYLE"' # (entity, hash, integer, number) -> nothing
+---| '"PED::_SET_PED_COMBAT_STYLE_MOD"' # (entity, hash, number) -> nothing
+---| '"PED::_SET_PED_COMPONENT_20_FLAG"' # (entity, integer, bool, bool) -> nothing
+---| '"PED::_SET_PED_COMPONENT_2A_FLAG"' # (entity, integer) -> nothing
+---| '"PED::_SET_PED_COMPONENT_3B_MODE"' # (entity, integer, integer) -> nothing
+---| '"PED::_SET_PED_COMPONENT_FLAG_15D4_BIT_6"' # (entity, bool) -> nothing
+---| '"PED::_SET_PED_COMPONENT_MODE_INDEX"' # (entity, integer) -> nothing
+---| '"PED::_SET_PED_DAMAGE_CLEANLINESS"' # (entity, integer) -> nothing
+---| '"PED::_SET_PED_DEFENSIVE_SPHERE_ATTACHED_TO_ENTITY"' # (entity, entity, vector, number, bool, bool) -> nothing
+---| '"PED::_SET_PED_DESIRED_LOCO_MOTION_TYPE"' # (entity, integer) -> nothing
+---| '"PED::_SET_PED_DESIRES_GROUP"' # (entity, bool) -> nothing
+---| '"PED::_SET_PED_DRUNKNESS"' # (entity, bool, number) -> nothing
+---| '"PED::_SET_PED_HEADSHOT_DAMAGE_MULTIPLIER"' # (entity, number) -> nothing
+---| '"PED::_SET_PED_HEALTH_CONFIG"' # (entity, hash) -> nothing
+---| '"PED::_SET_PED_INCAPACITATION_FLAGS"' # (entity, integer, bool) -> nothing
+---| '"PED::_SET_PED_INDEXED_COMPONENT_FLAG_BIT_2"' # (entity, integer, bool) -> nothing
+---| '"PED::_SET_PED_INDEXED_COMPONENT_FLOAT"' # (entity, integer, number) -> nothing
+---| '"PED::_SET_PED_INTERACTION_PERSONALITY"' # (entity, hash) -> nothing
+---| '"PED::_SET_PED_MELEE_ACTION"' # (entity, hash) -> bool
+---| '"PED::_SET_PED_PERSONALITY"' # (entity, hash) -> nothing
+---| '"PED::_SET_PED_RAGDOLL_BONE_SCALE"' # (entity, integer, vector) -> nothing
+---| '"PED::_SET_PED_SCRIPT_FLAG_IN_BANK_628"' # (entity, integer) -> nothing
+---| '"PED::_SET_PED_VOICE_VOLUME"' # (entity, number) -> nothing
+---| '"PED::_SET_PED_WETNESS_AMOUNT"' # (entity, number) -> nothing
+---| '"PED::_SET_PLAYER_GREET_DISABLED_FOR_PED"' # (entity, integer, integer) -> nothing
+---| '"PED::_SET_REMOVE_PED_NETWORKED"' # (entity, integer) -> nothing
+---| '"PED::_SET_STAGED_PED_FLAG"' # (entity) -> nothing
+---| '"PED::_SET_STAMINA_DEPLETION_MULTIPLIER"' # (entity, number) -> nothing
+---| '"PED::_SET_STAMINA_RECHARGE_MULTIPLIER"' # (entity, number) -> nothing
+---| '"PED::_SET_TOTAL_PED_DAMAGE_FROM_AI"' # (entity, number) -> nothing
+---| '"PED::_SHOOT_TRIGGER_AT_COORDS"' # (entity, vector, bool, number, integer, number) -> entity
+---| '"PED::_TOGGLE_PLAYER_PED_FLINCH"' # (entity, vector, number) -> nothing
+---| '"PED::_TRY_GET_CHARACTER_SCRIPT_BINDING"' # (entity, any, any) -> bool
+---| '"PED::_UNRESERVE_AMBIENT_PEDS"' # (integer) -> nothing
+---| '"PED::_UPDATE_PED_WOUND_EFFECT"' # (entity, number) -> nothing
+---| '"PED::_WARP_PED_OUT_OF_VEHICLE"' # (entity) -> nothing
+---| '"PERSCHAR::VI_GET_PERSCHAR_CHARACTER_HASH"' # (entity) -> integer
+---| '"PERSCHAR::VI_GET_PERSISTENT_CHARACTER"' # (hash) -> entity
+---| '"PERSCHAR::_CREATE_PERSISTENT_CHARACTER"' # (hash) -> entity
+---| '"PERSCHAR::_DELETE_PERSCHAR"' # (entity) -> nothing
+---| '"PERSCHAR::_FORCE_DESPAWN_PERSCHAR"' # (entity) -> nothing
+---| '"PERSCHAR::_FORCE_SPAWN_PERSCHAR"' # (entity) -> entity
+---| '"PERSCHAR::_GET_PERSCHAR_INDEX_FROM_PED_INDEX"' # (entity) -> entity
+---| '"PERSCHAR::_GET_PERSCHAR_MODEL_NAME"' # (hash) -> hash
+---| '"PERSCHAR::_GET_PERSCHAR_OUTFIT"' # (hash) -> hash
+---| '"PERSCHAR::_GET_PERSCHAR_PED_INDEX"' # (entity) -> entity
+---| '"PERSCHAR::_IS_PERSISTENT_CHARACTER_DEAD"' # (entity) -> bool
+---| '"PERSCHAR::_IS_PERSISTENT_CHARACTER_VALID"' # (entity) -> bool
+---| '"PERSCHAR::_RESET_PERSCHAR_SCHEDULE"' # (hash) -> nothing
+---| '"PERSCHAR::_RETASK_PERSISTENT_CHARACTER"' # (entity) -> nothing
+---| '"PERSCHAR::_REVIVE_PERSCHAR"' # (entity) -> bool
+---| '"PERSCHAR::_SET_PERSCHAR_OUTFIT"' # (hash, hash) -> nothing
+---| '"PERSCHAR::_SET_PERSCHAR_SCHEDULE"' # (hash, integer) -> nothing
+---| '"PHYSICS::ACTIVATE_PHYSICS"' # (entity) -> nothing
+---| '"PHYSICS::BREAK_ENTITY_GLASS"' # (entity, vector, number, vector, number, integer, bool) -> nothing
+---| '"PHYSICS::GET_CGOFFSET"' # (entity) -> vector
+---| '"PHYSICS::SET_DISABLE_BREAKING"' # (entity, bool) -> nothing
+---| '"PHYSICS::SET_DISABLE_FRAG_DAMAGE"' # (entity, bool) -> nothing
+---| '"PLAYER::CLEAR_PLAYER_WANTED_LEVEL"' # (entity) -> nothing
+---| '"PLAYER::DISABLE_PLAYER_FIRING"' # (any, bool) -> nothing
+---| '"PLAYER::GET_DISCOVERABLE_NAME_HASH_AND_TYPE_FOR_ENTITY"' # (entity, any) -> hash
+---| '"PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT"' # (integer, any) -> bool
+---| '"PLAYER::GET_MAX_WANTED_LEVEL"' # () -> integer
+---| '"PLAYER::GET_PLAYERS_LAST_VEHICLE"' # () -> entity
+---| '"PLAYER::GET_PLAYER_INDEX"' # () -> integer
+---| '"PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY"' # (integer, any, bool, bool) -> bool
+---| '"PLAYER::GET_PLAYER_PED"' # (integer) -> entity
+---| '"PLAYER::GET_PLAYER_TARGET_ENTITY"' # (integer, any) -> bool
+---| '"PLAYER::GET_PLAYER_WANTED_LEVEL"' # (entity) -> integer
+---| '"PLAYER::GET_WANTED_LEVEL_THRESHOLD"' # (integer) -> integer
+---| '"PLAYER::GIVE_PLAYER_RAGDOLL_CONTROL"' # (entity, bool) -> nothing
+---| '"PLAYER::IS_PLAYER_BEING_ARRESTED"' # (entity, bool) -> bool
+---| '"PLAYER::IS_PLAYER_BEING_ARRESTED_C7F3"' # () -> bool
+---| '"PLAYER::IS_PLAYER_DEAD"' # (integer) -> bool
+---| '"PLAYER::IS_PLAYER_FREE_AIMING"' # (integer) -> bool
+---| '"PLAYER::IS_PLAYER_FREE_AIMING_AT_ENTITY"' # (integer, entity) -> bool
+---| '"PLAYER::IS_PLAYER_ONLINE"' # () -> bool
+---| '"PLAYER::IS_PLAYER_PLAYING"' # (integer) -> bool
+---| '"PLAYER::IS_PLAYER_TARGETTING_ANYTHING"' # (integer) -> bool
+---| '"PLAYER::IS_PLAYER_TARGETTING_ENTITY"' # (integer, entity, bool) -> bool
+---| '"PLAYER::IS_PLAYER_TELEPORT_ACTIVE"' # () -> bool
+---| '"PLAYER::IS_PLAYER_WANTED_LEVEL_GREATER"' # (entity, integer) -> bool
+---| '"PLAYER::IS_SPECIAL_ABILITY_ACTIVE"' # (entity, integer) -> bool
+---| '"PLAYER::IS_SPECIAL_ABILITY_ENABLED"' # (entity, integer) -> bool
+---| '"PLAYER::PLAYER_PED_ID"' # () -> entity
+---| '"PLAYER::REMOVE_SCRIPT_FIRE_POSITION"' # () -> nothing
+---| '"PLAYER::REPORT_CRIME"' # (integer) -> nothing
+---| '"PLAYER::REPORT_POLICE_SPOTTED_PLAYER"' # (entity, integer) -> nothing
+---| '"PLAYER::RESET_PLAYER_ARREST_STATE"' # (entity) -> nothing
+---| '"PLAYER::RESET_PLAYER_INPUT_GAIT"' # (integer) -> nothing
+---| '"PLAYER::RESET_WANTED_LEVEL_DIFFICULTY"' # (entity) -> nothing
+---| '"PLAYER::SET_AIR_DRAG_MULTIPLIER_FOR_PLAYERS_VEHICLE"' # (integer, number) -> nothing
+---| '"PLAYER::SET_ALL_NEUTRAL_RANDOM_PEDS_FLEE_THIS_FRAME"' # (entity) -> nothing
+---| '"PLAYER::SET_ALL_RANDOM_PEDS_FLEE_THIS_FRAME"' # (entity) -> nothing
+---| '"PLAYER::SET_DISABLE_AMBIENT_MELEE_MOVE"' # (entity, bool) -> nothing
+---| '"PLAYER::SET_EVERYONE_IGNORE_PLAYER"' # (entity, bool) -> nothing
+---| '"PLAYER::SET_MAX_WANTED_LEVEL"' # (integer) -> nothing
+---| '"PLAYER::SET_PLAYER_FORCED_AIM"' # (integer, bool, entity, integer, bool, bool) -> nothing
+---| '"PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER"' # (integer, number) -> nothing
+---| '"PLAYER::SET_PLAYER_MODEL"' # (integer, hash, bool) -> nothing
+---| '"PLAYER::SET_PLAYER_SIMULATE_AIMING"' # (integer, bool) -> nothing
+---| '"PLAYER::SET_PLAYER_TARGETING_MODE"' # (integer, bool) -> nothing
+---| '"PLAYER::SET_POLICE_IGNORE_PLAYER"' # (entity, bool) -> nothing
+---| '"PLAYER::SET_WANTED_LEVEL_DIFFICULTY"' # (entity, number) -> nothing
+---| '"PLAYER::SIMULATE_PLAYER_INPUT_GAIT"' # (integer, number, integer, number, bool, bool) -> nothing
+---| '"PLAYER::START_PLAYER_TELEPORT"' # (integer, vector, number, bool, bool, bool, bool, bool, bool) -> nothing
+---| '"PLAYER::STOP_PLAYER_TELEPORT"' # () -> nothing
+---| '"PLAYER::SUPPRESS_CRIME_THIS_FRAME"' # (entity, hash, integer, integer, integer) -> nothing
+---| '"PLAYER::UPDATE_PLAYER_TELEPORT"' # (integer, bool) -> bool
+---| '"PLAYER::VI_CHARGE_SPECIAL_ABILITY"' # (entity, integer, number, bool, bool) -> nothing
+---| '"PLAYER::VI_FILL_PLAYER_SPECIAL_ABILITY_PART"' # (entity, integer, integer) -> nothing
+---| '"PLAYER::VI_GET_PLAYERS_LAST_VEHICLE_B"' # () -> entity
+---| '"PLAYER::VI_GET_PLAYER_CHARACTER_HASH"' # (integer) -> integer
+---| '"PLAYER::VI_GET_PLAYER_SPECIAL_ABILITY_AMOUNT"' # (entity, integer) -> number
+---| '"PLAYER::VI_GET_SECONDARY_PLAYER_PED"' # () -> entity
+---| '"PLAYER::VI_HAS_PED_PROFILE_LOADED"' # (integer) -> bool
+---| '"PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL"' # (entity, integer) -> nothing
+---| '"PLAYER::VI_RELEASE_PED_PROFILE"' # (hash) -> nothing
+---| '"PLAYER::VI_RELEASE_PROP_SET"' # (integer) -> nothing
+---| '"PLAYER::VI_REQUEST_PED_OUTFIT_ASYNC"' # (entity, integer, any, integer) -> integer
+---| '"PLAYER::VI_REQUEST_PED_PROFILE"' # (hash) -> nothing
+---| '"PLAYER::VI_RESET_PLAYER_SPECIAL_ABILITY"' # (entity, integer) -> nothing
+---| '"PLAYER::VI_SWITCH_PLAYER_CHARACTER_ASYNC"' # (hash, bool, bool, bool, any, integer) -> integer
+---| '"PLAYER::_CLEAR_INTERACTION_ACTION_FLAG_BIT_1"' # (integer) -> nothing
+---| '"PLAYER::_CLEAR_INTERACTION_ACTION_FLAG_BIT_5"' # (integer) -> nothing
+---| '"PLAYER::_CLEAR_INTERACTION_PROMPT_FLAG_BIT_1"' # (integer) -> nothing
+---| '"PLAYER::_CREATE_INTERACTION_PROMPT_WITH_PARAMS"' # (any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any) -> integer
+---| '"PLAYER::_DISABLE_PLAYER_INTERACTIVE_FOCUS_PRESET"' # (integer, integer) -> nothing
+---| '"PLAYER::_GET_CONSTRUCTED_DISCOVERED_CHARACTER_NAME"' # (hash, integer, hash) -> hash
+---| '"PLAYER::_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP"' # (integer, integer, hash) -> bool
+---| '"PLAYER::_GET_PLAYER_FREE_AIM_CLOSEST_ENTITY"' # (integer, any) -> bool
+---| '"PLAYER::_IS_INTERACTION_ACTION_IN_STATE_1"' # (integer) -> bool
+---| '"PLAYER::_IS_OTHER_PROTAGONIST_AVAILABLE"' # () -> bool
+---| '"PLAYER::_IS_PLAYER_FREE_FOCUSING"' # (integer) -> bool
+---| '"PLAYER::_MODIFY_INFINITE_TRAIL_VISION"' # (entity, integer, bool) -> nothing
+---| '"PLAYER::_MODIFY_PLAYER_UI_PROMPT"' # (integer, hash, integer, bool) -> nothing
+---| '"PLAYER::_MODIFY_PLAYER_UI_PROMPT_FOR_PED"' # (integer, entity, hash, integer, bool) -> nothing
+---| '"PLAYER::_REMOVE_INTERACTION_PROMPT"' # (integer) -> nothing
+---| '"PLAYER::_REQUEST_OUTFIT_COLLECTION"' # () -> integer
+---| '"PLAYER::_SET_AI_PLAYER_DEFENSE_MODIFIER_AGAINST_AI"' # (integer, number) -> nothing
+---| '"PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL"' # (entity, bool) -> nothing
+---| '"PLAYER::_SET_INTERACTION_ACTION_FLAG_BIT_1"' # (integer) -> nothing
+---| '"PLAYER::_SET_INTERACTION_ACTION_FLAG_BIT_2"' # (integer) -> nothing
+---| '"PLAYER::_SET_INTERACTION_ACTION_FLAG_BIT_5"' # (integer) -> nothing
+---| '"PLAYER::_SET_INTERACTION_ACTION_LABEL"' # (integer, integer) -> nothing
+---| '"PLAYER::_SET_INTERACTION_ACTION_TEXT"' # (integer, any) -> nothing
+---| '"PLAYER::_SET_INTERACTION_PROMPT_DISCOVERABLE_NAME"' # (integer, integer) -> nothing
+---| '"PLAYER::_SET_INTERACTION_PROMPT_FLAG_BIT_1"' # (integer) -> nothing
+---| '"PLAYER::_SET_MAX_WANTED_LEVEL_2"' # (integer) -> nothing
+---| '"PLAYER::_SET_PLAYER_CAN_PICKUP_HAT"' # (integer, bool) -> nothing
+---| '"PLAYER::_SET_PLAYER_DEAD_EYE_AURA_BY_HASH"' # (entity, integer, hash) -> nothing
+---| '"PLAYER::_SET_PLAYER_DEFENSE_TYPE_MODIFIER"' # (integer, integer, number) -> nothing
+---| '"PLAYER::_SET_PLAYER_HAS_DISCOVERED_CHARACTER_NAME_SP"' # (integer, integer, hash, bool, bool) -> nothing
+---| '"PLAYER::_SET_PLAYER_LOCAL_ACCURACY_FLOOR_MODIFIER"' # (integer, number) -> nothing
+---| '"PLAYER::_SET_SHOW_INFO_CARD"' # (integer, bool) -> nothing
+---| '"PLAYER::_SET_SPECIAL_ABILITY_TYPE"' # (entity, integer, integer) -> nothing
+---| '"PLAYER::_SPECIAL_ABILITY_SET_ACTIVATE"' # (entity, integer) -> nothing
+---| '"PLAYER::_SPECIAL_ABILITY_SET_DISABLED"' # (entity, integer, bool) -> nothing
+---| '"PLAYER::_UNREGISTER_INTERACTION_ACTION_CALLBACK"' # (integer, any) -> nothing
+---| '"POPULATION::DISABLE_AMBIENT_ROAD_POPULATION"' # (bool, bool) -> nothing
+---| '"POPULATION::ENABLE_AMBIENT_ROAD_POPULATION"' # () -> nothing
+---| '"POPULATION::GET_NUM_MODELS_IN_POPULATION_SET"' # (hash) -> hash
+---| '"POPULATION::GET_PED_MODEL_NAME_IN_POPULATION_SET"' # (hash, integer) -> hash
+---| '"POPULATION::_ADD_AMBIENT_AVOIDANCE_RESTRICTION"' # (integer, hash, integer, hash, hash, hash, integer, bool) -> nothing
+---| '"POPULATION::_REMOVE_AMBIENT_AVOIDANCE_RESTRICTION"' # (integer) -> nothing
+---| '"POPULATION::_SET_PED_SHOULD_IGNORE_AVOIDANCE_VOLUMES"' # (entity, integer) -> nothing
+---| '"PROPSET::_ADD_PROP_SET_FOR_VEHICLE"' # (entity, hash) -> nothing
+---| '"PROPSET::_DELETE_PROP_SET"' # (entity, bool, bool) -> nothing
+---| '"PROPSET::_GET_ENTITIES_FROM_PROP_SET"' # (entity, integer, hash, bool, bool) -> integer
+---| '"PROPSET::_GET_VEHICLE_PROP_SET"' # (entity, integer) -> entity
+---| '"PROPSET::_HAS_PROP_SET_LOADED_2"' # (hash) -> bool
+---| '"PROPSET::_REQUEST_PROP_SET_2"' # (hash) -> bool
+---| '"SCRIPT::DOES_SCRIPT_EXIST"' # (integer) -> bool
+---| '"SCRIPT::DOES_SCRIPT_WITH_NAME_HASH_EXIST"' # (hash) -> bool
+---| '"SCRIPT::GET_HASH_OF_THIS_SCRIPT_NAME"' # () -> hash
+---| '"SCRIPT::GET_ID_OF_THIS_THREAD"' # () -> integer
+---| '"SCRIPT::IS_THREAD_ACTIVE"' # (integer, bool) -> bool
+---| '"SCRIPT::IS_THREAD_EXIT_REQUESTED"' # () -> bool
+---| '"SCRIPT::SCRIPT_THREAD_ITERATOR_GET_NEXT_THREAD_ID"' # () -> integer
+---| '"SCRIPT::SCRIPT_THREAD_ITERATOR_RESET"' # () -> nothing
+---| '"SCRIPT::SET_NO_LOADING_SCREEN"' # (bool) -> nothing
+---| '"SCRIPT::SET_SCRIPT_WITH_NAME_HASH_AS_NO_LONGER_NEEDED"' # (hash) -> nothing
+---| '"SCRIPT::SHUTDOWN_LOADING_SCREEN"' # () -> nothing
+---| '"SCRIPT::TERMINATE_THREAD"' # (integer) -> nothing
+---| '"SCRIPT::VI_GET_AREA_COORDS"' # (integer) -> vector
+---| '"SCRIPT::VI_GET_SCRIPT_AREA_BY_NAME"' # (integer) -> integer
+---| '"SCRIPT::VI_GET_SCRIPT_ARRAY_BY_NAME"' # (hash) -> integer
+---| '"SCRIPT::VI_GET_SCRIPT_ARRAY_ELEMENT_BY_NAME"' # (hash, integer) -> integer
+---| '"SCRIPT::VI_GET_SCRIPT_ARRAY_LENGTH_BY_NAME"' # (hash) -> integer
+---| '"SCRIPT::VI_GET_SCRIPT_ENTITY_BY_NAME"' # (hash) -> entity
+---| '"SCRIPT::VI_GET_SCRIPT_INDEX_BY_NAME"' # (hash) -> integer
+---| '"SCRIPT::VI_GET_SCRIPT_PERSCHAR_BY_NAME"' # (hash) -> entity
+---| '"SCRIPT::VI_GET_SCRIPT_PROP_BY_NAME"' # (hash) -> entity
+---| '"SCRIPT::VI_GET_SCRIPT_VEHICLE_BY_NAME"' # (hash) -> entity
+---| '"SCRIPT::VI_IS_POINT_IN_AREA"' # (integer, vector) -> bool
+---| '"SCRIPT::VI_SET_SCRIPT_ENTITY_BY_NAME"' # (hash, entity) -> bool
+---| '"SCRIPT::VI_SET_SCRIPT_PROP_BY_NAME"' # (hash, entity) -> bool
+---| '"SCRIPT::VI_SET_SCRIPT_VEHICLE_BY_NAME"' # (hash, entity) -> bool
+---| '"SCRIPT::_GET_HASH_OF_THREAD"' # (integer) -> hash
+---| '"SCRIPT::_REQUEST_THREAD_EXIT"' # (integer) -> nothing
+---| '"SHAPETEST::GET_SHAPE_TEST_RESULT"' # (integer, any, any, any, any, bool) -> hash
+---| '"SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE"' # (vector, vector, integer, entity, integer) -> integer
+---| '"SHAPETEST::START_SHAPE_TEST_BOX"' # (vector, vector, vector, integer, integer, entity, integer) -> integer
+---| '"SHAPETEST::START_SHAPE_TEST_CAPSULE"' # (vector, vector, number, integer, entity, integer) -> integer
+---| '"SHAPETEST::START_SHAPE_TEST_LOS_PROBE"' # (vector, vector, integer, entity, integer) -> integer
+---| '"SHAPETEST::START_SHAPE_TEST_SWEPT_SPHERE"' # (vector, vector, number, integer, entity, integer) -> integer
+---| '"STATS::CHAL_IS_GOAL_ACTIVE"' # (hash, hash) -> bool
+---| '"STATS::CHAL_MISSION_IS_GOAL_COMPLETE"' # (hash, hash) -> bool
+---| '"STATS::STAT_ID_GET_BOOL"' # (any, any) -> bool
+---| '"STATS::STAT_ID_GET_DATE"' # (any, any, integer) -> bool
+---| '"STATS::STAT_ID_GET_FLOAT"' # (any, any) -> bool
+---| '"STATS::STAT_ID_GET_INT"' # (any, any) -> bool
+---| '"STATS::STAT_ID_IS_VALID"' # (any) -> bool
+---| '"STATS::STAT_ID_SET_BOOL"' # (bool, bool) -> bool
+---| '"STATS::STAT_ID_SET_FLOAT"' # (any, number) -> bool
+---| '"STATS::STAT_ID_SET_INT"' # (any, integer) -> bool
+---| '"STATS::STAT_IS_PLAYER_VEHICLE_ABOVE_OCEAN"' # () -> bool
+---| '"STATS::_STAT_ID_INCREMENT_FLOAT"' # (any, number) -> nothing
+---| '"STATS::_STAT_ID_INCREMENT_INT"' # (any, integer) -> nothing
+---| '"STREAMING::CLEAR_FOCUS"' # () -> nothing
+---| '"STREAMING::CLEAR_HD_AREA"' # () -> nothing
+---| '"STREAMING::DOES_ANIM_DICT_EXIST"' # (integer) -> bool
+---| '"STREAMING::GET_NUMBER_OF_STREAMING_REQUESTS"' # () -> hash
+---| '"STREAMING::HAS_ANIM_DICT_LOADED"' # (integer) -> bool
+---| '"STREAMING::HAS_ANIM_SET_LOADED"' # (integer) -> bool
+---| '"STREAMING::HAS_CLIP_SET_LOADED"' # (integer) -> bool
+---| '"STREAMING::HAS_COLLISION_FOR_MODEL_LOADED"' # (hash, entity) -> bool
+---| '"STREAMING::HAS_MODEL_LOADED"' # (hash) -> bool
+---| '"STREAMING::HAS_NAMED_PTFX_ASSET_LOADED"' # (hash) -> bool
+---| '"STREAMING::IPL_GROUP_SWAP_IS_ACTIVE"' # () -> bool
+---| '"STREAMING::IS_IPL_ACTIVE_HASH"' # (any) -> bool
+---| '"STREAMING::IS_LOAD_SCENE_ACTIVE"' # () -> bool
+---| '"STREAMING::IS_LOAD_SCENE_LOADED"' # () -> bool
+---| '"STREAMING::IS_MODEL_A_PED"' # (hash) -> bool
+---| '"STREAMING::IS_MODEL_A_VEHICLE"' # (hash) -> bool
+---| '"STREAMING::IS_MODEL_IN_CDIMAGE"' # (hash) -> bool
+---| '"STREAMING::IS_MODEL_VALID"' # (hash) -> bool
+---| '"STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS"' # () -> bool
+---| '"STREAMING::NEW_LOAD_SCENE_START"' # (vector, vector, number, integer) -> bool
+---| '"STREAMING::NEW_LOAD_SCENE_START_SPHERE"' # (vector, number, integer) -> bool
+---| '"STREAMING::NEW_LOAD_SCENE_STOP"' # () -> nothing
+---| '"STREAMING::REMOVE_ANIM_DICT"' # (integer) -> nothing
+---| '"STREAMING::REMOVE_ANIM_SET"' # (integer) -> nothing
+---| '"STREAMING::REMOVE_CLIP_SET"' # (integer) -> nothing
+---| '"STREAMING::REMOVE_IPL"' # (any) -> nothing
+---| '"STREAMING::REMOVE_NAMED_PTFX_ASSET"' # (hash) -> nothing
+---| '"STREAMING::REQUEST_ADDITIONAL_COLLISION_AT_COORD"' # (vector) -> nothing
+---| '"STREAMING::REQUEST_ANIM_DICT"' # (integer) -> nothing
+---| '"STREAMING::REQUEST_CLIP_SET"' # (integer) -> nothing
+---| '"STREAMING::REQUEST_COLLISION_AT_COORD"' # (vector) -> nothing
+---| '"STREAMING::REQUEST_COLLISION_FOR_MODEL"' # (hash) -> nothing
+---| '"STREAMING::REQUEST_IPL_HASH"' # (hash) -> nothing
+---| '"STREAMING::REQUEST_MODEL"' # (hash, bool) -> nothing
+---| '"STREAMING::REQUEST_NAMED_PTFX_ASSET"' # (hash) -> nothing
+---| '"STREAMING::SET_FOCUS_ENTITY"' # (entity) -> nothing
+---| '"STREAMING::SET_FOCUS_POS_AND_VEL"' # (vector, vector) -> nothing
+---| '"STREAMING::SET_HD_AREA"' # (vector, number) -> nothing
+---| '"STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED"' # (hash) -> nothing
+---| '"STREAMING::SET_PLAYER_SWITCH_OUTRO"' # (vector, vector, number, number, integer) -> nothing
+---| '"STREAMING::VI_REQUEST_MODEL_ASYNC"' # (any, any, integer) -> integer
+---| '"STREAMING::VI_REQUEST_PTFX_ASSET_ASYNC"' # (integer, any, integer) -> integer
+---| '"STREAMING::_HAS_SCENARIO_TYPE_LOADED"' # (hash, bool) -> bool
+---| '"STREAMING::_IS_MODEL_AN_OBJECT"' # (hash) -> bool
+---| '"STREAMING::_REMOVE_SCENARIO_ASSET"' # (hash) -> bool
+---| '"SYSTEM::SET_THIS_THREAD_PRIORITY"' # (integer) -> nothing
+---| '"SYSTEM::START_NEW_SCRIPT_WITH_NAME_HASH"' # (hash, any, integer, any) -> hash
+---| '"TASK::ADD_FLEE_TARGET_PED"' # (entity, entity, number) -> nothing
+---| '"TASK::ASSISTED_MOVEMENT_SET_ROUTE_PROPERTIES"' # (integer, integer) -> nothing
+---| '"TASK::CAN_START_ITEM_INTERACTION"' # (entity, any) -> bool
+---| '"TASK::CLEAR_PED_SECONDARY_TASK"' # (entity) -> nothing
+---| '"TASK::CLEAR_PED_TASKS"' # (entity, bool, bool) -> nothing
+---| '"TASK::CLEAR_PED_TASKS_IMMEDIATELY"' # (entity, bool, bool) -> nothing
+---| '"TASK::CLEAR_SEQUENCE_TASK"' # (any) -> nothing
+---| '"TASK::CLOSE_SEQUENCE_TASK"' # (integer) -> nothing
+---| '"TASK::CREATE_SCENARIO_POINT_HASH"' # (entity, hash, vector, number, any, number, bool) -> entity
+---| '"TASK::CREATE_SCENARIO_POINT_HASH_ATTACHED_TO_ENTITY"' # (entity, entity, hash, vector, number, any, number, bool) -> entity
+---| '"TASK::CUFF_PED"' # (entity) -> nothing
+---| '"TASK::DOES_SCENARIO_POINT_EXIST"' # (entity) -> bool
+---| '"TASK::DOES_SCRIPTED_COVER_POINT_EXIST_AT_COORDS"' # (entity, entity, bool, bool) -> bool
+---| '"TASK::FIND_SCENARIO_OF_TYPE_HASH"' # (vector, hash, number, bool, bool) -> entity
+---| '"TASK::GET_ACTIVE_VEHICLE_MISSION_TYPE"' # (entity) -> hash
+---| '"TASK::GET_IS_CARRIABLE_ENTITY"' # (entity) -> bool
+---| '"TASK::GET_IS_TASK_ACTIVE"' # (entity, integer) -> bool
+---| '"TASK::GET_IS_WAYPOINT_RECORDING_LOADED"' # (integer) -> bool
+---| '"TASK::GET_ITEM_INTERACTION_ITEM_ID"' # (entity, bool) -> hash
+---| '"TASK::GET_ITEM_INTERACTION_STATE"' # (entity) -> hash
+---| '"TASK::GET_NAVMESH_ROUTE_DISTANCE_REMAINING"' # (entity, any, any) -> hash
+---| '"TASK::GET_NAVMESH_ROUTE_RESULT"' # (entity) -> hash
+---| '"TASK::GET_PED_DESIRED_MOVE_BLEND_RATIO"' # (entity) -> number
+---| '"TASK::GET_PED_WAYPOINT_PROGRESS"' # (entity) -> integer
+---| '"TASK::GET_SCENARIO_POINTS_IN_AREA"' # (vector, number, any) -> integer
+---| '"TASK::GET_SCRIPTED_COVER_POINT_COORDS"' # (integer) -> vector
+---| '"TASK::GET_SCRIPT_TASK_STATUS"' # (entity, hash, bool) -> integer
+---| '"TASK::GET_SEQUENCE_PROGRESS"' # (entity) -> integer
+---| '"TASK::GET_VEHICLE_WAYPOINT_PROGRESS"' # (entity) -> integer
+---| '"TASK::GET_VEHICLE_WAYPOINT_TARGET_POINT"' # (entity) -> integer
+---| '"TASK::GET_WAYPOINT_DISTANCE_ALONG_ROUTE"' # (integer, integer) -> number
+---| '"TASK::IS_MOVE_BLEND_RATIO_RUNNING"' # (number) -> bool
+---| '"TASK::IS_MOVE_BLEND_RATIO_SPRINTING"' # (number) -> bool
+---| '"TASK::IS_PED_ACTIVE_IN_SCENARIO"' # (entity, bool) -> bool
+---| '"TASK::IS_PED_BEING_ARRESTED"' # (entity) -> integer
+---| '"TASK::IS_PED_CUFFED"' # (entity) -> bool
+---| '"TASK::IS_PED_EXITING_SCENARIO"' # (entity, bool) -> bool
+---| '"TASK::IS_PED_GETTING_UP"' # (entity) -> bool
+---| '"TASK::IS_PED_IN_WRITHE"' # (entity) -> bool
+---| '"TASK::IS_PED_RUNNING"' # (entity) -> bool
+---| '"TASK::IS_PED_RUNNING_TASK_ITEM_INTERACTION"' # (entity, bool) -> bool
+---| '"TASK::IS_PED_SPRINTING"' # (entity) -> bool
+---| '"TASK::IS_PED_STILL"' # (entity) -> bool
+---| '"TASK::IS_PED_STRAFING"' # (entity) -> bool
+---| '"TASK::IS_PED_WALKING"' # (entity) -> bool
+---| '"TASK::IS_WAYPOINT_PLAYBACK_GOING_ON_FOR_PED"' # (entity, integer) -> bool
+---| '"TASK::IS_WAYPOINT_PLAYBACK_GOING_ON_FOR_VEHICLE"' # (entity, integer) -> bool
+---| '"TASK::MAKE_OBJECT_NOT_CARRIABLE"' # (entity) -> nothing
+---| '"TASK::OPEN_SEQUENCE_TASK"' # (any) -> nothing
+---| '"TASK::PED_HAS_USE_SCENARIO_TASK"' # (entity) -> bool
+---| '"TASK::PLAY_ENTITY_SCRIPTED_ANIM"' # (entity, any) -> nothing
+---| '"TASK::REMOVE_COVER_POINT"' # (integer) -> nothing
+---| '"TASK::REMOVE_WAYPOINT_RECORDING"' # (integer) -> nothing
+---| '"TASK::REQUEST_WAYPOINT_RECORDING"' # (integer) -> nothing
+---| '"TASK::SET_DRIVE_TASK_CRUISE_SPEED"' # (entity, number) -> nothing
+---| '"TASK::SET_DRIVE_TASK_DRIVING_STYLE"' # (entity, hash) -> nothing
+---| '"TASK::SET_DRIVE_TASK_MAX_CRUISE_SPEED"' # (entity, number) -> nothing
+---| '"TASK::SET_MOUNTED_WEAPON_TARGET"' # (entity, entity, entity, vector) -> nothing
+---| '"TASK::SET_NEXT_DESIRED_MOVE_STATE"' # (entity, number) -> nothing
+---| '"TASK::SET_PED_DESIRED_MOVE_BLEND_RATIO"' # (entity, number) -> nothing
+---| '"TASK::SET_SEQUENCE_TO_REPEAT"' # (integer, integer) -> nothing
+---| '"TASK::SET_TASK_VEHICLE_CHASE_BEHAVIOR_FLAG"' # (entity, integer, bool) -> nothing
+---| '"TASK::SET_TASK_VEHICLE_CHASE_IDEAL_PURSUIT_DISTANCE"' # (entity, number) -> nothing
+---| '"TASK::STOP_ANIM_PLAYBACK"' # (entity, integer, bool) -> nothing
+---| '"TASK::STOP_ANIM_TASK"' # (entity, integer, integer, number) -> nothing
+---| '"TASK::TASK_ACHIEVE_HEADING"' # (entity, number, integer) -> nothing
+---| '"TASK::TASK_ANIMAL_ALERTED"' # (entity, entity, integer) -> nothing
+---| '"TASK::TASK_ANIMAL_UNALERTED"' # (entity, integer, integer, bool, bool) -> nothing
+---| '"TASK::TASK_ARREST_PED"' # (entity, entity) -> nothing
+---| '"TASK::TASK_BARK"' # (entity, entity, bool) -> nothing
+---| '"TASK::TASK_BOAT_MISSION"' # (entity, entity, entity, entity, vector, integer, number, hash, number, integer) -> nothing
+---| '"TASK::TASK_CARRIABLE"' # (entity, hash, entity, hash, integer) -> nothing
+---| '"TASK::TASK_CLEAR_DEFENSIVE_AREA"' # (entity) -> nothing
+---| '"TASK::TASK_CLEAR_LOOK_AT"' # (entity) -> nothing
+---| '"TASK::TASK_CLIMB"' # (entity, bool) -> nothing
+---| '"TASK::TASK_CLIMB_LADDER"' # (entity, number, bool, bool, number, bool, vector) -> nothing
+---| '"TASK::TASK_COMBAT_ANIMAL_CHARGE_PED"' # (entity, entity, any, bool) -> nothing
+---| '"TASK::TASK_COMBAT_ANIMAL_WARN"' # (entity, entity, integer) -> nothing
+---| '"TASK::TASK_COMBAT_HATED_TARGETS"' # (entity, vector, number, integer, integer, integer, integer, number) -> nothing
+---| '"TASK::TASK_COMBAT_PED"' # (entity, entity, hash, integer, integer, integer) -> nothing
+---| '"TASK::TASK_CONFRONT"' # (entity, integer) -> bool
+---| '"TASK::TASK_COWER"' # (entity, integer, entity, integer) -> nothing
+---| '"TASK::TASK_DRIVE_BY"' # (entity, entity, entity, vector, number, integer, bool, hash) -> nothing
+---| '"TASK::TASK_DUCK"' # (entity, integer) -> nothing
+---| '"TASK::TASK_ENTER_ANIM_SCENE"' # (entity, integer) -> integer
+---| '"TASK::TASK_ENTER_VEHICLE"' # (entity, entity, integer, integer, number, integer) -> nothing
+---| '"TASK::TASK_EVASIVE_ANIM"' # (entity, entity, integer) -> nothing
+---| '"TASK::TASK_EVERYONE_LEAVE_VEHICLE"' # (entity, bool) -> nothing
+---| '"TASK::TASK_FLEE_COORD"' # (entity, vector, integer, integer) -> nothing
+---| '"TASK::TASK_FLEE_COORD_VIA"' # (entity, vector, vector, integer, any) -> nothing
+---| '"TASK::TASK_FLEE_PED"' # (entity, entity, integer, integer) -> nothing
+---| '"TASK::TASK_FLEE_PED_VIA"' # (entity, entity, vector, integer, any) -> nothing
+---| '"TASK::TASK_FLYING_CIRCLE"' # (entity, number, vector, number, number) -> nothing
+---| '"TASK::TASK_FLY_AWAY"' # (entity, entity) -> nothing
+---| '"TASK::TASK_FLY_TO_COORD"' # (entity, number, vector, bool, bool) -> nothing
+---| '"TASK::TASK_FOLLOW_NAV_MESH_TO_COORD"' # (entity, number) -> nothing
+---| '"TASK::TASK_FOLLOW_PAVEMENT_TO_COORD"' # (entity, any, any, any, any) -> nothing
+---| '"TASK::TASK_FOLLOW_POINT_ROUTE"' # (entity, entity, any, any, any, any, any, any) -> nothing
+---| '"TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY"' # (entity, entity, vector, number, integer, number, bool, bool, bool, bool, bool) -> nothing
+---| '"TASK::TASK_FOLLOW_WAYPOINT_RECORDING_ADVANCED"' # (entity, any, any, any, any, any, any, any, any, any, any, any, any) -> nothing
+---| '"TASK::TASK_FORCE_MOTION_STATE"' # (entity, hash, bool) -> nothing
+---| '"TASK::TASK_GOTO_ENTITY_OFFSET"' # (entity, entity, integer, number, number, number, integer) -> nothing
+---| '"TASK::TASK_GO_STRAIGHT_TO_COORD"' # (entity, number, number, number, number, any, integer, any, number, number, integer) -> nothing
+---| '"TASK::TASK_GO_STRAIGHT_TO_COORD_RELATIVE_TO_ENTITY"' # (entity, entity, vector, number, integer, integer) -> nothing
+---| '"TASK::TASK_GO_TO_COORD_AND_AIM_AT_HATED_ENTITIES_NEAR_COORD"' # (entity, vector, vector, number, number, integer, integer, hash) -> nothing
+---| '"TASK::TASK_GO_TO_COORD_ANY_MEANS"' # (entity, vector, number, entity, bool, hash, number) -> nothing
+---| '"TASK::TASK_GO_TO_COORD_ANY_MEANS_EXTRA_PARAMS"' # (entity, vector, number, entity, bool, hash, number, number, number, integer, number) -> nothing
+---| '"TASK::TASK_GO_TO_COORD_ANY_MEANS_EXTRA_PARAMS_WITH_CRUISE_SPEED"' # (entity, vector, number, entity, bool, hash, number, number, number, integer, number, number, any) -> nothing
+---| '"TASK::TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD"' # (entity, vector, vector, number, number, integer, integer, hash, entity) -> nothing
+---| '"TASK::TASK_GO_TO_ENTITY"' # (entity, entity, integer, number, number) -> nothing
+---| '"TASK::TASK_GO_TO_ENTITY_WHILE_AIMING_AT_COORD"' # (entity, entity, vector, number, number, integer, integer, hash) -> nothing
+---| '"TASK::TASK_GRAPPLE"' # (integer) -> integer
+---| '"TASK::TASK_GUARD_ASSIGNED_DEFENSIVE_AREA"' # (entity, vector, number, number, integer) -> nothing
+---| '"TASK::TASK_GUARD_CURRENT_POSITION"' # (entity, number, number, bool) -> nothing
+---| '"TASK::TASK_HANDS_UP"' # (entity, integer, entity, integer, integer) -> nothing
+---| '"TASK::TASK_HELI_CHASE"' # (entity, entity, vector) -> nothing
+---| '"TASK::TASK_HELI_MISSION"' # (entity, entity, entity, entity, vector, integer, number, number, number, integer, number, integer, vector, vector) -> nothing
+---| '"TASK::TASK_INVESTIGATE"' # (entity, vector, any, integer) -> nothing
+---| '"TASK::TASK_JUMP"' # (entity, bool) -> nothing
+---| '"TASK::TASK_KNOCKED_OUT"' # (entity, integer, bool) -> nothing
+---| '"TASK::TASK_LEAVE_ANY_VEHICLE"' # (entity, integer, integer) -> nothing
+---| '"TASK::TASK_LEAVE_VEHICLE"' # (entity, entity, integer, entity, any, integer) -> nothing
+---| '"TASK::TASK_MELEE"' # (any) -> integer
+---| '"TASK::TASK_OPEN_VEHICLE_DOOR"' # (entity, entity, integer, integer, number) -> nothing
+---| '"TASK::TASK_PARACHUTE"' # (entity, bool, bool) -> nothing
+---| '"TASK::TASK_PAUSE"' # (entity, integer) -> nothing
+---| '"TASK::TASK_PERFORM_SEQUENCE"' # (entity, integer) -> nothing
+---| '"TASK::TASK_PERFORM_SEQUENCE_FROM_PROGRESS"' # (entity, integer, integer, integer) -> nothing
+---| '"TASK::TASK_PERSISTENT_CHARACTER"' # (entity) -> nothing
+---| '"TASK::TASK_PLANE_MISSION"' # (entity, entity, entity, entity, vector, integer, number, number, number, integer, vector, vector) -> nothing
+---| '"TASK::TASK_PLANE_TAXI"' # (entity, entity, vector, vector, number) -> nothing
+---| '"TASK::TASK_PLANT_BOMB"' # (entity, vector, integer) -> nothing
+---| '"TASK::TASK_POLICE"' # (entity, bool) -> bool
+---| '"TASK::TASK_PUT_PED_DIRECTLY_INTO_COVER"' # (entity, vector, integer, bool, number, bool, bool, integer, bool, bool, bool) -> nothing
+---| '"TASK::TASK_PUT_PED_DIRECTLY_INTO_GRAPPLE"' # (integer) -> nothing
+---| '"TASK::TASK_PUT_PED_DIRECTLY_INTO_MELEE"' # (integer) -> nothing
+---| '"TASK::TASK_RAPPEL_FROM_HELI"' # (entity, number) -> nothing
+---| '"TASK::TASK_REACT"' # (entity, entity, vector, hash, number, number, integer) -> nothing
+---| '"TASK::TASK_RELOAD_WEAPON"' # (entity, bool) -> nothing
+---| '"TASK::TASK_SEEK_CLEAR_LOS_TO_ENTITY"' # (entity, entity, number, number, number) -> nothing
+---| '"TASK::TASK_SET_BLOCKING_OF_NON_TEMPORARY_EVENTS"' # (entity, bool) -> nothing
+---| '"TASK::TASK_SET_SPHERE_DEFENSIVE_AREA"' # (entity, vector, number) -> nothing
+---| '"TASK::TASK_SHOCKING_EVENT_REACT"' # (entity, integer, bool) -> nothing
+---| '"TASK::TASK_SHOOT_WITH_WEAPON"' # (entity, any) -> nothing
+---| '"TASK::TASK_SHUFFLE_TO_NEXT_VEHICLE_SEAT"' # (entity, entity, integer) -> nothing
+---| '"TASK::TASK_SKY_DIVE"' # (entity, bool) -> nothing
+---| '"TASK::TASK_STAND_STILL"' # (entity, integer) -> nothing
+---| '"TASK::TASK_START_SCENARIO_AT_POSITION"' # (entity, hash, vector, number, integer, bool, bool, integer, number, bool) -> nothing
+---| '"TASK::TASK_START_SCENARIO_IN_PLACE_HASH"' # (entity, hash, integer, bool, hash, number, bool) -> nothing
+---| '"TASK::TASK_SWAP_FISHING_BAIT"' # (entity, integer, any) -> nothing
+---| '"TASK::TASK_TURN_PED_TO_FACE_COORD"' # (entity, vector, integer) -> nothing
+---| '"TASK::TASK_TURN_PED_TO_FACE_ENTITY"' # (entity, entity, integer, number, number, number) -> nothing
+---| '"TASK::TASK_TURN_TO_FACE_CLOSEST_PED"' # (entity, number, number, integer) -> nothing
+---| '"TASK::TASK_USE_NEAREST_SCENARIO_CHAIN_TO_COORD"' # (entity, entity, number, integer, bool, bool, bool) -> nothing
+---| '"TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD"' # (entity, vector, number, integer, bool, bool, bool, bool) -> nothing
+---| '"TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD_WARP"' # (entity, vector, number, integer, bool, bool, bool, bool) -> nothing
+---| '"TASK::TASK_USE_SCENARIO_POINT"' # (entity, entity, integer, integer, bool, bool, hash, bool, number, bool, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_AIM_AT_COORD"' # (entity, vector) -> nothing
+---| '"TASK::TASK_VEHICLE_AIM_AT_PED"' # (entity, entity) -> nothing
+---| '"TASK::TASK_VEHICLE_CHASE"' # (entity, entity, integer) -> nothing
+---| '"TASK::TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT"' # (entity, entity, vector, number, number, hash, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_DRIVE_TO_COORD"' # (entity, entity, vector, number, integer, hash, integer, number, number) -> nothing
+---| '"TASK::TASK_VEHICLE_DRIVE_TO_DESTINATION"' # (entity, entity, vector, number, hash, integer, number, number, bool, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_DRIVE_WANDER"' # (entity, entity, number, hash, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_ESCORT"' # (entity, entity, entity, integer, number, hash, number) -> nothing
+---| '"TASK::TASK_VEHICLE_FOLLOW"' # (entity, entity, entity, number, hash, integer, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_GOTO_NAVMESH"' # (entity, entity, vector, number, hash, number) -> nothing
+---| '"TASK::TASK_VEHICLE_MISSION"' # (entity, entity, entity, integer, number, hash, number, number, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_MISSION_COORS_TARGET"' # (entity, entity, vector, integer, number, hash, number, number, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_MISSION_PED_TARGET"' # (entity, entity, entity, integer, number, hash, number, number, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_PARK"' # (entity, entity, vector, number, integer, number, bool) -> nothing
+---| '"TASK::TASK_VEHICLE_SHOOT_AT_COORD"' # (entity, vector, number) -> nothing
+---| '"TASK::TASK_VEHICLE_SHOOT_AT_PED"' # (entity, entity, number) -> nothing
+---| '"TASK::TASK_VEHICLE_TEMP_ACTION"' # (entity, entity, integer, integer) -> nothing
+---| '"TASK::TASK_WALK_AWAY"' # (entity, entity) -> nothing
+---| '"TASK::TASK_WANDER_AND_CONVERSE_WITH_PED"' # (entity, entity, bool, bool) -> nothing
+---| '"TASK::TASK_WANDER_IN_AREA"' # (entity, vector, number, number, number, bool) -> nothing
+---| '"TASK::TASK_WANDER_IN_VOLUME"' # (entity, integer, number, number, bool) -> nothing
+---| '"TASK::TASK_WANDER_STANDARD"' # (entity, number, integer) -> nothing
+---| '"TASK::TASK_WANDER_SWIM"' # (entity, number) -> nothing
+---| '"TASK::TASK_WARP_PED_INTO_VEHICLE"' # (entity, entity, integer) -> nothing
+---| '"TASK::UNCUFF_PED"' # (entity) -> nothing
+---| '"TASK::UPDATE_TASK_HANDS_UP_DURATION"' # (entity, integer) -> nothing
+---| '"TASK::UPDATE_TASK_SWEEP_AIM_POSITION"' # (entity, vector) -> nothing
+---| '"TASK::USE_WAYPOINT_RECORDING_AS_ASSISTED_MOVEMENT_ROUTE"' # (integer, bool, number, number, bool, bool, bool) -> nothing
+---| '"TASK::VEHICLE_WAYPOINT_PLAYBACK_GET_IS_PAUSED"' # (entity) -> bool
+---| '"TASK::VEHICLE_WAYPOINT_PLAYBACK_OVERRIDE_SPEED"' # (entity, number) -> nothing
+---| '"TASK::VEHICLE_WAYPOINT_PLAYBACK_PAUSE"' # (entity) -> nothing
+---| '"TASK::VEHICLE_WAYPOINT_PLAYBACK_RESUME"' # (entity) -> nothing
+---| '"TASK::VEHICLE_WAYPOINT_PLAYBACK_USE_DEFAULT_SPEED"' # (entity) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_GET_IS_AIMING"' # (entity) -> bool
+---| '"TASK::WAYPOINT_PLAYBACK_GET_IS_PAUSED"' # (entity) -> bool
+---| '"TASK::WAYPOINT_PLAYBACK_OVERRIDE_SPEED"' # (entity, number, bool, number, bool) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_PAUSE"' # (entity, bool, bool, bool) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_RESUME"' # (entity, bool, integer, integer) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_START_AIMING_AT_PED"' # (entity, entity, bool, number) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD"' # (entity, vector, bool, hash, number) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_START_SHOOTING_AT_ENTITY"' # (entity, entity, bool, hash, number) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_START_SHOOTING_AT_PED"' # (entity, entity, bool, hash, number) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_STOP_AIMING_OR_SHOOTING"' # (entity) -> nothing
+---| '"TASK::WAYPOINT_PLAYBACK_USE_DEFAULT_SPEED"' # (entity) -> nothing
+---| '"TASK::WAYPOINT_RECORDING_GET_CLOSEST_WAYPOINT"' # (integer, vector, any, integer, integer) -> bool
+---| '"TASK::WAYPOINT_RECORDING_GET_COORD"' # (integer, integer, any) -> bool
+---| '"TASK::WAYPOINT_RECORDING_GET_NUM_POINTS"' # (integer, any) -> bool
+---| '"TASK::WAYPOINT_RECORDING_GET_SPEED_AT_POINT"' # (integer, integer) -> number
+---| '"TASK::_ADD_FLEE_TARGET_COORDS"' # (entity, vector, number) -> nothing
+---| '"TASK::_CLEAR_VEHICLE_TASKS"' # (entity) -> nothing
+---| '"TASK::_CLEAR_VEHICLE_TASKS_SECONDARY"' # (entity) -> nothing
+---| '"TASK::_DELETE_SCENARIO_POINT"' # (any) -> nothing
+---| '"TASK::_DOES_SCENARIO_GROUP_EXIST_HASH"' # (hash) -> bool
+---| '"TASK::_GET_HOLD_TO_REEL_SETTING_ENABLED"' # () -> integer
+---| '"TASK::_GET_ITEM_INTERACTION_ENTITY_FROM_PED"' # (entity, hash) -> entity
+---| '"TASK::_GET_PED_USING_SCENARIO_POINT"' # (any, integer) -> entity
+---| '"TASK::_GET_SCENARIO_POINT_COORDS"' # (entity, bool) -> vector
+---| '"TASK::_GET_SCENARIO_POINT_ENTITY"' # (entity) -> entity
+---| '"TASK::_GET_SCENARIO_POINT_HEADING"' # (entity, bool) -> number
+---| '"TASK::_GET_SCENARIO_POINT_PED_IS_USING"' # (entity, bool) -> entity
+---| '"TASK::_GET_SCENARIO_POINT_TYPE"' # (any, integer) -> hash
+---| '"TASK::_GET_SCENARIO_POINT_TYPE_PED_IS_USING"' # (entity) -> integer
+---| '"TASK::_GET_SCRIPT_TASK_ACTION_TIME"' # (entity, hash) -> number
+---| '"TASK::_GET_TASK_COMBAT_READY_TO_SHOOT"' # (entity) -> bool
+---| '"TASK::_HAS_REQUESTED_CARRIABLE_CONFIG_LOADED"' # (hash, entity) -> bool
+---| '"TASK::_IS_PED_ARRESTING_ANY_PED"' # (entity) -> bool
+---| '"TASK::_IS_PED_LOOKING_AT_COORD"' # (entity, vector, number) -> bool
+---| '"TASK::_IS_SCENARIO_POINT_ACTIVE"' # (entity) -> bool
+---| '"TASK::_IS_SCENARIO_POINT_FLAG_SET"' # (any, integer, integer) -> bool
+---| '"TASK::_PED_IS_IN_SCENARIO_BASE"' # (entity) -> bool
+---| '"TASK::_REQUEST_CARRIABLE_CONFIG"' # (hash, entity) -> nothing
+---| '"TASK::_SET_FISHING_BAIT"' # (entity, integer, bool) -> bool
+---| '"TASK::_SET_ITEM_INTERACTION_STATE"' # (entity, hash, number) -> nothing
+---| '"TASK::_SET_SCENARIO_GROUP_ENABLED_HASH"' # (hash, bool) -> nothing
+---| '"TASK::_SET_SCENARIO_POINT_ACTIVE"' # (entity, bool) -> nothing
+---| '"TASK::_SET_SCENARIO_POINT_FLAG"' # (entity, integer, bool) -> nothing
+---| '"TASK::_TASK_BOARD_VEHICLE"' # (entity, entity, integer, integer, number, integer) -> nothing
+---| '"TASK::_TASK_DISEMBARK_VEHICLE"' # (entity, entity, integer, integer, number, integer) -> nothing
+---| '"TASK::_TASK_FORCE_FIRE_AT_ENTITY_WHILE_AIMING"' # (entity, entity, integer, integer, bool) -> nothing
+---| '"TASK::_TASK_GUARD_DEFENSIVE_AREA"' # (entity, integer, entity, number, number, integer) -> nothing
+---| '"TASK::_TASK_INTIMIDATED_2"' # (entity, entity, integer, bool, bool, bool, bool, bool) -> bool
+---| '"TASK::_TASK_JUMP_2"' # (entity, vector, entity) -> nothing
+---| '"TASK::_TASK_KNOCKED_OUT_SET_DURATION"' # (entity, integer) -> nothing
+---| '"TASK::_TASK_KNOCKED_OUT_SET_TUNING"' # (entity, number) -> nothing
+---| '"TASK::_TASK_MOVE_TO_PED_WITH_PARAMS"' # (entity, entity, integer, any, number, integer, entity) -> nothing
+---| '"TASK::_TASK_MOVE_WHILE_AIMING_AT_ENTITY"' # (entity, vector, entity, number, number, integer, integer, hash, entity) -> nothing
+---| '"TASK::_TASK_PERFORM_SEQUENCE_2"' # (entity, integer, number, number) -> nothing
+---| '"TASK::_TASK_PUT_PED_DIRECTLY_INTO_COVER_FROM_COORDS"' # (entity, entity, entity, vector, vector, integer, bool, any, bool, bool, integer, bool, bool, bool) -> nothing
+---| '"TASK::_TASK_START_SCENARIO_IN_PLACE_2"' # (entity, entity, any, integer, bool, number, bool) -> nothing
+---| '"TASK::_TASK_VEHICLE_ADD_NEXT_DESTINATION"' # (entity, vector) -> nothing
+---| '"TASK::_TASK_VEHICLE_DRIVE_TO_COORD_2"' # (entity, vector, number, integer, integer, number, number) -> nothing
+---| '"TASK::_TASK_VEHICLE_DRIVE_TO_DESTINATION_2"' # (entity, vector, number, hash, integer, number, number) -> nothing
+---| '"TASK::_TASK_VEHICLE_DRIVE_TO_POINT_2"' # (entity, vector, number, number, hash) -> nothing
+---| '"TXD::DOES_STREAMED_TXD_EXIST"' # (hash) -> bool
+---| '"TXD::HAS_STREAMED_TXD_LOADED"' # (hash) -> bool
+---| '"TXD::REQUEST_STREAMED_TXD"' # (hash, bool) -> nothing
+---| '"TXD::SET_STREAMED_TXD_AS_NO_LONGER_NEEDED"' # (any) -> nothing
+---| '"UIAPPS::_CLOSE_ALL_UIAPPS"' # () -> bool
+---| '"UIEVENTS::EVENTS_UI_IS_PENDING"' # (hash) -> bool
+---| '"UIEVENTS::EVENTS_UI_PEEK_MESSAGE"' # (hash, any) -> bool
+---| '"UIEVENTS::EVENTS_UI_POP_MESSAGE"' # (hash) -> nothing
+---| '"UILOG::_UILOG_CLEAR_CACHED_OBJECTIVE"' # () -> nothing
+---| '"UILOG::_UILOG_PRINT_CACHED_OBJECTIVE"' # (integer) -> nothing
+---| '"UNLOCK::UNLOCK_IS_UNLOCKED"' # (hash, integer) -> bool
+---| '"UNLOCK::UNLOCK_IS_VISIBLE"' # (hash, integer) -> bool
+---| '"UNLOCK::_UNLOCK_IS_LOOTABLE"' # (integer, hash) -> bool
+---| '"UNLOCK::_UNLOCK_IS_NEW"' # (integer, hash) -> bool
+---| '"VEHICLE::ARE_ANY_VEHICLE_SEATS_FREE"' # (entity, bool) -> bool
+---| '"VEHICLE::ARE_PLANE_CONTROL_PANELS_INTACT"' # (entity, bool) -> bool
+---| '"VEHICLE::ARE_WINGS_OF_PLANE_INTACT"' # (entity) -> bool
+---| '"VEHICLE::ATTACH_CONTAINER_TO_HANDLER_FRAME_WHEN_LINED_UP"' # (entity, entity) -> nothing
+---| '"VEHICLE::ATTACH_VEHICLE_TO_TRAILER"' # (entity, entity, number) -> nothing
+---| '"VEHICLE::BRING_VEHICLE_TO_HALT"' # (entity, number, integer, bool, bool) -> nothing
+---| '"VEHICLE::DELETE_ALL_TRAINS"' # () -> nothing
+---| '"VEHICLE::DELETE_MISSION_TRAIN"' # (any) -> nothing
+---| '"VEHICLE::DELETE_VEHICLE"' # not from Lua, take vh.delete(entity)
+---| '"VEHICLE::EXPLODE_VEHICLE"' # (entity, bool, bool, entity) -> nothing
+---| '"VEHICLE::GET_CLOSEST_VEHICLE"' # (vector, number, hash, integer) -> entity
+---| '"VEHICLE::GET_DRIVER_OF_VEHICLE"' # (entity) -> entity
+---| '"VEHICLE::GET_ENTITY_ATTACHED_TO_CARGOBOB"' # (entity) -> entity
+---| '"VEHICLE::GET_ENTITY_ATTACHED_TO_TOW_TRUCK"' # (entity) -> entity
+---| '"VEHICLE::GET_LANDING_GEAR_STATE"' # (entity) -> integer
+---| '"VEHICLE::GET_LAST_PED_IN_VEHICLE_SEAT"' # (entity, integer) -> entity
+---| '"VEHICLE::GET_NUMBER_OF_VEHICLE_COLOURS"' # (entity) -> integer
+---| '"VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS"' # (entity) -> integer
+---| '"VEHICLE::GET_PED_IN_VEHICLE_SEAT"' # (entity, integer) -> entity
+---| '"VEHICLE::GET_TRAIN_CARRIAGE"' # (entity, integer) -> entity
+---| '"VEHICLE::GET_VEHICLE_ACCELERATION"' # (entity, integer) -> number
+---| '"VEHICLE::GET_VEHICLE_ATTACHED_TO_CARGOBOB"' # (entity) -> entity
+---| '"VEHICLE::GET_VEHICLE_BODY_HEALTH"' # (entity) -> number
+---| '"VEHICLE::GET_VEHICLE_COLOURS"' # (entity, any, any) -> nothing
+---| '"VEHICLE::GET_VEHICLE_DOORS_LOCKED_FOR_PLAYER"' # (entity, entity) -> bool
+---| '"VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS"' # (entity) -> integer
+---| '"VEHICLE::GET_VEHICLE_ENGINE_HEALTH"' # (entity) -> number
+---| '"VEHICLE::GET_VEHICLE_ENVEFF_SCALE"' # (entity) -> number
+---| '"VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED"' # (entity) -> number
+---| '"VEHICLE::GET_VEHICLE_INDIVIDUAL_DOOR_LOCK_STATUS"' # (entity, integer) -> integer
+---| '"VEHICLE::GET_VEHICLE_IS_DUMMY"' # (any) -> bool
+---| '"VEHICLE::GET_VEHICLE_LAYOUT_HASH"' # (entity) -> hash
+---| '"VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS"' # (entity) -> integer
+---| '"VEHICLE::GET_VEHICLE_MODEL_NUMBER_OF_SEATS"' # (hash) -> integer
+---| '"VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS"' # (entity) -> integer
+---| '"VEHICLE::GET_VEHICLE_NUM_OF_BROKEN_LOOSEN_PARTS"' # (entity) -> number
+---| '"VEHICLE::GET_VEHICLE_NUM_OF_BROKEN_OFF_PARTS"' # (entity) -> integer
+---| '"VEHICLE::GET_VEHICLE_PETROL_TANK_HEALTH"' # (entity) -> number
+---| '"VEHICLE::GET_VEHICLE_PLATE_TYPE"' # (entity) -> hash
+---| '"VEHICLE::GET_VEHICLE_TRAILER_VEHICLE"' # (entity, any) -> bool
+---| '"VEHICLE::GET_VEHICLE_TYRES_CAN_BURST"' # (entity) -> bool
+---| '"VEHICLE::HAS_INSTANT_FILL_VEHICLE_POPULATION_FINISHED"' # () -> bool
+---| '"VEHICLE::HAS_VEHICLE_ASSET_LOADED"' # (integer) -> bool
+---| '"VEHICLE::INSTANTLY_FILL_VEHICLE_POPULATION"' # () -> nothing
+---| '"VEHICLE::IS_ENTITY_ATTACHED_TO_HANDLER_FRAME"' # (entity, entity) -> bool
+---| '"VEHICLE::IS_ENTRY_POINT_FOR_SEAT_CLEAR"' # (entity, entity, integer, bool, bool) -> bool
+---| '"VEHICLE::IS_HELI_PART_BROKEN"' # (entity, bool, bool, bool) -> bool
+---| '"VEHICLE::IS_THIS_MODEL_A_BOAT"' # (hash) -> bool
+---| '"VEHICLE::IS_THIS_MODEL_A_TRAIN"' # (hash) -> bool
+---| '"VEHICLE::IS_VEHICLE_ALARM_ACTIVATED"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_A_CONVERTIBLE"' # (entity, bool) -> bool
+---| '"VEHICLE::IS_VEHICLE_DOOR_FULLY_OPEN"' # (entity, integer) -> bool
+---| '"VEHICLE::IS_VEHICLE_DRIVEABLE"' # (entity, bool, bool) -> bool
+---| '"VEHICLE::IS_VEHICLE_EXTRA_TURNED_ON"' # (entity, integer) -> bool
+---| '"VEHICLE::IS_VEHICLE_IN_BURNOUT"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_MODEL"' # (entity, hash) -> bool
+---| '"VEHICLE::IS_VEHICLE_ON_ALL_WHEELS"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_SEAT_FREE"' # (entity, integer) -> bool
+---| '"VEHICLE::IS_VEHICLE_SIREN_AUDIO_ON"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_SIREN_ON"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_SPRAYABLE"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_STOLEN"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_STOPPED"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_STOPPED_AT_TRAFFIC_LIGHTS"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_STUCK_ON_ROOF"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_STUCK_TIMER_UP"' # (entity, integer, integer) -> bool
+---| '"VEHICLE::IS_VEHICLE_TYRE_BURST"' # (entity, integer, bool) -> bool
+---| '"VEHICLE::IS_VEHICLE_WEAPON_DISABLED"' # (entity) -> bool
+---| '"VEHICLE::IS_VEHICLE_WINDOW_INTACT"' # (entity, integer) -> bool
+---| '"VEHICLE::IS_VEHICLE_WRECKED"' # (entity) -> bool
+---| '"VEHICLE::LOWER_FORKLIFT_FORKS"' # (entity) -> nothing
+---| '"VEHICLE::MODIFY_VEHICLE_TOP_SPEED"' # (entity, number) -> nothing
+---| '"VEHICLE::REMOVE_VEHICLE_ASSET"' # (integer) -> nothing
+---| '"VEHICLE::REMOVE_VEHICLE_COMBAT_AVOIDANCE_AREA"' # (integer) -> nothing
+---| '"VEHICLE::REMOVE_VEHICLE_WINDOW"' # (entity, integer) -> nothing
+---| '"VEHICLE::REQUEST_VEHICLE_ASSET"' # (hash, integer) -> nothing
+---| '"VEHICLE::REQUEST_VEHICLE_HIGH_DETAIL_MODEL"' # (entity) -> nothing
+---| '"VEHICLE::RESET_VEHICLE_STUCK_TIMER"' # (entity, integer) -> nothing
+---| '"VEHICLE::RESET_VEHICLE_WHEELS"' # (entity, bool) -> nothing
+---| '"VEHICLE::ROLL_DOWN_WINDOW"' # (entity, integer) -> nothing
+---| '"VEHICLE::ROLL_DOWN_WINDOWS"' # (entity) -> nothing
+---| '"VEHICLE::ROLL_UP_WINDOW"' # (entity, integer) -> nothing
+---| '"VEHICLE::SET_ALLOW_VEHICLE_EXPLODES_ON_CONTACT"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_ALL_VEHICLE_GENERATORS_ACTIVE"' # () -> nothing
+---| '"VEHICLE::SET_ALL_VEHICLE_GENERATORS_ACTIVE_IN_AREA"' # (vector, vector, bool, bool) -> nothing
+---| '"VEHICLE::SET_AMBIENT_VEHICLE_RANGE_MULTIPLIER_THIS_FRAME"' # (number) -> nothing
+---| '"VEHICLE::SET_BOAT_ANCHOR"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_BOAT_DISABLE_AVOIDANCE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_BOAT_IGNORE_LAND_PROBES"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_BOAT_LOW_LOD_ANCHOR_DISTANCE"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_BOAT_REMAINS_ANCHORED_WHILE_PLAYER_IS_DRIVER"' # (entity, bool, bool) -> nothing
+---| '"VEHICLE::SET_BOAT_SINKS_WHEN_WRECKED"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_CAN_ADJUST_GROUND_CLEARANCE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_DISABLE_RANDOM_TRAINS_THIS_FRAME"' # (bool) -> nothing
+---| '"VEHICLE::SET_DISABLE_SUPERDUMMY"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_DISABLE_VEHICLE_ENGINE_FIRES"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_DAMAGE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_FIRES"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_DONT_ALLOW_PLAYER_TO_ENTER_VEHICLE_IF_LOCKED_FOR_PLAYER"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_DOOR_ALLOWED_TO_BE_BROKEN_OFF"' # (entity, integer, bool) -> nothing
+---| '"VEHICLE::SET_ENABLE_VEHICLE_SLIPSTREAMING"' # (bool) -> nothing
+---| '"VEHICLE::SET_FORCE_HD_VEHICLE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_FORCE_VEHICLE_ENGINE_DAMAGE_BY_BULLET"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_MISSION_TRAIN_AS_NO_LONGER_NEEDED"' # (any, bool) -> nothing
+---| '"VEHICLE::SET_MISSION_TRAIN_COORDS"' # (entity, vector, number) -> nothing
+---| '"VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME"' # (number) -> nothing
+---| '"VEHICLE::SET_RANDOM_BOATS"' # (bool) -> nothing
+---| '"VEHICLE::SET_RANDOM_TRAINS"' # (bool) -> nothing
+---| '"VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME"' # (number) -> nothing
+---| '"VEHICLE::SET_SPECIAL_FLIGHT_MODE_RATIO"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_TRAIN_CRUISE_SPEED"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_TRAIN_SPEED"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_TRAIN_STOPS_FOR_STATIONS"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_TRANSFORM_RATE_FOR_ANIMATION"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ACTIVE_DURING_PLAYBACK"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ACTIVE_FOR_PED_NAVIGATION"' # (entity, integer) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ACT_AS_IF_HAS_SIREN_ON"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ACT_AS_IF_HIGH_SPEED_FOR_FRAG_SMASHING"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_AI_CAN_USE_EXCLUSIVE_SEATS"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ALARM"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ALLOW_HOMING_MISSLE_LOCKON"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ALLOW_HOMING_MISSLE_LOCKON_SYNCED"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_AUTOMATICALLY_ATTACHES"' # (entity, bool, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_BODY_HEALTH"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_BURNOUT"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_CAN_BE_TARGETTED"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_CAN_BE_USED_BY_FLEEING_PEDS"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_CAN_BREAK"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME"' # (number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DIRT_LEVEL"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOORS_LOCKED"' # (entity, integer) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOORS_LOCKED_FOR_PLAYER"' # (any, any, any, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOORS_SHUT"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOOR_BROKEN"' # (entity, integer, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOOR_CONTROL"' # (entity, integer, integer, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOOR_LATCHED"' # (entity, integer, bool, bool, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOOR_OPEN"' # (entity, integer, bool, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_DOOR_SHUT"' # (entity, integer, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ENGINE_CAN_DEGRADE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ENGINE_HEALTH"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ENGINE_ON"' # (entity, bool, bool, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_EXCLUSIVE_DRIVER"' # (entity, entity, integer) -> nothing
+---| '"VEHICLE::SET_VEHICLE_EXPLODES_ON_HIGH_EXPLOSION_DAMAGE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_FIXED"' # (entity) -> nothing
+---| '"VEHICLE::SET_VEHICLE_FORWARD_SPEED"' # (entity, number, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_FRICTION_OVERRIDE"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_FULLBEAM"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_GRAVITY"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_HANDBRAKE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_HAS_STRONG_AXLES"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_HAS_UNBREAKABLE_LIGHTS"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_INDICATOR_LIGHTS"' # (entity, bool, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_INDIVIDUAL_DOORS_LOCKED"' # (entity, integer, integer) -> nothing
+---| '"VEHICLE::SET_VEHICLE_INFLUENCES_WANTED_LEVEL"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_INTERIORLIGHT"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_IS_CONSIDERED_BY_PLAYER"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_IS_RACING"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_IS_STOLEN"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_KEEP_ENGINE_ON_WHEN_ABANDONED"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_LIGHTS"' # (entity, integer) -> nothing
+---| '"VEHICLE::SET_VEHICLE_LIGHT_MULTIPLIER"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_LIMIT_SPEED_WHEN_PLAYER_INACTIVE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_LOD_MULTIPLIER"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_MAX_SPEED"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_MODEL_IS_SUPPRESSED"' # (hash, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_MOD_KIT"' # (entity, integer) -> nothing
+---| '"VEHICLE::SET_VEHICLE_NOT_STEALABLE_AMBIENTLY"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY"' # (entity, bool, integer, bool) -> bool
+---| '"VEHICLE::SET_VEHICLE_OUT_OF_CONTROL"' # (entity, bool, bool, entity) -> nothing
+---| '"VEHICLE::SET_VEHICLE_PETROL_TANK_HEALTH"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_PROVIDES_COVER"' # (entity, bool, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_SHOOT_AT_TARGET"' # (entity, entity, entity, bool, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_STAYS_FROZEN_WHEN_CLEANED_UP"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_STEER_BIAS"' # (entity, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_STOP_INSTANTLY_WHEN_PLAYER_INACTIVE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_STRONG"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_TYRES_CAN_BURST"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_TYRE_BURST"' # (entity, integer, bool, number) -> nothing
+---| '"VEHICLE::SET_VEHICLE_TYRE_FIXED"' # (entity, integer) -> nothing
+---| '"VEHICLE::SET_VEHICLE_UNDRIVEABLE"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_WHEELS_CAN_BREAK"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_WHEELS_CAN_BREAK_OFF_WHEN_BLOW_UP"' # (entity, bool) -> nothing
+---| '"VEHICLE::SET_WHEELIE_ENABLED"' # (entity, bool) -> nothing
+---| '"VEHICLE::SKIP_TIME_IN_PLAYBACK_RECORDED_VEHICLE"' # (entity, number) -> nothing
+---| '"VEHICLE::STOP_BRINGING_VEHICLE_TO_HALT"' # (entity) -> nothing
+---| '"VEHICLE::STOP_PLAYBACK_RECORDED_VEHICLE"' # (entity) -> nothing
+---| '"VEHICLE::SUPPRESS_NEONS_ON_VEHICLE"' # (entity, bool) -> nothing
+---| '"VEHICLE::TRACK_VEHICLE_VISIBILITY"' # (entity) -> nothing
+---| '"VEHICLE::VI_CREATE_VEHICLE_ASYNC"' # (any, any, any, any, any, any, any, any, any, any, any, any, any, integer) -> integer
+---| '"VEHICLE::_GET_NUM_CARS_FROM_TRAIN_CONFIG"' # (hash) -> hash
+---| '"VEHICLE::_GET_TRAIN_CAR"' # (entity) -> entity
+---| '"VEHICLE::_GET_TRAIN_CARRIAGE_TRAILER_NUMBER"' # (entity) -> integer
+---| '"VEHICLE::_GET_TRAIN_MODEL_FROM_TRAIN_CONFIG_BY_CAR_INDEX"' # (hash, integer) -> hash
+---| '"VEHICLE::_HAS_TRAIN_LOADED"' # (entity) -> bool
+---| '"VEHICLE::_IS_BOAT_GROUNDED"' # (entity, number, number) -> bool
+---| '"VEHICLE::_IS_VEHICLE_BROUGHT_TO_HALT"' # (entity) -> bool
+---| '"VEHICLE::_IS_VEHICLE_DOOR_BROKEN"' # (entity, integer) -> bool
+---| '"VEHICLE::_POP_VOLUME_COMPONENT_TYPE_C2"' # (integer) -> bool
+---| '"VEHICLE::_SET_ALL_VEHICLE_GENERATORS_DISABLED_FOR_VOLUME"' # (integer, bool, bool) -> nothing
+---| '"VEHICLE::_SET_CARGO_COMPARTMENT_OPEN"' # (entity, bool, bool, integer) -> nothing
+---| '"VEHICLE::_SET_EMERGENCY_VEHICLE_SIREN_STATE"' # (entity, integer, integer, integer) -> nothing
+---| '"VEHICLE::_SET_TRAIN_DESTRUCTION_ENABLED"' # (entity, bool) -> nothing
+---| '"VEHICLE::_SET_TRAIN_LEAVE_STATION"' # (entity) -> nothing
+---| '"VEHICLE::_SET_VEHICLE_MUD_LEVEL"' # (entity, number) -> nothing
+---| '"VEHICLE::_SET_VEHICLE_ROAD_LINK_FORCED"' # (entity, vector, vector) -> nothing
+---| '"VEHICLE::_SET_VEHICLE_WET_LEVEL"' # (entity, number) -> nothing
+---| '"VEHICLE::_TRIGGER_TRAIN_WHISTLE"' # (entity, integer, bool, bool) -> nothing
+---| '"VOLUME::CREATE_VOLUME_AGGREGATE"' # () -> integer
+---| '"VOLUME::DELETE_VOLUME"' # (integer) -> nothing
+---| '"VOLUME::DOES_VOLUME_EXIST"' # (integer) -> bool
+---| '"VOLUME::GET_VOLUME_COORDS"' # (integer) -> vector
+---| '"VOLUME::GET_VOLUME_LOCK_REQUEST_STATUS"' # (integer) -> integer
+---| '"VOLUME::GET_VOLUME_ROTATION"' # (integer) -> vector
+---| '"VOLUME::GET_VOLUME_SCALE"' # (integer) -> vector
+---| '"VOLUME::IS_POINT_IN_VOLUME"' # (integer, vector) -> bool
+---| '"VOLUME::SET_VOLUME_COORDS"' # (integer, vector) -> bool
+---| '"VOLUME::SET_VOLUME_ROTATION"' # (integer, vector) -> bool
+---| '"VOLUME::SET_VOLUME_SCALE"' # (integer, vector) -> bool
+---| '"VOLUME::_ADD_BOUNDS_TO_AGGREGATE_VOLUME"' # (integer, integer) -> nothing
+---| '"VOLUME::_CREATE_ANTI_GRIEF_VOLUME"' # (hash, vector, vector, vector, bool) -> integer
+---| '"VOLUME::_CREATE_SPEED_VOLUME"' # (any, vector, vector, vector, any, any, any, bool, bool) -> integer
+---| '"VOLUME::_CREATE_VOLUME_BY_HASH"' # (hash, vector, vector, vector) -> integer
+---| '"VOLUME::_GET_VOLUME_BOUNDS"' # (integer, any, any) -> nothing
+---| '"VOLUME::_IS_VOLUME_LOCK_REQUEST_VALID_2"' # (integer) -> bool
+---| '"VOLUME::_MODIFY_VOLUME_LOCK_LOCATION"' # (integer, vector) -> nothing
+---| '"VOLUME::_RELEASE_LOCK_VOLUME"' # (integer, integer) -> nothing
+---| '"WATER::GET_WATER_HEIGHT"' # (vector, any) -> bool
+---| '"WATER::GET_WATER_HEIGHT_NO_WAVES"' # (vector, any) -> bool
+---| '"WATER::SET_CALMED_WAVE_HEIGHT_SCALER"' # (number) -> nothing
+---| '"WATER::TEST_VERTICAL_PROBE_AGAINST_ALL_WATER"' # (vector, integer, any) -> hash
+---| '"WEAPON::CLEAR_PED_LAST_WEAPON_DAMAGE"' # (entity) -> nothing
+---| '"WEAPON::GET_BEST_PED_SHORTARM_GUID"' # (entity, any, bool, bool) -> nothing
+---| '"WEAPON::GET_BEST_PED_WEAPON"' # (entity, bool, bool) -> hash
+---| '"WEAPON::GET_CURRENT_PED_VEHICLE_WEAPON"' # (entity, any) -> bool
+---| '"WEAPON::GET_CURRENT_PED_WEAPON"' # not from Lua, take vh.weapon(ped)
+---| '"WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX"' # (entity, integer) -> entity
+---| '"WEAPON::GET_MAX_AMMO"' # (entity, any, hash) -> bool
+---| '"WEAPON::GET_MAX_AMMO_IN_CLIP"' # (entity, hash) -> integer
+---| '"WEAPON::GET_PED_AMMO_BY_TYPE"' # (entity, hash) -> integer
+---| '"WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON"' # (entity, hash) -> hash
+---| '"WEAPON::GET_PED_WEAPON_GUID_AT_ATTACH_POINT"' # (entity, integer, integer, bool) -> bool
+---| '"WEAPON::GET_WEAPONTYPE_GROUP"' # (hash) -> hash
+---| '"WEAPON::GET_WEAPON_OBJECT_FROM_PED"' # (entity) -> entity
+---| '"WEAPON::GET_WEAPON_OBJECT_TINT_INDEX"' # (entity) -> integer
+---| '"WEAPON::HAS_PED_GOT_WEAPON"' # (entity, hash, integer, bool) -> bool
+---| '"WEAPON::HAS_VEHICLE_GOT_PROJECTILE_ATTACHED"' # (entity, entity, hash, integer) -> bool
+---| '"WEAPON::HIDE_PED_WEAPON_FOR_SCRIPTED_CUTSCENE"' # (entity, integer) -> nothing
+---| '"WEAPON::IS_PED_ARMED"' # (entity, integer) -> bool
+---| '"WEAPON::IS_PED_CARRYING_WEAPON"' # (entity, hash) -> bool
+---| '"WEAPON::IS_PED_WEAPON_READY_TO_SHOOT"' # (entity) -> bool
+---| '"WEAPON::IS_WEAPON_A_GUN"' # (hash) -> bool
+---| '"WEAPON::IS_WEAPON_MELEE_WEAPON"' # (hash) -> bool
+---| '"WEAPON::IS_WEAPON_PISTOL"' # (hash) -> bool
+---| '"WEAPON::IS_WEAPON_REPEATER"' # (hash) -> bool
+---| '"WEAPON::IS_WEAPON_REVOLVER"' # (hash) -> bool
+---| '"WEAPON::IS_WEAPON_RIFLE"' # (hash) -> bool
+---| '"WEAPON::IS_WEAPON_SHOTGUN"' # (hash) -> bool
+---| '"WEAPON::IS_WEAPON_VALID"' # (hash) -> bool
+---| '"WEAPON::MAKE_PED_DROP_WEAPON"' # (entity, bool, integer, bool, bool) -> entity
+---| '"WEAPON::MAKE_PED_RELOAD"' # (entity) -> bool
+---| '"WEAPON::SET_ALLOW_ANY_WEAPON_DROP"' # (entity, bool) -> nothing
+---| '"WEAPON::SET_AMMO_IN_CLIP"' # (entity, hash, integer) -> bool
+---| '"WEAPON::SET_CURRENT_PED_VEHICLE_WEAPON"' # (entity, hash) -> bool
+---| '"WEAPON::SET_CURRENT_PED_WEAPON"' # (entity, hash, bool, integer, bool, bool, integer) -> nothing
+---| '"WEAPON::SET_CURRENT_PED_WEAPON_BY_GUID"' # (entity, any, bool, integer, bool, bool, integer) -> nothing
+---| '"WEAPON::SET_PED_AMMO_BY_TYPE"' # (entity, hash, integer, hash) -> nothing
+---| '"WEAPON::SET_PED_CHANCE_OF_FIRING_BLANKS"' # (entity, number, number) -> nothing
+---| '"WEAPON::SET_PED_CURRENT_WEAPON_VISIBLE"' # (entity, bool, bool, bool) -> nothing
+---| '"WEAPON::SET_PED_DROPS_INVENTORY_WEAPON"' # (entity, hash, vector, bool) -> nothing
+---| '"WEAPON::SET_PED_DROPS_WEAPONS_WHEN_DEAD"' # (entity, integer, bool) -> nothing
+---| '"WEAPON::SET_PED_INFINITE_AMMO_CLIP"' # (entity, bool) -> nothing
+---| '"WEAPON::VI_CREATE_WORLD_ITEM_ASYNC"' # (any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, integer) -> integer
+---| '"WEAPON::VI_GIVE_ITEM_TO_PED_ASYNC"' # (entity, any, any, any, any, any, any, any, integer) -> integer
+---| '"WEAPON::_GET_AMMO_IN_CLIP_BY_INVENTORY_UID"' # (entity, any, any) -> bool
+---| '"WEAPON::_GET_AMMO_IN_PED_WEAPON_FROM_GUID"' # (entity, any) -> integer
+---| '"WEAPON::_GET_AMMO_RECOMMENDED_TYPE_FOR_WEAPON"' # (hash) -> hash
+---| '"WEAPON::_GET_BEST_PED_WEAPON_IN_GROUP"' # (entity, hash, bool, bool) -> hash
+---| '"WEAPON::_GET_BEST_PED_WEAPON_IN_INVENTORY"' # (entity, bool, any, bool) -> nothing
+---| '"WEAPON::_GET_CURRENT_AMMO_TYPE_FROM_GUID"' # (entity, any) -> hash
+---| '"WEAPON::_GET_CURRENT_PED_WEAPON_AMMO_TYPE"' # (entity, entity) -> hash
+---| '"WEAPON::_GET_DEFAULT_UNARMED_WEAPON_HASH"' # (entity) -> hash
+---| '"WEAPON::_GET_PED_CURRENT_HELD_WEAPON"' # (entity) -> hash
+---| '"WEAPON::_GIVE_WEAPON_COLLECTION_TO_PED"' # (entity, hash, hash) -> nothing
+---| '"WEAPON::_HIDE_PED_WEAPONS"' # (entity, integer, bool) -> nothing
+---| '"WEAPON::_IS_PED_CURRENT_WEAPON_HOLSTERED"' # (entity) -> bool
+---| '"WEAPON::_IS_WEAPON_BINOCULARS"' # (hash) -> bool
+---| '"WEAPON::_IS_WEAPON_KIT"' # (hash) -> bool
+---| '"WEAPON::_IS_WEAPON_KIT_2"' # (hash) -> bool
+---| '"WEAPON::_IS_WEAPON_KNIFE"' # (hash) -> bool
+---| '"WEAPON::_IS_WEAPON_ONE_HANDED"' # (hash) -> bool
+---| '"WEAPON::_IS_WEAPON_SILENT"' # (hash) -> bool
+---| '"WEAPON::_IS_WEAPON_SNIPER"' # (hash) -> bool
+---| '"WEAPON::_IS_WEAPON_THROWABLE"' # (hash) -> bool
+---| '"WEAPON::_IS_WEAPON_TWO_HANDED"' # (hash) -> bool
+---| '"WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON"' # (entity) -> bool
+---| '"WEAPON::_REMOVE_ALL_PED_AMMO"' # (entity) -> nothing
+---| '"WEAPON::_REMOVE_WEAPON_FROM_PED_BY_GUID"' # (entity, any, hash) -> integer
+---| '"WEAPON::_SET_AMMO_TYPE_FOR_PED_WEAPON"' # (entity, hash, hash) -> nothing
+---| '"WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY"' # (entity, integer, bool) -> nothing
+---| '"_UNNAMED::INVENTORY_IS_PLAYER_INVENTORY_MIRRORING_TRANSACTIONS"' # () -> bool
+---| '"_UNNAMED::VI_NOTIFY_SCRIPT_FIELD_CHANGED"' # (any) -> nothing
+---| '"_UNNAMED::VI_REGISTER_UI_BINDING_ROOT"' # (integer, any) -> nothing
+---| '"_UNNAMED::_ABSOLVE_PED_FROM_WITNESSES"' # (entity, integer, bool) -> nothing
+---| '"_UNNAMED::_ACQUIRE_SCOPED_RESOURCE_KEY"' # (integer) -> integer
+---| '"_UNNAMED::_ADD_INTERACTION_ACTION_FLAG"' # (integer, hash) -> nothing
+---| '"_UNNAMED::_ADD_INTERACTION_PROMPT_FLAG"' # (integer, hash) -> nothing
+---| '"_UNNAMED::_ADD_INVENTORY_ITEM_TO_PED"' # (entity, integer, any, integer) -> integer
+---| '"_UNNAMED::_ADD_MAP_STATE_REQUEST"' # (integer, integer, integer, integer, bool, bool, number, integer) -> nothing
+---| '"_UNNAMED::_ADD_VOLUME_KEY"' # (integer, integer) -> nothing
+---| '"_UNNAMED::_APPLY_PENDING_STAGE_REQUESTS"' # (bool) -> nothing
+---| '"_UNNAMED::_APPLY_PRESET_TO_SCRIPT_AREA"' # (integer, hash) -> bool
+---| '"_UNNAMED::_APPLY_VEHICLE_PRESET_BY_HASH"' # (entity, integer) -> nothing
+---| '"_UNNAMED::_ASSOCIATE_SCRIPT_CONTEXT_KEYS"' # (hash, hash, integer) -> nothing
+---| '"_UNNAMED::_BAKE_VEHICLE_SETUP_FROM_DATA"' # (integer, integer, any) -> hash
+---| '"_UNNAMED::_CANCEL_SCRIPT_CALLBACK"' # (any) -> nothing
+---| '"_UNNAMED::_CANCEL_STAGE_REQUEST"' # (integer, bool, bool) -> nothing
+---| '"_UNNAMED::_CHANGE_PLAYER_TO_PED"' # (integer, entity, bool, bool, bool) -> bool
+---| '"_UNNAMED::_CLEANUP_BAKED_VEHICLE_SETUP"' # (integer) -> nothing
+---| '"_UNNAMED::_CLEAR_CHARACTER_STATE_FLAG_1A0_BY_NAME"' # (hash) -> nothing
+---| '"_UNNAMED::_CLEAR_CONTROL_OVERRIDE"' # (any, bool) -> nothing
+---| '"_UNNAMED::_CLEAR_PED_CONTROLLER_FLAG"' # (entity, integer) -> nothing
+---| '"_UNNAMED::_CLEAR_PED_LAW_RECORDS_FOR_FACTION"' # (entity, integer, bool, bool) -> nothing
+---| '"_UNNAMED::_CONVERT_DATE_TIME_TO_EPOCH_SECONDS"' # (any, integer, integer, integer, integer, integer, integer) -> nothing
+---| '"_UNNAMED::_COPY_PED_OUTFIT_TO_COLLECTION"' # (entity, integer) -> bool
+---| '"_UNNAMED::_DECREMENT_ENTITY_COUNTER"' # (entity) -> nothing
+---| '"_UNNAMED::_DISABLE_WORLD_LAYER"' # (integer, integer, integer) -> bool
+---| '"_UNNAMED::_DOES_CHARACTER_SCRIPT_BINDING_MATCH"' # (entity, integer, integer) -> bool
+---| '"_UNNAMED::_DOES_ENTITY_REFERENCE_EXIST"' # (integer) -> bool
+---| '"_UNNAMED::_ENABLE_WORLD_LAYER"' # (integer, integer, integer) -> bool
+---| '"_UNNAMED::_FIND_INTERACTION_ACTION_BY_INPUT"' # (integer, hash) -> integer
+---| '"_UNNAMED::_FIND_INTERACTION_ACTION_BY_NAME"' # (integer, hash) -> integer
+---| '"_UNNAMED::_FIND_SCRIPT_AREA_AT_COORDS"' # (vector) -> hash
+---| '"_UNNAMED::_FIND_SCRIPT_ENTITY_RECORD_ID"' # (entity) -> integer
+---| '"_UNNAMED::_GET_ACTIVE_MAP_STATE"' # (integer) -> hash
+---| '"_UNNAMED::_GET_ANIM_SCENE_ENTITY_BY_INDEX"' # (integer, integer) -> entity
+---| '"_UNNAMED::_GET_ANIM_SCENE_STATE"' # (integer) -> integer
+---| '"_UNNAMED::_GET_BOUNDING_RADIUS_OF_SCRIPT_AREA"' # (integer) -> number
+---| '"_UNNAMED::_GET_CONTROL_TARGET_ID_BY_KEY"' # (integer) -> integer
+---| '"_UNNAMED::_GET_CONTROL_TARGET_RATIO_E4"' # (any) -> number
+---| '"_UNNAMED::_GET_HOUR_FROM_EPOCH_SECONDS"' # (integer) -> integer
+---| '"_UNNAMED::_GET_INTERACTION_ACTION_BY_INDEX"' # (integer, integer) -> integer
+---| '"_UNNAMED::_GET_INTERACTION_ACTION_ID"' # (integer, hash) -> integer
+---| '"_UNNAMED::_GET_INTERACTION_ACTION_TYPE_3_VALUE"' # (integer) -> number
+---| '"_UNNAMED::_GET_LOCAL_PLAYER_RECORD_ID"' # () -> hash
+---| '"_UNNAMED::_GET_NAMED_CHARACTER_INDEXED_VALUE"' # (hash, bool) -> integer
+---| '"_UNNAMED::_GET_POSSIBLE_PRESETS_FOR_VEHICLE"' # (entity, any) -> nothing
+---| '"_UNNAMED::_GET_RUNTIME_TYPE_KEY"' # (any) -> integer
+---| '"_UNNAMED::_GET_SCOPED_BYTE_SETTING"' # (integer, bool) -> bool
+---| '"_UNNAMED::_GET_SCRIPT_AREA_NAME_HASH"' # (integer) -> integer
+---| '"_UNNAMED::_GET_SCRIPT_INSTANCE_GUID"' # (integer) -> entity
+---| '"_UNNAMED::_GET_SCRIPT_NAMED_ENTITY"' # (hash) -> entity
+---| '"_UNNAMED::_GET_SCRIPT_NAMED_SCENARIO_POINT"' # (hash) -> entity
+---| '"_UNNAMED::_GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY"' # (entity, integer) -> integer
+---| '"_UNNAMED::_GET_VOLUME_ID_BY_KEY"' # (integer) -> integer
+---| '"_UNNAMED::_HAS_FLOW_FLAG"' # (hash) -> bool
+---| '"_UNNAMED::_HAS_PLAYER_GOT_MISSION_INVENTORY"' # () -> bool
+---| '"_UNNAMED::_INVENTORY_GET_CHARACTER_INVENTORY_ID"' # (integer) -> integer
+---| '"_UNNAMED::_INVENTORY_GET_MISSION_INVENTORY_ID"' # (integer) -> integer
+---| '"_UNNAMED::_INVENTORY_GRANT_AWARD"' # (integer, any) -> integer
+---| '"_UNNAMED::_INVENTORY_IS_RESERVED_INVENTORY_ID"' # (integer) -> bool
+---| '"_UNNAMED::_IS_COMPOUND_FLAG_BY_INDEX_SET"' # (integer, integer) -> bool
+---| '"_UNNAMED::_IS_CONTROL_TARGET_FLAG_34_BIT_0_SET_WITH_FILTER"' # (any) -> bool
+---| '"_UNNAMED::_IS_INTERACTION_ACTION_FLAG_BIT_20_SET"' # (integer) -> bool
+---| '"_UNNAMED::_IS_SCRIPT_NAMED_PED_VALID_WITH_FLAGS"' # (hash, integer, bool) -> bool
+---| '"_UNNAMED::_PUSH_VOLUME_COMPONENT_TYPE_C2"' # (integer, any) -> bool
+---| '"_UNNAMED::_QUEUE_STAGE_UPDATE"' # (integer) -> nothing
+---| '"_UNNAMED::_QUEUE_STAGE_UPDATE_WITH_OPTIONS"' # (integer, integer) -> nothing
+---| '"_UNNAMED::_REGISTER_CONTROL_FLAG_REQUEST_EX"' # (hash, integer, integer) -> integer
+---| '"_UNNAMED::_REGISTER_ENTITY_CALLBACK"' # (entity, integer, any) -> entity
+---| '"_UNNAMED::_REGISTER_ENTITY_CALLBACK_CHANNEL_2"' # (entity, integer, any) -> entity
+---| '"_UNNAMED::_REGISTER_FLOW_FLAG"' # (any) -> hash
+---| '"_UNNAMED::_REGISTER_SCOPED_ENTITY_KEY"' # (integer, integer, integer, entity, integer) -> nothing
+---| '"_UNNAMED::_REGISTER_SCOPED_RESOURCE_KEY_ALIAS"' # (integer, integer, integer) -> nothing
+---| '"_UNNAMED::_RELEASE_OUTFIT_COLLECTION"' # (integer) -> nothing
+---| '"_UNNAMED::_RELEASE_SCOPED_RESOURCE_KEY"' # (integer) -> nothing
+---| '"_UNNAMED::_RELEASE_STAGE_NAMED_HANDLES"' # (hash, hash) -> nothing
+---| '"_UNNAMED::_REMOVE_MAP_STATE_REQUEST"' # (integer, integer, bool) -> nothing
+---| '"_UNNAMED::_REMOVE_OUTFIT_COLLECTION_ITEM"' # (integer, integer) -> bool
+---| '"_UNNAMED::_REMOVE_PLAYER_REASON_OVERRIDE"' # (integer, integer, integer) -> nothing
+---| '"_UNNAMED::_REMOVE_SCOPED_KEY_REGISTRATION"' # (integer, integer) -> nothing
+---| '"_UNNAMED::_REMOVE_VOLUME_BY_ID"' # (integer) -> integer
+---| '"_UNNAMED::_REMOVE_VOLUME_KEY"' # (integer, integer) -> nothing
+---| '"_UNNAMED::_REPORT_SCRIPT_STATE"' # (integer, integer, integer, integer, entity) -> nothing
+---| '"_UNNAMED::_RESET_PLAYER_PROFILE_SELECTION"' # (integer) -> nothing
+---| '"_UNNAMED::_SCHEDULE_SCRIPT_CALLBACK"' # (integer, any, integer, integer) -> hash
+---| '"_UNNAMED::_SET_ANIM_SCENE_FLAG_21B_BIT_5"' # (integer, bool) -> nothing
+---| '"_UNNAMED::_SET_ANIM_SCENE_MANAGER_SCENE_ID"' # (integer) -> nothing
+---| '"_UNNAMED::_SET_ANIM_SCENE_OPTION_VALUE"' # (integer, integer) -> nothing
+---| '"_UNNAMED::_SET_BLIP_CATEGORY_FLAG_BY_KEY"' # (hash, bool) -> nothing
+---| '"_UNNAMED::_SET_BLIP_LABEL_KEY"' # (integer, integer) -> nothing
+---| '"_UNNAMED::_SET_CHARACTER_STATE_FLAG_1A0_BY_NAME"' # (hash) -> nothing
+---| '"_UNNAMED::_SET_ENTITY_COORDS_NO_OFFSET_DEFERRED"' # (entity, vector, bool, bool, bool, number) -> nothing
+---| '"_UNNAMED::_SET_ENTITY_DISCOVERABLE_NAME"' # (entity, integer) -> nothing
+---| '"_UNNAMED::_SET_PED_CONTROLLER_FLAG"' # (entity, integer) -> nothing
+---| '"_UNNAMED::_SET_PED_CRIME_LIST_MEMBERSHIP"' # (entity, hash, bool) -> nothing
+---| '"_UNNAMED::_SET_PED_DISTRACTION_PROFILE"' # (entity, hash) -> nothing
+---| '"_UNNAMED::_SET_PED_SIDE_FLAGS"' # (entity, integer) -> nothing
+---| '"_UNNAMED::_SET_PED_TASK_DE_FLAG_1C0"' # (entity, bool) -> nothing
+---| '"_UNNAMED::_SET_SCRIPT_CONTEXT_FLAG"' # (integer, bool) -> nothing
+---| '"_UNNAMED::_SET_SCRIPT_CONTROL_OVERRIDE_FLAG"' # (any, any, bool) -> nothing
+---| '"_UNNAMED::_SET_SCRIPT_PLACEMENT_KEY"' # (integer, integer) -> nothing
+---| '"_UNNAMED::_SET_VEHICLE_COMPONENT_BYTE_3C00"' # (entity, integer) -> nothing
+---| '"_UNNAMED::_SET_VEHICLE_INDEXED_COMPONENT_VALUE_230"' # (entity, integer, integer) -> nothing
+---| '"_UNNAMED::_SET_VEHICLE_SCRIPT_FLAG_BY_INDEX"' # (entity, integer) -> nothing
+---| '"_UNNAMED::_SHOW_OBJECTIVE_TEXT"' # (any) -> nothing
+---| '"_UNNAMED::_SUBMIT_KEYED_SCRIPT_FIELD_REFERENCE"' # (integer, any) -> nothing
+---| '"_UNNAMED::_TRIGGER_NETWORK_SCRIPT_EVENT"' # (any, any, any) -> nothing
+---| '"_UNNAMED::_TRY_GET_CONTEXT_PLACEMENT_BY_KEYS"' # (integer, integer, any, any) -> bool
+---| '"_UNNAMED::_TRY_GET_PED_PAIR_MATCH_MASK"' # (entity, entity, any, any, bool) -> bool
+---| '"_UNNAMED::_UNREGISTER_ENTITY_CALLBACK"' # (entity, integer, entity) -> nothing
+---| '"_UNNAMED::_UNREGISTER_ENTITY_CALLBACK_CHANNEL_2"' # (entity, integer, entity) -> nothing

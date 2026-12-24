@@ -3,8 +3,10 @@
 // or asked for it; it reads the version names, says when a newer one is out and opens nothing, downloads nothing and
 // installs nothing. No data about the player is sent: a plain GET with a generic user agent.
 #pragma once
+#include <algorithm>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace vhupdate {
@@ -28,22 +30,23 @@ inline long versionNumber(const std::string& tag) {
     return parts[0] << 16 | parts[1] << 8 | parts[2];
 }
 
-// The value of "KEY": in one release object, from AT up to the object's end (string or true/false).
+// One value of the release list: the first "KEY": between AT and END, then the text between the quotes, or the bare word (true, a number)
+// up to the next comma or bracket. "" when the key is not there or no quote closes before END. Tag names hold no escapes.
 inline std::string field(const std::string& json, size_t at, size_t end, const char* key) {
-    const std::string k = std::string("\"") + key + "\":";
-    size_t p = json.find(k, at);
-    if (p == std::string::npos || p >= end) return {};
-    p += k.size();
-    while (p < end && json[p] == ' ') ++p;
-    if (p < end && json[p] == '"') {
-        const size_t q = json.find('"', p + 1);
-        return q == std::string::npos || q > end ? std::string() : json.substr(p + 1, q - p - 1);
+    const std::string_view part = std::string_view(json).substr((std::min)(at, json.size()), end > at ? end - at : 0);
+    const std::string name = "\"" + std::string(key) + "\":";
+    size_t from = part.find(name);
+    if (from == std::string_view::npos) return {};
+    from = part.find_first_not_of(" \t\r\n", from + name.size());
+    if (from == std::string_view::npos) return {};
+    if (part[from] == '"') {
+        const size_t close = part.find('"', from + 1);
+        return close == std::string_view::npos ? std::string() : std::string(part.substr(from + 1, close - from - 1));
     }
-    size_t q = p;
-    while (q < end && json[q] != ',' && json[q] != '}') ++q;
-    return json.substr(p, q - p);
+    std::string_view word = part.substr(from, part.find_first_of(",}", from) - from);
+    word = word.substr(0, word.find_last_not_of(" \t\r\n") + 1);
+    return std::string(word);
 }
-
 // GitHub's release list: each release has "tag_name", then "draft" and "prerelease". Strings in the list are escaped,
 // so a quoted key can only be a real key. Releases are taken in order, at most 30.
 inline std::vector<Release> parseReleases(const std::string& json) {

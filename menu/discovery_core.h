@@ -108,7 +108,7 @@ struct NativeScanDiagnostics {
     std::uint32_t capacity = 0;    // entry slots offered to the native
     std::uint64_t header0 = 0, header1 = 0;  // raw header cells after the call
     bool header0Changed = false, header1Changed = false;
-    std::uint64_t ret0 = 0, ret1 = 0;        // raw return cells (NativeDB says: no return value)
+    std::uint64_t ret0 = 0, ret1 = 0;        // raw return cells (the list of natives says: no return value)
     int fault = 0;                 // SEH code of the call, 0 = returned normally
     std::uint32_t changedCells = 0, changedBeyond = 0;
     std::uint32_t decoded = 0;     // entity references decoded from the buffer

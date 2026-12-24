@@ -1,0 +1,8 @@
+title: Cruise control
+Holds your speed so you can enjoy the view.
+do car: Get into a car and drive faster than 20 kph.
+do key on: Press {on}: the car holds this speed.
+{faster} and {slower} change it. How much one press is, you set on its page.
+The brake, the handbrake, leaving the car or a crash switches it off, at once. *Resume* takes the last speed up again.
+*On its own* it can do more: keep to the limit of the road, and keep a distance to the car ahead. Both are off at first.
+The *speed limiter* on its page works the other way round: you drive, but never faster than the set speed.

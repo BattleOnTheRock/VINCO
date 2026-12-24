@@ -1,4 +1,5 @@
 # Builds VINCO on every push and pull request and runs all tests (ROADMAP.md, P0 quality).
+# No step uses an action of somebody else: an action named by a tag runs whatever that tag points to that day.
 name: Build and test
 
 on:
@@ -25,19 +26,17 @@ jobs:
           git fetch -q --depth 1 --no-tags origin "${GITHUB_REF}"
           git checkout -q FETCH_HEAD
           git log -1 --format='%H %s'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
+      # Python comes with the runner. The feature specs are TOML: 3.11 is the first version that reads it.
+      - name: Python of the runner
+        shell: pwsh
+        run: python -c "import sys; print(sys.version); sys.exit(sys.version_info < (3, 11))"
+      # Prints every line of its log here; it also builds the 3D module (studio) and runs its tests.
       - name: Build, CTest and package (tools/build-windows.ps1)
         shell: pwsh
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-windows.ps1
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-windows.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Test-Path package\bin\VINCO\VincoStudio.dll)) { 'the package has no VincoStudio.dll'; exit 1 }
       - name: Release gate (tests, feature list, specs and wiki, privacy)
         shell: pwsh
         run: python -I tools\release_gate.py
-      - name: Upload the build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-logs
-          path: logs/
-          retention-days: 7
