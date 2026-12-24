@@ -1,3 +1,5 @@
+# Line ends stay LF on every checkout, on Windows as well: the mods, the tests and the build read files line by line.
+* text=auto eol=lf
 # Files whose SHA-256 is published (README, LIBRARY-SHA256SUMS.txt) are kept byte for byte on every checkout.
 LICENSE -text
 data/** -text
