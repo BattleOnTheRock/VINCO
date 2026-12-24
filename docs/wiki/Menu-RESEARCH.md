@@ -8,16 +8,17 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Background Discovery Logger | toggle | Released | normal | – |
-| Scan interval | choice | Released | normal | – |
-| Scan now | action | Released | normal | – |
-| Separate animals | toggle | Released | normal | – |
-| Read model traits (sex, seats) | toggle | Released | normal | – |
-| Max. plausible distance | choice | Released | normal | – |
-| Repeated after | choice | Released | normal | – |
-| Validated after | choice | Released | normal | – |
-| Validated needs | choice | Released | normal | – |
+| Background Discovery Logger | toggle | Stable | normal | – |
+| Scan interval | choice | Stable | normal | – |
+| Scan now | action | Stable | normal | – |
+| Separate animals | toggle | Stable | normal | – |
+| Read model traits (sex, seats) | toggle | Stable | normal | – |
+| Max. plausible distance | choice | Stable | normal | – |
+| Repeated after | choice | Stable | normal | – |
+| Validated after | choice | Stable | normal | – |
+| Validated needs | choice | Stable | normal | – |
 | Prop sweep (find props without aiming) | toggle | Lab | normal | – |
+| Open the model inspector | action | Released | normal | – |
 
 **Candidates**
 
@@ -31,15 +32,15 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Library reloads › REFRESH | action | Released | normal | – |
-| Library reloads › NAMES | action | Released | normal | – |
-| Library reloads › PICTURES | action | Released | normal | – |
-| Library reloads › ALL | action | Released | normal | – |
-| Library reloads › GUESSES | action | Released | normal | – |
-| Flush catalogue to disk | action | Released | normal | – |
-| Show catalogue folder | action | Released | normal | – |
-| Prop Library: add the dictionary's props | action | Released | normal | – |
-| Reset library search | action | Released | normal | – |
+| Library reloads › REFRESH | action | Stable | normal | – |
+| Library reloads › NAMES | action | Stable | normal | – |
+| Library reloads › PICTURES | action | Stable | normal | – |
+| Library reloads › ALL | action | Stable | normal | – |
+| Library reloads › GUESSES | action | Stable | normal | – |
+| Flush catalogue to disk | action | Stable | normal | – |
+| Show catalogue folder | action | Stable | normal | – |
+| Prop Library: add the dictionary's props | action | Stable | normal | – |
+| Reset library search | action | Stable | normal | – |
 | Panel: Statistics | action | Released | normal | – |
 
 ## Explorer
@@ -50,7 +51,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | Focus meter: read | action | Lab | normal | – |
 | Interior here: read id | action | Lab | normal | – |
-| Log position | action | Released | normal | – |
+| Note your position | action | Released | normal | – |
 | Raw native diagnostics | toggle | Released | normal | – |
 | Run nearby-native layout probe | action | Released | normal | – |
 | Nearby buffer layout | choice | Released | normal | – |
@@ -60,7 +61,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Weather reads › WEATHERS | action | Released | normal | – |
+| Weather reads › WEATHERS | action | Stable | normal | – |
 | Weather reads › POOLS | action | Released | normal | – |
 | Weather reads › STATE | action | Released | normal | – |
 
@@ -71,19 +72,19 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Recording | toggle | Stable | normal | – |
-| Sources › TRACER | toggle | Released | normal | – |
-| Sources › SCANS | toggle | Released | normal | – |
-| Sources › EVENTS | toggle | Released | normal | – |
-| Sources › MENU | toggle | Released | normal | – |
-| Sources › FAULTS | toggle | Released | normal | – |
+| Sources › TRACER | toggle | Stable | normal | – |
+| Sources › SCANS | toggle | Stable | normal | – |
+| Sources › EVENTS | toggle | Stable | normal | – |
+| Sources › MENU | toggle | Stable | normal | – |
+| Sources › FAULTS | toggle | Stable | normal | – |
 | Trace › Trace target | choice | Released | normal | – |
 | Trace › For | choice | Released | normal | – |
-| Trace › TYPE | action | Released | normal | – |
-| Trace › START | action | Released | normal | – |
-| Trace › COUNT | action | Released | normal | – |
-| Trace › STOP | action | Released | normal | – |
-| Clear live view | action | Released | normal | – |
-| Write log now | action | Released | normal | – |
+| Trace › TYPE | action | Stable | normal | – |
+| Trace › START | action | Stable | normal | – |
+| Trace › COUNT | action | Stable | normal | – |
+| Trace › STOP | action | Stable | normal | – |
+| Clear live view | action | Stable | normal | – |
+| Write log now | action | Stable | normal | – |
 
 ## Known gaps
 
@@ -98,7 +99,6 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Character height | unavailable | Released | normal | – |
 | Radio: choose station / off | unavailable | Released | normal | – |
 | Full object-pool scan unavailable: no verified object iterator (the sweep above covers what the rays hit) | unavailable | Released | normal | – |
 

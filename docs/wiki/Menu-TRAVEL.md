@@ -11,11 +11,11 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Map waypoint › TELEPORT | action | Stable | normal | – |
 | Map waypoint › AUTO-DRIVE | action | Stable | normal | – |
 | Teleport on map click | toggle | Stable | normal | – |
-| Undo last teleport | action | Released | normal | – |
-| Place › Place | choice | Released | normal | – |
-| Place › GO | action | Released | normal | – |
-| Into the nearest vehicle | action | Released | normal | – |
-| To the other character | action | Released | normal | – |
+| Undo last teleport | action | Stable | normal | – |
+| Place › Place | choice | Stable | normal | – |
+| Place › GO | action | Stable | normal | – |
+| Get into the closest vehicle | action | Stable | normal | – |
+| Visit the other character | action | Released | normal | – |
 
 **Auto-drive**
 
@@ -30,19 +30,20 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Step 5 m › FORWARD | action | Released | normal | – |
-| Step 5 m › UP | action | Released | normal | – |
-| Step 5 m › DOWN | action | Released | normal | – |
+| Teleport to where I look | action | Stable | normal | – |
+| Step 5 m › FORWARD | action | Stable | normal | – |
+| Step 5 m › UP | action | Stable | normal | – |
+| Step 5 m › DOWN | action | Stable | normal | – |
 | Onto the ground ahead › Ground teleport distance | choice | Stable | normal | – |
 | Onto the ground ahead › GO | action | Stable | normal | – |
-| No-clip (W/S, Space/Ctrl, Shift) | toggle | Released | normal | – |
+| Fly through everything | toggle | Stable | normal | – |
 
 **Map**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Show the whole map (fog hidden) | toggle | Released | normal | – |
-| Reveal the whole map | action | Stable | normal | – |
+| Reveal the whole map | action | Stable | risky | – |
 
 ## Places
 
@@ -50,10 +51,10 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Save this position › WITH A NAME | row | Released | normal | – |
-| Save this position › QUICK | row | Released | normal | – |
+| Save this position › WITH A NAME | row | Stable | normal | – |
+| Save this position › QUICK | row | Stable | normal | – |
 | Forget a position › Position to forget | row | Released | normal | – |
-| Forget a position › FORGET | row | Released | normal | – |
+| Forget a position › FORGET | row | Stable | normal | – |
 
 ---
 <sub>Generated from the repository by `tools/build_wiki.py`; edit the sources there, not this page.</sub>

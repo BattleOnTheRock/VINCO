@@ -1,0 +1,112 @@
+pattern	licence	holder	source	notice	state	note
+README.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+NOTICE.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+CHANGELOG.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	history; names other projects as they were
+CONTRIBUTING.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+SECURITY.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+ROADMAP.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+CMakeLists.txt	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+cmake/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	rules of the build
+.gitignore	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+.gitattributes	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+SETUP-AND-BUILD.bat	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+build-windows.bat	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+OPEN-LATEST-LOG.bat	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+LIBRARY-SHA256SUMS.txt	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	written by tools/export_public_repo.py
+LICENSE.md	LicenseRef-Licence-Text	BattleOnTheRock	https://polyformproject.org/licenses/noncommercial/1.0.0	-	final	the text of PolyForm unchanged, a head of our own; both fixed: tests/licence_pages_test.py
+LICENSE-EXPLAINED.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	fixed: tests/licence_pages_test.py
+CREDITS.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+licences.tsv	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	this table
+.github/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+specs/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
++minhook	BSD-2-Clause	Tsuda Kageyu; Vyacheslav Patkov	MinHook 1.3.3, commit 9fbd087432700d73fc571118d6a9697a36443d88	NOTICE.md	final	-
++lua	MIT	Lua.org	Lua 5.4.7, SHA-256 9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30	NOTICE.md	final	-
+hook/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+hook/native_table.inc	CC-BY-4.0	modpapi and the GTA VI NativeDB contributors	made from data/natives-1794606036.json	NOTICE.md	final	made by tools/native_lists.py
+sdk/vinco/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	mods and plugins with parts of it have the same licence
+sdk/vinco/natives.h	CC-BY-4.0	modpapi and the GTA VI NativeDB contributors	made from data/natives-1794606036.json	NOTICE.md	final	made by tools/native_lists.py; compiled into every plugin: the credit travels in its head
+menu/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	every part that came from others was written anew for 1.0.0; named data has rows of its own
+menu/estate_probe.inc	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	the positions of its four homes are those of homes.txt (CC BY 4.0): NOTICE.md
+menu/luanatives.h	CC-BY-4.0	modpapi and the GTA VI NativeDB contributors	made from data/natives-1794606036.json	NOTICE.md	final	made by tools/native_lists.py
+menu/used_natives.inc	CC-BY-4.0	modpapi and the GTA VI NativeDB contributors	made from data/natives-1794606036.json	NOTICE.md	final	made by tools/used_natives.py; id and name of the natives this menu calls
+menu/street_data.h	MIT	the Street Names authors	street-names 0.7.0 src/streets.inc	NOTICE.md	final	the roads only; the places are in region_data.h
+menu/weaponlist.h	MIT	NotHGM	gta6-hash-database 66a512b7: names of 115 of the 117 weapons	NOTICE.md	final	made by tools/make_lists.py
+menu/landmarks.h	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	178 places from places.txt; made by tools/make_lists.py
+menu/mission_starts.h	MIT	Ethan Aldrich	ViceHook menu/landmarks.h: 149 starting points, read there out of the story scripts	NOTICE.md	final	stays, named and outside of our licence
+menu/marker_colours.h	MIT	Ethan Aldrich	ViceHook 0.18.0 menu/luahost.cpp: which ten numbers of the game are which colours of markers	NOTICE.md	final	ten numbers; the words mods use belong to the interface of the Lua mods, the functions are ours
+menu/region_data.h	CC-BY-4.0	gtadb.org and contributors	gtageolib 0.4.1 (GTA VI Landmarks Data)	NOTICE.md	final	113 places with their borders, made by tools/make_regions.py
+menu/clothes_words.h	MIT	NotHGM	gta6-hash-database 66a512b7: which top is what; the titles and colours in it are ours	NOTICE.md	final	31 kinds, 452 tops, 80 colour words, made by tools/make_clothes_words.py; the titles and colours are ours
+menu/travel_goals.h	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	the 35 goals of the row Place
+menu/interior_sets_data.h	LicenseRef-None-Stated	ragetools	vi-data interiors.json 83e3ab27	NOTICE.md	final	stays in use; excluded from our licence, its maker named: NOTICE.md
+studio/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	what has no row of its own below
+studio/third_party/miniz/**	MIT	RAD Game Tools and Valve Software; Rich Geldreich and Tenacious Software LLC	miniz 3.0.2, unpacking part	NOTICE.md	final	a library; unchanged
+studio/third_party/miniz/LICENSE.txt	LicenseRef-Licence-Text	miniz	miniz 3.0.2	-	final	-
+studio/data/model_index.inc	MIT	ACDevkit and the Kerosene contributors	made by tools/make_model_index.py from the game's own names and our two tables; the rims and tyres of 225 vehicles follow a list of Kerosene	NOTICE.md	final	own table; the rims and tyres of 225 vehicles follow the list of Kerosene
+tools/studio_models/vehicles.tsv	MIT	ACDevkit and the Kerosene contributors	own table; the rims and tyres of 225 vehicles follow a list of Kerosene	NOTICE.md	final	own table; the rims and tyres of 225 vehicles follow the list of Kerosene
+tests/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	every part that came from others was written anew for 1.0.0
+tools/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	every part that came from others was written anew for 1.0.0
+examples/parking/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	the same licence as the menu
+examples/hello/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	the same licence as the menu
+examples/README.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+examples/vinco-api.lua	CC-BY-4.0	modpapi and the GTA VI NativeDB contributors; BattleOnTheRock	made by tools/natives.py from data/natives-1794606036.json and our own functions	NOTICE.md	final	our part goes under the same licence, so that the file has one
+examples/small-mission/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	the same licence as the menu
+mods-builtin/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	what has no row of its own below
+mods-builtin/scripts/better-life/parts/map-markers/places.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	GTA VI Landmarks Data; Open GTA 6 Map	NOTICE.md	final	changes are named in its header
+mods-builtin/scripts/better-life/parts/needs/main.lua	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	our own values; which things of the game are food or drink follows a list of Kerosene (MIT): NOTICE.md
+mods-builtin/scripts/better-life/parts/injuries/clinics.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt; GTA VI Landmarks Data	NOTICE.md	final	thirteen clinics
+mods-builtin/scripts/better-life/parts/court/places.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	courts, law firms and a bondsman
+mods-builtin/scripts/better-life/parts/bleeding-out/hospitals.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	thirteen hospitals
+mods-builtin/scripts/better-life/parts/hospital/hospitals.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	thirteen hospitals
+mods-builtin/scripts/better-life/parts/prison/stations.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	police stations
+mods-builtin/scripts/better-life/parts/traffic-law/cameras.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	places of the speed cameras
+mods-builtin/scripts/better-life/parts/city-rhythm/venues.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	stadiums and race tracks
+mods-builtin/scripts/police-duty/stations.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	police stations
+mods-builtin/scripts/train-driver/stations.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	stations
+mods-builtin/scripts/city-jobs/hospitals.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	hospitals
+mods-builtin/scripts/city-jobs/lines.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	bus stops, put into lines
+mods-builtin/scripts/courier/shops.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	shops to fetch from
+mods-builtin/scripts/taxi/stops.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	goals of fares
+mods-builtin/scripts/air-service/fields.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	places to land and to show
+mods-builtin/scripts/harbour/quays.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	quays
+mods-builtin/scripts/cases/places.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	places of the stories
+mods-builtin/scripts/collector/places.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	pawn shops and jewellers
+mods-builtin/scripts/better-life/parts/city-rhythm/malls.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	shopping centres
+mods-builtin/scripts/courier/goals.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	goals of the mod
+mods-builtin/scripts/taxi/goals.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	picked from places.txt	NOTICE.md	final	goals of the mod
+mods-builtin/scripts/better-life/parts/home/homes.txt	CC-BY-4.0	gtadb.org and contributors; fbritoferreira and contributors	GTA VI Landmarks Data; Open GTA 6 Map	NOTICE.md	final	positions only; names, prices and texts are ours; ours when the homes were measured in the game
+lang/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+mapnames/10-leonida.tsv	CC-BY-4.0	gtadb.org and contributors; the Street Names authors	gtageolib; street-names 0.7.0 (MIT: the label column)	NOTICE.md	final	changes are named in its header
+data/natives-1794606036.json	CC-BY-4.0	modpapi and the GTA VI NativeDB contributors	ScriptHook VI NativeDB v0.6.0 013488cf	NOTICE.md	final	unchanged; SHA-256 in NOTICE.md
+data/natives-corrections.tsv	CC-BY-4.0	BattleOnTheRock	own work: what we know better than the database	NOTICE.md	final	under the licence of the lists it goes into, so that the database can take it over
+data/natives-compat-1794606036.json	CC-BY-4.0	modpapi and the GTA VI NativeDB contributors	old names of an earlier NativeDB, list made by us	NOTICE.md	final	-
+data/LICENSE-nativedb	LicenseRef-Licence-Text	modpapi and the GTA VI NativeDB contributors	-	-	final	-
+data/README.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	what each list is and where it comes from
+data/names/weapons.tsv	MIT	NotHGM	gta6-hash-database 66a512b7	NOTICE.md	final	changes are named in its header; read by tools/make_lists.py and the tests
+data/maps/geocoding.json	CC-BY-4.0	gtadb.org and contributors	gtageolib 0.4.1 (GTA VI Landmarks Data)	NOTICE.md	final	unchanged; SHA-256 in NOTICE.md; read by tools/make_regions.py
+data/reference/verified_in_game.tsv	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+data/reference/nothgm/vehicles.tsv	MIT	NotHGM	gta6-hash-database 66a512b7 data/game/vehicles.tsv	NOTICE.md	final	line ends only are changed; read from the game files by NotHGM; SHA-256 of our copy in NOTICE.md
+data/reference/nothgm/LICENSE	LicenseRef-Licence-Text	NotHGM	-	-	final	-
+*_BaseCatalog.tsv	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	read by our own logger in the running game; the names stand in the name list
+*_ModelNames.tsv	MIT	NotHGM; ACDevkit and the Kerosene contributors	gta6-hash-database 66a512b7; Kerosene 0.13.5 and Riptide 1.16.2 data	NOTICE.md	final	made by tools/model_names.py; the groups are ours
+*_Clothing.tsv	LicenseRef-None-Stated	ragetools; NotHGM	vi-data items.json 83e3ab27; gta6-hash-database 66a512b7	NOTICE.md	final	part one is MIT (NotHGM); part two is excluded from our licence, its maker named: NOTICE.md; the list itself is read from the running game
+*_Workshop.tsv	MIT	NotHGM; ACDevkit and the Kerosene contributors	gta6-hash-database 66a512b7; the rows that end with Kerosene: Kerosene 0.13.5	NOTICE.md	final	made by tools/make_stand_in_names.py; the lists themselves are read from the running game
+*_Thumbs.tsv	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	our own index: which picture is where
+thumbs/clothing_*	LicenseRef-Picture-Permission	WAN Interactive Network (viced.gg); Akrew (gtafits.com)	crawled 2026-12-12 to 14	NOTICE.md	final	stays: free of charge with this credit, since 2026-12-12; excluded from our licence
+thumbs/vehicle_*	LicenseRef-None-Stated	six.mics.dev; gta6.house	crawled 2026-12-08 to 14	NOTICE.md	final	stays: no licence stated; excluded from our licence, its makers named: NOTICE.md
+thumbs/animal_*	LicenseRef-None-Stated	six.mics.dev; gta6.house	crawled 2026-12-08 to 14	NOTICE.md	final	stays: no licence stated; excluded from our licence, its makers named: NOTICE.md
+thumbs/ped_*	LicenseRef-None-Stated	six.mics.dev; gta6.house	crawled 2026-12-08 to 14	NOTICE.md	final	stays: no licence stated; excluded from our licence, its makers named: NOTICE.md
+thumbs/object_*	LicenseRef-None-Stated	six.mics.dev; gta6.house; afkarxyz (VicePreviews)	crawled 2026-12-08 to 14; 188 from VicePreviews, 2026-12-16	NOTICE.md	final	stays: no licence stated; excluded from our licence, its makers named: NOTICE.md
+thumbs/weapon_*	LicenseRef-None-Stated	six.mics.dev; gta6.house	crawled 2026-12-08 to 14	NOTICE.md	final	stays: no licence stated; excluded from our licence, its makers named: NOTICE.md
+assets/brand/VINCO_Logo.png	LicenseRef-VINCO-Brand	BattleOnTheRock	own work	LICENSE-EXPLAINED.md	final	made with an AI picture program; reserved: LICENSE-EXPLAINED.md
+assets/brand/vinco_banner.webp	LicenseRef-VINCO-Brand	BattleOnTheRock	own work	LICENSE-EXPLAINED.md	final	reserved: LICENSE-EXPLAINED.md
+assets/social-preview.png	LicenseRef-VINCO-Brand	BattleOnTheRock	own work	LICENSE-EXPLAINED.md	final	made from the logo; reserved: LICENSE-EXPLAINED.md
+assets/brand/VINCO_Speedo.png	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	made by tools/gen_speedo_atlas.py
+docs/*.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+docs/LEGAL.md	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+docs/wiki/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	made by tools/build_wiki.py
+docs/releases/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	-
+docs/images/*	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	our own share of a picture; what it shows of the game stays with Rockstar Games and Take-Two
+docs/images/1.0/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	as above
+docs/gallery-1.0/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	pictures of our own menu, made by ourselves; what they show of the picture libraries and of the game belongs to its makers and is excluded: NOTICE.md
+docs/gallery/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	pictures of our own menu, made by ourselves; what they show of the picture libraries and of the game belongs to its makers and is excluded: NOTICE.md
+docs/gallery-0.4/**	PolyForm-Noncommercial-1.0.0	BattleOnTheRock	own work	LICENSE.md	final	pictures of our own menu, made by ourselves; what they show of the picture libraries and of the game belongs to its makers and is excluded: NOTICE.md

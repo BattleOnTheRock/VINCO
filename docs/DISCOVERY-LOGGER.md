@@ -1,13 +1,16 @@
-# Discovery Logger 0.3.5 (on ViceHook 0.3.4)
+# Discovery Logger
 
-The test state of every Discovery row is in `FEATURES.md`.
+[← VINCØ](../README.md)
+
+Writes down which vehicles, people, animals and props you meet in the game, and fills the libraries of the menu with them. The state of every row is in
+[FEATURES.md](FEATURES.md#research). All files named here are in `mods\VINCO`.
 
 ## OFF/ON and performance
 
 - The logger starts **OFF**.
 - When OFF, `scanDiscovery` returns before making any game-native calls. The worker is idle except
   for explicit flush, name-map reload, or stop.
-- When ON, scanning runs on ViceMenu's existing game-script fiber; disk I/O remains on the catalog
+- When ON, scanning runs on VINCØ's existing game-script fiber; disk I/O remains on the catalogue
   worker thread at below-normal priority.
 - Scan intervals are 1, 2, 5, 10 or 30 seconds; default is 5 seconds.
 - Each scan offers 48 entry slots per nearby native (unchanged). It also looks at the current vehicle
@@ -16,10 +19,10 @@ The test state of every Discovery row is in `FEATURES.md`.
 - Library snapshots and filter lists are built on page open or explicit Refresh; they are not
   re-created every render frame. Search/filter result indices are cached and rebuilt only when the
   query/filter changes.
-- New observations are appended to JSONL. The full TSV catalog is saved periodically, and on OFF,
+- New observations are appended to JSONL. The full TSV catalogue is saved periodically, and on OFF,
   explicit flush or shutdown. OFF drains pending writes and then leaves the worker idle.
 
-## Pipeline (0.3.5)
+## Pipeline
 
 1. **Entity Discovery** – `GET_PED_NEARBY_PEDS(player, buffer, -1)`, `GET_PED_NEARBY_VEHICLES(player, buffer)`,
    the current vehicle and the aimed-at entity. The player is **no longer observed on its own**.
@@ -28,7 +31,7 @@ The test state of every Discovery row is in `FEATURES.md`.
    `IS_PED_A_PLAYER`). Players are counted as *Player* and never become candidates.
 3. **Model Identification** – `GET_ENTITY_MODEL`, the full 64-bit key. Unknown models stay
    `Unresolved model 0x…`. Player model keys are blocked for NPC/animal.
-4. **Candidate Collection** – `candidate_store.{h,cpp}`; persisted to `ViceHook_Candidates.tsv`.
+4. **Candidate Collection** – `candidate_store.{h,cpp}`; persisted to `VINCO_Candidates.tsv`.
 5. **Candidate Scoring** – status New → Observed → Repeated → Validated by distinct scan passes and
    distinct individuals (thresholds in the Logger page); a key seen in two categories is a conflict
    and cannot validate.
@@ -40,8 +43,7 @@ The test state of every Discovery row is in `FEATURES.md`.
 
 The buffer layout of the nearby natives is **not verified** for build 1794606036. The scanner now:
 
-- calls them through raw `nativeInit/Push/Call`, so the return cells and the SEH fault code
-  (`nativeLastFault`, now exported) are visible;
+- calls them in the raw form of the hook, so that the return cells and the code of a fault are visible;
 - uses one page between two `PAGE_NOACCESS` guard pages, so a wrong-layout write cannot corrupt
   memory (it faults and is reported);
 - compares every cell before/after the call and shows header cells, changed cells, writes past the
@@ -49,24 +51,24 @@ The buffer layout of the nearby natives is **not verified** for build 1794606036
   keys and errors in the **Discovery Logger page**, plus a one-line verdict per native, e.g.
   *"native returned NO candidates: buffer untouched"* – never "the player is the only NPC".
 - **Run nearby-native layout probe** calls each native three times (zero / canary / canary header-1)
-  and validates the result read as H2/S2 (0.3.4 default) and as H1/S2 (GTA V style). The layout is
+  and validates the result read as H2/S2 (the default) and as H1/S2 (GTA V style). The layout is
   switched only by the user (**Nearby buffer layout**), never automatically.
 
-Diagnostics go to `ViceHook_Discovery.log` (worker thread, rotated at 1 MB, one old generation
+Diagnostics go to `logs\VINCO_Discovery_<date>_<time>.log` (worker thread, rotated at 1 MB, one old generation
 kept): first scan, every 60th, every verdict change, and raw cells every 5 s while **Raw native
-diagnostics** is ON. The discovery journal `ViceHook_Discoveries.jsonl` is rotated to
-`ViceHook_Discoveries.1.jsonl` at 2 MB, right after a successful catalog snapshot.
+diagnostics** is ON. The discovery journal `VINCO_Discoveries.jsonl` is rotated to
+`VINCO_Discoveries.1.jsonl` at 2 MB, right after a successful catalogue snapshot.
 
 **Props are not a full environment scan.** There is no verified object-pool iterator or nearby-object
 native; props come from the aimed-at entity only. No pool offsets or memory walks are used.
 
 ## IDs and model names
 
-`GET_ENTITY_MODEL` supplies a 64-bit model key. The catalog stores it with
+`GET_ENTITY_MODEL` supplies a 64-bit model key. The catalogue stores it with
 `model_id_kind=spawn_key64` and 16 hexadecimal digits. Legacy `native_hash32` rows remain separately
 readable and are never silently widened into spawn keys.
 
-The name map is `ViceHook_ModelNames.tsv` beside `ViceMenu.asi`:
+The name map is `VINCO_ModelNames.tsv` in `mods\VINCO`:
 
 ```text
 entity_type<TAB>model_id_kind<TAB>model_hash<TAB>model_name
@@ -76,26 +78,17 @@ object<TAB>spawn_key64<TAB>0x0123456789ABCDEF<TAB>Example prop
 ```
 
 There is no verified reverse native that converts an arbitrary model hash into its string model
-name, so the plugin does not invent a name. Since 2026-12-08 the distributed map is generated by
-`tools/names_from_reference_docs.py` from the downloaded lists in `data/reference/` (NotHGM
-gta6-hash-database, MIT: 324 vehicles and the ped rows of `game_data.tsv`; SixStarMods wiki: 1,292
-peds and 272 animals) plus the user's reference .docx tables (`--docs`): 2,039 names. The spawn key
-is computed from the model **name** (MurmurHash3 x64_128, seed 0, low 64 bits, lower-case name),
-never widened from a 32-bit JOAAT hash; every row's JOAAT must match the source's hash before it is
-used. Checked against keys recorded in game on build 1794606036 (2026-12-08): all 186 vehicles,
-all 65 animals and 145 of 262 peds are named; the remaining peds are in none of the lists.
-`tests/model_names_test.py` pins in-game keys. With `--gta6house <gta6.house archive folder>` the vehicle
-class column is filled from the gta6.house crawler archive, only for entries whose display name
-matches exactly one game model and no other entry names that model (year-aware, 124 vehicles);
-special liveries are not matched. With `--explorer <GTA6_Explorer_Index/data/vehicles.json>` (six.mics.dev index) the class
-comes from the game's own class slots per model name, used only when the entry's hash equals joaat(name); it
-overrides the gta6.house class (321 of 324 vehicles, 2026-12-09).
+name, so the plugin does not invent a name. The list that comes with VINCØ is made by `tools/model_names.py` from open lists with a licence
+([credits and licences](../NOTICE.md)): 21,674 names. The spawn key is computed from the model **name** (MurmurHash3 x64_128, seed 0, low 64 bits,
+lower-case name), never widened from a 32-bit hash. So a wrong name cannot get in under a right key. That this is the key the game uses was checked against models seen
+in the running game on build 1794606036; `tests/model_names_test.py` holds some of those keys. Of the 3,234 models of the base library, 91 have no name in any
+list. They keep their key as name; you can name them yourself in the library.
 
 ### Picture atlas
 
-The libraries' pictures come from one atlas: `ViceHook_Thumbs.tsv` (the index) and the picture pages in
-`thumbs/`. Both ship with the repository and are installed beside `ViceMenu.asi`; sources and credits are in
-NOTICE.md, the SHA-256 of every page in `LIBRARY-SHA256SUMS.txt`. Current state: 325 vehicles, 256 animals,
+The libraries' pictures come from one atlas: `VINCO_Thumbs.tsv` (the index) and the picture pages in
+`thumbs/`. Both ship with the repository and are installed into `mods\VINCO`. The pictures belong to their makers and are not under VINCØ's licence: [NOTICE.md](../NOTICE.md). The
+SHA-256 of every page is in `LIBRARY-SHA256SUMS.txt`. Current state: 325 vehicles, 256 animals,
 1,839 peds, 13,532 props, 70 weapons and 4,709 clothing items on 731 pages.
 
 Rules for a tile (checked by `tools/build_thumb_atlas.py`, nothing is guessed):
@@ -104,7 +97,7 @@ Rules for a tile (checked by `tools/build_thumb_atlas.py`, nothing is guessed):
   or another model;
 - the model's key must be verified: JOAAT(model name) must equal the entry's hash, and the name dictionary must
   list the model with the right type;
-- weapons use the 32-bit hash from `menu/weapon_catalog.h` (never widened);
+- weapons use the 32-bit hash of their name (never widened);
 - player models (cs_jason, cs_lucia, player_*) never get a tile;
 - street people are assembled from wardrobe pieces and have no model name, so they get no tile.
 
@@ -135,10 +128,10 @@ python tools/import_model_names.py `
   --vehicles path\to\vehicles.tsv `
   --peds path\to\ped_models.tsv `
   --props path\to\prop_models.tsv `
-  --out ViceHook_ModelNames.tsv
+  --out VINCO_ModelNames.tsv
 ```
 
-Copy the resulting file beside `ViceMenu.asi` in the active `mods` folder. Then open the menu and
+Copy the resulting file into `mods\VINCO`. Then open the menu and
 use **Discovery Logger → Reload model-name dictionary**. Existing fallback records with exact keys
 are upgraded and queued for persistence. The importer skips ambiguous duplicate keys and reports
 them rather than arbitrarily selecting one name.
@@ -147,20 +140,22 @@ Vehicle/Ped mapping sources may have partial coverage. Prop mappings require a d
 exact 64-bit model keys. A catalogue is only fully named to the extent that the supplied source
 covers the models actually observed in game.
 
-## Files written beside the plugin
+## Files in `mods\VINCO`
 
-- `ViceHook_Discoveries.jsonl`: append-only discovery/name-resolution events.
-- `ViceHook_Candidates.tsv`: candidate list with status, passes, sightings, individuals, conflicts, notes.
-- `ViceHook_Discovery.log` (+ `.1.log`): scan diagnostics, rotated.
-- `ViceHook_Catalog.tsv`: latest snapshot, including entity type, key kind, full key, model name,
+- `VINCO_Discoveries.jsonl`: append-only discovery/name-resolution events.
+- `VINCO_Candidates.tsv`: candidate list with status, passes, sightings, individuals, conflicts, notes.
+- `logs\VINCO_Discovery_<date>_<time>.log`: scan diagnostics, rotated.
+- `VINCO_Catalog.tsv`: latest snapshot, including entity type, key kind, full key, model name,
   source, first/last timestamps and observation count.
-- `ViceHook_ModelNames.tsv`: exact-name dictionary supplied by the user/importer.
+- `VINCO_BaseCatalog.tsv` (comes with the download, only read): the library everybody starts with. A model of it that you have
+  not seen yourself yet has no time and no count, and is not written into your own catalogue.
+- `VINCO_ModelNames.tsv`: the exact-name dictionary, from the download or from the importer.
+- `VINCO_UserNames.tsv`: names you gave yourself.
 
 The JSONL journal is replayed after the TSV snapshot at startup, recovering discoveries not yet
 included in the latest snapshot.
 
 ## Worker lifetime
 
-`shutdownMenuPlugin` is registered through the plugin unload callback. It turns mouse mode OFF,
-requests final logger persistence, joins the worker and deletes the logger before `FreeLibrary` and
-outside `DllMain`. A final persistence failure is reported in `ViceHook.log`.
+When the menu ends (a reload with Insert, or the end of its script) it turns the mouse mode off, asks for a last save, waits for the worker and deletes the
+logger, before its DLL is unloaded and outside `DllMain`. A last save that failed is reported in `logs\VINCOHook_<date>_<time>.log`.

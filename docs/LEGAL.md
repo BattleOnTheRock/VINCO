@@ -1,12 +1,6 @@
-# VINCØ – Legal notes
+# VINCØ: legal notes
 
-VINCØ (a ViceHook inspired Modmenu) is a mod menu for GTA VI (build 1.0.2.1) that started from ViceHook (0.3 line). The same
-notes are in the menu on **CREDITS › Credits & Legal**.
-
-## An independent project
-
-VINCØ is not made, maintained or supported by ViceHook or its author, Ethan Aldrich. It uses ViceHook's code under
-the MIT licence. Report VINCØ bugs and wishes only at <https://github.com/BattleOnTheRock/VINCO/issues>.
+VINCØ is a mod menu and mod loader for GTA VI (build 1.0.2.1). The menu says the same in short on **SETTINGS › About › Credits & Legal**.
 
 ## Rights to the game
 
@@ -18,23 +12,34 @@ contains no game code and no game files; you need your own copy of the game. The
 and names the game's models and items: these pictures and names depict Rockstar's content, and all rights to that
 content stay with Rockstar Games and Take-Two.
 
-## Projects used
+## The licence of VINCØ: free to use, not for sale
 
-Every project VINCØ uses or learned from is listed with its licence, version and checksums in the README
-(section *Sources, licences and checksums*) and in [NOTICE.md](../NOTICE.md).
+1. From version 1.0.0 on, VINCØ is offered under the **[PolyForm Noncommercial License 1.0.0](../LICENSE.md)**; [in plain words](../LICENSE-EXPLAINED.md).
+2. You may use, change, fork and share it free of charge.
+3. Every commercial use, of all of it or only a part, needs the author's permission in writing first. That includes servers that sell anything.
+4. Whoever passes VINCØ on, changed or not, passes on the licence or its address and the line that begins with "Required Notice:".
+5. The mods that come with VINCØ, and every mod that contains its code, its examples or parts of its SDK, have the same licence.
 
-## Free software – no sale
+**Not covered by it:**
 
-VINCØ is given away free of charge. Its authors do not want it sold, bundled with paid products or put behind paid
-access, keys or downloads. If you paid for VINCØ, you were deceived: report the seller.
+- The parts of others: libraries, open data, the pictures in the libraries and some tables. They keep the licences of their makers, or stay theirs alone where they stated none.
+  [NOTICE.md](../NOTICE.md) names every one of them; who inspired VINCØ is in [CREDITS.md](../CREDITS.md).
+- The name VINCØ and its logo.
+- The versions 0.3.4 to 0.10.0. They stay under the MIT licence they came with, which allows selling copies of their code.
+
+VINCØ is given away free of charge. If you paid for it, you were deceived: report the seller.
+
+## If somebody breaks the licence
+
+- **First time:** after a notice in writing there are 32 days to comply with the licence again and to correct what was done. Whoever does that keeps the licence.
+- **Otherwise** all permissions end at once. Every further use, change or copy is then without permission.
+- What follows from that is a matter of law. It protects VINCØ's own code as well as the game's content and the pictures of others.
 
 **Legal basis (Germany):**
 
-- **§ 106 UrhG (Copyright Act):** exploiting a work without the rights holder's consent is punishable by up to
-  3 years in prison or a fine.
-- **§ 108a UrhG:** commercial exploitation is punishable by up to 5 years in prison; the attempt is already
-  punishable.
-- **§ 97 UrhG:** the rights holder can claim an injunction and damages under civil law.
+- **§ 97 UrhG (Copyright Act):** the rights holder can claim an injunction and damages under civil law.
+- **§ 106 UrhG:** exploiting a work without the rights holder's consent is punishable by up to 3 years in prison or a fine.
+- **§ 108a UrhG:** commercial exploitation is punishable by up to 5 years in prison; the attempt is already punishable.
 - **§ 143 MarkenG (Trade Mark Act):** using protected trademarks in the course of trade can be a criminal offence.
 
 **European Union:**
@@ -44,17 +49,7 @@ access, keys or downloads. If you paid for VINCØ, you were deceived: report the
 - Criminal penalties are set by each member state in its national law, for example Germany in §§ 106 and 108a UrhG
   and Austria in § 91 UrhG. There is no single EU criminal provision.
 
-**Important limits:**
-
-- The code in this repository is under the MIT licence ([LICENSE](../LICENSE)), which expressly allows selling
-  copies. Every copy must keep the copyright notice and the licence text.
-- The no-sale notice therefore cannot forbid selling copies of the code. It rests on:
-  - the rights of Rockstar Games and Take-Two in the game and its content, which includes what the picture and
-    name library shows and names;
-  - the rights of the picture sources: the clothing picture sources allow free use with credit; the other picture
-    sources state no licence (see [NOTICE.md](../NOTICE.md));
-  - the wish of the VINCØ authors.
-- This notice is not legal advice.
+**This page is no legal advice.**
 
 ## Warranty
 

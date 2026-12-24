@@ -1,158 +1,311 @@
-# Third-party material and sources
+# Notices: the parts of VINCØ that belong to others
 
-VINCØ (a ViceHook inspired Modmenu) is built on ViceHook by Ethan Aldrich. **VINCØ is an independent project:
-ViceHook and its author have no part in it and do not support it. Report VINCØ bugs and wishes only at
-<https://github.com/BattleOnTheRock/VINCO/issues>, never to ViceHook.**
+VINCØ itself (its code, Lua mods, texts, its own tables and pictures) is offered under the PolyForm Noncommercial License 1.0.0:
+[LICENSE.md](LICENSE.md). The parts on this page belong to others and are not covered by that licence. Where their makers gave a licence, it
+goes on to hold, and the limits of VINCØ's licence do not apply to these parts: whatever their licences allow, they still allow.
 
-This file lists everything else it
-uses or learned from, with the licence and what exactly was taken. Last checked: 2026-12-14. Commits and SHA-256 checksums of every source are in the README, section
-"Sources, licences and checksums".
+- **Which licence holds for which file:** [licences.tsv](https://github.com/BattleOnTheRock/VINCO/blob/main/licences.tsv) in the repository. Every published file is in it exactly once, and `tools/check_licences.py` checks that.
+- **Who VINCØ learned from,** without holding their code: [CREDITS.md](CREDITS.md).
+- **Passing VINCØ on,** changed or not? Pass this page on as well. It holds every licence text you need for the parts of others.
 
-## Code and data in this repository
+## At a glance
 
-### ViceHook (MIT)
+| Part | By | Licence | Where |
+|---|---|---|---|
+| [MinHook](#minhook) 1.3.3 | Tsuda Kageyu; Vyacheslav Patkov | BSD 2-Clause | inside `VINCOHook.dll` |
+| [Lua](#lua) 5.4.7 | Lua.org, PUC-Rio | MIT | inside `VINCO.asi` |
+| [miniz](#miniz) 3.0.2 | RAD Game Tools and Valve Software; Rich Geldreich and Tenacious Software LLC | MIT | inside `VincoStudio.dll` |
+| [GTA VI NativeDB](#gta-vi-nativedb) 0.6.0 | modpapi and the GTA VI NativeDB contributors | CC BY 4.0 | names of the game's functions |
+| [GTA 6 hash database](#gta-6-hash-database) | NotHGM | MIT | names of models, clothes and parts |
+| [Kerosene's lists](#kerosenes-lists) | ACDevkit and the Kerosene contributors | MIT | names and groups of models, names of vehicle parts |
+| [Mission starts](#mission-starts) | Ethan Aldrich | MIT | 149 starting points of the story's missions |
+| [Colours of markers](#colours-of-markers) | Ethan Aldrich | MIT | the numbers of ten colours for markers on the map |
+| [Street Names](#street-names) 0.7.0 | the Street Names authors | MIT | names of roads |
+| [Map data](#map-data) | gtadb.org and contributors; fbritoferreira and contributors | CC BY 4.0 | places, regions, positions |
+| [Pictures in the libraries](#pictures-in-the-libraries) | viced.gg, gtafits.com, six.mics.dev, gta6.house, VicePreviews | not ours: ask the makers | `thumbs/`, and shown in the galleries |
+| [Tables without a stated licence](#tables-without-a-stated-licence) | ragetools | not ours: ask the makers | two lists of the menu |
 
-The base of the project: script hook, `.asi` loader, native invoker, overlay, console, tracer, SDK and the original
-ViceMenu, from [ViceHook](https://github.com/0x000NULL/vicehook): a working copy from the 0.3 line (closest tagged
-release `v0.3.2`, `10d4c35f53aa0e273ed12e2139699e6cd7b00ed9`; called 0.3.4 in this repository). Ported later: the
-native fault cutoff (0.4.0), and from 0.7.0 to 0.9.0 (2026-12-13) `giveWeapon` and the 117-weapon list, the vehicle part list
-(`src/vehparts.cpp`), landmarks (`menu/landmarks.h`), the Lua mod host (`menu/luahost.*`, `docs/lua-api.md`,
-`examples/`), SDL3 pad hooks, and the ideas of saved positions, prop editor, saved cars, second keys and About.
-Added 2026-12-18 from ViceHook v0.16.0 (`b0992801`): the Lua API's timers, events, JSON, storage, `vh.joaat`,
-`vh.has`, `vh.give_weapon` and map markers (`menu/luahost.cpp`, ported from its `menu/luahost.cpp`; the marker natives
-as its `src/spawn.cpp` calls them, a method VISE found), and the built-in mod `mods-builtin/scripts/map-markers`
-(its example `examples/map-markers`, unchanged). Added 2026-12-19: `vh.key_down` (its name and rules) and the wallet
-pay-out behind `vh.cash_take` (`walletTakeCash` in `menu/menu.cpp`: the address, reason and arguments its `moneyAdd`
-uses for a negative amount, `src/spawn.cpp` and `src/patterns.cpp`).
-Copyright (c) 2026 Ethan Aldrich, MIT licence ([LICENSE](LICENSE)).
+## Libraries
 
-### GTA VI NativeDB from ScriptHook VI (CC BY 4.0)
+### MinHook
 
-`data/natives-1794606036.json` is the GTA VI NativeDB from ScriptHook VI (`github.com/modpapi/scripthook-vi`, no longer available since 2026-12-18)
-(`nativedb/db/1794606036/native_table_full.json`, release v0.6.0, commit `013488c`), licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`data/LICENSE-nativedb`), included unchanged.
-`sdk/inc/natives.h`, `src/native_table.inc` and `menu/luanatives.h` are generated from it (`tools/gen_natives.py`,
-`tools/luanatives.py`). `data/natives-compat-1794606036.json` lists the old `_0x` names of the 224 natives
-that v0.6.0 named; the generator keeps them as aliases so older mods still build. The licence covers only the rights its contributors hold in the database; it grants
-nothing over GTA VI or other Rockstar Games / Take-Two material. No ScriptHook VI code is used.
+[MinHook](https://github.com/TsudaKageyu/minhook) 1.3.3 by Tsuda Kageyu (commit `9fbd087432700d73fc571118d6a9697a36443d88`) lets the hook change where a
+function of the game leads. It holds the Hacker Disassembler Engine by Vyacheslav Patkov. Fetched when VINCØ is built, used unchanged.
+Text: [BSD 2-Clause](#bsd-2-clause).
 
-### MinHook (BSD 2-Clause)
+### Lua
 
-ViceHook links [MinHook](https://github.com/TsudaKageyu/minhook) v1.3.3, fetched at build time.
-Copyright (C) 2009-2017 Tsuda Kageyu; portions Copyright (c) 2008-2009 Vyacheslav Patkov (Hacker Disassembler
-Engine). Full licence text: [third_party/LICENSE-MinHook.txt](third_party/LICENSE-MinHook.txt) (installed with
-every build).
+[Lua](https://www.lua.org) 5.4.7 by Lua.org, PUC-Rio, runs the Lua mods. Fetched when VINCØ is built and checked by its SHA-256
+(`9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30`), used unchanged.
+Text: [MIT](#mit-licence).
 
-### Lua 5.4.7 (MIT)
+### miniz
 
-Lua mods run on [Lua](https://www.lua.org) 5.4.7, downloaded at build time and checked by SHA-256.
-Copyright (C) 1994-2024 Lua.org, PUC-Rio. Full licence text:
-[third_party/LICENSE-Lua.txt](third_party/LICENSE-Lua.txt).
+[miniz](https://github.com/richgel999/miniz) 3.0.2 by RAD Game Tools and Valve Software, Rich Geldreich and Tenacious Software LLC, only its unpacking part
+(`studio/third_party/miniz/`), reads compressed data for the 3D preview. Used unchanged.
+Text: [MIT](#mit-licence).
 
-### Kerosene (MIT)
+## Open data
 
-Two parts are adapted from [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) 0.13.0 (`04aca3f`): the bank deposit
-as a transaction of the game (`vhbank` in `menu/menu.cpp`, from `src/wallet.cpp`; PR #98 by realKarasu, PR #125 by
-Storm) and the body armour steps (`menu/armour.inc`, from `src/player.cpp`, `src/metaped.cpp` and `src/wardrobe.cpp`;
-PR #68 by SixEyedVixen, the clothing path after nvianin). Copyright (c) 2026 ACDevkit and the Kerosene contributors. Full
-licence text: [third_party/LICENSE-Kerosene.txt](third_party/LICENSE-Kerosene.txt).
+### GTA VI NativeDB
 
-Added 2026-12-18, from Kerosene v0.13.5-alpha (`82374acb`), in `menu/kerosene_ports.inc`:
-- `menu/kerosene_items_catalog.inc` and `menu/kerosene_weapon_mods_catalog.inc` are Kerosene's `src/items_catalog.inc` and
-  `src/weapon_mods_catalog.inc`, copied unchanged behind a header that names their source and licence.
-- Customize Weapon adapts the weapon-part booking of `src/weaponmods.cpp` and `src/wallet.cpp` (`addItemTo`, and the add
-  request `addItemAt` from Maxello1's PR #122).
-- Fix game weather adapts `src/weatherfix.cpp` (Kerosene's own work from the findings of lowbit, VI-Patch, sov87 /
-  maxdoorman and the larp authors).
-- The auto-drive's road node and stuck handling follow `src/autodrive.cpp` (akarakalp's PR #94).
-- Fast health regeneration follows `src/player.cpp` (`regenTick`, SixEyedVixen's PR #68); the police siren uses the
-  four parts and the method of `src/siren.cpp` (Gamen0ut's PR #70), put on with ViceHook.dll's own part routine.
+`data/natives-1794606036.json` is the GTA VI NativeDB 0.6.0 of ScriptHook VI by modpapi and its contributors, licensed under [CC BY 4.0](#cc-by-40) and
+included unchanged (commit `013488cf5df54dd37fa4eea86fb6bb32750ad223`; the project's page is no longer online). Its SHA-256:
+`d39da56e9d8fc8e50b5799d1bf8130b9c81d79a2a9a03be53afb0f5cf0cbbd88`. A copy of the licence lies beside it: `data/LICENSE-nativedb`.
 
-Added 2026-12-19, from the same Kerosene v0.13.5-alpha:
-- `menu/service_vehicles.inc`: the police, coast guard, military and taxi preset list of `data/vehicles.txt` and the
-  preset method with its keep-the-body list of `src/vehpresets.cpp`.
-- `menu/uniforms.inc`: "Wear Their Look" after `src/looks.cpp` (dschmidt10's PR #26; the call order of the game's look
-  routines was found by the Protagonist Swap Mod, GPL-3.0, facts only), and the "Extra Pieces" of
-  `src/wardrobe_catalog.inc` (tactical and military gear, police and security gear, uniforms and workwear: item, pack,
-  name, gender and kit pins, generated into our table) with the kit pin method of `src/wardrobe.cpp`.
-- No key needed for spawned vehicles follows `src/nokey.cpp` (Gamen0ut's PR #54).
-- Marker icons, colours and sizes for Lua mods follow ViceHook v0.18.0 (`a822b7b`, MIT): `menu/luahost.cpp` and the
-  natives of `src/spawn.cpp`.
+Made from it, and under the same licence:
 
-Added 2026-12-20 (methods, rewritten; no files copied):
-- Kerosene v0.14.0-alpha (`393e2f6`): *Run indoors* also sets the game's default movement profile (ped config flag
-  535, `src/indoor_sprint.inl`); *Auto-drive to the waypoint* follows the game's GPS route with driving flag
-  0x4000000 and falls back to the road node when it stops getting closer (`src/autodrive.cpp`: D-E-N-U's PR #229,
-  recovery idea from chendaleiQ's PR #181).
-- VISE v0.9.1 (`902c9f3`, MIT, Copyright (c) letilav0): *Quit game* (confirm, window close, forced end after 10 s;
-  `plugins/vise-menu/src/pause_quit_logic.hpp`), the save-in-progress native for the save warning, and the story
-  natives of *Story meters* (relationship value; temperament score and bands, credited there to Kerosene's research).
-- ViceHook v0.26.0 (`6c3daa5`, MIT, Copyright (c) Ethan Aldrich): *Vehicle weight* follows `src/handling.cpp` (the
-  way to a vehicle's handling component through the max-speed native's code, and the mass check); the save warning
-  follows the idea of ViceHook 0.24.
-- `menu/training.inc` adapts `src/training_data.cpp` (Training Levels by Daniel210191, PR #134; the rewards on max
-  health and stamina by codeApe-7, PR #160; the character attributes by Syarx, PR #100): the record's layout, the
-  search through the story VM's character map and the checked writes. Our changes: the arena's pages are checked once
-  per arena, and the search runs only when asked.
-- `menu/hud.inc` (the game's hint box, tips and toasts) follows `hudHint` and `hudNotice` of ViceHook v0.18.0
-  `src/spawn.cpp` (MIT), which have the method from VISE (`core/src/hud_hint.cpp`, MIT); the byte patterns were turned
-  into the places they have in game build 1.0.2.1 and are checked in memory before any call.
-The same copyright and licence apply to these parts.
+- `sdk/vinco/natives.h`, `hook/native_table.inc` and `menu/luanatives.h`, by `tools/native_lists.py`. Changed: put into other forms, sorted, some types corrected;
+- `menu/used_natives.inc`, by `tools/used_natives.py`. Changed: only id and name of the functions the menu calls;
+- `data/natives-compat-1794606036.json`, a list of ours. Changed: only the 224 functions that got a name in 0.6.0, each with its older name;
+- `examples/vinco-api.lua`, which holds the names, too, together with VINCØ's own functions by BattleOnTheRock. <!-- keep while: examples/vinco-api.lua -->
 
-### Generated headers from ragetools/vi-data
+The corrections stand in `data/natives-corrections.tsv`. They are VINCØ's own work, by BattleOnTheRock, and offered under CC BY 4.0 as well, so that the database can take them over.
+The licence covers the rights its contributors hold in the database, and nothing of the game.
 
-`menu/interior_sets_data.h` (interiors and entity sets) is generated by `tools/gen_interior_sets.py` from
-`interiors.json` of [ragetools/vi-data](https://github.com/ragetools/vi-data). That repository states no licence;
-the header holds names and hashes of the game's interiors only.
+### GTA 6 hash database
 
-## Methods and facts learned from other projects (no code copied)
+`data/reference/nothgm/vehicles.tsv`, SHA-256 `f3cbfe65646c58228d9b2a3e10129a48bd917b20cc5f7498e67705a613820042`, comes from
+[gta6-hash-database](https://github.com/NotHGM/gta6-hash-database) by NotHGM (commit `66a512b7943ac226c3d1a6764b65f2f2eeac1410`). Changed: line ends only, so the
+checksum is that of our copy. From the same collection come, changed:
 
-| Source | Licence | What we took |
+- names of models in `VINCO_ModelNames.tsv`: only names that NotHGM read from the game's files (marked `game-files` there). Changed: chosen, put together with other names, sorted into groups of our own;
+- `VINCO_Workshop.tsv`: names of vehicle parts. Changed: only the parts of vehicles, made readable;
+- `VINCO_Clothing.tsv`, its part one: names of clothes. Changed: only clothes, name and variant apart;
+- `menu/clothes_words.h`: which top is a tank top, a crop top or a corset follows the names of the goods there, which NotHGM found in saves and in the running game. Changed: only the kind is kept;
+- `data/names/weapons.tsv`, the weapons, and made from it most names in `menu/weaponlist.h`. Changed: only weapons chosen, a plain word for the class, some under a name of our own, sorted into groups of our own.
+
+Text: [MIT](#mit-licence).
+
+### Kerosene's lists
+
+From the lists of [Kerosene](https://github.com/ACDevkit/Kerosene) 0.13.5 (commit `82374acb6b520dece58300832f698b4c13b481c9`) and of its fork
+[Riptide](https://github.com/Dev-gu/Riptide) 1.16.2, whose licence names the same holders:
+
+- `VINCO_ModelNames.tsv`: names of people, animals and some props, the groups of the vehicles and of most props. Changed: chosen, joined with other names, sorted into groups of our own;
+- `VINCO_Workshop.tsv`, the rows that end with `Kerosene`: names of vehicle parts. Changed: only number and name of the parts are kept;
+- `tools/studio_models/vehicles.tsv`, and so `studio/data/model_index.inc`: the rims and tyres of 225 vehicles. Changed: only the first rim and the first tyre are kept;
+- `mods-builtin/scripts/better-life/parts/needs/main.lua`: which things of the game are food or drink. Changed: only their numbers are kept, sorted into groups of our own.
+
+Text: [MIT](#mit-licence).
+
+### Mission starts
+
+The 149 starting points of the story's missions in `menu/mission_starts.h` were read out of the game's scripts by [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich.
+Changed: only the form.
+Text: [MIT](#mit-licence).
+
+### Colours of markers
+
+Which ten numbers of the game stand for the colours of markers on the map in `menu/marker_colours.h` was found out by [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich.
+Changed: only the form.
+Text: [MIT](#mit-licence).
+
+### Street Names
+
+The codes and names of the roads in `menu/street_data.h` and the labels of the streets in `mapnames/10-leonida.tsv` come from
+[street-names](https://github.com/DarthPotato/street-names) 0.7.0 by the Street Names authors. Changed: water, state, counties and outlines left out, one name written in capitals.
+Text: [MIT](#mit-licence).
+
+### Map data
+
+Both collections are licensed under [CC BY 4.0](#cc-by-40):
+
+- **GTA VI Landmarks Data**, (c) 2025-2026 gtadb.org and contributors: <https://map.gtadb.org>, <https://github.com/rolux/gtageolib>
+- **Open GTA 6 Map**, by fbritoferreira and contributors: <https://github.com/fbritoferreira/gta6>
+
+| File | From | What we changed |
 |---|---|---|
-| [oakboat/gta6master](https://github.com/oakboat/gta6master) | MIT | wallet and balance functions, ownership and story calls of the same build |
-| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) | MIT | weather names and force method, banking, six-star wanted level (PR #58), guard combat settings, teleport method, ped names, run speed force and its measurements, riot mode (adapted code: see *Kerosene* above); the rules of the built-in mod *Bounty* (its `examples/library-addon`) |
-| [Dev-gu/Riptide](https://github.com/Dev-gu/Riptide) (fork of Kerosene) | MIT | prop names, Superhuman blast, weapon give method for other people, lightning strike |
-| [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | MIT | cash/bank/stash getters, the map's waypoint address |
-| [sn7d/Cookie-Trainer](https://github.com/sn7d/Cookie-Trainer) | MIT | people and bodyguard commands, control ids and layout |
-| [letilav0/VISE](https://github.com/letilav0/VISE) | MIT | research notes: ped spawn arguments, vehicle mods, inventory model; the screen fade natives' layout (not used yet); the explosion tags of 1.0.2.1 (tank shell, rocket, grenade); the built-in mods *Courier jobs* (after `delivery_flow_demo`) and *Cruise control* (after `vehicle_cruise_control.luau`), the same cruise method in the speedometer; vehicle health in 0..1 (repair arc) |
-| [ragetools/vi-natives](https://github.com/ragetools/vi-natives) | none stated | native research, e.g. the player move-speed multiplier `0x80F03F9F84F9BF26` and the walk cap `0x213B0A1D34B279B2` used by Fast run and Run indoors |
-| [a0yark/LeonidaX](https://github.com/a0yark/LeonidaX) | MIT | `REGISTER_PLAYER_VEHICLE`, `SET_VEHICLE_OWNER_PED`, tracker item hashes |
-| [ghstace/ghst-trainer](https://github.com/ghstace/ghst-trainer) | GPL-3.0 | in-game confirmation of the waypoint teleport and clean-vehicle methods (facts only) |
-| [NotHGM/save-garage](https://github.com/NotHGM/save-garage) | GPL-3.0 | data reference only: money box sizes and garage items seen in game-written saves |
-| [erfet/VI-FirstPerson](https://github.com/erfet/VI-FirstPerson) | MIT, Copyright (c) 2026 erfet | the field-of-view method (store at `0x053AFAC5`, final-view getter `0x053D3CD0`, final frame only, anti-echo); our own stub and filter |
-| [ChuangHoward902/gta6-fov-wheel](https://github.com/ChuangHoward902/gta6-fov-wheel) | MIT, Copyright (c) 2026 first_person_native contributors | cross-check of the same field-of-view method |
-| [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (VODKA) | GPL-3.0 | facts only: pause and menu flags, HUD table, weather state, density getters (`menu/game_state.inc`) |
-| **worldsmith by worldsmithh** and the worldsmith contributors (WorldSmithTrainerVI; its repository was not public on 2026-12-14), as used in [Raxu14/palmline](https://github.com/Raxu14/palmline) | GPL-3.0 | method of the garage experiment: the game's inventory transaction (addresses, argument order), the item map and item layout, garage size from the `garage_0N` item. Our own code (`menu/garage_items.h`, `garageCopyToExtraSpot` in `menu/menu.cpp`); credited as their notice asks |
-| [mikakod/MKTrainerVI](https://github.com/mikakod/MKTrainerVI) | GPL-3.0 | read for the garage research only; nothing taken |
-| FearLess "GTA VI (Victory)" cheat table | – | natives and values compared for many rows |
-| hexm.net NativeDB | – | checks of native names, stack slots and script-literal arguments |
-| [bizkut/OpenLeonidaLoader](https://github.com/bizkut/OpenLeonidaLoader) | none stated | cross-references only |
-| [Lechefdev/chiev-vi](https://github.com/Lechefdev/chiev-vi) | GPL-3.0 | cross-references only |
-| [DurtyFree/gta-vi-data-dumps](https://github.com/DurtyFree/gta-vi-data-dumps) | none stated | cross-references only |
-| KLVS and Z-ROX (Modmee) | – | the body-shape method (Player › Body shape) |
+| `data/maps/geocoding.json`, SHA-256 `180bef04ce01665dc3cc2774c646342b870ad25c2c3d793cb399dfda6363dc1d` | the first, gtageolib 0.4.1 | nothing |
+| `mods-builtin/scripts/better-life/parts/map-markers/places.txt` ("the list above") | both | only open places with a position; joined, sorted into 46 kinds, names shortened; no collectibles, texts or pictures |
+| `menu/travel_goals.h`, `menu/landmarks.h` | the list above | places chosen, some names shortened |
+| `mods-builtin/scripts/courier/goals.txt`, `mods-builtin/scripts/taxi/goals.txt` | the list above | places chosen, some names put into a sentence |
+| `mods-builtin/scripts/better-life/parts/city-rhythm/malls.txt` | the list above | shopping centres chosen, only name and position |
+| `mods-builtin/scripts/better-life/parts/injuries/clinics.txt` | the list above, one of them the first | thirteen clinics chosen, positions rounded to metres |
+| `mods-builtin/scripts/better-life/parts/court/places.txt` | the list above | courts, law firms and a bondsman: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/bleeding-out/hospitals.txt` | the list above, one of them the first | thirteen hospitals: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/hospital/hospitals.txt` | the list above, one of them the first | thirteen hospitals: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/prison/stations.txt` | the list above | police stations: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/traffic-law/cameras.txt` | the list above | places of the speed cameras: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/city-rhythm/venues.txt` | the list above | stadiums and race tracks: chosen, only name, position and ground |
+| `mods-builtin/scripts/police-duty/stations.txt` | the list above | police stations: chosen, only name, position and ground |
+| `mods-builtin/scripts/train-driver/stations.txt` | the list above | stations: chosen, only name, position and ground |
+| `mods-builtin/scripts/city-jobs/hospitals.txt` | the list above | hospitals: chosen, only name, position and ground |
+| `mods-builtin/scripts/city-jobs/lines.txt` | the list above | bus stops, put into lines: chosen, stops of a street put in order |
+| `mods-builtin/scripts/courier/shops.txt` | the list above | shops to fetch from: chosen, only name, position and ground |
+| `mods-builtin/scripts/taxi/stops.txt` | the list above | goals of fares: chosen, only name, position and ground |
+| `mods-builtin/scripts/air-service/fields.txt` | the list above | places to land and to show: chosen, only name, position and ground |
+| `mods-builtin/scripts/harbour/quays.txt` | the list above | quays: chosen, only name, position and ground |
+| `mods-builtin/scripts/cases/places.txt` | the list above | places of the stories: chosen, only name, position and ground |
+| `mods-builtin/scripts/collector/places.txt` | the list above | pawn shops and jewellers: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/home/homes.txt`, and four of its homes in `menu/estate_probe.inc` | both | places chosen, only the position kept; the names, prices and texts of the homes are ours |
+| `mapnames/10-leonida.tsv` | the first; labels of the streets: Street Names | positions, angles, size classes and free room of the words worked out from its shapes and roads |
+| `menu/region_data.h` | the first | the pieces of a place put together into one border, positions rounded to metres |
 
-## Picture and name library
+## Pictures in the libraries
 
-These files make the libraries show names and pictures. They are included so the menu works out of the box; each
-source is credited here (see README, "Picture and name library"):
+The pictures of vehicles, people, animals, weapons, props and clothes in `thumbs/` were made by others. They are excluded from the licence of VINCØ, wherever they are
+shown, the pictures of our menu in the galleries (`docs/gallery-1.0/`, `docs/gallery/`, `docs/gallery-0.4/`) and on the pages included. We cannot give you rights in them. If you want to use them outside VINCØ, or for money, ask their makers:
 
-| File | Sources |
+| Pictures | Made by | What they say |
+|---|---|---|
+| clothes (`thumbs/clothing_*`) | viced.gg (WAN Interactive Network) and gtafits.com (Akrew) | free of charge with this credit (since 2026-12-12) |
+| vehicles, people, animals, props, weapons (all other pages) | six.mics.dev and gta6.house | no licence stated |
+| 188 of the props | VicePreviews by afkarxyz | no licence stated |
+
+Thank you for letting everybody see what they are about to choose! `VINCO_Thumbs.tsv`, which says what picture is where, is ours.
+If one of the pictures is yours and you do not want it here, open an [issue](https://github.com/BattleOnTheRock/VINCO/issues) and it will be taken out.
+What the pictures show belongs to the game and its owners (below).
+
+## Tables without a stated licence
+
+The maker of these collections published them without saying what others may do with them. The tables are excluded from the licence of VINCØ. We name the maker and cannot
+give you rights in them; if you want to use them elsewhere, ask the maker. Single facts in them, such as the name of a thing in the game or its number, belong to nobody.
+
+| File | What it holds | By |
+|---|---|---|
+| `menu/interior_sets_data.h` | which furnishing belongs to which of 687 rooms | ragetools, [vi-data](https://github.com/ragetools/vi-data) (commit `83e3ab27f58fd6afef54bd1ba0d0a09052468b33`) |
+| `VINCO_Clothing.tsv`, only its part two | names of 566 clothes that the [GTA 6 hash database](#gta-6-hash-database) does not name | the same <!-- keep while: *_Clothing.tsv --> |
+
+If one of these collections is yours and you do not want it here, open an [issue](https://github.com/BattleOnTheRock/VINCO/issues) and it will be taken out.
+
+## The game, the layer, the fonts
+
+- Grand Theft Auto, GTA VI, Vice City and Leonida belong to Rockstar Games and Take-Two Interactive. VINCØ contains no code and no files of the game; you need your own copy of it.
+  Names of models, items and places, and what pictures show of the game, come from the game: all rights in them stay with Rockstar Games and Take-Two.
+  VINCØ is not affiliated with them.
+- The compatibility layer that starts the game on a PC is not a part of VINCØ. VINCØ is tested on [VODKA](https://github.com/skuza-oss/vodka) by skuza. Each layer belongs to its authors.
+- No font is included. VINCØ draws with Segoe UI and Bahnschrift, which come with Windows.
+- The name VINCØ and its logo are not covered by any licence on this page: see [LICENSE-EXPLAINED.md](LICENSE-EXPLAINED.md).
+
+---
+
+# Licence texts
+
+## MIT licence
+
+This text holds for each of the following, together with its own copyright line:
+
+| Part | Copyright line |
 |---|---|
-| `ViceHook_ModelNames.tsv` | [NotHGM/gta6-hash-database](https://github.com/NotHGM/gta6-hash-database) (MIT), ragetools/vi-data, Kerosene ped list and Riptide prop list (MIT), SixStarMods wiki, six.mics.dev and gta6.house classes, names confirmed in game |
-| `ViceHook_Clothing.tsv`, `ViceHook_Workshop.tsv` | ragetools/vi-data `items.json` |
-| `ViceHook_Thumbs.tsv`, `thumbs/` | vehicle, animal, ped, prop and weapon pictures from six.mics.dev and gta6.house; clothing pictures from viced.gg (WAN Interactive Network) and gtafits.com (Akrew), 188 props from [afkarxyz VicePreviews](https://github.com/afkarxyz/vicehook/releases/tag/VicePreviews) |
+| Lua | Copyright (C) 1994-2024 Lua.org, PUC-Rio. |
+| miniz | Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC. All Rights Reserved. |
+| Kerosene, Riptide | Copyright (c) 2026 ACDevkit and the Kerosene contributors (https://github.com/ACDevkit/Kerosene, https://kerosene.gg) |
+| gta6-hash-database | Copyright (c) 2026 NotHGM |
+| street-names | Copyright (c) 2026 the Street Names authors |
+| ViceHook (mission starts, colours of markers) | Copyright (c) 2026 Ethan Aldrich |
 
-The clothing pictures of viced.gg and GTA Fits may be used free of charge with this credit (cleared 2026-12-12).
-Thank you!
+```
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
 
-## Runtime (not included)
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
 
-VINCØ runs inside a compatibility layer that starts the game on PC: CNF-Larp (tested), its forks, or VIctory and
-its forks. None of them is part of this repository; each belongs to its authors.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
-## Game
+## BSD 2-Clause
 
-VINCØ contains no game code, data or assets. You need your own copy of the game. Grand Theft Auto, GTA VI,
-Vice City and Leonida are trademarks of Take-Two Interactive; all rights to the game belong to Rockstar Games and
-Take-Two Interactive. This project is not affiliated with Rockstar Games, Take-Two, the layer authors, or the
-authors of Script Hook V.
+MinHook, with the Hacker Disassembler Engine:
+
+```
+MinHook - The Minimalistic API Hooking Library for x64/x86
+Copyright (C) 2009-2017 Tsuda Kageyu.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Portions of this software are Copyright (c) 2008-2009, Vyacheslav Patkov.
+================================================================================
+Hacker Disassembler Engine 32 C
+Copyright (c) 2008-2009, Vyacheslav Patkov.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+-------------------------------------------------------------------------------
+Hacker Disassembler Engine 64 C
+Copyright (c) 2008-2009, Vyacheslav Patkov.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## CC BY 4.0
+
+Creative Commons Attribution 4.0 International: <https://creativecommons.org/licenses/by/4.0/>, full text:
+<https://creativecommons.org/licenses/by/4.0/legalcode> (a copy is in `data/LICENSE-nativedb`). You may use, change and pass on this data, also for money, if you name
+its authors, link the licence and say what you changed. The data comes as it is, without any warranty (section 5 of the licence).

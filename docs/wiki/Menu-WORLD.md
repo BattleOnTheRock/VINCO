@@ -8,14 +8,14 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Hour › +1 H | action | Released | normal | – |
-| Time of day › 07:00 | action | Released | normal | – |
-| Time of day › 12:00 | action | Released | normal | – |
-| Time of day › 19:00 | action | Released | normal | – |
-| Time of day › 00:00 | action | Released | normal | – |
-| Freeze clock | toggle | Released | normal | – |
-| Follow PC clock | toggle | Released | normal | – |
-| Game speed | choice | Released | normal | – |
+| Hour › +1 H | action | Stable | normal | – |
+| Time of day › 07:00 | action | Stable | normal | – |
+| Time of day › 12:00 | action | Stable | normal | – |
+| Time of day › 19:00 | action | Stable | normal | – |
+| Time of day › 00:00 | action | Stable | normal | – |
+| Stop the clock | toggle | Stable | normal | – |
+| Same time as your PC | toggle | Stable | normal | – |
+| Game speed | choice | Stable | normal | – |
 
 **Weather**
 
@@ -24,10 +24,19 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Weather › Weather | choice | Released | normal | – |
 | Weather › APPLY | action | Released | normal | – |
 | Weather › NORMAL | action | Released | normal | – |
-| Keep this weather | toggle | Released | normal | – |
+| Weather stays like this | toggle | Released | normal | – |
 | Weather widget | choice | Released | normal | – |
 | Widget position | choice | Released | normal | – |
 | Widget units | choice | Released | normal | – |
+
+**Water and roads**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Ocean waves | choice | Testing | normal | – |
+| Water level | choice | Testing | normal | – |
+| Wet roads | choice | Lab | normal | – |
+| Water and roads: back to normal | action | Released | normal | – |
 
 **Weather fix**
 
@@ -49,22 +58,24 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Lightning › FLASH | action | Released | normal | – |
+| Lightning › FLASH | action | Stable | normal | – |
 | Lightning › STRIKE | action | Stable | normal | – |
+| Change gravity | toggle | Stable | normal | – |
 | Gravity | choice | Released | normal | – |
-| Clear the area (50 m) | action | Released | normal | – |
-| Explosion ahead | action | Released | normal | – |
+| Gravity for | choice | Stable | normal | – |
+| Clear the area (50 m) | action | Stable | normal | – |
+| Explosion ahead | action | Stable | normal | – |
 
 **Traffic and population**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Traffic | choice | Released | normal | – |
-| Pedestrians | choice | Released | normal | – |
+| Pedestrians | choice | Stable | normal | – |
 | Parked cars | choice | Lab | normal | – |
 | Scenario people | choice | Lab | normal | – |
-| No random trains | toggle | Released | normal | – |
-| No random boats | toggle | Released | normal | – |
+| Rails without trains | toggle | Released | normal | – |
+| Water without boats | toggle | Released | normal | – |
 
 **Riot and war**
 
@@ -107,26 +118,26 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Selected prop › Prop | row | Released | normal | – |
-| Selected prop › REFRESH | row | Released | normal | – |
+| Selected prop › REFRESH | row | Stable | normal | – |
 | Move (map axes) › Step | row | Released | normal | – |
-| Move (map axes) › +X | row | Released | normal | – |
-| Move (map axes) › −X | row | Released | normal | – |
-| Move (map axes) › +Y | row | Released | normal | – |
-| Move (map axes) › −Y | row | Released | normal | – |
+| Move (map axes) › +X | row | Stable | normal | – |
+| Move (map axes) › −X | row | Stable | normal | – |
+| Move (map axes) › +Y | row | Stable | normal | – |
+| Move (map axes) › −Y | row | Stable | normal | – |
 | Move (map axes) › UP | row | Released | normal | – |
 | Move (map axes) › DOWN | row | Released | normal | – |
-| Turn › LEFT | row | Released | normal | – |
-| Turn › RIGHT | row | Released | normal | – |
-| Turn › TILT FWD | row | Released | normal | – |
-| Turn › TILT BACK | row | Released | normal | – |
-| Turn › ROLL L | row | Released | normal | – |
-| Turn › ROLL R | row | Released | normal | – |
-| Turn › LEVEL | row | Released | normal | – |
-| Delete › THIS PROP | row | Released | normal | – |
+| Turn › LEFT | row | Stable | normal | – |
+| Turn › RIGHT | row | Stable | normal | – |
+| Turn › TILT FWD | row | Stable | normal | – |
+| Turn › TILT BACK | row | Stable | normal | – |
+| Turn › ROLL L | row | Stable | normal | – |
+| Turn › ROLL R | row | Stable | normal | – |
+| Turn › LEVEL | row | Stable | normal | – |
+| Delete › THIS PROP | row | Stable | normal | – |
 | Delete › ALL MINE | row | Released | normal | – |
 | Prop sets › Prop set | row | Released | normal | – |
-| Prop sets › LOAD | row | Released | normal | – |
-| Prop sets › SAVE ALL | row | Released | normal | – |
+| Prop sets › LOAD | row | Stable | normal | – |
+| Prop sets › SAVE ALL | row | Stable | normal | – |
 
 ## Story
 
@@ -137,20 +148,20 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Relationship now | row | Released | normal | – |
 | Jason criminal status now | row | Released | normal | – |
 | Lucia criminal status now | row | Released | normal | – |
-| Bring the other character here | action | Released | normal | – |
+| Fetch the other character | action | Released | normal | – |
 | Relationship › Relationship target | choice | Released | normal | – |
-| Relationship › SET | action | Stable | normal | – |
+| Relationship › SET | action | Stable | risky | – |
 | Jason's criminal status › Jason target | choice | Released | normal | – |
-| Jason's criminal status › SET | action | Stable | normal | – |
+| Jason's criminal status › SET | action | Stable | risky | – |
 | Lucia's criminal status › Lucia target | choice | Released | normal | – |
-| Lucia's criminal status › SET | action | Stable | normal | – |
+| Lucia's criminal status › SET | action | Stable | risky | – |
 | Hold both criminal statuses at the targets | toggle | Stable | risky | – |
 
 **Missions**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Freeze mission timers | toggle | Lab | risky | – |
+| Freeze mission timers | toggle | Stable | risky | – |
 | Force mission fail | action | Lab | risky | – |
 | Panel: Story status | action | Released | normal | – |
 

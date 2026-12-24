@@ -1,13 +1,18 @@
 # Garage spots: research and experiment
 
+[← VINCØ](../README.md)
+
+A diary of measurements in the game, December 2026. They were made with the versions before 1.0.0. For 1.0.0 the code of the copy and of the money transactions was written
+anew from what is written here. The money transactions ran in the game on 2026-12-24 ($100 out of the account, and the amount read back was right); the copy has not run there yet.
+
 Question: can a garage hold more cars than the game gives it?
 
 ## What is known (2026-12-14)
 
 - Garages are inventory items named `garage_0N`; the number in the name is the number of parking spots. A parked
   car is an item under the garage item, in the slot `slotid_vehicle_K`; the car's parts are child items of the car.
-  (Facts from game-written saves documented by NotHGM/save-garage, and from worldsmith by worldsmithh as used in
-  Raxu14/palmline.)
+  (Known from save-garage by NotHGM, which describes saves written by the game, and from worldsmith by worldsmithh as used in
+  palmline by Raxu14: [credits](../CREDITS.md#facts-from-projects-under-the-gpl).)
 - The item database does not hold the limit: `_ITEMDATABASE_GET_ITEM_MAX_COUNT_IN_SLOT` (`0x1D895AB517F1AF41`)
   returned 0 for every garage item and slot in game (read-only probe, 2026-12-13). A memory patch of an item
   definition is therefore not a way.
@@ -17,7 +22,7 @@ Question: can a garage hold more cars than the game gives it?
 
 ## The experiment (Lab, risky)
 
-*GARAGE › Driving › My vehicles*, with Labs on:
+*GARAGE › Driving › My vehicles* in the menu of that time (now *VEHICLE › Garage › Garages*), with Labs on:
 
 1. **Garage experiment: list garages and cars** – read only; writes every garage and its parked cars to the log.
 2. **Garage experiment: copy a car into an extra spot** – copies a car of the smallest garage that has one, with
@@ -28,7 +33,7 @@ Safety:
 
 - Build 1.0.2.1 only. Before any call the first 12 bytes of each game function are compared with
   `game_scarlett_master.exe` (PE timestamp 1794606036); on any difference nothing is called.
-- Before every write the save folder `<game>\data\<title>\saves` is copied to `saves.before-vinco-garage-<time>`.
+- Before every write the save folder `<data>\<title>\saves` (larp: `<layer>\data`; VODKA: its data directory, `%APPDATA%\app.skuza.vodka\data` or `LARP_DATA_DIR`) is copied to `saves.before-vinco-garage-<time>`.
   Without a save folder nothing is written.
 
 | Function | RVA | First bytes |
@@ -41,15 +46,15 @@ Safety:
 | submit | `0x00DAABA0` | `56 57 53 48 83 EC 20 48 89 D6 49 8B` |
 | add remove op | `0x01D82990` | `41 56 56 57 53 48 83 EC 68 48 8D 44` |
 
-Method: worldsmith by worldsmithh (GPL-3.0), as used in Raxu14/palmline. The code in `menu/garage_items.h` and
-`menu/menu.cpp` is VINCØ's own.
+The way through the game's own inventory transaction was found by **worldsmithh** (worldsmith), and we learned it from palmline by Raxu14. Thank you!
+More: [credits](../CREDITS.md#facts-from-projects-under-the-gpl).
 
 ## State on 2026-12-16
 
 - The experiment has not been run in game yet: no log line of it and no `saves.before-vinco-garage-*` folder exist, so
   its effect is unproven. Until it is, no garage has more places than the game gives it.
 - "Garage slots: read limits" was run twice and got no non-zero answer: the item database does not hold the limit.
-- No public source checked (Kerosene, Riptide, VISE, vicehook, ghst-trainer, MKTrainerVI, palmline) extends a garage;
+- No public project that we looked at extends a garage;
   those that copy cars only use free spots that the garage already shows. That hints that a spot beyond the limit may
   be saved but not shown.
 
@@ -73,7 +78,7 @@ Method: worldsmith by worldsmithh (GPL-3.0), as used in Raxu14/palmline. The cod
 ## Next: a larger garage item
 
 `garage_03` exists in game-written saves (the penthouse) in the same slot (`slotid_garage`) of the same kind of container
-(`slotid_garage_container`) as `garage_01` (fact from NotHGM/save-garage). The row *enlarge a garage to 3 spots* swaps the item
+(`slotid_garage_container`) as `garage_01` (known from save-garage). The row *enlarge a garage to 3 spots* swaps the item
 of one garage that has nothing to lose, checks each step, and puts the old item back when the game refuses.
 Unknown: whether the interior of a one-car garage has places for more cars.
 
@@ -107,8 +112,8 @@ After enlarging two garages, saving, restarting and loading, the game still show
 game's memory (nothing written) found the reason:
 
 - Property table at image+`0x07BD5BE8` (pointer, u16 count 27), `0x90` bytes each: `+0x00` name label, `+0x08` property, `+0x0C`
-  kind, `+0x48` entries, `+0x58` places (pointer, u16 count, u16 capacity), `+0x68` activation. (Table address and strides:
-  ragetools/vi-natives; its offsets start 8 bytes later.)
+  kind, `+0x48` entries, `+0x58` places (pointer, u16 count, u16 capacity), `+0x68` activation. (Table address and strides
+  are known from vi-natives by ragetools; its offsets start 8 bytes later.)
 - A place is `0x40` bytes: `+0x00` name, `+0x04` id, `+0x10` x y z, `+0x20` heading, `+0x24` type, `+0x2C` flags.
 - Type `0x4A9327BF` is a parking spot: one `slotid_vehicle_0` in each one-car garage, `_0` and `_1` in the two-car garage and in
   the safehouse parking, plus one `valet_parking`. Without the valet spot the 11 owned properties have exactly 13.

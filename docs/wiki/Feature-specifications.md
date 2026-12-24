@@ -2,7 +2,7 @@
 
 Each feature gets a short specification with clear acceptance criteria. Source: [`specs/features.toml`](https://github.com/BattleOnTheRock/VINCO/blob/main/specs/features.toml). Features that change the save carry three more criteria (what is written, after a reload, undo).
 
-18 of 449 menu rows (and built-in mods) are specified so far; the rest show *–* on the menu pages. Every new feature gets one.
+18 features are specified so far (rows of the menu and built-in mods); the other rows show *–* on the menu pages. Every new feature gets one.
 
 ## garage.copy
 
@@ -117,19 +117,19 @@ Each feature gets a short specification with clear acceptance criteria. Source: 
 
 ## mods.route-arrows
 
-*built-in Lua mod `route-arrows`*
+*built-in Lua mod `better-life`*
 
 | Property | Definition |
 |---|---|
 | Feature ID | `mods.route-arrows` |
 | Expected behaviour | With a waypoint set, glowing 3D arrows show the game's GPS route on the road ahead; the next turn bigger and brighter. |
-| Preconditions | The built-in mod Route arrows is switched on; a waypoint with a road route is set; you drive (or 'On foot too'). |
+| Preconditions | Better Life and its part Route arrows are switched on; a waypoint with a road route is set; you drive (or 'On foot too'). |
 | Success condition | Arrows lie on the lane ahead, follow the route through turns and disappear within 20 m of the waypoint. |
-| Failure behaviour | No route: no arrows. Projection checks that disagree with the game's: the game's own projection is used. Older ViceHook.dll: flat arrows. |
+| Failure behaviour | No route: no arrows. Projection checks that disagree with the game's: the game's own projection is used. Older VINCOHook.dll: flat arrows. |
 | Side effects | None in the game: it only draws on the overlay. Switched off it costs nothing. |
 | Risk | Normal |
 | Supported builds | 1.0.2.1 |
-| In-game test | Switch on in MODS › Built-in, set a waypoint, drive through two turns; check the log for 'projection check'. |
+| In-game test | Switch on Better Life and its part Route arrows in MODS › Library, set a waypoint, drive through two turns; check the log for 'projection check'. |
 | Spec checked against the code | 2026-12-20 |
 
 ## vehicle.clean
@@ -188,7 +188,7 @@ Each feature gets a short specification with clear acceptance criteria. Source: 
 
 ## vehicle.flip-upright
 
-*This vehicle › Flip upright*
+*This vehicle › Back on its wheels*
 
 | Property | Definition |
 |---|---|
@@ -200,7 +200,7 @@ Each feature gets a short specification with clear acceptance criteria. Source: 
 | Side effects | Only the vehicle's tilt and roll; its place and damage stay. |
 | Risk | Normal |
 | Supported builds | 1.0.2.1 |
-| In-game test | Roll a car onto its roof, stay in it, VEHICLE › This vehicle › Flip upright. |
+| In-game test | Roll a car onto its roof, stay in it, VEHICLE › This vehicle › Back on its wheels. |
 | Spec checked against the code | 2026-12-20 |
 
 ## vehicle.indestructible

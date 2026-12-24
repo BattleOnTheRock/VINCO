@@ -1,9 +1,12 @@
 # Controls and menu
 
+The keys, how the menu works, the mod library, and what *Lab* and *risky* mean.
+
 ## Controls
+
 | Key | Mouse | |
 |---|---|---|
-| **F4** or **B** | | open / close the menu (closing gives the game its mouse and keyboard back). **B** is the second key, for keyboards without F keys or with F keys behind Fn; change it or set none in *SETTINGS › Menu › Second key of each menu key › Open / close menu* |
+| **F4** or **B** | | open / close the menu (closing gives the game its mouse and keyboard back). **B** is the second key, for keyboards without F keys or with F keys behind Fn; change it or set none in *SETTINGS › Menu › Keys for menu rows, second menu keys › Open / close menu* |
 | | click | choose a group, tab or row; click a switch or a button of a row |
 | | wheel, scroll bar | scroll lists |
 | Num 8 / Num 2 | | move |
@@ -14,17 +17,20 @@
 | Num 7 / Num 9 | | previous / next tab inside a group |
 | Num . | | next control of a merged row (several buttons or values on one line); secondary action elsewhere |
 | Num + | | pin the row to *Home* or take it off |
+| Num - | | a key of its own for this row, which runs it while the menu is closed |
 | Num * | | workspaces (launcher) |
 | Num / | | search all rows |
-| `` ` `` (left of 1) | | native console |
-| Insert | | reload all plugins |
+| Insert | | reload the menu and all plugins, without a restart of the game |
 
 **No numpad?** Every menu key has a second key: by default the arrow keys move and change values, Enter selects
-and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Second key of each menu key*. With the numpad keys, keep NumLock on.
+and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Keys for menu rows, second menu keys*. With the numpad keys, keep NumLock on.
+
+**First start:** VINCØ shows its [licence](https://github.com/BattleOnTheRock/VINCO/blob/main/LICENSE.md) once. The menu and the mods work as soon as you accept it.
 
 ## Using the menu
+
 - **Where it works:** anywhere in story mode – on foot, in a vehicle, during missions and in the game's **pause
-  menu**. When the game's frame counter stops (pause menu), ViceHook keeps the menu running on the wall clock, so
+  menu**. When the game's frame counter stops (pause menu), VINCOHook keeps the menu running on the wall clock, so
   you can change settings while the game is paused.
 - **The game keeps running** while the menu is open: opening it does not pause the game. The menu takes the mouse
   and keyboard while it is open (no mouse look, no game keys); **F4** closes it and gives both back.
@@ -33,24 +39,43 @@ and Backspace goes back. All of them can be changed on *SETTINGS › Menu › Se
   panel with the row's description, its state, chips for LAB, RISKY and a confirm step, and where the row used to be.
   Related rows share one line. *Home* shows what is on, your pinned rows (Num +) and the rows you used last.
 - **Labs:** experimental rows are locked until *SETTINGS › Labs › Experimental features* is ON
-  (see [Labs and risky rows](https://github.com/BattleOnTheRock/VINCO#labs-and-risky-rows)).
+  (see [Labs and risky rows](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/USING.md#labs-and-risky-rows)).
 - **Settings are kept:** *SETTINGS › System › Saved settings › SAVE* stores every switch and choice; panel colours
-  and *Keep Labs and spawning unlocked* are saved at once. The files (`ViceMenu_*.ini`) sit beside the menu.
-- **Lua mods** can add their own pages and hotkeys; their hotkeys work while the menu is closed. *MODS › Built-in* and
-  *MODS › Lua scripts* switch each mod on or off at once (kept in `ViceMenu_LuaMods.ini`).
-- **Built-in mods (in testing):** the release brings nineteen Lua mods in `mods\scripts`, all **off** until you switch them on in
-  *MODS › Built-in*: **Partner** (a companion who follows, waits, attacks or holds the person you aimed at; an
-  emergency call; self-defence; saved vehicle spots; numpad keys; needs experimental spawning), **Map markers** (up to
-  20 markers on the map, kept between sessions; ViceHook 0.16's example), **Sleep** (skip hours anywhere, wake up
-  healed), **Pet dog** (eight breeds; heel, stay, guard, rides along), **Courier jobs** (deliver to your waypoint in
-  time, paid by distance), **Bounty** ($250 a star for losing the police), **Buy a home** (four homes at street level or
-  any spot of your own, bought with your wallet's cash; rest, go home, sell), **Cruise control** (with a speed limiter), **Police duty** (callouts nearby:
-  make running or armed suspects give up and cuff them), **Taxi fares** (pick up a passenger, drive them where they
-  ask, tips for speed), **Speed records** (top speed, 0-100 kph, jumps) and **Route arrows** (the GPS route as glowing
-  3D arrows on the road ahead, the next turn brighter; the whole way or only near turns), and, experimental, **Sandbox guns** (ragdoll, freeze and gravity gun) and **Threat arrows** (arrows at the screen's edge to people fighting you out of sight). Since 2026-12-20 also **Photo mode** (one key stops the world, hides everything VINCØ draws and starts the free camera; again puts it all back), **Train driver** (set a train's speed, stop at stations or run through, whistle, an indestructible train), **Street race** (record your own track, race it through 3D-arrow checkpoints, best time and splits per track, laps on a loop), **World events** (eight small events with the people already in the street: a purse snatcher, a broken-down car, a street fight, road rage, a mugger, a hitchhiker, a car thief, a lost wallet; small rewards) and **Hardcore** (the realism wishes in one mod: slow or no healing, more damage, limping, short breath, deadly headshots, shot cars stall instead of exploding, hospital bills, a seatbelt, police that remember your car, speeding fines; levels Realistic and Hardcore or each part on its own). Each mod has a card on *MODS › Built-in*
-  with its switch, its page and a short guide in the game's hint box (NUM . shows the next step at once). **All Lua mods are in testing:** the menu's
-  interfaces they use are not confirmed in game yet, so they may not work as described; please report what you see. See
-  [docs/lua-api.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/lua-api.md).
+  and *Keep Labs and spawning unlocked* are saved at once. The files (`VINCO_*.ini`) are in `mods\VINCO`.
+- **Lua mods** can add their own pages and hotkeys; their hotkeys work while the menu is closed. The mods
+  are in `mods\scripts`, one folder each. *MODS › Library* switches each mod on or off at once
+  (kept in `VINCO_LuaMods.ini`).
+- **Mod library (in testing, 2026-12-22):** *MODS › Library* shows every mod in one list: search (NUM /), categories,
+  favourites, *Switched on* and *Problems*. The chosen mod's details are beside the list (what it is, what it needs, how
+  it works, its first settings); opening it shows all its pages with their switches, values, keys and its log in one
+  place. A bundle such as Better Life opens as areas with its parts, each part's settings beside it; *Every part by
+  itself* lists the parts like mods. *Sets* switch several mods at once and say first what changes; *Check and tools*
+  names failed mods, unmet needs and keys used twice, and writes a report without private paths. The two pages so far
+  stay: *SETTINGS › Menu › Mod library › Classic* puts them back as tabs, at once. A calm colour set for the whole menu
+  is new too: *SETTINGS › Menu › Menu skin › Slate*.
+- **Built-in mods (in testing):** the release brings twenty-one Lua mods in `mods\scripts`, all **off** until you switch them on in
+  *MODS › Library*. Twenty are single mods, the last is the bundle *Better Life* with a switch for each of its 49 parts. Each
+  mod has its own panel (live status, settings, keys you can change) and a step-by-step guide on a card in the game that waits
+  until you did each step (NUM . goes on). What each one does: [MODS.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/MODS.md). **All Lua mods are in testing**, so they may
+  not work as described; please report what you see.
+- **Studios:** *STUDIO* at the top of the menu opens five full-screen editors: vehicle, weapon, character with wardrobe, and the
+  inspector for people, animals, props, vehicles and weapons.
+- **A key for any row:** Num - on a row, then the key, also with Ctrl, Alt or Shift. Rows that ask first or can change your save
+  are refused.
+- **Language:** *SETTINGS › Menu › Language* – English, German or Spanish. Spanish was not proofread by a native speaker, and
+  some messages are English only.
+
+## Labs and risky rows
+
+Rows marked **[Lab]** are experiments. They stay locked until *SETTINGS › Labs › Experimental features* is ON. Many of
+them have not been confirmed in game yet; the description says what each row calls and what is known.
+
+Rows that can change the rest of your playthrough are marked **risky**: money (wallet and bank), topping up food and drinks, story status and
+relationships, mission timers and mission fail, map reveal, interior sets, becoming somebody else, the hulk form and the character
+replacer, unlocking the uniform pieces in your wardrobe, registering a personal vehicle, the three police car rows (*Police look on this car*,
+*Police car to keep* and *Make this police car mine*), fitting parts without the kit check, *Freeze world AI*, *Civil war* and the garage
+rows (10 spots, copy and remove). A risky row has a red line under it, a red box in the inspector and a confirmation dialog. **Back up your save before you try them.** The garage rows copy the
+save folder by themselves before they write.
 
 ---
 <sub>Generated from the repository by `tools/build_wiki.py`; edit the sources there, not this page.</sub>

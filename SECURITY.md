@@ -4,8 +4,9 @@
 
 | Version | Supported |
 |---|---|
-| The current `main` branch of this repository | yes |
-| Anything older, and any copy from somewhere else | no |
+| The newest release, [VINCØ 1.0 Preview Alpha](https://github.com/BattleOnTheRock/VINCO/releases/latest) (version number 1.0.0), and the current `main` branch | yes |
+| Every version before it, 0.3.4 to 0.10.0 | no: outdated and superseded, no more fixes, please do not use them any longer |
+| Any copy from somewhere else | no |
 
 VINCØ supports one game build: GTA VI Xbox Series 1.0.2.1 (PE timestamp 1794606036).
 
@@ -18,17 +19,16 @@ VINCØ supports one game build: GTA VI Xbox Series 1.0.2.1 (PE timestamp 1794606
 Please include:
 
 - what is affected (file, row or feature) and what an attacker could do;
-- the steps to reproduce it, and the VINCØ version (*SYSTEM › About › Copy for bug report*);
+- the steps to reproduce it, and the VINCØ version (*SETTINGS › About › Copy for bug report*);
 - whether the problem is already public.
 
 Reports are read and answered as soon as possible; VINCØ is a free hobby project, so there is no fixed response
-time. Please give a reasonable time for a fix before you publish anything. VINCØ is independent of ViceHook: do not
-send VINCØ security reports to ViceHook or its author.
+time. Please give a reasonable time for a fix before you publish anything.
 
 ## What counts as a security problem
 
 - code from outside running on your PC: a way out of the Lua sandbox, a crafted settings, name list or picture file
-  that makes the menu or ViceHook run code or write outside its folders;
+  that makes the menu or VINCOHook run code or write outside its folders;
 - leaks of personal data: anything that reads or sends personal information, or puts it into logs or the text of
   *Copy for bug report*;
 - anything that lets the menu reach online play;
@@ -40,8 +40,8 @@ report those as a normal [issue](https://github.com/BattleOnTheRock/VINCO/issues
 ## Stay safe
 
 - Get VINCØ only from this repository: its source, or the zip on its
-  [Releases](https://github.com/BattleOnTheRock/VINCO/releases) page with `SHA256SUMS.txt`. A `ViceHook.dll` or
-  `ViceMenu.asi` offered somewhere else is not from us.
-- Check the picture and name library against [LIBRARY-SHA256SUMS.txt](LIBRARY-SHA256SUMS.txt) and the checksums in
-  the README.
+  [Releases](https://github.com/BattleOnTheRock/VINCO/releases) page with `SHA256SUMS.txt`. A `VINCOHook.dll` or
+  `VINCO.asi` offered somewhere else is not from us.
+- Check the picture and name library against [LIBRARY-SHA256SUMS.txt](LIBRARY-SHA256SUMS.txt), and the data of others
+  against the checksums in [NOTICE.md](NOTICE.md) (it prints them for the lists that VINCØ includes as a whole).
 - `.asi` plugins and Lua mods from other people run on your PC: install only those you trust.

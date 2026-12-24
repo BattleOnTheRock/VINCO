@@ -5,8 +5,9 @@ sections; *A › B* is control B of the merged row A). Do not edit by hand.
 
 **Maturity** (read from each row's own text in the menu; the same levels here, in the README and in the wiki): *Known gap* = the row text says it had no effect in game; *Lab* = experimental, locked until SETTINGS › Labs › Experimental features is ON; *Stable* = confirmed in game (the row text records the date); *Testing* = released, the row text says it is in testing; *Released* = released, no in-game confirmation recorded yet.
 **risky** = can change the rest of the playthrough (confirmation dialog).
+A row that stands in two places of the menu is listed in both and counted once, where it comes first.
 
-Rows listed: 434. Stable: 59. Lab: 45. Risky: 17. Known gaps: 1.
+Rows listed: 566. Stable: 253. Lab: 56. Risky: 25. Known gaps: 1.
 
 ## HOME
 
@@ -23,9 +24,9 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| God mode | toggle | Released |
-| Heal and restore vitals | action | Released |
-| Fast health regeneration | toggle | Released |
+| God mode | toggle | Stable |
+| Heal completely | action | Stable |
+| Fast health regeneration | toggle | Stable |
 | Revive › DOWNED | action | Lab |
 | Revive › DEAD | action | Lab |
 
@@ -43,17 +44,17 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Unlimited stamina | toggle | Released |
+| Unlimited stamina | toggle | Stable |
 | Infinite underwater breath | toggle | Stable |
 | Focus › Slot | choice | Released |
 | Focus › INFINITE | toggle | Stable |
 | Train › Training of | choice | Released |
 | Train › Skill | choice | Released |
 | Training level › Level | choice | Released |
-| Training level › SET | action | Released |
-| Training level › MAX | action | Released |
-| Training level › LOW | action | Released |
-| Freeze training (never drops) | toggle | Released |
+| Training level › SET | action | Stable |
+| Training level › MAX | action | Stable |
+| Training level › LOW | action | Stable |
+| Freeze training (never drops) | toggle | Stable |
 | Panel: Current values | action | Released |
 | Panel: How training works | action | Released |
 
@@ -67,15 +68,15 @@ Built at run time (catalogue, list or cards): see the menu.
 | Fast run › Speed | choice | Released |
 | Fast run › ON | toggle | Stable |
 | Run indoors (apartments) | toggle | Stable |
-| Super jump | toggle | Released |
+| Super jump | toggle | Stable |
 
 **Powers**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Launch up | action | Released |
-| Shockwave › Radius | choice | Released |
-| Shockwave › Strength | choice | Released |
+| Catapult into the air | action | Stable |
+| Shockwave › Radius | choice | Stable |
+| Shockwave › Strength | choice | Stable |
 | Shockwave › BLAST | action | Stable |
 | Stomp on landing | toggle | Stable |
 
@@ -83,17 +84,17 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Silent footsteps | toggle | Lab |
-| Invisible | toggle | Released |
-| Freeze in place | toggle | Released |
+| Silent footsteps | toggle | Stable |
+| Invisible | toggle | Stable |
+| Hold your position | toggle | Stable |
 
 **Emotes**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Emote › Emote | choice | Released |
+| Emote › Emote | choice | Stable |
 | Emote › PLAY | action | Stable |
-| Emote › STOP | action | Released |
+| Emote › STOP | action | Stable |
 
 ### Wanted
 
@@ -102,19 +103,20 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Never wanted | toggle | Released |
-| Wanted level › Wanted level to set | choice | Released |
-| Wanted level › SET | action | Released |
-| Wanted level › CLEAR | action | Released |
+| Never wanted | toggle | Stable |
+| Wanted level › Number of stars | choice | Stable |
+| Wanted level › SET | action | Stable |
+| Wanted level › CLEAR | action | Stable |
 | Allow six stars | toggle | Stable |
 | Lock wanted level | toggle | Lab |
+| Clear my crime record | action | Lab |
 
 **Police**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Police ignore you | toggle | Released |
-| No random police | toggle | Released |
+| Police ignore you | toggle | Stable |
+| No police patrols | toggle | Released |
 | Police dispatch off | toggle | Lab |
 | No crime reports | toggle | Lab |
 
@@ -126,15 +128,27 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Clean player (blood, dirt, wet, sweat) | action | Stable |
+| Character height | choice | Lab |
 | Body shape › Fat | choice | Stable |
 | Body shape › Muscle | choice | Stable |
-| Body shape › RESET | action | Released |
-| Body parts › Chest | row | Released |
-| Body parts › Belly | row | Released |
-| Body parts › Hips | row | Released |
-| Body parts › Legs | row | Released |
-| Body parts › Arms | row | Released |
-| Body parts › Back | row | Released |
+| Body shape › RESET | action | Stable |
+| Body parts › Chest | choice | Stable |
+| Body parts › Belly | choice | Stable |
+| Body parts › Hips | choice | Stable |
+| Body parts › Legs | choice | Stable |
+| Body parts › Arms | choice | Stable |
+| Body parts › Back | choice | Stable |
+
+**Other people's bodies**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Other person: who | choice | Lab |
+| Other person: height | choice | Lab |
+| Other person: fat | choice | Lab |
+| Other person: muscle | choice | Lab |
+| Other person: change them now | action | Lab |
+| Other people: back to their own | action | Lab |
 
 **Become someone else**
 
@@ -151,7 +165,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Hulk form › TRANSFORM | action | Lab, risky |
-| Hulk form › UNDO | action | Released |
+| Hulk form › UNDO | action | Stable |
 | Character replacer: Jason | choice | Lab, risky |
 | Character replacer: Lucia | choice | Lab, risky |
 
@@ -159,22 +173,33 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
+| Uniform goes on as | choice | Testing |
 | Uniform look › Uniform look | choice | Released |
 | Uniform look › No. | choice | Released |
-| Uniform look › WEAR | action | Released |
+| Uniform look › WEAR | action | Stable |
 | Uniform piece › Uniform pieces | choice | Released |
 | Uniform piece › Uniform piece | choice | Released |
-| Uniform piece › PUT ON | action | Released |
-| Unlock the uniform pieces in your wardrobe | action | Released |
-| Uniform: undo › PIECES OFF | action | Released |
-| Uniform: undo › OWN LOOK | action | Released |
+| Uniform piece › PUT ON | action | Stable |
+| Unlock the uniform pieces in your wardrobe | action | Released, risky |
+| Uniform: undo › PIECES OFF | action | Stable |
+| Uniform: undo › OWN LOOK | action | Stable |
 | Keep after loads | toggle | Released |
+
+**Sets**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Set of clothes and weapons › Set | choice | Released |
+| Set of clothes and weapons › PUT ON | action | Stable |
+| Set of clothes and weapons › SAVE | action | Stable |
 
 **Wardrobe**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Clothing catalogue (4,831 items) | opens a page | - |
+| Character editor | action | Testing |
+| Wardrobe studio | action | Testing |
+| Clothing catalogue | opens a page | - |
 | › Select a clothing item to inspect it | action | Released |
 | Panel: Body shape | action | Released |
 
@@ -185,34 +210,122 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Show position | toggle | Released |
+| Coordinates on screen | toggle | Stable |
 
 **Clean recording**
 
 | Row | Kind | Maturity |
 |---|---|---|
 | Clean recording mode | toggle | Testing |
+| Hide the game's HUD | toggle | Testing |
+| Hide the game's minimap | toggle | Testing |
+| Game prompts with the HUD hidden | row | Released |
 | Clean recording key | choice | Released |
+
+**Crosshair**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Crosshair | choice | Testing |
+| Crosshair look | choice | Released |
+| Crosshair size | choice | Released |
+| Hit marker | row | Released |
 
 **Widgets (all in one place)**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Hide all widgets | toggle | Released |
-| Weather widget | choice | Released |
-| Weather widget position | choice | Released |
-| Widget units | choice | Released |
-| Speedometer | toggle | Released |
+| Money widget | row | Released |
+| Compass widget | row | Released |
+| Street names | row | Released |
+| Clock widget | row | Released |
+| Finds widget | row | Released |
+| Carried weapons widget | row | Released |
+| Swim, climb and fall widget | row | Released |
+| Flight and boat widget | row | Released |
+| Cabin widget | row | Released |
+| Names on the world map | row | Released |
+| World map: what is named | row | Released |
+| World map: names pack | row | Released |
+| Rear-view widget | row | Released |
+| Rear-view picture | row | Released |
+| Real mirror: model | row | Released |
+| Hide all widgets | toggle | Stable |
+| Weather widget | choice | Stable |
+| Weather widget position | choice | Stable |
+| Widget units | choice | Stable |
+| Speedometer | toggle | Stable |
 | Speedometer look | choice | Released |
-| Speedometer position | choice | Released |
-| Navigation widget | choice | Testing |
-| Story meters widget | choice | Testing |
-| Arrange widgets on the screen | action | Released |
-| Widget sizes › Weather | choice | Released |
-| Widget sizes › Speedo | choice | Released |
-| Widget sizes › Nav | choice | Released |
-| Widget sizes › Meters | choice | Released |
-| Put all widgets back | action | Released |
+| Speedometer position | choice | Stable |
+| Navigation widget | choice | Stable |
+| Story meters widget | choice | Released |
+| Mod meters widget | toggle | Testing |
+| Status widget | toggle | Testing |
+| Status widget layout | choice | Released |
+| Status widget: hide full values | toggle | Released |
+| Status widget: story values | row | Released |
+| Skin for all widgets | choice | Released |
+| What is shown when | row | Released |
+| Widget motion | row | Released |
+| Widgets step back when idle | row | Released |
+| Notification place | row | Released |
+| Notification style | row | Released |
+| Panel text size | row | Released |
+| Panel time | row | Released |
+| Panels shown | row | Released |
+| Answer key: yes | row | Released |
+| Answer key: no | row | Released |
+| Use key at a prompt | row | Released |
+| Phone apps | row | Released |
+| Phone apps key | row | Released |
+| Phone apps size | row | Released |
+| Speed limit sign | row | Released |
+| Warning lights in the speedometer | row | Released |
+| Wanted widget | choice | Testing |
+| Police sight | choice | Lab |
+| Weapon widget | choice | Testing |
+| Radio widget | row | Released |
+| Arrange widgets on the screen | action | Testing |
+| Put all in order | action | Testing |
+| Put all widgets back | action | Stable |
+| Widget magnet | row | Released |
+
+**Minimap**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Minimap | row | Released |
+| Minimap: hide the game's own | row | Released |
+| Minimap: ground | row | Released |
+| Minimap: shape | row | Released |
+| Minimap: turns with | row | Released |
+| Minimap: laid back | row | Released |
+| Minimap: zoom | row | Released |
+| Minimap: zoom by speed | row | Released |
+| Minimap: look around for 8 seconds | row | Released |
+| Minimap: people | row | Released |
+| Minimap: vehicles | row | Released |
+| Minimap: markers of the mods | row | Released |
+| Minimap: next turn | row | Released |
+| Minimap: higher and lower | row | Released |
+| Minimap: street names | row | Released |
+| Minimap: street and district below | row | Released |
+| Minimap: water | row | Released |
+
+**Reversing camera**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Reversing camera | row | Stable |
+| Reversing camera: picture | row | Released |
+| Reversing camera: place | row | Released |
+| Reversing camera: size | row | Released |
+| Reversing camera: parking lines | row | Released |
+| Reversing camera: starts | row | Released |
+| Reversing camera: view | row | Stable |
+| Reversing camera: stays | row | Released |
+| Reversing camera: not while | row | Released |
+| Reversing camera: soft change | row | Released |
 
 **Camera**
 
@@ -222,7 +335,8 @@ Built at run time (catalogue, list or cards): see the menu.
 | Freecam | toggle | Stable |
 | Ghost observer | toggle | Stable |
 | Field of view | choice | Stable |
-| Wide field of view | choice | Lab |
+| Wide field of view | choice | Stable |
+| No idle camera | toggle | Stable |
 | Stop camera shake | action | Released |
 
 **Screen filters**
@@ -231,8 +345,8 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Vision filter | choice | Stable |
 | Night vision | toggle | Lab |
-| Clear screen effects | action | Released |
-| Vignette and screen effects off | toggle | Lab |
+| Remove the screen filter | action | Stable |
+| Vignette and screen effects off | toggle | Stable |
 
 ## INVENTORY
 
@@ -244,8 +358,8 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Weapon set › Weapon set | choice | Released |
-| Weapon set › GIVE | action | Released |
-| Give weapons › EVERY WEAPON | row | Released |
+| Weapon set › GIVE | action | Stable |
+| Give weapons › EVERY WEAPON | row | Stable |
 | Give weapons › LIST | opens a page | built at run time |
 | Give weapons › CATALOGUE | opens a page | - |
 | › Select a weapon to inspect or equip if already owned | action | Released |
@@ -254,9 +368,9 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Infinite ammo | toggle | Released |
+| Never reload | toggle | Stable |
 | Infinite reserve ammo | toggle | Stable |
-| Explosive bullets | toggle | Released |
+| Exploding shots | toggle | Stable |
 | Explosive ammo cheat | toggle | Stable |
 | Fire ammo cheat | toggle | Stable |
 | Impact effect | choice | Stable |
@@ -265,8 +379,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| One-shot kills | toggle | Released |
-| Weapon damage | choice | Lab |
+| One shot is enough | toggle | Stable |
 | Weapon damage | choice | Lab |
 | NPC melee damage | choice | Stable |
 
@@ -277,6 +390,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
+| Weapon studio | action | Released |
 | Weapon in hand › GAME'S WAY | opens a page | built at run time |
 | Weapon in hand › ANY WEAPON | opens a page | built at run time |
 
@@ -288,14 +402,14 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Cash › Cash amount | choice | Released |
-| Cash › ADD | action | Released |
+| Cash › ADD | action | Stable, risky |
 
 **Bank**
 
 | Row | Kind | Maturity |
 |---|---|---|
 | Bank › Bank amount | choice | Released |
-| Bank › DEPOSIT | action | Stable |
+| Bank › DEPOSIT | action | Stable, risky |
 
 **Items**
 
@@ -303,6 +417,7 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Item category | choice | Released |
 | Item amount | row | Released |
+| Food and drinks: top up | row | Released |
 | Item list | opens a page | built at run time |
 | Panel: Cash, bank, stash | action | Released |
 | Panel: Wallet | action | Released |
@@ -316,25 +431,25 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Repair › REPAIR | action | Released |
+| Repair › REPAIR | action | Stable |
 | Repair › CLEAN | action | Stable |
-| Fix tyres | action | Released |
-| Flip upright | action | Released |
-| Auto repair | toggle | Released |
-| Explode | action | Released |
+| Fix tyres | action | Stable |
+| Back on its wheels | action | Stable |
+| Auto repair | toggle | Stable |
+| Explode | action | Stable |
 
 **Protection**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Indestructible | toggle | Released |
-| Seatbelt (never fall off) | toggle | Released |
+| Indestructible | toggle | Stable |
+| Always strapped in | toggle | Stable |
 | Car alarms off | toggle | Testing |
 | No explosion on contact | toggle | Lab |
 | Reinforced vehicle | toggle | Lab |
 | Survives heavy explosions | toggle | Known gap |
 | No homing-missile lock-on | toggle | Lab |
-| Invisible vehicle | toggle | Released |
+| Invisible vehicle | toggle | Stable |
 
 **Doors, lights, engine**
 
@@ -343,15 +458,30 @@ Built at run time (catalogue, list or cards): see the menu.
 | Engine › START | action | Released |
 | Engine › KEEP OFF | toggle | Stable |
 | Police siren on / off | action | Released |
-| Locks › LOCK | action | Released |
-| Locks › UNLOCK | action | Released |
+| Locks › LOCK | action | Stable |
+| Locks › UNLOCK | action | Stable |
 | Locks › HOTWIRE | action | Stable |
-| Doors › OPEN | action | Released |
-| Doors › CLOSE | action | Released |
+| Doors › OPEN | action | Stable |
+| Doors › CLOSE | action | Stable |
 | Lights › ON | action | Released |
 | Lights › NORMAL | action | Released |
+| Blinkers › LEFT | action | Testing |
+| Blinkers › RIGHT | action | Testing |
+| Blinkers › HAZARDS | action | Testing |
+
+**Radio**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Your own radio › ON AIR | row | Released |
+| Your own radio › BACK | row | Released |
+| Your own radio › PLAY / PAUSE | row | Released |
+| Your own radio › NEXT | row | Released |
+| Your own radio › SET UP | opens a page | built at run time |
 | Radio: next track on NUM * | toggle | Lab |
 | Radio: skip forward | action | Lab |
+| Radio on and off › ON | action | Lab |
+| Radio on and off › OFF | action | Lab |
 | Panel: Model ID | action | Released |
 
 ### Handling
@@ -362,10 +492,11 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Left click does not accelerate | toggle | Released |
-| Jump | action | Released |
-| Vehicle jump key | choice | Testing |
-| Stop | action | Released |
+| Jump | action | Stable |
+| Vehicle jump key | choice | Stable |
+| Stop | action | Stable |
 | No gravity | toggle | Stable |
+| Grip | choice | Stable |
 
 **Speed**
 
@@ -373,8 +504,8 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Engine power | choice | Released |
 | Power control | choice | Testing |
-| Vehicle weight | choice | Testing |
-| Speed boost | action | Released |
+| Vehicle weight | choice | Lab |
+| Speed boost | action | Stable |
 | Top speed | choice | Lab |
 
 **Speedometer, trip and navigation**
@@ -384,16 +515,12 @@ Built at run time (catalogue, list or cards): see the menu.
 | Speedometer | toggle | Released |
 | Speedometer look | choice | Released |
 | Speedometer position | choice | Released |
-| Cruise control keys | toggle | Released |
-| Cruise control on / off | action | Released |
+| Cruise control keys | toggle | Stable |
+| Cruise control on / off | action | Stable |
 | Trip computer (NUM 3) | toggle | Released |
 | Navigation widget | choice | Testing |
-| Story meters widget | choice | Testing |
-| Arrange widgets on the screen | action | Released |
-| Weather widget size | choice | Released |
-| Speedometer size | choice | Released |
-| Navigation widget size | choice | Released |
-| Story meters size | choice | Released |
+| Story meters widget | choice | Released |
+| Arrange widgets on the screen | action | Testing |
 | Hide all widgets | toggle | Released |
 | Put all widgets back | action | Released |
 
@@ -410,12 +537,25 @@ Built at run time (catalogue, list or cards): see the menu.
 ### Garage
 
 
+**By name**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Spawn by name or key | action | Stable |
+
+**Standout vehicles**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Standout vehicle › Standout vehicle | choice | Lab |
+| Standout vehicle › SPAWN | action | Lab |
+
 **Police and service**
 
 | Row | Kind | Maturity |
 |---|---|---|
 | Police and service version › Police & service version | choice | Released |
-| Police and service version › SPAWN | action | Released |
+| Police and service version › SPAWN | action | Stable |
 | Police look on this car (stays a normal car) | action | Released, risky |
 | Police car to keep (the one you sit in) | action | Released, risky |
 | Make this police car mine (siren and look) | action | Released, risky |
@@ -424,15 +564,15 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Register as personal vehicle | action | Released |
+| Register as personal vehicle | action | Released, risky |
 | My vehicle › My vehicle | choice | Released |
-| My vehicle › SPAWN | action | Released |
-| My vehicle › + GET IN | action | Released |
-| My vehicle › REMOVE | action | Released |
-| Add the vehicle I sit in | action | Released |
+| My vehicle › SPAWN | action | Stable |
+| My vehicle › + GET IN | action | Stable |
+| My vehicle › REMOVE | action | Stable |
+| Add the vehicle I sit in | action | Stable |
 | Auto-add my vehicles | toggle | Lab |
 | No key needed for spawned vehicles | toggle | Released |
-| Spawn a copy of my vehicle | action | Released |
+| Spawn a copy of my vehicle | action | Stable |
 
 **Garages**
 
@@ -448,13 +588,13 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Save this car with its parts | row | Released |
+| Save this car with its parts | row | Stable |
 | Saved car › Saved car | row | Released |
 | Saved car › SPAWN + GET IN | row | Released |
 | Saved car › UPDATE | row | Released |
 | Saved cars list | opens a page | built at run time |
 | Forget a saved car › Car to forget | row | Released |
-| Forget a saved car › FORGET | row | Released |
+| Forget a saved car › FORGET | row | Stable |
 | Panel: Garages and cars | action | Stable |
 
 ### Hangar
@@ -464,6 +604,19 @@ Built at run time (catalogue, list or cards): see the menu.
 ### Workshop
 
 
+**Stance and tyres**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Tyres › Tyre set | choice | Released |
+| Tyres › FIT | action | Stable |
+| Kind of tyre | choice | Testing |
+| Stance › Stance | choice | Released |
+| Stance › - | action | Stable |
+| Stance › + | action | Stable |
+| Stance › UNDO | action | Stable |
+| Stance: where | choice | Testing |
+
 **Parts**
 
 | Row | Kind | Maturity |
@@ -472,6 +625,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Upgrade › Upgrade | choice | Stable |
 | Upgrade › INSTALL | action | Stable |
 | Interior colour | choice | Lab |
+| Vehicle studio | action | Testing |
 | Vehicle workshop | opens a page | built at run time |
 
 ## TRAVEL
@@ -486,11 +640,11 @@ Built at run time (catalogue, list or cards): see the menu.
 | Map waypoint › TELEPORT | action | Stable |
 | Map waypoint › AUTO-DRIVE | action | Stable |
 | Teleport on map click | toggle | Stable |
-| Undo last teleport | action | Released |
-| Place › Place | choice | Released |
-| Place › GO | action | Released |
-| Into the nearest vehicle | action | Released |
-| To the other character | action | Released |
+| Undo last teleport | action | Stable |
+| Place › Place | choice | Stable |
+| Place › GO | action | Stable |
+| Get into the closest vehicle | action | Stable |
+| Visit the other character | action | Released |
 
 **Auto-drive**
 
@@ -505,19 +659,20 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Step 5 m › FORWARD | action | Released |
-| Step 5 m › UP | action | Released |
-| Step 5 m › DOWN | action | Released |
+| Teleport to where I look | action | Stable |
+| Step 5 m › FORWARD | action | Stable |
+| Step 5 m › UP | action | Stable |
+| Step 5 m › DOWN | action | Stable |
 | Onto the ground ahead › Ground teleport distance | choice | Stable |
 | Onto the ground ahead › GO | action | Stable |
-| No-clip (W/S, Space/Ctrl, Shift) | toggle | Released |
+| Fly through everything | toggle | Stable |
 
 **Map**
 
 | Row | Kind | Maturity |
 |---|---|---|
 | Show the whole map (fog hidden) | toggle | Released |
-| Reveal the whole map | action | Stable |
+| Reveal the whole map | action | Stable, risky |
 
 ### Places
 
@@ -526,22 +681,28 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Save this position › WITH A NAME | row | Released |
-| Save this position › QUICK | row | Released |
+| Save this position › WITH A NAME | row | Stable |
+| Save this position › QUICK | row | Stable |
 | Saved positions list | opens a page | built at run time |
 | Forget a position › Position to forget | row | Released |
-| Forget a position › FORGET | row | Released |
+| Forget a position › FORGET | row | Stable |
 
 **Landmarks**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Landmarks list (149 mission starts) | opens a page | built at run time |
+| Landmarks list | opens a page | built at run time |
 
 ## PEOPLE
 
 ### Nearby
 
+
+**Talk to people**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Talk menu | row | Released |
 
 **Who**
 
@@ -550,20 +711,20 @@ Built at run time (catalogue, list or cards): see the menu.
 | Select everyone nearby | toggle | Released |
 | Scan radius | choice | Released |
 | Select person › AIM | action | Released |
-| Select person › NEXT | action | Released |
-| Select person › PREV | action | Released |
-| Select person › SCAN | action | Released |
+| Select person › NEXT | action | Stable |
+| Select person › PREV | action | Stable |
+| Select person › SCAN | action | Stable |
 | Mark the selected person on the map | toggle | Released |
 
 **Saved people**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Save the selected person | action | Testing |
+| Save the selected person | action | Stable |
 | Saved person › Saved person | choice | Released |
-| Saved person › SPAWN | action | Testing |
+| Saved person › SPAWN | action | Stable |
 | Saved person › BECOME | action | Testing, risky |
-| Saved person › FORGET | action | Released |
+| Saved person › FORGET | action | Stable |
 
 **Commands**
 
@@ -571,17 +732,17 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Freeze › FREEZE | row | Released |
 | Freeze › UNFREEZE | row | Released |
-| Commands › BRING | row | Released |
-| Commands › GO TO | row | Released |
-| Commands › ARM | row | Released |
-| Commands › FLEE | row | Released |
-| Commands › ATTACK ME | row | Released |
+| Commands › BRING | row | Stable |
+| Commands › GO TO | row | Stable |
+| Commands › ARM | row | Stable |
+| Commands › FLEE | row | Stable |
+| Commands › ATTACK ME | row | Stable |
 | Commands › ATTACK NEAREST | row | Released |
-| Commands › HANDS UP | row | Released |
-| Commands › COWER | row | Released |
+| Commands › HANDS UP | row | Stable |
+| Commands › COWER | row | Testing |
 | Commands › CLEAR | row | Released |
 | Recruit as bodyguard | row | Stable |
-| Delete | row | Released |
+| Delete | row | Stable |
 
 ### Crowd
 
@@ -590,10 +751,10 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Everyone ignores you | toggle | Released |
+| Everyone ignores you | toggle | Stable |
 | Animals ignore me (hunting) | toggle | Lab |
 | Calm bystanders (no shocking events) | toggle | Stable |
-| Pedestrians flee | toggle | Released |
+| People run away | toggle | Released |
 
 **Everyone in the radius**
 
@@ -602,7 +763,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Freeze world AI › Radius | choice | Released |
 | Freeze world AI › ON | toggle | Stable, risky |
 | Everyone › HANDS UP | action | Released |
-| Everyone › FLEE | action | Released |
+| Everyone › FLEE | action | Stable |
 | Everyone › FREEZE | action | Released |
 | Everyone › CALM | action | Released |
 
@@ -615,18 +776,18 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Bodyguards | row | Released |
 | Mark bodyguards on the map | toggle | Released |
-| Hire guards › Guards | row | Released |
-| Hire guards › HIRE | row | Released |
-| Recruit › NEAREST | row | Released |
-| Recruit › SELECTED | row | Released |
-| Weapon set (guards) | row | Released |
-| Guard health | row | Released |
-| Follow me | row | Released |
-| Ride with me | row | Released |
+| Hire guards › Guards | row | Stable |
+| Hire guards › HIRE | row | Stable |
+| Recruit › NEAREST | row | Stable |
+| Recruit › SELECTED | row | Stable |
+| Weapon set (guards) | row | Stable |
+| Guard health | row | Stable |
+| Follow me | row | Stable |
+| Ride with me | row | Stable |
 | Defend me | row | Released |
 | Guards › ATTACK AIM | row | Released |
-| Guards › REARM | row | Released |
-| Guards › DISMISS | row | Released |
+| Guards › REARM | row | Stable |
+| Guards › DISMISS | row | Stable |
 | Stand your ground (no fleeing) | row | Released |
 
 ### Spawn
@@ -642,14 +803,14 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Hour › +1 H | action | Released |
-| Time of day › 07:00 | action | Released |
-| Time of day › 12:00 | action | Released |
-| Time of day › 19:00 | action | Released |
-| Time of day › 00:00 | action | Released |
-| Freeze clock | toggle | Released |
-| Follow PC clock | toggle | Released |
-| Game speed | choice | Released |
+| Hour › +1 H | action | Stable |
+| Time of day › 07:00 | action | Stable |
+| Time of day › 12:00 | action | Stable |
+| Time of day › 19:00 | action | Stable |
+| Time of day › 00:00 | action | Stable |
+| Stop the clock | toggle | Stable |
+| Same time as your PC | toggle | Stable |
+| Game speed | choice | Stable |
 
 **Weather**
 
@@ -658,10 +819,19 @@ Built at run time (catalogue, list or cards): see the menu.
 | Weather › Weather | choice | Released |
 | Weather › APPLY | action | Released |
 | Weather › NORMAL | action | Released |
-| Keep this weather | toggle | Released |
+| Weather stays like this | toggle | Released |
 | Weather widget | choice | Released |
 | Widget position | choice | Released |
 | Widget units | choice | Released |
+
+**Water and roads**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Ocean waves | choice | Testing |
+| Water level | choice | Testing |
+| Wet roads | choice | Lab |
+| Water and roads: back to normal | action | Released |
 
 **Weather fix**
 
@@ -684,22 +854,24 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Lightning › FLASH | action | Released |
+| Lightning › FLASH | action | Stable |
 | Lightning › STRIKE | action | Stable |
+| Change gravity | toggle | Stable |
 | Gravity | choice | Released |
-| Clear the area (50 m) | action | Released |
-| Explosion ahead | action | Released |
+| Gravity for | choice | Stable |
+| Clear the area (50 m) | action | Stable |
+| Explosion ahead | action | Stable |
 
 **Traffic and population**
 
 | Row | Kind | Maturity |
 |---|---|---|
 | Traffic | choice | Released |
-| Pedestrians | choice | Released |
+| Pedestrians | choice | Stable |
 | Parked cars | choice | Lab |
 | Scenario people | choice | Lab |
-| No random trains | toggle | Released |
-| No random boats | toggle | Released |
+| Rails without trains | toggle | Released |
+| Water without boats | toggle | Released |
 
 **Riot and war**
 
@@ -744,26 +916,26 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Selected prop › Prop | row | Released |
-| Selected prop › REFRESH | row | Released |
+| Selected prop › REFRESH | row | Stable |
 | Move (map axes) › Step | row | Released |
-| Move (map axes) › +X | row | Released |
-| Move (map axes) › −X | row | Released |
-| Move (map axes) › +Y | row | Released |
-| Move (map axes) › −Y | row | Released |
+| Move (map axes) › +X | row | Stable |
+| Move (map axes) › −X | row | Stable |
+| Move (map axes) › +Y | row | Stable |
+| Move (map axes) › −Y | row | Stable |
 | Move (map axes) › UP | row | Released |
 | Move (map axes) › DOWN | row | Released |
-| Turn › LEFT | row | Released |
-| Turn › RIGHT | row | Released |
-| Turn › TILT FWD | row | Released |
-| Turn › TILT BACK | row | Released |
-| Turn › ROLL L | row | Released |
-| Turn › ROLL R | row | Released |
-| Turn › LEVEL | row | Released |
-| Delete › THIS PROP | row | Released |
+| Turn › LEFT | row | Stable |
+| Turn › RIGHT | row | Stable |
+| Turn › TILT FWD | row | Stable |
+| Turn › TILT BACK | row | Stable |
+| Turn › ROLL L | row | Stable |
+| Turn › ROLL R | row | Stable |
+| Turn › LEVEL | row | Stable |
+| Delete › THIS PROP | row | Stable |
 | Delete › ALL MINE | row | Released |
 | Prop sets › Prop set | row | Released |
-| Prop sets › LOAD | row | Released |
-| Prop sets › SAVE ALL | row | Released |
+| Prop sets › LOAD | row | Stable |
+| Prop sets › SAVE ALL | row | Stable |
 | Prop editor page | opens a page | built at run time |
 
 ### Story
@@ -776,32 +948,36 @@ Built at run time (catalogue, list or cards): see the menu.
 | Relationship now | row | Released |
 | Jason criminal status now | row | Released |
 | Lucia criminal status now | row | Released |
-| Bring the other character here | action | Released |
+| Fetch the other character | action | Released |
 | Relationship › Relationship target | choice | Released |
-| Relationship › SET | action | Stable |
+| Relationship › SET | action | Stable, risky |
 | Jason's criminal status › Jason target | choice | Released |
-| Jason's criminal status › SET | action | Stable |
+| Jason's criminal status › SET | action | Stable, risky |
 | Lucia's criminal status › Lucia target | choice | Released |
-| Lucia's criminal status › SET | action | Stable |
+| Lucia's criminal status › SET | action | Stable, risky |
 | Hold both criminal statuses at the targets | toggle | Stable, risky |
 
 **Missions**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Freeze mission timers | toggle | Lab, risky |
+| Freeze mission timers | toggle | Stable, risky |
 | Force mission fail | action | Lab, risky |
 | Panel: Story status | action | Released |
 
 ## MODS
 
-### MODS_BUILTIN_P
+### Library
 
 Built at run time (catalogue, list or cards): see the menu.
+
+### Built-in
+
+Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS › Menu › Mod library › Classic*, in place of *Library*.
 
 ### Lua scripts
 
-Built at run time (catalogue, list or cards): see the menu.
+Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS › Menu › Mod library › Classic*, in place of *Library*.
 
 ## RESEARCH
 
@@ -812,16 +988,17 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Background Discovery Logger | toggle | Released |
-| Scan interval | choice | Released |
-| Scan now | action | Released |
-| Separate animals | toggle | Released |
-| Read model traits (sex, seats) | toggle | Released |
-| Max. plausible distance | choice | Released |
-| Repeated after | choice | Released |
-| Validated after | choice | Released |
-| Validated needs | choice | Released |
+| Background Discovery Logger | toggle | Stable |
+| Scan interval | choice | Stable |
+| Scan now | action | Stable |
+| Separate animals | toggle | Stable |
+| Read model traits (sex, seats) | toggle | Stable |
+| Max. plausible distance | choice | Stable |
+| Repeated after | choice | Stable |
+| Validated after | choice | Stable |
+| Validated needs | choice | Stable |
 | Prop sweep (find props without aiming) | toggle | Lab |
+| Open the model inspector | action | Released |
 
 **Candidates**
 
@@ -837,15 +1014,15 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Library reloads › REFRESH | action | Released |
-| Library reloads › NAMES | action | Released |
-| Library reloads › PICTURES | action | Released |
-| Library reloads › ALL | action | Released |
-| Library reloads › GUESSES | action | Released |
-| Flush catalogue to disk | action | Released |
-| Show catalogue folder | action | Released |
-| Prop Library: add the dictionary's props | action | Released |
-| Reset library search | action | Released |
+| Library reloads › REFRESH | action | Stable |
+| Library reloads › NAMES | action | Stable |
+| Library reloads › PICTURES | action | Stable |
+| Library reloads › ALL | action | Stable |
+| Library reloads › GUESSES | action | Stable |
+| Flush catalogue to disk | action | Stable |
+| Show catalogue folder | action | Stable |
+| Prop Library: add the dictionary's props | action | Stable |
+| Reset library search | action | Stable |
 | Panel: Statistics | action | Released |
 
 ### Explorer
@@ -857,7 +1034,7 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Focus meter: read | action | Lab |
 | Interior here: read id | action | Lab |
-| Log position | action | Released |
+| Note your position | action | Released |
 | Raw native diagnostics | toggle | Released |
 | Run nearby-native layout probe | action | Released |
 | Nearby buffer layout | choice | Released |
@@ -867,7 +1044,7 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Weather reads › WEATHERS | action | Released |
+| Weather reads › WEATHERS | action | Stable |
 | Weather reads › POOLS | action | Released |
 | Weather reads › STATE | action | Released |
 
@@ -879,19 +1056,19 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Recording | toggle | Stable |
-| Sources › TRACER | toggle | Released |
-| Sources › SCANS | toggle | Released |
-| Sources › EVENTS | toggle | Released |
-| Sources › MENU | toggle | Released |
-| Sources › FAULTS | toggle | Released |
+| Sources › TRACER | toggle | Stable |
+| Sources › SCANS | toggle | Stable |
+| Sources › EVENTS | toggle | Stable |
+| Sources › MENU | toggle | Stable |
+| Sources › FAULTS | toggle | Stable |
 | Trace › Trace target | choice | Released |
 | Trace › For | choice | Released |
-| Trace › TYPE | action | Released |
-| Trace › START | action | Released |
-| Trace › COUNT | action | Released |
-| Trace › STOP | action | Released |
-| Clear live view | action | Released |
-| Write log now | action | Released |
+| Trace › TYPE | action | Stable |
+| Trace › START | action | Stable |
+| Trace › COUNT | action | Stable |
+| Trace › STOP | action | Stable |
+| Clear live view | action | Stable |
+| Write log now | action | Stable |
 
 ### Known gaps
 
@@ -907,7 +1084,6 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Character height | unavailable | Released |
 | Radio: choose station / off | unavailable | Released |
 | Full object-pool scan unavailable: no verified object iterator (the sweep above covers what the rays hit) | unavailable | Released |
 
@@ -920,9 +1096,31 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Panel colours | choice | Released |
-| Panel style | choice | Released |
-| Mini bar: keep playing while it is open | toggle | Released |
+| Panel colours | choice | Stable |
+| Menu look | choice | Testing |
+| Menu skin | choice | Testing |
+| Mod library | choice | Testing |
+| Panel style | choice | Stable |
+| Mini bar: keep playing while it is open | toggle | Stable |
+
+**Widgets**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Arrange widgets on the screen | action | Testing |
+
+**Language and start**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Language | row | Released |
+| Launch screen at start | row | Released |
+| Loading page until you play | row | Released |
+| Silent while loading | row | Released |
+| VINCØ pause menu | row | Released |
+| Run the setup assistant at the next start | row | Released |
+| Sharp drawing on scaled displays | row | Released |
+| Write the list of untranslated texts | row | Released |
 
 **Game pad**
 
@@ -930,11 +1128,11 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Game pad drives the menu | toggle | Testing |
 
-**Second keys**
+**Keys**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Second key of each menu key | opens a page | built at run time |
+| Keys for menu rows, second menu keys | opens a page | built at run time |
 
 ### Labs
 
@@ -944,13 +1142,19 @@ Built at run time (catalogue, list or cards): see the menu.
 | Row | Kind | Maturity |
 |---|---|---|
 | Experimental features | toggle | Released |
-| Keep Labs and spawning unlocked | toggle | Released |
+| Keep Labs and spawning unlocked | toggle | Stable |
 
 **Spawning**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Enable experimental library spawning | toggle | Released |
+| Enable experimental library spawning | toggle | Stable |
+
+**Not proven yet**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Weapon damage, second way | choice | Lab |
 
 ### System
 
@@ -959,14 +1163,15 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
+| Keep switches and choices by themselves | row | Released |
 | Saved settings › SAVE | action | Stable |
 | Saved settings › LOAD | action | Stable |
 | Saved settings › FORGET | action | Released |
 | Settings profile › Settings profile | choice | Released |
-| Settings profile › SAVE | action | Released |
-| Settings profile › LOAD | action | Released |
-| Import settings (ViceMenu_Import.ini) | action | Released |
-| Undo the last settings change | action | Released |
+| Settings profile › SAVE | action | Stable |
+| Settings profile › LOAD | action | Stable |
+| Import settings (VINCO_Import.ini) | action | Released |
+| Undo the last settings change | action | Stable |
 
 **Updates**
 
@@ -1022,4 +1227,8 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Credits & Legal | opens a page | built at run time |
 | Special Thanks | opens a page | built at run time |
+
+### Release test
+
+Built at run time (catalogue, list or cards): see the menu. Only while Labs is on.
 

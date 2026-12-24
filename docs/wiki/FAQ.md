@@ -8,7 +8,7 @@
 
 **Online?** No. Story mode only.
 
-**Where are the logs?** `mods\ViceLogs` (see [[Troubleshooting]]).
+**Where are the logs?** `mods\VINCO/logs` (see [[Troubleshooting]]).
 
 **A row does nothing.** Check its maturity on the menu pages and the [[Known issues|Known-issues]]; then open an issue with the log: [issues](https://github.com/BattleOnTheRock/VINCO/issues).
 
