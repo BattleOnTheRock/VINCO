@@ -23,7 +23,7 @@
 &nbsp;
 <a href="docs/releases/1.0.0.md#older-versions-are-outdated"><img alt="Older versions: outdated" height="40" src="https://img.shields.io/badge/older%20versions-outdated-red?style=for-the-badge"></a>
 
-**[Install](#quick-start) · [What is new](docs/releases/1.0.0.md) · [Gallery](#gallery) · [Mods](docs/MODS.md) · [Roadmap](ROADMAP.md) · [Wiki](https://github.com/BattleOnTheRock/VINCO/wiki) · [Report a bug](https://github.com/BattleOnTheRock/VINCO/issues)**
+**[Install](#quick-start) · [What is new](docs/releases/1.0.0.md) · [Gallery](#gallery) · [Mods](docs/MODS.md) · [Roadmap](ROADMAP.md) · [Wiki](https://github.com/BattleOnTheRock/VINCO/wiki) · [Report a bug](https://github.com/BattleOnTheRock/VINCO/issues) · [Partners](#partners)**
 
 </div>
 
@@ -517,6 +517,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-windows.ps1
 
 Tests, gallery, release zip, building without a network and the SDK for plugin authors: **[docs/BUILDING.md](docs/BUILDING.md)**. Every push is built and tested by GitHub Actions, and a release
 passes `tools/release_gate.py` first.
+
+## Partners
+
+**[LibertyCity](https://libertycity.net/)** – a large site for GTA mods and files. Our mods are offered there too, by ourselves: **[our official profile, Jannes233](https://libertycity.net/user/Jannes233/)**.
+
+Every upload is checked by LibertyCity first, so a version can appear there a little later than here.
 
 ## Special thanks
 
