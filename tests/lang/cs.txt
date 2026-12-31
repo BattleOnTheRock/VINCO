@@ -1,0 +1,27 @@
+# Czech: a small sample for the tests, not a translation of the menu.
+# language: Čeština
+Back => Zpět
+Settings => Nastavení
+Language => Jazyk
+Continue => Pokračovat
+World => Svět
+Player => Hráč
+Vehicles => Vozidla
+Money => Peníze
+Weather => Počasí
+On => Zapnuto
+Off => Vypnuto
+\# days => # dní
+1 day => 1 den
+{} is with you => {} je s tebou
+Menu look => Vzhled menu
+Save current settings => Uložit současná nastavení
+Panel colours => Barvy panelů
+Dark => Tmavé
+Light => Světlé
+High contrast => Vysoký kontrast
+Menu size => Velikost menu
+Full screen => Celá obrazovka
+Welcome to VINCØ => Vítej ve VINCØ
+Next => Další
+Start => Start

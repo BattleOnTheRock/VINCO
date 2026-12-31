@@ -15,7 +15,7 @@ namespace vhcompat {
 // VINCO's own version: the update check compares it with GitHub's releases.
 inline constexpr const char kVersion[] = VINCO_RELEASE_TEXT;
 // What stands beside the number wherever the menu names its version. A finished release has none: then this and its places go.
-inline constexpr const char kReleaseStage[] = "Preview Alpha";
+inline constexpr const char kReleaseStage[] = "Partly Stable";
 
 struct Build {
     std::uint32_t stamp;   // the game image's PE time stamp (getGameVersion)

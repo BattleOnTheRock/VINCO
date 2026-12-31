@@ -139,6 +139,9 @@ inline constexpr Renamed kRenamed[] = {
     {"Give all Sports", "Give all Sports and games"},
     {"Give all Thrown", "Give all Grenades and bombs"},
     {"Give all Tools", "Give all Tools and gadgets"},
+    // 2026-12-31: one row for how much is told on the screen (notes_rules.h). "All" was what everybody had and is "Normal" now; the two
+    // that showed less are "Little".
+    {"Panels shown", "Amount of messages", "0>1 *>2"},
 };
 
 // The number that stands for `value` after a change like "0>1 1>2 *>0". The first part that fits counts; none fits: it stays.

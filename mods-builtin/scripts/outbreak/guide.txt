@@ -1,0 +1,9 @@
+title: Outbreak
+*Save by hand first*, then nothing can be lost. The game may save by itself while the mode runs.
+Outside and on foot, press *Start tonight* for one night, or *Begin a new campaign* for day after day.
+One of them is slow and no problem. *Your noise* brings the others: shots, running, engines.
+Whoever they catch gets up as one of them. *Help in time* saves that person. Medicine lowers your own infection.
+In the campaign you search *rooms and cars* by day, make a *shelter*, and sleep there from 19:00 on.
+Survivors call on the *radio*. Two of them go along. Whoever dies outside is dead for good.
+Below 15 % of your health you are overwhelmed. What that costs depends on the difficulty.
+*Stop* ends it at any time and gives you your clock, weather, streets, health and ammunition back. The campaign waits in its place. In testing.

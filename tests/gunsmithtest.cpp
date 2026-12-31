@@ -444,7 +444,7 @@ void moments() {
     anew(), g.playing = false, g.studio = true;
     gunsmith::fit(kSuppressor, kMuzzle, "It", false), ticks(1);
     g.studio = false;
-    check("in a studio: a scene that takes the picture stops it", run(1) > 0 && told("It: stopped"), g.told);
+    check("in a studio: a scene that takes the picture stops it, and says so", run(1) > 0 && told("It: stopped - a scene of the game began"), g.told);
 }
 
 // ---- What the release test uses ---------------------------------------------------------------------------------------
@@ -613,7 +613,7 @@ void answers() {
     ends("ledger: refused, the second way does it", Booked::refused, Booked::done, "It: fitted", 1);
     ends("ledger: refused both times", Booked::refused, Booked::refused, "It: the game did not take it", 1);
     check("ledger: then nothing was touched", g.wear.empty() && g.drawn.empty() && worn(kStandardOn));
-    ends("ledger: full, then not ready", Booked::full, Booked::notReady, "It: the ledger's word", 1);
+    ends("ledger: full, then not ready", Booked::full, Booked::notReady, "It: the game did not take it", 1);
     ends("ledger: no room", Booked::noRoom, Booked::done, "It: the gun has no slot for this part", 0);
     ends("ledger: not ready", Booked::notReady, Booked::done, "It: the ledger's word", 0);
     ends("ledger: no transaction", Booked::noTransaction, Booked::done, "It: the ledger's word", 0);
@@ -663,12 +663,13 @@ void stopping() {
             check(what, right && needed > 0 && needed <= most && told(text) && g.wear == wear && g.drawn == drawn && g.bookings == bookings, g.told + all(g.wear));
         }
     };
-    stops("stop: dead", [] { g.alive = false; }, "It: stopped", 1);
-    stops("stop: no body", [] { g.you = {}; }, "It: stopped", 1);
-    stops("stop: another body of yours", [] { g.you = {8, 8}; }, "It: stopped", 1);
-    stops("stop: the other character", [] { g.who = 1; }, "It: stopped", 1);
-    stops("stop: a load", [] { g.loads = true; }, "It: stopped", 1);
-    stops("stop: a scene", [] { g.playing = false; }, "It: stopped", 1);
+    // each stop with its reason: "stopped" alone would read like a fault of the menu
+    stops("stop: dead", [] { g.alive = false; }, "It: stopped - you died", 1);
+    stops("stop: no body", [] { g.you = {}; }, "It: stopped - your character changed", 1);
+    stops("stop: another body of yours", [] { g.you = {8, 8}; }, "It: stopped - your character changed", 1);
+    stops("stop: the other character", [] { g.who = 1; }, "It: stopped - your character changed", 1);
+    stops("stop: a load", [] { g.loads = true; }, "It: stopped - the game loads", 1);
+    stops("stop: a scene", [] { g.playing = false; }, "It: stopped - a scene of the game began", 1);
 
     anew();
     gunsmith::fit(kSuppressor, kMuzzle, "It", false);
@@ -692,7 +693,7 @@ void stopping() {
     anew();
     gunsmith::fit(kSuppressor, kMuzzle, "It", false);
     g.saving = true;
-    check("but not for ever", run(400) > 0 && told("It: stopped") && !g.bookings);
+    check("but not for ever, and it says why", run(400) > 0 && told("It: stopped - the game saved for too long") && !g.bookings, g.told);
 }
 
 // The part is on and the hands are empty: whatever comes in between, the gun is back in them at the end.
@@ -713,7 +714,7 @@ void handsBack() {
     right = redrawing(), g.playing = false;
     check("a long scene: the job ends and says what is so", right && run(400) > 0 && told("Long: fitted") && g.drawn.size() == 1 && holds(g.log, "not drawn again"), g.told);
     right = redrawing(), g.playing = false, ticks(3), g.you = {8, 8};
-    check("a load: nothing more is done", right && run(1) > 0 && told("Long: stopped") && g.drawn.size() == 1, g.told);
+    check("a load: nothing more is done", right && run(1) > 0 && told("Long: stopped - your character changed") && g.drawn.size() == 1, g.told);
 }
 
 // A fault may be anywhere in a row of calls, and the calls after it are good ones.

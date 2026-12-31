@@ -31,7 +31,16 @@ using namespace studio;
 constexpr float kSlowMs = 45;  // a moving picture that takes longer is drawn with one sample per point from then on
 constexpr ULONGLONG kPatience = 50;  // ms: who waits longer than this for a picture gets it although the computer is full
 
-struct Request { VsSink sink; int texture, model; float yaw, elevation, zoom; bool fine; unsigned paint; };
+struct Request {
+    VsSink sink;
+    int texture, model;      // number in the index, -1: a weapon that is not in it but came with its pieces
+    unsigned long long base, what;  // the model in one number, and the model with its pieces; never 0
+    float yaw, elevation, zoom;
+    bool fine;
+    unsigned paint;
+    int count;
+    VsPiece pieces[kVsMostPieces];
+};
 
 SRWLOCK g_lock = SRWLOCK_INIT;            // holds everything down to g_whySlot; never held while something slow happens
 CONDITION_VARIABLE g_wake = CONDITION_VARIABLE_INIT;
@@ -43,12 +52,12 @@ bool g_waiting;                           // g_next holds a request
 Request g_next;
 int g_state;
 ULONGLONG g_since;                        // g_state is 1: when somebody began to wait for the next picture, GetTickCount64
-int g_unreadable = -1;                    // this model failed; asked for again it fails at once
+unsigned long long g_unreadable;          // this model failed; asked for again it fails at once
 float g_loadMs, g_viewMs;
 char g_why[16][200];                      // vsWhy gives a pointer into it; a new text takes the next place, so nobody reads one that changes
 int g_whySlot;
 
-std::atomic<int> g_wanted{-1};            // the model of the newest request, -1 when nothing is wanted: what the thread asks while it works
+std::atomic<unsigned long long> g_wanted{0};  // Request::what of the newest request, 0 when nothing is wanted: what the thread asks while it works
 
 SRWLOCK g_lookLock = SRWLOCK_INIT;        // the first vsAvailable looks, others wait for its answer
 std::atomic<int> g_available{-1};         // -1 not looked yet
@@ -100,10 +109,12 @@ private:
 // What the thread owns. A model gets a room of its own.
 struct Room {
     Archives files;
-    int model = -1;
+    unsigned long long base = 0, what = 0;  // the model it is for, and what the painter holds
+    Kept kept;
     std::unique_ptr<Painter> painter;
     std::unique_ptr<Viewpoint> viewpoint;
     std::vector<uint32_t> picture;
+    bool loose = false;   // a part of it found no socket
     bool coarse = false;  // this model takes too long with four samples per point
 };
 
@@ -113,9 +124,9 @@ enum class End { shown, notTaken, cutOff, unreadable };
 // hands over a picture (the sink may take a lock that the game's drawing needs) or ends.
 class Behind {
 public:
-    explicit Behind(int model) {
+    explicit Behind(unsigned long long what) {
         behind(GetCurrentThread());
-        if (g_wanted != model) waitedFor(GetCurrentThread());  // somebody was faster: see vsTurn and vsRelease
+        if (g_wanted != what) waitedFor(GetCurrentThread());  // somebody was faster: see vsTurn and vsRelease
     }
     ~Behind() { waitedFor(GetCurrentThread()); }
     Behind(const Behind&) = delete;
@@ -124,21 +135,25 @@ public:
 
 // Makes the picture that is asked for in room.picture. Not `shown` yet: that is for the sink to say.
 bool make(const Request& r, Room& room, Helpers& crew, Canvas& canvas, float& loadMs, float& viewMs, std::string& why) {
-    const Behind others(r.model);
-    const Stop stop = [&r] { return g_wanted.load(std::memory_order_relaxed) != r.model; };
-    if (room.model != r.model) {
+    const Behind others(r.what);
+    const Stop stop = [&r] { return g_wanted.load(std::memory_order_relaxed) != r.what; };
+    if (room.what != r.what) {
         const Clock clock;
         if (!room.files.isOpen() && !room.files.open(g_folder)) {
             why = "the game files cannot be opened";
             return false;
         }
         Assembled model;
-        if (!loadModel(room.files, builtIndex(), r.model, crew, model, stop, why)) return false;
+        if (r.count ? !loadPieces(room.files, builtIndex(), r.model, {r.pieces, r.pieces + r.count}, room.kept, crew, model, stop, why)
+                    : !loadModel(room.files, builtIndex(), r.model, crew, model, stop, why))
+            return false;
         auto painter = std::make_unique<Painter>(model, stop);
         if (!painter->whole()) return false;
         room.painter = std::move(painter);
         room.viewpoint = std::make_unique<Viewpoint>(model.least, model.most);
-        room.model = r.model;
+        room.what = r.what;
+        room.loose = model.loose;
+        room.coarse = false;
         loadMs = std::max(clock.ms(), 0.001f);
     }
     const Clock clock;
@@ -152,9 +167,10 @@ bool make(const Request& r, Room& room, Helpers& crew, Canvas& canvas, float& lo
 End work(const Request& r, Room& room, Helpers& crew, float& loadMs, float& viewMs, std::string& why) {
     Canvas canvas;
     if (!make(r, room, crew, canvas, loadMs, viewMs, why)) return why.empty() ? End::cutOff : End::unreadable;
-    if (g_wanted != r.model) return End::cutOff;
+    if (g_wanted != r.what) return End::cutOff;
     const bool taken = r.sink(r.texture, room.picture.data(), canvas.width, canvas.height) != 0;
     if (r.fine) room.picture = {};
+    if (room.loose) why = "a part has no socket";
     return taken ? End::shown : End::notTaken;
 }
 
@@ -184,10 +200,10 @@ bool nextRequest(Request& r, std::unique_ptr<Room>& room, Helpers& crew) {
 // Writes down how a request ended, in one step.
 void finished(const Request& r, End end, float loadMs, float viewMs, const char* why) {
     const Hold hold(g_lock);
-    if (g_quit || end == End::cutOff || g_wanted != r.model) return;  // released, or another model was asked for: that one decides about the state
+    if (g_quit || end == End::cutOff || g_wanted != r.what) return;  // released, or another model was asked for: that one decides about the state
     if (end == End::unreadable) {
         g_waiting = false;
-        g_unreadable = r.model;
+        g_unreadable = r.what;
         g_state = -1;
         say(why);
         return;
@@ -197,7 +213,7 @@ void finished(const Request& r, End end, float loadMs, float viewMs, const char*
     g_since = GetTickCount64();
     if (g_waiting) return;  // the state stays 1: the newest request is still to be done
     g_state = end == End::shown ? 2 : -1;
-    if (end == End::notTaken) say("the picture was not taken");
+    say(end == End::notTaken ? "the picture was not taken" : why);
 }
 
 unsigned __stdcall threadMain(void*) {
@@ -206,15 +222,15 @@ unsigned __stdcall threadMain(void*) {
     std::unique_ptr<Room> room;
     Request r;
     while (nextRequest(r, room, crew)) {
-        if (!room || room->model != r.model) room.reset(), heap.renew();
+        if (!room || room->base != r.base) room.reset(), heap.renew();
         float loadMs = 0, viewMs = 0;
         End end = End::unreadable;
         const char* fault = nullptr;
         std::string why;
         try {
-            if (!room) room = std::make_unique<Room>();
+            if (!room) room = std::make_unique<Room>(), room->base = r.base;
             end = work(r, *room, crew, loadMs, viewMs, why);
-            if (end == End::unreadable) why = idOf(builtIndex(), r.model) + ": cannot be read (" + why + ")";
+            if (end == End::unreadable) why = (r.model < 0 ? std::string("this weapon") : idOf(builtIndex(), r.model)) + ": cannot be read (" + why + ")";
         } catch (const std::bad_alloc&) {
             fault = "not enough memory";
         } catch (...) {  // compiled with /EHa, so a broken pointer lands here too: the game must not end because of a picture
@@ -225,6 +241,21 @@ unsigned __stdcall threadMain(void*) {
         finished(r, end, loadMs, viewMs, fault ? fault : why.c_str());
     }
     return 0;
+}
+
+// "items/" and eight hex digits, whether the index has it or not.
+bool isItem(const wchar_t* id) {
+    if (!id || _wcsnicmp(id, L"items/", 6) != 0 || wcslen(id) != 14) return false;
+    return std::all_of(id + 6, id + 14, [](wchar_t c) { return (c >= L'0' && c <= L'9') || (c >= L'A' && c <= L'F') || (c >= L'a' && c <= L'f'); });
+}
+// One number for a model with its pieces.
+unsigned long long nameOf(int model, const wchar_t* id, const VsPiece* pieces, int count) {
+    unsigned long long h = 0xCBF29CE484222325;
+    const auto add = [&h](const void* data, size_t n) { for (size_t i = 0; i < n; ++i) h = (h ^ static_cast<const unsigned char*>(data)[i]) * 0x100000001B3; };
+    add(&model, sizeof model);
+    if (model < 0) for (; *id; ++id) { const wchar_t c = *id | 32; add(&c, sizeof c); }
+    add(pieces, sizeof(VsPiece) * static_cast<size_t>(count));
+    return h ? h : 1;
 }
 
 }  // namespace
@@ -260,10 +291,12 @@ int vsAvailable() {
 
 int vsHas(const wchar_t* id) { return findModel(builtIndex(), id) >= 0; }
 
-int vsTurn(VsSink sink, int texture, const wchar_t* id, float yaw, float elevation, float zoom, int fine, unsigned paint) {
+int vsTurn(VsSink sink, int texture, const wchar_t* id, float yaw, float elevation, float zoom, int fine, unsigned paint, const VsPiece* pieces, int count) {
     if (!sink || texture < 0 || !std::isfinite(yaw) || !std::isfinite(elevation) || !std::isfinite(zoom)) return 0;
     const int model = findModel(builtIndex(), id);
-    if (model < 0 || !vsAvailable()) return 0;
+    if (count < 0 || count > kVsMostPieces || (count && !pieces)) return 0;
+    if ((model < 0 && !(count && isItem(id))) || !vsAvailable()) return 0;
+    const unsigned long long what = nameOf(model, id, pieces, count);
     yaw = std::fmod(yaw, 360.0f);
     if (yaw < 0) yaw += 360;
 
@@ -279,14 +312,17 @@ int vsTurn(VsSink sink, int texture, const wchar_t* id, float yaw, float elevati
         g_running = true;
     }
     g_quit = false;
-    if (g_wanted.exchange(model) != model) waitedFor(g_thread);  // what it does for another model is void: it has to notice that now, not when a processor is free
-    if (model == g_unreadable) {
+    if (g_wanted.exchange(what) != what) waitedFor(g_thread);  // what it does for another model is void: it has to notice that now, not when a processor is free
+    if (what == g_unreadable) {
         g_waiting = false;
         g_state = -1;
         return 1;
     }
-    g_unreadable = -1;
-    g_next = {sink, texture, model, yaw, std::clamp(elevation, -85.0f, 85.0f), std::clamp(zoom, 0.5f, 3.0f), fine != 0, paint & 0xFFFFFF};
+    g_unreadable = 0;
+    Request& n = g_next;
+    n.sink = sink, n.texture = texture, n.model = model, n.base = nameOf(model, id, nullptr, 0), n.what = what;
+    n.yaw = yaw, n.elevation = std::clamp(elevation, -85.0f, 85.0f), n.zoom = std::clamp(zoom, 0.5f, 3.0f), n.fine = fine != 0, n.paint = paint & 0xFFFFFF;
+    if ((n.count = count) != 0) std::memcpy(n.pieces, pieces, sizeof(VsPiece) * static_cast<size_t>(count));
     g_waiting = true;
     if (g_state != 1) g_since = GetTickCount64();
     g_state = 1;
@@ -309,14 +345,14 @@ void vsCost(float* loadMs, float* viewMs) {
 
 const char* vsWhy() {
     const Hold hold(g_lock);
-    return g_available == 0 || g_state < 0 ? g_why[g_whySlot] : "";
+    return g_available == 0 || g_state < 0 || g_state == 2 ? g_why[g_whySlot] : "";
 }
 
 int vsRelease() {
     const Hold hold(g_lock);
     g_waiting = false;
-    g_unreadable = -1;
-    g_wanted = -1;
+    g_unreadable = 0;
+    g_wanted = 0;
     g_state = 0;
     g_quit = true;
     waitedFor(g_thread);

@@ -53,11 +53,26 @@ inline RawCall rawCall;
 
 inline uint32_t room(int size) { return size > 0 ? static_cast<uint32_t>(size) : 0u; }
 
+// The time this plugin's script has spent waiting for the game so far, in the counts of QueryPerformanceCounter: scriptWait and the calls
+// that wait for something (spawnVehicle and the like). The game runs meanwhile, so a plugin that times its own work takes this off.
+inline uint64_t waited = 0;
+inline void waitFor(DWORD ms) {
+    LARGE_INTEGER from, to;
+    QueryPerformanceCounter(&from);
+    table().wait(ms);
+    QueryPerformanceCounter(&to);
+    waited += static_cast<uint64_t>(to.QuadPart - from.QuadPart);
+}
+
 // Waits for a thing that was asked for: at most 300 ticks. False: the game refused it or takes too long.
 inline bool finish(uint32_t ticket, Entity* out) {
     if (!ticket) return false;
+    // The ticks it waits in, and the first and the last one, hold only a part of what the plugin draws: the displays stay as they were.
+    const auto keep = [] { if (has(&VincoHook::keepPicture)) table().keepPicture(); };
+    keep();
     for (int tick = 0; tick < 300; ++tick) {
-        table().wait(0);
+        waitFor(0);
+        keep();
         VincoRef made = {};
         const int state = table().taskState(ticket, &made);
         if (state == 1) continue;
@@ -72,7 +87,7 @@ inline bool finish(uint32_t ticket, Entity* out) {
 
 // ---- scripts ----------------------------------------------------------------------------------------------------------
 inline void scriptRegister(HMODULE, void (*main)()) { vinco::detail::table().addScript(main); }  // the hook finds the module by itself
-inline void scriptWait(DWORD ms) { vinco::detail::table().wait(ms); }
+inline void scriptWait(DWORD ms) { vinco::detail::waitFor(ms); }
 #define WAIT(ms) scriptWait(ms)
 
 // ---- natives, cell by cell (vh::invoke in invoke.h does it in one line) -------------------------------------------------
@@ -234,6 +249,14 @@ inline uint32_t getRunLogPath(const char* baseName, char* out, uint32_t size) { 
 inline uint32_t getHookReport(char* out, uint32_t size) { return vinco::detail::table().hookList(out, size); }
 inline uint32_t getLastCrashReport(char* out, uint32_t size) { return vinco::detail::table().lastCrash(out, size); }
 inline void setBreadcrumb(const char* utf8) { vinco::detail::table().setDoing(utf8); }
+// These three do nothing with a hook that is older than they are.
+inline void noteStep(const char* word, const char* shown = nullptr) {
+    if (vinco::has(&VincoHook::noteStep)) vinco::hook->noteStep(word, shown);
+}
+inline void noteState(const char* words) {
+    if (vinco::has(&VincoHook::noteState)) vinco::hook->noteState(words);
+}
+inline uint32_t getSteps(char* out, uint32_t size) { return vinco::has(&VincoHook::steps) ? vinco::hook->steps(out, size) : 0; }
 inline void vhTraceNatives(const char* pattern, char* out, int size) { vinco::detail::table().watchNames(pattern, out, vinco::detail::room(size)); }
 inline void vhTraceCount(int seconds, char* out, int size) { vinco::detail::table().watchCount(seconds, out, vinco::detail::room(size)); }
 inline void vhTraceStop(char* out, int size) { vinco::detail::table().watchStop(out, vinco::detail::room(size)); }

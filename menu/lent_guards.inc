@@ -99,13 +99,26 @@ struct {
     std::vector<vinco::Left> list;
     ULONGLONG since = 0;
 } g_leftBehind;
+void ownPower(const Vehicle& car) {  // of a car that had another one because of its model
+    if (!ENTITY::DOES_ENTITY_EXIST(car)) return;
+    VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(car, 1.f);
+    VEHICLE::MODIFY_VEHICLE_TOP_SPEED(car, 0.f);
+}
 void takeLeftBehind() {
     g_leftBehind = {vinco::leftbehind::take(), GetTickCount64()};
-    if (const size_t n = g_leftBehind.list.size()) logLine(("VINCO: the menu before the reload still held, hid or protected something: " + std::to_string(n) + ", given back now").c_str());
+    if (const size_t n = g_leftBehind.list.size()) ::vhfault::guard(::vhfault::Guard::leftBehind), logLine(("VINCO: the menu before the reload still held, hid or protected something: " + std::to_string(n) + ", given back now").c_str());
     if (vinco::autodrive::Held drive; vinco::leftbehind::takeDrive(drive.you, drive.car)) vinco::autodrive::takeOver(drive);
     if (vinco::leftbehind::takeTime()) {  // the row "Game speed" says its own again as soon as it is read
         MISC::SET_TIME_SCALE(1.f);
         logLine("VINCO: before the reload the world went at another speed: back to the game's own");
+    }
+    if (int before = 0, ours = 0; vinco::leftbehind::takeClock(before, ours) && CLOCK::GET_MILLISECONDS_PER_GAME_MINUTE() == ours) {  // else somebody has set it since
+        CLOCK::_SET_MILLISECONDS_PER_GAME_MINUTE(before);
+        logLine("VINCO: before the reload the clock ran slower for a sunset: back to its own pace");
+    }
+    if (Vehicle car; vinco::leftbehind::takePower(car)) {  // the rows say theirs again with the next tick
+        ownPower(car);
+        logLine("VINCO: before the reload your car drove as it is kept for its model: its own power and top speed are back");
     }
     if (!vinco::leftbehind::takeCamera()) return;
     gamesOwnCamera();

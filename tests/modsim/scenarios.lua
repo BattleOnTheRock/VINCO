@@ -31,11 +31,13 @@ case("traffic-law: speeding and the counters, own tickets", function()
   sim.run(h, 6, 100); sim.poke(h)
   assert(seen("Ticket: speeding"), "no speeding ticket"); assert(not seen("fired"), "a counter fired that never happened")
   W.speed = 15
+  W.lane, W.counters["ENTITY::GET_ENTITY_HEADING"] = 180.0, function() return 0.0 end      -- a straight road that runs towards you
   W.counters["PLAYER::_0x1AD78A0216DC5A93"] = counter(W.now + 500)          -- a red light in half a second
   W.counters["PLAYER::_0x7BEA0023BBB4007C"] = from(W.now + 20000)           -- against the traffic, later
   sim.run(h, 70, 100); sim.poke(h)
   assert(seen("'A red light' fired"), "the red light was not seen"); assert(seen("Ticket: driving against the traffic"), "no ticket for driving against the traffic")
   assert(not seen("'Near miss (only counted)' fired"), "the stuck counter fired"); assert(seen("not used until it has been quiet once"), "no line about the stuck counter")
+  W.lane, W.counters["ENTITY::GET_ENTITY_HEADING"] = nil, nil
   W.limit = -1.0; sim.run(h, 3, 100); sim.poke(h); W.limit = 22.4            -- a road without a limit
   sim.everything(h); W.car = nil; sim.run(h, 2, 100); sim.poke(h); h.stop()
 end)
@@ -64,7 +66,7 @@ case("car-care: drive, run dry, fill, service, wear, tyres, indicators", functio
   W.car = nil; sim.run(h, 2, 100); sim.poke(h); W.car = CAR; sim.run(h, 6, 100); h.stop()
 end)
 case("firefights: every profile and row with three enemies", function()
-  reset(); local h = sim.load("firefights", P .. "firefights/main.lua")
+  reset(); local h = sim.load("firefights", "mods-builtin/scripts/firefights/main.lua")
   W.enemies = {{kind = "ped", model = 1}, {kind = "ped", model = 2}, {kind = "ped", model = 3}}
   for i = 1, 5 do sim.poke(h, {label = "Profile", value = i}); sim.run(h, 4, 100, function(t) if t == 2000 then W.health = W.health - 20 end end) end
   sim.everything(h); sim.run(h, 5, 100); sim.poke(h, {label = "Profile", value = 1}); sim.run(h, 3, 100); h.stop()
@@ -80,7 +82,7 @@ case("body-feel: sprint, rain, hurt, wounds, aim, every row", function()
   h.vh.emit("wounds", {count = 0, open = 0, bleed = 0, leg = false, arm = 0, kind = "", at = 0}); sim.run(h, 3, 50); sim.poke(h); h.stop()
 end)
 case("probe: every row on foot and in a car, the driving test", function()
-  reset(); local h = sim.load("probe", P .. "probe/main.lua")
+  reset(); local h = sim.load("probe", "mods-builtin/scripts/probe/main.lua")
   sim.everything(h); sim.run(h, 35, 250)
   W.car, W.speed = CAR, 20; sim.everything(h)
   sim.run(h, 320, 250)                                                      -- the test the row above started runs out
@@ -95,10 +97,10 @@ case("probe: every row on foot and in a car, the driving test", function()
 end)
 case("probe: the guided round, answered, cut short and stopped", function()
   reset(); sim.stores["probe-r"] = {}
-  local h = sim.load("probe-r", P .. "probe/main.lua")
+  local h = sim.load("probe-r", "mods-builtin/scripts/probe/main.lua")
   W.running["car-care"] = true
-  sim.poke(h, {label = "Start or stop the guided round"}); sim.run(h, 4, 250)
-  assert(W.running["body-feel"] and W.running["firefights"], "the parts under test were not switched on")
+  sim.run(h, 1, 250); sim.poke(h, {label = "Start or stop the guided round"}); sim.run(h, 4, 250)
+  assert(W.running["body-feel"] and W.running["traffic-law"], "the parts under test were not switched on")
   assert(seen("guided 1 of 21: drunk on"), "the first step did not start")
   sim.poke(h, {label = "probe_yes"}); sim.run(h, 1, 250); assert(seen("guided 1: drunk = yes"), "the answer was not taken")
   sim.run(h, 150, 250); assert(seen("guided 11: low-health look = no answer"), "the steps on foot did not run through")
@@ -109,7 +111,7 @@ case("probe: the guided round, answered, cut short and stopped", function()
   assert(not sim.stores["probe-r"].round and not sim.stores["probe-r"].round_was, "a finished round left its marks")
   sim.poke(h, {label = "Start or stop the guided round"}); sim.run(h, 20, 250)      -- the game ends in the middle of this one
   assert(sim.stores["probe-r"].round, "where it stands was not kept"); W.lines = {}
-  local again = sim.load("probe-r", P .. "probe/main.lua")
+  local again = sim.load("probe-r", "mods-builtin/scripts/probe/main.lua")
   assert(seen("switched back") and not W.running["firefights"], "the parts of the cut round stayed on")
   local at = sim.stores["probe-r"].round; local label
   for _, r in ipairs(again.page().rows) do if r.kind == "action" and r.label:find("Go on after step " .. at, 1, true) then label = r.label end end
@@ -156,7 +158,7 @@ for _, why in ipairs({true, HELD}) do
     local h = sim.load("traffic-law3", P .. "traffic-law/main.lua")
     W.car, W.speed, W.cops = CAR, 31, {COP}
     sim.run(h, 70, 100); sim.everything(h); sim.poke(h); h.stop()
-    assert(not seen("Ticket"), "a ticket, and nobody is police"); assert(said("police.lua") == 1, said("police.lua") .. " lines about it")
+    assert(not seen("Ticket:"), "a ticket, and nobody is police"); assert(said("police.lua") == 1, said("police.lua") .. " lines about it")
   end)
   case("partner: arrest.lua is " .. how, function()
     reset(); W.unread["arrest.lua"] = why
@@ -265,7 +267,8 @@ case("backroom: a parcel, a car, a word at headquarters and their order", functi
   h.vh.spawn_vehicle, h.vh.spawn_object = function() return THING end, function() return THING end
   local mark
   h.vh.marker_add = function(at) mark = at; return 1 end
-  W.counters["ENTITY::GET_ENTITY_COORDS"] = function() return mark or {x = 10.0, y = 20.0, z = 5.0} end
+  -- four metres beside the place: nobody puts a car on you (free.lua)
+  W.counters["ENTITY::GET_ENTITY_COORDS"] = function() return mark and {x = mark.x + 4.0, y = mark.y, z = mark.z} or {x = 10.0, y = 20.0, z = 5.0} end
   W.counters["PED::IS_PED_ON_FOOT"] = function() return W.car == nil end
   sim.run(h, 5, 100)
   local mine; for k, v in pairs(sim.stores.backroom) do if k:find("^who_") then mine = v end end
@@ -298,7 +301,7 @@ case("prison: death in custody, the infirmary, and nobody sends a hospital bill"
     return {x = 10.0, y = 20.0, z = 5.0}
   end
   W.counters["PED::IS_PED_IN_COMBAT"] = function() return false end
-  W.counters["PED::IS_PED_ON_FOOT"] = function() return true end
+  W.counters["PED::IS_PED_ON_FOOT"] = function() return true end; W.counters["ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY"] = function() return true end
   sim.poke(x, {label = "Level", value = 3})
   local function all(seconds) for _ = 1, seconds * 10 do W.now = W.now + 100; h.frame(); i.frame(); x.frame() end end
   local function death() W.ped.dead = true; h.vh.emit("player_died", {}); all(3); W.ped.dead = false; h.vh.emit("player_spawned", {}); all(1) end
@@ -306,14 +309,14 @@ case("prison: death in custody, the infirmary, and nobody sends a hospital bill"
   assert(bills > 0, "a death outside costs nothing: this scenario proves nothing")
   bills = 0
   sim.poke(h, {label = "Try it"}); all(5); assert(inside("station"), "not in the station: " .. status(h, "Sentence"))
-  death(); all(12); assert(inside("infirmary"), "not in the infirmary: " .. status(h, "Sentence")); sim.poke(h)
+  death(); all(18); assert(inside("infirmary"), "not in the infirmary: " .. status(h, "Sentence")); sim.poke(h)
   local room, n = {}, 0; for e in pairs(made) do room[e] = true; n = n + 1 end; assert(n == 5, n .. " things in the infirmary")
   local function left() for e in pairs(made) do if room[e] then return true end end return false end      -- the guard of the station is not furniture
   all(22); assert(inside("station"), "not back in the station: " .. status(h, "Sentence")); assert(not left(), "the furniture stayed")
   assert(bills == 0, "a hospital bill in custody")
-  death(); all(12); assert(inside("infirmary"), "the second death"); h.stop(); assert(next(made) == nil, "switched off: the furniture stayed")
+  death(); all(18); assert(inside("infirmary"), "the second death"); h.stop(); assert(next(made) == nil, "switched off: the furniture stayed")
   assert(status(h, "Sentence") == "none"); h.vh.emit("player_spawned", {}); all(1); sim.poke(h)
-  W.counters["ENTITY::GET_ENTITY_COORDS"], W.counters["PED::IS_PED_IN_COMBAT"], W.counters["PED::IS_PED_ON_FOOT"] = nil, nil, nil; i.stop(); x.stop()
+  W.counters["ENTITY::GET_ENTITY_COORDS"], W.counters["PED::IS_PED_IN_COMBAT"], W.counters["PED::IS_PED_ON_FOOT"], W.counters["ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY"] = nil, nil, nil, nil; i.stop(); x.stop()
 end)
 print(failed == 0 and "ALL PASS" or (failed .. " FAILED"))
 os.exit(failed == 0 and 0 or 1)

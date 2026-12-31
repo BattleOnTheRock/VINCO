@@ -44,12 +44,13 @@ public:
     View<Good> all() const;                      // by hash
     const Good* find(uint32_t hash) const;
     View<uint32_t> inGroup(int group) const;     // as Group, -1: all. Our order: subject (a card's, an animal), name; without a name last
-    View<uint32_t> clothes() const;              // every piece of clothing, by hash like the next three
+    View<uint32_t> clothes() const;              // every piece of clothing, by hash like the next four
+    View<uint32_t> cosmetics() const;            // hairstyles, make-up, tattoos
     View<uint32_t> weapons() const;
     View<uint32_t> standouts() const;            // versions of vehicles with a name: `linked` is the preset
     View<uint32_t> tyres() const;                // tyre sets: `linked` is the part
     uint32_t label(uint32_t hash, uint32_t kind) const;  // the text the good has there, 0: none
-    bool hasTag(uint32_t hash, uint32_t tag) const;      // kept for clothes, collectibles, weapon parts and finishes
+    bool hasTag(uint32_t hash, uint32_t tag) const;      // kept for clothes, cosmetics, collectibles, weapon parts and finishes
     const Good* standsFor(uint32_t linked) const;        // the good of a vehicle part or preset
     const Facts& facts() const { return *facts_; }
     const std::shared_ptr<const Facts>& shared() const { return facts_; }
@@ -72,6 +73,7 @@ bool wordsAreThere();
 const Good* find(uint32_t hash);
 View<uint32_t> inGroup(int group);
 View<uint32_t> clothes();
+View<uint32_t> cosmetics();
 View<uint32_t> weapons();
 View<uint32_t> standouts();
 View<uint32_t> tyres();

@@ -1,25 +1,11 @@
-// Release test, part "homes": what needs no game (tests/estatetest.cpp tries it). Which way leads out of a door, and how the money
+// Release test, part "homes": what needs no game (tests/estatetest.cpp tries it). How the money
 // of a test purchase goes back: never more than was paid, one booking at a time.
 #pragma once
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 namespace vhestate {
-constexpr int kRound = 16;  // points in a circle round the door, from east, counter-clockwise
-// inside[i]: that point lies in an interior. The angle that leads out, in radians; false: the circle does not tell inside from outside.
-inline bool outward(const bool (&inside)[kRound], float* angle) {
-    float x = 0.f, y = 0.f;
-    int in = 0;
-    for (int i = 0; i < kRound; ++i) {
-        const float a = 6.2831853f * static_cast<float>(i) / kRound, s = inside[i] ? -1.f : 1.f;
-        x += std::cos(a) * s, y += std::sin(a) * s, in += inside[i];
-    }
-    if (in < 3 || in > kRound - 3 || std::hypot(x, y) < 3.f) return false;
-    return *angle = std::atan2(y, x), true;
-}
 inline int64_t dollars(const std::string& s) {  // "$4,800" -> 4800, -1: no number in it
     int64_t v = -1;
     for (const char c : s) if (c >= '0' && c <= '9') { v = std::max<int64_t>(0, v) * 10 + (c - '0'); if (v > 100000000) return -1; }

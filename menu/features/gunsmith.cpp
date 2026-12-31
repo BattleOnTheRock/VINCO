@@ -7,6 +7,7 @@
 #include "../../sdk/vinco/calls.h"
 #include "../../sdk/vinco/invoke.h"
 #include "../../sdk/vinco/natives.h"
+#include "../fault_guard.h"
 #include "../game/goods.h"
 #include "../game/ledger.h"
 #include "../host.h"
@@ -128,14 +129,14 @@ void ends(const std::string& how) { end(how, g_job.name + ": " + how); }
 bool faulted() {  // in a job, after calls of natives. True: the job is over, and there will be no other
     const std::string what = fault();
     if (what.empty()) return false;
-    g_broken = g_blind = true;
+    g_broken = g_blind = true, ::vhfault::guard(::vhfault::Guard::customizeWeapon);
     end("the game's code faulted: " + what, std::string(kWho) + ": " + kFaulted);
     return true;
 }
 bool faultedOutside() {  // the same without a job: the caller tells the player
     const std::string what = fault();
     if (what.empty()) return false;
-    g_broken = g_blind = true;
+    g_broken = g_blind = true, ::vhfault::guard(::vhfault::Guard::customizeWeapon);
     host::logLine("VINCO: customize weapon: the game's code faulted: " + what + "; switched off for this session");
     return true;
 }
@@ -175,8 +176,10 @@ void book(uint64_t now) {
     ledger::Result r = ledger::bookIn(access.inv, access.query, {in}, ledger::kReasonIn, ledger::Kind::parts);
     j.log += "; booking: " + (r.ok() ? "taken" : r.text) + ", " + std::to_string(r.rooms) + " rooms";
     if (r.what == ledger::Booked::full || r.what == ledger::Booked::refused) {
+        const ledger::Result first = r;
         r = ledger::requestInto(j.part, 1, j.owner, j.slot, ledger::Kind::parts);
         j.log += "; request: " + (r.ok() ? "taken" : r.text);
+        if (r.what == ledger::Booked::notReady) r = first;  // the inventory was there a moment ago: "load a save first" would send the player the wrong way
     }
     switch (r.what) {
     case ledger::Booked::done:
@@ -546,9 +549,11 @@ void tick(uint64_t now) {
     if (j.phase == Phase::idle) return;
     turnBegins();
     const Ped you = host::me();
-    if (!you.valid() || you != j.you || host::bodyWho() != j.who || !host::alivePed(you)) return ends("stopped");
+    // Every stop says why: "stopped" alone reads like a fault of the menu.
+    if (!you.valid() || you != j.you || host::bodyWho() != j.who) return ends("stopped - your character changed");
+    if (!host::alivePed(you)) return ends("stopped - you died");
     if (j.phase == Phase::redrawing) return drawAgain(now);
-    if (host::away() != host::Away::no) return ends("stopped");
+    if (const host::Away away = host::away(); away != host::Away::no) return ends(away == host::Away::loading ? "stopped - the game loads" : "stopped - a scene of the game began");
     const bool inYourHand = inHand() == j.weapon;
     if (faulted()) return;
     if (inYourHand) j.otherSince = 0;
@@ -557,7 +562,7 @@ void tick(uint64_t now) {
     else return end("stopped, another weapon in the hand", j.name + ": stopped - the weapon is no longer in your hands");
     if (host::gameIsSaving()) {  // nothing moves while the save is written
         if (!j.savingSince) j.savingSince = now;
-        else if (now - j.savingSince > kSaveTakes) ends("stopped");
+        else if (now - j.savingSince > kSaveTakes) ends("stopped - the game saved for too long");
         return;
     }
     j.savingSince = 0;

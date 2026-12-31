@@ -74,6 +74,25 @@ T.case("the condition, only with Hardcore", function()
   T.need("wear").at = vh.ticks() - 30000 T.ok("Hardcore is off: forgotten", T.says("Condition"):find("only with Hardcore", 1, true) == 1, T.says("Condition"))
 end)
 
+T.case("the permit, only with Gun permits", function()
+  T.set("law", nil) T.set("wear", nil)
+  local texts, hand = {}, 0x5875B5DC
+  T.fakeVh("draw_text", function(text, ...) texts[#texts + 1] = text vh.draw_text(text, ...) end)
+  T.fakeVh("weapon", function() return hand end) T.fake("WEAPON::IS_PED_ARMED", true)
+  local function drawn() for k in pairs(texts) do texts[k] = nil end T.wait(150) return texts[1] end
+  local ROW = "Permit for the gun in your hand"
+  T.ok("nobody tells: it says so", T.says(ROW) == "only with Gun permits", T.says(ROW))
+  T.toggle("Say on the screen when its permit is missing", true)
+  for _, s in ipairs({{"free", "in order"}, {"waiting", "not released yet"}, {"locked", "no valid permit"}}) do
+    T.emit("gun_law", {mode = "consequences", list = {{key = hand, name = "Klose K17", class = "own", state = s[1]}}}) T.wait(50)
+    T.ok(s[1], T.says(ROW) == s[2] and drawn() == (s[1] ~= "free" and "Your gun: " .. s[2] or nil), T.says(ROW) .. ", " .. tostring(drawn()))
+  end
+  T.shot("no-permit")
+  hand = 0x99B507EA T.ok("a knife needs none", T.says(ROW) == "none needed" and drawn() == nil, T.says(ROW))
+  T.emit("gun_law", {off = true, list = {}}) T.wait(50) T.ok("Gun permits is off: forgotten", T.says(ROW) == "only with Gun permits", T.says(ROW))
+  T.toggle("Say on the screen when its permit is missing", false)
+end)
+
 T.case("switched off, the player's own rows are back", function()
   local was, id = {}, {["Weapon widget"] = "show", ["Crosshair"] = "cross", ["Crosshair look"] = "look", ["Crosshair size"] = "size"}
   for row, k in pairs(id) do was[row] = T.need("before")[k] end
@@ -88,4 +107,25 @@ T.case("switched off, the player's own rows are back", function()
   end
   turn(true)
   T.ok("the part is on again", runs() and T.need("before").show == was["Weapon widget"], "remembers " .. tostring(T.need("before").show))
+end)
+
+-- L6-25: what you chose here went back to what it was in the save you loaded: it was kept beside the things of the save.
+T.case("what you chose here is a setting", function()
+  local key, names = "weapon.", {"show", "cross", "look", "size", "papers", "warn"}
+  local was, rows = {}, {}
+  for _, k in ipairs(names) do was[k] = {vh.store.get(key .. k), vh.store.get(key .. "cfg." .. k)} end
+  for _, row in ipairs({"Weapon widget", "Crosshair", "Crosshair look", "Crosshair size"}) do local ok, v = vh.row_state("View", row) if ok then rows[row] = v end end
+  local function again() T.part("weapon", false) T.part("weapon") T.wait(200) end
+  T.later(function()
+    for _, k in ipairs(names) do vh.store.set(key .. k, was[k][1]) vh.store.set(key .. "cfg." .. k, was[k][2]) end
+    again()
+    for row, v in pairs(rows) do vh.row("View", row, v) end
+  end)
+  for _, k in ipairs(names) do vh.store.set(key .. "cfg." .. k, nil) end
+  vh.store.set(key .. "look", 4) vh.store.set(key .. "papers", true) again()
+  T.ok("what 1.0.0 kept is still read", T.row("Crosshair look").value == 4 and T.row("Say on the screen when its permit is missing", "toggle").on == true, tostring(T.row("Crosshair look").value))
+  T.choose("Crosshair look", 3) T.toggle("Say on the screen when it is dirty", true)
+  T.ok("kept where a load leaves it alone", vh.store.get(key .. "cfg.look") == 3 and vh.store.get(key .. "cfg.warn") == true, tostring(vh.store.get(key .. "cfg.look")))
+  vh.store.set(key .. "look", 1) vh.store.set(key .. "warn", false) again()
+  T.ok("and the old place no longer decides", T.row("Crosshair look").value == 3 and T.row("Say on the screen when it is dirty", "toggle").on == true, tostring(T.row("Crosshair look").value))
 end)

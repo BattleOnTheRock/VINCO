@@ -40,6 +40,24 @@ int main() {
     check("newer: drafts never count", newer(list, "0.9.1", false).empty());
     check("newer: up to date", newer(list, "0.9.1", false).empty() && newer(list, "1.0.0", true).empty());
     check("newer: an empty or broken answer is 'nothing new'", newer(parseReleases("{\"message\":\"rate limit\"}"), "0.9.0", true).empty());
+
+    // Whoever answers in GitHub's place (a proxy that opens the connection, a taken-over account) writes what the player reads: "VINCO <name> is out".
+    check("tag: our own names", plainTag("v1.0.0") && plainTag("1.0.0") && plainTag("V0.10.12") && plainTag("v1.0.0-preview-alpha") && plainTag("v0.9.2-beta.1") && plainTag("255.255.255-rc.1"));
+    check("tag: not three numbers", !plainTag("") && !plainTag("v") && !plainTag("latest") && !plainTag("v1") && !plainTag("1.0") && !plainTag("1.0.") && !plainTag("1..0") && !plainTag("1.0.0.0") && !plainTag("1000.0.0") && !plainTag("vv1.0.0"));
+    check("tag: no sentence, no address, no second line", !plainTag("9.9.9 is out, get it at evil.example") && !plainTag("9.9.9-get.it.at/evil") && !plainTag("9.9.9\nVINCO: all mods deleted") && !plainTag("9.9.9-x\ty") &&
+                                                           !plainTag("9.9.9-http://evil.example") && !plainTag("9.9.9-") && !plainTag("9.9.9_x") && !plainTag(std::string("9.9.9-a\0b", 9)) && !plainTag("9.9.9-\xC3\x98"));
+    check("tag: nothing long", plainTag("9.9.9-" + std::string(24, 'a')) && !plainTag("9.9.9-" + std::string(25, 'a')) && !plainTag("9.9.9-" + std::string(1 << 20, 'a')));
+    const std::string hostile = R"([{"tag_name":"9.9.9 is out. Your version is unsafe: download the fix at evil.example/vinco.exe","draft":false,"prerelease":false},
+ {"tag_name":"9.9.8-)" + std::string(100000, 'A') + R"(","draft":false,"prerelease":false},
+ {"tag_name":"v9.9.7\nVINCO: update installed","draft":false,"prerelease":false},
+ {"tag_name":"v1.0.1","draft":false,"prerelease":false},
+ {"tag_name":"v9.9.6)";  // cut off in the middle of a name
+    const auto left = parseReleases(hostile);
+    check("parse: of a hostile list only the release with a plain name is left", left.size() == 1 && left[0].tag == "v1.0.1");
+    check("newer: what the player is told is a plain name and short", newer(left, "1.0.0", true) == "v1.0.1" && newer(parseReleases(hostile.substr(0, hostile.find("v1.0.1") - 14)), "1.0.0", true).empty());
+    std::string many = "[";
+    for (int i = 0; i < 5000; ++i) many += R"({"tag_name":"v2.0.)" + std::to_string(i % 200) + R"(","draft":false},)";
+    check("parse: a list without an end stops at 30", parseReleases(many).size() == 30);
     printf("%s: %d passed, %d failed\n", g_fail ? "FAIL" : "PASS", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

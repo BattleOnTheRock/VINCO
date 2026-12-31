@@ -6,6 +6,7 @@
 // - No global object of the hook may use another one's data while the DLL loads: the order of the files is not fixed.
 // - "Tick thread": the thread of the game that carries the running tick. It may be another one at the next tick.
 #pragma once
+#include <atomic>
 #include <windows.h>
 
 #include <cstddef>
@@ -114,6 +115,9 @@ void keepCrashFilter();            // tick thread, at the first tick and every 5
 void setDoing(const char* utf8);   // null or empty clears it
 const char* doing();               // never null; plain bytes, may be read at any moment
 uint32_t lastCrash(char* out, uint32_t size);
+void noteStep(const char* word, const char* shown);  // the last 30 stand in the report
+void noteState(const char* words);                   // how things stand, one line
+uint32_t stepList(char* out, uint32_t size);         // "  12.345 s  menu-open" and so on, as in the report
 
 // ---- ticks, scripts, keys, clock ------------------------------------------------------------------------------------------
 inline thread_local bool ours = false;  // this thread runs our tick now: the watcher leaves its native calls out
@@ -178,6 +182,7 @@ void resetAfterPlugin();
 namespace mirror {
 int glass(const VincoRef* glass, const float* corners, uint32_t* counts);
 int view(const VincoRef* on, const float* view, uint32_t* count);
+int hold(const VincoRef* glass, const VincoRef* car, const VincoMirrorHold* how, VincoMirrorHeld* out);  // the field mirrorHold
 void off();
 void resetAfterPlugin();
 }
@@ -188,10 +193,32 @@ void watchCount(int seconds, char* out, uint32_t size);
 void watchStop(char* out, uint32_t size);
 int watchText(char* out, uint32_t size);  // field watchState
 uint64_t watchNext(uint64_t after, char* out, uint32_t size);
+int answerNative(uint64_t id, VincoAnswerFn answer, void* with);
 void watchTick();                         // once per tick, after the scripts and a reload: ends a count whose time is over
 std::string valuesText(std::string_view letters, const uint64_t* cells, int count);  // arguments or results as text
 namespace watch {
+// While a count runs: told, on any script thread of the game, that this frame had a call that can draw what is held. Null otherwise.
+inline std::atomic<void (*)()> wayCame{nullptr};
 void resetAfterPlugin();
+}
+
+// ---- pictures and lights the game draws in every frame (held.h) ----------------------------------------------------------------
+namespace onhold {
+int hold(const VincoHeld* pictures, int count, int ms, VincoHeldCount* out);
+int light(const VincoLight* lights, int count, int ms, VincoHeldCount* out);
+int limitShots(const VincoRef* ped, int most, int finish, int ms, VincoShots* out);  // rules in shots.h
+}
+
+// ---- an area with points of ours, drawn by the game: a test (own_pixels.h) -----------------------------------------------------
+namespace ownpixels {
+int hold(const VincoOwnPixels* how, int ms, VincoOwnPixelsCount* out);
+}
+
+// ---- the light bar and the triggers of a DualSense (pad_feel.h) ------------------------------------------------------------------
+namespace feel {
+int set(const VincoPadFeel* want, int ms, VincoPadState* out);  // field padFeel; ends by itself, also when the plugin goes
+// The game ends, or has crashed: the pad gets everything back, waited for at most so many ms. Null as long as nobody has used padFeel.
+inline std::atomic<void (*)(uint32_t)> letGo{nullptr};
 }
 
 // ---- overlay ------------------------------------------------------------------------------------------------------------------
@@ -200,6 +227,7 @@ void start();             // once; returns at once
 void beginTick();         // tick thread: first thing in a tick
 void drawNotices();       // after the scripts
 void endTick();           // last: hands the list over. Also after a fault in the tick
+void keepPicture();       // in a tick: its list is left out, the one before stays
 void waitUntilItPaints(DWORD atMost);  // ms. Before a plugin is loaded: until all is loaded that a picture needs, which a plugin that hangs could keep away
 bool gameInFront();       // a window of this process has the focus
 bool underWine();
@@ -218,6 +246,7 @@ void textureFree(int texture);
 void image(int texture, const VincoArea* area, const VincoPixels* part, float opacity);
 void directBegin();
 void directEnd();
+void directStays();                      // the field of that name
 void textFilter(VincoTextFn filter);
 void sharp(int on);
 void notify(const char* utf8);
@@ -238,6 +267,7 @@ void start();               // prepares its detours; the core switches them on w
 void endTick();             // the blocks asked for in this tick begin. Also after a fault in the tick
 int keyDown(int vk);        // the real state, for the player's logical mouse buttons
 Pads pads();                // tick thread, once per tick
+int padButtons(uint32_t* buttons);  // the field of that name: any thread
 int keySide(int vk);        // the last press came from: 1 the arrow block, 0 the numpad, -1 not known (yet)
 bool numLockOn();           // the real state
 bool keptFromGame(int vk);  // a plugin keeps this key from the game now
@@ -247,6 +277,9 @@ void blockKey(int vk);
 int pointerWish();          // what the game asked for last: 1 a pointer, 0 none, -1 it never said
 GameClip clipWish();        // what it did with ClipCursor, also while the mouse was kept from it
 void resetAfterPlugin();
+bool triggerHeld();         // any thread: the left mouse button or a pad's right trigger, by the player or by us
+bool canHoldTrigger();      // any thread: the one that was held last is a pad's, and the game is in front
+void holdTrigger(bool on);  // any thread: goes on holding it, 1.5 s at most
 namespace real {            // the functions of Windows behind our detours
 BOOL pointerAt(POINT* out);
 BOOL clip(const RECT* area);

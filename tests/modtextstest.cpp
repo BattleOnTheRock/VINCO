@@ -107,7 +107,7 @@ void partner(const std::string& mods) {
         for (const char* name : {"Partner", "Rosa", "Big Joe"}) translated(name + state, {name}, {state});
 }
 void streetRace(const std::string& mods) {
-    const std::string lua = fileText(mods + "/better-life/parts/street-race/main.lua");
+    const std::string lua = fileText(mods + "/street-race/main.lua");
     const Words lines = found(lua, R"re("(Street race: %s in %s[.,] ?(?:place|New|Your)[^"]*)")re");
     check(lines.size() == 12, "the results of a race");
     check(has(lua, R"(" $" .. amount)") && has(lua, "k.def.text():lower()"), "Street race puts the prizes together as this test does");

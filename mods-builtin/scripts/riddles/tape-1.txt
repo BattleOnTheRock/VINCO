@@ -1,0 +1,41 @@
+# A riddle of Strange Leonida (VINCO, PolyForm Noncommercial 1.0.0). Our own invention: nothing in here is a secret of the game.
+# It gives everything away. Play first, read later. howto.txt says how to write one.
+story: Tape 1: The sold bell
+about: A house for Sundays, and nobody comes any more.
+author: VINCO
+minutes: 20
+call: dora, Good evening, Leonida. This is The Strange Hour, and I am Dora Quill. Eight nights, eight places. Whoever finds a place finds a card. We begin where it is quiet.
+
+person dora: Dora Quill, old_woman
+person ines: Ines, woman
+
+place house: map Abandoned Church
+
+clue word: The first card says: WHERE
+
+[riddle]
+find house, 40 m, stay 6 s
+  They sold the bell to pay for the roof, and then the roof went too. Sunday still knows the way, but nobody goes with it. Come when the last bus has gone, on your own feet, and stand still.
+  hint: People used to pray there.
+  hint: A church without a priest, far up in the northwest of the map, close to the sea. Between ten at night and four in the morning.
+  hours: 22 to 4
+  only: foot
+  finds: word
+  next: ines
+
+[ines]
+talk ines at house
+  Don't shout, please. You are here for that old radio game, aren't you? The card was behind the board. Take it. Only, I sleep here. If the town hears of it, they lock the door.
+  - I saw nobody. Sleep well. -> quiet
+  - You cannot stay in a ruin. I will tell somebody who helps. -> told
+
+[quiet]
+end
+  She nods and pulls the blanket up. On the card stands one word: WHERE. Behind you a board is pushed back into place.
+  keep: quiet
+  deed: 1
+
+[told]
+end
+  Two days later there is a new lock, and Ines has a bed in the shelter. She did not say thank you. On the card stands one word: WHERE.
+  deed: 1

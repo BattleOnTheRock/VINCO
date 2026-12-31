@@ -1,0 +1,175 @@
+# The cash machines of City hack: kind|x|y|z|name (z: the ground there, metres, a little off, - when unknown), taken from Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+atm|-7086.0|317.0|6|Cash machine
+atm|-6922.0|38.0|8|Cash machine
+atm|-6846.0|535.0|2|Cash machine
+atm|-6532.0|-182.0|8|Cash machine
+atm|-6522.0|507.0|7|Cash machine
+atm|-6384.0|-6403.2|2|Cash machine
+atm|-5759.0|6616.0|14|Cash machine
+atm|-5345.0|3509.0|66|Cash machine
+atm|-5312.0|1094.4|56|Cash machine
+atm|-5143.0|-3194.0|2|Cash machine
+atm|-5051.0|-3280.0|2|Cash machine
+atm|-4927.0|-3427.0|2|Cash machine
+atm|-4846.0|-3377.0|2|Cash machine
+atm|-4490.0|224.0|9|Cash machine
+atm|-4348.8|-1913.6|19|Cash machine
+atm|-4046.0|7175.0|65|Cash machine
+atm|-3996.8|2124.8|5|Cash machine
+atm|-3756.8|2950.4|29|Cash machine
+atm|-3628.8|736.0|3|Cash machine
+atm|-3157.0|6977.0|138|Cash machine
+atm|-2768.0|4334.0|22|Cash machine
+atm|-2652.0|4152.0|23|Cash machine
+atm|-2454.4|-777.6|4|Cash machine
+atm|-2316.8|-828.8|2|Cash machine
+atm|-1551.0|2851.0|11|Cash machine
+atm|-1518.0|224.0|2|Cash machine
+atm|-1425.0|6369.0|40|Cash machine
+atm|-1411.0|2522.0|14|Cash machine
+atm|-1390.0|2803.0|10|Cash machine
+atm|-1274.0|6329.0|39|Cash machine
+atm|-1118.0|6483.0|30|Cash machine
+atm|-787.2|2940.8|8|Cash machine
+atm|-343.0|3937.0|6|Cash machine
+atm|-310.0|-1862.0|5|Cash machine
+atm|-196.0|4020.0|6|Cash machine
+atm|170.0|4038.0|4|Cash machine
+atm|364.8|-496.0|4|Cash machine
+atm|1721.6|-1248.0|4|Cash machine
+atm|2021.0|1186.0|4|Cash machine
+atm|-6915.2|636.8|0|Cash machine, Capri
+atm|-3273.6|-2947.2|8|Cash machine, Hamlet
+atm|-2745.6|-3360.0|4|Cash machine, Hamlet
+atm|-2588.8|-3052.8|10|Cash machine, Hamlet
+atm|-2582.4|-3296.0|9|Cash machine, Hamlet
+atm|-2547.2|-3648.0|8|Cash machine, Hamlet
+atm|-2227.2|-3267.2|9|Cash machine, Hamlet
+atm|-2227.2|-3193.6|9|Cash machine, Hamlet
+atm|-2796.8|-6300.8|3|Cash machine, Key Lento
+atm|-2627.2|-4649.6|2|Cash machine, Key Lento
+atm|-2252.8|-5264.0|2|Cash machine, Key Lento
+atm|-2121.6|-5475.2|4|Cash machine, Key Lento
+atm|-2000.0|-5353.6|5|Cash machine, Key Lento
+atm|-6406.4|3916.8|17|Cash machine, Port Gellhorn
+atm|-6368.0|3532.8|6|Cash machine, Port Gellhorn
+atm|-6368.0|3593.6|7|Cash machine, Port Gellhorn
+atm|-6345.6|2739.2|12|Cash machine, Port Gellhorn
+atm|-6326.4|3308.8|4|Cash machine, Port Gellhorn
+atm|-5964.8|4547.2|9|Cash machine, Port Gellhorn
+atm|-5286.4|3587.2|64|Cash machine, Port Gellhorn
+atm|940.8|2908.8|6|Cash machine, Vice Beach
+atm|1049.6|2096.0|2|Cash machine, Vice Beach
+atm|1129.6|1952.0|4|Cash machine, Vice Beach
+atm|1379.2|224.0|2|Cash machine, Vice Beach
+atm|1398.4|358.4|3|Cash machine, Vice Beach
+atm|1449.6|540.8|3|Cash machine, Vice Beach
+atm|1510.4|1833.6|5|Cash machine, Vice Beach
+atm|1616.0|121.6|3|Cash machine, Vice Beach
+atm|1622.4|233.6|2|Cash machine, Vice Beach
+atm|1648.0|320.0|2|Cash machine, Vice Beach
+atm|1648.0|2576.0|2|Cash machine, Vice Beach
+atm|1651.2|1728.0|3|Cash machine, Vice Beach
+atm|1664.0|2406.4|2|Cash machine, Vice Beach
+atm|1689.6|393.6|2|Cash machine, Vice Beach
+atm|1696.0|60.8|2|Cash machine, Vice Beach
+atm|1737.6|1014.4|4|Cash machine, Vice Beach
+atm|1763.2|1296.0|3|Cash machine, Vice Beach
+atm|1766.4|486.4|3|Cash machine, Vice Beach
+atm|1772.8|1152.0|3|Cash machine, Vice Beach
+atm|1785.6|1382.4|3|Cash machine, Vice Beach
+atm|1808.0|41.6|2|Cash machine, Vice Beach
+atm|1814.4|316.8|3|Cash machine, Vice Beach
+atm|1833.6|233.6|3|Cash machine, Vice Beach
+atm|1859.2|681.6|4|Cash machine, Vice Beach
+atm|1862.4|355.2|2|Cash machine, Vice Beach
+atm|2012.8|979.2|5|Cash machine, Vice Beach
+atm|-2793.6|748.8|3|Cash machine, Vice City
+atm|-2755.2|924.8|3|Cash machine, Vice City
+atm|-2748.8|707.2|3|Cash machine, Vice City
+atm|-2284.8|-672.0|2|Cash machine, Vice City
+atm|-2265.6|-771.2|2|Cash machine, Vice City
+atm|-2204.8|-758.4|3|Cash machine, Vice City
+atm|-2057.6|1152.0|6|Cash machine, Vice City
+atm|-1987.2|-2163.2|4|Cash machine, Vice City
+atm|-1974.4|179.2|2|Cash machine, Vice City
+atm|-1891.2|-598.4|2|Cash machine, Vice City
+atm|-1827.2|368.0|2|Cash machine, Vice City
+atm|-1721.6|-492.8|2|Cash machine, Vice City
+atm|-1715.2|416.0|2|Cash machine, Vice City
+atm|-1708.8|-1779.2|5|Cash machine, Vice City
+atm|-1664.0|-2185.6|4|Cash machine, Vice City
+atm|-1648.0|-2051.2|4|Cash machine, Vice City
+atm|-1603.2|-268.8|3|Cash machine, Vice City
+atm|-1596.8|-147.2|3|Cash machine, Vice City
+atm|-1580.8|-2281.6|4|Cash machine, Vice City
+atm|-1568.0|-89.6|2|Cash machine, Vice City
+atm|-1510.4|-179.2|2|Cash machine, Vice City
+atm|-1347.2|803.2|4|Cash machine, Vice City
+atm|-1318.4|-1808.0|3|Cash machine, Vice City
+atm|-1296.0|448.0|1|Cash machine, Vice City
+atm|-1292.8|-403.2|2|Cash machine, Vice City
+atm|-1289.6|988.8|4|Cash machine, Vice City
+atm|-1283.2|803.2|5|Cash machine, Vice City
+atm|-1264.0|-1692.8|3|Cash machine, Vice City
+atm|-1244.8|1187.2|4|Cash machine, Vice City
+atm|-1241.6|-2134.4|5|Cash machine, Vice City
+atm|-1145.6|1008.0|6|Cash machine, Vice City
+atm|-1104.0|-886.4|2|Cash machine, Vice City
+atm|-1091.2|-1209.6|2|Cash machine, Vice City
+atm|-1091.2|732.8|4|Cash machine, Vice City
+atm|-1088.0|1203.2|4|Cash machine, Vice City
+atm|-1072.0|1264.0|4|Cash machine, Vice City
+atm|-1056.0|-809.6|2|Cash machine, Vice City
+atm|-1043.2|217.6|2|Cash machine, Vice City
+atm|-1017.6|-1462.4|4|Cash machine, Vice City
+atm|-1017.6|-896.0|2|Cash machine, Vice City
+atm|-1008.0|1539.2|4|Cash machine, Vice City
+atm|-982.4|-1363.2|2|Cash machine, Vice City
+atm|-940.8|1308.8|3|Cash machine, Vice City
+atm|-934.4|-1104.0|2|Cash machine, Vice City
+atm|-896.0|-1331.2|3|Cash machine, Vice City
+atm|-880.0|889.6|2|Cash machine, Vice City
+atm|-873.6|102.4|2|Cash machine, Vice City
+atm|-828.8|-1241.6|2|Cash machine, Vice City
+atm|-822.4|-966.4|1|Cash machine, Vice City
+atm|-809.6|-432.0|2|Cash machine, Vice City
+atm|-780.8|483.2|2|Cash machine, Vice City
+atm|-774.4|992.0|2|Cash machine, Vice City
+atm|-758.4|-236.8|2|Cash machine, Vice City
+atm|-758.4|662.4|2|Cash machine, Vice City
+atm|-726.4|-172.8|2|Cash machine, Vice City
+atm|-697.6|1155.2|2|Cash machine, Vice City
+atm|-681.6|483.2|2|Cash machine, Vice City
+atm|-675.2|1232.0|2|Cash machine, Vice City
+atm|-649.6|-822.4|2|Cash machine, Vice City
+atm|-636.8|-556.8|2|Cash machine, Vice City
+atm|-620.8|1638.4|2|Cash machine, Vice City
+atm|-611.2|1913.6|2|Cash machine, Vice City
+atm|-537.6|-284.8|2|Cash machine, Vice City
+atm|-502.4|-467.2|3|Cash machine, Vice City
+atm|-496.0|700.8|3|Cash machine, Vice City
+atm|-464.0|-803.2|4|Cash machine, Vice City
+atm|-444.8|1152.0|1|Cash machine, Vice City
+atm|-425.6|1625.6|2|Cash machine, Vice City
+atm|-409.6|1264.0|2|Cash machine, Vice City
+atm|-355.2|1606.4|2|Cash machine, Vice City
+atm|-316.8|153.6|2|Cash machine, Vice City
+atm|-307.2|262.4|2|Cash machine, Vice City
+atm|-208.0|2169.6|2|Cash machine, Vice City
+atm|-198.4|-67.2|2|Cash machine, Vice City
+atm|-60.8|1939.2|3|Cash machine, Vice City
+atm|-35.2|-1683.2|3|Cash machine, Vice City
+atm|51.2|-1632.0|3|Cash machine, Vice City
+atm|345.6|-371.2|4|Cash machine, Vice City
+atm|348.8|268.8|3|Cash machine, Vice City
+atm|377.6|374.4|3|Cash machine, Vice City
+atm|-236.8|3052.8|2|Cash machine, Waning Sands
+atm|-176.0|3084.8|2|Cash machine, Waning Sands
+atm|-73.6|3046.4|2|Cash machine, Waning Sands
+atm|-4096.0|-2368.0|26|Cash machine, Watson Bay
+atm|-4048.0|-3132.8|6|Cash machine, Watson Bay

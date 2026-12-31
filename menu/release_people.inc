@@ -89,7 +89,7 @@ std::string sightNumbers() {
     const auto& p = vhgs::g_ps;
     return fmt("test officer %.1f m away, clear line %d; the card: %d near, %d see you, nearest %.0f m; the game: cached sight %X, seeing range %.1f m, faces you %d", metresTo(g_officer),
                ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY(g_officer, me(), TRUE, FALSE) != FALSE, p.near_, p.seeing, p.metres, static_cast<uint32_t>(PED::CAN_PED_SEE_PED_CACHED(g_officer, me())),
-               PED::_GET_PED_SEEING_RANGE(g_officer), PED::IS_PED_FACING_PED(g_officer, me(), 75.f) != FALSE);
+               PED::_GET_PED_SEEING_RANGE(g_officer), PED::IS_PED_FACING_PED(g_officer, me(), 1.31f) != FALSE);
 }
 // The card reads only while its row is on and the menu is closed.
 void sightOn() { setMenuOpen(false), bareHands(), press("View" VH_IN "Police sight", 1); }

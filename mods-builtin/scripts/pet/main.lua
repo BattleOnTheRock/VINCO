@@ -1,5 +1,6 @@
 -- Pet dog: a dog that belongs to you. It walks at your heel, waits where you tell it, runs ahead and back for you, defends you and
--- gets into your car. If you lose it, it turns up beside you. It learns tricks, wants food and exercise, and finds things (life.lua). Name and breed are kept; "Bring my dog along" calls it after a load.
+-- gets into your car. If you lose it, it turns up beside you. It learns tricks, wants food and exercise, and finds things (life.lua). It plays with a ball
+-- and has ways of its own (play.lua). Name and breed are kept; "Bring my dog along" calls it after a load.
 -- Built-in mod of VINCO (PolyForm Noncommercial 1.0.0), off until you switch it on in MODS > Library. The dog is spawned, so SETTINGS > Labs >
 -- experimental spawning must be ON.
 
@@ -32,6 +33,9 @@ local target, targetUntil = nil, 0
 local prey                  -- the one it was sent after
 
 local S = load(vh.read_file("stage.lua"), "=stage")()(vh, "pet")
+local F = load(vh.read_file("free.lua"), "=free")()(vh, S)      -- called beside a parked car it does not stand on its bonnet
+local P                     -- play.lua: the ball, and its own ways
+local K                     -- work.lua: it works for another mod
 local L                     -- life.lua: needs, tricks, the nose, watching, the clinic, the cat
 local holdUntil = 0         -- it is busy with a trick or its bowl
 local carried               -- "Carries what it finds": the thing in its mouth
@@ -70,10 +74,12 @@ local function tricksPage()
     tricks:action("Take in a cat", L.adoptCat)
     tricks:help("$180. Stand at the door of a home of yours. Needs Better Life > Home and sleep.")
   end
+  tricks:help("Other animals for your homes: Better Life > Home and sleep, the page of a home in the app Homes, Animals. A dog from there stays at home.")
 end
 
+local heelAt = 0
 local function heel()
-  foe = nil
+  foe, heelAt = nil, vh.ticks()
   n("TASK::CLEAR_PED_TASKS", dog, false, false)
   local d = cfg.distance * 0.7
   n("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY", dog, myPed(), {x = d, y = -d, z = 0}, 3.0, -1, 1.5, true,
@@ -88,15 +94,17 @@ end
 local function letGo()
   if carried then vh.delete(carried); carried = nil end
 end
+local cell, cellHad, cellBack = false, false, false      -- you serve a sentence: no dog in a cell. It was with you before: it is back when you are out
 local function tellWith() vh.emit("with", {from = "pet", kind = "pet", n = alive(dog) and 1 or 0, seats = alive(dog) and cfg.ride and 1 or 0, names = {alive(dog) and name or nil}}) end
 local function adopt()
   if alive(dog) then return vh.notify(name .. " is already with you") end
+  if cell then return vh.notify(name .. " cannot come into a cell. It waits at home") end
   if L.hurt() then return vh.notify(name .. " is hurt. The animal clinic helps at once, else it takes a game day") end
   local key = vh.find_model(BREEDS[breed][2])
   if not key then return vh.notify("Pet: dog model not found") end
   local me = myPed()
   local p = posOf(me)
-  dog = vh.spawn_ped(key, {x = p.x + 1.0, y = p.y - 1.0, z = p.z}, n("ENTITY::GET_ENTITY_HEADING", me))
+  dog = vh.spawn_ped(key, F.stand({x = p.x + 1.0, y = p.y - 1.0, z = p.z}, p), n("ENTITY::GET_ENTITY_HEADING", me))
   if not dog then return vh.notify("Pet: could not be spawned (SETTINGS > Labs > experimental spawning on?)") end
   local group = n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", me)
   n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", dog, true, true)
@@ -150,6 +158,9 @@ local function toggleStay() if mode == "stay" then follow() else stay() end end
 local function sic()
   if not alive(dog) then return vh.notify("Pet: no dog with you") end
   if not (alive(target) and vh.ticks() < targetUntil) then return vh.notify("Aim at a person first") end
+  local held, who = false, nil
+  if vh.has("story_person") then held, who = vh.story_person(target) end
+  if held and who ~= "mod" then return vh.notify("Pet: not this person") end      -- the story keeps its people; those of a mod (a bounty) may be fetched
   if not L.heeds() then return end
   L.endHunt(false)
   mode, prey, foe = "guard", target, nil
@@ -170,6 +181,11 @@ local function come()
 end
 
 -- Fetch: it runs 25 m the way you face, sniffs around for a moment and comes back to you.
+local function runAhead(me)
+  fetchTo.asked = vh.ticks()
+  fetchUntil = vh.ticks() + 12000
+  n("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY", dog, me, {x = 0, y = 25, z = 0}, 3.0, 9000, 1.5, false, false, false, false, false)
+end
 local function fetch()
   if not alive(dog) then return vh.notify("Pet: no dog with you") end
   local me = myPed()
@@ -178,10 +194,9 @@ local function fetch()
   L.endHunt(false)
   local p, h = posOf(me), n("ENTITY::GET_ENTITY_HEADING", me)
   fetchTo = {x = p.x - math.sin(h) * 25, y = p.y + math.cos(h) * 25, z = p.z}
-  fetchUntil = vh.ticks() + 12000
-  mode, foe = "fetch", nil
+  mode, foe, holdUntil = "fetch", nil, 0          -- a trick before it no longer holds it back
   n("TASK::CLEAR_PED_TASKS", dog, false, false)
-  n("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY", dog, me, {x = 0, y = 25, z = 0}, 3.0, 9000, 1.5, false, false, false, false, false)
+  runAhead(me)
   vh.notify(name .. ": fetch!")
 end
 
@@ -199,7 +214,7 @@ end
 local function ride(me)
   local car = n("PED::GET_VEHICLE_PED_IS_USING", me, false)
   local seat = n("PED::GET_VEHICLE_PED_IS_USING", dog, false)
-  if car and not seat and cfg.ride and dist(posOf(dog), posOf(me)) < 40 then
+  if car and not seat and cfg.ride and dist(posOf(dog), posOf(me)) < 40 and not P.board(car, dog) then
     for s = 0, 7 do
       if n("VEHICLE::IS_VEHICLE_SEAT_FREE", car, s) then n("PED::SET_PED_INTO_VEHICLE", dog, car, s); break end
     end
@@ -209,19 +224,24 @@ local function ride(me)
   return car ~= nil
 end
 
+local apartAt = -1e9                              -- you are where nobody can come along: an ambulance, a patrol car, the hall of a hospital
+vh.on("apart", function(_, v) if type(v) == "table" then apartAt = v.on == true and vh.ticks() or -1e9 end end)
 vh.on_frame(function()
   local now = vh.ticks()
   local me = myPed()
   if not me then return end
+  if P then P.frame(now) end
   local t = n("PED::GET_CURRENT_TARGET_FOR_PED", me)
   if t and t ~= dog then target, targetUntil = t, now + 30000 end
   if now < nextTick then return end
   nextTick = now + 1000
 
-  if cfg.bring_along and not bringPaused and not dog and not L.hurt() and now - broughtAt > 15000 then
-    broughtAt = now
+  -- Not into a cell, and not in the middle of a mission: it comes when that is over.
+  if (cfg.bring_along and not bringPaused or cellBack) and not cell and not dog and not L.hurt() and now - broughtAt > 15000 and not (vh.has("mission") and vh.mission() == true) then
+    local back = cellBack
+    broughtAt, cellBack = now, false
     adopt()
-    if not dog then  -- no spawning (Settings off) or no model: stop trying instead of a note every 15 s
+    if not dog and not back then  -- no spawning (Settings off) or no model: stop trying instead of a note every 15 s
       bringPaused = true
       vh.notify("Pet: 'Bring my dog along' paused until the next start - the dog could not be called")
     end
@@ -234,6 +254,10 @@ vh.on_frame(function()
     letGo()
     tellWith()
     if shot and L.injure() then return vh.notify(name .. " is badly hurt and at home for a game day. The animal clinic makes it well at once") end
+    if not shot then                               -- a load, or the game took it away: nobody hurt it. Until 2026-12-26 this said "is hurt" too
+      if cfg.bring_along and not bringPaused then return end      -- it is back in a moment
+      return vh.notify(name .. " is back at home - call it again from the Pet page")
+    end
     return vh.notify(name .. " is hurt and went home - call it again from the Pet page")
   end
   if dog and now >= bondAt then bondAt = now + 60000; closer(1) end
@@ -241,7 +265,7 @@ vh.on_frame(function()
   if holdUntil > 0 and not foe then
     if now < holdUntil then return end
     holdUntil = 0
-    if mode ~= "hunt" then heel() end
+    if mode ~= "hunt" and mode ~= "ball" and mode ~= "work" then heel() end
   end
   if foe then                      -- somebody attacked you and the dog went for them
     if alive(foe) and dist(posOf(dog), posOf(me)) < 40 then return end
@@ -256,10 +280,15 @@ vh.on_frame(function()
       end
     end
   end
-  if mode == "hunt" then return end                                -- life.lua leads the way
+  if mode == "hunt" or mode == "ball" or mode == "work" then return end      -- life.lua leads the way, play.lua has the ball, work.lua works
+  if now - apartAt < 8000 then return end          -- it waits; else it sat on the seat of a medic
   if ride(me) then return end
   local d = dist(posOf(dog), posOf(me))
   if mode == "fetch" then
+    if (fetchTo.again or 0) < 3 and now - fetchTo.asked > 2500 and dist(posOf(dog), fetchTo) >= 4 and n("ENTITY::GET_ENTITY_SPEED", dog) < 0.3 then
+      fetchTo.again = (fetchTo.again or 0) + 1    -- it was still getting up from a trick, and the order was lost (seen on 2026-12-25)
+      return runAhead(me)
+    end
     if now > fetchUntil or dist(posOf(dog), fetchTo) < 4 then
       mode = "follow"
       heel()
@@ -286,7 +315,7 @@ vh.on_frame(function()
   elseif mode == "guard" and (not alive(prey) or d > 40) then
     mode = "follow"
     heel()
-  elseif mode == "follow" and d > 6 then
+  elseif mode == "follow" and d > 6 and (now - heelAt > 5000 or n("ENTITY::GET_ENTITY_SPEED", dog) < 0.5) then      -- on its way: not from the start every second
     heel()
   end
 end)
@@ -295,7 +324,7 @@ L = load(vh.read_file("life.lua"), "=pet-life")()(vh, S, {
   dog = function() return alive(dog) and dog or nil end, mode = function() return mode end, setMode = function(m) mode, foe = m, nil end,
   name = function() return name end, bond = function() return bond end, closer = closer, say = function(text) vh.notify(text) end,
   cfg = function() return cfg or {} end, build = function() tricksPage() end,
-  busy = function() return foe ~= nil or mode == "fetch" or mode == "guard" or vh.ticks() < holdUntil end,
+  busy = function() return foe ~= nil or mode == "fetch" or mode == "guard" or mode == "ball" or mode == "work" or vh.ticks() < holdUntil end,
   hold = function(ms) holdUntil = vh.ticks() + ms end,
   heel = function() mode, holdUntil = "follow", 0; heel() end,
   found = function(sum) found = found + sum; vh.store.set("found", found) end,
@@ -312,10 +341,49 @@ L = load(vh.read_file("life.lua"), "=pet-life")()(vh, S, {
     end)
   end,
 })
-vh.every(1000, function() L.step(vh.ticks()) end)
+P = load(vh.read_file("play.lua"), "=pet-play")()(vh, S, {
+  dog = function() return alive(dog) and dog or nil end, mode = function() return mode end, setMode = function(m) mode, foe = m, nil end,
+  name = function() return name end, bond = function() return bond end, closer = closer, say = function(text) vh.notify(text) end, cfg = function() return cfg or {} end,
+  busy = function() return foe ~= nil or L.hunt() ~= nil or mode ~= "follow" or vh.ticks() < holdUntil end, hold = function(ms) holdUntil = vh.ticks() + ms end,
+  heel = function() mode, holdUntil = "follow", 0; if alive(dog) then heel() end end, heeds = function() return L.heeds() end, need = function() return L.need() end, homeNear = function(p, far) return L.homeNear(p, far) end,
+})
+K = load(vh.read_file("work.lua"), "=pet-work")()(vh, S, {
+  dog = function() return alive(dog) and dog or nil end, mode = function() return mode end, setMode = function(m) mode, foe, holdUntil = m, nil, 0 end, name = function() return name end, closer = closer,
+  busy = function() return foe ~= nil or L.hunt() ~= nil or mode ~= "follow" and mode ~= "stay" or vh.ticks() < holdUntil end, heeds = function() return L.heeds() end,
+  heel = function() mode, holdUntil = "follow", 0; if alive(dog) then heel() end end,
+})
+vh.every(1000, function() L.step(vh.ticks()); K.step(vh.ticks()); local me = myPed(); if me then P.step(vh.ticks(), alive(dog) and dog or nil, me) end end)
 vh.on("with_ask", tellWith)
+-- Another mod says that something is coming there (Outbreak): the dog turns to it, growls, and says so. Not while it is busy or far from you.
+vh.on("dog_alert", function(_, v)
+  local me = myPed()
+  if type(v) ~= "table" or not (tonumber(v.x) and tonumber(v.y) and tonumber(v.z)) or not me or not alive(dog) or vh.paused() then return end
+  if foe or (mode ~= "follow" and mode ~= "stay") or vh.ticks() < holdUntil or dist(posOf(dog), posOf(me)) > 15 or n("PED::GET_VEHICLE_PED_IS_USING", dog, false) then return end
+  if mode == "follow" then holdUntil = vh.ticks() + 3500 end
+  n("TASK::CLEAR_PED_TASKS", dog, true, false)
+  n("TASK::TASK_TURN_PED_TO_FACE_COORD", dog, {x = v.x, y = v.y, z = v.z}, 1200)
+  local mine = dog
+  vh.after(1000, function() if dog == mine and alive(dog) and not foe and (mode == "follow" or mode == "stay") then S.pose(dog, "dog_growl") end end)
+  if mode == "stay" then vh.after(4000, function() if dog == mine and alive(dog) and mode == "stay" and not foe then n("TASK::TASK_STAND_STILL", dog, -1) end end) end
+  vh.emit("dog_alerted", {from = v.from, name = name})
+end)
 vh.every(10000, function() if dog then tellWith() end end)
+vh.on("player_spawned", function() P.stop() end)
+vh.on("custody", function(_, v)                    -- prison: until 2026-12-26 the dog was put beside you in the cell, as one that was lost
+  if type(v) ~= "table" or (v.on == true) == cell then return end
+  cell = v.on == true
+  if cell then
+    if alive(dog) then local paused = bringPaused; sendHome(); bringPaused, cellHad = paused, true end
+  elseif cellHad then cellHad, cellBack, broughtAt = false, true, vh.ticks() - 9000 end      -- six seconds after you are out
+end)
+-- Come back here took you to where you were, and the dog was with you then: it is there again, also without "Bring my dog along".
+vh.on("came_back", function(_, v)
+  if type(v) ~= "table" or type(v.with) ~= "table" or alive(dog) or cell then return end
+  for _, kind in ipairs(v.with) do if kind == "pet" then cellBack, broughtAt = true, vh.ticks() - 12000 end end      -- three seconds later
+end)
 vh.on_stop(function()
+  K.stop()
+  P.stop()
   L.stop()
   letGo()
   if alive(dog) then sendHome() end
@@ -325,9 +393,9 @@ local page = vh.page("Pet dog")
 page:section("Status")
 page:status("Your dog", function()
   if not alive(dog) then return name .. (L.hurt() and " is hurt" or " is at home") end
-  return name .. (foe and " defends you" or ({follow = " is at your heel", stay = " stays", guard = " goes for your target", fetch = " is off fetching", hunt = " leads you to something"})[mode] or "")
+  return name .. (foe and " defends you" or ({follow = " is at your heel", stay = " stays", guard = " goes for your target", fetch = " is off fetching", hunt = " leads you to something", ball = " is after the ball", work = " is at work"})[mode] or "")
 end)
-page:status("Distance", function() return alive(dog) and string.format("%d m", math.floor(dist(posOf(dog), posOf(myPed())))) or "-" end)
+page:status("Distance", function() return alive(dog) and string.format(vh.units() == "imperial" and "%d yd" or "%d m", math.floor(dist(posOf(dog), posOf(myPed())) * (vh.units() == "imperial" and 1.0936 or 1))) or "-" end)
 page:status("Friendship", function() local r = BOND[1][2]; for _, b in ipairs(BOND) do if bond >= b[1] then r = b[2] end end; return string.format("%d %%, %s", bond, r) end)
 page:help("Grows with every minute together and with fetching. The closer you are, the more often your dog finds something.")
 page:status("Found for you", function() return "$" .. found end)
@@ -340,6 +408,8 @@ page:action("Come here", come)
 page:action("Stay / follow again", toggleStay)
 page:action("Fetch", fetch)
 page:help("It runs 25 m the way you face, sniffs around and comes back.")
+page:action("Throw the ball", function() P.throw() end)
+page:help("In testing. It brings the ball back and drops it before you. The key beside it throws it again.")
 page:action("Get my target", sic)
 page:help("The person you last aimed at, for 30 seconds.")
 page:action("Search", function() L.search() end)
@@ -368,6 +438,7 @@ cfg = page:settings({
   {id = "watch", label = "Growls at strangers with a weapon", default = true, help = "Within 22 m, once for each. Not at the police or guards."},
   {id = "home", label = "Watches your home when it is there", default = true, help = "Better Life > Home and sleep hears it: fewer burglars."},
   {id = "carry", label = "Carries what it finds (in testing)", default = false, help = "The wallet hangs at its mouth for a moment. Not seen in the game yet, so it is off."},
+  {id = "own", label = "Has its own ways (in testing)", default = false, help = "It runs to the car, sits or sniffs while you stand around, rolls itself dry after the rain, runs from shots until it trusts you, and sleeps when you are at home at night. Not seen in the game yet, so it is off."},
   {id = "bring_along", label = "Bring my dog along after a load too", default = false, was = vh.store.get("bring_along", nil)},
 }, function(id) if id == "bring_along" then bringPaused = false end end)
 tricks = vh.page("Dog tricks and a cat")
@@ -376,6 +447,7 @@ page:section("Keys")
 page:key("stay", "Stay / follow again", "NUMPAD5", toggleStay)
 page:key("call", "Call my dog", nil, adopt)
 page:key("fetch", "Fetch", nil, fetch)
+page:key("ball", "Throw the ball", nil, function() P.throw() end)
 page:key("get", "Get my target", nil, sic)
 page:key("search", "Search", nil, function() L.search() end)
 page:key("trick", "The trick it knows best", nil, function()

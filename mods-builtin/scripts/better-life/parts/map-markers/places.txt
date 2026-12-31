@@ -2,9 +2,10 @@
 # Made by tools/map_places.py from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
 #   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
 #   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
-# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Changed: the heights of the helicopter pads are our own measurements in the game (2026-12-25); only places that are open and have a position, joined, sorted into kinds, names shortened; no texts or pictures. State of 2026-12-29. This file stays under CC BY 4.0.
 # Placed by people on a map, so some are a little off.
 hospital|-2941.0|4491.0|22|Adams-Olsen Medical Center
+hospital|-4865.7|-3435.7|2|Birchers Medical Center
 hospital|-1718.4|-2288.0|4|Brooks Health Care
 hospital|-6862.3|-130.2|6|Capri Regional Medical Center
 hospital|1688.0|-1118.0|5|Dalton Island Medical Center
@@ -18,6 +19,7 @@ hospital|-1046.4|908.8|5|Vice City Hospital
 hospital|-1176.5|1070.5|5|Wellbeing Medical Center
 pharmacy|-1217.0|1053.1|5|Discount Pharmacy
 pharmacy|1764.9|852.6|2|EVR Pharmacy
+pharmacy|-643.7|-174.5|2|Fairbanks Pharmacy
 pharmacy|1830.0|183.3|2|Fairbanks Pharmacy, Vice Beach
 pharmacy|1880.4|958.9|4|Fairbanks Pharmacy, Vice Beach
 pharmacy|-2552.5|-3393.8|9|Hamlet Community Pharmacy
@@ -56,6 +58,7 @@ fire|-1958.4|-5241.6|5|Key Lento Fire Dept
 fire|-787.2|1737.6|5|La Perle Fire Station
 fire|-2422.4|7926.4|23|Lummox Fire Station
 fire|-7181.0|-6942.0|3|Mile Zero Fire Station
+fire|-6677.0|-6649.0|2|Mile Zero Fire Station
 fire|1507.2|1664.0|5|Vice Beach Fire Department
 fire|-1241.6|-1564.8|3|Vice Dade Fire Rescue Station
 fire|563.2|-582.4|5|Vice-Dale County Fire Rescue Station 35
@@ -64,9 +67,11 @@ fire|-5021.0|-3392.0|2|Watson Bay Fire Station
 prison|-2640.8|-2967.7|11|Hamlet Correctional Institution
 prison|-5045.4|1822.2|29|Leonida State Prison
 court|-705.1|778.2|2|J.C. Anglin United States Courthouse
+court|-735.2|-108.7|2|Vice City Courthouse & Chambers
 court|-732.9|-6.5|4|Vice-Dale County Courthouse
 guard|-2635.5|-4168.6|2|Abandoned Radar Station
 guard|-4276.9|-6805.3|1|Air Force Radar Station
+guard|-655.3|4730.4|20|Bunker
 guard|-6246.0|-6823.0|2|Coast Guard Station (Leonida Keys)
 guard|1096.0|-44.0|4|Coast Guard Station (Vice-Dale)
 guard|-7558.7|1962.2|2|Coast Guard Station Port Gellhorn
@@ -469,6 +474,7 @@ repair|-6624.0|-124.8|7|Capri Classic
 repair|-3084.8|-6611.2|2|Coastal Auto Care
 repair|-6406.4|2790.4|9|Dirt Merchants
 repair|-1152.0|-134.4|1|Euroform Automotive
+repair|-1334.7|-376.4|3|Frank's Autocare
 repair|-5516.8|6950.4|4|Ledford Motorcycle Workshop
 repair|-2246.4|294.4|3|Lowballers Customs
 repair|-1846.4|5657.6|27|One-Eyed Willie's Auto Shop
@@ -556,7 +562,9 @@ rental|-1713.2|-104.9|2|Superior Rent-A-Car
 rental|-3984.0|4848.0|20|Thrillbilly Mud Club Rentals
 rental|1959.0|1558.0|4|Y Hotel Rentals
 parking|1431.0|1313.0|2|7777 Ocean Beach Parking
+parking|1461.0|2644.0|2|Aichi Condominiums Parking Garage
 parking|-1669.0|-693.0|2|Banner Hotel & Spa Parking
+parking|1456.0|484.0|3|Cruda y Asi Parking Garage
 parking|1175.0|1932.0|4|Dolly and Darrel Zimmermann Parking
 parking|-438.0|-535.0|5|Downtown MVP Park
 parking|-330.0|713.0|2|F.L.A.M. Parking Garage
@@ -566,6 +574,7 @@ parking|-1393.0|1082.0|2|Fleeca Field Parking Garage
 parking|-1907.0|-2455.0|4|Gator Plaza Parking Garage
 parking|1424.0|312.0|2|Harrison Harbor Parking
 parking|-6841.0|451.0|8|Leonida Credit Union Car Park
+parking|-232.0|-1214.0|4|Monezza Heights Parking Garage
 parking|1453.0|1224.0|2|Nolan Center Parking
 parking|1560.0|1486.0|6|Ocean Beach MVP Park North
 parking|1876.0|413.0|2|Ocean Beach MVP Park South
@@ -577,6 +586,7 @@ parking|-724.0|111.0|2|Parking Garage: Downtown
 parking|1796.0|288.0|3|Parking Garage: Ocean Beach
 parking|-296.0|-1158.0|5|Parking Garage: Tequesta
 parking|1362.0|2501.0|2|Parking Garage: Washington Beach
+parking|-860.0|-166.0|2|Plus Parking
 parking|221.0|-449.0|4|Port Vice City Plus Parking
 parking|1620.0|366.0|2|Sixth & Harper Parking
 parking|-778.0|-1200.0|2|Tequesta MVP Park
@@ -585,6 +595,7 @@ parking|-1088.0|-282.0|2|Valdemar on the River Parking
 parking|-2126.0|-839.0|3|VCIA Gator Parking
 parking|-2124.0|-724.0|3|VCIA Parking Garage
 parking|1781.0|1143.0|3|Vice Beach Park In
+parking|1474.0|383.0|3|Vice City Parking Department
 parking|-963.0|-544.0|2|Vice City Parking Department (Downtown)
 parking|1831.0|731.0|3|Vice City Parking Department (Ocean Beach)
 parking|-1400.0|-1107.0|3|Vice City Parking Department (Salton)
@@ -642,6 +653,7 @@ clothes|-6751.0|4125.0|2|Changing Bag (swimwear)
 clothes|1817.6|508.8|2|Coastal Souvenirs
 clothes|-272.0|-41.6|2|Coquina Box
 clothes|1884.8|857.6|3|De'luge Swimwear
+clothes|-283.5|1743.1|2|Dead Stockyard - Sneaker Boutique
 clothes|-2777.6|732.8|3|Dollar Domain
 clothes|-374.4|1811.2|2|Dr Froogal
 clothes|-1004.8|1494.4|4|Drip Drops
@@ -662,6 +674,7 @@ clothes|-2419.2|-5891.2|2|Flip Flop House
 clothes|-263.7|4020.2|6|Flying Bravo
 clothes|1696.0|1241.6|3|Gifts A GoGo
 clothes|-2601.6|-3593.6|8|Hamlet Thrift
+clothes|-148.5|2274.6|2|Imogen's Whisper
 clothes|-2166.4|-5769.6|4|Key Lento Kahuna
 clothes|-2967.5|-6396.4|2|Key Lento Resortwear
 clothes|-3168.0|-6659.2|2|Leroy's
@@ -742,6 +755,7 @@ shop|-6362.7|3517.7|6|Arrow Mini Mart
 shop|-4950.9|-3342.5|2|Arts & Antiques
 shop|-1129.6|1199.3|4|Auto Shop
 shop|-349.8|1776.9|2|Bao Hound
+shop|-1271.4|403.7|1|Bargain Basement Supermercado
 shop|-568.9|-174.8|2|Bartons Department Store
 shop|-4920.7|-3381.8|2|Bayside Fashion
 shop|1751.9|1264.8|4|Beach Fashion
@@ -765,6 +779,7 @@ shop|-320.0|2169.0|2|Creative Market
 shop|-6326.4|3302.4|4|Dale's Shopwell
 shop|-1303.6|1183.7|3|Defeeted-Fashion Boutik
 shop|-1830.4|377.6|2|Delgado & Sons
+shop|-1290.3|443.0|1|Diego - Deli & Grocery
 shop|-1980.8|-2160.0|4|Discount Liquors
 shop|1640.6|967.7|4|Dream Shoes
 shop|-646.4|1216.0|2|Dutch Courage
@@ -793,6 +808,7 @@ shop|-3611.0|8026.8|93|Grady's Store
 shop|-2755.2|-3350.4|3|Hamlet Convenience Store
 shop|-5070.2|-3343.7|3|Hardware Store
 shop|1463.0|1764.4|5|Hobbs Milford
+shop|-5218.4|-3478.1|0|Holy Stone Gift Shop
 shop|-5756.8|6620.8|14|Huck's Pump N Go
 shop|-876.8|892.8|2|Hugo's Quick-Mart
 shop|-5139.2|-3184.0|2|Jim's Mini Mart
@@ -825,6 +841,7 @@ shop|1730.5|956.2|3|Ocean Beach Convenience Store
 shop|1696.0|390.4|2|Ocean Beach Liquor
 shop|-3091.2|-6521.6|3|One Stop Liquor - Key Lento
 shop|1788.8|1395.2|3|One Stop Liquor - Ocean Beach
+shop|-5174.8|-3490.7|3|Open Water Outfitters
 shop|-1065.6|1270.4|4|Palmis Liquor
 shop|1495.2|1743.6|5|Papasco's
 shop|-2224.1|-3264.4|9|Paperclips
@@ -929,6 +946,8 @@ electronics|1462.4|1315.2|2|Tech Point - Ocean Beach
 electronics|-681.6|-838.4|2|Tech Point - Tequesta
 electronics|-116.7|3969.2|6|Tenshun
 electronics|-2764.0|698.0|3|Vice City Wireless
+electronics|-1308.6|439.9|1|Vice Electronics
+electronics|-1278.2|402.3|1|WhazMobile
 electronics|-2592.0|-3171.2|8|Zekes Gadgets
 pawn|1657.8|1344.8|2|Akoya Jewelers
 pawn|-304.1|93.9|2|All That Glitters
@@ -940,6 +959,7 @@ pawn|-2821.2|720.3|3|Crown Jewels
 pawn|-1212.6|-1715.7|3|Donovan Banks & Co.
 pawn|-1194.0|697.5|3|Dorado Pawn Shop
 pawn|-779.4|900.8|2|Down Town Pawn Shop
+pawn|-1326.1|428.2|1|Espinosa Jewels
 pawn|-1186.2|224.3|1|Fast Cash
 pawn|-2785.1|4568.4|23|Florence & Co Jewelers
 pawn|-1326.2|-1606.4|3|Golden Express
@@ -984,6 +1004,7 @@ hair|-1206.4|1129.6|4|Fabiola's Unisex Salon
 hair|1852.8|598.4|3|Gabriel Wexler
 hair|-6937.6|179.2|13|Hair By Clair
 hair|-6714.9|-111.6|7|Jackson's Barber Shop
+hair|-1298.3|441.7|1|Javier's - Salon & Barber Shop
 hair|-2572.8|-3552.0|8|Kurt's Barber Shop
 hair|-4953.6|-3356.8|3|Lori Scott Hair & Beauty
 hair|-160.0|2188.8|2|Onyx Salon
@@ -994,6 +1015,7 @@ hair|-1299.2|816.0|6|Salon Belle
 hair|1701.6|1092.9|4|Salon Celosa Hair & Nail
 hair|-1052.8|150.4|2|Salon Pérez
 hair|-2563.2|-3401.6|9|Sara's Unisex Salon
+hair|-6385.4|3441.9|5|She's All That
 hair|-1182.5|107.3|0|Solana Beauty Salon
 hair|-1132.8|6471.9|31|The Old Mill Barber Shop
 tattoo|1804.8|969.6|3|Black Spot Tattoo
@@ -1008,12 +1030,14 @@ tattoo|1687.1|420.3|3|Ink Again - Tattoo Studio
 tattoo|-1177.6|1129.6|4|Inkomplete Tattoo Co.
 tattoo|-2553.6|-3449.6|8|Layin' Ink
 tattoo|1774.5|1027.6|4|Mantra Tattoo
+tattoo|-6778.1|-49.0|9|Mortal Coils Tattoo Shop
 tattoo|1724.5|1165.4|3|Paragon Tattoo
 tattoo|1737.2|523.7|2|Saint Ink Tattoo Studio
 tattoo|1766.2|878.8|2|Skin Sin Tattoo
 tattoo|-2112.0|-5484.8|4|The Inked Mermaid
 tattoo|-1046.4|1395.2|4|Twa Ponya Tattoo
 tattoo|1588.3|527.9|2|Vice Ink Tattoos
+tattoo|-5161.2|-3501.2|3|Watson Bay Tattoo
 gym|1488.0|2643.2|2|Aichi Condominiums Outdoor Gym
 gym|1420.8|1766.4|5|Ajax Gym
 gym|-1126.4|1116.5|4|Duke's Iron Boxing Gym
@@ -1145,6 +1169,7 @@ food|-1206.4|691.2|3|La Madre Cafeteria
 food|1775.5|983.1|3|Lantau Chinese Restaurant
 food|-6405.4|484.3|7|Leonida Brewing Company
 food|1558.4|1267.2|2|Lickety Split
+food|-5217.6|-3394.9|2|Lobster Lodge - Oyster & Seefood Bar
 food|-3196.8|4275.2|27|Lola's Cantina
 food|-1216.0|-1814.4|3|Los Bollos - Peacock Bay
 food|-1158.4|-1193.6|2|Los Bollos - Tequesta
@@ -1213,6 +1238,7 @@ food|1798.4|473.6|3|Robusta Coffee House
 food|1988.0|-88.0|2|Romeo Cole Ice Cream
 food|-337.7|1914.4|3|Rosa's Cocktail Bar
 food|-1283.2|400.0|1|Rosita's Cuban Cafe
+food|-5143.3|-3533.4|0|Rusty Hook - Bar & Grill
 food|-6918.6|141.7|11|Sacred Cow Ice Cream
 food|-1052.8|144.0|2|Safia Restaurant
 food|1178.0|-1502.0|1|Scoop Daddy
@@ -1220,6 +1246,7 @@ food|1942.4|588.8|2|Seven Seas Seafood
 food|-2809.6|-6323.2|3|Shrimp & Save
 food|-6631.3|259.6|10|Silver Swan - Restaurant
 food|-326.4|2313.6|2|Sipster
+food|-1274.0|445.6|1|Sofia's Taverva - Restaurant
 food|-1059.2|-1241.6|2|Spin-Itch! - Tequesta
 food|-275.4|-573.7|3|Spinnakers - Seafood Grill
 food|-309.5|1838.5|2|Spiral Cafe
@@ -1239,6 +1266,7 @@ food|2093.2|1153.5|5|The Atoll Bar & Grill
 food|-540.8|48.0|2|The Baker's Rack
 food|-4073.6|-2518.4|18|The Cherry Popper
 food|-3292.8|1459.2|4|The Chomp Stop
+food|-4881.2|-3267.2|2|The Clams Kitchen
 food|-829.6|963.3|2|The Flamingrill
 food|-4717.3|-3380.2|1|The Flying Fish Cafe
 food|-1311.5|-1614.1|3|The Good Dough Bagel Co.
@@ -1246,6 +1274,7 @@ food|-1260.7|1057.7|4|The Juice Jam-El Chavalo
 food|-414.3|-788.1|3|The Park - Seafood Bar
 food|-2252.8|-5273.6|2|The Rusty Anchor
 food|-2736.0|4387.2|22|The Sweetie Pie Cafe
+food|-5285.4|-2965.2|2|The White Clam - Seafood Diner
 food|-4753.5|-3401.6|1|Tiptop Seafood
 food|-891.0|93.0|2|Torreri Bread - Downtown
 food|-329.6|233.6|2|Torreri Bread - Downtown, Vice City
@@ -1296,6 +1325,7 @@ bar|-1273.6|-1628.8|3|Bonds Bistro
 bar|1580.8|2592.0|2|Brandy Carmine Hotel Bar
 bar|1820.8|60.8|2|Básica Living Bar
 bar|1913.6|812.8|2|Calique Rooftop Bar
+bar|2009.1|961.4|6|Cherenkov Blue - Vodka Bar
 bar|-6332.8|-6540.8|2|Chicky's Tiki Bar
 bar|1987.2|809.6|3|Cirque de Cuisine
 bar|-966.4|1561.6|3|Conch King Outdoor Bar
@@ -1389,6 +1419,7 @@ bar|2011.0|1156.0|4|VYB Bar
 bar|118.4|576.0|2|Wildland Zoo Beach Bar
 bar|2000.0|1584.0|4|Y Hotel Indoor Bar
 bar|2064.0|1606.4|3|Y Hotel Outdoor Bar
+bar|-5139.1|-3529.6|0|Yellow Jack - Sports Bar
 bar|1852.8|2102.4|3|Zaffre Poolside Bar
 bar|-2838.4|841.6|3|Zotico's
 snack|-6594.0|288.0|8|A-Roamer Wild Coffee
@@ -1446,6 +1477,7 @@ snack|-2876.8|755.2|3|Elena's Fruit Market
 snack|-4029.2|2662.6|8|Emerald Sweets
 snack|-2796.8|694.4|3|Flea Market BBQ Stand
 snack|-2838.0|564.0|3|Fresh Mexican Food
+snack|-6736.3|4046.8|3|Frosty's Ice Box
 snack|-6572.8|3760.0|6|Grill Seekers Bar & Grill
 snack|-2876.8|828.8|3|Hernandez Produce
 snack|-4531.2|3158.4|38|Home Grown Produce
@@ -1491,6 +1523,7 @@ snack|-2766.0|4130.0|23|Rib It Up
 snack|-6856.0|293.0|12|Rise and Roast
 snack|-3319.6|2917.2|9|Rustler's Grill
 snack|-1204.9|-1737.9|3|Sacred Cow
+snack|-5225.0|-3478.9|0|Sea Brisket
 snack|-572.8|-236.8|2|Señorite Co.
 snack|-292.0|1794.0|2|Slam Coffee Co
 snack|-342.0|4004.0|6|Slushsquatch
@@ -1655,11 +1688,13 @@ fun|-1999.0|-6666.0|0|Underwater Research Station
 fun|529.7|-2650.1|0|Underwater Ruins
 fun|-113.9|3103.4|2|Vice City Casino
 fun|0.3|-1754.0|4|Vice City Oceanarium
+fun|-864.5|-51.5|4|Vice Design Museum
 fun|1792.0|1474.0|5|Vice Museum of Art
 fun|-193.9|2030.3|2|Vice Noveltease
 fun|1530.7|2082.7|5|Void Gallery
 fun|1408.3|1764.9|4|Washington Beach Welcome Mural
 fun|-6855.7|248.3|13|Whitehart
+fun|299.6|482.0|3|Wildland Zoo
 stadium|-2735.3|4693.6|22|Allied Crystal Stadium
 stadium|-3097.1|-3362.1|3|Boone Speedway
 stadium|-6402.4|-207.6|8|Capri City Jackals Stadium
@@ -1812,6 +1847,7 @@ hotel|1845.3|-245.4|5|Annabelle Hotel
 hotel|-1705.4|-816.8|2|Banner Hotel & Spa
 hotel|2053.0|1042.9|3|Bayfront Heights
 hotel|-2782.1|4526.5|23|Big Day Motel
+hotel|1675.7|1136.2|4|Blue Hamlet
 hotel|-475.8|316.0|2|Break Inn
 hotel|-1922.5|29.7|3|Break Inn, Vice City
 hotel|-6991.5|289.9|11|Capri Lodge
@@ -1823,6 +1859,7 @@ hotel|1931.0|876.0|4|Charleston Hotel
 hotel|-2110.9|25.9|2|Congress Inn
 hotel|1815.3|466.0|3|Cool Beans
 hotel|1914.8|352.8|2|Cordelia
+hotel|-5159.7|-3494.6|3|Crab Trap Motel
 hotel|1896.4|277.9|2|Diamond Sands Hotel
 hotel|2001.1|908.2|3|Dominion Hotel
 hotel|-2887.1|4366.9|23|Duriehill Lodge
@@ -1843,6 +1880,7 @@ hotel|1860.6|1012.5|3|Jinx Hotel
 hotel|-6657.3|280.1|10|King's Crown Hotel
 hotel|1862.0|1052.8|3|Lagoon
 hotel|-648.3|664.6|2|Marbelle Hotel
+hotel|-4956.7|-3560.8|2|Motel
 hotel|1945.8|649.1|3|Ocean View Hotel
 hotel|-837.9|-1295.0|5|One Stracathro Tower
 hotel|-875.1|-1297.8|4|Opium Nights Hotel
@@ -2229,60 +2267,61 @@ heli|-2944.0|4448.0|23|Ambrosia Medical Center Helipad
 heli|-6526.0|-490.0|1|Capri Helipad
 heli|1068.0|-15.0|4|Coast Guard Base Helipad
 heli|-7630.0|1922.0|2|Coast Guard Helipad (Port Gellhorn)
-heli|1986.0|1397.0|5|Crystal Beach Club Helipad
+heli|1986.0|1397.0|55.9|Crystal Beach Club Helipad
 heli|1960.0|-1227.0|9|Dalton Island Helipad
-heli|-1392.0|1056.0|3|Fleeca Field Stadium Helipad
-heli|-787.0|768.0|3|Helipad: Crosstown
-heli|-696.0|764.0|2|Helipad: Crosstown
+heli|-1392.0|1056.0|21.5|Fleeca Field Stadium Helipad
+heli|-787.0|768.0|24|Helipad: Crosstown
+heli|-696.0|764.0|54.6|Helipad: Crosstown
 heli|1569.0|-1503.0|2|Helipad: Dalton Island
-heli|1982.0|-325.0|8|Helipad: Dalton Island
-heli|-902.0|296.0|2|Helipad: Downtown
-heli|-744.0|286.0|2|Helipad: Downtown
-heli|-513.0|564.0|2|Helipad: Downtown
-heli|-474.0|-164.0|2|Helipad: Downtown
-heli|47.0|-1075.0|7|Helipad: Gloriana Key
-heli|-8613.0|2275.0|0|Helipad: Kelly County
-heli|-8505.0|2020.0|1|Helipad: Kelly County
-heli|-909.0|62.0|2|Helipad: Little Cuba
-heli|-888.0|-134.0|2|Helipad: Little Cuba
-heli|-743.0|-164.0|2|Helipad: Little Cuba
+heli|1982.0|-325.0|146.9|Helipad: Dalton Island
+heli|-902.0|296.0|49.4|Helipad: Downtown
+heli|-744.0|286.0|56|Helipad: Downtown
+heli|-513.0|564.0|183.2|Helipad: Downtown
+heli|-474.0|-164.0|92.2|Helipad: Downtown
+heli|47.0|-1075.0|158.3|Helipad: Gloriana Key
+heli|-8613.0|2275.0|5|Helipad: Kelly County
+heli|-8505.0|2020.0|5|Helipad: Kelly County
+heli|-909.0|62.0|157.6|Helipad: Little Cuba
+heli|-888.0|-134.0|100.4|Helipad: Little Cuba
+heli|-743.0|-164.0|57.1|Helipad: Little Cuba
 heli|-2821.0|8005.0|7|Helipad: Lummox County
-heli|-1863.0|7260.0|31|Helipad: Lummox County
-heli|-4.0|-955.0|8|Helipad: Port Vice City
-heli|-801.0|-430.0|2|Helipad: Salton
-heli|-1114.0|-1202.0|2|Helipad: Tequesta
-heli|-872.0|-833.0|2|Helipad: Tequesta
-heli|-796.0|-1122.0|2|Helipad: Tequesta
-heli|-769.0|-1243.0|2|Helipad: Tequesta
-heli|-751.0|-988.0|3|Helipad: Tequesta
-heli|-627.0|-929.0|4|Helipad: Tequesta
-heli|-472.0|-302.0|2|Helipad: Vice City
-heli|-470.0|-238.0|2|Helipad: Vice City
-heli|-616.0|-784.0|2|Helipad: Vice-Dale County
-heli|-572.0|-558.0|2|Helipad: Vice-Dale County
-heli|-506.0|-793.0|3|Helipad: Vice-Dale County
-heli|-481.0|-853.0|4|Helipad: Vice-Dale County
-heli|-398.0|-511.0|14|Helipad: Vice-Dale County
-heli|1622.0|2514.0|2|Helipad: Washington Beach
-heli|1711.0|2256.0|4|Helipad: Washington Beach
-heli|1864.0|1948.0|3|Helipad: Washington Beach
+heli|-1863.0|7260.0|32.4|Helipad: Lummox County
+heli|-4.0|-955.0|204|Helipad: Port Vice City
+heli|-801.0|-430.0|160.2|Helipad: Salton
+heli|-1114.0|-1202.0|93.2|Helipad: Tequesta
+heli|-872.0|-833.0|106.3|Helipad: Tequesta
+heli|-796.0|-1122.0|159.8|Helipad: Tequesta
+heli|-769.0|-1243.0|95.7|Helipad: Tequesta
+heli|-751.0|-988.0|162.3|Helipad: Tequesta
+heli|-627.0|-929.0|145.8|Helipad: Tequesta
+heli|-472.0|-302.0|110.2|Helipad: Vice City
+heli|-470.0|-238.0|145.8|Helipad: Vice City
+heli|-616.0|-784.0|131.8|Helipad: Vice-Dale County
+heli|-572.0|-558.0|195.5|Helipad: Vice-Dale County
+heli|-506.0|-793.0|164.9|Helipad: Vice-Dale County
+heli|-481.0|-853.0|185.2|Helipad: Vice-Dale County
+heli|-398.0|-511.0|152.1|Helipad: Vice-Dale County
+heli|1622.0|2514.0|204.6|Helipad: Washington Beach
+heli|1711.0|2256.0|80.2|Helipad: Washington Beach
+heli|1864.0|1948.0|117.8|Helipad: Washington Beach
 heli|-2040.0|-5151.0|3|Key Lento Fire Station Helipad
 heli|-4996.0|1673.0|26|Leonida State Prison Helipad
 heli|-3974.0|-2467.0|25|Mariana Sheriff Helipad
 heli|-4513.0|-6798.0|1|Maroon Key Helipad
-heli|-1154.0|-1976.0|7|Peacock Bay Condominiums Helipads
-heli|1038.0|2116.0|2|Penmarch Isle Hospital Helipad
+heli|-1154.0|-1976.0|92.9|Peacock Bay Condominiums Helipads
+heli|1038.0|2116.0|48.2|Penmarch Isle Hospital Helipad
 heli|-7320.0|3224.0|5|Port Gellhorn Helipad
-heli|196.0|-251.0|0|Port Vice City Cruise Ship Helipad
-heli|-1032.0|973.0|5|Rockridge Hospital Helipad
-heli|-1710.0|-2296.0|4|Southside Hospital Helipad
-heli|-6251.0|-6596.0|0|Southwind Helipad
-heli|-1353.0|-2094.0|8|SW 5th Ave Towers Helipads
+heli|196.0|-251.0|16.8|Port Vice City Cruise Ship Helipad
+heli|-1032.0|973.0|24|Rockridge Hospital Helipad
+heli|-1710.0|-2296.0|15.5|Southside Hospital Helipad
+heli|-6251.0|-6596.0|1.9|Southwind Helipad
+heli|-1353.0|-2094.0|95.5|SW 5th Ave Towers Helipads
 heli|-1969.0|-3549.0|3|T.H. Powerstation Helipad
-heli|-1192.0|-1409.0|3|Tesqueta Police Station Helipad (1)
-heli|-1115.0|-1456.0|2|Tesqueta Police Station Helipad (2)
-heli|-2212.0|-749.0|3|VCIA Helipad 1
-heli|1506.0|383.0|3|Vice Beach Police Station Helipad
+heli|-1192.0|-1409.0|179.5|Tesqueta Police Station Helipad (1)
+heli|-1115.0|-1456.0|94.5|Tesqueta Police Station Helipad (2)
+heli|-835.0|-1541.0|8|The Borough Condominiums Helipad
+heli|-2212.0|-749.0|33.7|VCIA Helipad 1
+heli|1506.0|383.0|21.1|Vice Beach Police Station Helipad
 boat|-195.2|934.4|0|Bayside Marina
 boat|-2554.7|5068.8|22|Boat Ramp
 boat|-4904.5|-7184.4|2|Boat Ramp, Abismo Key

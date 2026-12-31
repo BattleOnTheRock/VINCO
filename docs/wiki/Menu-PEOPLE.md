@@ -8,7 +8,8 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Talk menu | row | Released | normal | – |
+| Talk menu | choice | Testing | normal | – |
+| The game's own talk comes first | toggle | Testing | normal | – |
 
 **Who**
 
@@ -39,7 +40,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Freeze › FREEZE | row | Released | normal | – |
 | Freeze › UNFREEZE | row | Released | normal | – |
 | Commands › BRING | row | Stable | normal | – |
-| Commands › GO TO | row | Stable | normal | – |
+| Commands › GO TO | action | Stable | normal | – |
 | Commands › ARM | row | Stable | normal | – |
 | Commands › FLEE | row | Stable | normal | – |
 | Commands › ATTACK ME | row | Stable | normal | – |
@@ -80,19 +81,19 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | Bodyguards | row | Released | normal | – |
 | Mark bodyguards on the map | toggle | Released | normal | – |
-| Hire guards › Guards | row | Stable | normal | – |
-| Hire guards › HIRE | row | Stable | normal | – |
-| Recruit › NEAREST | row | Stable | normal | – |
-| Recruit › SELECTED | row | Stable | normal | – |
-| Weapon set (guards) | row | Stable | normal | – |
-| Guard health | row | Stable | normal | – |
-| Follow me | row | Stable | normal | – |
-| Ride with me | row | Stable | normal | – |
-| Defend me | row | Released | normal | – |
-| Guards › ATTACK AIM | row | Released | normal | – |
-| Guards › REARM | row | Stable | normal | – |
-| Guards › DISMISS | row | Stable | normal | – |
-| Stand your ground (no fleeing) | row | Released | normal | – |
+| Hire guards › Guards | choice | Stable | normal | – |
+| Hire guards › HIRE | action | Stable | normal | – |
+| Recruit › NEAREST | action | Stable | normal | – |
+| Recruit › SELECTED | action | Stable | normal | – |
+| Weapon set (guards) | choice | Stable | normal | – |
+| Guard health | choice | Stable | normal | – |
+| Follow me | toggle | Stable | normal | – |
+| Ride with me | toggle | Stable | normal | – |
+| Defend me | toggle | Released | normal | – |
+| Guards › ATTACK AIM | action | Released | normal | – |
+| Guards › REARM | action | Stable | normal | – |
+| Guards › DISMISS | action | Stable | normal | – |
+| Stand your ground (no fleeing) | toggle | Released | normal | – |
 
 ---
 <sub>Generated from the repository by `tools/build_wiki.py`; edit the sources there, not this page.</sub>

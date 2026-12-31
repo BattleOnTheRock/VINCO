@@ -72,6 +72,14 @@ def main() -> int:
             if not field.is_file():
                 parser.error(f"file not found: {field}")
             imported.extend(import_file(field, entity))
+    # The table of names in the source is made by tools/model_names.py and has a column more: this tool writes a table of its own.
+    if not imported:
+        parser.error(f"nothing to import: give --vehicles, --peds or --props with at least one row. {args.out} is left as it is")
+    if args.out.is_file():
+        with args.out.open(encoding="utf-8", errors="replace") as handle:
+            head = "".join(line for line, _ in zip(handle, range(8)) if line.startswith("#"))
+        if maker := re.search(r"[Mm]ade by (tools/\w+\.py)", head):
+            parser.error(f"{args.out} is made by {maker[1]} and is left as it is: give another file with --out")
 
     # Keep one deterministic name per (type, key). Ambiguous collisions are
     # excluded and printed instead of silently choosing a potentially wrong name.

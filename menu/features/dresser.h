@@ -65,7 +65,7 @@ const std::vector<Uniform>& uniforms();  // empty for the first moments of a ses
 unsigned version();                      // goes up when that list or the pieces below change
 const Uniform* uniformOf(uint64_t model);
 int looks(uint64_t model);  // how many looks a model has, 0: cannot be read now
-Answer readPieces(uint64_t model, int look, const std::string& name);         // starts reading what belongs to a look; takes some seconds
+Answer readPieces(uint64_t model, int look, const std::string& name, bool quiet = false);  // starts reading what belongs to a look; takes some seconds
 const std::vector<Piece>* piecesOf(uint64_t model, int look);                 // those for your body; null: not read yet
 std::string nameOf(const std::vector<Piece>& pieces, std::size_t which);      // the game's name, else what it is with a number
 std::vector<uint32_t> forWardrobe(const std::vector<Piece>& pieces);          // those the game knows as clothes one can own

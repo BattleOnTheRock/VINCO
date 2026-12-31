@@ -1,0 +1,39 @@
+# A riddle of Strange Leonida (VINCO, PolyForm Noncommercial 1.0.0). Our own invention: nothing in here is a secret of the game.
+# It gives everything away. Play first, read later. howto.txt says how to write one.
+story: Tape 4: The visitor who stayed
+about: Somebody came from very far away and never left.
+author: VINCO
+minutes: 20
+call: dora, Listeners ask me whether I believe in visitors. I believe in visitors who pay rent. Tonight we call on one.
+
+person dora: Dora Quill, old_woman
+person milo: Milo, man
+
+place house: map Spaceship House
+
+clue word: The fourth card says: STAYS
+
+[riddle]
+find house, 40 m
+  It is round, it has legs, and it never flew. Its owner waited for the others until the paint came off. If you solved my first night, you stood close by and looked at the wrong house.
+  hint: A house that looks as if it had landed.
+  hint: Two hundred steps from the old church of the first tape, by the water.
+  finds: word
+  next: milo
+
+[milo]
+talk milo at house
+  You are looking for the cards of The Strange Hour! I run a site about it. Eleven thousand readers. Tell me where the others are and I give you $150. They only want to see it.
+  - No. Whoever wants to know has to look. -> kept
+  - Give me the money, and write this down. -> sold
+
+[kept]
+end
+  Milo sighs and takes a picture of his own shoes. "Then at least the readers have a riddle." On the card stands one word: STAYS.
+  keep: secret
+
+[sold]
+end
+  By the evening there are tyre marks in front of every place you named. On the card stands one word: STAYS.
+  pay: 150
+  deed: -2

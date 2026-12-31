@@ -1,0 +1,60 @@
+HOW TO WRITE A RIDDLE FOR STRANGE LEONIDA
+=========================================
+
+A riddle is a plain text file. No program, no tools: any text editor will do. It can never run anything on a computer, so it is safe to
+pass on and safe to try. Do not open the files tape-1.txt to last-tape.txt before you have solved them: they give everything away.
+
+START
+1. Copy template.txt, call it my-riddle.txt (small letters, digits and - only). Copy template.de.txt and template.es.txt as well if you
+   want to write in more than one language.
+2. Make a file my-riddles.txt and write the name into it, without .txt:   my-riddle     One name a line.
+   Put all of them into the folder riddles (the one with tape-1.txt in it). An update never overwrites files it does not know.
+3. In the menu open the mod Strange Leonida, then "Check the riddles". Faults stand there with their line. Without faults your riddle is in the list.
+Save as UTF-8. A line that begins with # is a note for yourself. Blank lines are fine everywhere.
+
+THE HEAD
+story: the title                       about: one sentence for the list
+minutes: about how long                author: you
+after: 3                               only when three others of your own are solved. Can be left out
+call: kim, What somebody says at the start.
+person kim: Kim, woman                 a short word for you, the name the player reads, and how they look:
+     woman man old_woman old_man office_woman office_man bar_woman bar_man courier worker mechanic guard officer officer_woman street
+     crook, or passer (somebody who fits this street)
+place spot: map Leonida Point          a place by its name on the map. All the names stand in places.txt
+place spot: at -469.4 -242.3 2, The end of the city      or a position: east, north, height, and a name
+clue shell: What stands under "Cards and marks" then.
+known letter: A mark an earlier riddle of yours left behind with "keep: letter". At most four.
+
+THE STEPS
+A step begins with its name in square brackets. The riddle starts with the first one. Then comes what it is, then what the player reads,
+then where it goes on. A line like "next:" names the next step.
+
+[riddle]
+find spot, 60 m                        the player has to come this close (8 to 150 metres). Nothing leads there: your text is all they have.
+find spot, 60 m, stay 5 s              and stand still there for 5 seconds
+  The city ends here, and the ships begin.
+  hint: You can smell salt.            up to three lines. After them the mod names the part of the map by itself
+  hours: 22 to 4                       only at these hours of the game
+  only: foot, rain                     foot, boat, rain, unarmed. The player is told what is missing
+  facing: north                        the camera has to look that way: north, northeast, east, southeast, south, southwest, west, northwest
+  finds: shell                         a clue
+  next: kim
+
+The other steps are those of Cases: talk, choose, search, photo, wait, go, follow, drive, fight and end. howto.txt in the folder of the
+mod Cases explains them. Two things are different here: no step sets a marker, and somebody you talk to waits where the player came from.
+Under "end" there may also be   keep: letter   a mark for a later riddle. A riddle of your own pays at most $300, and only once.
+
+RULES THE CHECK KNOWS
+- Every step is reached, and from every step there is a way to an end. At most 60 steps, 6 answers, 24 clues, 8 people, 8 places.
+- A text has at most 250 bytes, an answer 70, a clue 110, a title 40.
+
+A GOOD RIDDLE
+- Go there yourself first. Can the place be reached? Is there room to stand? Places from the map may be a few metres off: ask for 25 metres or more.
+- Describe what somebody sees there, not what the place is called. One picture, one odd thing, one direction.
+- Let the first hint help the thinking and the second one the searching. Nobody should have to look anything up outside the game.
+- Do not claim that you have found a secret of the game. Say that it is yours.
+- Nothing sexual, nobody is made fun of for who they are.
+
+OTHER LANGUAGES
+Beside my-riddle.txt lie my-riddle.de.txt (German) and my-riddle.es.txt (Spanish). Each line: the English text, then =>, then the translation.
+The English text has to be the same letter by letter. "Check the riddles" lists what is missing. Without a translation the English text is shown.

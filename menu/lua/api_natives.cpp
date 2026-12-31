@@ -111,6 +111,7 @@ int noSuchNative(lua_State* L, std::string_view name) {
 
 // ---- arguments and result ------------------------------------------------------------------------------------------------------
 constexpr int kCellsMost = 32;  // of one call, the hook's limit
+constexpr uint64_t kTakeOver = 0xF7D1A79123E63D77ull;  // ENTITY::SET_ENTITY_AS_MISSION_ENTITY(entity, TRUE, TRUE)
 
 const char* wantedFor(char kind) {
     switch (kind) {
@@ -225,9 +226,18 @@ int callNamed(lua_State* L) {
     }
     Game& game = gameFor(L);
     ++m.costs.natives;
+    // Somebody or something of the street that a mod takes over by the game's own name for it goes by the rules of vh.adopt and onto the
+    // mod's list, so vh.release and the mod's end give it back: Lua cannot call the native that would. A no (the story, a mission, another
+    // mod's) leaves it alone. What the mod made itself is held already, and more than its list takes is called as before.
+    if (row->id == kTakeOver && used == 4 && cells[2] && cells[3]) {
+        const Entity e{cells[0], cells[1]};
+        const bool made = std::any_of(m.mod.spawned.begin(), m.mod.spawned.end(), [&e](const Entity& one) { return one.a == e.a && one.b == e.b; });
+        if (e.valid() && !made && adoptFor(L, e) != "full") return 0;
+    }
     NativeAnswer answer = game.callNative(row->id, cells, used);
     if (answer.end != NativeEnd::done) {
         if (answer.end == NativeEnd::missing) return refuse(L, "%s is not in this game", row->name);
+        if (answer.end == NativeEnd::kept) return lua_pushnil(L), lua_pushstring(L, "not called: it changes the save, and the player's save protection says no"), 2;
         if (!gaveNothing(answer)) return refuse(L, "%s could not be called (%s)", row->name, answer.end == NativeEnd::tooMany ? "too many cells" : "not on the script thread");
         tellAuthor(L, row->id, answer, row->name);
         memset(answer.cell, 0, sizeof answer.cell);
@@ -274,6 +284,96 @@ int vhHandsUp(lua_State* L) {
     return lua_pushboolean(L, 1), 1;
 }
 
+// ---- the body ------------------------------------------------------------------------------------------------------------------------
+// Two natives take an address, so vh.native cannot call them. They go through callNamed all the same: the fakes and the log of a test, the
+// permission and the answer to a fault are those of every other native. The game reads the block during the call and keeps nothing of it;
+// one that stays in its place keeps the log of a test the same all through.
+// For whom: the rules of vh.throw. Nobody of the story or a mission, not the player, a guard, somebody in a vehicle, an animal, the dead.
+// One exception: your own body may go limp (Bleeding out, 2026-12-29: the posture it had got up again by itself every eight seconds).
+constexpr const char* kLetGo = "PED::_0x54B629567F80CD9A";
+constexpr const char* kPlayClip = "TASK::PLAY_ENTITY_SCRIPTED_ANIM";
+alignas(16) unsigned char g_block[256];  // the script thread only
+
+template <class T>
+void put(size_t at, T value) {
+    memcpy(g_block + at, &value, sizeof value);
+}
+bool notForMods(lua_State* L, const Entity& who, std::string* why) {
+    *why = who.valid() ? gameFor(L).notThrown(who) : std::string("gone");
+    return !why->empty() && *why != "busy";  // busy: nothing speaks against it
+}
+bool itIsYou(lua_State* L, const Entity& who) {  // your figure, not your vehicle
+    const NativeRow* const row = nativeNamed("PLAYER::PLAYER_PED_ID");
+    uint64_t ret[4] = {};
+    return row && callWith(L, row->id, nullptr, 0, ret) && ret[0] == who.a && ret[1] == who.b;
+}
+void callWithBlock(lua_State* L, const char* native) {  // the person is argument 1
+    lua_settop(L, 1);
+    lua_pushstring(L, native), lua_insert(L, 1);
+    lua_pushinteger(L, static_cast<lua_Integer>(reinterpret_cast<uintptr_t>(g_block)));
+    callNamed(L);
+}
+
+// The block, read in the program at 0x144BE4600: 0x00 kind, 0x04 and 0x08 the least and the most ms, 0x0C the preset of the kind "script".
+// Two more kinds, explosion and 0xDE96CE13, read a place, a direction and an entity out of it as well: those are not offered.
+struct LetGo {
+    const char* name;
+    uint32_t kind, preset;
+};
+constexpr LetGo kLetGoKinds[] = {{"relax", 0x4349E22Bu, 0}, {"script", 0xE7A8CDF1u, 0xAEF795DBu}, {"plain", 0x1D381118u, 0}};
+
+int vhGoLimp(lua_State* L) {
+    const Entity who = entityArg(L, 1);
+    const lua_Integer least = intArg(L, 2);
+    if (least < 1 || least > 20000) return refuse(L, "ms must be 1 to 20000");
+    const lua_Integer most = intOr(L, 3, least);
+    if (most < least || most > 20000) return refuse(L, "the most ms must be at least the least, and at most 20000");
+    const std::string name = lua_isnoneornil(L, 4) ? std::string("relax") : textArg(L, 4);
+    const LetGo* kind = nullptr;
+    for (const LetGo& one : kLetGoKinds)
+        if (name == one.name) kind = &one;
+    if (!kind) return badArg(L, 4, "relax, script or plain");
+    std::string why;
+    if (notForMods(L, who, &why) && !(why == "yours" && itIsYou(L, who))) return refused(L, why.c_str());
+    memset(g_block, 0, sizeof g_block);
+    put(0x00, kind->kind), put(0x04, static_cast<int32_t>(least)), put(0x08, static_cast<int32_t>(most)), put(0x0C, kind->preset);
+    callWithBlock(L, kLetGo);
+    if (lua_toboolean(L, -1)) return lua_pushboolean(L, 1), 1;
+    return refused(L, "the game refused it");
+}
+
+// vh.anim_play(ped, dictionary, clip, [ms = -1], [flags = 1], [blend = 0.25]) -> true; or false, why. One clip of the game.
+// The block, read in the program at 0x144A4E870: 0x08 dictionary, 0x0C clip, 0x10 where it begins, 0x14 and 0x18 pace and weight, 0x20, 0x24
+// the seconds it fades in and out (measured on 2026-12-30: with 8 a clip ended eight seconds early), 0x50 a third blend, left at 8,
+// 0x28 how long, 0x38 the flags. That bit 1 of the flags is "again and again" and that 0x28 is ms is
+// assumed. 0x34 is not a second field of flags: the program looks something up with it, so it stays 0. A dictionary that is not loaded is
+// not handed on.
+constexpr uint64_t kDictLoaded = 0xFF64BF35D8009017ull;  // STREAMING::HAS_ANIM_DICT_LOADED
+int vhAnimPlay(lua_State* L) {
+    const Entity who = entityArg(L, 1);
+    const std::string dict = textArg(L, 2), clip = textArg(L, 3);
+    const lua_Integer ms = intOr(L, 4, -1), flags = intOr(L, 5, 1);
+    const double blend = lua_isnoneornil(L, 6) ? 0.25 : luaL_checknumber(L, 6);
+    if (dict.empty() || clip.empty()) return refuse(L, "the name of a dictionary and of a clip");
+    if (ms != -1 && (ms < 1 || ms > 600000)) return refuse(L, "ms must be 1 to 600000, or -1 for the whole clip");
+    if (flags < 0 || flags > 0xFFFFFFFFll) return refuse(L, "flags must be 0 to 0xFFFFFFFF");
+    if (!(blend >= 0.1 && blend <= 1000.0)) return refuse(L, "blend must be 0.1 to 1000");
+    std::string why;
+    if (notForMods(L, who, &why)) return refused(L, why.c_str());
+    const uint32_t key = joaat(dict.c_str());
+    const uint64_t asked[1] = {key};
+    uint64_t ret[4];
+    if (!purse(L) && !(callWith(L, kDictLoaded, asked, 1, ret) && (ret[0] & 0xFF))) return refused(L, "not loaded");
+    memset(g_block, 0, sizeof g_block);
+    put(0x08, key), put(0x0C, joaat(clip.c_str()));
+    put(0x14, 1.f), put(0x18, 1.f);
+    put(0x20, static_cast<float>(blend)), put(0x24, static_cast<float>(blend)), put(0x50, 8.f);
+    put(0x28, static_cast<int32_t>(ms)), put(0x38, static_cast<uint64_t>(flags));
+    if (Tap* tap = purse(L)) tap->line("clip", dict + " " + clip);
+    callWithBlock(L, kPlayClip);
+    return lua_pushboolean(L, 1), 1;
+}
+
 int vhJoaat(lua_State* L) {
     size_t length = 0;
     const char* text = textArg(L, 1, &length);
@@ -282,20 +382,82 @@ int vhJoaat(lua_State* L) {
 
 // ---- models and spawning -----------------------------------------------------------------------------------------------------------
 // May hold the script for up to 300 ticks. What was made belongs to the mod: vh.delete and vh.release take nothing else.
+// The list of what a mod made has room for kSpawnedKept things. Before (2026-12-26) the next one pushed the oldest out: that one was
+// nobody's any more, vh.delete said no to it, and the end of the mod left it in the world for good. Now what is gone leaves the list first,
+// and when everything in it is still there, nothing new is made: the answer is nil, "full", and the log says so once. A full list is
+// looked through once a second at most: a mod that asks in every frame would else ask the game 1,024 questions each time.
+bool roomForOneMore(lua_State* L) {
+    std::vector<Entity>& spawned = modIn(L).spawned;
+    if (spawned.size() < kSpawnedKept) return true;
+    ModState& state = stateOf(L);
+    const uint64_t now = gameFor(L).ticks();
+    if (state.fullLooked && now - state.fullLooked < 1000) return false;
+    state.fullLooked = now ? now : 1;
+    spawned.erase(std::remove_if(spawned.begin(), spawned.end(), [L](const Entity& e) {
+        const uint64_t cells[2] = {e.a, e.b};
+        uint64_t ret[4];
+        return callWith(L, 0xD1F0E9882BD42914ull, cells, 2, ret) && (ret[0] & 0xFF) == 0;  // DOES_ENTITY_EXIST; no answer: it stays
+    }), spawned.end());
+    if (spawned.size() < kSpawnedKept) return true;
+    ModState& m = stateOf(L);
+    if (!std::exchange(m.fullTold, true)) {
+        const std::string text = "Lua " + m.mod.folder + ": " + std::to_string(kSpawnedKept) + " things it made are still in the world, so it gets no new one until it deletes or releases some (vh.delete, vh.release)";
+        remember(m.mod, text), gameFor(L).log(text);
+    }
+    return false;
+}
+// The game takes an angle from 0 to two pi. What is over it is not brought round: people made with 455 to 535 degrees all stood as if it were
+// next to 0 (rooms of Better Life, 2026-12-26: the judge faced the wall). Mods add a half turn to an angle all the time, so it is done here.
+float roundAngle(double a) {
+    constexpr double kTurn = 6.283185307179586;
+    if (!std::isfinite(a)) return 0.f;
+    if (a >= 0 && a < kTurn) return static_cast<float>(a);
+    a = std::fmod(a, kTurn);
+    return static_cast<float>(a < 0 ? a + kTurn : a);
+}
 int spawn(lua_State* L, ModelKind kind) {
     const uint64_t model = static_cast<uint64_t>(intArg(L, 1));
     const Vector3 at = vectorArg(L, 2);
-    const float heading = static_cast<float>(numOr(L, 3, 0.0));
+    const float heading = roundAngle(numOr(L, 3, 0.0));
+    gameFor(L);
+    if (!roomForOneMore(L)) return lua_pushnil(L), lua_pushliteral(L, "full"), 2;
     const Entity made = gameFor(L).create(model, kind, at, heading);
     if (!made.valid()) return giveNil(L);
-    std::vector<Entity>& spawned = modIn(L).spawned;
-    if (spawned.size() >= kSpawnedKept) spawned.erase(spawned.begin());
-    spawned.push_back(made);
+    modIn(L).spawned.push_back(made);
     return giveEntity(L, made), 1;
 }
 int vhSpawnVehicle(lua_State* L) { return spawn(L, VEHICLE); }
 int vhSpawnPed(lua_State* L) { return spawn(L, PED); }
 int vhSpawnObject(lua_State* L) { return spawn(L, OBJECT); }
+// The same without holding the menu up: a ticket now, the thing when the game has its model.
+int refusedFor(lua_State* L, const std::string& why) { return lua_pushnil(L), giveValue(L, why), 2; }
+int vhAskObject(lua_State* L) {
+    const uint64_t model = static_cast<uint64_t>(intArg(L, 1));
+    const Vector3 at = vectorArg(L, 2);
+    Game& game = gameFor(L);
+    std::vector<uint32_t>& asked = stateOf(L).asked;
+    if (asked.size() >= kAskedMost) return refusedFor(L, "busy");
+    if (!roomForOneMore(L)) return refusedFor(L, "full");
+    std::string why = "no";
+    const uint32_t ticket = game.askObject(model, at, &why);
+    if (!ticket) return refusedFor(L, why);
+    asked.push_back(ticket);
+    return lua_pushinteger(L, static_cast<lua_Integer>(ticket)), 1;
+}
+int vhAskedObject(lua_State* L) {
+    const lua_Integer ticket = intArg(L, 1);
+    Game& game = gameFor(L);
+    std::vector<uint32_t>& asked = stateOf(L).asked;
+    const auto it = std::find_if(asked.begin(), asked.end(), [ticket](uint32_t t) { return static_cast<lua_Integer>(t) == ticket; });
+    if (it == asked.end()) return refusedFor(L, "no");  // not its own, or told already
+    Entity made{};
+    const int state = game.askedObject(*it, &made);
+    if (state == 1) return refusedFor(L, "waiting");
+    asked.erase(it);
+    if (state != 2 || !made.valid()) return refusedFor(L, "no");
+    modIn(L).spawned.push_back(made);
+    return giveEntity(L, made), 1;
+}
 
 int vhModelKey(lua_State* L) {
     const Entity who = entityArg(L, 1);
@@ -364,6 +526,8 @@ const ApiEntry entries[] = {
     {"model_key", vhModelKey, nullptr, "entity", "integer or nil"},
     {"model_name", vhModelName, nullptr, "key", "name, kind; or nil"},
     // making something
+    {"ask_object", vhAskObject, "spawn", "model, vector", "ticket; or nil, why"},
+    {"asked_object", vhAskedObject, "spawn", "ticket", "entity; or nil, why"},
     {"spawn_object", vhSpawnObject, "spawn", "model, vector, [heading = 0]", "entity or nil"},
     {"spawn_ped", vhSpawnPed, "spawn", "model, vector, [heading = 0]", "entity or nil"},
     {"spawn_vehicle", vhSpawnVehicle, "spawn", "model, vector, [heading = 0]", "entity or nil"},
@@ -373,6 +537,8 @@ const ApiEntry entries[] = {
     {"remove_part", vhRemovePart, "spawn", "entity, part id", "bool"},
     // asking and ordering
     {"hands_up", vhHandsUp, "natives", "ped, [ms = 10000], [towards]", "bool"},
+    {"go_limp", vhGoLimp, "natives", "ped, ms, [most = ms], [kind = \"relax\"]", "true; or false, why"},
+    {"anim_play", vhAnimPlay, "natives", "ped, dictionary, clip, [ms = -1], [flags = 1], [blend = 0.25]", "true; or false, why"},
     {"session", vhSession, nullptr, "", "integer"},
     {"vehicle_parts", vhVehicleParts, nullptr, "entity", "list of part ids, bool"},
 };

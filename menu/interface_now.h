@@ -55,8 +55,12 @@ inline Present present(textcore::Lines settings, textcore::Lines widgets, bool l
     out.story = row("Display", "Story meters widget", 0) != 0;
     out.storyOwn = row("Display", "Status widget: story values", 0) == 5;
     out.modMeters = row("Display", "Mod meters widget", 0) != 0;
-    touched = touched || out.story || out.modMeters;
+    const int trip = row("Display", "Trip computer widget", 0);
+    out.trip = trip != 0;
+    touched = touched || out.story || out.modMeters || out.trip;
     out.dial = std::clamp(row("Display", "Speedometer position", 0), 0, 2);
+    out.nav = std::clamp(row("Display", "Navigation look", 0), 0, 2);
+    out.size[vhlayout::NAV] = vhlayout::kNavSizes[out.nav], out.size[vhlayout::TRIP] = vhlayout::kTripSizes[trip == 1 ? 0 : 1];
 
     vhplaces::File file;
     vhplaces::readFile(widgets, file, 99);
@@ -69,7 +73,7 @@ inline Present present(textcore::Lines settings, textcore::Lines widgets, bool l
         if (w.x < 0.f || w.y < 0.f) continue;
         vhlayout::Spot at{w.x, w.y, w.mid};
         // A file from before the middle was one: the menu centres once what stands almost there (centreOnce), so the page shows it like that.
-        if (!file.centred && !w.mid && vhlayout::nearMid(w.x, out.size[k].w) && vhlayout::spotOf(i, vhlayout::On{}, out.size, {false, vhlayout::BY_ITSELF, out.dial}).mid)
+        if (!file.centred && !w.mid && vhlayout::nearMid(w.x, out.size[k].w) && vhlayout::spotOf(i, vhlayout::On{}, out.size, {false, vhlayout::BY_ITSELF, out.dial, false, false, out.nav}).mid)
             at.x = vhlayout::midX(out.size[k].w), at.mid = true;
         touched = true;
         if (partOfWidget(i) >= 0) out.is.spots[k] = at, out.is.moved[k] = true;
@@ -81,7 +85,7 @@ inline Present present(textcore::Lines settings, textcore::Lines widgets, bool l
     vhlayout::On on = vhlayout::widgetsOf(out.is.choice);
     if (on[kSky] && !out.is.moved[kSky] && corner >= 0 && corner < vhlayout::BY_ITSELF) {
         for (size_t k = 0; k < on.size(); ++k) on[k] = on[k] && !out.is.moved[k];  // those are in no stack
-        const vhlayout::Ground around{!out.is.choice[static_cast<size_t>(vhlayout::partOf("gamehud"))], corner, out.dial};
+        const vhlayout::Ground around{!out.is.choice[static_cast<size_t>(vhlayout::partOf("gamehud"))], corner, out.dial, false, false, out.nav};
         out.is.spots[kSky] = vhlayout::spotOf(vhlayout::WEATHER, on, out.size, around), out.is.moved[kSky] = true;
     }
     out.is.set = vhlayout::setOf(out.is.choice);

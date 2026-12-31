@@ -1019,6 +1019,9 @@ void texts(const char* source) {
         }
         shown("Training: Jason's cardio is frozen, but could not be put back: the value could not be written", {"could not"});
         shown("Training: 8 clicks are waiting for the values already - try again in a few seconds", {"clicks are"});
+        for (int skill : {0, 1, 2})
+            for (const auto& [was, is] : {std::pair{Value{1, 0, 1}, Value{1, 0, 2}}, std::pair{Value{1, 0, 0}, Value{2, 0, 0}}, std::pair{Value{2, 0, 0}, Value{1, 0, 0}}, std::pair{Value{3, 0, 0}, Value{4, 0, 0}}})
+                if (is.level < 4 || skill == 0) shown(train::words({1, skill, was, is}).text, {"Level", "up from", "Workout", "train."});
         shown("Lucia: strength stays at level 5 - only 'Set low' takes it away, for good", {"stays"});
         shown("Jason: strength 3 (frozen)  \xC2\xB7  cardio 2  \xC2\xB7  focus 1  \xC2\xB7  what is frozen cannot be read right now", {"what is", "strength"});
         shown("Jason: strength and focus frozen at what it is now (kept after loads)", {"strength", "frozen"});
@@ -1026,6 +1029,55 @@ void texts(const char* source) {
         shown("Reset all values: frozen training stays frozen, ME > Vitals > Freeze training switches it off", {"frozen"});
     }
     vhlang::current() = vhlang::EN;
+}
+
+// What comes or goes by itself: told once, and never what a row, a freeze or a load has made of it.
+void byItself() {
+    std::vector<train::Gained> out;
+    train::Watch w;
+    train::Record r = profile(0);
+    w.look(0, &r, out);
+    r.cardio.points += 7, w.look(0, &r, out);
+    check("watch: points alone are not told", out.empty());
+    r.strength.workouts = 2, w.look(0, &r, out);
+    check("watch: a workout is", out.size() == 1 && out[0].person == 0 && out[0].skill == kStrength && out[0].is == Value{2, 50, 2});
+    r.strength = {3, 0, 0}, r.focusLevel = 1, w.look(0, &r, out);
+    check("watch: a level up, two at once, and the workouts that begin anew are none", out.size() == 3 && out[1].was.level == 2 && out[1].is.level == 3 && out[2].skill == kFocus);
+    out.clear(), w.look(0, nullptr, out), r.strength.level = 0, w.look(0, &r, out);
+    check("watch: not readable in between: another save, nothing is told", out.empty());
+    r.cardio.level = 3, w.ours(0, kCardio, r.cardio), w.look(0, &r, out), w.look(7, &r, out);
+    check("watch: what we wrote ourselves is not told", out.empty());
+
+    const auto say = [](int skill, Value was, Value is) { const auto t = train::words({1, skill, was, is}); return t.title + "|" + t.text; };
+    check("words: a workout", say(kCardio, {1, 5, 1}, {1, 9, 2}) == "Cardio|Workout counted: 2. Level 2 of 4.", say(kCardio, {1, 5, 1}, {1, 9, 2}));
+    check("words: a level up", say(kStrength, {1, 0, 0}, {2, 0, 0}) == "Strength|Level 3 of 4, up from 2. More health, more muscle.", say(kStrength, {1, 0, 0}, {2, 0, 0}));
+    check("words: Lucia's fifth", say(kStrength, {3, 0, 0}, {4, 0, 0}) == "Strength|Level 5, up from 4. More health, more muscle.");
+    check("words: a level down", say(kFocus, {2, 0, 0}, {1, 0, 0}) == "Focus|Level 2 of 4, down from 3. It drops when you do not train.");
+    const auto t = train::words({0, kStrength, {1, 0, 0}, {2, 0, 0}});
+    check("words: the bar", t.progress == 0.75f && t.before == 0.5f && train::words({0, kCardio, {1, 0, 1}, {1, 0, 2}}).before < 0.f);
+
+    Memory m;
+    fill(m), m.use(), fresh();
+    ticks(200);
+    check("by itself: nobody asked, nothing is searched", !logged("found") && train::gained().empty());
+    train::watch(true), ticks(200);
+    check("by itself: found, and what is there is no news", logged("found") && train::gained().empty(), g.log);
+    const auto change = [&](int person, const std::function<void(train::Record&)>& f) { train::Record x = m.record(kBody[person]); f(x), m.set(kBody[person] + 8, x); };
+    change(0, [](train::Record& x) { ++x.strength.workouts; }), ticks(70);
+    auto news = train::gained();
+    check("by itself: a workout of the one you play", news.size() == 1 && news[0].skill == kStrength && train::gained().empty());
+    change(1, [](train::Record& x) { ++x.focusLevel; }), ticks(70);
+    check("by itself: the other one is not asked for", train::gained().empty());
+    choose(0, 1 + kCardio), train::setLevel(3, g.now), ticks(70);
+    check("by itself: a row is no training", m.record(kBody[0]).cardio.level == 3 && train::gained().empty());
+    g.loading = true, ticks(5), change(0, [](train::Record& x) { x.focusLevel = 2; }), g.loading = false, ticks(300);
+    check("by itself: a load is none either", train::gained().empty());
+    change(0, [](train::Record& x) { x.focusLevel = 3; }), ticks(70);
+    check("by itself: and after it training is told again", train::gained().size() == 1);
+    choose(0, 1 + kFocus), train::freeze(true, g.now), ticks(70), change(0, [](train::Record& x) { x.focusLevel = 1; }), ticks(140);
+    check("by itself: a frozen value goes nowhere", m.record(kBody[0]).focusLevel == 3 && train::gained().empty());
+    train::freeze(false, g.now), train::watch(false), change(0, [](train::Record& x) { x.focusLevel = 1; }), ticks(140);
+    check("by itself: switched off, nothing is told", train::gained().empty());
 }
 
 }  // namespace
@@ -1063,6 +1115,7 @@ int main(int argc, char** argv) {
     setting();
     freezing();
     releaseTest();
+    byItself();
     if (check("the source folder is given", argc > 1)) texts(argv[1]);
     return vtest::finish("trainingtest");
 }

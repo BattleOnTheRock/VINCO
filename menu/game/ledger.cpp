@@ -7,13 +7,17 @@
 #include <initializer_list>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <system_error>
 #include <utility>
 #include "../../sdk/vinco/invoke.h"
 #include "../bank_later.h"
+#include "../fault_guard.h"
 #include "../folders.h"
+#include "../layers.h"
 #include "../host.h"
 #include "../money_queue.h"
+#include "../save_guard.h"
 #include "image.h"
 
 #pragma warning(disable : 4324)  // what the game reads or writes has to stand at a multiple of 16; the filling behind it is meant
@@ -93,8 +97,11 @@ struct Look {  // goods whose new count has not been read yet
 };
 struct Waiting {  // what waits for its turn, of one person. Nobody stands in the way of the other one
     vhqueue::Queue wallet;     // of mods
+    std::deque<uint32_t> walletTickets;  // one for each in the queue
     uint64_t walletNext = 0;
     BankLater account;         // one amount of a mod into the account
+    uint32_t accountTicket = 0;
+    int64_t accountBack = 0;   // of it: what had never left the account
     bool accountLoaded = false;  // a load came while it waited
     Past past;                   // of the account
     uint64_t accountSince = 0;   // since when its turn has come and it could not be booked; 0: not yet
@@ -109,7 +116,7 @@ struct Faults {  // of a function that only reads
     bool loading = false;  // the last one came during a load
 };
 struct Copy {  // of the saves
-    bool done = false;
+    bool done = false, early = false;  // early: made by the setup, before the game was played
     std::string name, why, told;  // told: the reason the player has read already
     fs::path from, to, left;      // left: part of a copy that failed
     fs::file_time_type at{};
@@ -135,6 +142,12 @@ struct State {
     bool noAnswer = false;          // told in the log
 };
 State g;
+Protection g_protection = nullptr;  // of the menu; it outlives startAnew
+Settled g_settled = nullptr;        // as well
+bool g_modsHeld = false;            // as well: holdMods
+void settle(uint32_t ticket, int64_t came) {
+    if (ticket && g_settled) g_settled(ticket, came);
+}
 
 enum Read { kReadCash, kReadAccount, kReadSavings, kReadStash, kReadBoth, kReads };
 struct Kept {
@@ -272,18 +285,7 @@ bool noTransaction(uint32_t* none) { return image::read(image::place(kNoTransact
 
 // ---- The copy of the saves --------------------------------------------------------------------------------------------
 fs::path newestSaves() {  // <data folder>\<title>\saves, the one written last
-    std::vector<fs::path> roots;
-    const auto add = [&roots](const fs::path& p) {
-        std::error_code e;
-        if (p.empty() || !fs::is_directory(p, e)) return;
-        for (const fs::path& r : roots)
-            if (fs::equivalent(r, p, e)) return;
-        roots.push_back(p);
-    };
-    add(vhfolders::reachable(vhfolders::setting(L"LARP_DATA_DIR")));
-    add(layerFile(L"data"));
-    for (const wchar_t* const name : {L"APPDATA", L"LOCALAPPDATA"})
-        if (const std::wstring user = vhfolders::setting(name); !user.empty()) add(vhfolders::reachable(fs::path(user) / L"app.skuza.vodka" / L"data"));
+    const std::vector<fs::path> roots = vhlayers::saveRoots();
     fs::path best;
     fs::file_time_type newest{};
     std::error_code e;
@@ -303,6 +305,18 @@ fs::path newestSaves() {  // <data folder>\<title>\saves, the one written last
     return best;
 }
 std::string inWords(const std::error_code& e) { return e.category() == std::system_category() ? fileTrouble(e.value()) : "error " + std::to_string(e.value()); }
+// Everything in FROM goes into the folder TO, which is there. Not std::filesystem::copy: that one can also make links, and with it come Windows'
+// functions for links and for talking to drivers (DeviceIoControl), which nothing of ours needs (tests/imports_test.py).
+void copyInto(const fs::path& from, const fs::path& to, std::error_code& e) {
+    for (fs::directory_iterator one(from, e), end; !e && one != end; one.increment(e)) {
+        const fs::path there = to / one->path().filename();
+        const bool folder = one->is_directory(e);
+        if (e) return;
+        if (!folder) fs::copy_file(one->path(), there, e);
+        else if (fs::create_directory(there, e); !e) copyInto(one->path(), there, e);
+        if (e) return;
+    }
+}
 // "": every file is there with its size.
 std::string compareFolders(const fs::path& from, const fs::path& to, int* files, uint64_t* bytes) {
     std::error_code e;
@@ -332,17 +346,41 @@ bool removeLeft() {
     }
     return false;
 }
+fs::path savesCopies() {  // VINCO's own folder for them; made when it is not there
+    const fs::path data = dataFolder();
+    std::error_code e;
+    if (data.empty()) return {};
+    fs::create_directories(data / kCopiesFolder, e);
+    return fs::is_directory(data / kCopiesFolder, e) ? data / kCopiesFolder : fs::path();
+}
+// A copy that is whole, but whose name something held at the time, still ends in "-incomplete"; the file beside it says so. It gets its name now. One
+// that is still held is not among NAMES any more: nothing deletes it.
+void nameWhole(const fs::path& home, std::vector<std::wstring>& names) {
+    const std::wstring_view end = L"-incomplete";
+    for (size_t i = 0; i < names.size();) {
+        std::error_code e;
+        const fs::path mark = home / (names[i] + vhsave::kWhole);
+        if (names[i].size() <= end.size() || !fs::exists(mark, e)) { ++i; continue; }
+        const std::wstring name = names[i].substr(0, names[i].size() - end.size());
+        fs::rename(home / names[i], home / name, e);
+        if (e) { names.erase(names.begin() + static_cast<std::ptrdiff_t>(i)); continue; }
+        fs::remove(mark, e);
+        names[i++] = name;
+    }
+}
 std::string copyNow(const wchar_t* what) {
     if (!removeLeft()) return "save backup failed (a part of an earlier try cannot be removed) - nothing changed";
     const fs::path saves = newestSaves();
-    if (saves.empty()) return "no save folder found (<layer>\\data, LARP_DATA_DIR or %APPDATA%\\app.skuza.vodka\\data) - nothing changed";
+    if (saves.empty()) return "no save folder found for this game layer (SETTINGS > About names it) - nothing changed";
+    const fs::path home = savesCopies();
+    if (home.empty()) return "save backup failed (VINCO's folder cannot be written) - nothing changed";
     const uint64_t began = now();
     SYSTEMTIME t;
     GetLocalTime(&t);
     wchar_t stamp[32];
     swprintf(stamp, 32, L"%04u%02u%02u-%02u%02u%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     std::error_code e;
-    fs::path copy = saves.parent_path() / (std::wstring(L"saves.before-vinco-") + (what ? what : L"booking") + L"-" + stamp);
+    fs::path copy = home / (std::wstring(vhsave::kCopyName) + (what ? what : L"booking") + L"-" + stamp);
     if (fs::exists(copy, e)) copy += L"-2";
     const fs::path part = copy.native() + L"-incomplete";  // until every file is there: a game that ends in the middle leaves nothing that looks like a good copy
     g.copy.at = fs::file_time_type::clock::now();
@@ -350,14 +388,25 @@ std::string copyNow(const wchar_t* what) {
     g.copy.left = part;  // ours, so it may go again
     int files = 0;
     uint64_t bytes = 0;
-    fs::copy(saves, part, fs::copy_options::recursive, e);
+    copyInto(saves, part, e);
     const std::string wrong = e ? inWords(e) : compareFolders(saves, part, &files, &bytes);
     if (!wrong.empty()) return "save backup failed (" + wrong + ") - nothing changed";
     g.copy.left.clear();
     fs::rename(part, copy, e);
     for (int i = 0; e && i < 10; ++i) Sleep(20), fs::rename(part, copy, e);  // a virus scanner looks into new files for a moment
-    if (e) copy = part, log("the copy is whole, in spite of its name: " + inWords(e));
+    if (e) {
+        copy = part, log("the copy is whole, in spite of its name: " + inWords(e));
+        std::ofstream(copy.native() + vhsave::kWhole, std::ios::binary) << "This copy is whole. It gets its name with the next one.\r\n";
+    }
     g.copy.from = saves, g.copy.to = copy, g.copy.name = host::utf8Path(copy.filename());
+    // Beside the first copy of a player it says once where such a folder belongs; and the oldest copies go, only those with names of ours.
+    std::ofstream(home / "WHERE-THEY-BELONG.txt", std::ios::binary | std::ios::trunc) << "The folder of the game's saves, as it was found last:\r\n" << host::utf8Path(saves)
+        << "\r\n\r\nTo go back: quit the game. Rename that folder, so that nothing is lost. Copy one of the folders here to its place and name it \"saves\".\r\nVINCO never does this by itself.\r\n";
+    std::vector<std::wstring> names;
+    for (fs::directory_iterator one(home, e), end; !e && one != end; one.increment(e))
+        if (std::error_code own; one->path() != copy && one->is_directory(own)) names.push_back(one->path().filename().wstring());
+    nameWhole(home, names);
+    for (const std::wstring& name : vhsave::tooMany(std::move(names), copy.filename().wstring())) fs::remove_all(home / name, e);
     log("saves copied to " + g.copy.name + put(" (%d files, %llu KB, %llu ms)", files, static_cast<unsigned long long>(bytes / 1024), static_cast<unsigned long long>(now() - began)));
     return {};
 }
@@ -493,6 +542,36 @@ private:
 };
 
 // ---- One transaction --------------------------------------------------------------------------------------------------
+// No room although the place looks empty (2026-12-28: every finish on a gun of its own, 23 rooms). What the game answered, for the log.
+void tellRooms(uint64_t inv, const In& one, const std::vector<Room>& rooms) {
+    static int told = 0;
+    if (told >= 12) return;
+    ++told;
+    int free = 0, same = 0;
+    for (const Room& r : rooms) free += counts(r), same += r.slot == one.slot;
+    log(put("rooms for 0x%08X: %d named by the game, %d with something free, %d of them this place 0x%08X, you have %d of it", one.goods, static_cast<int>(rooms.size()), free, same, one.slot, bag::count(one.goods)));
+    // Whose room it is, and what lies in that place already: read out of memory, no function of the game is asked.
+    const Bag things = Bag::read(inv);
+    const auto whose = [&things, &one](const Guid& guid) {
+        const Bag::Thing* const t = things.byName(guid);
+        if (!t) return std::string("not in your inventory");
+        const Bag::Thing* const in = things.ownerOf(*t);
+        std::string text = put("0x%08X in place 0x%08X of 0x%08X, holds %d", t->goods, t->slot, in ? in->goods : 0, static_cast<int>(things.children(*t).size()));
+        for (const Bag::Thing& c : things.children(*t)) if (c.slot == one.slot) text += put(", in this place 0x%08X x%lld", c.goods, ll(c.count));
+        return text;
+    };
+    int shown = 0;
+    for (const Room& r : rooms) {
+        const bool own = one.owner && sameName(r.owner, *one.owner);
+        if (!own && !counts(r)) continue;
+        if (++shown > 8) break;
+        uint64_t in[2] = {}, behind = 0;
+        std::memcpy(in, r.unknown1, sizeof in), std::memcpy(&behind, r.unknown2, sizeof behind);
+        log(put("room of %s, place 0x%08X: free %lld, also %llX %llX %llX %X", own ? "this gun" : "something else", r.slot, ll(r.free), static_cast<unsigned long long>(in[0]), static_cast<unsigned long long>(in[1]),
+                static_cast<unsigned long long>(behind), r.unknown3));
+        log("whose room: " + whose(r.owner));
+    }
+}
 // Opened, filled, then given to the game or deleted, on every way out.
 class Transaction {
 public:
@@ -755,11 +834,28 @@ void booked(Kind kind) {
     if (onScriptThread()) taken(kind);
 }
 std::string stopped(const char* who) { return std::string(who) + ": the game's transaction faulted - switched off for this session; do not save, load your save"; }
+fs::path savesFolder() { return newestSaves(); }
+bool anySaves() {
+    const fs::path saves = newestSaves();
+    std::error_code e;
+    return !saves.empty() && !fs::is_empty(saves, e);  // cannot be looked into: then the copy says why
+}
+void setGuard(Protection guard) { g_protection = guard; }
+void setSettled(Settled settled) { g_settled = settled; }
+void holdMods(bool on) { g_modsHeld = on; }
 std::string copySaves(std::string* where, const wchar_t* what) {
+    if (std::string why; g_protection && !g_protection(what, &why)) return why;
+    return backUp(where, what);
+}
+std::string backUp(std::string* where, const wchar_t* what) {
+    static std::mutex one;  // the launch screen has a thread of its own
+    const std::lock_guard<std::mutex> hold(one);
     Copy& c = g.copy;
+    const bool setup = what && std::wstring_view(what) == vhsave::kSetupCopy;
+    if (c.done && c.early && !setup) c.done = c.early = false;  // hours may have been played since: the first booking gets a copy of its own
     if (!c.done) {
         const uint64_t t = now();
-        if (t < c.again) return c.why;  // whoever asks every tick does not copy every tick
+        if (t < c.again && !setup) return c.why;  // whoever asks every tick does not copy every tick
         try {
             c.why = copyNow(what);
         } catch (const std::system_error& e) {  // what() of these is in the words of Windows
@@ -767,7 +863,7 @@ std::string copySaves(std::string* where, const wchar_t* what) {
         } catch (const std::exception&) {
             c.why = "save backup failed (not enough memory) - nothing changed";
         }
-        c.done = c.why.empty();
+        c.done = c.why.empty(), c.early = c.done && setup;
         if (!c.done) {
             c.pause = std::min<uint64_t>(c.pause ? c.pause * 2 : 10000, 120000), c.again = t + c.pause;
             log(c.why + put(". The next try in %llu s at the earliest", static_cast<unsigned long long>(c.pause / 1000)));
@@ -846,7 +942,7 @@ Result bookIn(uint64_t inv, uint64_t query, const std::vector<In>& list, uint32_
             if (one.owner) {
                 const Fitting f = roomOf(*one.owner, one.slot, offer.rooms);
                 full = full || f.full;
-                if (f.full) t.r.said[i] = Booked::full;
+                if (f.full) t.r.said[i] = Booked::full, tellRooms(inv, one, offer.rooms);
                 if (f.room >= 0) shares.push_back({static_cast<std::size_t>(f.room), std::min(one.amount, offer.rooms[static_cast<std::size_t>(f.room)].free)});
             } else {
                 shares = spread(one.amount, offer.rooms);
@@ -946,6 +1042,7 @@ Result requestInto(uint32_t goods, int count, const Guid& owner, uint32_t slot, 
     }
     step(call(code, kLockGive, lock));
     if (broken) return g_fault = what, faulted(kind, r), r;
+    if (r.what == Booked::notReady) log(put("%s: request not made: inventory %s, the reason 0x%08X %s", headOf(kind), image::plausible(inventory) ? "found" : "not found", kReasonDefault, known ? "known" : image::plausible(inventory) ? "not known to the game" : "not asked"));
     if (number != none) r.what = Booked::done, r.amount = count, r.number = number, r.text.clear(), taken(kind);
     log(put("%s: request 0x%08X x%d into slot 0x%08X: %s, transaction 0x%08X", headOf(kind), goods, count, slot, wordOf(r.what), number));
     return r;
@@ -962,7 +1059,7 @@ std::vector<Stack> stacksOf(uint32_t bucket) {
     const Access a = open("Balances");
     const int64_t balance = a.ok ? balanceOf(a, kMoney, bucket) : -1;
     Result why;
-    if (balance > 0 && !stacksIn(a, bucket, balance, stacks, &why) && why.what == Booked::fault) host::notify(stopped("Bank"));  // bookings are off now
+    if (balance > 0 && !stacksIn(a, bucket, balance, stacks, &why) && why.what == Booked::fault) ::vhfault::guard(::vhfault::Guard::bank), host::notify(stopped("Bank"));  // bookings are off now
     return stacks;
 }
 std::string balancesText() {
@@ -1022,7 +1119,7 @@ Answer walletNow(int64_t change, bool mod) {
 }
 // What the player has to know although a mod asked: its answer may never reach the screen.
 void tellPlayer(const Answer& a, const char* who) {
-    if (a.outcome == Outcome::fault) return host::notify(stopped(who));
+    if (a.outcome == Outcome::fault) return ::vhfault::guard(::vhfault::Guard::bank), host::notify(stopped(who));
     const std::string& why = g.copy.why;  // no copy of the saves, no bookings: once for each reason
     if (why.empty() || g.copy.told == why || a.text.size() < why.size() || a.text.compare(a.text.size() - why.size(), why.size(), why) != 0) return;
     g.copy.told = why;
@@ -1032,10 +1129,13 @@ void tickWallet(Waiting& w, bool yours, uint64_t t) {
     if (w.wallet.list.empty() || (yours && t < w.walletNext)) return;
     std::string why = "it was not its turn in time";
     bool told = false;
+    int64_t came = 0;
+    const size_t before = w.wallet.list.size();
     const int64_t lost = w.wallet.tick(t, [&](int64_t change) {
         if (!yours) return why = "its person was not played", 0;
         const Answer a = walletNow(change, true);
         if (a.ok()) {
+            came = change > 0 ? a.amount : -a.amount;
             if (change > a.amount) host::notify("Wallet: " + dollars(a.amount) + " of " + dollars(change) + " paid in - more does not fit into the wallet");  // the mod was told all of it
             return 1;
         }
@@ -1044,6 +1144,11 @@ void tickWallet(Waiting& w, bool yours, uint64_t t) {
         if (a.outcome == Outcome::unreadable || a.outcome == Outcome::failed) return w.walletNext = now() + 1000, 0;
         return a.outcome == Outcome::busy ? 0 : -1;
     });
+    if (w.wallet.list.size() < before) {
+        const uint32_t ticket = w.walletTickets.front();
+        w.walletTickets.pop_front();
+        settle(ticket, came);
+    }
     if (!lost) return;
     log(put("a mod's booking of $%lld was given up: ", ll(lost)) + why);
     if (lost > 0 && !told) host::notify("Wallet: " + dollars(lost) + " could not be paid in (see the VINCOHook log)");
@@ -1062,7 +1167,7 @@ int64_t cashWithWaiting() {
     const int64_t soon = runs(Kind::wallet) ? walletSoon() : kept(kReadCash);
     return soon < 0 ? -1 : w ? w->wallet.after(soon) : soon;
 }
-Answer walletForMod(int64_t change, int64_t mostIn) {
+Answer walletForMod(int64_t change, int64_t mostIn, uint32_t ticket) {
     if (!change) return {Outcome::nothing, 0, "Wallet: amount must be above $0"};
     if (change > std::min(mostIn, kWalletLimit)) return {Outcome::refused, 0, "Wallet: a mod may pay in at most " + dollars(std::min(mostIn, kWalletLimit)) + " at a time"};
     if (change < -kWalletLimit) return {Outcome::refused, 0, "Wallet: an amount from $1 to $20,000"};
@@ -1081,6 +1186,7 @@ Answer walletForMod(int64_t change, int64_t mostIn) {
     const bool known = yours && (soon >= 0 || !badMoment(kCashNow.id));
     const std::string why = !known && change < 0 ? w->wallet.wait(change, now()) : w->wallet.add(change, known ? soon : 0, now());
     if (!why.empty()) return {crowded ? Outcome::busy : Outcome::refused, 0, why};
+    w->walletTickets.push_back(ticket);
     return said(Outcome::waiting, change < 0 ? -change : change);
 }
 
@@ -1143,6 +1249,7 @@ void tickAccount(Waiting& w, uint64_t t) {
         later.paid();
         log(put("$%lld for the account of a mod: given up", ll(lost)));
         host::notify("Bank: " + dollars(lost) + " could not be paid in (see the VINCOHook log)");
+        settle(w.accountTicket, w.accountBack);
     };
     w.past.read(holds, t);
     if (!w.past.openBefore()) later.below = 0;  // what was taken has left: money earned since says nothing about it
@@ -1154,21 +1261,24 @@ void tickAccount(Waiting& w, uint64_t t) {
     later.paid();
     // It may be the money that was taken out a moment ago. What of that never left, or came back with a save, is not paid in on top.
     const int64_t still = step == BankLater::DROP || w.accountLoaded ? std::min(amount, w.past.stillThere()) : 0, rest = amount - still;
+    // For whoever keeps a book: what never left the account is back with this. What came back with a save was never taken in that save.
+    if (!w.accountLoaded) w.accountBack += still;
     w.accountLoaded = false;
     if (still) {
         w.past.settled(still);
         log(put("$%lld of $%lld for the account of a mod: money that was taken out never left the account, or came back with a save - nothing to give back", ll(still), ll(amount)));
         host::notify("Bank: " + dollars(still) + " of " + dollars(amount) + " not paid in - money that a mod had taken out is still in the account");  // the mod was told all of it
-        if (!rest) return;
+        if (!rest) return settle(w.accountTicket, w.accountBack);
     }
     const Answer a = accountNow(rest, true);
     if (a.ok()) {
+        settle(w.accountTicket, w.accountBack + a.amount);
         if (a.amount < rest) host::notify("Bank: " + dollars(a.amount) + " of " + dollars(rest) + " paid in - more does not fit into the account for now");
         return;
     }
     tellPlayer(a, "Bank");
     if (w.accountSaid != a.text) w.accountSaid = a.text, log(put("$%lld for the account of a mod: ", ll(rest)) + a.text);
-    if (a.outcome == Outcome::fault) return;
+    if (a.outcome == Outcome::fault) return settle(w.accountTicket, w.accountBack);
     const bool again = a.outcome == Outcome::busy || a.outcome == Outcome::unreadable || a.outcome == Outcome::failed;
     if (!again || tooLate()) return giveUp(rest);
     later.amount = rest, later.below = 0;                      // the next second, then
@@ -1202,7 +1312,7 @@ Answer accountIn(int64_t amount) {
     if (amount < 1) return {Outcome::refused, 0, "Bank: an amount up to $2,000,000"};
     return accountNow(std::min(amount, kAccountLimit), false);
 }
-Answer accountForMod(int64_t change) {
+Answer accountForMod(int64_t change, uint32_t ticket) {
     if (!change || change > kAccountLimit || change < -kAccountLimit) return {Outcome::refused, 0, "Bank: an amount up to $2,000,000"};
     const Answer no = ask(Kind::account, false);
     if (no.outcome == Outcome::refused) return headed("Bank", no);
@@ -1213,6 +1323,7 @@ Answer accountForMod(int64_t change) {
     if (no.outcome == Outcome::busy || (change > 0 && open)) {
         if (change < 0) return headed("Bank", no);
         w->account.hold(change, open, g.who, now());  // and not before the way is free: tickAccount
+        w->accountTicket = ticket, w->accountBack = 0;
         w->accountLoaded = false, w->accountSince = 0, w->accountSaid.clear();
         lookForLoad();
         log(put("$%lld for the account of a mod waits for its turn", ll(change)));
@@ -1446,7 +1557,7 @@ Answer giveSoon(const std::vector<Wish>& list, const std::string& what) {
     const Answer a = wait ? Answer{Outcome::busy, 0, {}} : goodsNow(line, true);
     if (a.ok()) return {Outcome::done, a.amount, "Give items: " + what + " x" + std::to_string(a.amount) + " booked"};
     if (a.outcome == Outcome::busy) return {Outcome::waiting, asked, "Give items: " + what + " x" + std::to_string(asked) + " requested"};
-    if (a.outcome == Outcome::fault) return {a.outcome, 0, stopped("Give items")};
+    if (a.outcome == Outcome::fault) return ::vhfault::guard(::vhfault::Guard::bank), Answer{a.outcome, 0, stopped("Give items")};
     return {a.outcome, 0, {}};  // the next tick says why, with the name
 }
 Answer give(uint32_t goods, int count, const std::string& name) {
@@ -1520,6 +1631,11 @@ void tick() {
     Waiting* const you = forYou();
     for (Waiting& w : g.waits) {
         tickPast(w, &w == you, t);
+        if (g_modsHeld) {  // held back by the menu: that is no time in which the game could not book it, so its patience begins afterwards
+            if (!w.wallet.list.empty()) w.wallet.firstAt = t;
+            w.accountSince = 0;
+            continue;
+        }
         if (&w == you) tickAccount(w, t);
         else w.accountSince = 0;
         tickWallet(w, &w == you, t);

@@ -1,0 +1,9 @@
+title: Strange Leonida
+Eight old tapes of a radio show, *eight riddles*. Each one describes a real place of the map. There is no arrow and no distance.
+Read the riddle, think, and go there. Some places want a certain hour, or want you on foot. If something is wrong, you are told what.
+Every place holds a card with one word, and often somebody who wants something from you. What you decide there *stays*.
+Stuck? *Give me a hint* on the page or in *Documents* on the phone. The last hint names the part of the map. After that you can be shown the place.
+Only one riddle runs at a time. The others wait and lose nothing. They can be solved in any order.
+Whoever has all eight cards can lay the words side by side. There is a ninth place.
+You can write *your own riddles* in plain text files. howto.txt in the folder of this part says how. *Check the riddles* finds the faults.
+All of it is made up by VINCO. None of it is a secret of the game.

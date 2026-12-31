@@ -1,0 +1,27 @@
+# Greek: a small sample for the tests, not a translation of the menu.
+# language: Ελληνικά
+Back => Πίσω
+Settings => Ρυθμίσεις
+Language => Γλώσσα
+Continue => Συνέχεια
+World => Κόσμος
+Player => Παίκτης
+Vehicles => Οχήματα
+Money => Χρήματα
+Weather => Καιρός
+On => Ναι
+Off => Όχι
+\# days => # ημέρες
+1 day => 1 ημέρα
+{} is with you => {} είναι μαζί σου
+Menu look => Εμφάνιση μενού
+Save current settings => Αποθήκευση ρυθμίσεων
+Panel colours => Χρώματα
+Dark => Σκούρα
+Light => Ανοιχτά
+High contrast => Υψηλή αντίθεση
+Menu size => Μέγεθος μενού
+Full screen => Πλήρης οθόνη
+Welcome to VINCØ => Καλώς ήρθες στο VINCØ
+Next => Επόμενο
+Start => Έναρξη

@@ -16,13 +16,17 @@
 #include <string>
 #include <vector>
 
+#include "../menu/held_on_one.h"
 #include "../menu/kept_switches.h"
+#include "../menu/model_drive_core.h"
 #include "../menu/wishes.h"
 #include "../sdk/vinco/calls.h"
 #include "../sdk/vinco/natives.h"
 #include "support/check.h"
 #include "support/hook_table.h"
 
+namespace vinco::viewing { bool worldPaced() { return false; } }  // no camera ride here
+namespace vhlua { void tickAskedThings() {} }                       // and no mods
 namespace {
 
 constexpr Entity kMe{1, 11}, kFoe{2, 22}, kCar{3, 33};
@@ -30,8 +34,9 @@ constexpr Entity kMe{1, 11}, kFoe{2, 22}, kCar{3, 33};
 struct Game {
     Entity me = kMe, aimed, car;
     Vector3 nose{0.f, 1.f, 0.f, 0.f};
+    bool other = false;  // the one you were is still there
     bool jumping = false, inAir = false, shooting = false, foeIsPed = true;
-    int topStars = 5, hour = 0, minute = 0, life = 90;
+    int stars = 0, topStars = 5, hour = 0, minute = 0, life = 90;
     std::map<int, float> now;  // of the values of the body; none: 0
     std::map<int, float> vitals{{0, 100.f}, {1, 50.f}, {2, 30.f}, {3, 0.f}, {4, std::numeric_limits<float>::quiet_NaN()}, {5, 80.f}};
     std::vector<std::string> told;
@@ -59,10 +64,12 @@ constexpr uint64_t kIgnorePolice = 1, kIgnoreEveryone = 2;
 void setIgnore(uint64_t who, const Ped& p, bool on) { tell(std::string(who == kIgnorePolice ? "police" : "everyone") + " blind for " + name(p) + (on ? " on" : " off")); }
 void calmFighters(bool policeOnly) { tell(policeOnly ? "calm police" : "calm all"); }
 void holdWeatherTick(int sky) { tell("weather " + std::to_string(sky)); }
+void weatherGoesOn() { tell("weather goes on"); }
 void gravityChanged() { tell("gravity"); }
 void tickGravity() { tell("falling"); }
 void tickRainLook() { tell("rain"); }
 void tickPendingLibrarySpawns() { tell("spawns"); }
+namespace vhdown { void tick() { tell("set down"); } }
 void tickRun(const Ped& p) { tell("run " + name(p)); }
 void tickCrowds() { tell("crowds"); }
 void tickPhoneGuard() { tell("phone"); }
@@ -86,13 +93,14 @@ void answer(uint64_t* result, const Vector3& v) { std::memcpy(result, &v, sizeof
 // The ids of the natives that answer something. Found out by calling each one of them, so no number is written down twice.
 std::map<uint64_t, std::string> g_asks;
 bool g_learning = false;
-uint64_t g_lastId = 0, g_limitsStars = 0;
+uint64_t g_lastId = 0, g_limitsStars = 0, g_exists = 0;
 
 int native(uint64_t id, const uint64_t* cells, int count, uint64_t* result, uint32_t* fault) {
     std::memset(result, 0, 16 * sizeof(uint64_t));
     if (fault) *fault = 0;
     g_lastId = id;
     if (g_learning) return VINCO_CALL_DONE;
+    if (game.other && id == g_exists) return result[0] = 1, VINCO_CALL_DONE;
     if (id == g_limitsStars) game.topStars = as<int>(cells[0]);
     const auto it = g_asks.find(id);
     if (it == g_asks.end()) {
@@ -106,6 +114,7 @@ int native(uint64_t id, const uint64_t* cells, int count, uint64_t* result, uint
     if (what == "in air") result[0] = game.inAir;
     if (what == "shooting") result[0] = game.shooting;
     if (what == "is a person") result[0] = game.foeIsPed;
+    if (what == "stars") result[0] = static_cast<uint64_t>(game.stars);
     if (what == "top stars") result[0] = static_cast<uint64_t>(game.topStars);
     if (what == "hours") result[0] = static_cast<uint64_t>(game.hour);
     if (what == "minutes") result[0] = static_cast<uint64_t>(game.minute);
@@ -194,9 +203,13 @@ void eachOne() {
     halfSecond("Always strapped in", [] { PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(kMe, 1); }, [] { PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(kMe, 0); });
     all("Never wanted",
         [] { PLAYER::SET_MAX_WANTED_LEVEL(0), PLAYER::CLEAR_PLAYER_WANTED_LEVEL(kMe); },
-        [] { PLAYER::CLEAR_PLAYER_WANTED_LEVEL(kMe), PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(kMe, TRUE); },
+        [] { PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(kMe, TRUE); },
         [] { PLAYER::SET_MAX_WANTED_LEVEL(0); },
         [] { PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(kMe, FALSE), PLAYER::SET_MAX_WANTED_LEVEL(5); });
+    reset();  // stars that are there go in the same picture; with none, nothing is cleared (above)
+    *of("Never wanted").on = true, game.stars = 3;
+    same("Never wanted: three stars", [] { kept::frameStep(kKeptSwitches, kMe); }, [] { PLAYER::CLEAR_PLAYER_WANTED_LEVEL(kMe), PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(kMe, TRUE); });
+    reset();
     halfSecond("Police ignore you", [] { tell("police blind for me on"), tell("calm police"); }, [] { tell("police blind for me off"); });
     halfSecond("Everyone ignores you", [] { tell("everyone blind for me on"), tell("calm all"); }, [] { tell("everyone blind for me off"); });
     halfSecond("No police patrols", [] { PED::SET_CREATE_RANDOM_COPS(FALSE); }, [] { PED::SET_CREATE_RANDOM_COPS(TRUE); });
@@ -204,7 +217,7 @@ void eachOne() {
     all("Exploding shots", nothing, nothing, nothing, nothing);
     all("One shot is enough", nothing, nothing, nothing, nothing);
     all("Stop the clock", [] { CLOCK::PAUSE_CLOCK(TRUE, FALSE); }, nothing, nothing, [] { CLOCK::PAUSE_CLOCK(FALSE, FALSE); });
-    halfSecond("Weather stays like this", [] { tell("weather 0"); }, nothing);
+    halfSecond("Weather stays like this", [] { tell("weather 0"); }, [] { tell("weather goes on"); });
     halfSecond("Rails without trains", [] { VEHICLE::SET_RANDOM_TRAINS(FALSE); }, [] { VEHICLE::SET_RANDOM_TRAINS(TRUE); });
     halfSecond("Water without boats", [] { VEHICLE::SET_RANDOM_BOATS(FALSE); }, [] { VEHICLE::SET_RANDOM_BOATS(TRUE); });
     all("People run away", nothing, [] { PLAYER::SET_ALL_RANDOM_PEDS_FLEE_THIS_FRAME(kMe); }, nothing, nothing);
@@ -341,6 +354,10 @@ void starLimits() {
     step('n'), step('n');
     check("a limit of the game's own comes back, and is forgotten then", game.topStars == 3 && g_wish.law.topBefore < 1, std::to_string(game.topStars) + ", remembered " + std::to_string(g_wish.law.topBefore));
     reset();
+    game.topStars = 1;  // a mod gives one star and holds them down for two seconds
+    step('n'), step('n');
+    check("what a mod holds for a moment is not remembered as the game's limit", game.topStars == 5, std::to_string(game.topStars));
+    reset();
     game.topStars = 3;
     step('n'), step('6'), step('n');
     check("Allow six stars counts more than what the game allowed before", game.topStars == 6, std::to_string(game.topStars));
@@ -359,6 +376,10 @@ void together() {
     reset();
     g_wish.you.unseen = g_wish.law.noPatrols = true;
     same("what is about you and what is about the world go apart: you", [] { heldPlayer(kMe); }, [] { ENTITY::SET_ENTITY_VISIBLE(kMe, FALSE); });
+    heldPlayer(kMe), game.other = true;
+    same("the other character takes over: the one you leave is seen again", [] { heldPlayer(kFoe); }, [] { ENTITY::SET_ENTITY_VISIBLE(kMe, TRUE), ENTITY::SET_ENTITY_VISIBLE(kFoe, FALSE); });
+    same("only once", [] { heldPlayer(kFoe); }, [] { ENTITY::SET_ENTITY_VISIBLE(kFoe, FALSE); });
+    heldPlayer(kMe), game.other = false;
     same("the world", [] { heldWorld(kMe); }, [] { PED::SET_CREATE_RANDOM_COPS(FALSE); });
     reset();
     g_wish.nature.sky = 4;
@@ -454,7 +475,7 @@ void healing() {
 }
 
 void frame() {
-    const auto always = [] { return Lines{"gravity", "falling", "rain", "spawns", "run me", "land", "crowds", "phone", "aim"}; };
+    const auto always = [] { return Lines{"gravity", "falling", "rain", "spawns", "set down", "run me", "land", "crowds", "phone", "aim"}; };
     const auto usual = [&](std::size_t before, auto extra) {
         return [=] {
             const Lines l = always();
@@ -468,15 +489,28 @@ void frame() {
     reset();
     same("a frame with everything off", [] { tickHeldFrame(kMe); }, usual(99, nothing));
     g_wish.clock.pace = 2;
-    same("game speed is said every frame", [] { tickHeldFrame(kMe); }, usual(7, [] { MISC::SET_TIME_SCALE(0.5f); }));
+    same("game speed is said every frame", [] { tickHeldFrame(kMe); }, usual(8, [] { MISC::SET_TIME_SCALE(0.5f); }));
     g_wish.clock.pace = 77;
-    same("a game speed out of a damaged file is the last one", [] { tickHeldFrame(kMe); }, usual(7, [] { MISC::SET_TIME_SCALE(0.5f); }));
+    same("a game speed out of a damaged file is the last one", [] { tickHeldFrame(kMe); }, usual(8, [] { MISC::SET_TIME_SCALE(0.5f); }));
     reset();
     g_wish.car.push = 2;
     same("engine power without a vehicle: nothing", [] { tickHeldFrame(kMe); }, usual(99, nothing));
     game.car = kCar;
     same("engine power, with what Power control leaves of it", [] { tickHeldFrame(kMe); }, usual(99, [] { VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(kCar, 2.5f); }));
+    // The car may have values of its own (model_drive.inc): they count and the row does not, and without them it has the game's power again at once.
+    g_wish.car.push = 0;
+    vinco::modeldrive::g_now = {true, vinco::modeldrive::Values{{1, 1, 0, 0, 0}}};
+    same("engine power kept for the model of this car", [] { tickHeldFrame(kMe); }, usual(99, [] { VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(kCar, 1.f); }));
+    vinco::modeldrive::g_now = {};
+    same("... taken away while you sit in it", [] { tickHeldFrame(kMe); }, usual(99, [] { VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(kCar, 1.f); }));
+    same("... and said once", [] { tickHeldFrame(kMe); }, usual(99, nothing));
+    g_wish.car.push = 2;
+    same("the row once more", [] { tickHeldFrame(kMe); }, usual(99, [] { VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(kCar, 2.5f); }));
     reset();
+    // The power is switched off: the car it was on is looked for once, to give it its own power back (B25, 2026-12-26). In this game it
+    // is not there any more, so nothing is set.
+    same("engine power off: the car it was on is looked for once", [] { tickHeldFrame(kMe); }, usual(99, [] { ENTITY::DOES_ENTITY_EXIST(kCar); }));
+    same("... and not again", [] { tickHeldFrame(kMe); }, usual(99, nothing));
     g_more.weaponMult = 1;
     same("the damage of a weapon", [] { tickHeldFrame(kMe); }, usual(99, [] { tell("damage"); }));
     g_labsEnabled = false;
@@ -530,9 +564,11 @@ int main(int argc, char** argv) {
     learn("shooting", [] { PED::IS_PED_SHOOTING(kMe); });
     learn("is a person", [] { ENTITY::IS_ENTITY_A_PED(kMe); });
     learn("top stars", [] { PLAYER::GET_MAX_WANTED_LEVEL(); });
+    learn("stars", [] { PLAYER::GET_PLAYER_WANTED_LEVEL(kMe); });
     learn("hours", [] { CLOCK::GET_CLOCK_HOURS(); });
     learn("minutes", [] { CLOCK::GET_CLOCK_MINUTES(); });
     g_learning = true, PLAYER::SET_MAX_WANTED_LEVEL(5), g_learning = false, g_limitsStars = g_lastId;
+    g_learning = true, ENTITY::DOES_ENTITY_EXIST(kMe), g_learning = false, g_exists = g_lastId;
     learn("most life", [] { ENTITY::GET_ENTITY_MAX_HEALTH(kMe, FALSE); });
     learn("most of a value", [] { PED::VI_GET_PED_VITAL_MAX(kMe, 0); });
     learn("life", [] { ENTITY::GET_ENTITY_HEALTH(kMe); });

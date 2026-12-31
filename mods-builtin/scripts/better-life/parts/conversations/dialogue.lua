@@ -10,7 +10,8 @@
 --   choices  up to nine {text =, id =, go =, say =, right =, danger =, why =}: what the player can answer
 --   label    a name for this step; go = "name" jumps to it, go = "end" ends the conversation. Works on a choice too
 --   run      a function, called when the step begins; emit = "event" sends that event with {id, step}
--- The conversation is over once: on_over("done" | "closed" | "timeout" | "gone" | "scene" | "stopped", the last choice's id).
+-- The conversation is over once: on_over("done" | "closed" | "timeout" | "gone" | "scene" | "stopped" | "game", the last choice's id).
+-- "game": a script of the game wants something of that person, and the panel made room for it.
 -- Without a choice nothing was agreed: only "done" is a yes to anything. New sentences are never spoken, only shown.
 local GESTURES = {cheer = 0x739EC644, phone = 0xA98783F1, arms = 0x240964F6}   -- the scenarios of ME > Emotes
 
@@ -54,8 +55,17 @@ return function(vh)
     n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", p, on)
     n("PED::SET_PED_KEEP_TASK", p, on)
   end
+  local function games(p)                          -- somebody of the game's own story. Second: a script holds them or wants something of them just now
+    if not vh.has("story_person") then return false end
+    local is, how = vh.story_person(p)
+    return is == true, how == "now"
+  end
   local function back(p)                           -- to their own life
     if not alive(p) then return end
+    if select(2, games(p)) then                    -- a script took them meanwhile: it says what they do
+      if not n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", p) then hold(p, false) end
+      return
+    end
     hold(p, false)
     n("TASK::CLEAR_PED_TASKS", p, false, false)
     n("TASK::TASK_WANDER_STANDARD", p, 10.0, 0)
@@ -76,8 +86,11 @@ return function(vh)
     t.ended = true
     if open == t then open = nil end
     if t.panel then vh.note_close(t.panel); t.panel = nil end
+    local loaded = how == "loaded"                 -- a load, a death, the other one of the two: the numbers may be other people's now,
+    if loaded then how = "gone" end                -- so nobody is given a task. Whoever asked hears "gone"
     for _, p in pairs(t.held) do
-      if t.gone[tostring(p)] == "flee" and how ~= "stopped" then vh.after(15000, function() back(p) end)      -- stopped: no timer runs any more
+      if loaded then if alive(p) then hold(p, false) end
+      elseif t.gone[tostring(p)] == "flee" and how ~= "stopped" then vh.after(15000, function() back(p) end)      -- stopped: no timer runs any more
       elseif alive(p) then
         if t.d.keep or t.gone[tostring(p)] then hold(p, false) else back(p) end
       end
@@ -158,7 +171,7 @@ return function(vh)
     local t = {d = d, labels = labels, held = {}, gone = {}, at = 0}
     open = t
     local function take(p)                         -- somebody of the game's own story keeps what they do
-      if not alive(p) or n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", p) then return end
+      if not alive(p) or n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", p) or games(p) then return end
       t.held[tostring(p)] = p
       hold(p, true)
       if not d.still then gesture(p, "turn") end

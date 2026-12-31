@@ -6,6 +6,7 @@
 # "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6), both licensed CC BY 4.0
 # (https://creativecommons.org/licenses/by/4.0/). Changed: places picked, only the position kept. This file is under CC BY 4.0, too;
 # the mod around it has its own licence.
+# sandbar: measured by us in the game on 25 December 2026. It has rooms to walk into and furnishings to choose from (furnish.lua).
 starlet|room|Starlet Motel room (Kelly County)|-5295.1|3525.2|65.5|28|1|2500|Kelly County|proven
 bayside|flat|Bayside Apartments|-271.5|975.0|4.6|62|2|6000|Vice City|proven
 watson|house|Watson Bay safehouse|-4987.6|-3319.3|3.3|84|3|9000|Watson Bay|proven
@@ -37,6 +38,7 @@ grayson|house|Grayson House|-5659.9|6823.5|7.6|94|3|31000|Grayson|worn
 millport|house|Millport House|-1098.4|6477.7|30.5|99|4|37000|Millport|proven
 fernside|house|Lake Bonner House|118.3|3509.6|3.7|132|4|72000|Leonard County|proven
 lento|house|Key Lento House|-2773.7|-6172.4|3.6|126|4|98000|Leonida Keys|proven
+sandbar|house|Sandbar House|-2681.55|-5940.43|5.9|118|5|94000|Leonida Keys|proven
 keyhouse|house|Reef House|-2108.3|-5381.5|4.0|138|5|112000|Leonida Keys|proven
 watsonhouse|house|Watson Bay House|-4902.8|-3393.7|3.2|108|4|52000|Watson Bay|proven
 drainside|house|Drainside House|-2040.7|-2576.9|8.6|92|3|44000|Vice City|worn

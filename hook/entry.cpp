@@ -12,7 +12,9 @@
 #include "guard_start.h"
 #include "image.h"
 #include "inner.h"
+#include "layers_known.h"
 #include "log.h"
+#include "build_number.h"
 #include "natives.h"
 #include "takeover.h"
 #include "ticks.h"
@@ -38,8 +40,22 @@ std::wstring ownFolder() {
     }
 }
 
+// First of all in every log: many faults come before the menu is there to say it. Names only, no path.
+void sayLayer() {
+    const vhlayers::Found& f = vhlayers::found();
+    const std::wstring real = vhlayers::realProgram(), shown = [] {
+        wchar_t path[MAX_PATH] = L"";
+        GetModuleFileNameW(nullptr, path, MAX_PATH);
+        const wchar_t* const slash = wcsrchr(path, L'\\');
+        return std::wstring(slash ? slash + 1 : path);
+    }();
+    say("layer: %s (%s), known by %s%s%s; our window %s, start screen %s", f.known ? f.known->name : "one we do not know", utf8Of(real).c_str(), f.by,
+        f.nameSaysOther ? ", its name belongs to another one" : "", _wcsicmp(real.c_str(), shown.c_str()) ? ", and it shows its mods another name" : "",
+        vhlayers::windowWaits(f.known) ? "waits for the game" : "at once", vhlayers::startAway(f.known) ? "off" : "on");
+}
+
 void sayWhere(const std::wstring& folder) {
-    say("VINCOHook %s, built %s %s", VINCO_RELEASE_TEXT, __DATE__, __TIME__);
+    say("VINCOHook %s, build %08lX", VINCO_RELEASE_TEXT, vhbuild::number());
     say("folder: %s", utf8Of(folder).c_str());
     OSVERSIONINFOW windows = {sizeof windows};
     const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
@@ -55,17 +71,18 @@ bool onlyOne() {  // two mods folders, or a layer that loads twice: the first on
 }
 
 void begin() {
-    // First of all, because the layer may be about to load them.
+    HMODULE pinned = nullptr;  // before anything else: from here on nobody can take this code away
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&g_module), &pinned);
+    // Then these, because the layer may be about to load them.
     const std::wstring folder = ownFolder();
     const std::vector<std::string> switchedOff = switchOffOldFiles(folder);
 
-    HMODULE pinned = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&g_module), &pinned);
     g_home = folder + L"\\VINCO", g_logs = g_home + L"\\logs";
     CreateDirectoryW(g_home.c_str(), nullptr);
     CreateDirectoryW(g_logs.c_str(), nullptr);
     openLog(&g_loaded);
     sayWhere(folder);
+    sayLayer();
     for (const std::string& line : switchedOff) say("%s", line.c_str());
 
     if (!onlyOne()) return say("another VINCOHook.dll is at work in this game already: this one does nothing");
@@ -83,8 +100,12 @@ void begin() {
 
     if (!startNatives()) return;
     // Every part prepares its detours and wishes them on; all of them are switched on together, with one stop of the game's threads.
-    if (!prepareTicks()) return;
+    if (!prepareTicks()) {
+        if (const vhlayers::Known* const layer = vhlayers::found().known; tickTaken()) tellTickTaken(layer ? layer->name : "", layer ? layer->freesTick : "");
+        return;
+    }
     clock::prepare();
+    prepareHeldWays();
     input::start();
     hookTable();       // complete before the first plugin starts: the menu draws from a thread of its own long before the first tick
     overlay::start();  // behind the input side, whose original functions it uses

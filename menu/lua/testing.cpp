@@ -6,15 +6,17 @@
 // meanwhile. Money and the bag are a purse of the test while it runs: nothing reaches the player's save. docs/mod-tests.md explains T.
 #include "inside.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace lh {
 
 void Tap::begin(const std::string& mod) {
     Tap fresh;
-    fresh.rehearsal = rehearsal, fresh.now = now, fresh.frames = fresh.costFrames = frames;
+    fresh.rehearsal = rehearsal, fresh.gameMoney = gameMoney, fresh.now = now, fresh.frames = fresh.costFrames = frames;
     fresh.on = fresh.busy = true, fresh.folder = mod, fresh.wallet = 5000, fresh.bank = 50000;
     *this = std::move(fresh);
 }
@@ -99,35 +101,83 @@ int testFake(lua_State* L) {  // fake(native, value or function)     fake(native
 }
 
 // ---- the mod's own variables ----------------------------------------------------------------------------------------
+// T.need, T.set and T.fakeVh find a local variable by its name and the name of its chunk, walking what the menu holds of the mod.
+// Before (2026-12-26) the first find counted, in the order of the walk: through tables that is the order of a hash table, another
+// one in every run. Two chunks of one name (the "=stage" each part of a bundle loads, or a part that was started a second time
+// while something still held the first one) then gave a test the variable of the wrong one, in one run and not in the next.
+// Now: 1. In the test of a part the search begins with what belongs to that part as it runs now (its run in the frame, and the
+//         frame's functions that carry this run), and it does not walk into the rest of the frame from there.
+//      2. Else everything is walked to its end, and a name that two chunks of that name have is an error that says so.
 struct Finder {
     lua_State* L;
     std::string source, name;
-    bool put = false;  // the new value is at `value`
-    int value = 0, seen = 0;
+    int first = 0, at = 0;     // the stack slot for the function that holds the variable found first, and which upvalue of it
+    int seen = 0;
+    bool all = false;          // go on after the first find: does another chunk of this name have the variable as well?
+    const void* run = nullptr;  // step 1: the run of the part under test
+    bool own = false;          // step 1: what is looked through now is the part's for certain (the frame keeps it under the part's id)
+    std::string frame;         // step 1: the chunk of the frame ("=vh" counts as one too)
     std::unordered_set<const void*> was;
+    std::vector<const void*> found;                       // the variables of this name, each once
+    std::unordered_map<const void*, const void*> group;   // variables that one function holds together are of one chunk
+    const void* top(const void* id) {
+        for (auto it = group.find(id); it != group.end() && it->second != id; it = group.find(id)) id = it->second;
+        return id;
+    }
+    int chunks() {  // in how many chunks the finds are
+        std::unordered_set<const void*> tops;
+        for (const void* id : found) tops.insert(top(id));
+        return static_cast<int>(tops.size());
+    }
 };
-// The value on top of the stack is looked through and taken off. True: found (get: the variable is on top instead).
+bool holds(lua_State* L, int fn, const void* table) {  // one of the function's own upvalues is this table
+    for (int i = 1; lua_getupvalue(L, fn, i); ++i) {
+        const bool it = lua_istable(L, -1) && lua_topointer(L, -1) == table;
+        lua_pop(L, 1);
+        if (it) return true;
+    }
+    return false;
+}
+// The value on top of the stack is looked through and taken off. True: found, and the search is over.
+// The limits are only there against a search without an end. With 60 steps in depth a variable was missed now and then: which way leads to it first is
+// chance (the order of a Lua table), and what was met too deep down is not looked at again from nearer by (2026-12-31).
 bool findLocal(Finder& f, int depth) {
     lua_State* L = f.L;
     const int kind = lua_type(L, -1);
-    if ((kind != LUA_TFUNCTION && kind != LUA_TTABLE) || depth > 60 || ++f.seen > 60000 || !f.was.insert(lua_topointer(L, -1)).second || !lua_checkstack(L, 12)) return lua_pop(L, 1), false;
+    if ((kind != LUA_TFUNCTION && kind != LUA_TTABLE) || depth > 240 || ++f.seen > 2000000 || !f.was.insert(lua_topointer(L, -1)).second || !lua_checkstack(L, 12)) return lua_pop(L, 1), false;
     const int at = lua_gettop(L);
     if (kind == LUA_TFUNCTION) {
         lua_Debug d{};
         lua_pushvalue(L, at);
         lua_getinfo(L, ">S", &d);
-        const bool mine = !lua_iscfunction(L, at) && f.source == d.source;
-        if (mine)
-            for (int i = 1; const char* n = lua_getupvalue(L, at, i); ++i) {
-                if (f.name == n) {
-                    if (f.put) { lua_pop(L, 1), lua_pushvalue(L, f.value), lua_setupvalue(L, at, i), lua_settop(L, at - 1); return true; }
-                    lua_replace(L, at), lua_settop(L, at);
-                    return true;
-                }
-                lua_pop(L, 1);
+        const bool lua = !lua_iscfunction(L, at);
+        if (f.run && lua) {
+            // Of the frame only this part's side. And of what the menu holds, only what the frame put there for this part: a function a part
+            // gave to the menu itself does not say whose it is.
+            const bool frame = f.frame == d.source || !strcmp(d.source, "=vh");
+            if (frame ? !holds(L, at, f.run) : depth == 0 && !f.own) {
+                if (!frame) f.was.erase(lua_topointer(L, at));  // from this part's side it may still be reached
+                return lua_settop(L, at - 1), false;
             }
+        }
+        if (lua && f.source == d.source) {
+            const void* together = nullptr;
+            for (int i = 1; const char* n = lua_getupvalue(L, at, i); ++i) {
+                lua_pop(L, 1);
+                const void* id = lua_upvalueid(L, at, i);
+                if (f.all) {
+                    f.group.emplace(id, id);
+                    if (!together) together = f.top(id);
+                    else f.group[f.top(id)] = together;
+                }
+                if (f.name != n || std::find(f.found.begin(), f.found.end(), id) != f.found.end()) continue;
+                f.found.push_back(id);
+                if (f.found.size() == 1) lua_pushvalue(L, at), lua_replace(L, f.first), f.at = i;
+                if (!f.all) return lua_settop(L, at - 1), true;
+            }
+        }
         for (int i = 1; lua_getupvalue(L, at, i); ++i)
-            if (findLocal(f, depth + 1)) { if (!f.put) lua_replace(L, at), lua_settop(L, at); else lua_settop(L, at - 1); return true; }
+            if (findLocal(f, depth + 1)) return lua_settop(L, at - 1), true;
     } else {
         lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);
         const bool globals = lua_rawequal(L, -1, at) != 0;
@@ -135,11 +185,7 @@ bool findLocal(Finder& f, int depth) {
         if (!globals) {
             lua_pushnil(L);
             while (lua_next(L, at))
-                if (findLocal(f, depth + 1)) {
-                    if (f.put) lua_settop(L, at - 1);
-                    else lua_replace(L, at), lua_settop(L, at);
-                    return true;
-                }
+                if (findLocal(f, depth + 1)) return lua_settop(L, at - 1), true;
         }
     }
     lua_settop(L, at - 1);
@@ -154,22 +200,131 @@ std::vector<Kept> tapRoots(const ModState& m) {
     for (const Hotkey& k : m.mod.keys) r.push_back(k.run);
     for (const OpenPanel& p : m.panels) r.push_back(p.fn);
     for (const PhoneAppOfMod& p : m.phone) r.push_back(p.view), r.push_back(p.page);
+    for (const ScreenOfMod& s : m.screens) r.push_back(s.view), r.push_back(s.onClose), r.push_back(s.page);
     for (const ModPage& p : m.mod.pages) for (const Item& it : p.rows) r.push_back(it.fn), r.push_back(it.press);
     return r;
 }
-int testFind(lua_State* L) {  // find(source, name) -> found, value      find(source, name, value) -> found (and set)
-    Finder f{L, textArg(L, 1), textArg(L, 2), false, 0, 0, {}};
-    f.put = lua_gettop(L) >= 3, f.value = 3;
-    for (const Kept& root : tapRoots(stateOf(L))) {
+bool walk(Finder& f, const std::vector<Kept>& roots) {
+    for (const Kept& root : roots) {
         if (!root) continue;
-        root.push(L);
-        if (!findLocal(f, 0)) continue;
-        lua_pushboolean(L, 1);
-        if (f.put) return 1;
-        lua_insert(L, -2);
-        return 2;
+        root.push(f.L);
+        if (findLocal(f, 0)) return true;
     }
-    return lua_pushboolean(L, 0), 1;
+    return !f.found.empty();
+}
+// Step 1: what of the frame is this part's. The frame (Better Life's main.lua and vh.bundle alike) keeps its parts in local tables by
+// their id: `running` (id -> the run), and others for their frame functions, their pages and so on. They are found as upvalues of the
+// frame's functions, from where the menu holds them.
+struct Side {
+    lua_State* L;
+    const std::string &frame, &part;
+    int list;                           // stack slot of a Lua list: what those tables have under the part's id
+    int count = 0;
+    const void* run = nullptr;
+    std::vector<const void*> ways;      // the tables themselves: the way to the other parts
+    std::vector<std::string>* ids;      // or null: the parts that run, by `running`
+    std::unordered_set<const void*> was;
+};
+void sideOf(Side& s, int depth) {  // the function on top, taken off
+    lua_State* L = s.L;
+    const int at = lua_gettop(L);
+    lua_Debug d{};
+    if (!lua_isfunction(L, at) || lua_iscfunction(L, at) || depth > 60 || !s.was.insert(lua_topointer(L, at)).second || !lua_checkstack(L, 8)) return lua_settop(L, at - 1);
+    lua_pushvalue(L, at);
+    lua_getinfo(L, ">S", &d);
+    if (s.frame != d.source && strcmp(d.source, "=vh")) return lua_settop(L, at - 1);
+    for (int i = 1; const char* name = lua_getupvalue(L, at, i); ++i) {
+        if (lua_isfunction(L, -1)) { sideOf(s, depth + 1); continue; }
+        if (lua_istable(L, -1) && s.was.insert(lua_topointer(L, -1)).second) {
+            const bool running = !strcmp(name, "running");
+            lua_pushlstring(L, s.part.data(), s.part.size());
+            const int kind = lua_rawget(L, -2);
+            if (kind == LUA_TTABLE || kind == LUA_TFUNCTION) {
+                if (running && kind == LUA_TTABLE && !s.run) s.run = lua_topointer(L, -1);
+                s.ways.push_back(lua_topointer(L, -2));
+                lua_pushvalue(L, -1), lua_rawseti(L, s.list, ++s.count);
+            }
+            lua_pop(L, 1);
+            if (running && s.ids && s.ids->empty()) {
+                lua_pushnil(L);
+                while (lua_next(L, -2)) {
+                    if (lua_type(L, -2) == LUA_TSTRING && lua_istable(L, -1)) s.ids->push_back(lua_tostring(L, -2));
+                    lua_pop(L, 1);
+                }
+            }
+        }
+        lua_settop(L, at);
+    }
+    lua_settop(L, at - 1);
+}
+// find(source, name) -> found, value      find(source, name, value) -> found (and set). Its upvalue: the part under test, or "".
+int testFind(lua_State* L) {
+    const std::string source = textArg(L, 1), name = textArg(L, 2);
+    const bool put = lua_gettop(L) >= 3;
+    lua_settop(L, 3);
+    lua_pushnil(L);  // 4: the function with the variable
+    size_t length = 0;
+    const char* const text = lua_tolstring(L, lua_upvalueindex(1), &length);
+    const std::string part = text ? std::string(text, length) : std::string(), frame = "@" + modIn(L).folder + "/main.lua";
+    const std::vector<Kept> roots = tapRoots(stateOf(L));
+    int at = 0;
+    // Step 1 for one part: only what is that part's, as it runs now. ids: the parts that run are written there.
+    const auto inPart = [&](const std::string& id, std::vector<std::string>* ids) {
+        lua_settop(L, 4);
+        lua_newtable(L);  // 5
+        Side side{L, frame, id, 5, 0, nullptr, {}, ids, {}};
+        for (const Kept& root : roots)
+            if (root) root.push(L), sideOf(side, 0);
+        if (!side.run) return false;
+        Finder f{L, source, name};
+        f.first = 4, f.run = side.run, f.frame = frame, f.own = true;
+        f.was.insert(side.ways.begin(), side.ways.end());
+        bool found = false;
+        for (int i = 1; i <= side.count && !found; ++i) lua_rawgeti(L, 5, i), found = findLocal(f, 0);
+        f.own = false;
+        found = found || walk(f, roots);
+        at = f.at;
+        return found;
+    };
+    bool found = !part.empty() && source != frame && source != "=vh" && inPart(part, nullptr);
+    if (!found) {
+        lua_settop(L, 4);
+        Finder f{L, source, name};
+        f.first = 4, f.all = true;
+        found = walk(f, roots), at = f.at;
+        if (const int chunks = f.chunks(); chunks > 1) {
+            // Several chunks of this name have it. In a bundle each part has its own: the first part by its id that runs and reaches one, and
+            // the log of the test says so. Else nothing can say which one is meant: an error. Two things are left as they were, with a line
+            // in the log: reading from what is left of a part that does not run (the first one found; it need not be the same one next
+            // time). Setting a variable of the part under test while it does not run is always a mistake of the test.
+            std::vector<std::string> ids;
+            inPart(std::string(), &ids);
+            std::sort(ids.begin(), ids.end());
+            const bool runs = std::find(ids.begin(), ids.end(), part) != ids.end();
+            const char* const how = part.empty() ? "" : runs ? " (none of them is reached from the part under test)" : " (the part under test does not run now, these are what is left of it)";
+            const auto no = [&] {
+                return luaL_error(L, "the variable %s is in %d chunks named %s at once, and nothing says which one is meant%s: ask in the test of the part it belongs to, or let go of the one that is over first (T.need, T.get, T.set, T.has)",
+                                  name.c_str(), chunks, source.c_str(), how);
+            };
+            if (put && !part.empty() && !runs && source == "=" + part) return no();
+            const auto whose = std::find_if(ids.begin(), ids.end(), [&](const std::string& id) { return inPart(id, nullptr); });
+            if (whose != ids.end()) {
+                tapOf(L).line("twice", name + " is in " + std::to_string(chunks) + " chunks named " + source + ": the one of the part " + *whose + " is taken");
+            } else {
+                if (put || part.empty() || runs) return no();
+                lua_settop(L, 4);
+                Finder first{L, source, name};
+                first.first = 4;
+                found = walk(first, roots), at = first.at;
+                tapOf(L).line("twice", name + " is in " + std::to_string(chunks) + " chunks named " + source + how + ": the first one found is taken, and it need not be the same one next time");
+            }
+        }
+    }
+    lua_settop(L, 4);
+    lua_pushboolean(L, found);
+    if (!found) return 1;
+    if (put) return lua_pushvalue(L, 3), lua_setupvalue(L, 4, at), 1;
+    return lua_getupvalue(L, 4, at), 2;
 }
 
 // ---- the mod's pages ------------------------------------------------------------------------------------------------
@@ -217,6 +372,8 @@ int testSay(lua_State* L) {  // say(verdict 0 pass 1 fail 2 look 3 skip, name, d
     return tapOf(L).said.push_back({verdict, std::move(name), std::move(detail)}), 0;
 }
 int testLine(lua_State* L) { return tapOf(L).line(textArg(L, 1), textArg(L, 2)), 0; }  // line(kind, text): the value log
+// Cars and people a case made and let go: in play they stay until nobody looks, here they stood in the way of the next case.
+int testTidy(lua_State* L) { return gameFor(L).tidy(), 0; }
 int testMark(lua_State* L) {  // mark(): "since now" for calls, events and notices
     Tap& t = tapOf(L);
     t.calls.clear(), t.sent.clear(), t.told.clear(), t.lines = 0;
@@ -274,6 +431,49 @@ int testBag(lua_State* L) {  // bag(item) -> how many the mod gave (or took: bel
     return lua_pushinteger(L, i == b.end() ? 0 : i->second), 1;
 }
 int testShot(lua_State* L) { return tapOf(L).shot = textArg(L, 1), 0; }  // the runner clears it once the picture is taken
+// tap(key, ms): the runner presses it and clears it. tapping() -> is it still to be done, was it pressed
+int testTap(lua_State* L) {
+    const lua_Integer key = luaL_checkinteger(L, 1), ms = luaL_optinteger(L, 2, 120);
+    luaL_argcheck(L, key > 0 && key < 255, 1, "the number of a key, see vh.key_code");
+    tapOf(L).tap = {static_cast<int>(key), static_cast<int>(std::clamp<lua_Integer>(ms, 50, 2000)), false};
+    return 0;
+}
+int testTapping(lua_State* L) {
+    const Tap& t = tapOf(L);
+    return lua_pushboolean(L, t.tap.key != 0), lua_pushboolean(L, t.tap.pressed), 2;
+}
+// hints() -> the words of the hints with a key that the game shows just now, of those with a grey key, and the player's own actions among both: {kind, text, able}; whose hint for picking up it is: off, ours, game, left; or nil: not readable
+int testHints(lua_State* L) {
+    std::vector<std::string> list, grey;
+    if (!gameFor(L).gameHints(list, grey)) return giveNil(L);
+    std::vector<Game::OfferedAction> actions;
+    gameFor(L).offeredActions(actions);
+    giveTexts(L, list), giveTexts(L, grey);
+    giveList(L, actions, [](lua_State* to, const Game::OfferedAction& a) {
+        lua_createtable(to, 0, 3);
+        giveField(to, "kind", static_cast<lua_Integer>(a.kind)), giveField(to, "text", a.text), giveField(to, "able", a.able);
+    });
+    lua_pushstring(L, gameFor(L).pickupWhose().c_str());
+    return 4;
+}
+// hold({{store, picture, x, y, width, height, 0xRRGGBBAA, order}, ...}, ms) -> bool, frames drawn, frames missed. An empty list ends it
+int testHold(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    std::vector<Game::HeldPicture> list;
+    for (lua_Integer i = 1, n = luaL_len(L, 1); i <= n; ++i) {
+        lua_geti(L, 1, i);
+        luaL_checktype(L, -1, LUA_TTABLE);
+        const int at = lua_gettop(L);
+        for (int k = 1; k <= 8; ++k) lua_geti(L, at, k);
+        const auto part = [&](int k) { return static_cast<float>(luaL_checknumber(L, at + k)); };
+        list.push_back({static_cast<uint64_t>(luaL_checkinteger(L, at + 1)), static_cast<uint32_t>(luaL_checkinteger(L, at + 2)), part(3), part(4), part(5), part(6),
+                        static_cast<uint32_t>(luaL_checkinteger(L, at + 7)), static_cast<int>(luaL_checkinteger(L, at + 8))});
+        lua_settop(L, at - 1);
+    }
+    uint32_t frames = 0, missed = 0;
+    const bool good = gameFor(L).holdPictures(list, static_cast<int>(luaL_optinteger(L, 2, 500)), &frames, &missed);
+    return lua_pushboolean(L, good), lua_pushinteger(L, frames), lua_pushinteger(L, missed), 3;
+}
 int testShooting(lua_State* L) { return lua_pushboolean(L, !tapOf(L).shot.empty()), 1; }
 int testBase(lua_State* L) { return lua_pushboolean(L, tapOf(L).rehearsal), 1; }
 void testOption(lua_State* L, const vhnote::Option& o) {
@@ -298,6 +498,25 @@ int testAnswer(lua_State* L) {  // answer(id or nil, why): the newest panel; a p
     if (t.panels.back().kind != "prompt") t.panels.pop_back();
     return stateOf(L).host.panelDone(token, id, why), 0;
 }
+// panel_show(true) -> the newest open panel stands on the screen, for a picture; panel_show(false): away again. Its answers come from the
+// test alone. Until 2026-12-25 no picture showed a question: on "question-1" of the court there was none to be seen.
+int testPanelShow(lua_State* L) {
+    Tap& t = tapOf(L);
+    Game& game = gameFor(L);
+    if (const int old = std::exchange(t.shown, 0)) game.panelClose(old);
+    if (!lua_toboolean(L, 1) || t.panels.empty()) return lua_pushboolean(L, false), 1;
+    const Tap::Panel& p = t.panels.back();
+    if (p.kind == "prompt") {
+        vhnote::Prompt one = p.prompt;
+        one.use = [] {};
+        t.shown = game.prompt(std::move(one), p.place.fixed ? &p.place.at : nullptr, p.place.on, p.place.radius);
+    } else {
+        vhnote::Ask one = p.ask;
+        one.answer = [](const std::string&, const std::string&) {};
+        t.shown = game.ask(std::move(one), p.place.on);
+    }
+    return lua_pushboolean(L, t.shown != 0), 1;
+}
 bool endsWith(const std::string& text, const std::string& end) {  // with something in front: a part of Better Life puts its own name there
     return text.size() > end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
 }
@@ -321,6 +540,7 @@ int testPhone(lua_State* L) {  // phone(app, path) -> the page its view function
     }
     return refuse(L, "no app \"%s\" on the phone", want.c_str());
 }
+int testInPhone(lua_State* L) { return tapOf(L).inPhone = lua_toboolean(L, 1) != 0, 0; }  // in_phone(true): vh.phone_call finds the phone open
 int testTalk(lua_State* L) {  // talk(ped): the short right click on them, at the next frame      talk() -> 2 not yet, 1 a mod took them, 0 nobody did
     Tap& t = tapOf(L);
     if (lua_gettop(L) >= 1) t.click = entityArg(L, 1), t.clicked = 2;
@@ -329,6 +549,7 @@ int testTalk(lua_State* L) {  // talk(ped): the short right click on them, at th
 int testDone(lua_State* L) {  // done(error or nil)
     Tap& t = tapOf(L);
     t.error = textOr(L, 1, "");
+    if (t.screen.real) gameFor(L).screenClose(t.screen.key);
     return t.busy = false, 0;
 }
 int testCost(lua_State* L) {  // cost() -> ms per frame this mod took since the last call, natives per frame
@@ -368,10 +589,11 @@ function T.value(what, v) A.line("value", what .. " = " .. num(v)) end
 
 -- time
 -- At least so many ms, and in the game two frames: at 15 frames a second 60 ms are less than one, and the mod had not run yet.
+-- What a mod sets off needs frames, not only time: an event arrives in the next one, its answer in the one after. A frame of the game
+-- lasts 35 to 150 ms, so a wait counts frames as well: as many as it would have been with 50 ms each, four at most.
 function T.wait(ms)
-  local to, frames, need = vh.ticks() + ms, 0, T.rehearsal and 1 or 2
-  vh.wait(ms) frames = 1
-  while frames < need or vh.ticks() < to do vh.wait(1) frames = frames + 1 end
+  local to, frames, need = vh.ticks() + ms, 0, math.max(T.rehearsal and 1 or 2, math.min(4, math.ceil(ms / 50)))
+  repeat vh.wait(1) frames = frames + 1 until frames >= need and vh.ticks() >= to
 end
 function T.till(ms, cond)                              -- waits until cond() is true, at most ms -> what it said last
   local to = vh.ticks() + ms
@@ -408,7 +630,10 @@ end
 function T.fake(native, v) A.line("fake", native .. " = " .. tostring(v)) A.fake(native, v) T.later(function() A.fake(native) end) end
 function T.real(native) A.fake(native) end
 -- the same for a function of vh (nearby_people, mission, row, ...): fn takes its place until the case is over
+-- Only one the mod may call: with a stand-in nobody would see that its manifest does not ask for the permission (2026-12-26).
 function T.fakeVh(name, fn)
+  local lacks = A.lacks(name)
+  if lacks then error("vh." .. name .. " needs \"permissions = " .. lacks .. "\" in this mod's manifest.ini: in the game the call fails", 2) end
   local v = T.need("_ENV").vh
   local was = rawget(v, name)
   A.line("fake", "vh." .. name)
@@ -454,10 +679,41 @@ function T.phone(app, path)
   A.line("phone", app .. " /" .. (path or "") .. ": " .. table.concat(words, "; "):sub(1, 300))
   return page, table.concat(words, "; ")
 end
--- another part of Better Life beside the one under test; off again after the case
+-- in: the phone is open from here on, so what a mod asks with vh.phone_call comes as a panel of the kind "phone_call"
+function T.in_phone(open) A.in_phone(open) end
+-- a page of one of the mod's full screens (vh.screen) -> the page, all its words in one line. Without arguments: id and path of the one
+-- the mod opened, or nil. During a test one that lies over the game's own opens without it
+function T.screen(id, path)
+  if id == nil then return A.screen() end
+  local page = A.screen(id, path or "")
+  if type(page) ~= "table" then return nil, "" end
+  local words = {}
+  local function take(t, keys) for _, k in ipairs(keys) do if t[k] ~= nil then words[#words + 1] = tostring(t[k]) end end end
+  take(page, {"title", "sub", "right"})
+  if type(page.person) == "table" then take(page.person, {"name", "says"}) end
+  for _, g in ipairs(page.groups or {}) do if type(g) == "table" then take(g, {"text", "right"}) else words[#words + 1] = tostring(g) end end
+  for _, it in ipairs(page) do
+    if type(it) == "table" then take(it, {"text", "sub", "right", "price", "count", "tag", "lock", "why"}) else words[#words + 1] = tostring(it) end
+  end
+  for _, b in ipairs({page.basket or {}, page.receipt or {}}) do
+    if type(b) == "table" then
+      for _, l in ipairs(b.lines or {}) do if type(l) == "table" then take(l, {"text", "sub", "right"}) end end
+      take(b, {"total", "why", "text"})
+    end
+  end
+  if type(page.empty) == "table" then take(page.empty, {"text", "sub", "why", "button"}) end
+  A.line("screen", id .. " /" .. (path or "") .. ": " .. table.concat(words, "; "):sub(1, 300))
+  return page, table.concat(words, "; ")
+end
+function T.screen_close(why)                                         -- as the player leaves it, or "danger", "mission", "gone", "scene", "off"
+  A.screen_close(why or "closed")
+  T.wait(60)
+end
+-- another part of the same bundle beside the one under test; off again after the case
 function T.part(id, on)
   local ok, switch = A.find("@better-life/main.lua", "switchPart")
-  if not ok then error("no Better Life here", 2) end
+  if not ok then ok, switch = A.find("=vh", "switchPart") end           -- a bundle made with vh.bundle
+  if not ok then error("this mod has no parts", 2) end
   A.line("press", "part " .. id .. (on == false and " off" or " on"))
   switch(id, on ~= false)
   vh.wait(600)
@@ -465,7 +721,8 @@ function T.part(id, on)
 end
 
 -- what the mod did since T.mark()
-function T.mark() A.mark() end
+)LUA"  // two pieces: one is too long for the compiler
+R"LUA(function T.mark() A.mark() end
 function T.called(native) return A.call(native, false) end          -- times, {arguments}, text
 function T.last(native, arg)                                        -- the number it was last switched to (its last argument, or arg)
   local n, args = A.call(native, true)
@@ -486,9 +743,19 @@ function T.emit(event, payload) A.line("sent in", event) vh.emit(event, payload)
 function T.purse(w, b) if w then return A.purse(w, b or select(2, A.purse())) end return A.purse() end
 function T.bag(item) return A.bag(item) end
 function T.cost() return A.cost() end
+function T.hold(list, ms) return A.hold(list, ms) end               -- pictures of the game, drawn by the hook in every frame
+function T.hints() return A.hints() end                             -- the words of the hints with a key that the game shows just now, and of those with a grey key; nil: not readable
+function T.tap(key, ms)                                            -- a real key, as a hand presses it -> was it pressed. Not in the normal version, nor while another window is in front
+  A.tap(vh.key_code(key) or error("no key is called " .. tostring(key), 2), ms)
+  T.till(6000, function() return not A.tapping() end)
+  return select(2, A.tapping()) == true
+end
 function T.shot(what)                                               -- a picture; comes back when it is taken
+  if A.screen_turn() then T.wait(400) end                            -- the page of a screen the test looked at last
+  if A.panel_show(true) then T.wait(400) end
   A.shot(label .. "-" .. what)
   T.till(8000, function() return not A.shooting() end)
+  A.panel_show(false)
 end
 
 -- the mod's page rows, used as a click uses them
@@ -620,10 +887,14 @@ for _, c in ipairs(cases) do
   if not good then T.fail(c[1], "the test broke off: " .. tostring(why)) end
   for i = #undo, 1, -1 do pcall(undo[i]) end
   undo = {}
+  A.tidy()
 end
 A.done(nil)
 )LUA";
 
+int testLacks(lua_State* L) {  // name of a function of vh -> the permission it needs and this mod's manifest does not ask for, or nil
+    return lua_pushstring(L, groupMissing(modIn(L), luaL_checkstring(L, 1))), 1;
+}
 int testBody(lua_State* L) {  // upvalues: the compiled kTestLua, api, source, label, test, partPages. What it calls may vh.wait
     for (int i = 1; i <= 6; ++i) lua_pushvalue(L, lua_upvalueindex(i));
     lua_callk(L, 5, 0, 0, [](lua_State*, int, lua_KContext) { return 0; });
@@ -634,15 +905,16 @@ void loadHere(lua_State* L, const char* code, size_t length) {
 }
 struct Prepared { const std::string &source, &label, &test, &part; Kept body; };
 void prepare(lua_State* L, void* with) {
-    static const luaL_Reg api[] = {{"find", testFind}, {"pages", testPages}, {"rows", testRows}, {"show", testShow}, {"say", testSay}, {"line", testLine}, {"mark", testMark}, {"call", testCall},
-                                   {"sent", testSent}, {"told", testTold}, {"effects", testEffects}, {"purse", testPurse}, {"bag", testBag}, {"shot", testShot}, {"shooting", testShooting},
-                                   {"rehearsal", testBase}, {"panel", testPanel}, {"answer", testAnswer}, {"task", testTask}, {"phone", testPhone}, {"talk", testTalk}, {"done", testDone}, {"cost", testCost},
-                                   {"fake", testFake}, {nullptr, nullptr}};
-    // Better Life keeps the pages of its parts in a local table: a function that gives those of this part
-    static const char kPart[] = "local find, id = ... return function() local ok, pages = find('@better-life/main.lua', 'pages') return ok and pages[id] or {} end";
+    static const luaL_Reg api[] = {{"find", testFind}, {"pages", testPages}, {"rows", testRows}, {"show", testShow}, {"say", testSay}, {"line", testLine}, {"mark", testMark}, {"tidy", testTidy}, {"call", testCall},
+                                   {"sent", testSent}, {"told", testTold}, {"effects", testEffects}, {"purse", testPurse}, {"bag", testBag}, {"shot", testShot}, {"tap", testTap}, {"tapping", testTapping}, {"hints", testHints}, {"hold", testHold}, {"shooting", testShooting},
+                                   {"rehearsal", testBase}, {"panel", testPanel}, {"panel_show", testPanelShow}, {"answer", testAnswer}, {"task", testTask}, {"phone", testPhone}, {"in_phone", testInPhone}, {"screen", testScreen}, {"screen_close", testScreenClose}, {"screen_turn", testScreenTurn}, {"talk", testTalk}, {"done", testDone}, {"cost", testCost},
+                                   {"fake", testFake}, {"lacks", testLacks}, {nullptr, nullptr}};
+    // Better Life and vh.bundle keep the pages of the parts in a local table: a function that gives those of this part
+    static const char kPart[] = "local find, id = ... return function() local ok, pages = find('@better-life/main.lua', 'pages') if not ok then ok, pages = find('=vh', 'partPages') end return ok and pages[id] or {} end";
     Prepared& p = *static_cast<Prepared*>(with);
     loadHere(L, kTestLua, sizeof kTestLua - 1);
     luaL_newlib(L, api);
+    giveValue(L, p.part), lua_pushcclosure(L, testFind, 1), lua_setfield(L, -2, "find");  // it knows whose test this is
     giveValue(L, p.source), giveValue(L, p.label);
     if (p.test.empty()) lua_pushnil(L);
     else giveValue(L, p.test);
@@ -660,7 +932,7 @@ void prepare(lua_State* L, void* with) {
 }  // namespace
 
 // Runs the test of a mod: `source` is the chunk name of the code under test ("=needs", "@pet/main.lua"), `label` its name in
-// the results, `test` the text of test.lua ("" none: only its pages), `part` the id of a part of Better Life or "".
+// the results, `test` the text of test.lua ("" none: only its pages), `part` the id of a part of a bundle or "".
 bool Host::testStart(size_t number, const std::string& source, const std::string& label, const std::string& test, const std::string& part, std::string* why) {
     bool good = false;
     *why = "the mod does not run";

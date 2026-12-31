@@ -1,0 +1,260 @@
+# Places for the riddles, named as on the map: kind|x|y|z|name. Chosen from places.txt of Map markers, which was made
+# from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Placed by people on a map, so some are a little off.
+guard|-2635.5|-4168.6|2|Abandoned Radar Station
+guard|-4276.9|-6805.3|1|Air Force Radar Station
+guard|-6246.0|-6823.0|2|Coast Guard Station (Leonida Keys)
+guard|1096.0|-44.0|4|Coast Guard Station (Vice-Dale)
+guard|-7558.7|1962.2|2|Coast Guard Station Port Gellhorn
+guard|-6956.5|-6402.9|2|Mile Zero Air Station, Goose Key
+guard|-5091.2|-2359.6|2|Mill Station Radar Base, Mariana County
+guard|-7640.0|4790.0|5|NOOSE Draper Island
+guard|131.8|5297.0|3|Presidential Bunker
+guard|-6630.1|-6611.9|2|Radar Tower
+guard|128.0|-441.0|4|V.C. Customs and Border Control (Port Vice City)
+guard|-2422.0|-107.0|4|V.C. Customs and Border Control (VCIA)
+guard|-6711.0|-6292.2|2|Weather Radar
+guard|-7515.0|3243.5|36|Wild Hog Point Radar Base
+civic|-2572.7|-3545.0|8|Bancarrotas Tax Office
+civic|-895.5|57.1|2|Charles J. Trowell Center
+civic|1684.6|603.5|3|City Hall
+civic|-2123.9|-5359.9|4|Donovan Roeder Jr. Community Center
+civic|1431.5|1208.3|2|Go Postal Office
+civic|-1290.6|603.0|2|Go Postal, Vice City
+civic|-4950.6|-3417.4|2|Go Postal, Watson Bay
+civic|-2555.0|-3426.5|9|Hamlet Town Hall
+civic|-1504.7|890.8|3|Harper Simmons Legal Services
+civic|-886.3|313.3|2|Harrelson Building
+civic|-955.1|-1510.5|3|Harrison B. Copeland Community Center
+civic|-744.0|264.3|2|Kensinger Tower
+civic|-2753.1|-6207.2|3|Key Lento Community Center
+civic|-6239.5|3063.5|5|Port Gellhorn Town Hall
+civic|-1385.8|740.2|3|Rockridge Blood Center
+civic|-558.7|-865.5|2|Shaw Community Hall
+civic|-2856.0|-3208.2|6|The Harvest Community Center
+civic|-1533.0|2848.8|11|U.S. National Mail Service, Belville
+civic|-5649.4|6788.1|7|U.S. National Mail Service, Grayson
+civic|1665.7|542.3|2|U.S. National Mail Service, Vice Beach
+civic|-236.5|2117.8|2|U.S. National Mail Service, Vice City
+civic|-958.5|-2187.7|2|Vice City Hall
+civic|-2097.5|-1999.8|4|WLC Community Centre
+food|-5706.2|6789.2|6|Stone Hill Cafe Shop (abandoned)
+fun|-4425.9|5357.0|169|Abandoned Observatory
+fun|-3156.1|4367.6|24|Ambrosia Rodeo
+fun|1821.8|583.2|2|Ava Adair Gallery
+fun|-3321.5|4152.8|30|Baseball Field
+fun|1764.3|842.2|2|Beach Style
+fun|2023.9|337.8|2|Beach Volleyball
+fun|-6912.5|224.2|15|Beacon Circle Park
+fun|-6927.7|105.5|10|Broken Spines-Hobart Gallery-Eve Tanner
+fun|-1163.5|110.7|1|Calle Creativa
+fun|-6953.4|275.5|13|Capri Concert Hall
+fun|-7226.1|151.1|5|Capri Country Club
+fun|-309.2|-1865.8|5|Courtland Park Tennis Complex
+fun|1828.4|1477.0|5|Crayshaw Park
+fun|1775.8|990.7|3|Culture Skateboarding
+fun|-4496.0|3836.8|20|Dino Golf Challenge
+fun|23.7|128.0|2|Dock Ring
+fun|1814.5|1394.6|3|Dystopia Gallery
+fun|1678.8|732.9|3|Electrical
+fun|2010.0|605.3|2|Elliott Design Museum
+fun|-424.9|2174.7|2|Etna Gallery
+fun|-355.0|2061.9|2|Fake Tunnel Mural
+fun|-5800.2|5291.5|67|Farmer Scrumpy's Petting Zoo
+fun|-4454.7|-3747.7|2|Fracking Site
+fun|-272.0|3737.6|7|Frontier Adventure Golf
+fun|-6562.5|3976.6|8|Gellhorn Drive-In Theatre
+fun|-381.8|717.3|3|Genesis Harlan Concert Hall
+fun|-138.1|2265.1|2|Giles Hunt Creative Arts Center
+fun|-6683.2|2465.3|18|Golf Carts
+fun|554.0|-1181.0|4|Golf Club and Ball (rooftop)
+fun|1728.9|1041.9|4|Green Bowl
+fun|-6905.1|284.3|13|Hardin Building
+fun|1556.3|1279.8|2|Juxta Gallery
+fun|-3878.4|707.2|3|King Gator Adventure Golf
+fun|-80.0|-3.2|2|King Gator Adventure Golf, Vice City
+fun|-4061.6|683.2|3|Kowaachobee Hotel & Casino
+fun|577.8|2486.7|6|Leaf Links Country Club
+fun|736.0|2320.0|6|Leaf Links Golf Club
+fun|-3584.2|-2789.9|4|Marshland Animal Park
+fun|-699.8|717.5|2|Melody Theater
+fun|-2447.2|385.5|2|Merlin's Palace Casino
+fun|-4832.6|7048.9|32|Motorcycle Memorial
+fun|-1116.8|5286.4|34|Mount Hailes Country Club
+fun|2021.7|388.1|2|Muscle Sands
+fun|1584.3|522.0|2|Ocean Beach Apartments
+fun|1649.8|1280.1|2|Ocean Beach Offices
+fun|-989.6|-1133.3|2|Origin Gallery
+fun|-4758.3|-3444.2|1|Outdoor Movie Screen
+fun|-242.5|687.0|2|Panos Plaza
+fun|110.9|1561.7|1|Piano
+fun|-5958.4|4556.8|9|Port Gellhorn Cinema
+fun|-367.6|1839.7|2|Redford Gallery
+fun|-1762.3|101.4|2|Ride & Glide
+fun|1910.4|372.7|2|Seahorse
+fun|-2613.0|-3460.0|8|Sequoia Theater
+fun|-323.9|-152.4|2|Shoreline Park
+fun|-6851.2|3651.5|3|Soccer Field
+fun|-5680.6|6857.6|0|Spaceship House
+fun|-1225.6|65.5|0|Spire Theatre
+fun|-40.0|2019.9|2|State Gallery
+fun|-4052.9|6911.5|96|Stone Hills Sawmill
+fun|2558.8|2094.8|0|Submerged Tank
+fun|-2485.4|7049.5|132|Tallaloko Amphitheater
+fun|-352.3|-1302.5|4|Tequesta Retreat Park
+fun|-850.8|-513.3|2|The Moorhouse Gallery
+fun|-390.0|1066.8|2|The Shore Club
+fun|-3709.8|-3155.3|3|Thorpe Adventures
+fun|-129.1|4242.1|4|Thundergolf (under construction)
+fun|1738.2|464.5|2|Tingle Ocean Beach
+fun|1602.7|1288.4|2|Trinity Theater
+fun|-1999.0|-6666.0|0|Underwater Research Station
+fun|529.7|-2650.1|0|Underwater Ruins
+fun|-113.9|3103.4|2|Vice City Casino
+fun|0.3|-1754.0|4|Vice City Oceanarium
+fun|1792.0|1474.0|5|Vice Museum of Art
+fun|-193.9|2030.3|2|Vice Noveltease
+fun|1530.7|2082.7|5|Void Gallery
+fun|1408.3|1764.9|4|Washington Beach Welcome Mural
+fun|-6855.7|248.3|13|Whitehart
+sight|-9113.8|1791.5|2|Abandoned Hovercraft
+sight|-4336.7|7392.1|6|Adler Creek
+sight|-3450.3|5626.2|117|Ambrosia Hill
+sight|-1376.6|2753.5|10|Anise Kohl Nutritionist
+sight|3147.4|1206.8|0|Atlantic Ocean
+sight|-3283.3|-3865.7|0|Atlee River
+sight|-5909.9|-6169.3|1|Beach Party Site
+sight|-1972.2|2611.8|9|Belville Canal
+sight|-1139.3|2872.3|10|Belville Community Recreation Center
+sight|-4573.7|-2161.8|0|Big Pine Creek
+sight|791.8|928.9|3|Blanco Memorial
+sight|-7239.6|-1321.6|0|Bobcat Bight
+sight|-5877.4|-2667.5|0|Bobcat Creek
+sight|-6938.2|4476.4|0|Bocamar Bay
+sight|-8061.9|2734.6|0|Borrachero Sound
+sight|-3845.4|1432.1|1|Buckskin Swamp
+sight|1835.4|1826.3|4|Canale Apts
+sight|-2714.0|-4534.7|0|Cannon Sound
+sight|-8048.5|890.5|0|Capri Sound
+sight|-4330.9|-482.6|0|Caprice City Canal
+sight|-5650.9|2617.3|81|Carousell Hill
+sight|556.0|-139.6|0|Catalan Bay
+sight|-4529.2|2691.2|16|Cave
+sight|-7010.2|-86.1|5|Chariot Capri
+sight|-1520.4|2778.9|10|Cool Beans-Sweet Thrills
+sight|-5986.9|2207.4|105|Corkscrew Hill
+sight|-1254.0|-4532.5|2|Corsair Key
+sight|-3480.2|-4788.0|0|Cottonmouth Lake
+sight|-6408.3|-2478.5|0|Cove
+sight|-8389.9|2292.5|0|Crude Islands
+sight|-4515.2|6258.3|297|Domed Hills
+sight|-228.8|2039.4|2|Doodlesack Graphic Design
+sight|-5691.9|3966.9|87|Easy Hill
+sight|-2639.0|4276.6|20|Edge Canal
+sight|-6887.4|145.8|12|Elegance
+sight|-1725.7|-1687.4|0|Elysian Creek
+sight|-4435.1|1967.1|1|Emerald River
+sight|-556.1|4068.9|13|Evergreen Mall Sign
+sight|-3400.0|-6839.4|2|Fatal Incursion Plaque
+sight|1572.3|2226.5|5|Fifty Fifty
+sight|-5965.1|-6243.7|1|Fingerpost
+sight|-6856.1|3823.3|0|Fotheringham Inlet
+sight|-2053.3|-2650.3|0|Fuzzard Drain Canal
+sight|-2779.3|-5237.1|0|Gambit Bay
+sight|-4771.8|-3263.8|0|Gavin's Creek
+sight|-6288.0|3921.9|18|Gellhorn Roadhouse Sign
+sight|-115.1|2025.8|2|Gimme All Your Oil
+sight|-2670.7|-4756.1|2|Grassrivers Visitor Center
+sight|-6862.9|-11.6|7|Groovy Nautical Sports
+sight|-9832.1|1219.1|0|Gulf of Leonida
+sight|-3679.1|-3600.7|1|Gullet Marsh
+sight|1887.2|242.3|3|Iguana
+sight|-2295.6|-5552.6|2|Intersection
+sight|-2005.8|-5709.9|0|Island Dreams Boat Charters
+sight|-2902.0|6720.9|106|Kalaga Reservoir
+sight|-2436.4|7531.2|33|Kalaga River
+sight|-5549.4|2985.6|92|Kelly Hill
+sight|-4152.6|3566.6|0|Kelly River
+sight|-4080.9|2034.2|8|Kudzu House
+sight|47.6|3511.9|0|Lake Bonner
+sight|-1975.2|4731.9|18|Lake Leonida
+sight|-1718.3|7122.4|24|Lake Tallaloko
+sight|1562.3|-309.0|4|Large Lure
+sight|257.2|4140.5|0|Leith River
+sight|-469.4|-242.3|2|Leonida Point
+sight|-2609.0|-8000.0|0|Leonida Straits
+sight|-2769.9|2347.4|0|Leonisa Canal
+sight|-4315.8|3220.5|53|Lollipop Ridge
+sight|-2282.6|6255.9|109|Lonely Creek
+sight|-4990.3|5126.7|66|Manifest Canyon
+sight|-5478.7|4875.9|1|Manifest Creek
+sight|-4577.5|5826.2|167|Manifest Reservoir
+sight|-5298.0|6315.9|141|Maple Syrup Hill
+sight|-7282.0|-3915.0|2|Mariana Island
+sight|-2619.2|8236.4|0|Moreau River
+sight|-3430.5|6370.6|402|Mount Kalaga
+sight|-2560.8|6297.3|214|Mount Leonida
+sight|-3844.6|7754.3|150|Mount Lummox
+sight|-4476.2|5312.8|179|Mount Mountain
+sight|-3020.6|7061.1|163|Mount Redhill
+sight|-5263.4|5579.0|204|Mount Waffles
+sight|-202.9|2158.1|2|Mural
+sight|-4933.8|201.3|0|Muspachee River
+sight|-6193.7|-442.2|0|Nehrling River
+sight|1292.0|2739.4|2|Neptune Rises
+sight|-4803.3|-2795.7|0|North Heron River
+sight|1755.7|1355.2|3|Oceanside Style
+sight|-4520.8|8752.9|0|Okchiloha Bay
+sight|-6659.2|-125.4|7|Old Liberty Pizzeria
+sight|-464.9|687.4|2|Palaestra Tower
+sight|-2161.4|8929.4|0|Partridge Bay
+sight|-1363.1|-2404.9|0|Pavo Canal
+sight|-3716.4|-3085.2|0|Pelican River
+sight|-5668.1|6871.4|1|Peninsula
+sight|-1199.8|-4093.9|0|Peregrine Bay
+sight|-5773.6|-6359.9|0|Permit Keys
+sight|-440.1|1521.2|2|Pfister Design
+sight|-3746.7|6955.7|99|Pike River
+sight|-755.3|-876.6|2|Pixel Fountain
+sight|-99.8|5941.3|11|Richard Barebone State Park
+sight|-8082.5|-5418.8|0|Riquezas Keys
+sight|-1137.1|1650.9|0|S-17 Canal
+sight|-3157.0|8508.4|2|Saint Attaway Islands
+sight|-5782.7|7101.8|0|San Malo Bay
+sight|-9256.0|3212.9|2|Sandbars
+sight|-4055.8|4964.8|12|Saputka River
+sight|-332.7|-328.4|1|Sculpture
+sight|155.9|5289.8|4|Sharktooth Island
+sight|-4695.2|-3505.3|0|Shell Bayou
+sight|-2413.8|-4859.3|0|Shoeless Keys
+sight|-5709.8|3553.4|93|Starlet Hill
+sight|-1180.1|6827.3|4|Tallaloko River
+sight|-962.1|-841.0|2|Temple Parks Offices
+sight|-732.7|-779.1|3|Tequesta on the Water
+sight|-5869.4|5539.0|90|The Monument of Leonidan Supremacy
+sight|-3935.8|-360.5|0|Three Toe Lake
+sight|-3644.0|4661.2|88|Thrillbilly Hill
+sight|1566.4|134.2|2|Timber Key
+sight|-5841.2|-2023.1|0|Tola Bay
+sight|-6508.3|341.0|3|Tortoise Lake
+sight|-2971.6|-3748.0|0|Turkey Creek
+sight|-557.3|3883.8|3|Tybee Canal
+sight|-3605.9|-7928.2|0|Vake Island
+sight|-1265.6|-224.0|0|Vice City River
+sight|-3767.2|-462.0|8|Vice City Sign
+sight|-2838.3|5997.7|115|Waterfall
+sight|-5009.3|-3344.7|2|Watson Bay Visitor Center
+sight|-6466.5|-341.2|9|Welcome Sign
+sight|-2221.1|-3214.9|9|Welcome to Hamlet" Sign
+sight|-6293.0|2851.5|9|Welcome to Port Gellhorn Sign
+sight|-4381.2|-4770.4|0|Wetman Bay
+sight|-5282.9|8117.8|0|Wreck of the Meerwunder
+church|-5508.7|6866.8|17|Abandoned Church
+church|-7142.3|304.0|5|Church, Capri
+church|-1064.9|6440.4|29|Church, Millport
+church|-1925.5|-1969.3|4|Church, Vice City
+church|-1382.8|-990.0|2|Church, Vice City
+church|-2540.5|-3186.5|8|The Grace Community Church

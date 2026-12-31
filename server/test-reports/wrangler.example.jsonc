@@ -1,0 +1,15 @@
+// An example, without any id. Copy it to wrangler.jsonc (which is not committed) and read README.md first.
+{
+  "name": "vinco-test-reports",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,      // the address: https://vinco-test-reports.<your subdomain>.workers.dev
+  "preview_urls": false,    // no second address for each upload of the code
+  "observability": { "enabled": false },  // no logs of requests
+  "triggers": { "crons": ["7 * * * *"] },  // the clean-up, every hour
+  "vars": { "SWITCH": "off", "VERSIONS": "{}" },  // closed; how to open a version: OPERATING.md
+  // all numbers and the count of the day: one object. Never rename or remove the class: the provider deletes its storage with it
+  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "DailyCounter" }] },
+  "exports": { "DailyCounter": { "type": "durable-object", "storage": "sqlite" } }
+  // One secret is not written here: "wrangler secret put READ_SECRET"
+}

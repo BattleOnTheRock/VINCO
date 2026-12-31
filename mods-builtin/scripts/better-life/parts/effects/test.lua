@@ -18,6 +18,8 @@ local function begin()
   T.fake(HOUR, function() return life.hour % 24 end) T.fake(MINUTE, 0)
   local function plain() T.set("hungryHours", 0) T.set("lastClock", nil) T.set("body", {fit = 0, cold = 0, stress = 0, drunk = 0, on = true, at = vh.ticks()}) end
   plain() T.later(plain)
+  local fed = T.need("hungry") local old = {} for k, v in pairs(fed) do old[k] = v fed[k] = nil end
+  T.later(function() for k in pairs(fed) do fed[k] = nil end for k, v in pairs(old) do fed[k] = v end vh.store.set(ID .. ".hungry", fed) end)
   T.choose("Test", 1)
   for _, s in ipairs({GOOD, WEAK, HURT, TELL}) do T.toggle(s, true) end
   T.wait(1200)
@@ -250,6 +252,7 @@ T.case("switched off in the middle, and after a crash", function()
   T.ok("nothing kept for a repair", vh.store.get(ID .. ".max") == nil)
   vh.store.set(ID .. ".max", {base = 200, set = 180})        -- the game ended while you were weakened
   life.most = 180
+  vh.store.set(ID .. ".hungry", nil)
   turn(true) tick()
   T.ok("the next start repairs it", life.most == 200 and vh.store.get(ID .. ".max") == nil, life.most)
   turn(false)
@@ -267,6 +270,42 @@ T.case("a new body", function()
   life.most, life.hp = 200, 200                              -- the game made a new one
   T.emit("player_spawned", {}) T.wait(150) tick()
   T.ok("still hungry: weakened again, from its own maximum", life.most == 180 and T.need("base") == 200, life.most .. " of " .. tostring(T.need("base")))
+end)
+
+T.case("the other one is played: the one you leave gets back what was taken", function()
+  begin()
+  bars.food = .1 hours(5)
+  T.ok("weakened", life.most == 180, life.most)
+  local first, other, most, back = me(), "the other one", 200, {}      -- the pretended second body: every native about it is answered here
+  local real = T.need("n") T.later(function() T.set("body_", nil) T.set("n", real) end)      -- the pretended body first: the game does not know it
+  T.set("n", function(name, ...)
+    local e, v = ...
+    if name == "PLAYER::PLAYER_PED_ID" then return other end
+    if e == other then
+      if name == MOST or name == HP then return most elseif name == SETMOST then most = v return end
+      return name == "ENTITY::DOES_ENTITY_EXIST"
+    end
+    if e == first and (name == HEAL or name == USE or name == BREATH) then back[name] = v end
+    return real(name, ...)
+  end)
+  T.fakeVh("model_key", function() return 0xBEEF end)
+  bars.food = .6
+  T.emit("player_spawned", {}) T.wait(150)
+  T.ok("the one you left has the whole health again", life.most == 200, life.most)
+  tick()
+  T.ok("and the one you play starts from their own", T.get("base") == nil and most == 200, tostring(T.get("base")) .. ", " .. most)
+end)
+
+T.case("hungry for days, two people, a mission", function()
+  begin()
+  bars.food = .1 hours(6)
+  local key for k in pairs(T.need("hungry")) do key = k end
+  T.ok("five hours are written down", key ~= nil and vh.store.get(ID .. ".hungry")[key] >= 5 and life.most == 180, vh.json.encode(vh.store.get(ID .. ".hungry") or {}))
+  T.fakeVh("mission", function() return life.story end) life.story = true T.mark() tick() T.ok("in a mission your health is whole", life.most == 200 and not active("Weakened"), life.most)
+  body({cold = 5, breath = 1.3, recover = .8}) T.ok("and your breath, too", T.called(USE) + T.called(BREATH) == 0 and not active("A cold"), T.effects())
+  life.story = false body({cold = 0}) T.ok("afterwards it counts again", life.most == 180 and active("Weakened"), life.most)
+  T.fakeVh("model_key", function(e) return life.other and 0xABC or 0x111 end) tick()
+  life.other = true T.set("body_", nil) tick() T.ok("somebody else has eaten", T.need("weakStep") == 0 and T.get("hungryHours") < 1, tostring(T.get("hungryHours")))
 end)
 
 T.case("beside the real Needs", function()

@@ -123,6 +123,7 @@ struct State {
     std::vector<uint32_t> late;  // tickets nobody waits for any more
     std::vector<Ped> going;      // hidden people to delete
     uint64_t goingNext = 0;
+    int goingTries = 0;          // in a row that left somebody there
     // You
     Ped you{};
     bool loaded = false;
@@ -163,19 +164,25 @@ void say(bool quiet, const std::string& text) {
 // ---- The hidden person ------------------------------------------------------------------------------------------------
 void sendAway(Task& t) {
     if (t.ticket) g.late.push_back(std::exchange(t.ticket, 0));
-    if (t.person.valid()) g.going.push_back(std::exchange(t.person, Ped{})), g.goingNext = 0;
+    if (t.person.valid()) g.going.push_back(std::exchange(t.person, Ped{})), g.goingNext = 0, g.goingTries = 0;
 }
 void tickGoing(uint64_t t) {
     for (std::size_t i = 0; i < g.late.size();) {
         Entity made{};
         const int state = host::spawnPersonState(g.late[i], &made);
         if (state == 1) { ++i; continue; }
-        if (state == 2 && made.valid() && !gone(made)) outOfSight(made), g.going.push_back(made), g.goingNext = 0;
+        if (state == 2 && made.valid() && !gone(made)) outOfSight(made), g.going.push_back(made), g.goingNext = 0, g.goingTries = 0;
         g.late.erase(g.late.begin() + static_cast<std::ptrdiff_t>(i));
     }
     if (g.going.empty() || t < g.goingNext) return;
-    g.goingNext = t + kWatchMs;  // one that is still there is tried again
+    // One that is still there is tried again: twice a second for five seconds, then every five seconds. He stays out of sight meanwhile,
+    // and a game that never takes him is not asked for the rest of the session at the first pace.
+    constexpr int kQuickTries = 10;
+    constexpr uint64_t kLateMs = 5000;
+    g.goingNext = t + (g.goingTries < kQuickTries ? kWatchMs : kLateMs);
     g.going.erase(std::remove_if(g.going.begin(), g.going.end(), [](const Ped& p) { return gone(p) || (host::deletePerson(p), gone(p)); }), g.going.end());
+    if (g.going.empty()) g.goingTries = 0;
+    else if (++g.goingTries == kQuickTries) log("a hidden person that was to go is still there after 5 s: asked for every 5 s now");
 }
 
 // ---- Beginning and end ------------------------------------------------------------------------------------------------
@@ -673,15 +680,22 @@ void stepPiece(const game::Body& you, uint64_t now) {
     queue.erase(queue.begin());
     nextPiece(std::move(queue), t.quiet, you, t.back);
 }
+// Something that was asked for and ends before it is on: said, with what to do, or "... on" never comes and nobody knows why.
+void stopHalfWay(const char* forLog, const char* why) {
+    Task& t = g.task;
+    log(t.name + ": stopped, " + forLog);
+    say(t.quiet || t.background, (t.what == What::set ? "Sets: " : "Uniforms: ") + t.name + " not finished: " + why + " - choose it again");
+    drop();
+}
 void stepTask(uint64_t now) {
     Task& t = g.task;
-    if (host::me() != t.you) return log(t.name + ": stopped, you are somebody else now"), drop();
+    if (host::me() != t.you) return stopHalfWay("you are somebody else now", "you changed character");
     const std::optional<game::Body> you = game::bodyOf(t.you);
     if (!you) {
-        if (now - t.seen >= 2000) log(t.name + ": stopped, your body cannot be read"), drop();
+        if (now - t.seen >= 2000) stopHalfWay("your body cannot be read", "your character could not be read");
         return;
     }
-    if (you->model != t.yourModel) return log(t.name + ": stopped, your body changed"), drop();
+    if (you->model != t.yourModel) return stopHalfWay("your body changed", "your body changed");
     t.seen = now;
     if (t.what == What::piece) return stepPiece(*you, now);
     switch (t.phase) {
@@ -1053,11 +1067,11 @@ int looks(uint64_t model) {
     if (n) g.looks[model] = n;
     return n;
 }
-Answer readPieces(uint64_t model, int look, const std::string& name) {
+Answer readPieces(uint64_t model, int look, const std::string& name, bool quiet) {
     game::Body body;
     if (const Answer no = mayBegin("Uniforms", &body); no.outcome != Outcome::done) return no;
     if (!game::knows(model)) return {Outcome::refused, 0, noLook(name)};
-    Task& t = begin(What::read, name, false, body);
+    Task& t = begin(What::read, name, quiet, body);
     t.model = model, t.look = lastLook(model, look);
     if (!beginPerson(t)) return drop(), Answer{Outcome::failed, 0, noPerson(name)};
     return started(name);

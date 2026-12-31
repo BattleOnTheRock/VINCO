@@ -12,18 +12,20 @@ struct Stop {
     int more;           // further spots inside the same interior
     float reach;        // half the size of the interior: how far from its middle those spots may be
 };
+// The four with a room inside: reckoned by us from the map of the game (2026-12-25). A free place on the floor of the largest room, how far it is
+// from there to the farthest corner, and the name the game itself gave for the room in our tour of 2026-12-24.
 constexpr Stop kStops[] = {
     {"Hamlet, main gate", -2680.9f, -2938.9f, 11.f, 0, 0, 0.f},
     {"Hamlet, gate building", -2668.6f, -2816.8f, 11.f, 0, 0, 0.f},
     {"Hamlet, yard", -2900.f, -2860.f, 11.f, 0, 0, 0.f},
     {"Hamlet, main building", -2976.f, -2860.5f, 11.f, 0, 0, 0.f},
-    {"Hamlet, Dept. of Corrections (23 rooms)", -2775.38f, -2902.23f, 13.06f, 0x93105F36u, 10, 28.f},
+    {"Hamlet, Dept. of Corrections (22 rooms)", -2777.1f, -2923.8f, 11.4f, 0xD4F09BA8u, 10, 35.f},
     {"State Prison, yard", -5165.f, 1655.f, 26.f, 0, 0, 0.f},
     {"State Prison, main block", -5061.f, 1798.f, 27.f, 0, 0, 0.f},
     {"State Prison, the menu's goal", -5045.4f, 1822.2f, 29.f, 0, 0, 0.f},
-    {"State Prison, room 2 (largest)", -5022.2f, 1750.32f, 30.1f, 0xA733AC15u, 5, 26.f},
-    {"State Prison, room 1", -4967.7f, 1738.08f, 27.f, 0, 2, 8.f},
-    {"State Prison, guard tower", -5043.14f, 1676.75f, 27.04f, 0x05ACDFFCu, 0, 3.f},
+    {"State Prison, room 2 (largest)", -5022.1f, 1745.7f, 29.1f, 0x9A5ACFA5u, 5, 23.f},
+    {"State Prison, room 1", -4969.5f, 1741.8f, 25.9f, 0x88E21040u, 2, 12.f},
+    {"State Prison, guard tower", -5039.6f, 1675.5f, 25.5f, 0x406B0FB6u, 0, 5.f},
 };
 struct Visit {
     std::string name;

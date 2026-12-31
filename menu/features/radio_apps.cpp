@@ -396,6 +396,5 @@ std::filesystem::path musicFolder() {
     CoTaskMemFree(at);
     return out;
 }
-void showFolder(const std::filesystem::path& folder) { ShellExecuteW(nullptr, L"explore", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 
 }  // namespace vinco::radio

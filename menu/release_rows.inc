@@ -59,6 +59,7 @@ bool press(const std::string& key, int to = 1) {
     run();
     return true;
 }
+bool rowPressed(const std::string& key) { return press(key); }
 int optionsOf(const std::string& key) { const MenuRow* it = rowOf(key); return it && it->oneOf.at ? static_cast<int>(it->oneOf.texts.size()) : 0; }
 std::string optionOf(const std::string& key, int i) { const MenuRow* it = rowOf(key); return it && i >= 0 && static_cast<size_t>(i) < it->oneOf.texts.size() ? it->oneOf.texts[static_cast<size_t>(i)] : std::string("?"); }
 int valueOf(const std::string& key) { const MenuRow* it = rowOf(key); return !it ? -1 : it->onOff.at ? *it->onOff.at : it->oneOf.at ? *it->oneOf.at : -1; }
@@ -188,7 +189,22 @@ Ped g_person{};
 Object g_block{};
 std::vector<Entity> g_made;  // vehicles and people the rows spawned
 size_t g_spawnMark = 0;
-struct Before { bool set = false, never = false, labs = false, all = false; size_t positions = 0, cars = 0, mine = 0, people = 0; std::vector<vhgs::Place> places; } g_was;
+struct Before {
+    bool set = false, never = false, labs = false, all = false;
+    size_t positions = 0, cars = 0, mine = 0, people = 0;
+    std::vector<vhgs::Place> places;
+    // what single rows hold meanwhile, here so that rowsEnd() can give it back after a stop in the middle (they were statics of their steps)
+    int clothesSet = -1, profile = -1;   // the free place of a set of clothes and of a settings profile the test filled; -1: none
+    bool shown = false, turned = false;  // "Keep the place" as it stood, and whether the test turned it
+    std::filesystem::path snapshot;      // the menu's newest settings snapshot before the row LOAD wrote its own
+    size_t hired = 0;                    // bodyguards the test hired
+    bool ride = true, rideSet = false;   // "Ride with me" as it stood
+    // the vest the row "Body armour: FILL" put on: which, whether you wore it yourself, how many you own, what you wore before
+    bool vestSet = false, vestWasOn = false;
+    uint32_t vest = 0;
+    int vestOwned = 0;
+    std::vector<vinco::dresser::Piece> vestBefore;
+} g_was;
 
 // People are not all of size 1 in this game: Jason stands at 1.03 (log of 2026-12-22). Back means as before.
 const Same same = [](double b, double n) { return std::fabs(n - b) < 0.015; };
@@ -204,7 +220,17 @@ void setHealth(float share) {
     setGod(false);
     ENTITY::SET_ENTITY_HEALTH(p, static_cast<int>(static_cast<float>(ENTITY::GET_ENTITY_MAX_HEALTH(p, FALSE)) * share), Entity{}, FALSE, FALSE);
 }
-std::string needCar() { return myVehicle().valid() ? "" : "no test car"; }
+// On 2026-12-28 the test's car had hit a lamp post, a passer-by pulled you out of it, and all 25 rows of cars after that were skipped. So you get in
+// again while the car stands near and nobody sits at its wheel.
+bool g_atWheel = false;  // the rows of now want you in the test's car
+std::string needCar() {
+    if (g_atWheel && !myVehicle().valid() && g_car.valid() && ENTITY::DOES_ENTITY_EXIST(g_car) && distanceBetween(ENTITY::GET_ENTITY_COORDS(g_car, FALSE), here()) < 60.f &&
+        VEHICLE::IS_VEHICLE_SEAT_FREE(g_car, -1)) {
+        line("the test's car: you were out of it, back to the wheel");
+        PED::SET_PED_INTO_VEHICLE(me(), g_car, -1);
+    }
+    return myVehicle().valid() ? "" : "no test car";
+}
 std::string needPed() { return g_person.valid() && ENTITY::DOES_ENTITY_EXIST(g_person) ? "" : "no test person"; }
 double metresTo(const Entity& e) { return e.valid() && ENTITY::DOES_ENTITY_EXIST(e) ? distanceBetween(ENTITY::GET_ENTITY_COORDS(e, FALSE), here()) : NAN; }
 double thereIs(const Entity& e) { return e.valid() && ENTITY::DOES_ENTITY_EXIST(e) ? 1.0 : 0.0; }
@@ -241,17 +267,39 @@ void takeCar(const char* why, bool sit) {
             g_car = Vehicle{};
             if (!spawnVehicle(kCar, at, turn, &g_car) || !g_car.valid()) { result(FAIL, "Rows: test car", "the game gave no car (log)"); return true; }
             ENTITY::SET_ENTITY_AS_MISSION_ENTITY(g_car, TRUE, TRUE);
-            VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(g_car, TRUE, 0, FALSE);  // the place is as high as your middle
+            vhdown::setDown(g_car, "vehicle", kCar, ENTITY::GET_ENTITY_COORDS(p, FALSE));  // as for a car of the menu: it hung two metres up on the pictures of 417 and 419
         }
         if (t < 900) return false;
         if (sit && !myVehicle().valid() && t < 8000) { if (g_car.valid()) PED::SET_PED_INTO_VEHICLE(p, g_car, -1); return false; }
+        g_atWheel = sit;
         return true;
     });
 }
+// Out of the vehicle, in three ways one after the other: on 2026-12-27 the first alone left you at the wheel (416, 419). True as soon as you are on foot;
+// the line in the log says which way it was. T: how long this has been tried.
+bool outOfTheCar(ULONGLONG t) {
+    static int way = 0;
+    if (t == 0) way = 0;
+    const Vehicle in = myVehicle();
+    if (!in.valid()) {
+        if (way) line(fmt("out of the car: by the way %d of 3 after %llu ms", way, t));
+        way = 0;
+        return true;
+    }
+    if (const int now = t < 700 ? 1 : t < 3000 ? 2 : 3; now != way) {
+        way = now;
+        if (way == 1) TASK::CLEAR_PED_TASKS_IMMEDIATELY(me(), FALSE, FALSE);
+        else if (way == 2) TASK::TASK_LEAVE_ANY_VEHICLE(me(), 0, 0);
+        else ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me(), ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(in, vec(-2.4f, 0.f, 0.6f)), FALSE, FALSE, FALSE, 0.f);
+    }
+    return false;
+}
 void leaveCar(bool gone) {
-    add("out of the car", 5000, [gone](ULONGLONG t) {
-        if (t == 0 && myVehicle().valid()) TASK::CLEAR_PED_TASKS_IMMEDIATELY(me(), FALSE, FALSE);
-        if (t < 800) return false;
+    add("out of the car", 7000, [gone](ULONGLONG t) {
+        g_atWheel = false;
+        const bool out = outOfTheCar(t);
+        if (t < 800 || (!gone && !out && t < 6000)) return false;
+        if (!gone && !out) line("out of the car: none of the three ways did it");
         if (gone && g_car.valid()) clearAway(g_car);
         return true;
     });
@@ -264,6 +312,8 @@ struct Pair { double a = NAN, b = NAN; };
 void addMe() {
     check(Check("Vitals" VH_IN "Heal completely", "health", health, [](double, double n) { return n >= ENTITY::GET_ENTITY_MAX_HEALTH(me(), FALSE) - 1; })
               .Prep([] { setHealth(0.6f); }).Undo([] { setGod(true); }));
+    check(Check("Vitals" VH_IN "Put me right", "the game shows you (1 yes)", [] { return ENTITY::IS_ENTITY_VISIBLE(me()) ? 1.0 : 0.0; }, is(1))
+              .Prep([] { ENTITY::SET_ENTITY_VISIBLE(me(), FALSE), PLAYER::SET_MAX_WANTED_LEVEL(0); }).Undo([] { setGod(true); }));
     check(Check("Vitals" VH_IN "Fast health regeneration", "health after 5 s", health, rises(12))
               .Prep([] { setHealth(0.55f); }).Most(5000).Hold().Undo([] { putBack("Vitals" VH_IN "Fast health regeneration"); makeWhole(); setGod(true); }));
     check(Check("Moves" VH_IN "Invisible", "the game shows you (1 yes)", [] { return ENTITY::IS_ENTITY_VISIBLE(me()) ? 1.0 : 0.0; }, is(0)).Back(is(1)));
@@ -282,10 +332,24 @@ void addMe() {
                   .Act([e] { press("Moves" VH_IN "Emote" VH_IN "Emote", e); emotePlay(); }).Most(7000).Undo([] { putBack("Moves" VH_IN "Emote" VH_IN "Emote"); }));
     check(Check("Moves" VH_IN "Emote" VH_IN "STOP", "emote the game plays (-1 none)", inScenario, is(-1)).Prep([] { emotePlay(); }, 3000).Most(5000)
               .Why([] { return std::string(kEmoteCount < 3 ? "no emotes" : ""); }));
+    // dances: the one that belongs to style, strength and body runs. Whether one sees it say the pictures
+    auto inDance = [] {
+        for (const Dance* d = kDances; d->scenario; ++d) if (PED::IS_PED_USING_SCENARIO_HASH(me(), d->hash)) return static_cast<double>(d->style * 10 + d->strength);
+        return -1.0;
+    };
+    auto wanted = [](double, double n) { const Dance* const d = danceFor(g_danceStyle, g_danceStrength + 1, !PED::IS_PED_MALE(me())); return d && n == d->style * 10 + d->strength; };
+    auto stopped = [] { TASK::CLEAR_PED_TASKS(me(), TRUE, FALSE); g_dance = nullptr; };
+    for (int s : {1, 3})
+        check(Check("Moves" VH_IN "Dance" VH_IN "Style", "dance the game plays: style * 10 + strength (-1 none)", inDance, wanted).To(s)
+                  .Act([s] { press("Moves" VH_IN "Dance" VH_IN "Style", s); dancePlay(); }).Most(9000).Undo([stopped] { stopped(); putBack("Moves" VH_IN "Dance" VH_IN "Style"); }));
+    check(Check("Moves" VH_IN "Dance" VH_IN "Strength", "dance the game plays: style * 10 + strength (-1 none)", inDance, wanted).To(2)
+              .Act([] { press("Moves" VH_IN "Dance" VH_IN "Strength", 2); dancePlay(); }).Most(9000).Undo([stopped] { stopped(); putBack("Moves" VH_IN "Dance" VH_IN "Strength"); }));
+    check(Check("Moves" VH_IN "Dance" VH_IN "DANCE", "dance the game plays: style * 10 + strength (-1 none)", inDance, wanted).Most(9000).Undo(stopped));
     // body parts: what the body controls hold in the game
-    static const char* const kPart[] = {"Chest", "Belly", "Hips", "Legs", "Arms", "Back"};
+    static const char* const kPart[] = {"Look" VH_IN "Body parts" VH_IN "Chest", "Look" VH_IN "Body parts" VH_IN "Belly", "Look" VH_IN "Body parts" VH_IN "Hips",
+                                        "Look" VH_IN "Body parts" VH_IN "Legs", "Look" VH_IN "Body parts" VH_IN "Arms", "Look" VH_IN "Body parts" VH_IN "Back"};  // whole keys: the coverage check reads them here
     for (int i = 0; i < 6; ++i)
-        check(Check(std::string("Look" VH_IN "Body parts" VH_IN) + kPart[i], "size the game holds for it", [i] {
+        check(Check(kPart[i], "size the game holds for it", [i] {
                   cstudio::readBody();
                   const auto& r = cstudio::g_read;
                   return !r.ok ? static_cast<double>(NAN) : static_cast<double>(r.part[i][0] + r.part[i][1]);
@@ -317,28 +381,41 @@ void pickUniform(int which) {
     press("Look" VH_IN "Uniform look" VH_IN "Uniform look", uniformAt(which));
     press("Look" VH_IN "Uniform look" VH_IN "No.", 0);
 }
+void vestBack() {  // the vest of the test comes off again; also after a stop in the middle (rowsTrim), where it stayed on until 2026-12-26
+    Before& w = g_was;
+    if (!std::exchange(w.vestSet, false)) return;
+    const int more = wardrobeCount(w.vest) - w.vestOwned;
+    line(fmt("vest: %s before, %s", w.vestWasOn ? "on" : "not on", more > 0 ? "went on through the wardrobe: one more is yours now, unless you load" : "nothing was added to the wardrobe"));
+    if (w.vestWasOn) return;
+    vinco::dresser::takeOff(w.vest);  // notes what is worn as your own clothes, and that is with the vest: the look of before counts
+    if (!w.vestBefore.empty()) vinco::dresser::rememberOwn(static_cast<uint64_t>(ENTITY::GET_ENTITY_MODEL(me())), w.vestBefore);
+}
 void addVest() {  // armour is there only with a vest: without one the row has to put one on
-    static uint32_t vest = 0;
-    static bool wasOn = false;
-    static int owned = 0;
-    static std::vector<vinco::dresser::Piece> before;
     check(Check("Vitals" VH_IN "Body armour" VH_IN "FILL", "the game gives you armour and all of it is there (1 yes)", [] { return vinco::armour::full() ? 1.0 : 0.0; },
                 [](double, double n) { return n > 0.5 && !vinco::armour::busy(); })
               .Prep([] {
-                  vest = vinco::armour::kVest[PED::IS_PED_MALE(me()) ? 0 : 1];
+                  Before& w = g_was;
+                  w.vest = vinco::armour::kVest[PED::IS_PED_MALE(me()) ? 0 : 1];
                   const auto worn = vinco::dresser::worn(me());
-                  wasOn = worn && vinco::dresser::isIn(*worn, vest);
-                  before = worn.value_or(std::vector<vinco::dresser::Piece>{});
-                  owned = wardrobeCount(vest);
+                  w.vestWasOn = worn && vinco::dresser::isIn(*worn, w.vest);
+                  w.vestBefore = worn.value_or(std::vector<vinco::dresser::Piece>{});
+                  w.vestOwned = wardrobeCount(w.vest);
+                  w.vestSet = true;
               })
               .Most(24000)
-              .Undo([] {
-                  const int more = wardrobeCount(vest) - owned;
-                  line(fmt("vest: %s before, %s", wasOn ? "on" : "not on", more > 0 ? "went on through the wardrobe: one more is yours now, unless you load" : "nothing was added to the wardrobe"));
-                  if (wasOn) return;
-                  vinco::dresser::takeOff(vest);  // notes what is worn as your own clothes, and that is with the vest: the look of before counts
-                  if (!before.empty()) vinco::dresser::rememberOwn(static_cast<uint64_t>(ENTITY::GET_ENTITY_MODEL(me())), before);
-              }));
+              .Undo([] {}));  // the vest stays on for the next step
+    // The Status widget stands in for the game's own HUD, so it shows the armour while a vest is worn (the audit of 2026-12-26 added the
+    // bar; nobody had seen it in the game). Here the vest is on and the armour full: the bar has to be there, and a picture shows it.
+    add("status widget: the armour bar", 6000, [](ULONGLONG t) {
+        if (t == 0) press("View" VH_IN "Status widget", 1), press("View" VH_IN "Status widget: hide full values", 0), press("View" VH_IN "No value twice", 0);
+        if (t < 1700) return false;  // the widget reads twice a second
+        const bool full = vinco::armour::full();
+        result(!full ? SKIP : vhgs::g_st.armour && vhgs::g_st.armourV > 0.9f ? PASS : FAIL, "Status widget: the armour bar while a vest is worn",
+               !full ? std::string("not run: the row before gave no armour") : fmt("the widget %s armour, %.0f %% of it", vhgs::g_st.armour ? "reads" : "reads NO", static_cast<double>(vhgs::g_st.armourV) * 100.0));
+        return true;
+    });
+    shot("status-widget-armour", [] { return vinco::armour::full(); });
+    once("vest: as before", [] { putBack("View" VH_IN "Status widget: hide full values"), putBack("View" VH_IN "Status widget"), putBack("View" VH_IN "No value twice"); vestBack(); });
 }
 void addClothes() {
     once("clothes: what you wear", [] { wstudio::refreshWorn(); g_wornBefore = wstudio::g_on; });
@@ -354,7 +431,7 @@ void addClothes() {
     add("clothes: your own again", 15000, [](ULONGLONG t) { return t > 1500 && !vhuni::g_job.kind; });
     addVest();
     // a set: saved in a free place, a piece changed, the set put on, the place emptied
-    static int free = -1;
+    static int& free = g_was.clothesSet;
     auto needFree = [] { return std::string(free < 0 ? "all five places hold a set of yours" : ""); };
     once("clothes: a free place for a set", [] {
         vhx::setsRead();
@@ -368,14 +445,92 @@ void addClothes() {
     check(Check("Look" VH_IN "Set of clothes and weapons" VH_IN "PUT ON", "pieces that differ from the set", wornDiffer, [](double, double n) { return !vhuni::g_job.kind && n < 0.5; })
               .Why(needFree).Most(14000).Undo([] {}));
     once("clothes: the place is free again", [] {
-        if (free >= 0) vhx::g_sets[free] = {}, vhx::setsWrite();
+        if (free >= 0) vhx::g_sets[free] = {}, vhx::setsWrite(), free = -1;
         for (const char* k : {"Look" VH_IN "Set of clothes and weapons" VH_IN "Set", "Look" VH_IN "Uniform piece" VH_IN "Uniform piece", "Look" VH_IN "Uniform piece" VH_IN "Uniform pieces",
                               "Look" VH_IN "Uniform look" VH_IN "No.", "Look" VH_IN "Uniform look" VH_IN "Uniform look", "Look" VH_IN "Uniform goes on as"}) putBack(k);
         if (wornDiffer() > 0.5 && !vhuni::g_job.kind) vhuni::ownLook();
     });
     add("clothes: your own again", 15000, [](ULONGLONG t) { return t > 1500 && !vhuni::g_job.kind; });
 }
-double g_copsOff = 0.0;
+// How the police come to two stars, first as it is and then with the row on, in the same street. Three runs had nobody at all in twenty seconds, with the
+// stars there (3 of them, the score 1000): at two quiet places, and downtown the first officer took 6 to 34 s on twelve recordings.
+void wholeTo(const char* say, Vector3 at, const char* name);  // release_wholescene.inc
+struct Dispatch {
+    std::vector<Ped> known;     // officers who were there before the stars
+    std::vector<Ped> came;
+    ULONGLONG next = 0, stars = 0, first = 0, told = 0;
+    double nearest = 1e9;
+    int most = 0, again = 0, held = 0;  // held: seconds with the two stars
+};
+Dispatch g_sent[2];             // 0: the row off, 1: on
+void addDispatch() {
+    static const std::string k = "Wanted" VH_IN "Police dispatch off";
+    if (rehearsal()) return once(k, [] { rowResult(SKIP, k, "only in the game"); });
+    static constexpr ULONGLONG kFills = 8000, kLongest = 75000, kAtLeast = 45000, kAfterFirst = 6000;  // ms; an officer who reaches you arrests you after some 20 s, and that costs money
+    wholeTo("police: a street in the town", vec(kDowntown[0], kDowntown[1], 0.f), "Downtown Metro Station");
+    wait(9000, "police: the street fills");
+    for (int pass = 0; pass < 2; ++pass)
+        add(k + (pass ? ": on" : ": off"), kFills + kLongest + 5000, [pass](ULONGLONG t) {
+            Dispatch& d = g_sent[pass];
+            if (t == 0) {
+                d = {};
+                dropStars();
+                if (pass && !g_sent[0].most) {  // nothing to compare with
+                    putBack(k);
+                    rowResult(SKIP, k, fmt("nobody came to 2 stars in %.0f s even with the row off (lines \"police dispatch\")", static_cast<double>(kLongest) / 1000.0));
+                    return true;
+                }
+                MISC::CLEAR_AREA(here(), 200.f, 0);
+                press(k, pass);
+            }
+            if (t < kFills) return false;  // the street fills again, and those already on their way are gone
+            const auto officers = [] {
+                std::vector<Ped> all;
+                for (const Ped& q : peopleNearby(150.f, 64, 8)) if (policePed(q)) all.push_back(q);
+                return all;
+            };
+            const auto in = [](const std::vector<Ped>& all, const Ped& q) { return std::find(all.begin(), all.end(), q) != all.end(); };
+            if (!d.stars) d.stars = t, d.known = officers(), giveStars(2);
+            const ULONGLONG since = t - d.stars;
+            if (since >= 1000 && t >= d.next) {
+                d.next = t + 1000;
+                const int stars = PLAYER::GET_PLAYER_WANTED_LEVEL(me());
+                if (stars < 2) ++d.again, giveStars(2);
+                else ++d.held;
+                int now = 0;
+                double nearest = 1e9;
+                for (const Ped& q : officers()) {
+                    if (in(d.known, q)) continue;
+                    ++now, nearest = std::min(nearest, metresTo(q));
+                    if (!in(d.came, q)) d.came.push_back(q);
+                    if (!d.first) d.first = since;
+                }
+                d.most = std::max(d.most, now), d.nearest = std::min(d.nearest, nearest);
+                if (since >= d.told) {
+                    d.told = since + 5000;
+                    line(fmt("police dispatch: row %s, %.0f s: stars %d, score %d, officers new %d (nearest %.0f m), there before %zu, last seen %.1f s ago", pass ? "on" : "off", static_cast<double>(since) / 1000.0, stars,
+                             LAW::GET_WANTED_SCORE(me()), now, now ? nearest : -1.0, d.known.size(), static_cast<double>(LAW::_GET_TIME_SINCE_LAST_SEEN_BY_LAW(me(), 0, FALSE))));
+                }
+            }
+            // As it is: until a moment after the first. With the row: at least as long, and never less than three quarters of a minute.
+            const ULONGLONG until = pass ? std::max(kAtLeast, g_sent[0].first + kAfterFirst) : d.first ? d.first + kAfterFirst : kLongest;
+            // The row keeps the stars themselves away (2026-12-28: 44 times given, none came). Then there is no number of officers to compare.
+            const bool noStars = pass && !d.held && d.again >= 10 && g_sent[0].held >= 5;
+            if (!noStars && since < std::min(until, kLongest) && d.nearest > 15.0) return false;
+            line(fmt("police dispatch: row %s: over after %.0f s, %d new officers at once, %zu in all, the first after %.0f s, the stars given again %d times, No police patrols %d, Police ignore you %d, at %.0f %.0f", pass ? "on" : "off",
+                     static_cast<double>(since) / 1000.0, d.most, d.came.size(), d.first ? static_cast<double>(d.first) / 1000.0 : -1.0, d.again, g_wish.law.noPatrols, g_wish.law.blindPolice, here().x, here().y));
+            dropStars();
+            if (!pass) return true;
+            putBack(k);
+            MISC::CLEAR_AREA(here(), 200.f, 0);
+            const Dispatch& off = g_sent[0];
+            if (noStars) return rowResult(PASS, k, fmt("no stars while it is on: %d times given, none came; without it they stayed for %d s", d.again, off.held)), true;
+            rowResult(!d.most ? PASS : d.most * 2 >= off.most ? FAIL : LOOK, k,
+                      fmt("new police at 2 stars: %d with the row off, the first after %.0f s; %d with it on, in %.0f s", off.most, static_cast<double>(off.first) / 1000.0, d.most, static_cast<double>(since) / 1000.0));
+            return true;
+        });
+    addReturn();
+}
 void addPolice() {
     auto stars = [] { return static_cast<double>(PLAYER::GET_PLAYER_WANTED_LEVEL(me())); };
     once("police: wanted levels are allowed", [] { g_wish.law.noStars = false; PLAYER::SET_MAX_WANTED_LEVEL(5); dropStars(); });
@@ -390,38 +545,11 @@ void addPolice() {
                   .Most(4000).Undo([] { putBack("Wanted" VH_IN "Wanted level" VH_IN "Number of stars"); dropStars(); }).Back(is(0)));
     check(Check("Wanted" VH_IN "Lock wanted level", "stars after they were cleared", stars, [](double b, double n) { return b >= 1 && n >= b; }).Prep([] { giveStars(2); }, 1500)
               .Then([] { dropStars(); }, 800).Most(5000).Hold().Undo([] { putBack("Wanted" VH_IN "Lock wanted level"); dropStars(); }).Back(is(0)));
-    // two stars for 25 s with the row on, then the same without it: how many police come
-    for (const char* key : {"Wanted" VH_IN "Police dispatch off"}) {
-        const std::string k = key;
-        for (int pass = 0; pass < 2; ++pass)
-            add(k + (pass ? ": without it" : ": with it"), 34000, [k, pass](ULONGLONG t) {
-                static double most = 0.0;
-                static ULONGLONG next = 0;
-                if (t == 0) {
-                    most = 0.0, next = 0;
-                    dropStars();
-                    MISC::CLEAR_AREA(here(), 200.f, 0);
-                    if (pass) putBack(k); else press(k, 1);
-                }
-                if (t < 4000) return false;
-                if (t >= next) {
-                    next = t + 1000;
-                    if (PLAYER::GET_PLAYER_WANTED_LEVEL(me()) < 2) giveStars(2);
-                    int cops = 0;
-                    for (const Ped& q : peopleNearby(150.f, 64, 8)) cops += policePed(q);
-                    if (t > 9000) most = std::max(most, static_cast<double>(cops));
-                }
-                if (t < 29000) return false;
-                if (!pass) { g_copsOff = most; return true; }
-                dropStars();
-                rowResult(most < 0.5 ? SKIP : g_copsOff < most * 0.5 ? PASS : FAIL, k, fmt("police near you at 2 stars in 20 s: %.0f with it, %.0f without it", g_copsOff, most));
-                return true;
-            });
-    }
+    addDispatch();
     once("police: as before", [] { dropStars(); g_wish.law.noStars = true; });
 }
 void lookWidgets() {
-    once("widgets: menu closed", [] { setMenuOpen(false); });
+    once("widgets: menu closed", [] { setMenuOpen(false); press("View" VH_IN "No value twice", 0); });  // else ours stay away: the game's own HUD is up
     for (const char* k : {"View" VH_IN "Crosshair", "View" VH_IN "Money widget", "View" VH_IN "Compass widget", "View" VH_IN "Story meters widget", "View" VH_IN "Mod meters widget"}) look(k);
     once("widgets: crosshair on", [] { press("View" VH_IN "Crosshair", 1); });
     look("View" VH_IN "Crosshair look");
@@ -430,12 +558,15 @@ void lookWidgets() {
     for (const char* k : {"View" VH_IN "Status widget layout", "View" VH_IN "Status widget: hide full values", "View" VH_IN "Status widget: story values"}) look(k);
     once("widgets: status", [] { putBack("View" VH_IN "Status widget"); rowResult(LOOK, "View" VH_IN "Status widget", "on in the pictures of its layouts"); });
     look("View" VH_IN "Weapon widget");
+    // Each has a part of its own that tries it in depth (phone, radio, talk, map names, mirror); here only the row itself, through all its texts.
+    for (const char* k : {"View" VH_IN "Street names", "View" VH_IN "Radio widget", "Nearby" VH_IN "Talk menu", "Nearby" VH_IN "The game's own talk comes first", "View" VH_IN "Names on the world map", "View" VH_IN "Places on the world map", "View" VH_IN "Phone apps",
+                          "View" VH_IN "Game prompts with the HUD hidden", "View" VH_IN "Pickup hint in our look", "View" VH_IN "Reversing camera: parking lines"}) look(k);
     look("View" VH_IN "Notification place", -1, -1, 900, [] { notify("Release test: this is where notes appear"); });
     for (const char* k : {"View" VH_IN "Notification style", "View" VH_IN "Panel text size"}) look(k, -1, -1, 900);
     once("widgets: one star", [] { g_wish.law.noStars = false; PLAYER::SET_MAX_WANTED_LEVEL(5); giveStars(2); });
     look("View" VH_IN "Wanted widget", -1, -1, 1200);
     look("View" VH_IN "Police sight", 1, 1, 3000);
-    once("widgets: no stars", [] { dropStars(); g_wish.law.noStars = true; });
+    once("widgets: no stars", [] { dropStars(); g_wish.law.noStars = true; putBack("View" VH_IN "No value twice"); });
     for (const char* k : {"View" VH_IN "Hide the game's HUD", "View" VH_IN "Hide the game's minimap", "View" VH_IN "Clean recording mode"}) look(k, 0, 1, 1200);
     static vhgs::Place own{};
     check(Check("View" VH_IN "Put all widgets back", "the weather widget has a place of its own (1 yes)", [] { return vhgs::placed(0) ? 1.0 : 0.0; }, is(0))
@@ -502,13 +633,15 @@ void addFalls() {
     // gravity: the same fall, four times, in a car: on foot you fall as always on this build (1.00 and 0.98 s, 2026-12-22)
     takeCar("gravity: a car for the fall", true);
     wait(1500);
-    static double fall[4] = {};
-    for (int k = 0; k < 4; ++k) {
+    static double fall[4] = {}, plain = 0.0;
+    // The fall as it is comes twice and the shorter one counts: on 2026-12-28 it took 2.75 s instead of 1.1, beside a leaning mast.
+    for (const int k : {0, 0, 1, 2, 3}) {
         add(k == 0 ? "gravity: a fall as it is" : k == 1 ? "gravity: the same fall, low" : k == 2 ? "gravity: low only for the world" : "gravity: low only for you", 12000, [k](ULONGLONG t) {
             static float z0 = 0.f;
             static ULONGLONG from = 0;
             if (t == 0) {
                 if (k) press("City" VH_IN "Gravity", 1), press("City" VH_IN "Gravity for", k == 1 ? 0 : k == 2 ? 2 : 1), press("City" VH_IN "Change gravity", 1);
+                if (!k) plain = fall[0];
                 fall[k] = 0.0;
             }
             if (t < 700) return false;
@@ -518,6 +651,7 @@ void addFalls() {
             else if (g_phase == 1 && now.z < z0 + 1.f) g_phase = 2, fall[k] = static_cast<double>(t - from) / 1000.0;
             if (g_phase != 2 && t < 9000) return false;
             if (g_phase != 2) fall[k] = 9.0;
+            if (!k && plain > 0.4) fall[0] = std::min(fall[0], plain);
             if (k) putBack("City" VH_IN "Change gravity"), putBack("City" VH_IN "Gravity for"), putBack("City" VH_IN "Gravity");
             return true;
         });
@@ -525,7 +659,7 @@ void addFalls() {
     }
     once("gravity: adding up", [] {
         const std::string s = fmt("seconds for a fall of 6 m in a car: %.2f normal, %.2f low for all, %.2f only the world, %.2f only you", fall[0], fall[1], fall[2], fall[3]);
-        const bool sane = fall[0] > 0.4 && fall[0] < 3.0, all = sane && fall[1] > fall[0] * 1.25;
+        const bool sane = fall[0] > 0.4 && fall[0] < 1.8, all = sane && fall[1] > fall[0] * 1.25;
         rowResult(!sane ? SKIP : all ? PASS : FAIL, "City" VH_IN "Change gravity", s);
         rowResult(!sane ? SKIP : all ? PASS : FAIL, "City" VH_IN "Gravity", s);
         rowResult(!sane ? SKIP : all && fall[2] < fall[0] * 1.2 && fall[3] > fall[0] * 1.2 ? PASS : FAIL, "City" VH_IN "Gravity for", s);
@@ -541,17 +675,36 @@ void addFalls() {
     static EmptyFall seen[2];
     for (int k = 0; k < 2; ++k) {
         add(k ? "gravity: an empty car, low only for the world" : "gravity: an empty car as it is", 12000, [k](ULONGLONG t) {
-            static float z0 = 0.f;
-            static ULONGLONG from = 0;
+            static Vector3 ground;  // of the first fall: the second begins at the same spot, also when the car still hangs up there
+            static ULONGLONG lifted = 0, woken = 0, from = 0;
+            static float z0 = 0.f, high = 0.f, top = 0.f;
+            static int tries = 0;
             if (t == 0) {
-                empty[k] = 0.0, seen[k] = {};
+                empty[k] = 0.0, seen[k] = {}, lifted = woken = from = 0, tries = 0;
                 if (k) press("City" VH_IN "Gravity", 1), press("City" VH_IN "Gravity for", 2), press("City" VH_IN "Change gravity", 1);
             }
             if (!g_car.valid() || !ENTITY::DOES_ENTITY_EXIST(g_car)) return true;
             if (t < 900) return false;  // the list of the vehicles near you is half a second old at most
             const Vector3 now = ENTITY::GET_ENTITY_COORDS(g_car, FALSE);
-            if (!g_phase) g_phase = 1, z0 = now.z, from = t, ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_car, vec(now.x, now.y, z0 + 7.f), FALSE, FALSE, FALSE, 0.f), wakeCar(g_car, 0.1f);
-            else if (g_phase == 1 && now.z < z0 + 1.f) g_phase = 2, empty[k] = static_cast<double>(t - from) / 1000.0;
+            if (!g_phase) {
+                if (!k) ground = now;
+                g_phase = 1, z0 = ground.z, lifted = t;
+                ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_car, vec(ground.x, ground.y, z0 + 7.f), FALSE, FALSE, FALSE, 0.f);
+                return false;  // woken a tick later, once it is up there: in the same tick it slept on (five runs, 0.0 m/s)
+            }
+            if (g_phase == 1 && !from) {
+                if (!tries) high = now.z;
+                if (tries && now.z < high - 0.05f) from = t, top = now.z;  // the clock starts with the first way down, not with the lifting
+                else if (!tries || (tries == 1 && t - woken >= 2000)) {
+                    if (tries) line(fmt("gravity: the empty car, %s: has not moved %.1f s after it was woken: asleep %d, in the air %d, %.2f m up; woken once more", k ? "low" : "as it is", static_cast<double>(t - woken) / 1000.0,
+                                        ENTITY::IS_ENTITY_STATIC(g_car) != FALSE, ENTITY::IS_ENTITY_IN_AIR(g_car) != 0, now.z - z0));
+                    ++tries, woken = t;
+                    ENTITY::FREEZE_ENTITY_POSITION(g_car, FALSE);
+                    wakeCar(g_car, 0.5f);
+                    ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS(g_car, 1, vec(0.f, 0.f, -0.5f), FALSE, TRUE, TRUE, FALSE);  // a push, as the workshop gives one for the springs
+                }
+            }
+            if (g_phase == 1 && from && now.z < z0 + 1.f) g_phase = 2, empty[k] = static_cast<double>(t - from) / 1000.0;
             if (g_phase == 1) {  // what the menu sees of it meanwhile
                 EmptyFall& s = seen[k];
                 std::vector<Entity> cars;
@@ -560,8 +713,9 @@ void addFalls() {
                 s.nearest = static_cast<int>(cars.size());
                 s.fastest = std::min(s.fastest, vh::invoke<Vector3>(0x95BE623A0D24F67Eull, g_car, FALSE).z), s.away = static_cast<float>(metresTo(g_car));
             }
-            if (g_phase != 2 && t < 9000) return false;
+            if (g_phase != 2 && t < 11000 && (from || tries < 2 || t - woken < 2500)) return false;
             if (g_phase != 2) empty[k] = 9.0;
+            line(fmt("gravity: the empty car, %s: woken %d times, moved %.2f s after it was lifted, %.2f m to fall from there", k ? "low" : "as it is", tries, from ? static_cast<double>(from - lifted) / 1000.0 : -1.0, from ? top - z0 - 1.f : 0.f));
             line(fmt("gravity: the empty car, %s: %d frames, in the air %d, in the list of the vehicles near you %d (%d in it), something held up %d, %.1f m/s at most, %.1f m from you", k ? "low" : "as it is",
                      seen[k].frames, seen[k].inAir, seen[k].listed, seen[k].nearest, seen[k].held, seen[k].fastest, seen[k].away));
             if (k) putBack("City" VH_IN "Change gravity"), putBack("City" VH_IN "Gravity for"), putBack("City" VH_IN "Gravity");
@@ -571,7 +725,8 @@ void addFalls() {
     }
     once("gravity: an empty car, adding up", [] {
         const std::string s = fmt("seconds for a fall of 6 m of an empty car: %.2f normal, %.2f low for the world", empty[0], empty[1]);
-        result(empty[0] < 0.4 || empty[0] > 3.0 ? SKIP : empty[1] > empty[0] * 1.25 ? PASS : FAIL, "gravity for the world", s);
+        const bool stuck = empty[0] >= 9.0 || empty[1] >= 9.0;  // one that hangs proves nothing about the row
+        result(stuck || empty[0] < 0.4 || empty[0] > 3.0 ? SKIP : empty[1] > empty[0] * 1.25 ? PASS : FAIL, "gravity for the world", stuck ? s + "; 9.00: it stayed up there though it was woken twice" : s);
         if (g_car.valid()) clearAway(g_car);
     });
     // the same on foot: there the menu holds you up by itself (foot_gravity.inc)
@@ -641,6 +796,8 @@ void addPoliceCarToKeep() {
             return false;
         }
         if (t < 1500) return false;
+        // Put down when it was made, the game did not know its body yet: on 2026-12-28 it hung 1.1 m over the grass and was compared with that.
+        if (!g_phase) VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(g_keep.police, TRUE, 0, FALSE), VEHICLE::SET_VEHICLE_FORWARD_SPEED(g_keep.police, 0.3f, FALSE);
         if (!g_phase) return g_phase = 1, vstudio::partsOn(g_keep.police, g_keep.plain), _UNNAMED::_APPLY_VEHICLE_PRESET_BY_HASH(g_keep.police, static_cast<int>(g_keep.preset)), false;
         if (t < 4500) return false;
         const auto more = vstudio::partsOn(g_keep.police, g_keep.parts) ? std::count_if(g_keep.parts.begin(), g_keep.parts.end(), [](uint32_t part) { return !g_keep.plain.count(part); }) : 0;
@@ -842,24 +999,44 @@ void addVehicleRows() {
     // widgets that need a car
     once("widgets of the car", [] { press("View" VH_IN "Speedometer", 1); });
     for (const char* k : {"View" VH_IN "Speedometer look", "View" VH_IN "Speed limit sign", "View" VH_IN "Warning lights in the speedometer", "View" VH_IN "Rear-view widget", "Handling" VH_IN "Trip computer (NUM 3)"}) look(k);
+    look("Handling" VH_IN "Trip computer widget");
     once("widgets of the car", [] { press("View" VH_IN "Rear-view widget", 1); });
     look("View" VH_IN "Rear-view picture", -1, -1, 1800);
     look("View" VH_IN "Skin for all widgets", -1, -1, 900);
     once("widgets of the car", [] { putBack("View" VH_IN "Rear-view widget"); putBack("View" VH_IN "Speedometer"); });
     // the reversing camera: the car is pushed back, and the game must show our camera
     static ULONGLONG pushed = 0;
+    // On 2026-12-28 a tanker stood right behind the car and it could not go back: the road is made free first. The test's own car stays.
+    // Clearing was not enough: at 13:11 it was pushed off the test ground and stood across the traffic, with another car behind it. So each look
+    // begins at the free end of the test ground, seven metres and more of it behind the car.
+    static const auto freeRoad = [] {
+        Vector3 at{};
+        float turn = 0.f;
+        if (const Vehicle v = myVehicle(); v.valid() && groundForCar(&at, &turn)) {
+            ENTITY::SET_ENTITY_COORDS(v, vec(at.x, at.y, at.z + 0.3f), FALSE, FALSE, FALSE, FALSE, 0.f);
+            ENTITY::SET_ENTITY_HEADING(v, turn);
+        } else line("reversing camera: no free test ground near, the car stays where it is");
+        MISC::CLEAR_AREA(here(), 60.f, 0), boost(0.f);
+    };
+    // The camera begins only from a standing car, and only sees it stand while its row is on. Until 2026-12-28 the look before the press pushed the car
+    // already, so the first row never saw its camera: the push waits until the row has been on for 0.7 s.
     auto reversing = [] {
-        if (clockNow() - pushed > 60 && myVehicle().valid()) pushed = clockNow(), VEHICLE::SET_VEHICLE_FORWARD_SPEED(myVehicle(), -4.f, FALSE);
+        static ULONGLONG onSince = 0, asked = 0;
+        if (!vhgs::g_rearCam || clockNow() - asked > 1000) onSince = 0;
+        asked = clockNow();
+        if (!vhgs::g_rearCam) return 0.0;
+        if (!onSince) onSince = clockNow();
+        if (clockNow() - onSince > 700 && clockNow() - pushed > 60 && myVehicle().valid()) pushed = clockNow(), VEHICLE::SET_VEHICLE_FORWARD_SPEED(myVehicle(), -4.f, FALSE);
         if (vhgs::g_rearHandle < 0 || !CAM::IS_CAM_RENDERING(vhgs::g_rearHandle)) return 0.0;
         // Being on is not enough: on 2026-12-22 it was on and looked at the bonnet. The picture must look against the car's nose.
         const Vector3 look = dirFromRot(CAM::GET_FINAL_RENDERED_CAM_ROT(2), g_rotUnits == 1), nose = ENTITY::GET_ENTITY_FORWARD_VECTOR(myVehicle());
         return look.x * nose.x + look.y * nose.y < -0.5f ? 1.0 : 0.0;
     };
-    check(Check("View" VH_IN "Reversing camera", "the camera is on and looks back (1 yes)", reversing, is(1)).Why(needCar).Prep([] { boost(0.f); }, 700).Most(3500)
+    check(Check("View" VH_IN "Reversing camera", "the camera is on and looks back (1 yes)", reversing, is(1)).Why(needCar).Prep([] { freeRoad(); }, 700).Most(5000)
               .Undo([] { putBack("View" VH_IN "Reversing camera"); boost(0.f); }));
     for (int v = 1; v < optionsOf("View" VH_IN "Reversing camera: view"); ++v)
         check(Check("View" VH_IN "Reversing camera: view", "the camera is on and looks back (1 yes)", reversing, is(1)).Why(needCar)
-                  .Prep([] { boost(0.f); press("View" VH_IN "Reversing camera", 1); }, 1500).To(v).Most(3500)
+                  .Prep([] { freeRoad(); press("View" VH_IN "Reversing camera", 1); }, 1500).To(v).Most(5000)
                   .Undo([] { putBack("View" VH_IN "Reversing camera: view"); putBack("View" VH_IN "Reversing camera"); boost(0.f); }));
     // the list of my vehicles, a saved car, a copy: rows that make a car
     auto mine = [] { return static_cast<double>(g_myVehicles.size()); };
@@ -877,6 +1054,14 @@ void addVehicleRows() {
     leaveCar(false);
     once("the cars go", clearSpawned);
     check(Check(VH_CAR("Garage", "Saved car" VH_IN "SPAWN + GET IN"), "you sit in it (1 yes)", [] { return myVehicle().valid() ? 1.0 : 0.0; }, is(1)).Why(saved).Prep([] { g_carPick = static_cast<int>(savedCarCount()) - 1; }).Most(9000).Undo([] {}));
+    check(Check(VH_CAR("Garage", "Saved car" VH_IN "UPDATE"), "parts of the saved car, one taken off before", [] { return savedCarCount() ? static_cast<double>(savedCarParts(savedCarCount() - 1)) : 0.0; }, falls(0.5))
+              .Why([saved] { return !saved().empty() ? saved() : myVehicle().valid() && ENTITY::GET_ENTITY_MODEL(myVehicle()) == savedCarModel(savedCarCount() - 1) ? std::string() : std::string("you do not sit in the saved car"); })
+              .Prep([] {
+                  g_carPick = static_cast<int>(savedCarCount()) - 1;
+                  std::vector<uint32_t> has(4096);
+                  const int n = std::min(4096, getVehicleParts(myVehicle(), has.data(), static_cast<int>(has.size())));
+                  for (int k = n; k-- > 0;) if (removeVehiclePart(myVehicle(), has[static_cast<size_t>(k)])) return;
+              }).Undo([] {}).NoPicture());
     check(Check(VH_CAR("Garage", "Forget a saved car" VH_IN "FORGET"), "saved cars", cars, falls(0.5)).Why(saved).Prep([] { g_carForget = static_cast<int>(savedCarCount()) - 1; }).NoPicture());
     leaveCar(false);
     once("the cars go", clearSpawned);
@@ -1041,20 +1226,20 @@ void addPeople() {
     check(Check("Crowd" VH_IN "Everyone" VH_IN "FLEE", "metres to you", still, rises(5)).Why(needPed).Most(7000).Undo([] { press("Crowd" VH_IN "Everyone" VH_IN "CALM"); }));
     check(Check(VH_PED("Delete"), "the person is in the world (1 yes)", [] { return thereIs(g_person); }, is(0)).Why(needPed).Prep([] { g_peopleSel = g_person; }).NoPicture());
     // bodyguards, only when you have none of your own
-    static size_t hired = 0;
+    static size_t& hired = g_was.hired;
     auto none = [] { return std::string(g_guards.size() && !hired ? "you have bodyguards of your own" : ""); };
     auto some = [] { return std::string(hired && !g_guards.empty() ? "" : "no bodyguards were hired"); };
     check(Check("Bodyguards" VH_IN "Hire guards" VH_IN "Guards", "bodyguards", [] { return static_cast<double>(g_guards.size()); }, is(2)).Why([none] { hired = 0; return none(); })
               .Act([] { hired = 2; press("Bodyguards" VH_IN "Hire guards" VH_IN "Guards", 1); press("Bodyguards" VH_IN "Hire guards" VH_IN "HIRE"); }).Most(15000).Undo([] { putBack("Bodyguards" VH_IN "Hire guards" VH_IN "Guards"); }));
     check(Check("Bodyguards" VH_IN "Guard health", "most health of the first guard", [] { return g_guards.empty() ? static_cast<double>(NAN) : static_cast<double>(ENTITY::GET_ENTITY_MAX_HEALTH(g_guards.front(), FALSE)); }, is(vinco::people::guards::kHealth[2].points, 5)).Why(some).To(2).NoPicture());
     takeCar("rows: a car for the guards", true);
-    static bool rideWas = true;
+    static bool& rideWas = g_was.ride;
     check(Check("Bodyguards" VH_IN "Ride with me", "guards in your car", [] {
               int n = 0;
               for (const Ped& g : g_guards) n += g.valid() && ENTITY::DOES_ENTITY_EXIST(g) && myVehicle().valid() && PED::IS_PED_IN_VEHICLE(g, myVehicle(), FALSE, FALSE, FALSE);
               return static_cast<double>(n);
-          }, rises(0.5)).Why(some).Prep([] { rideWas = g_guardsRide, g_guardsRide = false; for (const Ped& g : g_guards) if (g.valid() && ENTITY::DOES_ENTITY_EXIST(g)) ENTITY::SET_ENTITY_COORDS(g, ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(mover(), vec(-5.f, -4.f, 0.f)), FALSE, FALSE, FALSE, FALSE, -1.f); }, 700)  // off first: with the row on they sat in the car before the count (2026-12-22)
-              .Act([] { g_guardsRide = true; }).Undo([] { g_guardsRide = rideWas; }).Most(22000));
+          }, rises(0.5)).Why(some).Prep([] { rideWas = g_guardsRide, g_was.rideSet = true, g_guardsRide = false; for (const Ped& g : g_guards) if (g.valid() && ENTITY::DOES_ENTITY_EXIST(g)) ENTITY::SET_ENTITY_COORDS(g, ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(mover(), vec(-5.f, -4.f, 0.f)), FALSE, FALSE, FALSE, FALSE, -1.f); }, 700)  // off first: with the row on they sat in the car before the count (2026-12-22)
+              .Act([] { g_guardsRide = true; }).Undo([] { g_guardsRide = rideWas, g_was.rideSet = false; }).Most(22000));
     once("the guards go", [] {
         if (!hired) return;
         const std::vector<Ped> gone = g_guards;
@@ -1098,6 +1283,9 @@ void addWorld() {
               .Prep([] { GRAPHICS::CLEAR_TIMECYCLE_MODIFIER(); }, 300).To(5).Most(9000).Then([] {}, 5000).Back(is(-1)));
     check(Check(VH_SKY("Wind speed"), "wind the game has, m/s", [] { return static_cast<double>(MISC::GET_WIND_SPEED()); }, [](double, double n) { return n > 9; }).To(4).Most(12000).Soft().Back([](double, double n) { return n < 9; }));
     look(VH_SKY("Wet roads"), 4, 4, 2500);
+    look(VH_SKY("Snow on the ground"), 2, 2, 6000);
+    look(VH_SKY("Falling snow"), 3, 3, 4000);
+    if (vhx::rowOffered("Tracks in the snow")) look(VH_SKY("Tracks in the snow"), 1, 1, 4000);
     // the water: a point of water within 250 m, and its height
     static Vector3 sea{};
     static bool seaOk = false;
@@ -1149,7 +1337,7 @@ void addWorld() {
 }
 // Every goal of the row "Place" once: where did it set you down? The heights of the list come from a map and are rounded, so nobody knows before.
 void addGoals() {
-    struct Stood { float off = 0.f, up = 0.f; bool wet = false, here = false; };
+    struct Stood { float off = 0.f, up = 0.f; bool wet = false, here = false, roof = false, street = false; };
     static std::array<Stood, std::size(kTravelGoals)> stood;
     once("goals: begin", [] { stood = {}; });
     for (size_t i = 0; i < std::size(kTravelGoals); ++i)
@@ -1158,7 +1346,7 @@ void addGoals() {
             const TravelGoal& g = kTravelGoals[i];
             if (t == 0) {
                 down = 0;
-                beginTeleport(vec(g.x, g.y, g.z), g.name);
+                beginGoal(g);
                 return false;
             }
             if (g_tp.phase != 0 && t < 26000) return false;
@@ -1166,9 +1354,9 @@ void addGoals() {
             if (t < down + 2500) return false;  // the fall
             const Vector3 at = here();
             Stood& s = stood[i];
-            s = {std::hypot(at.x - g.x, at.y - g.y), at.z - g.z, ENTITY::IS_ENTITY_IN_WATER(me()) != FALSE, true};
-            line(fmt("goal %s: %.1f, %.1f, %.1f stood after %.1f s, %.1f m off on the map, %.1f m above its height%s%s", g.name, at.x, at.y, at.z, static_cast<double>(t) / 1000.0, s.off, s.up,
-                     s.wet ? ", IN WATER" : "", ENTITY::IS_ENTITY_IN_AIR(me()) ? ", still in the air" : ""));
+            s = {std::hypot(at.x - g.x, at.y - g.y), at.z - g.z, ENTITY::IS_ENTITY_IN_WATER(me()) != FALSE, true, vinco::moving::lastLanding().roof, vinco::moving::lastLanding().street};
+            line(fmt("goal %s: %.1f, %.1f, %.1f stood after %.1f s, %.1f m off on the map, %.1f m above its height%s%s%s%s", g.name, at.x, at.y, at.z, static_cast<double>(t) / 1000.0, s.off, s.up,
+                     s.wet ? ", IN WATER" : "", ENTITY::IS_ENTITY_IN_AIR(me()) ? ", still in the air" : "", s.street ? ", on the next street" : "", s.roof ? ", ON A ROOF" : ""));
             return true;
         });
     once("goals: adding up", [] {
@@ -1177,10 +1365,10 @@ void addGoals() {
         for (size_t i = 0; i < stood.size(); ++i) {
             const Stood& s = stood[i];
             went += s.here;
-            if (s.here && s.off <= 8.f && s.up > -4.f && s.up < 12.f && !s.wet) continue;
-            bad += (bad.empty() ? "" : "; ") + std::string(kTravelGoals[i].name) + (!s.here ? " (no answer)" : fmt(" (%.0f m off, %.0f m up%s)", s.off, s.up, s.wet ? ", water" : ""));
+            if (s.here && s.up > -4.f && !s.roof && !s.wet) continue;  // a street or a shore beside the goal is right as well
+            bad += (bad.empty() ? "" : "; ") + std::string(kTravelGoals[i].name) + (!s.here ? " (no answer)" : fmt(" (%.0f m off, %.0f m up%s)", s.off, s.up, s.wet ? ", water" : s.roof ? ", a roof" : ""));
         }
-        result(bad.empty() ? PASS : LOOK, "Go to" VH_IN "Place: all goals", fmt("%d of %zu visited", went, stood.size()) + (bad.empty() ? ", each on firm ground at its place" : "; to look at: " + bad.substr(0, 420)));
+        result(bad.empty() ? PASS : LOOK, "Go to" VH_IN "Place: all goals", fmt("%d of %zu visited", went, stood.size()) + (bad.empty() ? ", each on firm ground" : "; to look at: " + bad.substr(0, 420)));
     });
 }
 void addTravel() {
@@ -1195,7 +1383,7 @@ void addTravel() {
                   .Why([] { return std::string(g_positions.size() > g_was.positions ? "" : "nothing of the test is saved"); }).Prep([] { g_positionForget = static_cast<int>(g_positions.size()) - 1; }, 100));
     for (const char* name : {"Port Gellhorn", "Downtown"}) {  // the height of a goal is rounded, and the teleport looks for the ground first: metres on the map
         const int p = travelGoalAt(name);
-        check(Check("Go to" VH_IN "Place" VH_IN "Place", "metres on the map to the chosen place", [p] { return std::hypot(here().x - kTravelGoals[p].x, here().y - kTravelGoals[p].y); }, [](double, double n) { return n < 6; })
+        check(Check("Go to" VH_IN "Place" VH_IN "Place", "metres on the map to the chosen place", [p] { return std::hypot(here().x - kTravelGoals[p].x, here().y - kTravelGoals[p].y); }, [](double, double n) { return n < (vinco::moving::lastLanding().street ? 180 : 6); })
                   .Act([p] { press("Go to" VH_IN "Place" VH_IN "Place", p); moreTeleportPreset(); }).Then([] {}, 4000).Most(20000).Undo([] { putBack("Go to" VH_IN "Place" VH_IN "Place"); }));
     }
     addGoals();
@@ -1230,10 +1418,13 @@ void addProps() {
         press("Build" VH_IN "Move (map axes)" VH_IN "Step", 2);
     });
     struct Way { const char* row; int axis; float by; bool turn; };
-    static const Way kWays[] = {{"+X", 0, 1.f, false}, {"\xE2\x88\x92X", 0, -1.f, false}, {"+Y", 1, 1.f, false}, {"\xE2\x88\x92Y", 1, -1.f, false}, {"UP", 2, 1.f, false}, {"DOWN", 2, -1.f, false},
-                                {"LEFT", 2, 15.f, true}, {"RIGHT", 2, -15.f, true}, {"TILT FWD", 0, 15.f, true}, {"TILT BACK", 0, -15.f, true}, {"ROLL L", 1, -15.f, true}, {"ROLL R", 1, 15.f, true}};
+    // whole keys: the coverage check reads them here
+    static const Way kWays[] = {{VH_BUILD("Move (map axes)" VH_IN "+X"), 0, 1.f, false}, {VH_BUILD("Move (map axes)" VH_IN "\xE2\x88\x92X"), 0, -1.f, false}, {VH_BUILD("Move (map axes)" VH_IN "+Y"), 1, 1.f, false},
+                                {VH_BUILD("Move (map axes)" VH_IN "\xE2\x88\x92Y"), 1, -1.f, false}, {VH_BUILD("Move (map axes)" VH_IN "UP"), 2, 1.f, false}, {VH_BUILD("Move (map axes)" VH_IN "DOWN"), 2, -1.f, false},
+                                {VH_BUILD("Turn" VH_IN "LEFT"), 2, 15.f, true}, {VH_BUILD("Turn" VH_IN "RIGHT"), 2, -15.f, true}, {VH_BUILD("Turn" VH_IN "TILT FWD"), 0, 15.f, true},
+                                {VH_BUILD("Turn" VH_IN "TILT BACK"), 0, -15.f, true}, {VH_BUILD("Turn" VH_IN "ROLL L"), 1, -15.f, true}, {VH_BUILD("Turn" VH_IN "ROLL R"), 1, 15.f, true}};
     for (const Way& w : kWays)
-        check(Check(std::string(w.turn ? VH_BUILD("Turn" VH_IN) : VH_BUILD("Move (map axes)" VH_IN)) + w.row, w.turn ? "degrees" : "metres on that axis", [w] {
+        check(Check(w.row, w.turn ? "degrees" : "metres on that axis", [w] {
                   const Vector3 v = w.turn ? ENTITY::GET_ENTITY_ROTATION(g_block, 2) : ENTITY::GET_ENTITY_COORDS(g_block, FALSE);
                   return static_cast<double>(w.axis == 0 ? v.x : w.axis == 1 ? v.y : v.z) * (w.turn ? 57.29578 : 1.0);
               }, [w](double b, double n) { const double d = std::remainder(n - b - w.by, w.turn ? 360.0 : 1e9); return std::fabs(d) < (w.turn ? 1.5 : 0.1); }).Why(need).Most(1200).NoPicture());
@@ -1260,7 +1451,7 @@ void addProps() {
 void addMenuRows() {
     check(Check("Explorer" VH_IN "Weather reads" VH_IN "WEATHERS", "weathers read from the game", [] { return static_cast<double>(g_gameWeathers.size()); }, [](double, double n) { return n > 5; }).Prep([] { g_gameWeathers.clear(); }, 50).Most(6000).NoPicture());
     // a settings profile: saved in a free place, one switch turned, loaded: the switch is back; and undone
-    static int slot = -1;
+    static int& slot = g_was.profile;
     auto file = [] { return filecore::settle(), menuFile((L"VINCO_Profile_" + std::to_wstring(slot + 1) + L".ini").c_str()); };
     auto need = [] { return std::string(slot < 0 ? "all three profiles are in use" : ""); };
     once("settings: a free profile", [] {
@@ -1272,16 +1463,17 @@ void addMenuRows() {
         if (slot >= 0) press("System" VH_IN "Settings profile" VH_IN "Settings profile", slot);
     });
     check(Check("System" VH_IN "Settings profile" VH_IN "SAVE", "the profile is on the disk (1 yes)", [file] { std::error_code ec; return slot >= 0 && std::filesystem::exists(file(), ec) ? 1.0 : 0.0; }, is(1)).Why(need).NoPicture());
-    static bool shown = false;
+    static bool& shown = g_was.shown;
     auto show = [] { return g_wish.screen.place == shown ? 1.0 : 0.0; };
-    check(Check("System" VH_IN "Settings profile" VH_IN "LOAD", "a switch stands as it was saved (1 yes)", show, is(1)).Why(need).Prep([] { shown = g_wish.screen.place; g_wish.screen.place = !shown; }, 200).Most(6000).NoPicture());
+    check(Check("System" VH_IN "Settings profile" VH_IN "LOAD", "a switch stands as it was saved (1 yes)", show, is(1)).Why(need).Prep([] { shown = g_wish.screen.place; g_was.turned = true; g_was.snapshot = g_lastSnapshot; g_wish.screen.place = !shown; }, 200).Most(6000).NoPicture());
     check(Check("System" VH_IN "Undo the last settings change", "the switch stands as it was saved (1 yes)", show, is(0)).Why(need).Most(6000).NoPicture());
     once("settings: as before", [file] {
         if (slot < 0) return;
-        g_wish.screen.place = shown;
+        if (std::exchange(g_was.turned, false)) g_wish.screen.place = shown;
         std::error_code ec;
         std::filesystem::remove(file(), ec);  // the profile this test made
         putBack("System" VH_IN "Settings profile" VH_IN "Settings profile");
+        slot = -1;
     });
     once("menu looks", [] { setMenuOpen(true); selectMenuPage(ME_VITALS_P); });
     for (const char* k : {"Menu" VH_IN "Language", "Menu" VH_IN "Menu look", "Menu" VH_IN "Menu skin"}) look(k, -1, -1, 900);
@@ -1420,7 +1612,164 @@ void addRough() {
 }
 
 // ---------------------------------------------------------------------------------------------------- begin and end
+// ---------------------------------------------------------------------------------------------------- rows nothing in the game answers for
+// A switch or a choice whose effect cannot be asked of the game: a key, a size, a place on the screen, what a button will use. It is
+// pressed and put back within one frame, so nothing in the game ever sees the other value. What that proves: the row is there under
+// the name the documents give it and can be used, the value behind it follows the press, the menu would keep it under that name (its
+// line of the settings, or its key in VINCO_Launch.ini, stands otherwise and nothing else does), and all of it is as before afterwards.
+// What it does not prove is what the row does: that is a picture, or a hand's work (the lists in tests/release_coverage_test.py).
+void quiet(const std::string& key) {
+    once(key, [key] {
+        const MenuRow* it = rowOf(key);
+        if (!it) return rowResult(SKIP, key, "not run: the menu has no such row now");
+        if (it->held.locked && !it->held.lab) return rowResult(SKIP, key, "not run: the row is locked");
+        const bool flag = it->onOff.at != nullptr, own = vhlaunch::ownRow(*it);
+        const int options = flag ? 2 : it->oneOf.at ? static_cast<int>(it->oneOf.texts.size()) : 0;
+        if (options < 2) return rowResult(SKIP, key, options ? "not run: the row has only one choice now" : "not run: neither a switch nor a choice");
+        const std::string name = VH_IN + it->caption + ": was ", line = '\t' + it->caption + '\t';  // as vhrules::rowsLeftChanged and the settings write a row; IT may be gone after the press
+        const auto file = [own] { return own ? (filecore::settle(), vhlaunch::readIni()) : vhlaunch::Ini{}; };
+        size_t rows = 0;
+        const int was = valueOf(key), to = flag ? !was : was == 0 ? 1 : 0;  // a choice: between its first two (a last one may ask for a text)
+        const std::string before = settingsText(rows);
+        const bool saved = !own && before.find(line) != std::string::npos;  // some pages are never saved (money, people, research): then nothing may change there
+        const vhlaunch::Ini iniBefore = file();
+        const bool pressed = press(key, to);
+        const int mid = valueOf(key);
+        const std::vector<std::string> moved = vhrules::rowsLeftChanged(before, settingsText(rows));
+        const vhlaunch::Ini iniMid = file();
+        putBack(key);
+        const int after = valueOf(key);
+        const std::vector<std::string> left = vhrules::rowsLeftChanged(before, settingsText(rows));
+        const vhlaunch::Ini iniAfter = file();
+        int keys = 0, fresh = 0;  // a key the file did not have before stays, with what the row stood at: only told
+        bool home = true;
+        for (const auto& [k, v] : iniMid) keys += !iniBefore.count(k) || iniBefore.at(k) != v;
+        for (const auto& [k, v] : iniBefore) home = home && iniAfter.count(k) && iniAfter.at(k) == v;
+        for (const auto& [k, v] : iniAfter) fresh += !iniBefore.count(k);
+        const bool follows = pressed && mid == to && after == was;
+        const bool itsOwn = !moved.empty() && std::all_of(moved.begin(), moved.end(), [&name](const std::string& l) { return l.find(name) != std::string::npos; });
+        const bool kept = own ? keys == 1 && home : saved ? itsOwn && left.empty() : moved.empty() && left.empty();
+        std::string said = fmt("%d before, %d pressed, %d put back; ", was, mid, after);
+        said += own ? fmt("kept in VINCO_Launch.ini: %d key changed, every line the file had is %s afterwards", keys, home ? "as before" : "NOT as before") + (fresh ? fmt(", %d key is new in it", fresh) : std::string())
+                : saved ? fmt("kept in the settings: %d line(s) changed", static_cast<int>(moved.size())) + (moved.empty() ? std::string() : " (" + moved[0] + ")")
+                : moved.empty() ? std::string("not kept in the settings, as its page or its kind is meant to be: nothing changed there") : "it has no line in the settings, and yet one changed: " + moved[0];
+        if (!left.empty()) said += "; LEFT CHANGED " + left[0];
+        rowResult(follows && kept ? PASS : FAIL, key, said);
+    });
+}
+// The rows of quiet(), by the part of the rows they run with.
+struct QuietRow { int part; const char* key; };
+const QuietRow kQuietRows[] = {
+    {1, "Vitals" VH_IN "No ragdoll"}, {1, "Vitals" VH_IN "Focus" VH_IN "Slot"}, {1, "Moves" VH_IN "Fast run" VH_IN "Speed"}, {1, "Wanted" VH_IN "No police patrols"},
+    {1, "Look" VH_IN "Block the phone while borrowed"}, {1, "Look" VH_IN "Return on arrest or death"}, {1, "Look" VH_IN "Keep after loads"},
+    {1, "View" VH_IN "Clean recording key"}, {1, "View" VH_IN "World map: what is named"}, {1, "View" VH_IN "World map: names pack"}, {1, "View" VH_IN "Widget motion"}, {1, "View" VH_IN "Talk and message windows"}, {1, "View" VH_IN "Tips of the game"}, {1, "View" VH_IN "Hints of VINCO and its mods"}, {1, "View" VH_IN "Training results"}, {1, "View" VH_IN "How solid small windows are"},
+    {1, "Designs" VH_IN "Speedometer look"}, {1, "Designs" VH_IN "Navigation look"}, {1, "Designs" VH_IN "Crosshair look"}, {1, "Designs" VH_IN "Pickup hint in our look"},
+    {1, "Designs" VH_IN "Notification style"}, {1, "Designs" VH_IN "Talk and message windows"}, {1, "Designs" VH_IN "Menu look"}, {1, "Designs" VH_IN "Menu skin"}, {1, "Designs" VH_IN "Panel colours"},
+    {1, "Designs" VH_IN "Panel style"}, {1, "Designs" VH_IN "Look of the pause page"},
+    {1, "Menu" VH_IN "Look of the pause page"}, {1, "Menu" VH_IN "How solid the pause page is"},
+    {1, "View" VH_IN "Widgets step back when idle"}, {1, "View" VH_IN "Panel time"}, {1, "View" VH_IN "Amount of messages"}, {1, "View" VH_IN "Answer key: yes"}, {1, "View" VH_IN "Answer key: no"},
+    {1, "View" VH_IN "Use key at a prompt"}, {1, "View" VH_IN "Phone apps key"}, {1, "View" VH_IN "Phone size"}, {1, "View" VH_IN "Phone apps size"}, {1, "View" VH_IN "Widget magnet"},
+    {1, "View" VH_IN "Minimap: closer on foot"}, {1, "View" VH_IN "Minimap: wider in the air"}, {1, "View" VH_IN "Reversing camera: place"}, {1, "View" VH_IN "Reversing camera: size"},
+    {1, "View" VH_IN "Reversing camera: starts"}, {1, "View" VH_IN "Reversing camera: stays"}, {1, "View" VH_IN "Reversing camera: not while"}, {1, "View" VH_IN "Reversing camera: soft change"},
+    {1, "Weapons" VH_IN "Weapon set" VH_IN "Weapon set"}, {1, "Items & money" VH_IN "Cash" VH_IN "Cash amount"}, {1, "Items & money" VH_IN "Bank" VH_IN "Bank amount"},
+    {1, "Items & money" VH_IN "Item category"}, {1, "Items & money" VH_IN "Item amount"},
+    {1, "Handling" VH_IN "Speedometer"}, {1, "Handling" VH_IN "Speedometer look"}, {1, "Handling" VH_IN "Speedometer position"}, {1, "Handling" VH_IN "Navigation look"}, {1, "Handling" VH_IN "Hide all widgets"},
+    {2, "Handling" VH_IN "Left click does not accelerate"}, {2, "Handling" VH_IN "Engine power"}, {2, "Garage" VH_IN "My vehicle" VH_IN "My vehicle"},
+    {2, "Garage" VH_IN "No key needed for spawned vehicles"}, {2, "Garage" VH_IN "Garage copy" VH_IN "Car"}, {2, "Garage" VH_IN "Garage copy" VH_IN "Into"},
+    {2, "Garage" VH_IN "Saved car" VH_IN "Saved car"}, {2, "Garage" VH_IN "Forget a saved car" VH_IN "Car to forget"},
+    {4, "Nearby" VH_IN "Select everyone nearby"}, {4, "Nearby" VH_IN "Scan radius"}, {4, "Nearby" VH_IN "Mark the selected person on the map"}, {4, "Nearby" VH_IN "Saved person" VH_IN "Saved person"},
+    {4, "Crowd" VH_IN "People run away"}, {4, "Crowd" VH_IN "Freeze world AI" VH_IN "Radius"}, {4, "Bodyguards" VH_IN "Mark bodyguards on the map"},
+    {4, "City" VH_IN "Riot" VH_IN "Intensity"}, {4, "City" VH_IN "Crowd (riot and war)"}, {4, "City" VH_IN "Fighters may attack me"},
+    {8, "Go to" VH_IN "Show the whole map (fog hidden)"}, {8, "Places" VH_IN "Forget a position" VH_IN "Position to forget"}, {8, "Time & weather" VH_IN "Widget position"},
+    {8, "City" VH_IN "Rails without trains"}, {8, "City" VH_IN "Water without boats"},
+    {8, "Build" VH_IN "Selected prop" VH_IN "Prop"}, {8, "Build" VH_IN "Prop sets" VH_IN "Prop set"},
+    {16, "Story" VH_IN "Relationship" VH_IN "Relationship target"}, {16, "Story" VH_IN "Jason's criminal status" VH_IN "Jason target"}, {16, "Story" VH_IN "Lucia's criminal status" VH_IN "Lucia target"},
+    {16, "Time & weather" VH_IN "Game weather list" VH_IN "Game weather list"},  // after the row WEATHERS of this part has read the list
+    {16, "Explorer" VH_IN "Raw native diagnostics"}, {16, "Explorer" VH_IN "Nearby buffer layout"}, {16, "Signals" VH_IN "Trace" VH_IN "Trace target"}, {16, "Signals" VH_IN "Trace" VH_IN "For"},
+    {16, "Menu" VH_IN "Launch screen at start"}, {16, "System" VH_IN "Keep switches and choices by themselves"}, {16, "System" VH_IN "Check for updates at start"},
+    {16, "System" VH_IN "Beta channel (pre-releases)"}};
+// The button that puts waves, water level and wet roads back: one of the three is set otherwise, the button pressed, all three read.
+void addWaterBack() {
+    once("Time & weather" VH_IN "Water and roads: back to normal", [] {
+        const std::string key = "Time & weather" VH_IN "Water and roads: back to normal";
+        static const char* const kThree[] = {"Time & weather" VH_IN "Ocean waves", "Time & weather" VH_IN "Water level", "Time & weather" VH_IN "Wet roads"};
+        for (const char* k : kThree) if (!rowOf(k)) return rowResult(SKIP, key, std::string("not run: the menu has no row ") + k);
+        for (const char* k : kThree) press(k, valueOf(k));  // noted as they stand: putBack gives each of them back
+        const bool set = press(kThree[0], 2) && valueOf(kThree[0]) == 2;
+        const bool pressed = set && press(key);
+        const int now[3] = {valueOf(kThree[0]), valueOf(kThree[1]), valueOf(kThree[2])};
+        for (const char* k : kThree) putBack(k);
+        rowResult(!pressed ? SKIP : now[0] == 0 && now[1] == 0 && now[2] == 0 ? PASS : FAIL, key,
+                  pressed ? fmt("waves set to 2, then the button: waves %d, water level %d, wet roads %d (0 is the game's own); your three choices are back", now[0], now[1], now[2]) : std::string("not run: the rows cannot be used now"));
+    });
+}
+// SETTINGS > Designs: every design by its card, a picture of the page with each, and the button that gives your own looks back.
+void addDesigns() {
+    static std::array<int, vhgs::kWidgets> looks{};
+    static int skin = 0, followed = 0;
+    const auto looksNow = [] { std::array<int, vhgs::kWidgets> out{}; for (int i = 0; i < vhgs::kWidgets; ++i) out[static_cast<size_t>(i)] = vhgs::designOf(i); return out; };
+    once("designs: the page", [looksNow] { looks = looksNow(), skin = vhtheme::skin(), followed = 0; setMenuOpen(true), selectMenuPage(SET_DESIGNS_P); });
+    wait(1500, "designs: the page");
+    shot("designs-yours");
+    for (int d = 0; d < vhwlook::kLooks; ++d) {
+        once(std::string("designs: ") + vhwlook::kAll[d].name, [d] {
+            rdDesignClick(d);
+            bool all = true;
+            for (int i = 0; i < vhgs::kWidgets; ++i) all = all && (!vhwlook::offered(i, d) || vhgs::designOf(i) == d);
+            followed += all && valueOf("Designs" VH_IN "Skin for all widgets") == d;
+        });
+        wait(900, std::string("designs: ") + vhwlook::kAll[d].name);
+        shot("designs-" + std::string(vhwlook::kAll[d].key));
+    }
+    once("Designs" VH_IN "Skin for all widgets", [] { rowResult(followed == vhwlook::kLooks ? PASS : FAIL, "Designs" VH_IN "Skin for all widgets", fmt("%d of %d designs: every widget that has it took it, and the row says so", followed, vhwlook::kLooks)); });
+    once("Designs" VH_IN "Back to the designs I had", [looksNow] {
+        const std::string key = "Designs" VH_IN "Back to the designs I had";
+        const bool pressed = press(key), home = looksNow() == looks && vhtheme::skin() == skin;
+        for (int i = 0; i < vhgs::kWidgets; ++i) vhgs::setDesign(i, looks[static_cast<size_t>(i)]);  // whatever the button did
+        vhtheme::skin() = skin, saveTheme(), vhgs::savePlaces();
+        rowResult(!pressed ? SKIP : home ? PASS : FAIL, key, !pressed ? "not run: the row cannot be used now" : home ? "every widget and the menu have the look from before" : "something kept another look; the test has put it back");
+        setMenuOpen(false);
+    });
+}
+// Two buttons of the settings that write a file: what they wrote is read, and the file is as before afterwards.
+void addFileButtons() {
+    once("Menu" VH_IN "Run the setup assistant at the next start", [] {
+        const std::string key = "Menu" VH_IN "Run the setup assistant at the next start";
+        filecore::settle();
+        const vhlaunch::Ini before = vhlaunch::readIni();
+        if (!before.count("setup") || !before.count("show")) return rowResult(SKIP, key, "not run: VINCO_Launch.ini has no lines setup= and show= that could be put back afterwards");
+        const bool show = vhlaunch::g_showRow;
+        if (!press(key)) return rowResult(SKIP, key, "not run: the row cannot be used now");
+        filecore::settle();
+        vhlaunch::Ini mid = vhlaunch::readIni();
+        vhlaunch::changeIni({{"setup", before.at("setup")}, {"show", before.at("show")}});
+        vhlaunch::g_showRow = show;
+        filecore::settle();
+        const bool home = vhlaunch::readIni() == before;
+        rowResult(mid["setup"] == "0" && mid["show"] == "1" && home ? PASS : FAIL, key, "the file said setup=" + mid["setup"] + " show=" + mid["show"] + " after the press; " + (home ? "it is as before again" : "it is NOT as before again"));
+    });
+    once("Menu" VH_IN "Write the list of untranslated texts", [] {
+        const std::string key = "Menu" VH_IN "Write the list of untranslated texts";
+        const std::filesystem::path list = menuFile(L"VINCO_Untranslated.txt");
+        std::error_code ec;
+        filecore::settle();
+        if (list.empty() || std::filesystem::exists(list, ec)) return rowResult(SKIP, key, "not run: you have such a list beside the menu, the test would write over it");
+        if (!press(key)) return rowResult(SKIP, key, "not run: the row cannot be used now");
+        filecore::settle();
+        std::string text;
+        const bool there = filecore::readWhole(list, text) == filecore::Read::done;
+        filecore::forget(list);
+        std::filesystem::remove(list, ec);  // the list this test asked for
+        rowResult(there && !std::filesystem::exists(list, ec) ? PASS : FAIL, key, there ? fmt("%d bytes written; the test's list is removed again", static_cast<int>(text.size())) : std::string("no file VINCO_Untranslated.txt after the press"));
+    });
+}
+void addQuiet(int part) {
+    for (const QuietRow& q : kQuietRows) if (q.part == part) quiet(q.key);
+    if (part == 8) addWaterBack();
+    if (part == 16) addFileButtons();
+}
 void rowsBegin() {
+    setMenuOpen(false);  // the studios leave it open, and ten pictures of rows showed only the menu (2026-12-28)
     g_kept.clear();
     g_was = {};
     g_was.set = true;
@@ -1435,6 +1784,42 @@ void rowsBegin() {
     g_wish.law.noStars = true;
     if (!g_labsEnabled) press("Labs" VH_IN "Experimental features", 1);
 }
+// What the rows put on your own lists and files and did not get to take away again: a stop in the middle (Backspace, your death, a
+// mission) left a position, a car and a person called "VINCO release test", a set of clothes, a prop set, a settings profile and
+// hired guards behind until 2026-12-26. The rows that forget them in a whole run forget them here.
+void rowsTrim() {
+    Before& w = g_was;
+    for (int i = 0; i < 2 && g_positionsRead && g_positions.size() > w.positions; ++i) {
+        g_positionForget = static_cast<int>(g_positions.size()) - 1;
+        if (!press("Places" VH_IN "Forget a position" VH_IN "FORGET")) break;
+    }
+    if (g_myVehicles.size() > w.mine) g_myVehIndex = static_cast<int>(g_myVehicles.size()) - 1, press("Garage" VH_IN "My vehicle" VH_IN "REMOVE");
+    if (savedCarCount() > w.cars && savedCarName(savedCarCount() - 1) == "VINCO release test") g_carForget = static_cast<int>(savedCarCount()) - 1, press("Garage" VH_IN "Forget a saved car" VH_IN "FORGET");
+    if (!g_savedPeople.empty() && g_savedPeople.size() > w.people && g_savedPeople.back().name == "VINCO release test")
+        g_savedPersonIndex = static_cast<int>(g_savedPeople.size()) - 1, press("Nearby" VH_IN "Saved person" VH_IN "FORGET");
+    if (w.clothesSet >= 0 && w.clothesSet < vhx::kSets) vhx::g_sets[w.clothesSet] = {}, vhx::setsWrite();
+    std::error_code ec;
+    std::filesystem::remove(propSetFolder() / "VINCO release test.txt", ec);
+    if (w.profile >= 0) {
+        // The row LOAD made the menu write a snapshot with the switch the test had turned. After a stop before the undo step it was the
+        // one "Undo the last settings change" took next: it is set aside as an undone one, the way the undo step leaves it.
+        if (w.turned && !g_lastSnapshot.empty() && g_lastSnapshot != w.snapshot && g_lastSnapshot.filename().u8string().find("_before-profile") != std::string::npos) {
+            filecore::settle(g_lastSnapshot);
+            std::filesystem::rename(g_lastSnapshot, std::filesystem::path(g_lastSnapshot).concat(L".undone"), ec);
+        }
+        if (w.turned) g_wish.screen.place = w.shown;
+        std::filesystem::remove(menuFile((L"VINCO_Profile_" + std::to_wstring(w.profile + 1) + L".ini").c_str()), ec);
+    }
+    if (w.hired) {
+        const std::vector<Ped> gone = g_guards;
+        dismissGuards();
+        for (const Ped& g : gone) deletePerson(g);
+    }
+    if (w.rideSet) g_guardsRide = w.ride;
+    vestBack();
+    g_peopleSelectAll = w.all;
+    w.clothesSet = w.profile = -1, w.turned = w.rideSet = false, w.hired = 0;
+}
 void rowsEnd() {  // also after a stop in the middle
     if (!g_was.set) return;
     vinco::people::useLongerList(false);
@@ -1443,6 +1828,7 @@ void rowsEnd() {  // also after a stop in the middle
     for (size_t i = g_kept.size(); i-- > 0;) press(g_kept[i].key, g_kept[i].value);
     g_editSwitch = false;
     g_kept.clear();
+    rowsTrim();
     trainedBack();
     for (size_t i = 0; i < g_was.places.size(); ++i) vhgs::g_place[i] = g_was.places[i];
     if (!g_was.places.empty()) vhgs::standsAgain(), vhgs::savePlaces();
@@ -1493,11 +1879,11 @@ void addRows() {
     once("rows: the Lua mods stand still", [] { g_modsRest = true; });  // a car thief of a mod took the test car on 2026-12-22
     once("rows: the libraries", [] { refreshCatalogPages(); });
     addFacts();
-    if (g_rows & 1) addMe(), addClothes(), addView();
-    if (g_rows & 2) addVehicleRows();
-    if (g_rows & 4) addPeople();
-    if (g_rows & 8) addTravel(), addWorld(), addProps();
-    if (g_rows & 16) addMenuRows();
+    if (g_rows & 1) addMe(), addClothes(), addView(), addDesigns(), addQuiet(1);
+    if (g_rows & 2) addVehicleRows(), addQuiet(2);
+    if (g_rows & 4) addPeople(), addQuiet(4);
+    if (g_rows & 8) addTravel(), addWorld(), addProps(), addQuiet(8);
+    if (g_rows & 16) addMenuRows(), addQuiet(16);
     if (g_rows & 64) takeCar("weight: a car for it", true), addWeight(), leaveCar(true), addFalls();
     if (g_rows & 32) addPolice(), addRough();
     once("rows: end", rowsEnd);

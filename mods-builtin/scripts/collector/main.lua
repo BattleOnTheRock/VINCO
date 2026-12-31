@@ -4,8 +4,11 @@
 -- The game also has a list of its own of what was found (COLLECTABLE::), but that one has keys of its own: in two runs on
 -- 2026-12-22 it knew none of the 739 things asked for. So what you sold or handed in counts as missing here, and the pages say so.
 -- That is why the mod keeps a list of its own: what you once had stays ticked. A full group gives a title and once a bonus.
--- There are no ready-made places in here: the big maps with places belong to their makers.
+-- There are no ready-made places in here: the big maps with places belong to their makers. What friends found can be read, though:
+-- the file of one's own finds has the number of each thing at the end, so that it works in every language of the game.
 --   person.lua   somebody at a pawn shop who wants one of your things; off at first
+--   maps.lua     treasure maps: three riddles and a find at a real place (maps.txt)
+--   trail.lua    lists of places from friends (finds-1.txt to finds-5.txt), the search with them, and the exhibition at the museum
 -- Told every round: "collection" {have, all, full}: how many different things you once had, of how many, and how many groups are full.
 -- Built-in mod of VINCO (PolyForm Noncommercial 1.0.0), off until you switch it on in MODS > Library. In testing.
 
@@ -39,7 +42,9 @@ if type(full) ~= "table" then full = {} end
 local TITLES = {cards = "Card player", finds = "Treasure hunter", reading = "Bookworm", films = "Film lover", valuables = "Magpie"}
 local BONUS = 2000
 local hadNew = false
-local person
+local given = {}                                   -- id -> until when: the collector in person puts this into the bag, and that is no find of a place
+local evers                                        -- what ever() counted: group or "all" -> {once had, of all}; nil: count again
+local person, maps, trail
 local function log(...) vh.log("collector: " .. string.format(...)) end
 
 local function n(name, ...) return vh.native(name, ...) end
@@ -58,9 +63,21 @@ local function count(group)  -- in the bag, of all the bag can be asked for
 end
 
 local function ever(group)                         -- once had, of all; group nil: everything
-  local a, b = 0, 0
-  for _, i in ipairs(items) do if i.known and (group == nil or i.group == group) then b = b + 1; if had[i.id] then a = a + 1 end end end
-  return a, b
+  -- Counted once for all groups and kept until something changes: the page asks for seven of these numbers twice a second, and each was a
+  -- walk through the whole list (739 things in the game).
+  if not evers or evers.had ~= had or evers.items ~= items then
+    evers = {had = had, items = items, all = {0, 0}}
+    for _, g in ipairs(ORDER) do evers[g] = {0, 0} end
+    for _, i in ipairs(items) do
+      local s = i.known and evers[i.group]
+      if s then
+        s[2], evers.all[2] = s[2] + 1, evers.all[2] + 1
+        if had[i.id] then s[1], evers.all[1] = s[1] + 1, evers.all[1] + 1 end
+      end
+    end
+  end
+  local s = evers[group or "all"] or {0, 0}
+  return s[1], s[2]
 end
 local function setsDone()                          -- the subjects of the cards, each a small album
   local all, order = {}, {}
@@ -92,8 +109,10 @@ local function checkFull(paid)                     -- paid: a find of now made i
       if paid then
         local sum = S.wage(BONUS)
         local ok, why = vh.cash_add(sum)
+        if not ok then ok, why = vh.bank_add(sum) end      -- a full wallet
         if ok then vh.emit("income", {from = "collector", what = "Full album", sum = sum, kind = "prize"}) else log("not paid: %s", why) end
         vh.note{kind = "receipt", title = HEADING[g], text = "Complete. They call you: " .. TITLES[g], amount = ok and "$" .. sum or nil, seconds = 12}
+        S.news("Somebody in town has a whole collection together, down to the last piece", {kind = "people", big = groupsFull() == #ORDER})
       end
     end
   end
@@ -123,6 +142,7 @@ local function ask()
     return
   end
   items, byId, sums, at = new, ids, nil, 1
+  if trail then trail.renamed() end
   if type(goal) == "string" then                   -- kept by its name: looked up in each list until one has it
     nameTill = nameTill or vh.ticks() + NAMES
     for _, i in ipairs(items) do if i.name == goal then setGoal(i.id) break end end
@@ -151,23 +171,25 @@ local function found(i)
   if p then
     local how = S.car(ped) and "in a car" or n("INTERIOR::GET_INTERIOR_FROM_ENTITY", ped) ~= 0 and "inside" or "outside"
     finds[#finds + 1] = {hash = i.id, name = i.name, x = p.x, y = p.y, z = p.z, day = S.day(), hour = S.hour(), area = S.area(p), how = how,
-                         date = string.format("%04d-%02d-%02d", n("CLOCK::GET_CLOCK_YEAR") or 0, (n("CLOCK::GET_CLOCK_MONTH") or 0) + 1, n("CLOCK::GET_CLOCK_DAY_OF_MONTH") or 1)}
+                         date = string.format("%04d-%02d-%02d", (n("CLOCK::GET_CLOCK_YEAR") or 0) + ((n("CLOCK::GET_CLOCK_YEAR") or 2000) < 2000 and 56 or 0), (n("CLOCK::GET_CLOCK_MONTH") or 0) + 1, n("CLOCK::GET_CLOCK_DAY_OF_MONTH") or 1)}
     if #finds > 400 then table.remove(finds, 1) end
     vh.store.set("finds", finds)
   end
   local have, all = count(i.group)
   if goal == i.id then setGoal(nil); vh.notify("Collector: goal reached - " .. i.name .. "!") end
   if cfg.tell then vh.notify(string.format("Found: %s (%s %d of %d)", i.name, HEADING[i.group], have, all)) end
+  trail.found(i.id)
   checkFull(true)
   tellAll()
   build()
 end
 local function writeFinds()                        -- a text file to read or to give away: only your own finds
   if #finds == 0 then return vh.notify("Collector: no finds noted yet - they are noted from now on") end
-  local out = {"# My finds. Name | group | part of town | x | y | z | date in the game | hour | where"}
+  local out = {"# My finds. Name | group | part of town | x | y | z | date in the game | hour | where | number of the thing"}
+  local function plain(text) return (tostring(text):gsub("[|%c]", "/")) end      -- the bar parts the columns
   for _, f in ipairs(finds) do
-    local i = byId[f.hash]
-    out[#out + 1] = string.format("%s | %s | %s | %.1f | %.1f | %.1f | %s | %s | %s", called(f), i and HEADING[i.group] or "-", f.area or "-", f.x, f.y, f.z, f.date or "-", f.hour and string.format("%02d:00", f.hour) or "-", f.how or "-")
+    local i, id = byId[f.hash], math.tointeger(f.hash)
+    out[#out + 1] = string.format("%s | %s | %s | %.1f | %.1f | %.1f | %s | %s | %s | %s", plain(called(f)), i and HEADING[i.group] or "-", plain(f.area or "-"), f.x, f.y, f.z, f.date or "-", f.hour and string.format("%02d:00", f.hour) or "-", f.how or "-", id and string.format("%d", id) or "-")
   end
   local ok, why = pcall(vh.write_file, "my-finds.txt", table.concat(out, "\r\n") .. "\r\n")
   if not ok then log("not written: %s", why) return vh.notify("Collector: the file could not be written") end
@@ -176,7 +198,7 @@ end
 
 local function afresh()  -- another save or the other character has other things: read afresh, tell nothing
   for _, i in ipairs(items) do i.found, i.known = nil, nil end
-  at, rounds, sums = 1, 0, nil
+  at, rounds, sums, evers = 1, 0, nil, nil
 end
 -- Three things a step, ten steps a second: the whole list in about half a minute, never more than a few reads a frame.
 vh.on_frame(function()
@@ -203,12 +225,17 @@ vh.on_frame(function()
     local i = items[at]
     local c = n("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID", inv, i.id, false)
     local known, before = c ~= nil and c >= 0, i.found
-    if known ~= i.known then i.known, sums, stale = known, nil, true end
+    if known ~= i.known then i.known, sums, evers, stale = known, nil, nil, true end
     if known then
       i.found = c
-      if c > 0 and not had[i.id] then had[i.id], hadNew, stale = true, true, true end
+      if c > 0 and not had[i.id] then had[i.id], hadNew, stale, evers = true, true, true, nil end
       if ((before or 0) > 0) ~= (c > 0) then sums, stale = nil, true end
-      if before and c > before and c - before <= 5 then found(i) end   -- a load jumps many at once: not a find
+      if before and c > before and c - before <= 5 then   -- a load jumps many at once: not a find
+        if (given[i.id] or 0) > now then                 -- handed over at the pawn shop: ticked, but no place of a find. It was noted as one, with "Found"
+          given[i.id] = nil
+          trail.found(i.id) checkFull(true) tellAll() build()
+        else found(i) end
+      end
       if c > 0 and goal == i.id then setGoal(nil) end    -- found while the mod was off
     end
     at = at + 1
@@ -229,13 +256,22 @@ vh.on_frame(function()
   end
 end)
 vh.on("player_spawned", function() afresh() if person then person.close("the game was loaded", "stay") end end)
-vh.on_stop(function() if person then person.close("the mod is off") end end)
+vh.on("save_loaded", function() if maps then maps.close() maps.fetch() trail.fetch() build() end end)
+vh.on_stop(function() if person then person.close("the mod is off") end if maps then maps.close() vh.emit("guide_off", {from = "collector"}) end if trail then trail.close() end end)
 person = load(vh.read_file("person.lua"), "=person")()(vh, S, {
   count = function(id) local c = bag and n("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID", bag, id, false) return c and c >= 0 and c or nil end,
   have = function() local out = {} for _, i in ipairs(items) do if (i.found or 0) > 0 then out[#out + 1] = i end end return out end,
   missing = function() local out = {} for _, i in ipairs(items) do if i.known and i.found == 0 and not had[i.id] then out[#out + 1] = i end end return out end,
   name = function(id) return byId[id] and byId[id].name or "?" end,
+  given = function(id) if id then given[id] = vh.ticks() + 120000 end end,
   log = log, build = function() build() end})
+maps = load(vh.read_file("maps.lua"), "=maps")()(vh, S, {log = log, build = function() build() end})
+trail = load(vh.read_file("trail.lua"), "=trail")()(vh, S, {log = log, build = function() build() end,
+  items = function() return items end, name = function(id) return byId[id] and byId[id].name end, ready = function() return rounds > 0 end,
+  state = function(id) local i = byId[id] if not i or i.known == nil then return nil end return i.known and i.found == 0 and not had[id] end,
+  full = function() local k = 0 for _, g in ipairs(ORDER) do if full[g] then k = k + 1 end end return k end})
+vh.every(1000, function() if not vh.paused() then maps.tick() trail.tick() end end)
+vh.every(400, function() if not vh.paused() then maps.again() trail.again() end end)      -- their lines at the top stay without a flicker
 vh.every(2000, function() if cfg.person and rounds > 0 and not vh.paused() then person.tick() end end)
 vh.on("goods_changed", function() ask() end)       -- more names came, or the game speaks another language
 
@@ -292,6 +328,8 @@ build = function()
       page:info(i.name)
     end
   end
+  maps.page(page)
+  trail.page(page)
   page:section("My finds")
   page:status("Goal", function() return goal == nil and "none" or byId[goal] and byId[goal].name or type(goal) == "string" and goal or "-" end)
   page:status("Last find", function() return #finds > 0 and called(finds[#finds]) or "-" end)

@@ -12,7 +12,7 @@
 >~ [office] Is that tie cutting off your blood? | once danger what=insult say=insult mood-2 -> insulted
 >~ [gang/crook] Scary. Did your mum pick the outfit? | once danger what=insult say=insult mood-2 -> insulted
 > Threaten them | danger what=threaten say=taunt mood-3 fear+2 -> threat
-> [!police] "Your money. Now" | danger what=rob say=taunt mood-4 fear+2 -> rob
+> [!police !robbed] "Your money. Now" | danger what=rob say=taunt mood-4 fear+2 -> rob
 > "Get out of here" | what=away mood-1 -> sent_away
 > Back | -> back
 
@@ -80,6 +80,7 @@ insulted hot | You're lucky I'm in a good mood | mood+2 forgive
 bumped | It happens. Eyes forward next time | mood+2 forgive
 honked | My ears forgive you. Slowly | mood+2 forgive
 aimed | You pointed a gun at me, and you're sorry? ...Just put it away for good | mood+1 forgive
+held | You held me up, and now you're sorry? ...Fine. Just don't come any closer | mood+1 forgive
 threatened | I just want you to leave me alone | mood+1 forgive do=leave end
 robbed | Sorry doesn't pay for the bus
   > [cash>=50] Here, take this | do=give:50 right=$50 mood+3 forgive -> robbed_paid / no_money
@@ -97,12 +98,32 @@ gang/guard/soldier | Wrong move | do=fight+crowd end
 !police !gang !guard !soldier easy | Whoa! I'm gone! | do=flee+crowd end
 !police !gang !guard !soldier !hot | I haven't seen a thing! | do=flee+crowd end
 crook | Put that away! Do you want half the city here? | fear-1
+badge !police !gang !guard !soldier !crook | Officer! My hands are up, look! | do=hands_up end
+
+# While they talk to you or walk with you: you hit them, shots fall near them, the police are suddenly after you.
+@hit
+!police !gang !guard !soldier !hot | Ow! Are you out of your mind? | do=flee+crowd end
+!police !gang !guard !soldier nervous | Stop! Please! Somebody help me! | do=flee+crowd end
+!police !gang !guard !soldier hot | You're going to regret that! | do=fight+crowd say=insult end
+!police !gang !guard !soldier old | You hit me? At my age? | do=flee+crowd end
+police | Hands behind your back. Now! | do=star end
+gang/guard/soldier | Wrong move | do=fight+crowd end
+@shots
+!police !gang !guard !soldier | Was that a shot? I'm gone! | do=flee end
+!police !gang !guard !soldier nervous | They're shooting! Run! | do=flee end
+!police !gang !guard !soldier hot | Who's shooting?! Out of my way! | do=flee end
+gang/guard/soldier/police | Shots! Keep your head down! | do=leave end
+@after_you
+!police !crook !gang | The police are after you? I don't know you | do=leave end
+!police !crook !gang nervous | Oh no. No, no. I've done nothing! | do=flee end
+crook/gang | Sirens. We never met | do=leave end
+police | Hold on. It's you they mean | do=arms end
 
 @interrupted
 > Put the phone down. Please | mood+1 -> phone_please
 > It was a joke! | -> phone_joke
 > [cash>=50] Take this and forget me | do=give:50 right=$50 mood+2 -> phone_paid / no_money
-> Hang up or else | danger what=threaten say=taunt mood-2 fear+2 -> phone_threat
+> Hang up or else | danger what=threaten say=taunt mood-2 fear+1 -> phone_threat
 * | Police? Yes, there's somebody here who... wait, they're standing right in front of me
 nervous | Stay back! I've got them on the line!
 @phone_please

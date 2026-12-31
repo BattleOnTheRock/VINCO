@@ -5,6 +5,7 @@
 #include <map>
 #include <string>
 #include "../../sdk/vinco/natives.h"
+#include "../fault_guard.h"
 #include "../host.h"
 #include "people.h"
 
@@ -25,6 +26,7 @@ constexpr int kFallsNever = 1 | 16;         // knocked over by bullets, by bumps
 
 struct More {  // what the game's side keeps of one guard
     uint32_t group = 0, own = 0;  // the relationship groups it came with: the one of that moment, and the one it falls back to
+    uint64_t model = 0;       // of the person when it joined, 0: the game did not say. Another one under its number is not the guard (small.h)
     uint64_t settleAt = 0;    // the settings are set once more then
     // The stand-and-shoot task on trial: only while nothing else is told to the guard and its foe lives.
     uint64_t proofFrom = 0, proofAt = 0;
@@ -104,6 +106,7 @@ void welcome(const Ped& p, const Rows& rows) {
     State& s = state();
     const uint32_t side = mySide();
     s.more[p.b] = {}, s.more[p.b].group = PED::GET_PED_RELATIONSHIP_GROUP_HASH(p), s.more[p.b].own = PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(p);
+    s.more[p.b].model = ENTITY::GET_ENTITY_MODEL(p);
     ENTITY::SET_ENTITY_AS_MISSION_ENTITY(p, TRUE, TRUE);
     if (!riding(p)) TASK::CLEAR_PED_TASKS(p, FALSE, FALSE);  // hired out of a fright they run
     yourSide(p, side);
@@ -123,17 +126,29 @@ void welcome(const Ped& p, const Rows& rows) {
     s.next = 0;
 }
 void tellReport();
-void farewell(const Ped& p) {
+// Off our lists, and nothing is done to the person: what we kept of it comes back for whoever gives it back.
+More struckOff(const Ped& p) {
     State& s = state();
     s.round.remove(p);
     tellReport();  // the last one of them ends the fight
     if (s.round.all().empty())  // nothing of this goes to those who come later
         s.orders.clear(), s.told.clear(), s.people.clear(), s.around.clear(), s.looked = 0, s.changed.clear();
     const auto more = s.more.find(p.b);
-    const uint32_t group = more == s.more.end() ? 0 : more->second.group, own = more == s.more.end() ? 0 : more->second.own;
+    const More kept = more == s.more.end() ? More{} : more->second;
     if (more != s.more.end()) s.more.erase(more);
     std::vector<ArmJob>& guns = waiting();
     guns.erase(std::remove_if(guns.begin(), guns.end(), [&](const ArmJob& j) { return j.ped == p; }), guns.end());
+    return kept;
+}
+// The number of a guard that is gone may name somebody else, at the latest after a load: another model under it is not the guard.
+bool stillTheGuard(const Ped& p) {
+    const State& s = state();
+    const auto more = s.more.find(p.b);
+    return more == s.more.end() || !there(p) || stillThatModel(more->second.model, ENTITY::GET_ENTITY_MODEL(p));
+}
+void farewell(const Ped& p) {
+    const More kept = struckOff(p);
+    const uint32_t group = kept.group, own = kept.own;
     if (!there(p)) return;
     if (host::alivePed(p)) {
         const uint32_t side = mySide();
@@ -321,7 +336,7 @@ void standAndShoot(const Guard& g, const Ped& foe, uint64_t now) {
     TASK::CLEAR_PED_TASKS(g.who, FALSE, FALSE);
     TASK::_TASK_FORCE_FIRE_AT_ENTITY_WHILE_AIMING(g.who, foe, static_cast<int>(kShootFor), 0, FALSE);
     if (vinco::lastCall != VINCO_CALL_DONE) {
-        s.shoots = -1, s.round.noShooting();
+        s.shoots = -1, s.round.noShooting(), ::vhfault::guard(::vhfault::Guard::guardsStand);
         char b[120];
         snprintf(b, sizeof b, "guards: stand and shoot: the game's function failed (%d, 0x%08X), not used again", vinco::lastCall, vinco::lastFault);
         line(b);
@@ -403,9 +418,13 @@ void someOrders(uint64_t now) {
 // ---- The tick's other parts -------------------------------------------------------------------------------------------------
 void missing() {  // the dead and the vanished
     State& s = state();
-    int dead = 0, gone = 0;
+    int dead = 0, gone = 0, others = 0;
     for (std::size_t i = 0; i < s.round.all().size();) {
         const Ped p = s.round.all()[i].who;
+        if (!stillTheGuard(p)) {  // somebody else has its number: that one is left alone, in every way
+            struckOff(p), ++others;
+            continue;
+        }
         if (host::alivePed(p)) {
             ++i;
             continue;
@@ -418,7 +437,26 @@ void missing() {  // the dead and the vanished
     const std::string left = std::to_string(s.round.all().size());
     if (dead) host::notify("Bodyguard down, " + left + " left");
     if (gone) line("guards: " + std::to_string(gone) + " gone from the world, " + left + " left");
+    if (others) line("guards: " + std::to_string(others) + " gone, somebody else has the number now, " + left + " left");
 }
+// After a load the world is another one. A guard of ours is a person the game keeps for a script, of the model it joined with; whoever is
+// not, under the same number, was never hired and is not touched. Should a loading screen ever come without a new world, the guards stay.
+// So do they when the game does not answer the question: then only the model can tell.
+bool keptForUs(const Ped& p) {
+    const bool kept = ENTITY::IS_ENTITY_A_MISSION_ENTITY(p) != FALSE;
+    return kept || vinco::lastCall != VINCO_CALL_DONE;
+}
+void forgetGuards() {
+    State& s = state();
+    int others = 0;
+    for (std::size_t i = 0; i < s.round.all().size();) {
+        const Ped p = s.round.all()[i].who;
+        if (there(p) && stillTheGuard(p) && keptForUs(p)) ++i;
+        else struckOff(p), ++others;
+    }
+    if (others) line("guards: a load - " + std::to_string(others) + " of before are forgotten, " + std::to_string(s.round.all().size()) + " left");
+}
+const bool g_forgetsAtLoad = forgetAtLoad(&forgetGuards);
 void keepSettled(uint64_t now) {
     State& s = state();
     std::size_t done = 0;

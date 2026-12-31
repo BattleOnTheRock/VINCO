@@ -11,13 +11,16 @@
 #include "cruise_core.h"
 #include "forward/M3.state.h"
 #include "game/image.h"
+#include "parts_read.h"
 #include "more_widgets_core.h"
+#include "route_path.h"
 #include "shape_core.h"
 #include "features/weather_care.h"  // whether a mission runs
 namespace {
 
 extern "C" void vhFovStub();
 extern "C" uint64_t vhFovReturn;
+float luaDimNow();  // platform_pages.inc
 
 namespace vhgs {
 uint8_t* g_image = nullptr;
@@ -40,11 +43,13 @@ bool pointerOk(uint64_t p) { return vhwallet::plausiblePointer(p); }
 template <typename T>
 bool rd(uint64_t address, T& out) {
     static_assert(std::is_trivially_copyable_v<T>);
+    DWORD code = 0;
     __try {
         if constexpr (std::is_scalar_v<T>) out = *reinterpret_cast<const volatile T*>(address);
         else std::memcpy(&out, reinterpret_cast<const void*>(address), sizeof(T));
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        if (code == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();  // or the next one would end the game without a word
         return false;
     }
 }
@@ -97,7 +102,7 @@ bool worldStands() {
 // A page of ours covers the whole screen: the one over the pause menu, or one of the setup that the release test shows over the game. Then no
 // display and no mark of a mod may lie on it.
 ULONGLONG g_pageOverAt = 0;  // when it was drawn last
-bool pageOver() { return (g_pageOverAt && GetTickCount64() - g_pageOverAt < 200) || ::vhesc::takesKeys(); }
+bool pageOver() { return (g_pageOverAt && GetTickCount64() - g_pageOverAt < 200) || ::vhesc::takesKeys() || ::vhscreens::up(); }
 const char* g_screen = nullptr;
 ULONGLONG g_screenAt = 0;
 int g_screenLogs = 0;
@@ -116,7 +121,7 @@ const char* gameScreen() {
     return s;
 }
 // The same with our own pages: what covers the world, so that nothing of ours belongs on it.
-const char* screen() { return pageOver() ? "a page of ours" : gameScreen(); }
+const char* screen() { return ::vhscreens::up() ? "shop menu" : pageOver() ? "a page of ours" : gameScreen(); }  // a screen of a mod is a shop to everybody
 
 // ---- Playing or watching (2026-12-21, reported by a player: the speedometer stood in the opening shots of a load) ----
 // Widgets show only once the player really plays: after a load (or a character switch) that is when the game's own camera is
@@ -136,6 +141,11 @@ void stageLog(const char* what) {
 }
 extern int g_rearHandle;  // the reversing camera, hud_widgets.inc
 bool g_testCamera = false;  // the release test's own camera (release_mirror.inc)
+// A take of a camera ride that keeps displays on the screen. The camera is no reason then to put them away.
+bool rideKeeps() { const auto s = vinco::viewing::rideShows(); return s == vinco::film::Shows::displays || s == vinco::film::Shows::all; }
+bool rideBlack() { return rideKeeps() && ::luaDimNow() > 0.99f; }        // the black moment at both ends of such a take: black, whatever lies over it
+bool rideBare() { return vinco::viewing::quietRide() || rideBlack(); }    // nothing of ours now
+bool rideNoNotes() { return rideBare() || vinco::viewing::rideShows() == vinco::film::Shows::displays; }  // no message, question or prompt
 bool ownCamera() { return g_freecam || g_wideFov || g_rearHandle >= 0 || g_testCamera; }  // 2026-12-22: the reversing camera counts too
 bool playing() {
     auto& s = g_stage;
@@ -198,17 +208,73 @@ bool onlyFilmed() {
 // (gate, checked by the hook at the moment of drawing), and the closing after it draws nothing. The minimap is only
 // ever drawn in a pause. Our own menu may pause the game too: that alone keeps the HUD hidden.
 // The key prompts of the game (2026-12-22, reported: with the HUD hidden no key showed when a person grabbed the player, and
-// nobody could be talked to, because the prompts are drawn in the HUD phase too). The game keeps a list of the prompts it is
-// showing right now: manager pointer at 0x09E25800, their number at +0x15C (read from the game file: the update that fills
-// the list lets a prompt go some frames after nothing asks for it any more). Only the number is read. While there is one,
+// nobody could be talked to, because the prompts are drawn in the HUD phase too). The game keeps a list of its
+// prompts; which of them stand on the screen says features/game_hints.h. While there is one,
 // the phase is drawn again, so the prompt is seen; a moment longer so that nothing flickers.
-constexpr uint32_t kPromptMgr = 0x09E25800;
 int g_gamePrompts = 1;  // 0 never, 1 draw the game's HUD while it asks for a key
+bool everyHint(std::vector<vinco::gamehints::Hint>& out) {  // also those with a grey key, "(full)"; false: not readable
+    return ready() && vinco::gamehints::shown(reinterpret_cast<uint64_t>(g_image), [](uint64_t a, auto& v) { return rd(a, v); }, out, true);
+}
+bool offeredActions(std::vector<vinco::gamehints::Offer>& out) {
+    return ready() && vinco::gamehints::offers(reinterpret_cast<uint64_t>(g_image), [](uint64_t a, auto& v) { return rd(a, v); }, out);
+}
+const std::vector<vinco::gamehints::Hint>* gameHints() {  // those whose key does something; null: not readable
+    static std::vector<vinco::gamehints::Hint> list;
+    static ULONGLONG at = 0;
+    static bool good = false;
+    if (!ready()) return nullptr;
+    if (const ULONGLONG now = GetTickCount64(); now != at) at = now, good = vinco::gamehints::shown(reinterpret_cast<uint64_t>(g_image), [](uint64_t a, auto& v) { return rd(a, v); }, list);
+    return good ? &list : nullptr;
+}
+// The pickup hint in our look (menu/notes.inc draws it). Only on foot with keyboard and mouse, never in a mission: there the game speaks for itself.
+bool g_pickupLook = false;      // View > Pickup hint in our look
+bool g_pickupDrawn = false;  // ours was on the screen in the last frame
+vinco::gamehints::TakeOver g_pickup;
+const char* pickupWhose() { return !g_pickupLook ? "off" : g_pickup.left() ? "left" : g_pickup.held() && g_pickupDrawn ? "ours" : "game"; }  // for the tests (T.hints)
+void hidePickup(bool on) { PLAYER::_MODIFY_PLAYER_UI_PROMPT(PLAYER::GET_PLAYER_INDEX(), joaat("player_action_entity_interaction_pickup"), 0, on ? TRUE : FALSE); }
+std::string pickupHint(bool free) {  // free: nothing of ours stands there
+    static std::string said;
+    const ULONGLONG now = GetTickCount64();
+    const bool drawn = g_pickupDrawn;
+    g_pickupDrawn = false;
+    static vinco::gamehints::Standing standing;
+    const Ped mine = me();
+    if (!g_pickupLook || !ready() || !mine.valid()) return standing.forget(), g_pickup.end(hidePickup), std::string();
+    vinco::gamehints::Action a;
+    const bool read = vinco::gamehints::action(reinterpret_cast<uint64_t>(g_image), joaat("player_action_entity_interaction_pickup"), [](uint64_t at, auto& v) { return rd(at, v); }, a);
+    const char* const against = !free ? "something of ours or the game's stands there" : myVehicle().valid() ? "you are in a vehicle" : vhports::wfix::missionNow() != 0 ? "a mission, or not known"
+                                : vhpad::inUse() ? "you play with the pad" : nullptr;
+    const bool allowed = read && !against;
+    const Vector3 at = ENTITY::GET_ENTITY_COORDS(mine, FALSE);
+    const bool still = standing.tick(now, at.x, at.y, at.z, headingDeg(mine), CAM::GET_GAMEPLAY_CAM_ROT(2).z * (g_rotUnits == 1 ? 1.f : 57.29578f));
+    const std::string text = g_pickup.tick(now, allowed, a, drawn, still, keyHeld('F'), hidePickup);
+    static int logs = 0;
+    std::string is = !read ? "not readable" : !a.there ? "none" : a.text + (a.stands ? ", stands" : a.grey ? ", stands with a grey key: cannot be used now" : ", not shown, reason " + std::to_string(a.why));
+    is += g_pickup.left() ? std::string("; left to the game, its key does nothing while its hint is hidden") : g_pickup.held() ? std::string("; hidden, ours stands") : a.stands && against ? std::string("; left to the game: ") + against : a.stands && !still ? std::string("; left to the game until you stand still") : a.stands && g_pickup.rests() ? std::string("; left to the game until your next step") : std::string();
+    if (is != said && logs < 60) ++logs, said = is, logLine(("VINCO: pickup hint: " + is).c_str());
+    return text;
+}
+void pickupStop() { g_pickup.end(hidePickup); }
 int promptsShown() {
-    uint64_t mgr = 0;
-    int32_t n = 0;
-    if (!ready() || !rd(at(kPromptMgr), mgr) || !pointerOk(mgr) || !rd(mgr + 0x15C, n)) return -1;
-    return n >= 0 && n <= 64 ? n : -1;
+    const auto* const list = gameHints();
+    return list ? static_cast<int>(list->size()) : -1;
+}
+int g_keyGames = 0;  // 0 its display stands meanwhile, 1 the menu presses the key as well
+vinco::gamehints::KeyGame g_keyGame;
+bool keyGameUp(ULONGLONG now) {
+    static Vector3 at{};
+    static bool was = false;
+    const Ped p = me();
+    if (!p.valid()) return false;
+    int key = 0;
+    for (const int vk : {0x45, 0x52, 0x46, 0x51, VK_SPACE, VK_RETURN, VK_LBUTTON})  /* E R F Q */ if (!key && gameInFront() && keyDownRaw(vk)) key = vk;
+    const Vector3 here = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+    if (!g_keyGame.up()) at = g_keyGame.waits() ? at : here;
+    const auto* const list = gameHints();
+    const Vehicle car = myVehicle();
+    const bool up = g_keyGame.tick(now, list, key, distanceBetween(at, here), car.valid() && ENTITY::GET_ENTITY_SPEED(car) > 4.f);
+    if (up != was) logLine(up ? ("VINCO: a game of one key began with " + vkName(g_keyGame.with()) + ": the game's display stands meanwhile").c_str() : "VINCO: the game of one key is over");
+    return was = up;
 }
 bool promptUp() {
     static ULONGLONG until = 0, since = 0;
@@ -217,14 +283,15 @@ bool promptUp() {
     const int n = promptsShown();
     if (n != last && logs < 40) {
         ++logs;
-        char b[96];
-        snprintf(b, sizeof(b), n < 0 ? "VINCO: game prompts: not readable" : "VINCO: game prompts: %d shown", n);
-        logLine(b);
+        std::string b = n < 0 ? "VINCO: game prompts: not readable" : "VINCO: game prompts: " + std::to_string(n) + " shown";
+        if (n > 0) for (const auto& h : *gameHints()) b += ", " + h.text;
+        logLine(b.c_str());
     }
     last = n;
     if (n > 0) { if (!since) since = now; until = now + 350; }
     else if (now >= until) since = 0;
-    return g_gamePrompts && now < until;
+    const bool game = keyGameUp(now);
+    return g_gamePrompts && (now < until || game);
 }
 // Conversations of the story while you play (2026-12-22, asked for): their subtitles are drawn by the game in the HUD phase, so
 // with the HUD hidden they were gone outside of scenes. While the game plays a conversation the phase is drawn, and 1.2 s longer
@@ -270,10 +337,12 @@ GamePhases gamePhases() {
         return out;
     }
     bool menu = false, other = false;
+    static vhstate::PartsRead parts(vinco::image::copyOut);  // the game's list of parts once a frame for all twelve questions below
+    parts.again(at(0));
     for (const uint32_t h : {kHudPauseMenu, 0x8646B488u, 0x72417E17u, 0xD18A333Eu, 0x40F57733u, 0x89979773u, 0xA053BDA2u})
-        menu = menu || hudShown(h) == 1;  // pause menu, map, settings, help, progress, store, credits
-    for (const uint32_t h : {kHudShopMenu, 0x81B00DFBu, 0x2C790E9Cu}) other = other || hudShown(h) == 1;  // shop, cash machine, weapon wheel
-    const char* const s = readScreen();
+        menu = menu || parts.shown(h) == 1;  // pause menu, map, settings, help, progress, store, credits
+    for (const uint32_t h : {kHudShopMenu, 0x81B00DFBu, 0x2C790E9Cu}) other = other || parts.shown(h) == 1;  // shop, cash machine, weapon wheel
+    const char* const s = parts.coveredBy();
     uint8_t sys = 0;
     rd(at(kSysPause), sys);
     // Reported 2026-12-22: the HUD stood on the screen for the first seconds of a session ("paused", then "not playing").
@@ -295,7 +364,7 @@ GamePhases gamePhases() {
         if (!paused || other) {
             if (menu || other) why = "a screen of the game is open";
             else if (promptUp()) why = "the game asks for a key";
-            else if (conversationUp()) why = "a conversation";
+            else if (conversationUp() && (missionMayRun() || PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(me(), FALSE))) why = "a conversation";  // not for talk on the street: its subtitles share one layer with the bars and the map
             else if (s && !(g_open && sys) && (started || strcmp(s, "message box") == 0)) why = s;
             else if (!playing() && (started || longScene)) why = "a scene";
         }
@@ -359,6 +428,8 @@ Weather readWeather() {
     return w;
 }
 
+vinco::skies::Change changeOf(const Weather& w) { return {w.prev, w.blending ? w.next : 0, w.interp}; }
+
 std::unordered_map<Hash, std::string> g_wxNames;
 const std::string& weatherName(Hash h) {
     auto it = g_wxNames.find(h);
@@ -386,7 +457,7 @@ const char* skyIcon(Sky s, bool night) {
         case CLEAR: return night ? "\xE2\x98\xBE" : "\xE2\x98\x80";          // moon / sun
         case PARTLY: return night ? "\xE2\x98\x81" : "\xE2\x9B\x85";         // cloud / sun behind cloud
         case CLOUDY: return "\xE2\x98\x81";                                  // cloud
-        case HAZE: case FOG: return "\xF0\x9F\x8C\xAB";                      // fog
+        case HAZE: case FOG: return "\xE2\x89\x8B";                          // three waves; the sign for fog came as a framed box (2026-12-25)
         case DRIZZLE: case RAIN: return "\xF0\x9F\x8C\xA7";                  // cloud with rain
         case HEAVY: return "\xE2\x98\x94";                                   // umbrella with rain
         case STORM: return "\xE2\x9B\x88";                                   // thunder cloud and rain
@@ -453,7 +524,7 @@ void tickUnits() {
                  (celsius ? "Celsius" : "Fahrenheit")).c_str());
     }
 }
-struct WidgetText { bool valid = false; std::string icon, temp, sky, next, extra, wind; uint32_t iconColour = 0xFFFFFFFF; } g_wt;
+struct WidgetText { bool valid = false; std::string icon, temp, sky, next, extra, wind; uint32_t iconColour = 0xFFFFFFFF; int kind = -1; bool night = false; } g_wt;
 ULONGLONG g_wtAt = 0;
 Hash g_lastPrev = 0, g_lastNext = 0;
 
@@ -469,7 +540,8 @@ void updateWidget() {
     Sky prevSky = UNKNOWN, nextSky = UNKNOWN;
     // The weather that dominates names the card and picks the symbol: past half way the next weather is the one you see,
     // and from 97 % on the change is done (the game can sit at 100 % for a long time before it swaps the pair).
-    const bool nextRules = w.ok && w.blending && w.interp >= 0.5f, done = w.ok && w.blending && w.interp >= 0.97f;
+    const vinco::skies::Change change = changeOf(w);
+    const bool nextRules = w.ok && w.blending && change.seen() == w.next, done = w.ok && change.done();
     if (w.ok) {
         const std::string& pn = weatherName(w.prev);
         prevSky = skyNamed(pn);
@@ -528,8 +600,7 @@ void updateWidget() {
     // Symbol and words from one rule (2026-12-20, "the symbols sometimes do not fit the words"): before, the symbol
     // switched to sun shower at 20 % of a sun-to-rain change while the words still named the old weather.
     Sky shown = nextRules ? nextSky : prevSky;
-    auto sunny = [](Sky s) { return s == CLEAR || s == PARTLY || s == SUNSHOWER; };
-    auto wet = [](Sky s) { return s == DRIZZLE || s == RAIN || s == SUNSHOWER || s == HEAVY || s == STORM || s == HURRICANE || s == HAIL; };
+    using vinco::skies::sunny, vinco::skies::wet;
     if (w.ok && w.blending && !done && w.interp >= 0.2f && w.interp <= 0.8f &&
         ((sunny(prevSky) && wet(nextSky) && nextSky != STORM && nextSky != HURRICANE) ||
          (wet(prevSky) && prevSky != STORM && prevSky != HURRICANE && sunny(nextSky)))) {
@@ -551,16 +622,20 @@ void updateWidget() {
         logLine(b);
     }
     if (w.ok && rainSeen) {
-        const bool falling = rain >= 0.05f, dry = rain < 0.02f;
-        if (falling && !wet(shown)) {
-            shown = sunny(shown) && !night ? SUNSHOWER : rain >= 0.5f ? HEAVY : RAIN;
+        const vinco::skies::Fall fall = vinco::skies::withRain(shown, rain, night);
+        shown = fall.sky;
+        if (fall.how == vinco::skies::Falls::Unnamed) {
             t.next = (!w.blending || done) ? std::string("Steady \xC2\xB7 raining now") : t.next + "  \xC2\xB7 raining";
-        } else if (dry && (shown == RAIN || shown == DRIZZLE || shown == SUNSHOWER)) {
-            shown = shown == SUNSHOWER ? PARTLY : CLOUDY;
+        } else if (fall.how == vinco::skies::Falls::DrySpell) {
             t.next = (!w.blending || done) ? std::string("Steady \xC2\xB7 dry spell") : t.next + "  \xC2\xB7 dry now";
         }
     }
+    if (vinco::snow::snows() || vinco::weather::lent()) {  // our snow: the game itself still speaks of the rain cloud it falls from
+        shown = HAIL;  // its symbol is the snowflake
+        t.sky = vinco::snow::snows() ? "Snowfall" : "Snow on the ground", t.next = "Steady";
+    }
     t.icon = skyIcon(shown, night);
+    t.kind = w.ok ? static_cast<int>(shown) : -1, t.night = night;
     t.iconColour = skyColour(shown, night);
     t.temp = temp;
     t.extra = extra, t.wind = blow;
@@ -572,9 +647,9 @@ bool routeAhead(float ahead, float step, std::vector<lh::RoutePoint>* out);
 vinco::ScreenPlace screenPlace(const Vector3& at);
 // Where a widget sits: its own default, or where it was moved to (Arrange widgets).
 struct Place { float x = -1.f, y = -1.f; bool mid = false; };  // top left in screen fractions, -1 = by itself; MID: centred, whatever its width
-constexpr int kWidgets = 19;  // 8 money, 9 compass, 10 rear view (hud_widgets.inc)
+constexpr int kWidgets = 20;  // 8 money, 9 compass, 10 rear view (hud_widgets.inc)
 constexpr int kFirstMore = 11, kMore = 6;  // 11 to 16, more_widgets.inc: flight and boat, swim climb fall, cabin, carried weapons, clock, finds
-constexpr int W_MINIMAP = 17, W_RADIO = 18;  // minimap_widget.inc, radio_widget.inc
+constexpr int W_MINIMAP = 17, W_RADIO = 18, W_TRIP = 19;  // minimap_widget.inc, radio_widget.inc, trip_widget.inc
 Place g_place[kWidgets];                      // 0 weather, 1 speedometer, 2 navigation, 3 story meters, 4 mod meters, 5 status, 6 wanted, 7 weapon
 bool placed(int i) { return g_place[i].x >= 0.f && g_place[i].y >= 0.f; }
 
@@ -585,7 +660,7 @@ bool g_critKeep = false;
 // VINCO_Widgets.ini. The widgets draw at their normal size around their top left; wText / wRect / wImg scale that
 // drawing while a WidgetScale is alive (nothing else changes, no extra cost).
 int g_sizePick[8] = {4, 4, 4, 4, 4, 4, 4, 4};
-int g_sizeMore[kWidgets - 8] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};  // menu.cpp knows the first eight by their size (extern int g_sizePick[8]); the newer ones are kept here
+int g_sizeMore[kWidgets - 8] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};  // menu.cpp knows the first eight by their size (extern int g_sizePick[8]); the newer ones are kept here
 int& sizeOf(int i) { return i < 8 ? g_sizePick[i] : g_sizeMore[i - 8]; }  // index into 60, 70 ... 160 %: weather, speedometer, navigation, story meters
 float widgetScale(int i) { return 0.6f + 0.1f * std::clamp(sizeOf(i), 0, 10); }
 struct Xf { bool on = false; float ox = 0.f, oy = 0.f, s = 1.f, dx = 0.f, dy = 0.f; } g_xf;  // dx, dy: on its way in or out
@@ -593,23 +668,34 @@ struct Xf { bool on = false; float ox = 0.f, oy = 0.f, s = 1.f, dx = 0.f, dy = 0
 // VINCO: the atlas art. Game dark: the game's own turn banner - a slate card, a cyan square, white text. Game light: the
 // game's minimap and message cards - translucent white, dark text. No background: only text and lines with a shadow.
 // The cards are polygons (vinco::draw::polygon).
-enum Design { D_VINCO, D_GAME_DARK, D_GAME_LIGHT, D_CLEAR, D_GLASS, D_PULSE, kDesigns };  // Glass (2026-12-21): thin see-through cards for every widget, as the small ones have
+enum Design { D_VINCO, D_GAME_DARK, D_GAME_LIGHT, D_CLEAR, D_GLASS, D_PULSE, D_SLATE, D_MODERN, kDesigns };  // Glass (2026-12-21): thin see-through cards for every widget, as the small ones have
 // Pulse (2026-12-22, widget_pulse.inc): deep glass with a fine rim, pink to orange blends, large narrow figures.
-const char* const kDesignNames[kDesigns] = {"VINC\xC3\x98", "Game dark", "Game light", "No background", "Glass", "Pulse"};
-int g_design[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-int g_designMore[kWidgets - 8] = {};
+// Slate (2026-12-26, widget_slate.inc): as the shop windows and conversations. Seven displays keep their look and are not offered it (widget_looks.h).
+// Modern (2026-12-31, widget_modern.inc): night blue and cyan with a fine rim, for all of them, and the look of whoever never chose one.
+static_assert(D_SLATE == vhwlook::kSlate && D_MODERN == vhwlook::kModern && kDesigns == vhwlook::kLooks);  // their names, and what goes with them: vhwlook::kAll
+static_assert(D_MODERN == vhplaces::kStart, "what a file without a choice means");
+int g_design[8] = {D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN};
+int g_designMore[kWidgets - 8] = {D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN, D_MODERN};
 int& designOf(int i) { return i < 8 ? g_design[i] : g_designMore[i - 8]; }
-int g_opacity[kWidgets] = {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100};  // percent, 20 to 100
+void setDesign(int widget, int design) { if (vhwlook::offered(widget, design)) designOf(widget) = design; }  // one that is not offered changes nothing
+// These four had a look of their own before the others came: the art of VINCO_Speedo.png, and cards of other measures. It stays a choice of each.
+constexpr int kOlder = 4;  // weather, speedometer, navigation, story meters
+bool g_older[kOlder] = {};
+void setOlder(int widget, bool on) { if (widget >= 0 && widget < kOlder) g_older[widget] = on; }
+bool olderKept(int widget) { return widget >= 0 && widget < kOlder && g_older[widget]; }
+bool older(int widget) { return olderKept(widget) && designOf(widget) != D_MODERN; }  // Modern has no look from before; the choice comes back with the others
+int g_opacity[kWidgets] = {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100};  // percent, 20 to 100
 #include "widget_motion.inc"
 #include "widget_spots.inc"
 // The choice of each widget: by the situation, when needed, always (vhscene::When).
 int whenOf(int widget) { const int k = vhscene::kindOfWidget(widget); return k < 0 ? 0 : g_scene.when[static_cast<size_t>(k)]; }
 void setWhen(int widget, int when) { if (const int k = vhscene::kindOfWidget(widget); k >= 0) g_scene.when[static_cast<size_t>(k)] = static_cast<uint8_t>(std::clamp(when, 0, 2)); }
-struct Style { int design = D_VINCO; float op = 1.f, text = 1.f; } g_style;  // op: cards, bars, symbols; text stays readable longer
+struct Style { int design = D_VINCO; float op = 1.f, text = 1.f; bool older = false; } g_style;  // op: cards, bars, symbols; text stays readable longer
+bool slatePale();  // widget_slate.inc
 struct WidgetScale {
     WidgetScale(float ox, float oy, float s, int widget, bool whole = false) {  // whole: at full strength, also while the widget is away or steps back
         const float here = whole ? 1.f : presenceOf(widget), back = whole || g_still ? 1.f : g_here[widget].rest;
-        const float rest = designOf(widget) == D_GAME_LIGHT ? 0.45f + 0.55f * back : back;  // dark text on a faint white card would be lost at night
+        const float rest = designOf(widget) == D_GAME_LIGHT || (designOf(widget) == D_SLATE && slatePale()) ? 0.45f + 0.55f * back : back;  // dark text on a faint white card would be lost at night
         float dx = 0.f, dy = 0.f;
         if (here < 1.f && motionFull()) {  // slides in from the edge it sits at
             if (ox < 0.22f) dx = -0.014f * (1.f - here);
@@ -618,42 +704,84 @@ struct WidgetScale {
         }
         g_xf = Xf{s != 1.f || dx != 0.f || dy != 0.f, ox, oy, s, dx, dy};
         const float op = std::clamp(g_opacity[widget], 20, 100) / 100.f;
-        g_style = Style{std::clamp(designOf(widget), 0, kDesigns - 1), op * here * rest, (0.45f + 0.55f * op) * here * (0.3f + 0.7f * rest)};
+        g_style = Style{vhwlook::drawnAs(widget, designOf(widget)), op * here * rest, (0.45f + 0.55f * op) * here * (0.3f + 0.7f * rest), older(widget)};
     }
     ~WidgetScale() { g_xf = Xf{}; g_style = Style{}; }
 };
 bool styled() { return g_style.design != D_VINCO; }
+bool slate();  // widget_slate.inc
+bool modern();  // widget_modern.inc
+namespace md {
+void word(const char* s, float x, float y, float size, uint32_t c, int align);
+void put(const char* s, float x, float y, float size, uint32_t c, int align);
+void cardOf(float x, float y, float w, float h, uint32_t tint);
+void barOf(float x, float y, float w, float h, float value, float trail, uint32_t tone);
+}  // namespace md
+bool pale();
+uint32_t slateColour(uint32_t c);
+void slateText(const char* s, float x, float y, float size, uint32_t c, int align);
+void slateCard(float x, float y, float w, float h, float radius, uint32_t tint);
+void slateBar(float x, float y, float w, float h, float value, float trail, uint32_t tone);
+float daylight();
 uint32_t fade(uint32_t c, float k) { return (c & 0xFFFFFF00) | static_cast<uint32_t>(std::clamp((c & 0xFF) * k, 0.f, 255.f) + 0.5f); }
 constexpr uint32_t kGameCyan = 0x35C4E8FF;
 uint32_t accentNow();  // the filled colour of the styled looks: the game's cyan, VINCO's mint in Glass
-uint32_t accentNow() { return g_style.design == D_GAME_LIGHT ? 0x0E7FA3FF : g_style.design == D_GLASS ? 0x7CF0B4FF : g_style.design == D_PULSE ? 0xFF4F9AFF : kGameCyan; }
+uint32_t accentNow() { return modern() ? vhwlook::modern::kAccent : slate() ? slateColour(0x7CF0B4FF) : g_style.design == D_GAME_LIGHT ? 0x0E7FA3FF : g_style.design == D_GLASS ? 0x7CF0B4FF : g_style.design == D_PULSE ? 0xFF4F9AFF : kGameCyan; }
 uint32_t styleColour(uint32_t c) {  // the widget's colours as this design shows them
+    if (slate()) return slateColour(c);
+    if (modern()) return vhwlook::modern::named(c);
     if (g_style.design == D_GAME_LIGHT) return vhtheme::detail::convert(vhtheme::LIGHT, c);
     if (styled() && g_style.design != D_GLASS && g_style.design != D_PULSE && (c >> 8) == 0x7CF0B4) return (kGameCyan & 0xFFFFFF00) | (c & 0xFF);  // the menu's mint: the game's cyan
+    if (g_style.design == D_CLEAR && !g_style.older && ((c >> 8) == 0x8C95A3 || (c >> 8) == 0xAEB6C2)) return 0xE8ECF100 | (c & 0xFF);
     if (g_style.design == D_CLEAR && (c >> 8) == 0x8C95A3) return 0xC4CBD600 | (c & 0xFF);  // the quiet greys, lighter: no card behind them
     if (g_style.design == D_CLEAR && (c >> 8) == 0xAEB6C2) return 0xD6DCE400 | (c & 0xFF);
     return c;
 }
 using WidgetPolyFn = void (*)(const float*, int, uint32_t);
-WidgetPolyFn widgetPoly() { return &vinco::draw::polygon; }
-float xfX(float x) { return g_xf.on ? g_xf.ox + g_xf.dx + (x - g_xf.ox) * g_xf.s : x; }
-float xfY(float y) { return g_xf.on ? g_xf.oy + g_xf.dy + (y - g_xf.oy) * g_xf.s : y; }
-float xfL(float l) { return g_xf.on ? l * g_xf.s : l; }
+// The hook leaves out a plain shape with more than 32 corners without a word, and a large round one has up to 64: on 2026-12-26 the coin of the
+// casino was gone and only the sign on it was seen. A blend takes 64, so it draws those, from one colour to the same.
+void anyPolygon(const float* xy, int n, uint32_t c) {
+    if (n <= VINCO_MOST_CORNERS || !vinco::has(&VincoHook::polygonBlend)) vinco::draw::polygon(xy, n, c);
+    else vinco::draw::polygonBlend(xy, n, c, c, 0.f, 0.f, 1.f, 1.f);
+}
+WidgetPolyFn widgetPoly() { return &anyPolygon; }
+// A display drawn as a picture of itself somewhere else (SETTINGS > Designs): what stands at (FX, FY) comes to (X, Y), K times as large.
+struct Elsewhere { bool on = false; float fx = 0.f, fy = 0.f, x = 0.f, y = 0.f, k = 1.f; } g_elsewhere;
+float xfX(float x) { x = g_xf.on ? g_xf.ox + g_xf.dx + (x - g_xf.ox) * g_xf.s : x; return g_elsewhere.on ? g_elsewhere.x + (x - g_elsewhere.fx) * g_elsewhere.k : x; }
+float xfY(float y) { y = g_xf.on ? g_xf.oy + g_xf.dy + (y - g_xf.oy) * g_xf.s : y; return g_elsewhere.on ? g_elsewhere.y + (y - g_elsewhere.fy) * g_elsewhere.k : y; }
+float xfL(float l) { return (g_xf.on ? l * g_xf.s : l) * (g_elsewhere.on ? g_elsewhere.k : 1.f); }
 bool pulse();  // widget_pulse.inc
 void pText(const char* s, float x, float y, float size, uint32_t c, int align, int weight);
 void pCard(float x, float y, float w, float h, float radius, uint32_t tint);
 void wText(const char* s, float x, float y, float size, uint32_t c, int align) {
     if (pulse()) return pText(s, x, y, size, c, align, size > 0.018f ? 600 : 500);
+    if (slate()) return slateText(s, x, y, size, slateColour(c), align);
+    if (modern()) return md::word(s, x, y, size, vhwlook::modern::named(c), align);
     const float k = g_style.text;  // text stays readable longer than its card
-    if (!styled()) return vhtheme::text(s, xfX(x), xfY(y), xfL(size), fade(c, k), align);
-    if (g_style.design == D_CLEAR)
-        for (const float o : {-0.05f, 0.05f})
-            vinco::draw::text(s, xfX(x) + xfL(size) * o * 9.f / 16.f, xfY(y) + xfL(size) * o, xfL(size), fade(0x000000C0, k), align);
+    if (!styled()) return vinco::draw::text(s, xfX(x), xfY(y), xfL(size), vhtheme::onDark(fade(c, k)), align);  // its cards are dark glass in every mode
+    if (g_style.design == D_CLEAR) {
+        // No card: the edge has to carry it. Small words get one all round, at least a pixel wide, or a pale street swallows them (2026-12-25).
+        const bool small = size < 0.020f && !g_style.older;
+        const float o = small ? std::max(xfL(size) * 0.05f, 0.00095f) : xfL(size) * 0.05f;
+        const uint32_t edge = fade(small ? 0x000000D8 : 0x000000C0, k);
+        for (const float d : {-o, o}) {
+            vinco::draw::text(s, xfX(x) + d * 9.f / 16.f, xfY(y) + d, xfL(size), edge, align);
+            if (small) vinco::draw::text(s, xfX(x) + d * 9.f / 16.f, xfY(y) - d, xfL(size), edge, align);
+        }
+    }
     vinco::draw::text(s, xfX(x), xfY(y), xfL(size), fade(styleColour(c), k), align);
 }
 void wRect(float x, float y, float w, float h, uint32_t c) {
-    if (!styled()) return vhtheme::rect(xfX(x), xfY(y), xfL(w), xfL(h), fade(c, g_style.op));
+    if (!styled()) return vinco::draw::fill({xfX(x), xfY(y), xfL(w), xfL(h)}, vhtheme::onDark(fade(c, g_style.op)));
     vinco::draw::fill({xfX(x), xfY(y), xfL(w), xfL(h)}, fade(styleColour(c), g_style.op));
+}
+// A word beside a value (widget_words.h): where it would run into it, it gets smaller and then shorter. ROOM: a share of the width.
+void wBeside(const std::string& s, float x, float y, float size, uint32_t c, int align, float room, bool number = false) {
+    const vhwords::Fit fit = vhwords::beside(vhlang::tr(s), size, room, number);
+    if (fit.as_is) return wText(s.c_str(), x, y, size, c, align);
+    if (fit.text.empty()) return;
+    const vhlang::AsItIs plain;
+    wText(fit.text.c_str(), x, y + fit.down, fit.size, c, align);
 }
 void wImg(int tex, float x, float y, float w, float h, int sx, int sy, int sw, int sh, float opacity) {
     vinco::draw::image(tex, {xfX(x), xfY(y), xfL(w), xfL(h)}, {sx, sy, sw, sh}, opacity * g_style.op);
@@ -662,6 +790,7 @@ bool roundLarge(float x, float y, float w, float h, float ry, uint32_t c);  // w
 // Text in exactly this colour, whatever the design (on a coloured ground of its own).
 void wTextRaw(const char* s, float x, float y, float size, uint32_t c, int align) {
     if (pulse()) return pText(s, x, y, size, c, align, 600);
+    if (modern()) return md::put(s, x, y, size, c, align);
     vinco::draw::text(s, xfX(x), xfY(y), xfL(size), fade(c, g_style.text), align);
 }
 // A part of a widget with round corners. Large corners get 16 points each (a dial had visible corners on 4K, 2026-12-22), the others 8.
@@ -694,17 +823,36 @@ void wArc(float cx, float cy, float outer, float inner, float from, float sweep,
     }
 }
 #include "widget_pulse.inc"
+#include "widget_slate.inc"
+#include "widget_modern.inc"
+// Thin glass for the night, denser in the sun: white words on a pale street or a wall could not be read through it (2026-12-25). From the
+// game's hour, once in five seconds; dawn and dusk take a while, in steps, so that nothing is painted again for a change nobody sees.
+float daylight() {  // 1 by day, 0 at night
+    static ULONGLONG asked = 0, moved = 0;
+    static float to = 0.f, now = -1.f;
+    const ULONGLONG t = GetTickCount64();
+    if (!asked || t - asked > 5000) {
+        const int hour = CLOCK::GET_CLOCK_HOURS();
+        asked = t, to = hour >= 8 && hour < 18 ? 1.f : hour >= 20 || hour < 5 ? 0.f : hour < 8 ? static_cast<float>(hour - 4) / 4.f : static_cast<float>(20 - hour) / 3.f;
+    }
+    if (now < 0.f || g_still) now = to, moved = t;
+    if (t - moved >= 250) now += std::clamp(to - now, -1.f / 24.f, 1.f / 24.f), moved = t;
+    return now;
+}
+uint32_t glassNow() { return 0x080B1100 | (g_style.older ? 0x66u : 0x66u + static_cast<uint32_t>(std::lround(daylight() * 0x3E))); }
 // The card behind a widget in the game designs (nothing for "No background"). TINT: what matters now, shown by Pulse.
 void wCard(float x, float y, float w, float h, float radius, uint32_t tint = 0) {
     if (pulse()) return pCard(x, y, w, h, radius, tint);
-    if (g_style.design == D_GAME_DARK) wRound(x, y, w, h, radius, 0x2B2838E0);
-    else if (g_style.design == D_GAME_LIGHT) wRound(x, y, w, h, radius, 0xEEEEF3B8);
-    else if (g_style.design == D_GLASS) wRound(x, y, w, h, radius, 0x080B1166);
+    if (slate()) return slateCard(x, y, w, h, radius, tint);
+    if (modern()) return md::cardOf(x, y, w, h, tint);
+    if (g_style.design == D_GAME_DARK) wRound(x, y, w, h, radius, vhwlook::kAll[D_GAME_DARK].card);
+    else if (g_style.design == D_GAME_LIGHT) wRound(x, y, w, h, radius, vhwlook::kAll[D_GAME_LIGHT].card);
+    else if (g_style.design == D_GLASS) wRound(x, y, w, h, radius, glassNow());
 }
 // The VINCO card of the small widgets (2026-12-21): thin glass instead of a black box, so it hides little of the game,
 // and a slim line on the left in the colour of what matters right now.
 void wGlass(float x, float y, float w, float h, uint32_t accent) {
-    wRound(x, y, w, h, 0.007f, 0x080B1166);
+    wRound(x, y, w, h, 0.007f, glassNow());
     if (accent) wRect(x, y + 0.005f, 0.0013f, h - 0.010f, accent);
 }
 // A small bar: track and filled part.
@@ -712,6 +860,8 @@ void wGlass(float x, float y, float w, float h, uint32_t accent) {
 void wBar(int tex, float x, float y, float w, float h, float frac, uint32_t tone = 0) {
     frac = std::clamp(frac, 0.f, 1.f);
     if (pulse()) return pBar(x, y, w, h, frac, frac, tone ? tone : kPulsePink, tone ? lighter(tone) : kPulseOrange);
+    if (slate()) return slateBar(x, y, w, h, frac, frac, tone ? tone : 0x7CF0B4FF);
+    if (modern()) return md::barOf(x, y, w, h, frac, frac, tone ? vhwlook::modern::named(tone) : vhwlook::modern::kAccent);
     const float least = h * 9.f / 16.f;
     if (styled() || widgetPoly()) {  // 2026-12-22: also in the VINCO look, whose stretched picture ran out to points on a long bar
         if (g_style.design == D_CLEAR) wRound(x - 0.0005f, y - 0.0009f, w + 0.0010f, h + 0.0018f, h / 2 + 0.0009f, 0x00000070);
@@ -729,6 +879,11 @@ void wBar(int tex, float x, float y, float w, float h, float frac, uint32_t tone
     wRect(x, y, w, h, 0xFFFFFF30);
     wRect(x, y, w * frac, h, 0x7CF0B4FF);
 }
+// The signs statusIcon draws (status_widget.inc), after those of the mods' values (vhmeter).
+enum StIcon { ST_HEART = 10, ST_BOLT, ST_EYE, ST_STAR, ST_SHIELD, ST_UP, ST_DOWN, ST_FACE, ST_SHIRT, ST_CAR, ST_CAMERA };
+#include "widget_same.inc"
+#include "bare_looks.inc"
+#include "modern_widgets.inc"
 
 constexpr float kWeatherW = 0.135f, kWeatherH = 0.108f;  // h: the panel tile's aspect (2.22 : 1)
 void weatherBox(float& x, float& y) { standAt(0, kWeatherW * widgetScale(0), kWeatherH * widgetScale(0), x, y); }
@@ -739,17 +894,30 @@ void drawWidget() {
     if (!inGame() || g_open || screen() || g_widgetsHidden || !playing()) return;  // hidden in the pause menu, shops, the menu
     drawWeatherBody();
 }
+// Under water there is no weather, and the game shows your air where this widget stands (seen on 2026-12-25).
+bool underWater() {
+    static ULONGLONG at = 0;
+    static bool is = false;
+    if (const ULONGLONG now = GetTickCount64(); now - at > 250) at = now, is = me().valid() && PED::IS_PED_SWIMMING_UNDER_WATER(me()) != FALSE;
+    return is;
+}
 void drawWeatherBody() {
     updateWidget();
     const WidgetText kept = g_wt;
     if (g_still && (!g_wt.valid || !ready()))  // the arrange screen before the game has a weather
-        g_wt = {true, skyIcon(PARTLY, false), g_tempF ? "81\xC2\xB0" "F" : "27\xC2\xB0" "C", "Partly cloudy", "", "14:32", g_unit == 1 ? "wind 8 mph" : "wind 12 kph", skyColour(PARTLY, false)};
-    if (!g_wt.valid || !appear(0, true)) return;
+        g_wt = {true, skyIcon(PARTLY, false), g_tempF ? "81\xC2\xB0" "F" : "27\xC2\xB0" "C", "Partly cloudy", "", "14:32", g_unit == 1 ? "wind 8 mph" : "wind 12 kph", skyColour(PARTLY, false), static_cast<int>(PARTLY)};
+    if (!g_wt.valid || !appear(0, g_still || !underWater())) return;
     stirOn(0, 1, static_cast<double>(glideKey((g_wt.sky + g_wt.next).c_str(), 0)), 0.5);
     constexpr float w = kWeatherW, h = kWeatherH;
     float x, y;
     weatherBox(x, y);
     WidgetScale scaled(x, y, widgetScale(0), 0);
+    if (!older(0)) {
+        const std::string& last = homes().clockInWeather ? g_wt.extra : g_wt.wind;
+        modern() ? md::weather(x, y, w, h, g_wt, last) : same::weather(x, y, w, h, g_wt, last);
+        if (g_still) g_wt = kept;
+        return;
+    }
     const int tex = speedoTexture();  // the rounded glass panel (2026-12-19: more see-through), the old box without it
     if (styled()) {
         wCard(x, y, w, h, 0.014f, g_wt.iconColour);
@@ -811,7 +979,11 @@ void cruiseStop(const char* why) {  // null: no reason to name
     cruiseSay(why ? std::string("CRUISE OFF  \xC2\xB7  ") + why : "CRUISE OFF", true);
 }
 // You drive this one: it is the one you use, and you sit at its wheel. While you get in or jump out you do not.
-bool cruiseDrives(const Vehicle& v) { return v.valid() && wheelVehicle() == v && VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) == me(); }
+bool cruiseDrives(const Vehicle& v) { return v.valid() && wheelNow() == v && VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) == meNow(); }
+// The game never says "on all wheels" of a motorbike (measured on 2026-12-25): then not in the air and not lying on its side has to do.
+bool cruiseHolds(const Vehicle& v) {
+    return VEHICLE::IS_VEHICLE_ON_ALL_WHEELS(v) || (!ENTITY::IS_ENTITY_IN_AIR(v) && ENTITY::GET_ENTITY_UPRIGHT_VALUE(v) > 0.5f);
+}
 float cruiseForward(const Vehicle& v) {  // m/s along the car's nose, below 0: it rolls backwards
     const Vector3 way = vh::invoke<Vector3>(0x95BE623A0D24F67Eull, v, FALSE), nose = ENTITY::GET_ENTITY_FORWARD_VECTOR(v);  // world axes both
     const float f = way.x * nose.x + way.y * nose.y + way.z * nose.z;
@@ -819,7 +991,7 @@ float cruiseForward(const Vehicle& v) {  // m/s along the car's nose, below 0: i
 }
 void cruiseToggle() {
     if (g_cruise.on) return cruiseStop(nullptr);
-    const Vehicle v = wheelVehicle();
+    const Vehicle v = wheelNow();
     if (!cruiseDrives(v)) return cruiseSay("CRUISE  \xC2\xB7  GET IN A VEHICLE", true);
     const bool mph = g_unit == 1;
     if (!g_cruise.hold.start(ENTITY::GET_ENTITY_SPEED(v), cruiseForward(v), mph, VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v)))
@@ -874,7 +1046,7 @@ void tickCruise() {
     if (const ULONGLONG t = GetTickCount64(); end == vhcruise::End::none && t >= g_cruise.underNext) g_cruise.underNext = t + 500, end = cruiseUnder(v);
     if (end != vhcruise::End::none) return cruiseStop(vhcruise::reasonOf(end));
     g_cruise.target = static_cast<float>(hold.number(mph));
-    if (const auto speed = hold.wish(m); speed && VEHICLE::IS_VEHICLE_ON_ALL_WHEELS(v)) VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, *speed, FALSE);
+    if (const auto speed = hold.wish(m); speed && cruiseHolds(v)) VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, *speed, FALSE);
 }
 void tripFuel(const Vehicle& v, float fuel);
 void readCarGauges(const Vehicle& v) {  // fuel, repair and nitrous five times a second, not every frame
@@ -908,15 +1080,18 @@ void readCarGauges(const Vehicle& v) {  // fuel, repair and nitrous five times a
     } else g_speedoCar.engine = g_speedoCar.engineOff = g_speedoCar.tyre = g_speedoCar.brake = false;
 }
 
-// ---- Trip computer (2026-12-19): one value in the pill under the speed while the cruise control is off; NUM 3 steps
+// ---- Trip computer (2026-12-19): one value in the pill under the speed while the cruise control is off, or in a display
+// of its own (trip_widget.inc, 2026-12-26), never in both; NUM 3 steps
 // trip -> average -> time -> range, NUM 3 held for a second resets the trip. Counted five times a second from the
 // vehicle's speed (GET_ENTITY_SPEED), only while it moves. Range: the distance driven in this car since the fuel was
 // last higher, divided by the fuel it used (from 2 % on), times the fuel left - an estimate, the game has no
 // consumption value.
 bool g_tripOn = true;
+int g_tripWidget = 0;  // 0 off, 1 small: one value, 2 large: all four
 struct Trip {
     double dist = 0, moveS = 0, fuelDist = 0;
     ULONGLONG at = 0, downAt = 0;
+    ULONGLONG askedAt = 0, newAt = 0;  // for the display: NUM 3 was pressed; a new trip began
     int page = 0;
     bool down = false, resetDone = false;
     Vehicle fuelCar{};
@@ -926,21 +1101,22 @@ void cruiseSay(const std::string& what, bool off);
 void tickTrip() {
     if (!ready()) return;
     const ULONGLONG now = GetTickCount64();
-    if (g_tripOn && !g_open) {
+    if ((g_tripOn || g_tripWidget) && !g_open) {
         const bool down = keyDown(VK_NUMPAD3);
-        if (down && !g_trip.down) { g_trip.downAt = now; g_trip.resetDone = false; }
+        if (down && !g_trip.down) { g_trip.downAt = g_trip.askedAt = now; g_trip.resetDone = false; }
         if (down && !g_trip.resetDone && now - g_trip.downAt > 1000) {
             g_trip.dist = g_trip.moveS = 0;
             g_trip.resetDone = true;
-            cruiseSay("TRIP RESET", false);
+            g_trip.newAt = now;
+            if (!g_tripWidget) cruiseSay("TRIP RESET", false);  // the display says it itself
         }
-        if (!down && g_trip.down && !g_trip.resetDone) g_trip.page = (g_trip.page + 1) % 4;
+        if (!down && g_trip.down && !g_trip.resetDone && g_tripWidget != 2) g_trip.page = (g_trip.page + 1) % 4;
         g_trip.down = down;
     }
     if (now - g_trip.at < 200) return;
     const double dt = g_trip.at ? std::min(1.0, (now - g_trip.at) / 1000.0) : 0.0;
     g_trip.at = now;
-    const Vehicle v = wheelVehicle();
+    const Vehicle v = wheelNow();
     if (!v.valid() || screen()) return;
     if (v != g_trip.fuelCar) { g_trip.fuelCar = v; g_trip.fuelStart = -1.f; g_trip.fuelDist = 0; }
     const float s = ENTITY::GET_ENTITY_SPEED(v);
@@ -954,30 +1130,34 @@ void tripFuel(const Vehicle& v, float fuel) {  // from readCarGauges: a higher l
     if (v != g_trip.fuelCar || fuel < 0.f) return;
     if (g_trip.fuelStart < 0.f || fuel > g_trip.fuelStart + 0.02f) { g_trip.fuelStart = fuel; g_trip.fuelDist = 0; }
 }
-std::string tripText(float fuel) {
+std::string tripValue(const Trip& t, int page, float fuel) {  // of the four: distance, average, driving time, range
     char b[64];
     const double perKm = g_unit ? 1609.344 : 1000.0;
     const char* unitFar = g_unit ? "mi" : "km";
-    switch (g_trip.page) {
-        case 0: snprintf(b, sizeof(b), "TRIP  %.1f %s", g_trip.dist / perKm, unitFar); break;
+    switch (page) {
+        case 0: snprintf(b, sizeof(b), "%.1f %s", t.dist / perKm, unitFar); break;
         case 1:
-            if (g_trip.moveS < 5) snprintf(b, sizeof(b), "AVERAGE  \xE2\x80\x93");
-            else snprintf(b, sizeof(b), "AVERAGE  %.0f %s", g_trip.dist / g_trip.moveS * (g_unit ? 2.23694 : 3.6), g_unit ? "mph" : "kph");
+            if (t.moveS < 5) snprintf(b, sizeof(b), "\xE2\x80\x93");
+            else snprintf(b, sizeof(b), "%.0f %s", t.dist / t.moveS * (g_unit ? 2.23694 : 3.6), g_unit ? "mph" : "kph");
             break;
         case 2: {
-            const long m = static_cast<long>(g_trip.moveS / 60);
-            if (m >= 60) snprintf(b, sizeof(b), "TIME  %ld h %02ld min", m / 60, m % 60);
-            else snprintf(b, sizeof(b), "TIME  %ld min", m);
+            const long m = static_cast<long>(t.moveS / 60);
+            if (m >= 60) snprintf(b, sizeof(b), "%ld h %02ld min", m / 60, m % 60);
+            else snprintf(b, sizeof(b), "%ld min", m);
             break;
         }
         default: {
-            const float used = g_trip.fuelStart - fuel;
-            if (fuel >= 0.f && g_trip.fuelStart >= 0.f && used >= 0.02f && g_trip.fuelDist > 500)
-                snprintf(b, sizeof(b), "RANGE  ~%.0f %s", g_trip.fuelDist / used * fuel / perKm, unitFar);
-            else snprintf(b, sizeof(b), "RANGE  measuring");
+            const float used = t.fuelStart - fuel;
+            if (fuel >= 0.f && t.fuelStart >= 0.f && used >= 0.02f && t.fuelDist > 500)
+                snprintf(b, sizeof(b), "~%.0f %s", t.fuelDist / used * fuel / perKm, unitFar);
+            else snprintf(b, sizeof(b), "measuring");
         }
     }
     return b;
+}
+std::string tripText(float fuel) {
+    static const char* const kNames[4] = {"TRIP  ", "AVERAGE  ", "TIME  ", "RANGE  "};
+    return kNames[g_trip.page & 3] + tripValue(g_trip, g_trip.page, fuel);
 }
 
 // The cruise control inside the gauge, under the speed: a green pill while it holds a speed, a dim pill for 2.5 s after
@@ -988,14 +1168,15 @@ void cruisePill(int tex, float cx, float y, float w, float h, float opacity, uin
     if (!styled()) return wImg(tex, cx - w / 2, y, w, h, p[0], p[1], p[2], p[3], opacity);
     if (g_style.design != D_CLEAR) wRound(cx - w / 2, y, w, h, h * 0.32f, card);
 }
+std::string cruiseHolds() { return vhcruise::holdsText(static_cast<int>(g_cruise.target), g_unit == 1); }
 void drawCruise(float cx, float y, float h, float size, int tex, bool hint) {
     const int* p = vhspeedo::kCruisePill;
     const float w = h * p[2] / p[3] * (9.f / 16.f);
-    const uint32_t quiet = g_style.design == D_GAME_LIGHT ? 0xFFFFFF90 : 0x4A4660D0;
+    const uint32_t quiet = g_style.design == D_GAME_LIGHT ? 0xFFFFFF90 : modern() ? 0x0F3B44D8 : 0x4A4660D0;
     if (g_cruise.on) {
-        const std::string holds = vhcruise::holdsText(static_cast<int>(g_cruise.target), g_unit == 1);
+        const std::string holds = cruiseHolds();
         const char* const b = holds.c_str();
-        cruisePill(tex, cx, y, w, h, 1.f, kGameCyan);
+        cruisePill(tex, cx, y, w, h, 1.f, modern() ? accentNow() : kGameCyan);
         if (styled() && g_style.design != D_CLEAR) vinco::draw::text(b, xfX(cx), xfY(y + h * 0.5f - size * 0.58f), xfL(size), 0x101820FF, 1);
         else wText(b, cx, y + h * 0.5f - size * 0.58f, size, 0x7CF0B4FF, 1);
     } else if (!g_still && g_cruise.says(GetTickCount64())) {  // not in the arrange screen: there the message still waits for the menu to close
@@ -1003,9 +1184,10 @@ void drawCruise(float cx, float y, float h, float size, int tex, bool hint) {
         const float wide = vhlaunchui::textWidth(vhlang::tr(g_cruise.say).c_str(), size * 0.88f) + h * 0.6f;  // the text and round ends
         cruisePill(tex, cx, y, std::max(w * 1.3f, wide), h, 0.45f, quiet);
         wText(g_cruise.say.c_str(), cx, y + h * 0.5f - size * 0.52f, size * 0.88f, g_cruise.sayOff ? 0xF2C4A0FF : 0xF2F5F8FF, 1);
+    } else if (hint && g_tripOn && !homes().tripInDial) {  // the trip computer has a display of its own: no value twice
     } else if (hint && g_tripOn) {  // the trip computer (NUM 3)
         cruisePill(tex, cx, y, w, h, 0.5f, quiet);
-        wText(tripText(g_speedoCar.car == myVehicle() ? g_speedoCar.fuel : -1.f).c_str(), cx, y + h * 0.5f - size * 0.58f,
+        wText(tripText(g_speedoCar.car == carNow() ? g_speedoCar.fuel : -1.f).c_str(), cx, y + h * 0.5f - size * 0.58f,
                       size, 0x8FD3FFFF, 1);
     } else if (hint && g_cruiseKeys) {
         wText("CRUISE OFF  \xC2\xB7  NUM 9", cx, y + h * 0.5f - size * 0.45f, size * 0.78f, 0x8C95A3D0, 1);
@@ -1030,10 +1212,31 @@ void speedoBox(float& x, float& y, float& w, float& h) {
     standAt(1, w, h, x, y);
 }
 #include "speedo_extras.inc"
+void cruiseLine(same::Dial& d) {  // what drawCruise says in the older dial, as the one line of the new one
+    if (g_cruise.on) {
+        d.line = cruiseHolds(), d.holds = true;
+        d.lineTone = g_style.design == D_GAME_LIGHT ? 0xF2F5F8FF : same::accent();
+    } else if (!g_still && g_cruise.says(GetTickCount64())) {
+        ++g_cruise.sayDrawn;
+        d.line = g_cruise.say, d.lineTone = g_cruise.sayOff ? 0xF2C4A0FF : same::kText;
+    } else if (g_tripOn && !homes().tripInDial) {  // it has a display of its own
+    } else if (g_tripOn) d.line = tripText(g_speedoCar.car == carNow() ? g_speedoCar.fuel : -1.f), d.lineTone = same::kBlue;
+    else if (g_cruiseKeys) d.line = "CRUISE OFF  \xC2\xB7  NUM 9", d.lineTone = same::kSoft;
+}
+void gaugesOf(const Vehicle& v) {  // for the speedometer and the trip computer, whichever is there
+    if (v != g_speedoCar.car) {  // the scale once per car: its top speed, rounded up
+        g_speedoCar.car = v;
+        g_speedoCar.nextRead = 0;
+        const float top = VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v) * unitPerMs();
+        // In steps of 40 for both units (2026-12-22): an eighth of the scale is then a round number (it was 22, 45, 68 at 180 mph).
+        g_speedoCar.scale = std::clamp(std::ceil((std::isfinite(top) ? top : 0.f) * 1.1f / 40.f) * 40.f, g_unit ? 80.f : 120.f, g_unit ? 280.f : 440.f);
+    }
+    readCarGauges(v);
+}
 void drawSpeedo(bool shown, bool preview) {  // preview: the arrange screen, with sample values
     if (!preview && (g_open || screen() || g_widgetsHidden || !playing())) return;
-    const bool rides = !preview && ridingAlong();
-    const Vehicle v = preview || rides ? Vehicle{} : myVehicle();
+    const bool rides = !preview && ridingNow();
+    const Vehicle v = preview || rides ? Vehicle{} : carNow();
     const int tex = speedoTexture();
     constexpr float D = 0.215f, aspect = 9.f / 16.f, Dw = D * aspect, k = D / vhspeedo::kDial, kx = Dw / vhspeedo::kDial;
     float boxX, boxY, boxW, boxH;
@@ -1042,7 +1245,7 @@ void drawSpeedo(bool shown, bool preview) {  // preview: the arrange screen, wit
     const float cx = boxX + Dw / 2, cy = boxY + D / 2;  // drawn at the normal size, scaled around the box's top left
     if (preview) shown = true;
     // The dial only once the character sits in it; on the way out it is drawn a moment longer from its last values.
-    const bool simple = g_speedoLook == 1 || (tex < 0 && !preview), drives = !preview && v.valid() && seated();
+    const bool simple = g_speedoLook == 1 || (tex < 0 && !preview && older(1)), drives = !preview && v.valid() && seatedNow();
     const bool gone = rides || (!preview && shown && !simple && !drives);
     const bool says = !preview && g_cruise.says(GetTickCount64());
     const vhcruise::Pill pill = preview ? vhcruise::Pill::dial : vhcruise::pillPlace({shown, simple, rides, drives}, g_cruise.on, says);
@@ -1057,32 +1260,27 @@ void drawSpeedo(bool shown, bool preview) {  // preview: the arrange screen, wit
     WidgetScale scaled(boxX, boxY, widgetScale(1), 1);
     if (simple) {  // the old look: one line, on foot too
         const float lx = boxX + Dw - kLineW, ly = boxY + D - kLineH;
+        const auto plate = [](float px, float py, float pw, float ph) { older(1) ? wRect(px, py, pw, ph, 0x0E1118A0) : moreCard(px, py, pw, ph, 0); };
         char b[48];
-        snprintf(b, sizeof(b), "%.0f %s", preview ? 112.f : ENTITY::GET_ENTITY_SPEED(v.valid() ? Entity(v) : Entity(me())) * unitPerMs(), unitName());
-        wRect(lx, ly, kLineW, kLineH, 0x0E1118A0);
+        snprintf(b, sizeof(b), "%.0f %s", preview ? 112.f : ENTITY::GET_ENTITY_SPEED(v.valid() ? Entity(v) : Entity(meNow())) * unitPerMs(), unitName());
+        plate(lx, ly, kLineW, kLineH);
         wText(b, lx + kLineW / 2, ly + 0.006f, 0.030f, 0x7CF0B4FF, 1);
         if (g_cruise.on) {
             wText(vhcruise::holdsText(static_cast<int>(g_cruise.target), g_unit == 1).c_str(), lx + kLineW / 2, ly - 0.025f, 0.016f, 0x7CF0B4FF, 1);
         } else if (pill == vhcruise::Pill::line && says) {  // on a card above the line, its right edge under the text's
             ++g_cruise.sayDrawn;
             const float wide = std::max(0.12f, vhlaunchui::textWidth(vhlang::tr(g_cruise.say).c_str(), 0.0135f) + 0.012f);
-            wRect(lx + kLineW - wide, ly - 0.032f, wide, 0.028f, 0x0E1118A0);
+            plate(lx + kLineW - wide, ly - 0.032f, wide, 0.028f);
             wText(g_cruise.say.c_str(), lx + kLineW - wide / 2, ly - 0.0285f, 0.0135f, g_cruise.sayOff ? 0xF2C4A0FF : 0xF2F5F8FF, 1);
         }
         return;
     }
-    if (tex < 0) return wRound(boxX, boxY, Dw, D, D / 2, 0x0E111880);  // the arrange screen without the art
+    if (tex < 0 && older(1)) return wRound(boxX, boxY, Dw, D, D / 2, 0x0E111880);  // the arrange screen without the art
     const SpeedoCar kept = g_speedoCar;
     if (preview) {
         g_speedoCar.scale = 240.f, g_speedoCar.fuel = 0.62f, g_speedoCar.repair = 0.9f, g_speedoCar.nos = false;
-    } else if (!gone && v != g_speedoCar.car) {  // the scale once per car: its top speed, rounded up
-        g_speedoCar.car = v;
-        g_speedoCar.nextRead = 0;
-        const float top = VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v) * unitPerMs();
-        // In steps of 40 for both units (2026-12-22): an eighth of the scale is then a round number (it was 22, 45, 68 at 180 mph).
-        g_speedoCar.scale = std::clamp(std::ceil((std::isfinite(top) ? top : 0.f) * 1.1f / 40.f) * 40.f, g_unit ? 80.f : 120.f, g_unit ? 280.f : 440.f);
     }
-    if (!preview && !gone) readCarGauges(v);
+    if (!preview && !gone) gaugesOf(v);
     if (preview) g_speedoCar.limit = (g_unit ? 60.f : 100.f) / unitPerMs(), g_speedoCar.engine = g_speedoCar.tyre = true, g_speedoCar.engineOff = g_speedoCar.brake = false;
     static float lastSpeed = 0.f;
     if (!preview && !gone) lastSpeed = ENTITY::GET_ENTITY_SPEED(v) * unitPerMs();
@@ -1091,6 +1289,16 @@ void drawSpeedo(bool shown, bool preview) {  // preview: the arrange screen, wit
     const float shownShare = glideBar(glideKey("speed", 1), std::clamp(speed / g_speedoCar.scale, 0.f, 1.f));  // the ring glides, the number is exact
     const float fuelShown = g_speedoCar.fuel < 0.f ? -1.f : glideBar(glideKey("fuel", 1), g_speedoCar.fuel);
     const float repairShown = g_speedoCar.repair < 0.f ? -1.f : glideBar(glideKey("repair", 1), g_speedoCar.repair);
+    if (!older(1)) {
+        same::Dial d;
+        d.speed = speed, d.share = shownShare, d.scale = g_speedoCar.scale, d.fuel = g_speedoCar.fuel, d.repair = g_speedoCar.repair, d.limit = g_speedoCar.limit, d.unit = unitName();
+        d.nos = g_speedoCar.nos, d.nosOn = g_speedoCar.nosOn, d.lights = g_warnLights, d.engine = g_speedoCar.engine, d.engineOff = g_speedoCar.engineOff, d.tyre = g_speedoCar.tyre;
+        d.brake = g_speedoCar.brake, d.belt = g_beltOpen.now();
+        if (pill != vhcruise::Pill::alone) cruiseLine(d);
+        modern() ? md::dial(boxX, boxY, Dw, D, d) : same::dial(boxX, boxY, Dw, D, d);
+        if (preview) g_speedoCar = kept;
+        return;
+    }
     if (pulse()) {
         pulseDial(cx, cy, speed, shownShare, fuelShown, repairShown);
         if (pill != vhcruise::Pill::alone) drawCruise(cx, cy + 0.040f, 0.0165f, 0.0095f, tex, true);
@@ -1175,6 +1383,7 @@ void drawSpeedo(bool shown, bool preview) {  // preview: the arrange screen, wit
 // arrow are worked out every frame from that copy (a few dozen segments, no game calls), nothing without a waypoint.
 // Readable in any light: dark glass a little denser by day, white text with a soft rim, the mint ring and arrow.
 int g_navWidget = 1;  // 0 off, 1 on
+int g_navLook = vhlayout::NAV_BANNER;  // the bar and the card (2026-12-26) stand in bare_looks.inc
 constexpr int kRoutePts = 256;
 enum NavTurnKind { T_STRAIGHT, T_SLIGHT_RIGHT, T_RIGHT, T_SHARP_RIGHT, T_UTURN, T_SLIGHT_LEFT, T_LEFT, T_SHARP_LEFT, T_ARRIVE };  // = atlas icons
 struct NavTurn { float along = 0.f; int kind = T_STRAIGHT; Vector3 at{}; };
@@ -1324,6 +1533,21 @@ bool readGpsRoute() {
     g_nav.seg = 0;
     return true;
 }
+// The same line for auto-drive, whole or not at all, without the navigation's state.
+bool mapLine(const Vector3& to, std::vector<Vector3>* out) {
+    out->clear();
+    if (!vhcompat::known()) return false;
+    for (int i = 0; i < 4; ++i) {
+        const GpsSlot s = gpsSlot(i);
+        float last[4] = {};
+        if (!s.ok || !navCopy(s.at + kGpsPoints + static_cast<uint64_t>(s.count - 1) * 16, last, sizeof(last)) || !(vinco::mapDistance(Vector3{last[0], last[1], last[2]}, to) < 150.f)) continue;
+        if (s.count > kGpsReadPoints) return false;
+        out->resize(static_cast<std::size_t>(s.count));
+        if (gpsPoints(s, out->data(), s.count) == s.count) return true;
+        return out->clear(), false;
+    }
+    return false;
+}
 // Every frame: where you are on the copied route (the nearest piece near the last one), what is next.
 void trackRoute(const Vector3& p) {
     const int n = g_nav.n;
@@ -1365,6 +1589,7 @@ bool g_navLastByRoad = false;
 bool g_navArrived = false;
 Vector3 g_navArrivedAt{};
 constexpr float kNavArrive = 20.f;  // metres to the waypoint that count as arrived
+void laneTick(const Vehicle& v, const Vector3& p);  // the route arrows, below
 ULONGLONG g_routeWantedAt = 0;  // a Lua mod asked for the route (vh.gps_route): it is read even with the banner off
 void tickNav() {
     if ((!g_navWidget && GetTickCount64() - g_routeWantedAt > 2000) || !ready()) { g_nav.on = false; return; }
@@ -1444,6 +1669,7 @@ void tickNav() {
         trackRoute(p);
         g_nav.route = g_nav.remaining;
     }
+    laneTick(v, p);
     // on foot the camera's yaw: radians in this build (degrees only when the rotation check found degrees)
     const float facing = v.valid() ? headingDeg(v) : CAM::GET_GAMEPLAY_CAM_ROT(2).z * (g_rotUnits == 1 ? 1.f : 57.29578f);
     // Headings as the game counts them: 0 = north, growing to the left (west = 90). The arrow aims a little ahead on
@@ -1490,7 +1716,8 @@ std::string navDistance(float m) {
 
 // The banner's box: kNavW wide, kNavBoxH high (the badge; the capsule is kNavH high, centred on it).
 constexpr float kNavW = 0.235f, kNavH = 0.066f, kNavBoxH = kNavH * 1.16f;
-void navBox(bool, float& x, float& y) { standAt(2, kNavW * widgetScale(2), kNavBoxH * widgetScale(2), x, y); }
+vhlayout::Size navSize() { return g_navLook == vhlayout::NAV_BANNER ? vhlayout::Size{kNavW, kNavBoxH} : vhlayout::kNavSizes[std::clamp(g_navLook, 0, 2)]; }
+void navBox(bool, float& x, float& y) { standAt(2, navSize().w * widgetScale(2), navSize().h * widgetScale(2), x, y); }
 
 const char* navInstruction(int kind) {
     static const char* const k[9] = {"Straight on", "Bear right", "Turn right", "Sharp right", "Make a U-turn",
@@ -1509,11 +1736,12 @@ void drawHead(int tex, int index, float x, float y, float h, float opacity) {
 
 void drawNav(bool, bool preview) {
     if (!preview && (!g_navWidget || g_open || screen() || g_widgetsHidden || !playing())) return;
-    const bool gone = !preview && (!g_nav.on || ridingAlong());  // on its way out: what it showed last
+    const bool gone = !preview && (!g_nav.on || ridingNow());  // on its way out: what it showed last
     if (!appear(2, !gone)) return;
     g_wheelDrawn += !preview;
     const int tex = speedoTexture();
-    if (tex < 0) return;  // the banner is all art from VINCO_Speedo.png
+    const bool banner = g_navLook == vhlayout::NAV_BANNER, before = banner && older(2);
+    if (tex < 0 && before) return;  // that banner is all art from VINCO_Speedo.png
     float x, y;
     navBox(true, x, y);
     WidgetScale scaled(x, y, widgetScale(2), 2);
@@ -1537,11 +1765,42 @@ void drawNav(bool, bool preview) {
     if (!preview && turnShown && turnIn > lastIn + 30.f) turnedAt = now;
     if (!preview) lastIn = turnShown ? turnIn : 0.f;
     const float pop = 1.f + 0.20f * after(turnedAt, 380.f);
+    std::string big, line;
+    if (here) { big = "Here"; line = navInstruction(T_ARRIVE); }
+    else if (finding) { big = navDistance(g_nav.straight); line = "Finding the route\xE2\x80\xA6"; }
+    else if (turnShown) { big = navDistance(turnIn); line = std::string(navInstruction(kind)) + (banner ? "  \xC2\xB7  " + navDistance(left) + " left" : ""); }
+    else if (route || g_nav.byRoad) { big = navDistance(left); line = "Follow the road"; }
+    else {
+        static const char* const kCompass[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+        big = navDistance(g_nav.straight);
+        line = std::string("Direct  \xC2\xB7  towards ") + vhwords::point(kCompass[static_cast<int>(g_nav.bearing / 45.f + 0.5f) % 8], [](const std::string& s) { return vhlang::tr(s); });
+    }
+    const int then = preview ? -1 : g_nav.then;
+    char time[32] = "";
+    if (const float speed = preview ? 17.f : g_nav.speed; speed >= 2.f && !here) {
+        const long s = static_cast<long>(left / speed);
+        if (s >= 3600) snprintf(time, sizeof(time), "%ld h %02ld", s / 3600, s / 60 % 60);
+        else if (s >= 60) snprintf(time, sizeof(time), "%ld min", (s + 30) / 60);
+        else snprintf(time, sizeof(time), "%ld s", s);
+    }
+    if (!before) {
+        same::Banner n;
+        n.kind = route || here ? kind : static_cast<int>(T_STRAIGHT), n.big = std::move(big), n.line = std::move(line), n.dim = finding, n.swell = pop;
+        n.arrow = !route && !here, n.angle = static_cast<float>(g_nav.head * 360 / vhspeedo::kHeads);
+        if (then >= 0 && turnShown && !here) n.then = g_nav.turns[then].kind;
+        n.time = time;  // the banner has room for one of the two: the turn after the next
+        if (turnShown && !here) n.share = preview ? 0.6f : std::clamp(1.f - turnIn / std::max(g_nav.turnFrom, 1.f), 0.f, 1.f);
+        if (banner) return modern() ? md::banner(x, y, kNavW, kNavBoxH, n) : same::banner(x, y, kNavW, kNavBoxH, n);
+        if (preview) n.then = T_LEFT;
+        if (turnShown && !here) n.left = navDistance(left) + " left";
+        const vhlayout::Size size = navSize();
+        return g_navLook == vhlayout::NAV_BAR ? bare::bar(x, y, size.w, size.h, n) : bare::card(x, y, size.w, size.h, n);
+    }
     if (styled()) {  // like the game's turn banner: a card and a cyan square with the turn in it
         wCard(x, cy - H / 2, kNavW, H, 0.012f, pulse() ? kPulsePink : 0);
         const float q = H * 0.74f * pop;
         if (pulse()) pRound(bcx - q / 2 * ax, cy - q / 2, q * ax, q, 0.010f, kPulsePink, kPulseOrange, false);
-        else wRound(bcx - q / 2 * ax, cy - q / 2, q * ax, q, 0.009f, g_style.design == D_GAME_LIGHT ? 0x1597BEFF : accentNow());
+        else wRound(bcx - q / 2 * ax, cy - q / 2, q * ax, q, 0.009f, g_style.design == D_GAME_LIGHT ? 0x1597BEFF : slate() && !pale() ? slateNow().k.chosen : accentNow());
         drawIcon(tex, route || here ? kind : static_cast<int>(T_STRAIGHT), bcx, cy, q * 0.74f, finding ? 0.5f : 1.f);
     } else {
         // The capsule, three slices so its round ends keep their shape; the badge covers its left end.
@@ -1567,16 +1826,6 @@ void drawNav(bool, bool preview) {
     if (!styled()) wRect(div, cy - H * 0.27f, 0.0011f, H * 0.54f, 0xFFFFFF40);
     const float tx = div + 0.011f, row1 = cy - H * 0.43f, row2 = cy + H * 0.08f;
     const uint32_t rim = 0x30 + static_cast<uint32_t>((1.f - light) * 0x30);
-    std::string big, line;
-    if (here) { big = "Here"; line = navInstruction(T_ARRIVE); }
-    else if (finding) { big = navDistance(g_nav.straight); line = "Finding the route\xE2\x80\xA6"; }
-    else if (turnShown) { big = navDistance(turnIn); line = std::string(navInstruction(kind)) + "  \xC2\xB7  " + navDistance(left) + " left"; }
-    else if (route || g_nav.byRoad) { big = navDistance(left); line = "Follow the road"; }
-    else {
-        static const char* const kCompass[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-        big = navDistance(g_nav.straight);
-        line = std::string("Direct  \xC2\xB7  towards ") + kCompass[static_cast<int>(g_nav.bearing / 45.f + 0.5f) % 8];
-    }
     const float hs = H * 0.30f;
     const bool head = !here && (!styled() || !route);  // the game's banner has no second arrow
     if (head) drawHead(tex, preview ? 0 : g_nav.head, tx, row1 + H * 0.05f, hs, 1.f);
@@ -1591,21 +1840,12 @@ void drawNav(bool, bool preview) {
     // On the right: the turn after this one when it follows closely, else the time to the waypoint; the bar fills as
     // the turn comes closer.
     const float rx = x + kNavW - 0.016f, barW = 0.052f;
-    const int then = preview ? -1 : g_nav.then;
     if (then >= 0 && turnShown && !here) {
         wText("then", rx - H * 0.36f * ax - 0.003f, row1 + H * 0.12f, H * 0.15f, 0xC9D1DBFF, 2);
-        if (g_style.design == D_GAME_LIGHT) wRound(rx - H * 0.36f * ax, row1 + H * 0.02f, H * 0.36f * ax, H * 0.36f, 0.005f, 0x2B2838D0);
+        if (pale()) wRound(rx - H * 0.36f * ax, row1 + H * 0.02f, H * 0.36f * ax, H * 0.36f, 0.005f, 0x2B2838D0);
         drawIcon(tex, g_nav.turns[then].kind, rx - H * 0.18f * ax, row1 + H * 0.20f, H * 0.36f, 0.95f);
     } else if (!here) {
-        const float speed = preview ? 17.f : g_nav.speed;
-        char b[32] = "";
-        if (speed >= 2.f) {
-            const long s = static_cast<long>(left / speed);
-            if (s >= 3600) snprintf(b, sizeof(b), "%ld h %02ld", s / 3600, s / 60 % 60);
-            else if (s >= 60) snprintf(b, sizeof(b), "%ld min", (s + 30) / 60);
-            else snprintf(b, sizeof(b), "%ld s", s);
-        }
-        rimText(b, rx, row1 + H * 0.07f, H * 0.22f, 0xC9D1DBFF, 2, rim);
+        rimText(time, rx, row1 + H * 0.07f, H * 0.22f, 0xC9D1DBFF, 2, rim);
     }
     if (turnShown && !here) {
         const float frac = preview ? 0.6f : glideBar(glideKey("turn", 2), std::clamp(1.f - turnIn / std::max(g_nav.turnFrom, 1.f), 0.f, 1.f));
@@ -1618,7 +1858,7 @@ void drawNav(bool, bool preview) {
 // the mouse anywhere on the screen (Arrange widgets: menu.cpp drives the mode, here are the boxes, the drawing and the
 // file). The places are kept in VINCO_Widgets.ini beside the menu, as screen fractions, so they fit any resolution.
 const char* const kWidgetNames[kWidgets] = {"Weather", "Speedometer", "Navigation", "Story meters", "Mod meters", "Status", "Wanted", "Weapon", "Money", "Compass", "Rear view",
-                                          "Flight and boat", "Swim, climb and fall", "Cabin", "Carried weapons", "Clock", "Finds", "Minimap", "Radio"};
+                                          "Flight and boat", "Swim, climb and fall", "Cabin", "Carried weapons", "Clock", "Finds", "Minimap", "Radio", "Trip computer"};
 void metersBox(float& x, float& y, float& w, float& h);
 void modMetersBox(bool preview, float& x, float& y, float& w, float& h);  // mod_meters.inc
 void statusBox(bool preview, float& x, float& y, float& w, float& h);  // status_widget.inc
@@ -1632,6 +1872,7 @@ bool moreChosen(int i);
 void drawMore(bool preview);
 void radioBox(float& x, float& y, float& w, float& h);  // radio_widget.inc
 bool radioUp();
+void tripBox(float& x, float& y, float& w, float& h);  // trip_widget.inc
 extern int g_moneyWidget, g_compassWidget, g_streetNames, g_mirrorWidget, g_minimap, g_radioWidget;
 void minimapBox(float& x, float& y, float& w, float& h);  // minimap_widget.inc
 extern bool g_modMeters, g_status;
@@ -1646,6 +1887,7 @@ bool storyBox(bool preview, float& x, float& y, float& w, float& h);  // status_
 bool widgetChosen(int i) {
     if (i >= kFirstMore && i < kFirstMore + kMore) return moreChosen(i);
     if (i == W_MINIMAP) return g_minimap != 0;
+    if (i == W_TRIP) return g_tripWidget != 0;
     if (i == W_RADIO) return radioUp() || (::g_arrange && g_radioWidget != 0);  // it is arranged without music, too
     const bool on[kFirstMore] = {g_widget != 0, g_wish.screen.dial, g_navWidget != 0, g_meters != 0 && !storyInStatus(), g_modMeters && !g_status && !vhmeter::all().empty(), g_status, g_wantedWidget != 0 || g_policeSight != 0, g_weaponWidget != 0, g_moneyWidget != 0, g_compassWidget != 0 || g_streetNames != 0, g_mirrorWidget != 0};
     return on[i];
@@ -1670,9 +1912,10 @@ void widgetBox(int i, float& x, float& y, float& w, float& h) {
     if (i == 10) { mirrorBox(x, y, w, h); return; }
     if (i == W_MINIMAP) { minimapBox(x, y, w, h); return; }
     if (i == W_RADIO) { radioBox(x, y, w, h); return; }
+    if (i == W_TRIP) { tripBox(x, y, w, h); return; }
     if (i >= kFirstMore) { moreBox(i, x, y, w, h); return; }
     navBox(true, x, y);
-    w = kNavW * widgetScale(2); h = kNavBoxH * widgetScale(2);
+    w = navSize().w * widgetScale(2); h = navSize().h * widgetScale(2);
 }
 int widgetAt(float mx, float my) {  // the topmost under the mouse: navigation, speedometer, weather
     for (int i = kWidgets - 1; i >= 0; --i) {
@@ -1743,9 +1986,9 @@ bool g_centredOnce = false, g_homesOnce = false;  // done for this file: see int
 static_assert(vhplaces::kKept == kWidgets, "each widget has its lines in the file");
 vhplaces::File placesNow() {
     vhplaces::File f;
-    for (int i = 0; i < kWidgets; ++i) f.widget[i] = {g_place[i].x, g_place[i].y, 60 + 10 * sizeOf(i), designOf(i), g_opacity[i], whenOf(i), g_place[i].mid};
+    for (int i = 0; i < kWidgets; ++i) f.widget[i] = {g_place[i].x, g_place[i].y, 60 + 10 * sizeOf(i), designOf(i), g_opacity[i], whenOf(i), g_place[i].mid, olderKept(i)};
     for (int i = 0; i < 2; ++i) f.who[i] = {g_critKept[i].ok, g_critKept[i].v};
-    f.centred = g_centredOnce, f.homes = g_homesOnce;
+    f.centred = g_centredOnce, f.homes = g_homesOnce, f.looks = true;
     return f;
 }
 CopyBeside g_testCopy;     // VINCO_Widgets.before-test.ini, see keepForTest
@@ -1753,7 +1996,7 @@ std::string g_placesText;  // what the file is to hold
 void savePlaces() {
     if (g_widgetFile.unread()) return;  // loadPlaces said so
     g_placesText = vhplaces::fileText(placesNow()), g_testCopy.look();
-    if (!g_widgetFile.write(menuFile(L"VINCO_Widgets.ini"), g_placesText)) logLine("VINCO: widgets: VINCO_Widgets.ini could not be written");
+    if (!g_widgetFile.write(menuFile(L"VINCO_Widgets.ini"), g_placesText)) logLine("VINCO: widgets: VINCO_Widgets.ini could not be written"), notWritten("VINCO_Widgets.ini");
 }
 void loadPlaces() {
     static bool done = false;
@@ -1767,21 +2010,25 @@ void loadPlaces() {
     textcore::Lines lines = g_widgetFile.read(menuFile(L"VINCO_Widgets.ini"));
     if (g_widgetFile.unread()) logLine("VINCO: VINCO_Widgets.ini cannot be read just now: the widgets stand where they stand by themselves, and the file is left alone until the next start");
     vhplaces::File f = placesNow();
-    for (int i = kFirstMore; i < kWidgets; ++i) f.widget[i].design = std::clamp(g_skinAll, 0, kDesigns - 1);  // not in a file from before them: the look of the others
+    f.looks = false;  // only the file itself can say that
     vhplaces::readFile(lines, f, kDesigns);
     for (int i = 0; i < kWidgets; ++i) {
         const vhplaces::Widget& w = f.widget[i];
-        g_place[i] = {w.x, w.y, w.mid}, sizeOf(i) = (w.size - 60 + 5) / 10, designOf(i) = w.design, g_opacity[i] = w.opacity, setWhen(i, w.when);
+        g_place[i] = {w.x, w.y, w.mid}, sizeOf(i) = (w.size - 60 + 5) / 10, designOf(i) = vhwlook::drawnAs(i, w.design), g_opacity[i] = w.opacity, setWhen(i, w.when);
+        if (i < kOlder) g_older[i] = w.earlier;
     }
+    // "Skin for all widgets" is kept nowhere by itself (put back from the settings it gave every widget that look again, over the looks
+    // read just now). The row shows the look they all have, when they have one.
+    if (const int all = vhwlook::lookOfAll(kWidgets, [](int i) { return designOf(i); }); all >= 0) g_skinAll = all;
     for (int i = 0; i < 2; ++i) g_critKept[i] = {f.who[i].known, f.who[i].value};
     g_centredOnce = f.centred, g_homesOnce = f.homes;
     standsAgain();
 }
-struct Before { Place place; int size = 4, design = 0, opacity = 100, when = 0; } g_before[kWidgets];  // when it started, for ESC
-void arrangeBegin() { for (int i = 0; i < kWidgets; ++i) g_before[i] = {g_place[i], sizeOf(i), designOf(i), g_opacity[i], whenOf(i)}; }
+struct Before { Place place; int size = 4, design = 0, opacity = 100, when = 0; bool older = false; } g_before[kWidgets];  // when it started, for ESC
+void arrangeBegin() { for (int i = 0; i < kWidgets; ++i) g_before[i] = {g_place[i], sizeOf(i), designOf(i), g_opacity[i], whenOf(i), olderKept(i)}; }
 void arrangeCancel() {
     for (int i = 0; i < kWidgets; ++i)
-        standsAgain(), g_place[i] = g_before[i].place, sizeOf(i) = g_before[i].size, designOf(i) = g_before[i].design, g_opacity[i] = g_before[i].opacity, setWhen(i, g_before[i].when);
+        standsAgain(), g_place[i] = g_before[i].place, sizeOf(i) = g_before[i].size, designOf(i) = g_before[i].design, g_opacity[i] = g_before[i].opacity, setWhen(i, g_before[i].when), setOlder(i, g_before[i].older);
 }
 // The release test tries every design and every mod that moves widgets (2026-12-22: afterwards yours had changed): all of it is
 // kept at its start and put back at its end, and the file beside it covers a crash in between.
@@ -1794,7 +2041,7 @@ void keepForTest() {
     // start is not written by the test either, and needs no copy.
     if (!g_widgetFile.unread() && !g_testCopy.make(menuFile(L"VINCO_Widgets.before-test.ini"), g_placesText))
         logLine("VINCO: widgets: no copy of your places could be made for the release test; they come back only if the game does not end in between");
-    for (int i = 0; i < kWidgets; ++i) g_testBefore[i] = {g_place[i], sizeOf(i), designOf(i), g_opacity[i], whenOf(i)};
+    for (int i = 0; i < kWidgets; ++i) g_testBefore[i] = {g_place[i], sizeOf(i), designOf(i), g_opacity[i], whenOf(i), olderKept(i)};
     g_testKept = true;
 }
 void tickTestCopy() {
@@ -1804,7 +2051,7 @@ void backFromTest() {
     if (!g_testKept) return;
     g_testKept = false;
     for (int i = 0; i < kWidgets; ++i)
-        standsAgain(), g_place[i] = g_testBefore[i].place, sizeOf(i) = g_testBefore[i].size, designOf(i) = g_testBefore[i].design, g_opacity[i] = g_testBefore[i].opacity, setWhen(i, g_testBefore[i].when);
+        standsAgain(), g_place[i] = g_testBefore[i].place, sizeOf(i) = g_testBefore[i].size, designOf(i) = g_testBefore[i].design, g_opacity[i] = g_testBefore[i].opacity, setWhen(i, g_testBefore[i].when), setOlder(i, g_testBefore[i].older);
     savePlaces();
     if (g_widgetFile.unread()) return;  // there is no copy
     filecore::settle(menuFile(L"VINCO_Widgets.ini"));
@@ -1814,7 +2061,7 @@ void backFromTest() {
 void resetPlace(int i) {
     if (i < 0 || i >= kWidgets) return;
     g_place[i] = Place{}, standsAgain();
-    sizeOf(i) = 4, designOf(i) = 0, g_opacity[i] = 100, setWhen(i, 0);
+    sizeOf(i) = 4, designOf(i) = D_MODERN, g_opacity[i] = 100, setWhen(i, 0), setOlder(i, false);
 }
 // + / - while arranging, and the menu's size rows: keeps the widget on screen and the file current.
 void resizeWidget(int i, int step) {
@@ -1838,12 +2085,26 @@ bool widgetLook(const std::string& name, int* size, int* opacity, int* design) {
         if (one >= 0 && i != one) continue;
         if (*size >= 0) resizeWidget(i, (std::clamp(*size, 60, 160) - 60 + 5) / 10 - sizeOf(i)), changed = true;
         if (*opacity >= 0) g_opacity[i] = std::clamp(*opacity, 20, 100), changed = true;
-        if (*design >= 0) designOf(i) = std::clamp(*design, 0, kDesigns - 1), changed = true;
+        if (*design >= 0) setDesign(i, std::clamp(*design, 0, kDesigns - 1)), changed = true;
     }
     if (changed) savePlaces();
     const int i = one >= 0 ? one : 5;
-    *size = 60 + 10 * sizeOf(i), *opacity = g_opacity[i], *design = designOf(i);
+    *size = 60 + 10 * sizeOf(i), *opacity = g_opacity[i];
+    const int look = one >= 0 ? -1 : vhwlook::lookOfAll(kWidgets, [](int k) { return designOf(k); });  // of all: the status widget keeps its look when they get Slate
+    *design = look >= 0 ? look : designOf(i);
     return true;
+}
+// The row "Skin for all widgets". Those that keep their look do not follow Slate; and as the arrow keys pass every other look on the way to it,
+// they get back what they had before the last twenty seconds of trying.
+void designAll(int design) {
+    static int had[kWidgets];
+    static ULONGLONG at = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (!at || now - at > 20000)
+        for (int i = 0; i < kWidgets; ++i) had[i] = designOf(i);
+    at = now;
+    for (int i = 0; i < kWidgets; ++i) setDesign(i, vhwlook::afterAll(i, design, had[i]));
+    savePlaces();
 }
 void resetPlaces() {
     for (int i = 0; i < kWidgets; ++i) resetPlace(i);
@@ -1869,6 +2130,7 @@ void drawWeapon(bool preview);  // weapon_widget.inc
 void drawMoney(bool preview);  // hud_widgets.inc
 void drawCompass(bool preview);
 void drawRadio(bool preview);
+void drawTrip(bool preview);
 void drawMirror(bool preview);
 void drawMinimap(bool preview);  // minimap_widget.inc
 void talkDraw(bool preview);  // talk_menu.inc
@@ -1877,9 +2139,12 @@ extern bool g_talkSheet;
 // the same boxes (screen fractions).
 constexpr float kEditW = 0.176f, kEditH = 0.271f, kEditIn = 0.010f;
 int g_editWidget = -1;
-enum EditPart { E_NONE = -1, E_PANEL, E_OPACITY, E_SIZE, E_DESIGN0, E_WHEN0 = E_DESIGN0 + kDesigns, E_RESET = E_WHEN0 + vhscene::kWhens, E_CLOSE, E_STORY0, E_LAST = E_STORY0 + 5 };
+enum EditPart { E_NONE = -1, E_PANEL, E_OPACITY, E_SIZE, E_DESIGN0, E_WHEN0 = E_DESIGN0 + kDesigns, E_RESET = E_WHEN0 + vhscene::kWhens, E_CLOSE, E_STORY0, E_LAST = E_STORY0 + 5, E_OLDER };
 constexpr float kEditStory = 0.074f;  // more height for the status widget: where its story values fold out to
-float editHeight() { return kEditH + (g_editWidget == 5 ? kEditStory : 0.f); }
+constexpr float kEditOlder = 0.029f;  // and for the four that had a look of their own
+constexpr float kEditLook = 0.026f;  // for a fourth line of looks
+float editLooks() { return vhwlook::looksOf(g_editWidget) > 6 ? kEditLook : 0.f; }
+float editHeight() { return kEditH + editLooks() + (g_editWidget == 5 ? kEditStory : g_editWidget < kOlder ? kEditOlder : 0.f); }
 struct Box { float x, y, w, h; bool has(float mx, float my) const { return mx >= x && mx <= x + w && my >= y && my <= y + h; } };
 float g_editX = 0.f, g_editY = 0.f;  // fixed while a slider is in hand, so the panel does not run away from the mouse
 std::pair<std::vector<vhplaces::Box>, std::vector<int>> widgetBoxes();
@@ -1909,23 +2174,25 @@ Box editPart(int part) {
     if (part == E_OPACITY) return {x + in, y + 0.053f, w, 0.018f};
     if (part == E_SIZE) return {x + in, y + 0.092f, w, 0.018f};
     if (part >= E_DESIGN0 && part < E_DESIGN0 + kDesigns) {
-        const int i = part - E_DESIGN0;
+        const int i = vhwlook::slotOf(g_editWidget, part - E_DESIGN0);  // no gap where one is not offered
         return {x + in + (i % 2) * (w / 2 + 0.002f), y + 0.116f + (i / 2) * 0.026f, w / 2 - 0.002f, 0.023f};
     }
-    if (part >= E_WHEN0 && part < E_RESET) return {x + in + static_cast<float>(part - E_WHEN0) * (w / 3 + 0.001f), y + 0.212f, w / 3 - 0.002f, 0.023f};
-    if (part == E_RESET) return {x + in, y + 0.242f, w / 2 - 0.002f, 0.021f};
-    if (part == E_CLOSE) return {x + in + w / 2 + 0.002f, y + 0.242f, w / 2 - 0.002f, 0.021f};
+    if (part >= E_WHEN0 && part < E_RESET) return {x + in + static_cast<float>(part - E_WHEN0) * (w / 3 + 0.001f), y + 0.212f + editLooks(), w / 3 - 0.002f, 0.023f};
+    if (part == E_RESET) return {x + in, y + 0.242f + editLooks(), w / 2 - 0.002f, 0.021f};
+    if (part == E_CLOSE) return {x + in + w / 2 + 0.002f, y + 0.242f + editLooks(), w / 2 - 0.002f, 0.021f};
     if (part >= E_STORY0 && part <= E_LAST) {
         const int i = part - E_STORY0;
         const float third = w / 3;
         return {x + in + (i % 3) * (third + 0.001f), y + kEditH + 0.012f + (i / 3) * 0.026f, third - 0.002f, 0.023f};
     }
+    if (part == E_OLDER) return {x + in, y + kEditH + editLooks(), w, 0.021f};
     return {x, y, kEditW, editHeight()};
 }
 int editAt(float mx, float my) {
     if (g_editWidget < 0) return E_NONE;
+    if (g_editWidget < kOlder && editPart(E_OLDER).has(mx, my)) return E_OLDER;
     for (int p = g_editWidget == 5 ? E_LAST : E_CLOSE; p >= E_PANEL; --p)
-        if (editPart(p).has(mx, my)) return p;
+        if (!(p >= E_DESIGN0 && p < E_WHEN0 && !vhwlook::offered(g_editWidget, p - E_DESIGN0)) && editPart(p).has(mx, my)) return p;
     return E_NONE;
 }
 bool editIsSlider(int part) { return part == E_OPACITY || part == E_SIZE; }
@@ -1938,9 +2205,14 @@ void editSlide(int part, float mx) {  // a slider in hand
 }
 void editClick(int part) {
     if (g_editWidget < 0) return;
-    if (part >= E_DESIGN0 && part < E_DESIGN0 + kDesigns) designOf(g_editWidget) = part - E_DESIGN0;
+    if (part >= E_DESIGN0 && part < E_DESIGN0 + kDesigns) setDesign(g_editWidget, part - E_DESIGN0);
     if (part >= E_WHEN0 && part < E_RESET) setWhen(g_editWidget, part - E_WHEN0);
     if (part == E_RESET) resetPlace(g_editWidget);
+    if (part == E_OLDER) {
+        const bool on = !older(g_editWidget);
+        if (on && designOf(g_editWidget) == D_MODERN) setDesign(g_editWidget, D_VINCO);  // before Modern there was that one
+        setOlder(g_editWidget, on);
+    }
     if (part == E_CLOSE) g_editWidget = -1;
     if (part >= E_STORY0 && part <= E_LAST) {
         g_statusStory = part - E_STORY0;
@@ -1952,11 +2224,12 @@ void drawEditPanel(int hot) {
     const Box p = editPart(E_PANEL);
     const int i = g_editWidget;
     wRound(p.x, p.y, p.w, p.h, 0.012f, 0x0E1118F4);
-    vhtheme::text(kWidgetNames[i], p.x + kEditIn, p.y + 0.009f, 0.0165f, 0x7CF0B4FF, 0);
+    const auto word = [](const char* s, float x, float y, float size, uint32_t c, int align) { vinco::draw::text(s, x, y, size, vhtheme::onDark(c), align); };  // the panel is dark in every mode
+    word(kWidgetNames[i], p.x + kEditIn, p.y + 0.009f, 0.0165f, 0x7CF0B4FF, 0);
     auto slider = [&](int part, const char* name, const std::string& value, float f) {
         const Box b = editPart(part);
-        vhtheme::text(name, b.x, b.y - 0.015f, 0.0125f, 0xAEB6C2FF, 0);
-        vhtheme::text(value.c_str(), b.x + b.w, b.y - 0.015f, 0.0125f, 0xF2F5F8FF, 2);
+        word(name, b.x, b.y - 0.015f, 0.0125f, 0xAEB6C2FF, 0);
+        word(value.c_str(), b.x + b.w, b.y - 0.015f, 0.0125f, 0xF2F5F8FF, 2);
         const float ty = b.y + b.h / 2 - 0.002f, kr = 0.0065f;
         wRound(b.x, ty, b.w, 0.004f, 0.002f, 0xFFFFFF38);
         wRound(b.x, ty, std::max(0.002f, b.w * f), 0.004f, 0.002f, 0x7CF0B4FF);
@@ -1969,29 +2242,29 @@ void drawEditPanel(int hot) {
         wRound(b.x, b.y, b.w, b.h, 0.006f, on ? 0x7CF0B4FF : hot == part ? 0x3A4657FF : 0x232C39FF);
         vinco::draw::text(label, b.x + b.w / 2, b.y + b.h / 2 - 0.0078f, 0.0125f, on ? 0x0A2A23FF : 0xF2F5F8FF, 1);
     };
-    for (int d = 0; d < kDesigns; ++d) {
+    for (int d = 0; d < vhwlook::looksOf(i); ++d) {
+        if (!vhwlook::offered(i, d)) continue;
         const Box b = editPart(E_DESIGN0 + d);
         const bool on = designOf(i) == d;
         wRound(b.x, b.y, b.w, b.h, 0.006f, on ? 0x7CF0B4FF : hot == E_DESIGN0 + d ? 0x3A4657FF : 0x232C39FF);
         // what it looks like (2026-12-22): its card and its accent as a small sample, then its name
-        static const uint32_t kCard[kDesigns] = {0x0E1118FF, 0x2B2838FF, 0xEEEEF3FF, 0x00000000, 0x3A444FFF, 0x241E3EFF};
-        static const uint32_t kMark[kDesigns] = {0x7CF0B4FF, 0x35C4E8FF, 0x0E7FA3FF, 0x35C4E8FF, 0x7CF0B4FF, 0xFF3E9AFF};
+        const vhwlook::Look& is = vhwlook::kAll[d];
         const float sw = 0.0100f, sh = 0.0130f, sx = b.x + 0.0040f, sy = b.y + (b.h - sh) / 2;
         wRound(sx - 0.0005f, sy - 0.0009f, sw + 0.0010f, sh + 0.0018f, 0.0036f, on ? 0x0A2A23A0 : 0xFFFFFF50);
-        if (kCard[d]) wRound(sx, sy, sw, sh, 0.0030f, kCard[d]);
-        else wRound(sx, sy, sw, sh, 0.0030f, 0x5F6B7AFF);
-        if (d == D_PULSE) pRound(sx + 0.0016f, sy + 0.0050f, sw - 0.0032f, 0.0030f, 0.0015f, kPulsePink, kPulseOrange, true);
-        else wRound(sx + 0.0016f, sy + 0.0050f, sw - 0.0032f, 0.0030f, 0.0015f, kMark[d]);
-        vinco::draw::text(kDesignNames[d], sx + sw + 0.0040f, b.y + b.h / 2 - 0.0074f, 0.0118f, on ? 0x0A2A23FF : 0xF2F5F8FF);
+        wRound(sx, sy, sw, sh, 0.0030f, is.chip);
+        if (is.mark != is.mark2) pRound(sx + 0.0016f, sy + 0.0050f, sw - 0.0032f, 0.0030f, 0.0015f, is.mark, is.mark2, true);
+        else wRound(sx + 0.0016f, sy + 0.0050f, sw - 0.0032f, 0.0030f, 0.0015f, is.mark);
+        vinco::draw::text(is.name, sx + sw + 0.0040f, b.y + b.h / 2 - 0.0074f, 0.0118f, on ? 0x0A2A23FF : 0xF2F5F8FF);
     }
     static const char* const kWhenNames[vhscene::kWhens] = {"By situation", "When needed", "Always"};
-    vhtheme::text("Shown", p.x + kEditIn, p.y + 0.195f, 0.0125f, 0xAEB6C2FF, 0);
+    word("Shown", p.x + kEditIn, p.y + 0.195f + editLooks(), 0.0125f, 0xAEB6C2FF, 0);
     for (int w = 0; w < vhscene::kWhens; ++w) button(E_WHEN0 + w, kWhenNames[w], whenOf(i) == w);
     button(E_RESET, "Back to normal", false);
     button(E_CLOSE, "Done", false);
+    if (i < kOlder) button(E_OLDER, "As it looked before", older(i));
     if (i != 5) return;
     static const char* const kStoryNames[6] = {"Hidden", "Right", "Left", "Below", "Above", "Own widget"};
-    vhtheme::text("Story values: fold out", p.x + kEditIn, p.y + kEditH - 0.005f, 0.0125f, 0xAEB6C2FF, 0);
+    word("Story values: fold out", p.x + kEditIn, p.y + kEditH - 0.005f, 0.0125f, 0xAEB6C2FF, 0);
     for (int s = 0; s < 6; ++s) button(E_STORY0 + s, kStoryNames[s], g_statusStory == s);
 }
 // The arrange screen: every widget with sample values, a frame and its name; the one under the mouse or in hand mint.
@@ -2042,6 +2315,7 @@ void drawArrange(int hot, int held, int editHot) {
     if (widgetOn(9)) drawCompass(true);  // over the mirror's mount
     drawMore(true);
     if (widgetOn(W_RADIO)) drawRadio(true);
+    if (widgetOn(W_TRIP)) drawTrip(true);
     if (g_talkSheet) talkDraw(true);
     g_still = false;
     for (int i = 0; i < kWidgets; ++i) {
@@ -2077,7 +2351,7 @@ void drawArrange(int hot, int held, int editHot) {
     vhtheme::text(g_magnet ? "Near the middle a widget centres itself, hold ALT to move freely  \xC2\xB7  ENTER or F4 keeps  \xC2\xB7  ESC cancels"
                            : "ENTER or F4 keeps  \xC2\xB7  ESC cancels", 0.50f, 0.496f, 0.0125f, 0xAEB6C2FF, 1);
     wRound(kOrder.x, kOrder.y, kOrder.w, kOrder.h, 0.006f, g_orderHot ? 0x3A4657FF : 0x232C39FF);
-    vhtheme::text("Put all in order  (O)", 0.50f, kOrder.y + kOrder.h / 2 - 0.0078f, 0.0125f, 0xF2F5F8FF, 1);
+    vinco::draw::text("Put all in order  (O)", 0.50f, kOrder.y + kOrder.h / 2 - 0.0078f, 0.0125f, vhtheme::onDark(0xF2F5F8FF), 1);  // a dark button in every mode
     drawEditPanel(editHot);
 }
 
@@ -2101,51 +2375,69 @@ float drawMenuCard(float x, float y, float w) {
 // ---- Route arrows (2026-12-20): what the built-in Lua mod Route arrows asks for --------------------------------------
 // The route is the navigation's copy (read a few times a second from the game's GPS slot). Points are spaced from the
 // route's end, so they stay put while the route is read again (it starts at the player each time). Each point stands on
-// the ground: GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD from 3 m above the route, once per 2 m cell (kept), and only when it
-// lies within 4 m of the route's own height (bridges, tunnels: the route's height then).
-// 2026-12-21: far ahead the road's collision is not loaded yet and the question finds nothing. That was kept as "the
-// route's own height", which lies above the road, so those arrows stayed in the air for good. Now only real answers are
-// kept; without one the last found offset between road and route is used and the question comes again a second later.
+// the ground: GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD, once per metre (kept), and only when that lies near where the road goes on.
+// 2026-12-21: far ahead the road's collision is not loaded yet and the question finds nothing. Only real answers are kept; without one the
+// height goes on from the last ground that was found, and the question comes again a second later.
+// 2026-12-25: the way itself is laid in route_path.h: round corners, your side of the road, up and down with it, under a bridge and on it. What is
+// kept of the ground knows its height, too: of two roads over each other each has its own.
 struct GroundSpot { float z = 0.f; bool ok = false; ULONGLONG again = 0; };
-std::unordered_map<int64_t, GroundSpot> g_groundCache;
-float g_groundOffset = 0.f;  // road minus route height, from the last answers
-float routeGround(const Vector3& p) {
-    const int64_t key = (static_cast<int64_t>(std::lround(p.x)) << 32) ^ static_cast<int64_t>(static_cast<uint32_t>(std::lround(p.y)));
+std::unordered_map<uint64_t, GroundSpot> g_groundCache;
+int g_groundAsked = 0;  // questions to the game, for the performance log
+bool routeGround(float x, float y, float from, float* z) {  // the first ground below FROM
+    const auto part = [](float v, float each) { return static_cast<uint64_t>(static_cast<int64_t>(std::lround(v / each)) & 0x1FFFFF); };
+    const uint64_t key = part(x, 1.f) << 42 ^ part(y, 1.f) << 21 ^ part(from, 2.f);
     const ULONGLONG now = GetTickCount64();
     const auto it = g_groundCache.find(key);
-    if (it != g_groundCache.end() && (it->second.ok || now < it->second.again))
-        return it->second.ok && std::fabs(it->second.z - p.z) < 4.f ? it->second.z : p.z + g_groundOffset;
+    if (it != g_groundCache.end() && (it->second.ok || now < it->second.again)) return *z = it->second.z, it->second.ok;
     if (g_groundCache.size() > 4000) g_groundCache.clear();
-    alignas(16) float normal[4] = {};
-    alignas(16) float found[4] = {};
-    Vector3 from = p;
-    from.z = p.z + 3.f;
-    float z = p.z;
-    if (MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(from, reinterpret_cast<Any>(found), reinterpret_cast<Any>(normal)) &&
-        std::isfinite(found[0]))
-        z = found[0];
-    else
-        z = NAN;
-    const bool ok = std::isfinite(z) && std::fabs(z - p.z) < 4.f;
-    g_groundCache[key] = {z, ok, now + 1000};
-    if (ok) g_groundOffset += (std::clamp(z - p.z, -2.f, 0.5f) - g_groundOffset) * 0.2f;
-    return ok ? z : p.z + g_groundOffset;
+    alignas(16) float normal[4] = {}, found[4] = {};
+    ++g_groundAsked;
+    const bool ok = MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(Vector3{x, y, from}, reinterpret_cast<Any>(found), reinterpret_cast<Any>(normal)) && std::isfinite(found[0]) &&
+                    std::fabs(found[0] - from) < 12.f;
+    g_groundCache[key] = {found[0], ok, now + 1000};
+    return *z = found[0], ok;
+}
+// Which side of the route you drive on (vhroute::Lane), once a tick from tickNav.
+vhroute::Lane g_lane;
+void laneTick(const Vehicle& v, const Vector3& p) {
+    static ULONGLONG at = 0;
+    static float along = 0.f;
+    const ULONGLONG now = GetTickCount64();
+    if (now - at < 100) return;
+    const float seconds = std::min(static_cast<float>(now - at) / 1000.f, 0.25f);
+    at = now;
+    g_lane.now(seconds);
+    const float moved = std::fabs(g_nav.along - along);
+    along = g_nav.along;
+    if (!v.valid() || !g_nav.haveRoute || g_nav.offRoute || g_nav.along < 3.f || moved > 40.f || ridingNow()) return;
+    float way = 0.f;
+    const float right = vhroute::rightOf(vhroute::Way<Vector3>{g_nav.pts, g_nav.cum, g_nav.n}, g_nav.along, p.x, p.y, &way);
+    g_lane.told(right, vhroute::between(way, headingDeg(v)), g_nav.speed * 3.6f, moved);
+    static int told = 0;
+    if (g_lane.readings() >= 12 * (told + 1) && told < 5) {
+        ++told;
+        char b[140];
+        snprintf(b, sizeof(b), "VINCO: route arrows: lane: you drive %.1f m to the right of the game's route (%d readings), the arrows lie there", g_lane.goal(), g_lane.readings());
+        logLine(b);
+    }
 }
 bool routeAhead(float ahead, float step, std::vector<lh::RoutePoint>* out) {
     g_routeWantedAt = GetTickCount64();
     if (!g_nav.on || !g_nav.haveRoute || g_nav.n < 2 || g_open || screen()) return false;
-    const float end = g_nav.cum[g_nav.n - 1];
-    const float leftNow = end - g_nav.along;
-    // the first point: the next multiple of STEP counted back from the route's end
-    float a = end - std::floor(std::max(0.f, leftNow - 0.5f) / step) * step;
-    for (int k = 0; k < 64 && a <= g_nav.along + ahead && a < end; ++k, a += step) {
-        const Vector3 at = routeAt(a), back = routeAt(std::max(0.f, a - 2.f)), fwd = routeAt(a + 2.f);
+    static std::vector<vhroute::Arrow> way;
+    vhroute::Turn turns[4];
+    for (int i = 0; i < g_nav.turnCount; ++i) turns[i] = {g_nav.turns[i].along, g_nav.turns[i].kind};
+    vhroute::Wish wish;
+    wish.along = g_nav.along, wish.ahead = ahead, wish.step = step, wish.lane = g_lane.now(0.f), wish.turns = turns, wish.turnCount = g_nav.turnCount;
+    wish.whole = g_nav.length - g_nav.cum[g_nav.n - 1] < 25.f;  // of a long route only its first points are read: their end is not the goal
+    if (!wish.whole) wish.end = g_nav.length;
+    const vhroute::Way<Vector3> line{g_nav.pts, g_nav.cum, g_nav.n};
+    vhroute::lay(line, wish, routeGround, &way);
+    for (const vhroute::Arrow& a : way) {
+        const vhroute::Point mid = line.point(a.dist + g_nav.along);
         lh::RoutePoint r;
-        r.x = at.x, r.y = at.y, r.z = routeGround(at);
-        r.heading = std::atan2(-(fwd.x - back.x), fwd.y - back.y) * 57.29578f;
-        r.dist = a - g_nav.along;
-        for (int i = 0; i < g_nav.turnCount; ++i)
-            if (std::fabs(g_nav.turns[i].along - a) <= step * 0.5f) r.turn = g_nav.turns[i].kind;
+        r.x = mid.x, r.y = mid.y, r.z = a.z, r.heading = a.heading, r.dist = a.dist, r.turn = a.turn;
+        r.laneX = a.x, r.laneY = a.y, r.pitch = a.pitch, r.toTurn = a.to, r.id = a.id, r.goal = a.goal;
         out->push_back(r);
     }
     return true;
@@ -2243,7 +2535,8 @@ void drawMeters(bool preview) {
     WidgetScale scaled(x, y, widgetScale(3), 3);
     w = kMetersW; h = kMetersH;
     const int tex = speedoTexture();
-    if (styled()) wCard(x, y, w, h, 0.014f);
+    if (!older(3)) moreCard(x, y, w, h, 0);
+    else if (styled()) wCard(x, y, w, h, 0.014f);
     else if (tex >= 0) wImg(tex, x, y, w, h, vhspeedo::kPanel[0], vhspeedo::kPanel[1], vhspeedo::kPanel[2], vhspeedo::kPanel[3], 1.f);
     else wRect(x, y, w, h, 0x0E111890);
     const Meters m = preview && !g_mt.ok ? Meters{true, 72.f, {-18.f, 4.f}, {true, true}, 0, {0, 1, 0}} : g_mt;
@@ -2255,11 +2548,15 @@ void drawMeters(bool preview) {
         const float v = i == 0 ? m.rel : m.crim[i - 1];
         const float frac = !have ? 0.f : i == 0 ? v / 100.f : (v + 100.f) / 110.f;
         const uint32_t flash = m.flash[i] > 0 ? 0x7CF0B4FF : m.flash[i] < 0 ? 0xFF7A7AFF : 0xF2F5F8FF;
-        wText(labels[i], x + in, ry, 0.0125f, flash, 0);
         char val[40];
         if (!have) snprintf(val, sizeof(val), "-");
         else if (i == 0) snprintf(val, sizeof(val), "%d", static_cast<int>(std::lround(v)));
         else snprintf(val, sizeof(val), "%s", crimBand(v));
+        if (modern()) {
+            md::lineOf(x + in, ry, w - 2 * in, {labels[i], val, frac, i && have ? v : NAN, m.flash[i], glideKey(labels[i], 3)}, 0.0128f, 0.0178f);
+            continue;
+        }
+        wBeside(labels[i], x + in, ry, 0.0125f, flash, 0, vhwords::roomBeside(w - 2 * in, vhlang::tr(std::string(val)), 0.0115f));
         wText(val, x + w - in, ry + 0.0006f, 0.0115f, m.flash[i] ? flash : 0xAEB6C2FF, 2);
         // How far down the scale a character is shows in the colour as well (2026-12-22).
         const uint32_t band = i == 0 || !have || v > -11.f ? 0 : v > -41.f ? 0xFFC45AFF : v > -71.f ? 0xFF8A4DFF : 0xFF5A5AFF;
@@ -2273,8 +2570,10 @@ void drawMeters(bool preview) {
 #include "weapon_widget.inc"
 #include "hud_widgets.inc"
 #include "radio_widget.inc"
+#include "trip_widget.inc"
 #include "more_widgets.inc"
 #include "minimap_widget.inc"
+#include "game_people.inc"
 #include "talk_menu.inc"
 
 // ---- Parked cars and scenario people: the game's density getters ---------------------------------------------------
@@ -2324,14 +2623,48 @@ void densityChanged(int i) {
     }
     logLine(b);
 }
+// The numbers above hold for one picture only: the game sets them back to 1 in each one, and between two of our ticks a picture often passes without
+// us. Under each lies a number the game writes only while it starts (mod-planung/spielwissen/bevoelkerung.md). Measured on 2026-12-26 downtown,
+// 40 s after arriving, with 0 there and as usual: 2 and 11 people, 4 and 23 parked cars.
+struct BaseNumber { uint32_t rva; float was, ours; };  // was < 0: ours is not there
+BaseNumber g_baseNumbers[4] = {{0x06DD5870, -1.f, 0.f}, {0x06DD5878, -1.f, 0.f}, {0x0A4A7D40, -1.f, 0.f}, {0x0A4A7D3C, -1.f, 0.f}};
+// Each becomes the game's own times this; 1: the game's own again. In this order: people, people in a scene, cars that drive, parked cars.
+// Gives back which are held (bit i), for where they are not the numbers of the picture have to do.
+int g_scaled = 0;
+int scaleStreets(const std::array<float, 4>& times) {
+    int held = 0;
+    for (int i = 0; i < 4; ++i) {
+        BaseNumber& b = g_baseNumbers[i];
+        if (times[i] == 1.f && b.was < 0.f) continue;
+        float now = -1.f;
+        if (!ready() || !readGame(at(b.rva), now)) continue;
+        if (b.was < 0.f || now != b.ours) {  // first time, or the game wrote it anew meanwhile
+            if (!(now > 0.05f && now < 10.f)) continue;
+            b.was = now;
+        }
+        const float put = b.was * times[i];
+        if (now != put && !writeGameBytes(at(b.rva), &put, sizeof(put))) continue;
+        b.ours = put;
+        if (times[i] == 1.f) b.was = -1.f;
+        else held |= 1 << i;
+    }
+    return g_scaled = held;
+}
+std::string streetNumbers() {
+    float v[4] = {-1.f, -1.f, -1.f, -1.f};
+    for (int i = 0; i < 4; ++i) if (ready()) readGame(at(g_baseNumbers[i].rva), v[i]);
+    char b[120];
+    snprintf(b, sizeof(b), "people %.2f, in a scene %.2f, cars that drive %.2f, parked %.2f", v[0], v[1], v[2], v[3]);
+    return b;
+}
 void tickDensity() {
     // Natives each script tick, after the Traffic / Pedestrians rows (their factor is multiplied in).
     if (g_densNative[1] && g_densPick[1] > 0)
         VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(kDensityFactors[std::clamp(g_densPick[1], 0, 6)] *
-                                                                  (g_wish.streets.cars != 4 ? kDensity[g_wish.streets.cars] : 1.f));
+                                                                  (g_wish.streets.cars != 4 && !(g_scaled & 8) ? kDensity[g_wish.streets.cars] : 1.f));
     if (g_densNative[0] && g_densPick[0] > 0)
         PED::SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME(kDensityFactors[std::clamp(g_densPick[0], 0, 6)] *
-                                                            (g_wish.streets.walkers != 4 ? kDensity[g_wish.streets.walkers] : 1.f));
+                                                            (g_wish.streets.walkers != 4 && !(g_scaled & 2) ? kDensity[g_wish.streets.walkers] : 1.f));
     // Also when switched off: whoever took over the getter after us may still read our value.
     for (int i = 0; i < 2; ++i) g_dens[i].follow(vinco::image::copyOut, g_dens[i].leads() ? kDensityFactors[std::clamp(g_densPick[i], 0, 6)] : 1.f);
 }
@@ -2406,7 +2739,7 @@ void tickRadioKey() {
 // within a frame (2879 written, 1890 read 47 ms later, every time), so the row is a Lab row and says so. The place where
 // the game takes that mass from is not known.
 int g_weightPick = 0;  // 0 normal, then x1.25, x1.5, x2
-const float kWeightFactors[] = {1.f, 1.25f, 1.5f, 2.f};
+constexpr float kWeightFactors[] = {1.f, 1.25f, 1.5f, 2.f};
 struct WeightHold { Vehicle car{}; float stock = 0.f; bool held = false; } g_weight;
 int g_weightState = 0;  // 0 not checked, 1 usable, -1 not this build
 using LookupFn = uint8_t* (*)(const Vehicle*);
@@ -2440,7 +2773,11 @@ float* massOfGuarded(const Vehicle* v) {
     return vhstate::massOf(v, g_massWay.vehicle, g_massWay.there, g_massWay.part);
 }
 bool writeMassGuarded(float* m, float v) {
-    __try { m[0] = v; m[4] = 1.f / v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    DWORD code = 0;
+    __try { m[0] = v; m[4] = 1.f / v; return true; } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        if (code == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();
+        return false;
+    }
 }
 void weightRelease() {
     if (g_weight.held && g_weight.car.valid() && ENTITY::DOES_ENTITY_EXIST(g_weight.car)) {
@@ -2450,7 +2787,8 @@ void weightRelease() {
 }
 void tickWeight() {
     const Vehicle v = myVehicle();
-    if (g_weightPick == 0 || !v.valid()) { if (g_weight.held) weightRelease(); return; }
+    const int pick = std::clamp(vinco::modeldrive::g_now.of(vinco::modeldrive::weight, g_weightPick), 0, 3);
+    if (pick == 0 || !v.valid()) { if (g_weight.held) weightRelease(); return; }
     if (!weightUsable()) return;
     if (g_weight.held && g_weight.car != v) weightRelease();
     float* m = massOfGuarded(&v);
@@ -2458,10 +2796,10 @@ void tickWeight() {
     if (!g_weight.held) {
         g_weight = WeightHold{v, m[0], true};
         char b[128];
-        snprintf(b, sizeof(b), "VINCO: vehicle weight: %.0f kg -> %.0f kg", m[0], m[0] * kWeightFactors[std::clamp(g_weightPick, 0, 3)]);
+        snprintf(b, sizeof(b), "VINCO: vehicle weight: %.0f kg -> %.0f kg", m[0], m[0] * kWeightFactors[pick]);
         logLine(b);
     }
-    const float want = g_weight.stock * kWeightFactors[std::clamp(g_weightPick, 0, 3)];
+    const float want = g_weight.stock * kWeightFactors[pick];
     static int s_told = 0;  // the game puts its own mass back now and then (seen 3.5 s into a drive)
     const bool lost = m[0] != want;
     if (lost && s_told < 3) {

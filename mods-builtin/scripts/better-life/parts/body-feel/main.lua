@@ -9,15 +9,17 @@
 --                  or by this part's own count of rain and water. The game's own value is read with PED::
 --                  _0x4C68AA237855126A (_GET_PED_WETNESS_AMOUNT, "verified, high"): it counts when it is higher, and
 --                  the log shows it before and after
---   the view       CAM::SHAKE_GAMEPLAY_CAM with JOLT_SHAKE, the one name of twelve that moves the view on this build (measured:
---                  2.8 degrees at strength 2, all others under 0.1). It is a short jolt, so it is given again every
---                  0.9 seconds. IS_GAMEPLAY_CAM_SHAKING always answers no and is not asked. Heavy breath sways the view, and
---                  while you aim a hurt arm (Injuries, event "wounds", arm) and frayed nerves (Needs, event "body", stress)
---                  do. Shivering when you are chilled is the same jolt twice as often, the midday heat and alcohol a slower one.
---                  Only one of them at a time: the strongest. This part is the one owner of that shake while it runs: Needs and Injuries leave it alone then
+--   the view       turned a little in every picture (sway.lua): no shake of the game moves the picture on this build (twelve names,
+--                  2026-12-25), turning it does. Only on foot. Heavy breath sways the view, and while you aim a hurt arm (Injuries,
+--                  event "wounds", arm) and frayed nerves (Needs, event "body", stress) do. Shivering when you are chilled is quick
+--                  and small, the midday heat and alcohol are slow. Only one of them at a time: the strongest. This part is the one
+--                  owner of the swaying while it runs: Needs and Injuries leave it alone then
 --   heartbeat      soft red bars at the edges of the screen, drawn by the menu (no game function)
---   tint           a faint colour over the picture: cold and wet, heat, weakness (drawn by the menu)
+--   tint           faintly over the picture: cold and wet, heat (the game's looks), a little darker when weak (drawn by the menu)
+--   missions       paused in missions of the game: nothing of this part is on the screen or on your character then
 -- In testing:
+--   the picture    looks.lua: the game's own picture looks while you are badly hurt, dizzy, drunk, freezing or too hot
+--   your posture   gesture.lua: when you stand still, your character shows how you are
 --   the game's low-health look
 --                  the screen effect "player_healthlow" (its hash is in the program) played with GRAPHICS::
 --                  _ANIMPOSTFX_PLAY_TAG and _ANIMPOSTFX_SET_STRENGTH while a wound bleeds or you are badly hurt, and
@@ -26,9 +28,8 @@
 --                  wound is bandaged. The three packs are the ones the game's scripts use most (by their hashes; the
 --                  names are not known, nor what each looks like)
 --   bleeding flag  PED::SET_PED_CONFIG_FLAG 117 (ForceBleeding) while a wound bleeds
---   limp           with a hurt leg or under 25 % health: flag 271 (ForceInjuredMovement), or PED::
---                  _FAKE_SET_PED_LOCO_INJURED (104 calls in the scripts, mostly with true and 1.0)
--- The two flag numbers are from the game's own list of ped script flags. It reads Needs (bars through
+-- There is no limp: flag 271, PED::_FAKE_SET_PED_LOCO_INJURED and the walk injured_generic were measured on 2026-12-27 (question 203), and with
+-- none of the three do you walk any other way. The flag number is from the game's own list of ped script flags. It reads Needs (bars through
 -- vh.better.level, event "body") and Injuries (event "wounds"); without them it works from your health alone.
 
 local page = vh.page("Body feedback")
@@ -36,8 +37,11 @@ local function n(name, ...) return vh.native(name, ...) end
 local cfg = vh.store.get("cfg", {})
 local function def(k, v) if cfg[k] == nil then cfg[k] = v end end
 def("sweat", true); def("wet", true); def("breath", true); def("pulse", true); def("tint", true); def("strength", 100)
-def("blood", false); def("trail", false); def("limp", false); def("pack", 1)
-def("more", true); def("aim", true); def("gamefx", false); def("limpway", 1)
+def("blood", false); def("trail", false); def("pack", 1)
+def("more", true); def("gamefx", false); def("story", true); def("gesture", false); def("look", true)
+local S = load(vh.read_file("stage.lua"), "=stage")()(vh, "body-feel")
+local G = load(vh.read_file("gesture.lua"), "=gesture")()(vh, S)
+local paused = false                       -- a mission of the game
 local function save() vh.store.set("cfg", cfg) end
 local function clamp(v, a, b) return v < a and a or v > b and b or v end
 local function me() local p = n("PLAYER::PLAYER_PED_ID"); return p and p ~= 0 and p or nil end
@@ -46,26 +50,31 @@ local function once(key, text) if not told[key] then told[key] = true; vh.log("b
 local canDraw = vh.has("draw_rect")
 
 local PACKS = {{"Pack 1 (15 uses in the scripts)", 0xFA2CAD42}, {"Pack 2 (10 uses)", 0xD7D636E5}, {"Pack 3 (9 uses)", 0x44FEF28F}}
-local JOLT = vh.joaat("JOLT_SHAKE")
-local FLAG_BLEED, FLAG_LIMP = 117, 271
+local view = vh.has("read_file") and vh.read_file("sway.lua")      -- without the file the view stands still, everything else goes on
+view = view and load(view, "=sway")()(vh) or {ask = function() end, frame = function() end, stop = function() end}
+local FLAG_BLEED = 117
 local SWEAT_READ = "PED::_0x3EBFABE9D5A7677E"
-local WET_READ, LOCO = "PED::_0x4C68AA237855126A", "PED::_FAKE_SET_PED_LOCO_INJURED"
+local WET_READ = "PED::_0x4C68AA237855126A"
 local FX = vh.joaat("player_healthlow")
-local function call(name, ...)                    -- a function the community named: never let it stop the part
+local reset                                       -- further down
+local call
+local looks = load(vh.read_file("looks.lua"), "=looks")()(vh, function(...) return call(...) end)
+local bodyOn                                      -- the body the sweat, the blood, the flags and the walk stand on
+function call(name, ...)                          -- a function the community named: never let it stop the part
   local ok, v = pcall(n, name, ...)
   if ok then return v end
 end
 
 -- ---------------------------------------------------------------------------------------------------- state
 local exertion, wet, health = 0, 0, 1
-local sweatSet, wetSet, wetAt, bloodSet, trailSet, limpSet, locoSet, fxOn, fxAmp, gameWet = nil, false, 0, false, false, false, false, false, 0, nil
-local shakeOn, shakeAmp, nextJolt = false, 0, 0
+local sweatSet, wetSet, wetAt, bloodSet, trailSet, fxOn, fxAmp, gameWet = nil, false, 0, false, false, false, 0, nil
+local shakeOn, shakeAmp = false, 0
 local tintCol, pulse = nil, nil              -- what the frame draws: a colour, {period, strength}
 local sign = "none"                         -- the one you feel now
 local body = {wet = nil, cold = 0, stress = 0, at = -99999}
 vh.on("body", function(_, v)
   if type(v) == "table" then body = {wet = tonumber(v.wet), cold = tonumber(v.cold) or 0, stress = tonumber(v.stress) or 0,
-    chill = tonumber(v.chill) or 0, heat = tonumber(v.heat) or 0, drunk = tonumber(v.drunk) or 0, at = vh.ticks()} end
+    chill = tonumber(v.chill) or 0, heat = tonumber(v.heat) or 0, drunk = tonumber(v.drunk) or 0, ill = tonumber(v.ill) or 0, at = vh.ticks()} end
 end)
 local wounds = {count = 0, open = 0, bleed = 0, leg = false, arm = 0, at = 0, seen = -99999}
 local function level(id) return vh.better and vh.better.level(id) or nil end
@@ -96,7 +105,7 @@ end
 vh.on("wounds", function(_, v)
   if type(v) ~= "table" then return end
   local before = wounds
-  wounds = {count = tonumber(v.count) or 0, open = tonumber(v.open) or 0, bleed = tonumber(v.bleed) or 0, leg = v.leg == true,
+  wounds = {count = tonumber(v.count) or 0, open = tonumber(v.open) or 0, bleed = tonumber(v.bleed) or 0, leg = v.leg == true, dizzy = v.dizzy == true,
             arm = tonumber(v.arm) or 0, at = tonumber(v.at) or 0, seen = vh.ticks()}
   local ped = me()
   if not ped then return end
@@ -109,40 +118,49 @@ end)
 -- ---------------------------------------------------------------------------------------------------- the view
 local function breath(now, want)
   if not cfg.breath then want = 0 end
-  local every, name, k = 900, "out of breath", cfg.strength / 100
+  local every, name, k = 2400, "out of breath", cfg.strength / 100
   local function rather(v, ms, what) if v > want then want, every, name = v, ms, what end end      -- one at a time, the strongest
   if cfg.more and now - body.at < 5000 then
     local chill, heat, drunk = body.chill or 0, body.heat or 0, body.drunk or 0
-    if chill >= 60 then rather((0.15 + (chill - 60) / 40 * 0.25) * k, 450, "shivering") end
-    if heat >= 60 then rather((0.2 + (heat - 60) / 40 * 0.3) * k, 1300, "too hot") end
-    if drunk >= 40 then rather((0.2 + (drunk - 40) / 60 * 0.4) * k, 1600, "drunk") end
+    if chill >= 60 then rather((0.15 + (chill - 60) / 40 * 0.25) * k, 380, "shivering") end
+    if heat >= 60 then rather((0.2 + (heat - 60) / 40 * 0.3) * k, 4200, "too hot") end
+    if drunk >= 40 then rather((0.2 + (drunk - 40) / 60 * 0.4) * k, 5200, "drunk") end
   end
-  if cfg.aim and n("PLAYER::IS_PLAYER_FREE_AIMING", n("PLAYER::GET_PLAYER_INDEX")) then
-    -- a hurt arm and frayed nerves: this part owns the camera shake while it runs
-    local arm = now - wounds.seen < 15000 and (wounds.arm >= 2 and 1.2 or wounds.arm == 1 and 0.6) or 0
-    local nerves = now - body.at < 5000 and (body.stress >= 80 and 0.8 or body.stress >= 55 and 0.4) or 0
-    rather(arm * k, 900, "a hurt arm") rather(nerves * k, 900, "nerves")
-  end
+  -- Never while you aim: turning the view then took the mouse out of your hand, and the weapon froze and jumped (2026-12-30).
+  if n("PLAYER::IS_PLAYER_FREE_AIMING", n("PLAYER::GET_PLAYER_INDEX")) then want = 0 end
   sign = want > 0.03 and name or "none"
-  if want > 0.03 then
+  shakeOn = want > 0.03
+  if shakeOn then
     shakeAmp = want
-    if not shakeOn or now >= nextJolt then       -- a jolt in between would only pile up: the new strength counts from the next one on
-      nextJolt = now + every
-      n("CAM::SHAKE_GAMEPLAY_CAM", JOLT, want)
-      once("shake", string.format("the view: JOLT_SHAKE asked for with %.2f, again every %d ms, %s", want, every, name))
-    end
-    shakeOn = true
-  elseif shakeOn then
-    n("CAM::STOP_GAMEPLAY_CAM_SHAKING", true)
-    shakeOn = false
+    once("shake", string.format("the view sways: strength %.2f, %d ms, %s", want, every, name))
   end
+  view.ask(want, every)
 end
 
 -- ---------------------------------------------------------------------------------------------------- four times a second
+local roomAt = -1e9                              -- Shops brought you into a room: the light in there is a look of the picture, too
+vh.on("apart", function(_, v) if type(v) == "table" and v.from == "shops.rooms" then roomAt = v.on == true and vh.ticks() or -1e9 end end)
+local downAt = -1e9                               -- Bleeding out says so once a second while you lie on the ground
+vh.on("bleeding_out", function(_, v) if type(v) == "table" then downAt = v.down == true and vh.ticks() or -1e9 end end)
+local function state()                            -- for gesture.lua: what Needs says while it speaks, and your own breath
+  local on = vh.ticks() - body.at < 5000
+  local held = vh.ticks() - downAt < 3000 and "down" or S.engaged()      -- on the ground, in a hospital bed or in a cell: nobody strikes a posture there
+  return {exertion = exertion, chill = on and body.chill or 0, stress = on and body.stress or 0, drunk = on and body.drunk or 0, ill = on and body.ill or 0,
+          held = held ~= "work" and held or nil}
+end
 local nextTick, lastTick, nextWet, nextSweat, hour, nextHour = 0, 0, 0, 0, 12, 0
 local function tick(now)
   local ped = me()
-  if not ped or away() or n("ENTITY::IS_ENTITY_DEAD", ped) then tintCol, pulse = nil, nil; return end
+  if not ped or away() or n("ENTITY::IS_ENTITY_DEAD", ped) then tintCol, pulse = nil, nil; looks.stop(); return end
+  if bodyOn and bodyOn ~= ped then reset("another body") end
+  bodyOn = ped
+  local story = cfg.story and vh.has("mission") and vh.mission() == true
+  if story ~= paused then
+    paused = story
+    vh.log("body-feel: " .. (paused and "paused, a mission" or "goes on, the mission is over"))
+    if paused then reset("a mission", true) end
+  end
+  if paused then return end
   local dt = clamp((now - lastTick) / 1000, 0, 1)
   lastTick = now
   if now >= nextHour then nextHour = now + 5000; hour = n("CLOCK::GET_CLOCK_HOURS") or 12 end
@@ -209,22 +227,20 @@ local function tick(now)
 
   -- what the frame draws
   local bleeding = wounds.bleed > 0 and now - wounds.seen < 15000
-  if cfg.pulse and canDraw and (health < 0.3 or bleeding) then
+  if cfg.pulse and (health < 0.3 or bleeding) then
     pulse = {period = clamp(500 + 600 * health / 0.3, 500, 1100), strength = clamp((bleeding and 0.6 or 0.4) + hurt * 0.6, 0, 1) * strength}
   else pulse = nil end
   tintCol = nil
-  if cfg.tint and canDraw then
-    local col, f
-    if body.cold > 0 and now - body.at < 5000 or wet >= 0.6 then col, f = 0x3A6EA500, wet >= 0.6 and wet or 0.6
-    elseif exertion >= 0.8 or hot and exertion >= 0.5 then col, f = 0xC8782A00, exertion
-    elseif weak > 0 then col, f = 0x20202000, 1 end
-    if col then
-      local a = math.floor(clamp(0x24 * f * strength, 0, 0x40) / 4) * 4
-      if a > 0 then tintCol = col | a end
-    end
+  local told = now - body.at < 5000
+  local soaked = cfg.tint and (body.cold > 0 and told or wet >= 0.6) and (wet >= 0.6 and wet or 0.6) or 0
+  if cfg.look or cfg.tint or cfg.pulse then
+    looks.tick(now, {beats = pulse ~= nil, wet = soaked, spent = cfg.tint and soaked == 0 and (exertion >= 0.8 or hot and exertion >= 0.5) and exertion or 0,
+      hurt = cfg.look and (hurt > 0 or bleeding) and math.max(hurt, bleeding and 0.2 or 0) or 0, dizzy = cfg.look and wounds.dizzy and now - wounds.seen < 15000,
+      drunk = cfg.look and told and body.drunk or 0, chill = cfg.look and told and body.chill or 0, heat = cfg.look and told and body.heat or 0}, strength, now - roomAt > 10000 and n("CAM::IS_GAMEPLAY_CAM_RENDERING") == true)
   end
+  if cfg.tint and canDraw and weak > 0 then tintCol = math.floor(clamp(0x24 * strength, 0, 0x40) / 4) * 4 end      -- black, never a colour: looks.lua
 
-  -- in testing: the game's own low-health look, the bleeding flag and the limp
+  -- in testing: the game's own low-health look and the bleeding flag
   local look = cfg.gamefx and (bleeding or health < 0.3)
   if look then
     if not fxOn then
@@ -243,48 +259,40 @@ local function tick(now)
     fxOn = false
     vh.log("body-feel: the game's low-health look stopped")
   end
+  if cfg.gesture then G.tick(ped, now, state()) end
   trailSet = flag(ped, FLAG_BLEED, cfg.trail and bleeding, trailSet, "ForceBleeding")
-  local limp = cfg.limp and (health < 0.25 or wounds.leg and now - wounds.seen < 15000) or false
-  limpSet = flag(ped, FLAG_LIMP, limp and cfg.limpway ~= 2, limpSet, "ForceInjuredMovement")
-  local loco = limp and cfg.limpway == 2
-  if loco ~= locoSet then
-    call(LOCO, ped, loco, loco and 1.0 or 0.0)
-    vh.log("body-feel: the game's injured walk " .. (loco and "on" or "off") .. " (" .. LOCO .. ")")
-    locoSet = loco
-  end
 end
 
 vh.on_frame(function()
   local now = vh.ticks()
   if now >= nextTick then nextTick = now + 250; tick(now) end
+  view.frame(now)
   if tintCol then vh.draw_rect(0, 0, 1, 1, tintCol) end
   if pulse then
     local p = (now % pulse.period) / pulse.period
     local beat = p < 0.18 and 1 - p / 0.18 or p >= 0.28 and p < 0.46 and (1 - (p - 0.28) / 0.18) * 0.7 or 0
-    local a = math.floor(beat * 0x58 * pulse.strength / 8) * 8
-    if a > 0 then
-      vh.draw_rect(0, 0, 0.020, 1, 0xA0101000 | a)
-      vh.draw_rect(0.980, 0, 0.020, 1, 0xA0101000 | a)
-      vh.draw_rect(0.020, 0, 0.020, 1, 0xA0101000 | (a // 2))
-      vh.draw_rect(0.960, 0, 0.020, 1, 0xA0101000 | (a // 2))
-    end
+    looks.beat(beat * 0.6 * pulse.strength)
   end
 end)
 
 -- ---------------------------------------------------------------------------------------------------- off: all of it back
-local function reset(why, one)                   -- one: only a switch went off, the blood stays while its own is on
+reset = function(why, one)                       -- one: only a switch went off, the blood stays while its own is on
   local ped = me()
+  -- Another body than the one all of it stands on (the other of the two is played): that one is cleaned, not the new one. Without this the
+  -- one you left kept the bleeding flag and the sweat.
+  if bodyOn and bodyOn ~= ped and n("ENTITY::DOES_ENTITY_EXIST", bodyOn) == true then ped = bodyOn end
+  bodyOn = nil
+  G.stop(ped)
+  looks.stop()
   if ped then
     if sweatSet and sweatSet > 0 then n("PED::SET_PED_SWEAT", ped, 0.0) end
     if wetSet then n("PED::CLEAR_PED_WETNESS", ped) end
     if not (one and cfg.blood) then clearBlood(ped, why) end
     trailSet = flag(ped, FLAG_BLEED, false, trailSet, "ForceBleeding")
-    limpSet = flag(ped, FLAG_LIMP, false, limpSet, "ForceInjuredMovement")
-    if locoSet then call(LOCO, ped, false, 0.0) end
   end
   if fxOn then call("GRAPHICS::_ANIMPOSTFX_STOP_STACKHASH_POSTFX", FX) end
-  if shakeOn then n("CAM::STOP_GAMEPLAY_CAM_SHAKING", true) end
-  sweatSet, wetSet, shakeOn, tintCol, pulse, locoSet, fxOn = nil, false, false, nil, nil, false, false
+  view.stop()
+  sweatSet, wetSet, shakeOn, tintCol, pulse, fxOn = nil, false, false, nil, nil, false
 end
 vh.on_stop(function() reset("the part is off") end)
 vh.on("player_spawned", function()               -- a new body, or the old one alive again; the view would sway on
@@ -298,6 +306,7 @@ local function set(k, v) cfg[k] = v; save(); if v == false then reset("a switch 
 build = function()
   page:clear()
   page:section("Now")
+  page:status("You are", function() return paused and "paused for a mission" or G.word(state(), health) end)
   page:status("Exertion", function() return math.floor(exertion * 100 + 0.5) .. " %" end)
   page:status("Wet", function()
     return math.floor(wet * 100 + 0.5) .. " %" .. (body.wet and vh.ticks() - body.at < 5000 and " (from Needs)" or " (counted here)") ..
@@ -310,6 +319,8 @@ build = function()
   page:status("Wounds", function()
     return vh.ticks() - wounds.seen > 15000 and "Injuries is off or you have none" or (wounds.count .. ", " .. wounds.open .. " without a bandage")
   end)
+  page:toggle("Pause in missions of the game", cfg.story, function(v) set("story", v) end)
+  page:help("In testing. A mission looks as the game made it: no swaying view, no tint, nothing on your character.")
   page:section("On your character")
   page:toggle("Sweat", cfg.sweat, function(v) set("sweat", v) end)
   page:help("Sprinting, swimming and the heat of the day make your character sweat; it dries when you rest.")
@@ -319,15 +330,18 @@ build = function()
   page:toggle("Heavy breath", cfg.breath, function(v) set("breath", v) end)
   page:help("The view sways when you are out of breath, badly hurt, or a bar of Needs is nearly empty.")
   page:toggle("Shivering, heat, alcohol", cfg.more, function(v) set("more", v) end)
-  page:help("Needs tells how cold, hot or drunk you are. Only one sign at a time moves the view, the strongest.")
-  page:toggle("Unsteady aim", cfg.aim, function(v) set("aim", v) end)
-  page:help("While you aim: a hurt arm (Injuries) and frayed nerves (Needs) make the view sway. This part does it for both while it runs.")
+  page:help("Needs tells how cold, hot or drunk you are. Only one sign at a time moves the view, the strongest. While you aim the view is yours alone.")
   page:toggle("Heartbeat at the edges", cfg.pulse, function(v) set("pulse", v) end)
-  page:help("Red at the edges of the screen in the rhythm of your pulse, under 30 % health or while a wound bleeds.")
+  page:help("The edges of the screen get darker in the rhythm of your pulse, under 30 % health or while a wound bleeds.")
   page:toggle("Tint", cfg.tint, function(v) set("tint", v) end)
-  page:help("A faint colour over the picture: blue when you are soaked or have a cold, warm when you overheat, grey when you are weak.")
+  page:help("Faintly over the picture: bluish when you are soaked or have a cold, warmer when you overheat, a little darker when you are weak.")
   page:slider("Strength", 25, 150, 25, cfg.strength, function(v) cfg.strength = v; save() end, "%")
   page:section("In testing")
+  page:toggle("The picture shows how you are", cfg.look, function(v) set("look", v) end)
+  page:help("Dark edges when you are badly hurt or bleed, a blur when you are dizzy, a haze when you are drunk, bluish when you freeze, warmer in the heat. The game's own looks, one at a time. Follows Strength.")
+  page:status("In the picture now", function() local k, v = looks.now() return k and ({hurt = "badly hurt", dizzy = "dizzy", drunk = "drunk", cold = "cold or wet", hot = "hot"})[k] .. string.format(", %d %%", math.floor(v * 100 + 0.5)) or "nothing" end)
+  page:toggle("Stand as you feel", cfg.gesture, function(v) set("gesture", v) end)
+  page:help("Stand still for four seconds: out of breath, freezing, ill, drunk or at the end of your nerves, your character shows it for some seconds. Any step ends it.")
   page:toggle("The game's own low-health look", cfg.gamefx, function(v) set("gamefx", v) end)
   page:help("The screen effect the game has for low health, also while a wound bleeds. The log says whether the game plays it by itself.")
   page:toggle("Blood on the body", cfg.blood, function(v) set("blood", v) end)
@@ -340,8 +354,5 @@ build = function()
   page:action("Wash the blood off", function() local ped = me(); if ped then bloodSet = true; clearBlood(ped, "by hand") end end)
   page:toggle("Bleeding flag", cfg.trail, function(v) set("trail", v) end)
   page:help("Sets the game's own bleeding flag on your character while a wound bleeds. What it shows is not known yet.")
-  page:toggle("Limp", cfg.limp, function(v) set("limp", v) end)
-  page:choice("Limp by", {"The game's flag 271", "The game's injured walk"}, cfg.limpway, function(i) set("limpway", i) end)
-  page:help("With a hurt leg or under 25 % health. Two ways to ask the game for it: tell us which one shows.")
 end
 build()

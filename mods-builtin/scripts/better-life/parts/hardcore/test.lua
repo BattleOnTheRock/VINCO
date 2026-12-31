@@ -1,6 +1,6 @@
 -- Test of Hardcore (docs/mod-tests.md): each level and each part alone, what it tells the game, and that Off puts it back.
 -- Your health, the car, the police and the people here are stand-ins: nobody is hurt, no star is given.
-local REGEN, BREATH, MOVE, LIFE = "PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER", "PED::SET_PED_MAX_TIME_UNDERWATER", "PED::SET_PED_MOVE_RATE_OVERRIDE", "ENTITY::SET_ENTITY_HEALTH"
+local REGEN, BREATH, MOVE, LIFE = "PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER", "PED::SET_PED_MAX_TIME_UNDERWATER", "PED::SET_PED_MAX_MOVE_BLEND_RATIO", "ENTITY::SET_ENTITY_HEALTH"
 local HEAD, FIRES, DAMAGE, ENGINE = "PED::_SET_PED_HEADSHOT_DAMAGE_MULTIPLIER", "VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_FIRES", "VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_DAMAGE", "VEHICLE::SET_FORCE_VEHICLE_ENGINE_DAMAGE_BY_BULLET"
 local STAR = "PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL"
 local cfg = T.need("cfg")
@@ -28,7 +28,7 @@ local function start(level)
   T.later(function() T.need("build")() end)                  -- the page as it was, with the values T.keep puts back
   T.keep(cfg)
   T.later(function() T.press("Forget my car's description") T.set("touched", {}) end)
-  T.choose("Level", level)
+  T.choose("Level", level) T.toggle("Pay now or by letter", false)
   T.set("lastHealth", nil) T.set("lastFine", 0) T.set("policeAt", -99999) T.set("legAt", -99999) T.set("known", {}, "=police")
   T.purse(5000)
   T.wait(300)
@@ -53,7 +53,7 @@ T.case("the levels", function()
   T.switch("Realistic: slow healing", REGEN, .25, 1)
   T.switch("Realistic: 20 s of breath", BREATH, 20, 30)
   local on = {}
-  for _, r in ipairs({"Limp when badly hurt", "Headshots kill (people around you)", "Shot cars stall instead of exploding", "Seatbelt", "Police remember your car", "Speeding fines"}) do on[#on + 1] = tostring(T.row(r, "toggle").on) end
+  for _, r in ipairs({"Slow when badly hurt", "Headshots kill (people around you)", "Shot cars stall instead of exploding", "Seatbelt", "Police remember your car", "Speeding fines"}) do on[#on + 1] = tostring(T.row(r, "toggle").on) end
   T.ok("Realistic switches on every part", table.concat(on, " ") == "true true true true true true" and T.row("Damage you take").value == 2 and T.row("Hospital bill").value == 2, table.concat(on, " "))
   T.choose("Level", "Hardcore") T.wait(200)
   T.switch("Hardcore: no healing", REGEN, 0, 1)
@@ -65,7 +65,7 @@ T.case("the levels", function()
   T.choose("Level", "Off") T.wait(200)
   T.switch("Off: healing as always again", REGEN, 1, 1)
   T.switch("Off: the breath too", BREATH, 30, 30)
-  T.switch("Off: the steps too", MOVE, 1, 1)
+  T.switch("Off: the steps too", MOVE, 3, 3)
   T.ok("the panel says it", T.says("Alive for") == "the level is Off" and T.told("Hardcore: Off"), T.says("Alive for"))
 end)
 
@@ -100,21 +100,53 @@ T.case("damage you take", function()
 end)
 
 T.case("the limp", function()
-  alone("Limp when badly hurt", true)
+  alone("Slow when badly hurt", true)
   me.health = 72 T.mark() T.wait(300)                        -- 36 %
   T.ok("36 % of the health: you walk as always", T.called(MOVE) == 0, T.called(MOVE) .. " times")
   me.health = 66 T.mark() T.wait(500)                        -- 33 %
-  T.ok("33 %: you limp, frame by frame", T.called(MOVE) >= 5 and math.abs(T.last(MOVE) - .75) < .01, T.called(MOVE) .. " times, move rate " .. tostring(T.last(MOVE)))
+  T.ok("33 %: you are slower, frame by frame", T.called(MOVE) >= 5 and math.abs(T.last(MOVE) - 1.5) < .01, T.called(MOVE) .. " times, highest pace " .. tostring(T.last(MOVE)))
   T.emit("wounds", {leg = true}) T.wait(200) T.mark() T.wait(300)
-  T.ok("a leg wound of Injuries limps for itself", T.called(MOVE) == 0, T.called(MOVE) .. " times")
+  T.ok("a leg wound of Injuries is slow for itself", T.called(MOVE) == 0, T.called(MOVE) .. " times")
   T.set("legAt", -99999) T.wait(200)
   me.health = 150 T.wait(300)
-  T.switch("healed: normal steps", MOVE, 1, 1)
+  T.switch("healed: normal steps", MOVE, 3, 3)
   me.health = 66 T.wait(300)
-  T.toggle("Limp when badly hurt", false) T.wait(200)
-  T.switch("switched off while you limp", MOVE, 1, 1)
+  T.toggle("Slow when badly hurt", false) T.wait(200)
+  T.switch("switched off while you are slow", MOVE, 3, 3)
 end)
 
+T.case("the other one is played: the one you leave gets the game's breath and pace back", function()
+  start(3) T.wait(300)
+  T.ok("Hardcore: ten seconds of breath on you", T.last(BREATH) == 10, tostring(T.last(BREATH)))
+  local old, back = "the one you left", {}                   -- a second body that exists only here: what is set on it stays here
+  local real = T.need("n") T.later(function() T.set("n", real) if T.has("feltOn") then T.set("feltOn", nil) end end)
+  T.set("n", function(name, ...)
+    local e, v = ...
+    if e == old then if name == "ENTITY::DOES_ENTITY_EXIST" then return true end back[name] = v return end
+    return real(name, ...)
+  end)
+  if T.has("feltOn") then T.set("feltOn", old) end T.mark() T.wait(300)
+  T.ok("the next look sees another body: the one you left has the game's breath and pace again", back[BREATH] == 30 and back[MOVE] == 3, vh.json.encode(back))
+  T.ok("and the level is set on the one you play", T.called(BREATH) >= 1 and T.last(BREATH) == 10 and (T.has("feltOn") and T.get("feltOn")) ~= old, T.called(BREATH) .. " times, " .. tostring(T.last(BREATH)))
+  back = {} if T.has("feltOn") then T.set("feltOn", old) end T.emit("player_spawned", {}) T.wait(60)
+  T.ok("the game says so first: the same", back[BREATH] == 30 and back[MOVE] == 3, vh.json.encode(back))
+  back = {} if T.has("feltOn") then T.set("feltOn", old) end T.choose("Level", 1) T.wait(100)
+  T.ok("switched off in that moment: both are let go", back[BREATH] == 30 and T.last(BREATH) == 30, vh.json.encode(back) .. ", " .. tostring(T.last(BREATH)))
+end)
+T.case("what a picture costs: nothing while you are well", function()
+  start(3) me.health = 200 T.wait(300)
+  local list = T.need("frames", "@better-life/main.lua").hardcore or {}
+  local V, asked, looks = T.need("_ENV").vh, 0, 0
+  local native = V.native
+  T.fakeVh("native", function(name, ...) asked = asked + 1 if name == "ENTITY::GET_ENTITY_HEALTH" then looks = looks + 1 end return native(name, ...) end)
+  for _, f in ipairs(list) do f() end
+  T.ok("on foot and well: the picture asks the game nothing", #list >= 1 and asked == 0, asked .. " natives in " .. #list .. " functions")
+  looks = 0 T.wait(1000)
+  T.ok("it looks ten times a second, not in every picture", looks >= 8 and looks <= 12, looks .. " looks in a second")
+  T.toggle("Slow when badly hurt", true) me.health = 60 T.wait(300) asked = 0
+  for _, f in ipairs(list) do f() end
+  T.ok("limping: the pace is given in every picture, and nothing else", asked == 2, asked .. " natives")      -- who you are, and the pace
+end)
 T.case("headshots and shot cars", function()
   alone("Headshots kill (people around you)", true)
   me.near = true T.mark() T.wait(4500)
@@ -169,6 +201,21 @@ T.case("the seatbelt", function()
   T.ok("you get out: the belt is off", T.says("Seatbelt") == "off", T.says("Seatbelt"))
 end)
 
+-- A mode with rules of its own (Outbreak): its deaths are not yours. It ends with the death, and which of the two is heard first is open.
+local function modeOver() T.set("modeAt", -99999) T.set("modeWas", -99999) T.set("modeWas", -99999, "=run") end
+T.case("a death in a mode with rules of its own", function()
+  T.later(modeOver)
+  for _, first in ipairs({"the death", "the end of the mode"}) do
+    alone("Hospital bill", 3) T.purse(5000, 0) T.set("loadedAt", -99999) T.set("billed", -99999)
+    local deaths = T.says("Deaths")
+    T.emit("mode_on", {from = "test", on = true}) T.wait(100)
+    if first == "the death" then T.emit("player_died", {}) T.wait(100) end
+    T.emit("mode_on", {from = "test", on = false}) T.wait(100)
+    if first ~= "the death" then T.emit("player_died", {}) T.wait(100) end
+    T.emit("player_spawned", {why = "death"}) T.wait(3600)
+    T.ok(first .. " is heard first: no bill, and it does not count", T.purse() == 5000 and T.says("Deaths") == deaths, "$" .. T.purse() .. ", deaths " .. T.says("Deaths"))
+  end
+end)
 T.case("the hospital bill", function()
   for i, sum in ipairs({0, 500, 2000}) do
     alone("Hospital bill", i)
@@ -179,12 +226,62 @@ T.case("the hospital bill", function()
   end
   T.mark() T.emit("player_spawned", {}) T.wait(3600)
   T.ok("only after dying, not after a load", T.purse() == 3000, "$" .. T.purse())
-  T.purse(100) T.mark()
+  T.purse(100, 0) T.mark()
   T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.wait(3600)
-  T.ok("too little money: it says so", T.purse() == 100 and T.told("bill not paid"), T.notices())
+  T.ok("too little money, in the account too: what the wallet has, the rest is written off, as the other hospital bills", T.purse() == 0 and T.told("$100 paid, the rest is written off"), T.notices())
+  T.purse(100, 9000) T.mark()
+  T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.wait(4800)
+  T.ok("the account holds it, but its switch is off (as it is at first): the account is left alone", not cfg.account and T.purse() == 0 and select(2, T.purse()) == 9000 and T.told("$100 paid, the rest is written off"), "$" .. T.purse() .. " and $" .. tostring(select(2, T.purse())))
+  local level = cfg.level
+  T.toggle("Bills may be paid from the account", true) T.later(function() cfg.account = nil end)
+  T.ok("its row switches it on, and the level stays what it was", cfg.account == true and cfg.level == level, tostring(cfg.account) .. ", level " .. tostring(cfg.level))
+  T.purse(100, 9000) T.mark()
+  T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.wait(3600) T.till(4000, function() return select(2, T.purse()) == 7000 end) T.wait(1200)
+  T.ok("the wallet does not hold it: from the account, once", T.purse() == 100 and select(2, T.purse()) == 7000 and T.told("from your account"), "$" .. T.purse() .. " and $" .. tostring(select(2, T.purse())))
+  do local k, e = T.sent("expense") T.ok("and Economy hears of that as well", k == 1 and e.sum == 2000 and e.kind == "health", k .. " times") end
+  local refuse = true
+  T.fakeVh("cash_take", function(...) if refuse then return false, "the save is protected" end return vh.cash_take(...) end)
+  local B = T.need("bills") T.later(function() local l = B.list() for i = #l, 1, -1 do l[i] = nil end vh.store.set("hardcore.bills", nil) end)
+  T.purse(5000, 0) T.mark()
+  T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.wait(3600)
+  T.ok("the game refuses the payment: the bill waits, and it says why", T.purse() == 5000 and B.open() == 1 and T.told("waits: the save is protected"), T.notices())
+  T.ok("the page shows it", T.says("Bills that wait (in testing)"):find("^1, %$%d+: the save is protected$") ~= nil, T.says("Bills that wait (in testing)"))
+  -- the wallet has a part of it, and the game refuses that part: nothing was taken, so nothing is written off
+  T.purse(40, 0) local how = B.charge("Hospital", "a part", 90) local l = B.list()
+  T.ok("the part the wallet has is refused: all of it waits", how == "waits" and T.purse() == 40 and #l == 2 and l[2].sum == 90, tostring(how) .. ", $" .. T.purse()) l[2] = nil T.purse(5000, 0)
+  refuse = false B.tick(vh.ticks() + 200000) T.wait(100)
+  T.ok("later it goes through, once", T.purse() == 3000 and B.open() == 0, "$" .. T.purse())
+  B.tick(vh.ticks() + 400000) T.wait(100) T.ok("and not again", T.purse() == 3000)
   T.purse(5000) T.set("billed", -99999)
   T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.emit("hospital_bill", {}) T.wait(3600)
   T.ok("no second bill beside the one of Injuries", T.purse() == 5000, "$" .. T.purse())
+  T.set("billed", -99999)
+end)
+local function noLoad() if T.has("loadedAt") then T.set("loadedAt", -99999) end end
+T.case("a death that does not count: the level was off, or a save was loaded instead", function()
+  alone("Hospital bill", 3) noLoad() T.later(function() noLoad() T.set("died", false) end)
+  T.choose("Level", 1) T.wait(200)                 -- "As the game": the part does nothing
+  T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.wait(300)
+  alone("Hospital bill", 3) T.purse(5000) T.mark()
+  T.emit("player_spawned", {}) T.wait(3600)        -- the next load, with a level again
+  T.ok("you died while the level was off: the next load costs nothing", T.purse() == 5000, "$" .. T.purse())
+  T.emit("player_died", {}) T.wait(300) T.emit("save_loaded", {matched = true, from = "save 3"}) T.wait(100) T.emit("player_spawned", {}) T.wait(3600)
+  T.ok("you load a save while you lie dead: nothing to pay", T.purse() == 5000, "$" .. T.purse())
+  noLoad()
+  T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.wait(300) T.emit("save_loaded", {matched = true, from = "save 3"}) T.wait(3600)
+  T.ok("the same when the load is told a moment later", T.purse() == 5000, "$" .. T.purse())
+  noLoad()
+  T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.wait(3600)
+  T.ok("a real death still costs", T.purse() == 3000, "$" .. T.purse())
+  -- since 2026-12-26 the menu says why there is a new body
+  for _, why in ipairs({"load", "switch"}) do
+    noLoad() T.purse(5000) T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {why = why}) T.wait(3600)
+    T.ok("the menu says it was a " .. why .. ": nothing to pay", T.purse() == 5000, "$" .. T.purse())
+  end
+  T.emit("save_loaded", {matched = true, from = "save 3"}) T.wait(100) T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {why = "death"}) T.wait(3600)
+  T.ok("it says a death, some seconds after a load: that one costs", T.purse() == 3000, "$" .. T.purse())
+  T.purse(5000) T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {why = "death"}) T.wait(300) T.emit("save_loaded", {matched = true, from = "save 3"}) T.wait(3600)
+  T.ok("and a load right after it does not", T.purse() == 5000, "$" .. T.purse())
   T.set("billed", -99999)
 end)
 
@@ -225,11 +322,11 @@ T.case("who is police", function()
   start("Realistic") me.near = true
   local sees = T.need("copSees")
   local function police(name) T.set("known", {}, "=police") me.name = name return sees(35) ~= nil end
-  for _, name in ipairs({"s_f_x_ca_policeambient_00", "s_m_x_vb_policebeach_00", "s_m_x_vd_policeairporttacticallight_00", "s_m_x_kc_tacticalheavy_00", "s_m_x_aa_armoredswat_00",
+  for _, name in ipairs({"s_f_x_ca_policeambient_00", "s_f_x_mc_policedispatch_00", "s_m_x_vb_policebeach_00", "s_m_x_vd_policeairporttacticallight_00", "s_m_x_kc_tacticalheavy_00", "s_m_x_aa_armoredswat_00",
                          "s_m_x_aa_lightarmoredswat_00", "ci_up_mmcops_f_00", "ie_copsc_m_01", "cs_deputy_preci", "s_f_m_dirtycops_00"}) do
     T.ok(name, police(name))
   end
-  for _, name in ipairs({"s_f_x_mc_policedispatch_00", "ex_discopa_m_00", "s_m_x_aa_coastguardtacticallight_00", "s_m_x_aa_armoredtruckdriver_00", "cs_fire_marshal", "a_m_y_beach_01", ""}) do
+  for _, name in ipairs({"ex_discopa_m_00", "s_m_x_aa_coastguardtacticallight_00", "s_m_x_aa_armoredtruckdriver_00", "cs_fire_marshal", "a_m_y_beach_01", ""}) do
     T.ok("not " .. (name ~= "" and name or "a model without a name"), not police(name))
   end
   me.name = nil T.set("known", {}, "=police") T.ok("nor a model nobody knows", sees(35) == nil)
@@ -258,10 +355,33 @@ T.case("speeding fines", function()
   T.ok("or a star at once", T.purse() == 5000 and T.called(STAR) == 1 and T.told("in front of the police"), T.notices())
   T.emit("police_supremacy", {}) T.set("lastFine", 0) T.wait(100) T.mark() T.wait(1300)
   T.ok("Police Supremacy stops you itself", T.called(STAR) == 0 and T.purse() == 5000, T.effects())
-  T.set("policeAt", -99999) me.wanted = 1 T.set("lastFine", 0) T.mark() T.wait(1300)
+  T.set("policeAt", -99999) T.fakeVh("better", {running = function(id) return id == "traffic-law" end}) T.set("lastFine", 0) T.mark() T.wait(1300)
+  T.ok("Traffic rules writes the ticket: not two for one moment", T.called(STAR) == 0 and T.purse() == 5000, "$" .. T.purse()) T.fakeVh("better", {running = function() return false end})
+  me.wanted = 1 T.set("lastFine", 0) T.mark() T.wait(1300)
   T.ok("no fine while you are wanted", T.called(STAR) == 0 and T.purse() == 5000, T.effects())
 end)
 
+T.case("a fine by letter", function()
+  alone("Speeding fines", true) T.toggle("Pay now or by letter", true) T.slide("A fine costs", 250) T.fakeVh("better", {running = function(id) return id == "economy" end})
+  me.car, me.ms, me.near = true, 40, true luck(.2) T.set("lastFine", 0) T.mark() T.wait(1300)
+  T.ok("you are asked", T.panel() ~= nil and T.panel().text:find("144 kph", 1, true) ~= nil and T.purse() == 5000, T.panel() and T.panel().text) T.answer("no") T.wait(80)
+  local k, v = T.sent("bill") T.ok("by letter: a fifth more, among your bills", k == 1 and v.amount == 300 and v.kind == "fine" and T.purse() == 5000 and T.called(STAR) == 0, v and v.amount)
+  T.set("lastFine", 0) T.wait(1300) T.answer("yes") T.wait(80) T.ok("now: at once", T.purse() == 4750, "$" .. T.purse())
+end)
+T.case("missions are free", function()
+  start("Hardcore") local on = true T.fakeVh("mission", function() return on end) T.set("nextStory", 0) T.set("lastFine", 0) T.wait(200)
+  T.ok("a mission: the game's own healing", T.last(REGEN) == 1.0, tostring(T.last(REGEN))) T.wait(100) me.health = 160 T.wait(200) T.ok("and its own damage", me.health == 160, me.health)
+  me.car, me.ms, me.near, me.wanted = true, 40, true, 0 T.mark() T.wait(1300) T.ok("no fine and no star", T.purse() == 5000 and T.called(STAR) == 0, T.effects())
+  T.emit("player_died", {}) T.wait(100) T.ok("a failed mission brings no bill", T.need("died") == false) me.car = false
+  T.emit("player_spawned", {why = "death"}) T.wait(100) T.ok("the mission begins again: still the game's own healing", T.last(REGEN) == 1.0, tostring(T.last(REGEN)))
+  on = false T.set("nextStory", 0) T.wait(200) T.ok("afterwards the level counts again", T.last(REGEN) == 0.0, tostring(T.last(REGEN))) me.health = 140 T.wait(200) T.ok("damage as well", me.health < 140, me.health)
+  T.set("apb", {model = 111, parts = "", till = os.time() + 900}) T.emit("custody", {on = true, place = "x"}) T.wait(50) T.ok("behind bars: nobody looks for the car", T.get("apb") == nil and T.says("Police look for your car") == "no", T.says("Police look for your car"))
+end)
+T.case("a mode of its own is left alone", function()
+  start("Hardcore") T.fakeVh("mission", function() return false end) T.later(function() T.emit("mode_on", {from = "test", on = false}) T.wait(60) modeOver() end)
+  T.emit("mode_on", {from = "test", on = true}) T.set("nextStory", 0) T.wait(200) T.ok("the game's own healing", T.last(REGEN) == 1.0, tostring(T.last(REGEN)))
+  T.emit("mode_on", {from = "test", on = false}) T.set("nextStory", 0) T.wait(200) T.ok("afterwards the level counts again", T.last(REGEN) == 0.0, tostring(T.last(REGEN)))
+end)
 T.case("alive for", function()
   start("Realistic")
   T.set("aliveSince", vh.ticks() - 125 * 60000)
@@ -278,7 +398,7 @@ local function life(challenge, money)                               -- a run of 
   local was, past = T.need("run", "=run"), T.need("past", "=run")
   local kept = {} for i, r in ipairs(past) do kept[i] = r end
   T.keep(T.need("cfg", "=run"))
-  T.later(function() T.set("run", was, "=run") for i = #past, 1, -1 do past[i] = nil end for i, r in ipairs(kept) do past[i] = r end vh.store.set("hardcore.run", was) vh.store.set("hardcore.runs", past) end)
+  T.later(function() T.set("run", was, "=run") for i = #past, 1, -1 do past[i] = nil end for i, r in ipairs(kept) do past[i] = r end T.need("save", "=run")() vh.store.set("hardcore.runs", past) end)
   T.set("run", nil, "=run") for i = #past, 1, -1 do past[i] = nil end T.set("grace", 0, "=run")
   me.day = 10
   T.fake("CLOCK::GET_CLOCK_YEAR", 2026) T.fake("CLOCK::GET_CLOCK_MONTH", 0) T.fake("CLOCK::GET_CLOCK_DAY_OF_MONTH", function() return me.day end)
@@ -298,6 +418,7 @@ T.case("one life, and a death that is not real", function()
   T.ok("money and deeds count", run().earned == 120 and run().deeds == 2 and run().good == 1 and run().bad == 1, T.says("This run"))
   T.shot("one-life")
   local money, level, story = T.purse(), T.row("Level", "choice").value, vh.store.get("hardcore.cfg", {}).level
+  T.emit("mode_on", {from = "test", on = false}) T.wait(60) T.emit("player_died", {}) T.wait(100) T.ok("a death in Outbreak does not end it", run() ~= nil) modeOver()
   T.mark() T.emit("player_died", {}) T.wait(300)
   T.ok("death ends the run", run() == nil and T.says("This run") == "none" and T.told("One life: over"), T.notices())
   T.ok("the best run is kept", T.says("Best run") == "3 days, $120 earned, 2 deeds", T.says("Best run"))
@@ -305,6 +426,33 @@ T.case("one life, and a death that is not real", function()
   T.set("died", false) T.set("billed", vh.ticks())
 end)
 
+T.case("a run is written to the disk when something happened, not every five seconds", function()
+  local run = life("None")
+  local save, writes = T.need("save", "=run"), 0
+  T.set("save", function() writes = writes + 1 return save() end, "=run") T.later(function() T.set("save", save, "=run") end)
+  if T.has("keptAt", "=run") then T.set("keptAt", vh.ticks(), "=run") end
+  for _ = 1, 6 do Z.count() end
+  T.ok("half a minute in which nothing happened: no write", writes == 0 and run().minutes > 0.4, writes .. " writes")
+  me.day = 11 Z.count()
+  T.ok("a new day: written at once", writes == 1 and run().days == 1, writes .. " writes")
+  if T.has("keptAt", "=run") then T.set("keptAt", vh.ticks() - 61000, "=run") end Z.count()
+  T.ok("and once a minute", writes == 2, writes .. " writes")
+end)
+T.case("a life is told", function()
+  local run = life("An honest life") me.day = 11 Z.count() me.day = 12 T.mark() Z.count() T.ok("two days: nothing yet", T.sent("diary_line") == 0) me.day = 13 Z.count() T.wait(60) T.ok("three: a word of it", T.told("begins to know you") and T.sent("diary_line") == 1, T.notices())
+  run().days = 6 me.day = 14 Z.count() T.wait(60) T.ok("a week: the paper, too", T.sent("news") == 1)
+  T.emit("deed", {what = "rescue", points = 3}) T.wait(60) T.ok("a good deed is fine", run().strikes == 0) T.emit("deed", {what = "theft", points = -3}) T.wait(60) T.ok("a bad one is a warning", run().strikes == 1, run().strikes)
+  for _, c in ipairs({{0, 0, "Hardly anybody"}, {4, 1, "will miss you"}, {1, 4, "Nobody"}, {2, 2, "Some"}}) do T.ok("remembered: " .. c[1] .. " good, " .. c[2] .. " bad", Z.verdict({good = c[1], bad = c[2]}):find(c[3], 1, true) ~= nil, Z.verdict({good = c[1], bad = c[2]})) end
+  T.mark() T.emit("player_died", {}) T.wait(200) local k, v = T.sent("life_over") T.ok("the end is told", k == 1 and v.days == 7 and T.told("What stays of it"), T.notices()) T.set("died", false) T.set("billed", vh.ticks())
+  run = life("Never wanted") me.wanted = 1 Z.count() T.ok("never wanted: a star is a warning", run().strikes == 1) me.wanted = 0
+end)
+T.case("each of the two has a life of their own", function()
+  local run = life("None") local whose = T.need("whose", "=run") local who = whose.now() local other = who == "lucia" and "jason" or "lucia"
+  local kept = whose.get("run", nil, other) T.later(function() whose.set("run", kept, other) T.set("who", who, "=whose") end)
+  whose.set("run", {days = 4, last = 10, earned = 0, deeds = 0, good = 0, bad = 0, minutes = 0, challenge = 1, strikes = 0, step = 0}, other) local mine = run()
+  T.fakeVh("model_name", function() return "player_" .. other, "ped" end) whose.check() T.ok("the other one's life goes on where it was", run() ~= nil and run().days == 4, run() and run().days)
+  T.fakeVh("model_name", function() return "player_" .. (who == "you" and "jason" or who), "ped" end) if who ~= "you" then whose.check() T.ok("and yours", run() ~= nil and run().days == mine.days, run() and run().days) end
+end)
 T.case("the rule book sets all parts", function()
   start("Off") T.keep(T.need("book", "=run")) T.keep(T.need("book", "=run").parts)
   T.later(function() vh.store.set("hardcore.book", T.need("book", "=run")) end)
@@ -357,6 +505,7 @@ T.case("an ambulance without Injuries", function()
   local k, a = T.sent("hospital_ask") T.ok("the hospital is asked", k == 1 and a.who == "player" and a.hurt >= 75, tostring(a and a.hurt))
   T.emit("hospital_state", {id = a.id, state = "coming"}) T.emit("hospital_state", {id = a.id, state = "treated", cost = 300}) T.wait(300)
   T.ok("treated: healthy, $300", me.health == 200 and T.purse() == 700, me.health .. ", $" .. T.purse())
+  do local _, b = T.sent("hospital_bill") T.ok("the others hear the sum under both names", b and b.sum == 300 and b.amount == 300) end
 end)
 
 -- the last one: off in the middle of the hardest level
@@ -364,11 +513,11 @@ T.case("switched off and on again", function()
   start("Hardcore")
   me.near, me.car, me.health = true, true, 60 T.wait(2500)
   T.key("Seatbelt on / off")
-  T.ok("everything is set", T.last(REGEN) == 0 and T.last(BREATH) == 10 and math.abs(T.last(MOVE) - .75) < .01 and T.last(HEAD) == 10 and T.last(FIRES) == 1, "healing x" .. T.last(REGEN))
+  T.ok("everything is set", T.last(REGEN) == 0 and T.last(BREATH) == 10 and math.abs(T.last(MOVE) - 1.5) < .01 and T.last(HEAD) == 10 and T.last(FIRES) == 1, "healing x" .. T.last(REGEN))
   T.part("hardcore", false)
   T.switch("healing as always", REGEN, 1, 1)
   T.switch("breath as always", BREATH, 30, 30)
-  T.switch("steps as always", MOVE, 1, 1)
+  T.switch("steps as always", MOVE, 3, 3)
   T.switch("headshots as always", HEAD, 1, 1)
   T.switch("cars burn as always", FIRES, 0, 0)
   T.mark() me.health = 20 T.wait(1500)
@@ -376,4 +525,28 @@ T.case("switched off and on again", function()
   T.part("hardcore", true) T.wait(1200)
   T.ok("the level is remembered", T.row("Level", "choice").value == 3 and T.last(REGEN) == 0, "level " .. T.row("Level", "choice").value)
   T.choose("Level", "Off")
+end)
+-- Badly hurt, and with a hurt leg of Injuries, the game is given a highest pace in every frame. In metres, with the stick and the sprint key held
+-- as you do it (question 522 on 2026-12-27: 1.0 is a walk; a walk that is a task was never slower).
+T.case("the pace of a hurt leg, in metres", function()
+  if T.rehearsal then return end
+  T.real(MOVE)
+  local me = vh.native("PLAYER::PLAYER_PED_ID")
+  local at, way = vh.native("ENTITY::GET_ENTITY_COORDS", me, true), vh.native("ENTITY::GET_ENTITY_HEADING", me)
+  local function run(most)
+    local from, t0, begun = nil, nil, vh.ticks()
+    while vh.ticks() - begun < 3500 do
+      vh.native("PAD::SET_CONTROL_VALUE_NEXT_FRAME", 0, vh.joaat("INPUT_MOVE_UD"), -1.0) vh.native("PAD::SET_CONTROL_VALUE_NEXT_FRAME", 0, vh.joaat("INPUT_SPRINT"), 1.0)
+      if most < 3 then vh.native(MOVE, me, most) end
+      if not from and vh.ticks() - begun >= 1000 then from, t0 = vh.native("ENTITY::GET_ENTITY_COORDS", me, true), vh.ticks() end
+      vh.wait(1)
+    end
+    local e = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local far = math.sqrt((e.x - from.x) ^ 2 + (e.y - from.y) ^ 2) / (vh.ticks() - t0) * 10000
+    vh.native(MOVE, me, 3.0) vh.native("TASK::CLEAR_PED_TASKS", me, true, true)
+    vh.native("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", me, at, false, false, false, 0.0) vh.native("ENTITY::SET_ENTITY_HEADING", me, way) T.wait(900)
+    return far
+  end
+  local usual, hurt, broken = run(3), run(1.5), run(.7)
+  T.game("a hurt leg slows you down", hurt < usual * .9 and broken < hurt, string.format("%.1f metres in ten seconds, hurt %.1f, broken %.1f", usual, hurt, broken))
 end)

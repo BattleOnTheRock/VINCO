@@ -8,7 +8,7 @@
 #include <cstring>
 
 namespace vhlayout {
-enum Widget { WEATHER, SPEEDO, NAV, STORY, MOD_METERS, STATUS, WANTED, WEAPON, MONEY, COMPASS, MIRROR, FLIGHT, ACTION, CABIN, CARRIED, CLOCK, FINDS, MINIMAP, RADIO, kCount };
+enum Widget { WEATHER, SPEEDO, NAV, STORY, MOD_METERS, STATUS, WANTED, WEAPON, MONEY, COMPASS, MIRROR, FLIGHT, ACTION, CABIN, CARRIED, CLOCK, FINDS, MINIMAP, RADIO, TRIP, kCount };
 struct Size { float w = 0.f, h = 0.f; };
 struct Spot { float x = 0.f, y = 0.f; bool mid = false; };  // MID: it is centred, whatever its width; x is only where that is now
 using On = std::array<bool, kCount>;
@@ -16,6 +16,7 @@ using Sizes = std::array<Size, kCount>;
 using Spots = std::array<Spot, kCount>;
 
 constexpr float kEdgeX = 0.012f, kEdgeY = 0.021f, kGapX = 0.0060f, kGapY = 0.0107f;  // the same gap both ways on a 16:9 screen
+constexpr float kClearX = 0.0210f, kClearY = 0.0300f;  // and the wider one between the displays at the wheel: "too squashed" (user, 2026-12-26)
 constexpr float kTopY = 0.010f;     // the compass hugs the upper edge
 constexpr float kMidCatch = 0.030f;  // the magnet: a widget let go this near to the middle stands in the middle
 inline float midX(float w) { return 0.5f - w / 2.f; }
@@ -26,7 +27,10 @@ inline bool nearMid(float x, float w) { return std::fabs(x + w / 2.f - 0.5f) <= 
 // and a little wider). For whoever has no game to ask (the setup assistant, the tests); the menu takes the real boxes, and the release test
 // case "Interface" compares the two. They are shares of the screen, as the menu draws them: on 21:9 and on 4:3 the same ones.
 constexpr Sizes kFull = {{{.135f, .108f}, {.121f, .215f}, {.235f, .0766f}, {.150f, .098f}, {.128f, .161f}, {.128f, .2305f}, {.118f, .058f}, {.132f, .074f}, {.108f, .0685f}, {.300f, .0775f},
-                          {.195f, .1290f}, {.176f, .112f}, {.150f, .0455f}, {.150f, .085f}, {.150f, .140f}, {.116f, .040f}, {.150f, .0825f}, {.135f, .270f}, {.190f, .074f}}};
+                          {.195f, .1290f}, {.176f, .112f}, {.150f, .0455f}, {.150f, .085f}, {.150f, .140f}, {.116f, .040f}, {.150f, .0825f}, {.135f, .270f}, {.190f, .074f}, {.132f, .1240f}}};
+enum NavLook { NAV_BANNER, NAV_BAR, NAV_CARD };                    // "Navigation look"
+constexpr Size kNavSizes[] = {kFull[NAV], {.330f, .0520f}, {.172f, .1080f}};
+constexpr Size kTripSizes[] = {{.082f, .0560f}, kFull[TRIP]};      // small, large
 inline Sizes sizes(float scale = 1.f, float wider = 1.f) {  // WIDER: the widths alone
     Sizes s = kFull;
     for (Size& k : s) k.w *= scale * wider, k.h *= scale;
@@ -36,20 +40,39 @@ inline Sizes sizes(float scale = 1.f, float wider = 1.f) {  // WIDER: the widths
 // What else has a say in it: two rows of the menu that are older than these rules, and the game's own minimap.
 enum Corner { TOP_RIGHT, TOP_LEFT, BOTTOM_RIGHT, BOTTOM_LEFT, BY_ITSELF };  // "Widget position" of the weather
 enum Dial { DIAL_RIGHT, DIAL_MIDDLE, DIAL_SIDE };                          // "Speedometer position"
-struct Ground { bool gameMap = false; int weather = BY_ITSELF, speedo = DIAL_RIGHT; };
+struct Ground { bool gameMap = false; int weather = BY_ITSELF, speedo = DIAL_RIGHT; bool gameGun = false, gameHealth = false; int nav = NAV_BANNER; };
 struct Area { float x, y, w, h; };
 constexpr Area kGameMap = {0.0125f, 0.776f, 0.1594f, 0.191f};  // the game's own minimap at the bottom left, measured in its pictures
 constexpr float kBesideGameMap = 0.181f;
+constexpr Area kGameGun = {0.935f, 0.024f, 0.052f, 0.082f};  // the game's own rounds and gun at the top right, while you hold one (picture of 2026-12-25)
+constexpr float kUnderGameGun = 0.112f;
+// The displays at the wheel stand further from each other than the others do.
+constexpr bool atWheel(int k) { return k == SPEEDO || k == NAV || k == RADIO || k == TRIP; }
+constexpr float gapDown(int a, int b) { return a == NAV || b == NAV ? kClearY : kGapY; }            // below the compass
+constexpr float gapUp(int a, int b) { return atWheel(a) && atWheel(b) ? kClearY : kGapY; }
+inline bool onGameGun(float x, float y, float w, float h) {
+    return x < kGameGun.x + kGameGun.w && kGameGun.x < x + w && y < kGameGun.y + kGameGun.h && kGameGun.y < y + h;
+}
+// Its own compass at the top, the small letters and the marks (pictures of 2026-12-27). Ours covers the upper part of it, not these. Nothing tells
+// the menu whether it is there, so the wanted display always begins below it: an "N" shone through its symbols.
+constexpr Area kGameCompass = {0.345f, 0.030f, 0.315f, 0.037f};
+constexpr float kUnderGameCompass = 0.069f;
+constexpr Area kGameHealth = {0.0327f, 0.0255f, 0.0952f, 0.0155f};  // its bar at the top left, while your health changes or is low (picture of 2026-12-25)
+constexpr float kUnderGameHealth = 0.047f;
+inline bool onGameHealth(float x, float y, float w, float h) {
+    return x < kGameHealth.x + kGameHealth.w && kGameHealth.x < x + w && y < kGameHealth.y + kGameHealth.h && kGameHealth.y < y + h;
+}
 inline bool onGameMap(float x, float y, float w, float h) {
     return x < kGameMap.x + kGameMap.w && kGameMap.x < x + w && y < kGameMap.y + kGameMap.h && kGameMap.y < y + h;
 }
 
 // Where each stands by itself. A corner is a stack: what is on moves up, what is off leaves no hole. Every widget gets a place, also one that
 // is off: the one it would have if it alone were added.
-//   top left     weather, clock                      top middle     compass, mirror, wanted
+//   top left     weather, clock                      top middle     compass, the navigation as a bar, mirror, wanted
 //   top right    money, weapon, carried, finds       bottom middle  navigation, and what the body does above it
 //   bottom left  minimap, the status beside it (the news of the menu stand above them), the story values above the status
-//   bottom right speedometer, flight and boat beside it, radio and cabin above it
+//   bottom right speedometer, trip computer beside it, flight and boat there too (above the trip computer), radio and cabin above the speedometer
+// While the game shows the gun in your hand the top right begins below it, and the top left below its bar of your health.
 // With the game's own minimap on the screen ours and the status stand beside that one; with both maps the status stands above them.
 inline Spot spotOf(int widget, const On& on, const Sizes& size, const Ground& ground = {}) {
     constexpr int kNone = -1;
@@ -57,22 +80,32 @@ inline Spot spotOf(int widget, const On& on, const Sizes& size, const Ground& gr
     const auto wide = [&](int k) { return size[static_cast<size_t>(k)].w; };
     const auto tall = [&](int k) { return size[static_cast<size_t>(k)].h; };
     const auto down = [&](std::initializer_list<int> stack, float y) {  // from the upper edge
+        int last = kNone;
         for (const int k : stack) {
+            if (!is(k)) continue;
+            if (last != kNone) y += tall(last) + gapDown(last, k);
             if (k == widget) break;
-            if (is(k)) y += tall(k) + kGapY;
+            last = k;
         }
         return y;
     };
     const auto up = [&](std::initializer_list<int> stack, float bottom) {  // from the lower edge
+        int last = kNone;
         for (const int k : stack) {
+            if (!is(k)) continue;
+            if (last != kNone) bottom -= tall(last) + gapUp(last, k);
             if (k == widget) break;
-            if (is(k)) bottom -= tall(k) + kGapY;
+            last = k;
         }
         return bottom - tall(widget);
     };
     const int sky = ground.weather >= TOP_RIGHT && ground.weather < BY_ITSELF ? ground.weather : TOP_LEFT;
     const auto skyIn = [&](int corner) { return sky == corner ? static_cast<int>(WEATHER) : kNone; };
     const int dial = ground.speedo == DIAL_RIGHT ? static_cast<int>(SPEEDO) : kNone;  // in the corner at the bottom right
+    const int first = is(dial) ? dial : static_cast<int>(TRIP), second = is(dial) ? kNone : static_cast<int>(FLIGHT);  // under the radio
+    const int bar = ground.nav == NAV_BAR ? static_cast<int>(NAV) : kNone;
+    const float roof = ground.gameGun ? kUnderGameGun : kEdgeY;  // where the top right begins
+    const float eaves = ground.gameHealth ? kUnderGameHealth : kEdgeY;  // and the top left
     const float low = 1.f - kEdgeY, w = wide(widget), right = 1.f - kEdgeX - w;
     const auto bottomLeft = [&]() -> Spot {
         const bool two = ground.gameMap && is(MINIMAP);
@@ -82,21 +115,25 @@ inline Spot spotOf(int widget, const On& on, const Sizes& size, const Ground& gr
     };
     switch (widget) {
         case WEATHER:
-            if (sky == TOP_LEFT) return {kEdgeX, kEdgeY};
-            if (sky == TOP_RIGHT) return {right, kEdgeY};
+            if (sky == TOP_LEFT) return {kEdgeX, eaves};
+            if (sky == TOP_RIGHT) return {right, roof};
             if (sky == BOTTOM_LEFT) return bottomLeft();
-            return {right, up({is(dial) ? dial : static_cast<int>(FLIGHT), RADIO, CABIN, WEATHER}, low)};
-        case CLOCK: return {kEdgeX, down({skyIn(TOP_LEFT), CLOCK}, kEdgeY)};
-        case MONEY: case WEAPON: case CARRIED: case FINDS: return {right, down({skyIn(TOP_RIGHT), MONEY, WEAPON, CARRIED, FINDS}, kEdgeY)};
-        case COMPASS: case MIRROR: case WANTED: return {midX(w), down({COMPASS, MIRROR, WANTED}, kTopY), true};
-        case NAV: case ACTION: return {midX(w), up({ground.speedo == DIAL_MIDDLE ? static_cast<int>(SPEEDO) : kNone, NAV, ACTION}, low), true};
+            return {right, up({first, second, RADIO, CABIN, WEATHER}, low)};
+        case CLOCK: return {kEdgeX, down({skyIn(TOP_LEFT), CLOCK}, eaves)};
+        case MONEY: case WEAPON: case CARRIED: case FINDS: return {right, down({skyIn(TOP_RIGHT), MONEY, WEAPON, CARRIED, FINDS}, roof)};
+        case COMPASS: case MIRROR: return {midX(w), down({COMPASS, bar, MIRROR, WANTED}, kTopY), true};
+        case WANTED: return {midX(w), std::max(down({COMPASS, bar, MIRROR, WANTED}, kTopY), kUnderGameCompass), true};
+        case NAV: case ACTION:
+            if (widget == bar) return {midX(w), down({COMPASS, bar}, kTopY), true};
+            return {midX(w), up({ground.speedo == DIAL_MIDDLE ? static_cast<int>(SPEEDO) : kNone, bar == kNone ? static_cast<int>(NAV) : kNone, ACTION}, low), true};
         case MINIMAP: return {ground.gameMap ? kBesideGameMap : kEdgeX, low - tall(MINIMAP)};
         case SPEEDO:
             if (ground.speedo == DIAL_MIDDLE) return {midX(w), low - tall(SPEEDO), true};
             if (ground.speedo == DIAL_SIDE) return {right, 0.550f - tall(SPEEDO) / 2.f};
             return {right, low - tall(SPEEDO)};
-        case FLIGHT: return {right - (is(dial) ? wide(SPEEDO) + kGapX : 0.f), low - tall(FLIGHT)};
-        case RADIO: case CABIN: return {right, up({is(dial) ? dial : static_cast<int>(FLIGHT), RADIO, CABIN}, low)};
+        case TRIP: return {right - (is(dial) ? wide(SPEEDO) + kClearX : 0.f), low - tall(TRIP)};
+        case FLIGHT: return {right - (is(dial) ? wide(SPEEDO) + (is(TRIP) ? kClearX : kGapX) : 0.f), up({TRIP, FLIGHT}, low)};
+        case RADIO: case CABIN: return {right, up({first, second, RADIO, CABIN}, low)};
         default: return bottomLeft();
     }
 }
@@ -107,11 +144,17 @@ inline bool covers(const Spot& a, const Size& as, const Spot& b, const Size& bs)
 // The same with widgets that have a place of their own (OWN, at PLACES): they are in no stack, and what stands by itself goes out of their
 // way, away from the edge it stands at, and beside them when that side is full. Who comes first keeps his place.
 inline Spots settle(const On& on, const Sizes& size, const Ground& ground, const On& own, const Spots& places) {
-    constexpr int kFirst[kCount] = {COMPASS, SPEEDO, STATUS, MONEY, WEAPON, NAV, MINIMAP, MIRROR, WANTED, WEATHER, CLOCK, MOD_METERS, STORY, CARRIED, FLIGHT, RADIO, ACTION, FINDS, CABIN};
+    constexpr int kFirst[kCount] = {COMPASS, SPEEDO, STATUS, MONEY, WEAPON, NAV, TRIP, MINIMAP, MIRROR, WANTED, WEATHER, CLOCK, MOD_METERS, STORY, CARRIED, FLIGHT, RADIO, ACTION, FINDS, CABIN};
     On stacks = on, stands{};
     for (size_t k = 0; k < kCount; ++k)
         if (own[k]) stacks[k] = false, stands[k] = on[k];
     Spots s = places;
+    const auto crowds = [&](int k, int j, const Spot& at) {  // on J, or too near to it: two displays at the wheel, both by themselves
+        const size_t o = static_cast<size_t>(j), i = static_cast<size_t>(k);
+        const bool wide = atWheel(k) && atWheel(j) && !own[o];
+        const float x = wide ? kClearX - 0.001f : 0.f, y = wide ? kClearY - 0.001f : 0.f;
+        return covers(at, size[i], {s[o].x - x, s[o].y - y}, {size[o].w + 2 * x, size[o].h + 2 * y});
+    };
     for (const int k : kFirst) {
         const size_t i = static_cast<size_t>(k);
         if (own[i]) continue;
@@ -123,10 +166,14 @@ inline Spots settle(const On& on, const Sizes& size, const Ground& ground, const
                 if (at.y < 0.f || at.y + size[i].h > 1.f) break;
                 int in = -1;
                 for (int j = 0; j < kCount && in < 0; ++j)
-                    if (j != k && stands[static_cast<size_t>(j)] && covers(at, size[i], s[static_cast<size_t>(j)], size[static_cast<size_t>(j)])) in = j;
-                if (in < 0) return at;
-                const Spot& o = s[static_cast<size_t>(in)];
-                at.y = way > 0.f ? o.y + size[static_cast<size_t>(in)].h + kGapY : o.y - size[i].h - kGapY;
+                    if (j != k && stands[static_cast<size_t>(j)] && crowds(k, j, at)) in = j;
+                const auto game = [&](bool shown, const Area& a) { return in < 0 && shown && covers(at, size[i], {a.x, a.y}, {a.w, a.h}) ? &a : nullptr; };
+                const Area* its = game(ground.gameGun, kGameGun);
+                if (!its) its = game(ground.gameHealth, kGameHealth);
+                if (in < 0 && !its) return at;
+                const float top = its ? its->y : s[static_cast<size_t>(in)].y, high = its ? its->h : size[static_cast<size_t>(in)].h;
+                const float gap = in >= 0 && !own[static_cast<size_t>(in)] ? gapUp(k, in) : kGapY;
+                at.y = way > 0.f ? top + high + gap : top - size[i].h - gap;
             }
             return Spot{at.x, -1.f, at.mid};
         };
@@ -138,7 +185,8 @@ inline Spots settle(const On& on, const Sizes& size, const Ground& ground, const
             float nearest = 1.f;
             for (size_t j = 0; j < kCount; ++j) {
                 if (!stands[j]) continue;
-                const Spot side{right ? s[j].x - size[i].w - kGapX : s[j].x + size[j].w + kGapX, by.y, false};
+                const float gap = !own[j] && atWheel(k) && atWheel(static_cast<int>(j)) ? kClearX : kGapX;
+                const Spot side{right ? s[j].x - size[i].w - gap : s[j].x + size[j].w + gap, by.y, false};
                 const float moved = right ? by.x - side.x : side.x - by.x;
                 if (side.x < 0.f || side.x + size[i].w > 1.f || moved <= 0.f || moved >= nearest) continue;
                 Spot there = free(side, way);
@@ -158,20 +206,14 @@ inline Spots arrange(const On& on, const Sizes& size, const Ground& ground = {})
 inline Spot whole(const Spot& at, const Size& size) {
     return {std::clamp(at.mid ? midX(size.w) : at.x, 0.f, std::max(0.f, 1.f - size.w)), std::clamp(at.y, 0.f, std::max(0.f, 1.f - size.h)), at.mid};
 }
-// The game's own minimap is usually hidden: whoever put a display at its place did it for that. When the map comes back, for a mission or for a
-// moment, that display stands by itself meanwhile, beside the map; its own place is kept. After five seconds without a mission the map is there
-// to stay, and the display goes to its own place whatever is there.
-struct MapBack {
-    bool away = false;
-    unsigned long long since = 0;  // shown without a mission
-    bool step(bool map, bool mission, unsigned long long now) {
-        if (!map) away = true, since = 0;
-        else if (mission) since = 0;
-        else if (!since) since = now;
-        else if (now - since > 5000) away = false;
-        return map && away;
-    }
-};
+// Does a display you put somewhere make room for the game's own? The game's minimap is usually hidden, and so are the gun and the rounds at the
+// top right: whoever put a display there did it for that. As long as the game shows them, however long, that display stands by itself beside or
+// below them. Its own place is kept and counts again when they are gone. (Until 2026-12-25 it went back after five seconds and lay on the map.)
+inline bool makesRoom(const Spot& at, const Size& size, const Ground& ground) {
+    if (at.mid) return false;
+    return (ground.gameMap && onGameMap(at.x, at.y, size.w, size.h)) || (ground.gameGun && onGameGun(at.x, at.y, size.w, size.h)) ||
+           (ground.gameHealth && onGameHealth(at.x, at.y, size.w, size.h));
+}
 // What was put by hand without the real sizes (the setup assistant): of those in OWN, at PLACES, the ones that may stay there. One that lies on
 // another display goes back to the place it has by itself. It lies on one that stands by itself when that one has no place free of it: not where
 // it stands while everybody is at home, and not where it closes up to when those put by hand are gone from its corner.
@@ -218,9 +260,10 @@ inline Spot resized(const Spot& at, const Size& now, const Size& to) {
 //   song and station                                    radio, else cabin
 //   stamina while swimming or climbing                  status, else the action widget (air and height only that one)
 //   speed limit, belt                                   speedometer, else the mod that knows it
+//   distance, average, time and range of the trip       trip computer, else the line of the speedometer
 //   wallet and bank                                     money (the mod Economy shows only its bills then, beside it)
 //   stars                                               wanted, else the status (as a word)
-struct Show { bool modMeters, story, clockInWeather, clockInCompass, streetInMap, turnInMap, songInCabin, staminaInAction, fuelInStatus, starsInStatus; };
+struct Show { bool modMeters, story, clockInWeather, clockInCompass, streetInMap, turnInMap, songInCabin, staminaInAction, fuelInStatus, starsInStatus, tripInDial; };
 inline Show homes(const On& on, bool storyOwn, bool streets) {
     const auto is = [&](int k) { return on[static_cast<size_t>(k)]; };
     Show s{};
@@ -234,6 +277,7 @@ inline Show homes(const On& on, bool storyOwn, bool streets) {
     s.staminaInAction = !is(STATUS);
     s.fuelInStatus = !is(SPEEDO);
     s.starsInStatus = !is(WANTED);
+    s.tripInDial = !is(TRIP);
     return s;
 }
 

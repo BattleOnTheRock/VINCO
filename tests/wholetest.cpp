@@ -145,6 +145,7 @@ extern "C" __declspec(dllexport) void vincoStop(void) {}
 #include "../hook/overlay.h"
 #include "support/check.h"
 #include "support/hook_table.h"
+#include "vinco_version.h"
 #include "support/temp_folder.h"
 
 namespace fs = std::filesystem;
@@ -179,7 +180,8 @@ static int countOf(const std::string& text, const std::string& part) {
     for (size_t at = 0; (at = text.find(part, at)) != std::string::npos; at += part.size()) ++n;
     return n;
 }
-static bool until(const std::function<bool()>& holds, int ms = 15'000) {
+static int g_patience = 15'000;  // more where every file waits for the disk: a reload writes four of them one after the other
+static bool until(const std::function<bool()>& holds, int ms = g_patience) {
     for (const ULONGLONG end = GetTickCount64() + static_cast<ULONGLONG>(ms); !holds(); Sleep(5))
         if (GetTickCount64() > end) return false;
     return true;
@@ -569,10 +571,10 @@ static std::string detourList() {
     text.pop_back();
     return text;
 }
-static std::set<std::wstring> copies() {  // of plugins, in the folder for temporary files
+static std::set<std::wstring> copies() {  // of plugins, in the folder for the data of programs, which is one of this test
     std::set<std::wstring> all;
     std::error_code e;
-    for (fs::directory_iterator it(fs::temp_directory_path() / "VINCO", e), end; !e && it != end; it.increment(e)) all.insert(it->path().filename().wstring());
+    for (fs::directory_iterator it(fs::path(_wgetenv(L"LOCALAPPDATA")) / "VINCO", e), end; !e && it != end; it.increment(e)) all.insert(it->path().filename().wstring());
     return all;
 }
 static bool onlyOurCopies() {
@@ -605,7 +607,7 @@ static void tableCases(bool known) {
     Start& run = *g_run;
     const VincoHook& h = *table();
     check("every field of the table is filled", vtest::missingFunction(h) == 0, "nothing at byte " + std::to_string(vtest::missingFunction(h)));
-    check("its size, its version and the hook's own", h.size == sizeof(VincoHook) && h.version == VINCO_VERSION && h.oldest == 1 && h.hookVersion == 0x010000, hex(h.hookVersion));
+    check("its size, its version and the hook's own", h.size == sizeof(VincoHook) && h.version == VINCO_VERSION && h.oldest == 1 && h.hookVersion == VINCO_RELEASE_NUMBER, hex(h.hookVersion));
     check("the game in it is the image", h.gameBase == reinterpret_cast<uint8_t*>(run.module.load()) && h.gameSize > (64u << 20) && h.gameBuild == (known ? vinco::kKnownBuild : kOtherBuild));
     check("it says whether the build is the known one", ((h.facts & VINCO_KNOWN_BUILD) != 0) == known);
     check("its folders are those beside the hook", run.home() == h.folder && run.home() / "logs" == h.logFolder && fs::is_directory(h.logFolder));
@@ -622,19 +624,30 @@ static void firstScreens() {
     const fs::path answer = run.home() / "VINCO_Licence.ini";
     check("menu: nothing is accepted by itself", !fs::exists(answer));
     Sleep(1000);  // it takes no key in the first moment
-    check("menu: Right and Enter accept it", press(VK_RIGHT, changed()) && press(VK_RETURN, [&] { return bytesOf(answer).find("answer=accepted") != std::string::npos; }));
+    check("menu: Right and Enter accept it", press(VK_RIGHT, changed()) && press(VK_RETURN, [&] { return run.said(" accepted at ") > 0; }));
+    // The key is up by then: the window keeps it from the game for two seconds, and a busy disk may take longer than that for the file.
+    check("menu: the answer is written", until([&] { return bytesOf(answer).find("answer=accepted") != std::string::npos; }));
     check("menu: the first screen follows", run.says("launch screen: shown"));
 }
 static bool escape() {  // out of the first screen; the key is still down when it has gone
-    const int gone = g_run->said("launch screen: screen gone");
-    return press(VK_ESCAPE, [&] { return g_run->said("launch screen: screen gone") > gone; });
+    const int gone = g_run->said("launch screen: screen gone"), asked = g_run->said("launch screen: page 17 -> 1 at");
+    const auto shut = [&] { return g_run->said("launch screen: screen gone") > gone; };
+    const int trouble = g_run->said("launch screen: page 21 -> 1 at");
+    if (g_run->said("page the last start"))
+        press(VK_ESCAPE, [&] { return shut() || g_run->said("launch screen: page 21 -> 1 at") > trouble; });  // after a crash it asks how to start: Esc is "as usual"
+    if (g_run->said("launch screen: page 21 -> 1 at") > trouble) Sleep(600);
+    const auto left = [&] { return g_run->said("launch screen: page 17 -> 1 at") > asked; };  // a released version asks about the test reports: no answer, on to the first page
+    const int read = g_run->said("launch screen: what is new: it came by itself and was closed");
+    bool done = press(VK_ESCAPE, [&] { return shut() || left() || g_run->said("launch screen: what is new: it came by itself and was closed") > read; });
+    if (done && !shut() && !left()) Sleep(600), done = press(VK_ESCAPE, [&] { return shut() || left(); });  // the window "What's new" came by itself: the first Esc closed that one
+    return left() ? press(VK_ESCAPE, shut) : done;
 }
 static void closeFirstScreen(bool language) {
     Start& run = *g_run;
     check("menu: the first screen is there", run.says("launch screen: shown") && until([] { return painted(onScreen()) > 500'000; }));
     Sleep(500);
     look(language ? "language" : "start screen");
-    if (language) check("menu: Enter takes the language", press(VK_RETURN, [&] { return run.said("launch screen: page 0 -> 1") == 1; }));
+    if (language) check("menu: Enter takes the language", press(VK_RETURN, [&] { return run.said("launch screen: page 0 -> 1 at") + run.said("launch screen: page 0 -> 17 at") == 1; }));
     escape();
     check("menu: Esc closes the first screen, and the pointer is the game's again", until([] { return painted(onScreen()) < 500'000 && g_counter == -1 && g_clipped; }),
           "counter " + std::to_string(g_counter) + ", clipped " + std::to_string(g_clipped));
@@ -993,7 +1006,7 @@ static void updateCases() {
     check("and the old file stays where it was", bytesOf(run.mods / "ViceMenu_Launch.ini") == bytesOf(run.home() / "VINCO_Launch.ini"));
     if (!run.menu) return;
     firstScreens();
-    check("menu: it speaks the language of the old version, and asks for none", run.says("page home") && run.said("launch screen: language Espa") > 0);
+    check("menu: it speaks the language of the old version, and asks for none", until([&] { return run.said("page home") + run.said("page test reports") > 0; }) && run.said("launch screen: language Espa") > 0);
     Sleep(500);
     look("after an update");
 }
@@ -1002,6 +1015,7 @@ static void updateCases() {
 static void slowDiskCases() {
     Start& run = *g_run;
     const auto kept = [&] { return std::atoi(bytesOf(run.mods / "scripts" / "keeper" / "store.json").substr(0, 40).c_str() + 5); };  // {"n":12}
+    g_patience = 60'000;
     firstScreens();
     run.plays = true;
     check("the first tick", run.says("tick: the first one"));
@@ -1012,7 +1026,8 @@ static void slowDiskCases() {
     check("a mod that keeps something every second gets it on the disk", until([&] { return kept() > 0 && g_flushes >= flushes + 3; }), bytesOf(run.mods / "scripts" / "keeper" / "store.json"));
     check("... and the game's scripts do not stand still meanwhile", run.stood < kSlowFlush * 4 / 5, std::to_string(run.stood) + " ms");
     const int before = kept();
-    check("Insert loads everything again", reload(), run.log());
+    const bool again = reload();  // first, so that the log tells what came of it
+    check("Insert loads everything again", again, run.log());
     int after = 0;
     until([&] {
         const std::string log = run.log(), words = "keeper: it begins with ";
@@ -1060,7 +1075,11 @@ static void scene() {
               run.said("plugin: bad.asi was not started, a fault in its vincoStart: 0xC0000005") == 1 && run.said("; plugins: 2; ") == 1 && !GetModuleHandleW(L"bad.asi"), run.log());
         nativeCases();
         drawingCases();
-        if (run.menu) check("menu: the licence is not asked for again, and the language is the one of the first start", run.said("the window is up") == 0 && run.said("launch screen: language English") > 0);
+        if (run.menu) {  // the first start offers the language of Windows, so it is another one on another computer
+            const std::string kept = bytesOf(run.home() / "VINCO_Launch.ini");
+            const char* const name = kept.find("lang=de") != std::string::npos ? "Deutsch" : kept.find("lang=es") != std::string::npos ? "Espa" : "English";
+            check("menu: the licence is not asked for again, and the language is the one of the first start", kept.find("lang=") != std::string::npos && run.said("the window is up") == 0 && run.said(std::string("launch screen: language ") + name) > 0, kept);
+        }
         std::puts("      now the game crashes");
         std::fflush(stdout);
         inScript([] { table()->setDoing("wholetest: before the crash"); });
@@ -1072,7 +1091,7 @@ static void scene() {
         nativeCases();
         drawingCases();
         gameCases(false);
-        char report[4096] = "";
+        static char report[17000] = "";
         const uint32_t need = table()->lastCrash(report, sizeof report);
         check("the report of the crash before is there to be shown", need > 100 && std::strstr(report, "wholetest: before the crash") && std::strstr(report, "0xC0000005"), report);
         leave();
@@ -1165,7 +1184,13 @@ int wmain(int argc, wchar_t** argv) {
     own.put("update/VINCO-VERSION.txt", "0.10.0\r\n"), own.put("update/ViceMenu_Launch.ini", "lang=es\r\nshow=1\r\n");
     own.put("slow/scripts/keeper/manifest.ini", "name = Keeper\r\nversion = 1.0.0\r\npermissions = none\r\n");
     own.put("slow/scripts/keeper/main.lua", "vh.log('keeper: it begins with ' .. vh.store.get('n', 0))\nvh.every(200, function() vh.store.set('n', vh.store.get('n', 0) + 1) end)\n");
-    SetEnvironmentVariableW(L"TMP", temp.c_str()), SetEnvironmentVariableW(L"TEMP", temp.c_str());
+    SetEnvironmentVariableW(L"TMP", temp.c_str()), SetEnvironmentVariableW(L"TEMP", temp.c_str()), SetEnvironmentVariableW(L"LOCALAPPDATA", temp.c_str());
+    // The made-up game bears the name of a layer under which the start screen may come before the game (hook/layers_known.h). Under a name nobody
+    // knows it waits. Not VODKA's: its data folder may really be on this PC.
+    wchar_t self[MAX_PATH];
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    const fs::path program = own.path() / "jaxe.exe";
+    fs::copy_file(self, program);
     check("(the made-up game can be made)", imageFile(argv[3], image, vinco::kKnownBuild) && imageFile(argv[3], other, kOtherBuild));
     if (!menu) std::puts("note  VINCO.asi is not built here: only the hook and small plugins are looked at");
 
@@ -1176,9 +1201,7 @@ int wmain(int argc, wchar_t** argv) {
         std::printf("---- %ls\n", scene.c_str());
         fs::remove(own.path() / "left.txt");
         std::fflush(stdout);
-        wchar_t self[MAX_PATH];
-        GetModuleFileNameW(nullptr, self, MAX_PATH);
-        std::wstring line = L"\"" + std::wstring(self) + L"\" --game " + scene + L" \"" + mods.wstring() + L"\" \"" + game.wstring() + L"\" " + (menu ? L"menu" : L"-"), there = name;
+        std::wstring line = L"\"" + program.wstring() + L"\" --game " + scene + L" \"" + mods.wstring() + L"\" \"" + game.wstring() + L"\" " + (menu ? L"menu" : L"-"), there = name;
         SetEnvironmentVariableW(L"VINCO_TESTPLUGIN", orders);
         STARTUPINFOW s{};
         s.cb = sizeof s, s.lpDesktop = there.data(), s.dwFlags = STARTF_USESTDHANDLES;

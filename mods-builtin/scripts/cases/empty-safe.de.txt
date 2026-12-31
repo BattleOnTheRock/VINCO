@@ -18,7 +18,6 @@ That is not for me. => Das ist nichts für mich.
 The camera hangs behind the house. Its box must be somewhere near {bar}. => Die Kamera hängt hinter dem Haus. Ihr Kasten muss irgendwo bei {bar} sein.
 That is Nico's jacket! I knew it. Go and tell him I want my money back. After that you get your share. => Das ist Nicos Jacke! Ich wusste es. Sag ihm, ich will mein Geld zurück. Dann bekommst du deinen Teil.
 I will talk to him. => Ich rede mit ihm.
-Who wore his jacket if he was not here? => Wer trug die Jacke, wenn er nicht hier war?
 Me? I bought coffee at {station} that night. My jacket has been missing for a week. Ask there, they know me. => Ich? Ich habe in der Nacht bei {station} Kaffee geholt. Meine Jacke fehlt seit einer Woche. Frag dort, die kennen mich.
 I will check that. => Das prüfe ich.
 Who could take your jacket? => Wer kommt an deine Jacke?
@@ -49,3 +48,4 @@ Marta withdraws the claim and pays Nico a month. She pays you too, a little, and
 Five hundred for looking away. The insurance pays, Nico is out of work, and the case stays a burglary. => Fünfhundert fürs Wegsehen. Die Versicherung zahlt, Nico ist ohne Arbeit, und es bleibt bei einem Einbruch.
 Marta shrugs and pays for your time. Something about her smile stays with you. => Marta zuckt mit den Schultern und bezahlt deine Zeit. Etwas an ihrem Lächeln lässt dich nicht los.
 You leave the bar. Some doors are better closed from the outside. => Du gehst. Manche Türen schließt man besser von außen.
+Not yet. I look where he had his coffee. => Noch nicht. Ich sehe nach, wo er seinen Kaffee geholt hat.

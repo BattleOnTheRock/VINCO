@@ -19,11 +19,11 @@
 ![Precio](https://img.shields.io/badge/precio-gratis%2C%20no%20para%20vender-red)
 ![Modo](https://img.shields.io/badge/solo-un%20jugador-lightgrey)
 
-<a href="https://github.com/BattleOnTheRock/VINCO/releases/tag/v1.0.0"><img alt="Versión más reciente: 1.0 Preview Alpha" height="40" src="https://img.shields.io/badge/versi%C3%B3n%20m%C3%A1s%20reciente-1.0%20Preview%20Alpha-orange?style=for-the-badge"></a>
+<a href="DOWNLOAD.es.md"><img alt="Versión más reciente: 1.1, en parte estable" height="40" src="https://img.shields.io/badge/versi%C3%B3n%20m%C3%A1s%20reciente-1.1-brightgreen?style=for-the-badge"></a>
 &nbsp;
-<a href="releases/1.0.0.es.md#las-versiones-anteriores-están-anticuadas"><img alt="Versiones anteriores: anticuadas" height="40" src="https://img.shields.io/badge/versiones%20anteriores-anticuadas-red?style=for-the-badge"></a>
+<a href="releases/1.1.0.es.md#las-versiones-anteriores-están-anticuadas"><img alt="Versiones anteriores: anticuadas" height="40" src="https://img.shields.io/badge/versiones%20anteriores-anticuadas-red?style=for-the-badge"></a>
 
-**[Instalar](#inicio-rápido) · [Novedades](releases/1.0.0.es.md) · [Galería](#galería) · [Mods](MODS.md) · [Hoja de ruta](../ROADMAP.md) · [Wiki](https://github.com/BattleOnTheRock/VINCO/wiki) · [Informar de un error](https://github.com/BattleOnTheRock/VINCO/issues) · [Socios](#socios)**
+**[Instalar](#inicio-rápido) · [Novedades](releases/1.1.0.es.md) · [Galería](#galería) · [Mods](MOD-GUIDE.es.md) · [Hoja de ruta](../ROADMAP.md) · [Wiki](https://github.com/BattleOnTheRock/VINCO/wiki) · [Informar de un error](https://github.com/BattleOnTheRock/VINCO/issues) · [Socios](#socios)**
 
 </div>
 
@@ -31,24 +31,24 @@
 > **Uso gratuito, no para vender.** Al descargar o usar VINCØ aceptas la [licencia](../LICENSE.md): ningún uso comercial, ni completo ni en parte. Esto
 > incluye los servidores que venden algo. Si no estás de acuerdo, no lo descargues ni lo uses. [En palabras sencillas](../LICENSE-EXPLAINED.md)
 
-**VINCØ** es una modificación gratuita para el modo historia de GTA VI en PC. Es un menú con 566 filas (sin contar los catálogos), un cargador de
+**VINCØ** es una modificación gratuita para el modo historia de GTA VI en PC. Es un menú con 641 filas (sin contar los catálogos), un cargador de
 mods de Lua y de plugins, y una plataforma sobre la que otras personas pueden crear sus propios mods. Empezó como un menú sobre el proyecto abierto
 [ViceHook](https://github.com/0x000NULL/vicehook), de Ethan Aldrich. Desde la 1.0.0, el hook, el cargador y el menú son código propio.
 
 > [!WARNING]
-> **Esto es VINCØ 1.0 Preview Alpha: la versión más reciente y la que debes usar, pero no está terminada.** Muchas partes son una primera
+> **Esto es VINCØ 1.1: la versión más reciente y la que debes usar. Es estable en parte.** La base ha pasado por nuestras pruebas en el juego. Parte de lo nuevo está sin probar y algunas pruebas siguen abiertas. Muchas partes son una primera
 > fase y se han jugado poco. Gran parte solo se ha ejecutado en una prueba automática dentro del juego.
-> Cuenta con errores y **haz una copia de tus partidas**. El menú y la [lista de la versión](releases/1.0.0.es.md) indican lo que no está probado.
+> Cuenta con errores y **haz una copia de tus partidas**. El menú y la [lista de la versión](releases/1.1.0.es.md) indican lo que no está probado.
 >
 > | Versión | Estado |
 > |---|---|
-> | [**1.0 Preview Alpha**](https://github.com/BattleOnTheRock/VINCO/releases/tag/v1.0.0) (número de versión 1.0.0) | la versión más reciente. **Usa esta, por favor** |
-> | todas las anteriores, de la 0.3.4 a la 0.10.0 | **anticuadas y reemplazadas.** Sin más correcciones. Desaconsejamos claramente seguir usándolas |
+> | [**1.1**](DOWNLOAD.es.md) (número de versión 1.1.0) | la versión más reciente. **Usa esta, por favor** |
+> | todas las anteriores, de la 0.3.4 a la 1.0.0 | **anticuadas y reemplazadas.** Sin más correcciones. Desaconsejamos claramente seguir usándolas |
 >
-> Los cierres y errores encontrados desde la 0.9.0 solo están corregidos en la 1.0, porque el programa se escribió de nuevo. Si tienes una
-> versión anterior, [sustitúyela](INSTALL.md#update), por favor. Tus ajustes se conservan.
+> Los cierres y errores encontrados en versiones anteriores solo están corregidos en la 1.1. Si tienes una
+> versión anterior, [sustitúyela](INSTALL.es.md#actualizar), por favor. Tus ajustes se conservan.
 >
-> **Esta página solo vale para la 1.0.** Para todas las versiones anteriores vale la [página principal antigua](https://github.com/BattleOnTheRock/VINCO/blob/v0.10.0/README.md) (en inglés).
+> **Esta página vale para la 1.1.** Para las versiones anteriores a la 1.0.0 vale la [página principal antigua](https://github.com/BattleOnTheRock/VINCO/blob/v0.10.0/README.md) (en inglés).
 
 <!-- stage:start -->
 > [!IMPORTANT]
@@ -72,13 +72,13 @@ mods de Lua y de plugins, y una plataforma sobre la que otras personas pueden cr
 > Rockstar Games ni a Take-Two Interactive, no cuenta con su respaldo y no contiene código ni archivos del juego. Es gratis: **no pagues nunca por él**
 > ([la licencia](#licencia-de-uso-libre-pero-no-para-vender), [derechos y garantía](#licencia-y-aspectos-legales)).
 
-Las páginas detalladas que se enlazan aquí solo existen en inglés, salvo que se indique otra cosa.
+Algunas páginas que se enlazan aquí solo existen en inglés, por ejemplo la hoja de ruta, la wiki y las páginas para desarrolladores.
 
 ## Contenido
 
 | Empezar | Ver | Saber | Ayuda |
 |---|---|---|---|
-| [Qué es VINCØ](#qué-es-vincø) | [Novedades de 1.0 Preview Alpha](#novedades-de-10-preview-alpha) | [Labs y filas arriesgadas](#labs-y-filas-arriesgadas) | [Registros y solución de problemas](#registros-y-solución-de-problemas) |
+| [Qué es VINCØ](#qué-es-vincø) | [Novedades de 1.1](#novedades-de-11) | [Labs y filas arriesgadas](#labs-y-filas-arriesgadas) | [Registros y solución de problemas](#registros-y-solución-de-problemas) |
 | [Requisitos](#requisitos) | [Galería](#galería) | [Problemas conocidos](#problemas-conocidos-y-trabajo-pendiente) | [Compilar](#compilar-y-probar) |
 | [Inicio rápido](#inicio-rápido) | [De un vistazo](#de-un-vistazo) | [Hoja de ruta y wiki](#hoja-de-ruta-y-wiki) | [Fuentes y créditos](#fuentes-licencias-y-sumas-de-comprobación) |
 | [Controles](#controles) | [Widgets](#widgets) y [mods](#mods) | [Privacidad y seguridad](#privacidad-y-seguridad) | [Licencia](#licencia-de-uso-libre-pero-no-para-vender) y [aspectos legales](#licencia-y-aspectos-legales) |
@@ -91,7 +91,7 @@ para manejarla.**
 | Parte | Qué hace por ti |
 |---|---|
 | **Menú** | Cambias el juego desde un solo sitio: tu personaje, armas, vehículos, viajes, gente, el mundo. Diez grupos, un buscador, ratón o teclado, español, inglés y alemán |
-| **Cargador de mods** | Carga mods de Lua y plugins `.asi` hechos para VINCØ. La *biblioteca de mods* muestra todos los mods en una lista, con su interruptor, ajustes, teclas, guía y errores. Los mods se pueden recargar sin reiniciar el juego |
+| **Cargador de mods** | Carga mods de Lua y plugins `.asi` hechos para VINCØ. Reconoce los mods hechos para otros cargadores, y algunos funcionan ([cuáles](COMPATIBILITY.es.md), en pruebas). La *biblioteca de mods* es un gestor de mods: todos los mods como lista o como tarjetas, con su imagen, interruptor, ajustes, teclas, guía y errores, y con lo que un mod necesita y quién lo necesita. Los mods se pueden recargar sin reiniciar el juego |
 | **Plataforma** | Una [interfaz de Lua documentada](lua-api.md): páginas en el menú, widgets, marcadores en el mapa, avisos, conversaciones, aplicaciones en el teléfono. Con ejemplos, permisos y pruebas automáticas |
 
 **Lo que buscamos**
@@ -106,6 +106,31 @@ para manejarla.**
 
 **Los errores, preguntas y deseos** van en [las incidencias de este repositorio](https://github.com/BattleOnTheRock/VINCO/issues). A las personas cuyos
 proyectos inspiraron VINCØ les damos las gracias en [CREDITS.md](../CREDITS.md).
+
+## Novedades de 1.1
+
+La vida diaria y la ley, y una imagen de tu teclado. **La lista completa de todo lo nuevo y corregido desde 1.0.0 está en
+[releases/1.1.0.es.md](releases/1.1.0.es.md).** Una parte:
+
+- **Un aspecto nuevo para todo el menú**, el mismo que en el gestor de mods; los antiguos se pueden seguir eligiendo.
+- **Un teléfono nuevo**: quince apps con pestañas, de documentos y dinero a coches y trabajo.
+- **La ley como un solo proceso**: antecedentes, permisos de armas, tribunal, prisión y el camino de vuelta.
+- **Trabajo y dinero**: empleos fijos, cinco oficios, un libro de cuentas para todos los mods.
+- **Tus coches, barcos y aviones se quedan** donde los dejas, y tus mods siguen a tus partidas.
+- **Tus teclas en una imagen** en el primer inicio, conducción suave con teclado, nieve `[Lab]`, recorridos de cámara para clips.
+- **Trabajo policial a ambos lados de la placa**, heridas más finas, primeros auxilios y una ambulancia que te lleva hasta el final.
+- **Lugares reales del juego**: mostradores donde te atienden, más de 800 interiores en los que entras, un hospital, una comisaría y un bloque de celdas.
+- **Un gestor de mods**, una copia de tus partidas antes de que cambie nada y un inicio desde cero.
+- **Un solo aspecto** para ventanas, conversaciones, avisos y el teléfono, y ves el juego a través.
+
+<table>
+<tr><td align="center" valign="top" width="33%"><a href="images/1.1/mod-manager.webp"><img src="images/1.1/mod-manager.webp" alt="Un gestor de mods"></a><br><sub>Un gestor de mods</sub></td><td align="center" valign="top" width="33%"><a href="images/1.1/menu.webp"><img src="images/1.1/menu.webp" alt="El menú con su nuevo aspecto"></a><br><sub>El menú con su nuevo aspecto</sub></td><td align="center" valign="top" width="33%"><a href="images/1.1/phone.webp"><img src="images/1.1/phone.webp" alt="Llamada de emergencia en el teléfono"></a><br><sub>Llamada de emergencia en el teléfono</sub></td></tr>
+<tr><td align="center" valign="top" width="33%"><a href="images/1.1/inventory.webp"><img src="images/1.1/inventory.webp" alt="El inventario"></a><br><sub>El inventario</sub></td><td align="center" valign="top" width="33%"><a href="images/1.1/drive.webp"><img src="images/1.1/drive.webp" alt="Espejo, velocidad y necesidades"></a><br><sub>Espejo, velocidad y necesidades</sub></td><td align="center" valign="top" width="33%"><a href="images/1.1/snow.webp"><img src="images/1.1/snow.webp" alt="Nieve en Leonida [Lab]"></a><br><sub>Nieve en Leonida [Lab]</sub></td></tr>
+<tr><td align="center" valign="top" width="33%"><a href="images/1.1/arrest.webp"><img src="images/1.1/arrest.webp" alt="Tu propia detención"></a><br><sub>Tu propia detención</sub></td><td align="center" valign="top" width="33%"><a href="images/1.1/medics.webp"><img src="images/1.1/medics.webp" alt="Los sanitarios vienen a ti"></a><br><sub>Los sanitarios vienen a ti</sub></td><td align="center" valign="top" width="33%"><a href="images/1.1/hospital.webp"><img src="images/1.1/hospital.webp" alt="A St. Vitus por sus propias puertas"></a><br><sub>A St. Vitus por sus propias puertas</sub></td></tr>
+<tr><td align="center" valign="top" width="33%"><a href="images/1.1/talk.webp"><img src="images/1.1/talk.webp" alt="La gente te habla"></a><br><sub>La gente te habla</sub></td><td align="center" valign="top" width="33%"><a href="images/1.1/court.webp"><img src="images/1.1/court.webp" alt="Una sala de tribunal"></a><br><sub>Una sala de tribunal</sub></td><td align="center" valign="top" width="33%"><a href="images/1.1/flat.webp"><img src="images/1.1/flat.webp" alt="Un piso propio"></a><br><sub>Un piso propio</sub></td></tr>
+</table>
+
+<sub>Tomadas en el juego el 31 de diciembre de 2026, en un PC. El juego está allí en alemán, por eso los nombres del juego salen en alemán.</sub>
 
 ## Novedades de 1.0 Preview Alpha
 
@@ -156,9 +181,9 @@ El mapa del menú de pausa recibe nombres: cuanto más te acercas, más aparecen
 - **726 nombres**: ciudades, barrios, condados, aguas, islas, autopistas y calles
 - **Los nombres siguen su calle**, los números van en señales
 - **Un simple archivo de texto:** cambia nombres, tradúcelos o añade tu propio paquete con el juego en marcha
-- **2384 lugares reales** de 46 tipos con símbolo, nombre y distancia cerca de ti, en la parte *Marcadores del mapa* (Map markers)
+- **2423 lugares reales** de 46 tipos con símbolo, nombre y distancia cerca de ti, en la parte *Marcadores del mapa* (Map markers)
 
-<sub>Imágenes: una vista previa sobre un mapa propio, dibujado con datos abiertos (gtadb.org, CC BY 4.0), no el mapa del juego. Lab, apagado al principio.</sub>
+<sub>Imágenes: una vista previa sobre un mapa propio, dibujado con datos abiertos (gtadb.org, CC BY 4.0), no el mapa del juego. Activados desde el principio.</sub>
 <!-- own-topics:end -->
 
 ## Galería
@@ -246,9 +271,9 @@ Generadas con el menú de entonces, sin el juego.
 | **VIAJE** | teletransporte al punto de ruta que aterriza en el suelo, teletransporte hacia donde miras, conducción automática, saltos cortos, lugares propios con nombre sin límite, 178 lugares que merece la pena ver y los 149 puntos de inicio de las misiones |
 | **GENTE** | gente cercana (órdenes para una persona) y el menú de conversación, cómo reacciona la multitud y órdenes para todos alrededor, hasta 20 guardaespaldas, el catálogo de personas y animales |
 | **MUNDO** | hora, velocidad del juego y clima (con la corrección del clima), olas y nivel del agua, sucesos, tráfico y peatones, disturbios y guerra civil, interiores, objetos y su editor, herramientas de historia y relaciones, congelar el tiempo de las misiones |
-| **MODS** | la biblioteca de mods: cada mod de Lua con sus interruptores, ajustes, teclas, guía y registro; conjuntos, una revisión de problemas, recarga sin reiniciar |
+| **MODS** | la biblioteca de mods, un gestor de mods: cada mod de Lua con su imagen, interruptores, ajustes, teclas, guía y registro; el orden de carga, perfiles, una revisión de problemas, recarga sin reiniciar |
 | **INVESTIGAR** | el Discovery Logger y sus candidatos, recarga de bibliotecas, explorador de entidades, grabador de señales, carencias conocidas |
-| **AJUSTES** | idioma, diseño del panel y minibarra, una tecla propia para cualquier fila, Labs y creación desde las bibliotecas, ajustes guardados, el registro de rendimiento, cambios, créditos y datos para informes de error; la lista de pruebas y la prueba previa para quienes prueban |
+| **AJUSTES** | idioma, diseño del panel y minibarra, una tecla propia para cualquier fila, Labs y creación desde las bibliotecas, ajustes guardados, el registro de rendimiento, cambios, créditos y datos para informes de error; la lista de pruebas y las pruebas de los mods para quienes prueban |
 
 ### Todas las funciones
 
@@ -259,15 +284,15 @@ Cada fila del menú con su estado está en **[FEATURES.md](FEATURES.md)**, gener
 | Grupo | Filas | Confirmadas en el juego | En pruebas | Lab |
 |---|---:|---:|---:|---:|
 | [**HOME**](FEATURES.md#home) | se crea al abrirla | – | – | – |
-| [**ME**](FEATURES.md#me) | 195 | 71 | 13 | 19 |
-| [**INVENTORY**](FEATURES.md#inventory) | 23 | 12 | – | 1 |
-| [**VEHICLE**](FEATURES.md#vehicle) | 97 | 44 | 8 | 15 |
-| [**TRAVEL**](FEATURES.md#travel) | 25 | 21 | – | – |
-| [**PEOPLE**](FEATURES.md#people) | 51 | 28 | 2 | 1 |
-| [**WORLD**](FEATURES.md#world) | 87 | 35 | 3 | 16 |
+| [**ME**](FEATURES.md#me) | 220 | 71 | 55 | 24 |
+| [**INVENTORY**](FEATURES.md#inventory) | 26 | 12 | 3 | 1 |
+| [**VEHICLE**](FEATURES.md#vehicle) | 118 | 44 | 26 | 22 |
+| [**TRAVEL**](FEATURES.md#travel) | 27 | 21 | 2 | – |
+| [**PEOPLE**](FEATURES.md#people) | 51 | 27 | 4 | 1 |
+| [**WORLD**](FEATURES.md#world) | 92 | 35 | 5 | 19 |
 | [**MODS**](FEATURES.md#mods) | se crea al abrirla | – | – | – |
 | [**RESEARCH**](FEATURES.md#research) | 50 | 31 | – | 3 |
-| [**SETTINGS**](FEATURES.md#settings) | 38 | 11 | 4 | 1 |
+| [**SETTINGS**](FEATURES.md#settings) | 57 | 14 | 9 | 10 |
 <!-- features:end -->
 
 *Confirmadas en el juego* = alguien vio que funcionan o una prueba en el juego lo midió. *En pruebas* = hechas, a la espera de eso. *Lab* = un experimento, bloqueado hasta
@@ -276,7 +301,7 @@ las filas se escribió de nuevo para la 1.0.0. Una fila que está en dos sitios 
 
 ## Widgets
 
-Indicadores propios de VINCØ sobre la imagen del juego. Cada uno tiene su interruptor en *YO › Vista*, hay seis diseños y se mueven con el ratón.
+Indicadores propios de VINCØ sobre la imagen del juego. Cada uno tiene su interruptor en *YO › Vista*, hay hasta ocho diseños y se mueven con el ratón.
 **[Todos los widgets, las aplicaciones del teléfono y el mapa en detalle](WIDGETS.md)**
 
 ![Velocímetro con control de crucero, banner de navegación y widget del clima](images/hud-speedometer.webp)
@@ -302,30 +327,43 @@ conversación se retira.
 
 ## Mods
 
-Con VINCØ vienen veintiún mods de Lua: veinte sueltos y el paquete *Better Life* con 49 partes. Son **trabajo propio del autor**, en algunos puntos con ideas, listas y datos abiertos de otros que se nombran en los
+Con VINCØ vienen treinta y tres mods de Lua: treinta y dos sueltos y el paquete *Better Life* con 59 partes. La versión 1.0.0 tiene veinte y 49 de ellos; los demás llegaron con la 1.1.0. Son **trabajo propio del autor**, en algunos puntos con ideas, listas y datos abiertos de otros que se nombran en los
 [créditos](../CREDITS.md) y en los [avisos](../NOTICE.md). Todos están apagados hasta que los enciendas en *MODS › Biblioteca*.
 
 > [!NOTE]
-> **Todos los mods de Lua están en pruebas.** Superan las pruebas automáticas fuera del juego. Todos los mods de Lua superaron o no sus comprobaciones en la prueba del 2026-12-24; la mayor parte de lo que hacen aún no la ha observado nadie.
+> **Todos los mods de Lua están en pruebas.** Superan las pruebas automáticas fuera del juego. Cada uno pasó también por su propia prueba en el juego, entre el 26 y el 30 de diciembre de 2026, y la mayoría se volvió a cambiar desde entonces; la mayor parte de lo que hacen aún no la ha observado nadie.
 > Tus informes deciden qué cuenta como confirmado.
 
-**Hasta dónde están conectados:** de 69 mods y partes, 49 están conectados 🟢 y 20 en parte 🟡; ya ninguno es solo una base 🔴. Qué falta en cada uno:
-**[lo que aún no está conectado](releases/1.0.0.es.md#lo-que-aún-no-está-conectado)**.
+**Hasta dónde están conectados:** de 91 mods y partes, 63 están conectados 🟢 y 28 en parte 🟡; ninguno es solo una base 🔴. Qué falta en cada uno:
+**[lo que aún no está conectado](releases/1.1.0.es.md#lo-que-aún-no-está-conectado)**.
 
 | Mod | Qué hace |
 |---|---|
-| **Better Life** | el paquete: *Tu vida* (necesidades, heridas, casa y sueño, economía, agenda, trabajo, carné de conducir, pequeños negocios, amistades, noches de fiesta, acampada), *La ciudad* (tráfico, normas de tráfico, vida en la calle, policía, juzgado y cárcel, gente que contesta y habla contigo, noticias, tormentas, hospital, servicios de la ciudad), *Conducción* (control de crucero, flechas de ruta, cuidado del coche, carreras, compraventa de coches), las aplicaciones del teléfono y todos los indicadores |
+| **Better Life** | el paquete: *Tu vida* (necesidades, heridas, desangrarse, casa y sueño, vecinos, economía, agenda, trabajo, carné de conducir, permisos de armas, tiendas, pequeños negocios, amistades, noches de fiesta, casino, acampada y caza, autocaravana, inventario), *La ciudad* (tráfico, normas de tráfico, vida en la calle, policía, juzgado y cárcel, gente que contesta y habla contigo, noticias, tormentas, hospital, escenas del crimen, servicios de la ciudad), *Conducción* (control de crucero, flechas de ruta, cuidado del coche, compraventa de coches, concesionarios), las aplicaciones del teléfono y todos los indicadores |
 | **Partner**, **Crew**, **Pet dog** | compañía que te sigue, te ayuda, te defiende y viaja contigo: pareja, equipo, perro |
-| **Courier jobs**, **Taxi fares**, **City jobs** | trabajo: paquetes, pasajeros, bomberos, ambulancia, autobús y asistencia en carretera |
+| **Courier jobs**, **Taxi fares**, **City jobs**, **City careers** | trabajo: paquetes, pasajeros, bomberos, ambulancia, autobús y asistencia en carretera; correos, papeles del juzgado, vigilancia, basura y camión |
 | **Air service**, **Harbour jobs** | trabajo en el aire y en el agua: pasajeros, búsquedas, mercancías, barcos y peces |
-| **Big jobs**, **Cases**, **Arena** | tres objetivos para ti y tu equipo; pequeños casos por resolver; oleadas de rivales |
+| **My plane**, **My boat**, **Doors** | aviones y barcos propios que se quedan donde los dejas; abrir o cerrar con llave una puerta real |
+| **Big jobs**, **Cases**, **Arena**, **City hack** | tres objetivos para ti y tu equipo; pequeños casos por resolver; oleadas de rivales; coches y cajeros que alteras con el móvil |
 | **Police duty**, **Bounty** | del lado de la ley, o cobrar por escapar de ella |
 | **Speed records**, **Train driver** | cuarto de milla, distancia de frenado y saltos; conducir los trenes |
 | **Photo mode**, **Come back here** | parar el mundo para una foto; volver a donde estabas después de cargar |
+| **Hits and falls**, **Firefights** | la gente reacciona según dónde recibe el golpe; rivales que se cubren y trabajan juntos |
+| **Outbreak** | los no muertos en la ciudad, por una noche o como campaña; después todo queda como estaba |
+| **Street race**, **Match day**, **Strange Leonida**, **Film** | carreras callejeras; días de partido en el estadio; enigmas por todo el estado; recorridos de cámara para tus clips |
 | **Chaos**, **Sandbox guns** | tornado, agujero negro, meteoros, terremoto; armas que derriban, congelan o hacen flotar |
 | **Collector** | lo que llevas en la bolsa, lo que ya tuviste y lo que falta. Pregunta al juego en marcha qué hay; nadie ha comparado aún sus cuentas con la bolsa a mano, consulta los [problemas conocidos](#problemas-conocidos-y-trabajo-pendiente) |
 
-**[Cada mod y cada parte en detalle](MODS.md)** · [planes para los mods](MOD-PLANS.md) · [escribe el tuyo](lua-api.md) · [ejemplos](../examples)
+### Mods nuevos sin un menú nuevo
+
+Cada versión trae también los mods por separado, como `VINCO-<versión>-mods-only.zip`. Lo consigues desde [Antes de descargar](DOWNLOAD.es.md).
+
+- **Quién lo necesita:** quien tiene VINCØ 1.1 o posterior y quiere mods más nuevos. En el paquete principal ya vienen incluidos.
+- **Cómo:** cierra el juego, descomprime y ejecuta `install-vinco.ps1` con `-ModsOnly`. El script compara cada archivo con las sumas de verificación, hace una copia de seguridad y no toca tus ajustes, lo que has guardado ni los mods de otros. Los pasos están en `READ-ME-MODS-ONLY.txt`.
+- **Auténtico o no:** la lista de los archivos está firmada por nosotros. El menú comprueba la firma y muestra como cambiado un mod cambiado.
+- **Desde el propio menú: aún no en la 1.1.** Se está trabajando en un botón que traiga mods nuevos. Los descargará de las versiones de este repositorio, solo cuando lo pulses, y pasará primero por una beta. No mantenemos para ello ningún servidor ni base de datos propios.
+
+**[Cada mod y cada parte en detalle](MOD-GUIDE.es.md)** · [planes para los mods](MOD-PLANS.md) · [escribe el tuyo](lua-api.md) · [ejemplos](../examples)
 
 ## Requisitos
 
@@ -338,37 +376,39 @@ Con VINCØ vienen veintiún mods de Lua: veinte sueltos y el paquete *Better Lif
 
 **VINCØ se prueba y desarrolla en [VODKA](https://github.com/skuza-oss/vodka) desde el 2026-12-19.** VODKA funciona bien con VINCØ y la usan muchos jugadores, por eso las
 versiones nuevas se prueban primero allí. VINCØ sigue abierto a cualquier capa: las filas para cosas que VODKA también hace (por ejemplo,
-la corrección del clima) se quedan en el menú porque a otras capas les faltan. CNF-Larp se probó hasta 0.5.0; otras variantes de Larp, VIctory y
-sus variantes no están probadas.
+la corrección del clima) se quedan en el menú porque a otras capas les faltan. CNF-Larp se probó hasta 0.5.0. VINCØ también reconoce
+Tequila, otras variantes de Larp, VIctory y sus variantes; no están probadas.
 
 **Linux:** confirmado con Wine / Proton y una capa que funcione en Linux, por ejemplo VODKA. Eso fue con versiones anteriores a la 1.0.0; el nuevo hook aún
-no se ha probado allí.
+no se ha probado allí. **Mac:** sin probar; solo puede funcionar con una capa que use CrossOver o Wine.
 
-Todas las capas con sus carpetas de mods: [INSTALL.md](INSTALL.md#compatibility-layers).
+Todas las capas con sus carpetas de mods: [INSTALL.es.md](INSTALL.es.md#las-capas).
 
 ## Inicio rápido
 
-1. **Haz una copia de tus partidas.**
-2. Descarga `VINCO-1.0.0-win64.zip` de la [página de la versión](https://github.com/BattleOnTheRock/VINCO/releases/tag/v1.0.0). Obtén VINCØ solo de este repositorio.
+1. **Juega primero la historia**, mejor al 100 %, y **haz una copia de tus partidas**. La primera página de la configuración antes del juego tiene un botón para ello; si no lo pulsas, la propia configuración hace la copia antes de escribir nada.
+2. Lee [Antes de descargar](DOWNLOAD.es.md): algunos antivirus marcan VINCØ. El enlace a `VINCO-1.1.0-win64.zip` está en esa página. Obtén VINCØ solo de este repositorio.
 3. Descomprímelo y cierra el juego. Copia todo lo que hay en su carpeta `mods` a la carpeta de mods de tu capa (VODKA: `mods` junto a `vodka.exe`), o
    deja que lo haga el script, que antes guarda una copia de seguridad:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "D:\Games\vodka-win64\mods"
    ```
-4. Inicia el juego. La primera vez VINCØ muestra su licencia: acéptala y luego pulsa **F4** o **B**.
+4. Inicia el juego. La primera vez VINCØ muestra su licencia: acéptala, elige tu tipo de juego (más que hacer, caos, profundidad y rol, *La elección de los creadores* o solo el menú) y luego pulsa **F4** o **B**.
 
 En la carpeta de mods quedan un archivo, `VINCOHook.dll`, una carpeta, `VINCO`, con todo lo demás nuestro, y los mods de Lua en `scripts`.
 
 | | |
 |---|---|
-| **Actualizar** | ejecuta el script del nuevo archivo zip. Antes guarda la versión que tienes. A mano: copia lo mismo que arriba. El primer inicio de la 1.0 copia tus ajustes a `mods\VINCO` y añade `.disabled` a los archivos de programa de la versión antigua. Tras actualizar a mano, puede que ese inicio solo ordene y te pida **iniciar el juego una vez más** |
+| **Actualizar** | ejecuta el script del nuevo archivo zip. Antes guarda la versión que tienes. A mano: copia lo mismo que arriba. El primer inicio copia tus ajustes a `mods\VINCO` y añade `.disabled` a los archivos de programa de la versión antigua. Tras actualizar a mano, puede que ese inicio solo ordene y te pida **iniciar el juego una vez más** |
 | **Volver atrás** | el mismo script con `-Rollback` al final |
 | **Desinstalar** | borra `VINCOHook.dll`, la carpeta `VINCO` (tus ajustes están dentro) y nuestros mods en `scripts` |
 | **Compilarlo tú** | haz doble clic en `SETUP-AND-BUILD.bat` |
 
-**Los plugins (`.asi`) hechos para ViceHook no funcionan con la 1.0.0**: necesitan otro hook, y en el juego solo puede haber uno. Los mods de Lua que usan
-`vh` siguen funcionando. Cada paso, la lista de mods antiguos, dónde están tus ajustes y las sumas de comprobación: **[INSTALL.md](INSTALL.md)**
+**Los plugins (`.asi`) hechos para ViceHook, VISE o ScriptHook VI** pueden funcionar si VINCØ tiene las funciones que piden (en pruebas: probado fuera del juego, todavía
+ninguno real en él). Necesitan una pequeña descarga aparte, `VINCO-1.1.0-other-loaders.zip`, que aún no está disponible. Cada uno está apagado hasta que lo enciendas en *MODS › Biblioteca › Hechos para otros cargadores*. Más en
+[COMPATIBILITY.es.md](COMPATIBILITY.es.md). Con la 1.0.0 no funcionan. Los mods de Lua que usan
+`vh` siguen funcionando. Cada paso, la lista de mods antiguos, dónde están tus ajustes y las sumas de comprobación: **[INSTALL.es.md](INSTALL.es.md)**
 
 ## Controles
 
@@ -383,14 +423,14 @@ En la carpeta de mods quedan un archivo, `VINCOHook.dll`, una carpeta, `VINCO`, 
 | Num + / Num - | fijar una fila en *INICIO* / darle una tecla propia |
 
 **¿Sin teclado numérico?** Las flechas, Intro y Retroceso hacen lo mismo, y se puede cambiar cualquier tecla. Todas las teclas, la biblioteca de mods,
-los estudios y cómo se guardan los ajustes: **[USING.md](USING.md)**
+los estudios y cómo se guardan los ajustes: **[USING.es.md](USING.es.md)**
 
 ## Usar el menú
 
 - Funciona en todo el modo historia: a pie, en un vehículo, en misiones y en el menú de pausa. El juego sigue en marcha detrás.
-- Diez grupos a la izquierda, pestañas arriba, filas en tarjetas. A la derecha se lee qué hace una fila, su estado y si es arriesgada.
-- *STUDIO*, arriba, abre los editores a pantalla completa; *MINIBARRA*, una barra pequeña que te deja seguir jugando.
-- Los ajustes se guardan en `mods\VINCO`, en archivos llamados `VINCO_*.ini`. Más: [USING.md](USING.md#using-the-menu)
+- Diez grupos como pestañas arriba, sus páginas a la izquierda, filas en tarjetas. A la derecha se lee qué hace una fila, su estado y si es arriesgada.
+- *Studio*, a la izquierda, abre los editores a pantalla completa; *Minibarra*, una barra pequeña que te deja seguir jugando.
+- Los ajustes se guardan en `mods\VINCO`, en archivos llamados `VINCO_*.ini`. Más: [USING.es.md](USING.es.md#usar-el-menú)
 
 ## Labs y filas arriesgadas
 
@@ -399,7 +439,7 @@ confirmadas en el juego; la descripción dice qué llama cada fila y qué se sab
 
 Las filas que pueden cambiar el resto de tu partida están marcadas como **arriesgadas**: por ejemplo, dinero, estado de la historia y relaciones, tiempos de
 misión, descubrir el mapa, decorados de interiores, el cambio de personaje, registrar un vehículo propio y el experimento del garaje. Tienen una línea roja y preguntan
-antes. **Haz una copia de tu partida antes de probarlas.** La lista completa: [USING.md](USING.md#labs-and-risky-rows)
+antes. **Haz una copia de tu partida antes de probarlas.** La lista completa: [USING.es.md](USING.es.md#labs-y-filas-arriesgadas)
 
 ## Problemas conocidos y trabajo pendiente
 
@@ -412,24 +452,25 @@ antes. **Haz una copia de tu partida antes de probarlas.** La lista completa: [U
 | *Viajes* (Rides, mod de Lua) y la patrulla de *Servicios de la ciudad* (City services, mod de Lua) | en la prueba del 2026-12-24 ni los taxis ni la patrulla lograron llegar, junto a una carretera dividida |
 | Daño de las armas, segundo método [Lab] | sin efecto. La fila normal *Daño de las armas* funciona |
 | Visión nocturna [Lab] | el efecto del juego no arranca; *Filtro de visión › Visión noct. táctica* da ese aspecto |
-| Cara y forma de la cabeza, elegir emisora de radio, nieve | no se conoce ninguna forma que funcione en esta versión |
+| Los símbolos del mapa del propio juego, por tipos | no se pueden ocultar: el juego acepta la orden, su mapa sigue igual |
+| Cara y forma de la cabeza, elegir emisora de radio | no se conoce ninguna forma que funcione en esta versión |
 
-**Poco probado:** todos los mods de Lua, las aplicaciones del teléfono, los estudios, los nombres en el mapa del mundo y casi todo lo nuevo de 1.0.0. Una prueba
+**Poco probado:** todos los mods de Lua, las aplicaciones del teléfono, los estudios, los nombres en el mapa del mundo y casi todo lo nuevo desde la 1.0.0. Una prueba
 completa del programa terminado el 2026-12-24: 5718 comprobaciones superadas, 31 fallidas, 257 cuya imagen debe revisar una persona, 21 omitidas. Una comprobación superada no significa que alguien haya jugado con ello. Ningún hablante nativo ha revisado el español, y algunos mensajes
 están solo en inglés.
 
-En total, 56 filas son filas Lab y 253 filas tienen una confirmación en el juego. La lista entera, con todo lo previsto o a medio hacer:
-**[KNOWN-ISSUES.md](KNOWN-ISSUES.md)**. Los informes con las líneas del registro son muy bienvenidos.
+En total, 80 filas son filas Lab y 255 filas tienen una confirmación en el juego. La lista entera, con todo lo previsto o a medio hacer:
+**[KNOWN-ISSUES.es.md](KNOWN-ISSUES.es.md)**. Los informes con las líneas del registro son muy bienvenidos.
 
 ## Hoja de ruta y wiki
 
 | Paso | De qué se trata |
 |---|---|
 | **1.0 Preview Alpha** (1.0.0) | la plataforma está en pie: menú, cargador de mods e interfaz de Lua. Aún no está todo confirmado en el juego |
-| **1.0.x** | confirmar y corregir, sin grandes novedades |
-| **1.1** | protección en línea 0.1: el menú y los mods se apagan solos en una sesión en línea |
-| **Después** | la vida diaria y la ley en cinco etapas: antecedentes con un camino de vuelta, permisos de armas, empleos fijos, oficinas, dinero, concesionarios, caza |
-| **Más adelante** | mejores herramientas para autores de mods, un estilo para todos los widgets, más idiomas |
+| **[1.1](releases/1.1.0.es.md)** (1.1.0) | la vida diaria y la ley (antecedentes, permisos de armas, empleos fijos, oficinas, dinero, concesionarios, caza), mods que siguen a tus partidas, mejores herramientas para autores de mods, un estilo para todos los widgets, trabajo policial, primeros auxilios, lugares reales y un gestor de mods. Se probaron partes sueltas en el juego, no todo |
+| **1.1.x** | confirmar y corregir |
+| **Después** | protección en línea 0.1: el menú y los mods se apagan solos en una sesión en línea |
+| **Más adelante** | lo que falta por ahora, más idiomas |
 
 Qué tiene que alcanzar cada paso, qué falta del antiguo plan para 1.0 y qué hemos decidido no hacer: **[ROADMAP.md](../ROADMAP.md)**.
 El plan para la vida diaria y la ley, que no es una promesa: **[docs/ROADMAP.md](ROADMAP.md)**
@@ -438,27 +479,34 @@ La **[wiki](https://github.com/BattleOnTheRock/VINCO/wiki)** se genera a partir 
 [especificaciones](../specs/features.toml), la tabla de pruebas, la interfaz de Lua y las preguntas frecuentes. Las mismas páginas están en
 [`docs/wiki`](wiki/Home.md).
 
-**¿Quieres ayudar? Deja que el juego se pruebe solo.** Todos nuestros scripts de prueba están en el menú: activa *AJUSTES › Labs*, luego *AJUSTES › Prueba previa*, suelta los mandos y mándanos el registro. [Cómo se hace y qué archivos necesitamos](releases/1.0.0.es.md#ayúdanos-deja-que-el-juego-se-pruebe-solo). O prueba algo tú y escribe lo que has visto: [cómo se prueba](BETA.md),
+**¿Quieres ayudar? Deja que el juego se pruebe solo.** Nuestros scripts de prueba son descargas propias junto a cada versión: la *versión de prueba*, que lo recorre todo sola, y las *pruebas de los mods* para la versión con la que juegas. [Qué hacen, cómo se usan y cómo se quitan](../tests-in-game/README.md) (en inglés). En la 1.0.0 todavía están en el propio menú ([cómo se hace](releases/1.0.0.es.md#ayúdanos-deja-que-el-juego-se-pruebe-solo)). O prueba algo tú y escribe lo que has visto: [cómo se prueba](BETA.md),
 [formularios de incidencias](https://github.com/BattleOnTheRock/VINCO/issues/new/choose).
 
 ## Privacidad y seguridad
 
-- **Un acceso a la red, opcional, y nada más.** Desde 0.9.0 el menú tiene una **búsqueda de actualizaciones**, su único código de red. Está **apagada de
+- **Dos accesos a la red, ambos solo si tú quieres.** El primero es la **búsqueda de actualizaciones**. Está **apagada de
   forma predeterminada**: solo con *Buscar actualizaciones al iniciar* encendido, o cuando pulsas *Buscar actualizaciones ahora* (*AJUSTES › Sistema ›
   Actualizaciones*), hace una petición HTTPS a la lista pública de versiones de VINCØ en GitHub (`api.github.com/repos/BattleOnTheRock/VINCO/releases`). La
   petición no lleva datos sobre ti ni sobre tu PC: es un GET simple con el nombre genérico `VINCO-update-check`; como en cualquier petición web, GitHub ve tu
-  dirección IP. Solo lee los nombres de las versiones, nunca descarga ni instala nada, y el resultado va al registro. **No hay telemetría**: los registros e
-  informes solo salen de tu PC cuando los copias tú. `VINCOHook.dll` no tiene código de red. Solo la compilación usa la red: descarga sus dos bibliotecas
+  dirección IP. Solo lee los nombres de las versiones, nunca descarga ni instala nada, y el resultado va al registro. El segundo son los **informes de prueba**, en el punto siguiente. Sin tu sí,
+  ningún registro ni informe sale de tu PC, salvo que lo copies tú. `VINCOHook.dll` no tiene código de red. Solo la compilación usa la red: descarga sus dos bibliotecas
   (MinHook de GitHub, Lua de lua.org), el script de preparación comprueba si se llega a github.com, e instala herramientas con `winget` solo después de que
   escribas *Y*.
-- **Sin datos personales.** VINCØ lee la memoria del juego, sus propios archivos en la carpeta de mods y, para las imágenes 3D, los modelos de tu copia
+- **Informes de prueba, solo con tu sí.** Una versión preliminar pregunta al iniciar el juego: *Sí*, *No* (entonces vuelve a preguntar en el siguiente inicio) o *No volver a preguntar*. Una
+  versión final nunca pregunta; ahí están apagados hasta que los enciendas. Después de un sí, cuando hubo un fallo, un informe corto va a nuestro servidor en el siguiente inicio del juego,
+  solo durante los primeros 7 días tras una versión.
+  - **Qué contiene:** solo códigos fijos: tipo y lugar del fallo, los últimos 30 pasos anteriores, la situación por tramos (en coche, misión, tiempo), versiones y cuáles de nuestros mods estaban encendidos.
+  - **Lo que no recibimos:** registros, nombres, nada que hayas escrito, rutas de carpetas, lugares del mapa, el hardware de tu PC, un identificador. El servidor ve necesariamente tu dirección IP mientras llega un informe; no la guardamos.
+  - **Dónde y cuánto tiempo:** en Cloudflare, posiblemente fuera de la UE. El servidor solo suma y guarda unos pocos ejemplos de cada fallo; todo se borra 180 días después de la publicación.
+  - **Tú decides:** apagarlo, o leer palabra por palabra lo que se enviaría y lo que se envió: *AJUSTES › Sistema › Informes de prueba*. Todo sobre ello: [aviso de privacidad](PRIVACY.es.md).
+- **Sin datos personales a propósito.** VINCØ lee la memoria del juego, sus propios archivos en la carpeta de mods y, para las imágenes 3D, los modelos de tu copia
   del juego; no lee tus documentos, cuentas ni otros programas. **Hay una excepción que solo enciendes tú**, la radio propia (apagada al principio): lee los archivos de música de la carpeta que le des,
   o pregunta a Windows qué suena en tu reproductor, y ajusta su volumen. Nada de eso se envía; en el registro solo aparece el nombre de un archivo que no se puede reproducir ([radio.md](radio.md)). Los registros anotan sucesos del juego y del menú, y la ruta de tu carpeta de mods. En esa ruta
   aparece `<user>` en lugar de tu nombre de Windows; los demás nombres de carpetas se quedan, y los mods de Lua de otros escriben lo que quieren. Por eso,
   **revisa un registro antes de adjuntarlo** a un informe público. *Copiar para informe de error* da solo versiones, la versión del juego, el nombre de archivo de la capa,
   cuántas funciones del juego y hooks pudo usar el menú, con los nombres de las que no, y los nombres de archivo del registro y del último informe de fallo.
-- **Todo se queda en tu PC.** Registros, ajustes, listas de hallazgos y las copias de tus partidas que el menú hace antes de cambiar dinero o garajes
-  (`saves.before-vinco-<qué>-<hora>` junto a tu carpeta de partidas) se escriben en local y nunca se envían. Solo se escribe en el portapapeles cuando
+- **Todo lo demás se queda en tu PC.** También los registros. Ajustes, listas de hallazgos y las copias de tus partidas que el menú hace antes de cambiar dinero o garajes
+  (`save-copies` en la carpeta de VINCØ, las diez más nuevas) se escriben en local y nunca se envían, con o sin informes de prueba. Solo se escribe en el portapapeles cuando
   haces clic en una fila que lo dice, como *Copiar* o *Escribir el informe de pruebas*.
 - **Plugins y mods de Lua.** Los mods de Lua se ejecutan aislados: sin `io`, `os.execute`, `package`, `require` ni `debug`, con archivos solo en su propia
   carpeta y con límites de instrucciones y memoria. Los plugins `.asi` son código nativo con acceso total: instala solo los que te merezcan confianza.
@@ -477,7 +525,7 @@ portapapeles.
 | Una ventana dice que la versión antigua se cargó primero | inicia el juego una vez más; ese inicio era solo para ordenar |
 | Problemas tras actualizar | `install-vinco.ps1` con `-Rollback` |
 
-Más, y las preguntas frecuentes: **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**
+Más, y las preguntas frecuentes: **[TROUBLESHOOTING.es.md](TROUBLESHOOTING.es.md)**
 
 ## Cómo se hizo VINCØ
 
@@ -507,7 +555,7 @@ VINCØ se apoya en trabajo que otros publicaron. **Lo que se incluye de otros, c
 | **Bibliotecas incluidas** | [MinHook](https://github.com/TsudaKageyu/minhook) – Tsuda Kageyu (BSD 2-Clause), [Lua](https://www.lua.org) – PUC-Rio (MIT), [miniz](https://github.com/richgel999/miniz) – Rich Geldreich y otros (MIT) |
 | **Nombres y listas** | ScriptHook VI NativeDB – modpapi (CC BY 4.0), [gta6-hash-database](https://github.com/NotHGM/gta6-hash-database) – NotHGM (MIT), listas de Kerosene – ACDevkit (MIT), [vi-data](https://github.com/ragetools/vi-data) – ragetools, wiki de SixStarMods |
 | **Mapa y lugares** | *GTA VI Landmarks Data* – gtadb.org y *Open GTA 6 Map* – fbritoferreira (ambos CC BY 4.0), [street-names](https://github.com/DarthPotato/street-names) – DarthPotato (MIT), los inicios de las misiones y los colores de los marcadores – Ethan Aldrich (MIT) |
-| **Imágenes** | six.mics.dev, gta6.house, VicePreviews – afkarxyz, viced.gg (WAN Interactive Network), gtafits.com (Akrew) |
+| **Imágenes** | six.mics.dev, gta6.house, [gta6.gg](https://gta6.gg/models/) con [LeonidaPedia](https://leonidapedia.wiki/), VicePreviews – afkarxyz, viced.gg (WAN Interactive Network), gtafits.com (Akrew) |
 
 ## Compilar y probar
 

@@ -1,6 +1,6 @@
 title: Route arrows
 Glowing 3D arrows show the way *on the road* in front of you.
 do menu: Set a waypoint on the map, then open its page in Better Life to change how the arrows look.
-They follow the game's own GPS route. The *next turn* is brighter, and at the bottom it says left or right, the street and how far it is.
-Shortly before the goal you read what is there, whether it is usually open, and where you can park.
-The whole way or only near turns, how far ahead, shape, size, height and floating: all on its page.
+They lie on your side of the road, up and down with it. Some seconds before the *next turn* they light up, and at the bottom it says left or right, the street and how far it is.
+A *mark* stands at the goal. Shortly before it you read what is there, whether it is usually open, and where you can park.
+The whole way or only near turns, how far ahead, shape, size, height and floating: all on its page. During missions they rest, unless you want them there.

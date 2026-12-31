@@ -14,7 +14,8 @@ reversing camera) stays away while somebody else drives you.
 |---|---|---|
 | Speedometer and trip computer | speed, fuel, repair, nitrous, cruise control, speed limit, warning lights | confirmed in game; speed limit sign and warning lights are new and in testing |
 | Weather | sky, temperature, what comes next, day and time | confirmed in game |
-| Navigation | next turn, distance, time to the waypoint | confirmed in game |
+| Navigation | next turn, distance, time to the waypoint; three looks | confirmed in game; the looks *Bar* and *Card* are new and in testing |
+| Trip computer | distance, average speed, driving time and range beside the speedometer, one of them or all four; off by default | new, in testing |
 | Status | health, stamina, focus, and hunger, thirst and rest from *Better Life*; story values fold out | in testing |
 | Story meters, mod meters | the values of the story and of the Lua mods as widgets of their own, only while the *Status* does not show them | in testing |
 | Wanted | stars, the way to the next star, whether the police are after you; *Police sight* [Lab] | in testing |
@@ -52,6 +53,8 @@ flat on the road or floating, the whole way or only near turns. Since 0.8.1 its 
 
 <sub>In-game screenshots, 2026-12-20. Top left: the new *Story meters* widget.</sub>
 
+They lie on your side of the road, rise and fall with it, light up some seconds before a turn and end in a mark at the goal (in testing).
+
 ## Minimap
 
 *ME › View › Minimap*
@@ -61,8 +64,8 @@ flat on the road or floating, the whole way or only near turns. Since 0.8.1 its 
   are missing, because the game says nothing about them, and so are the game's own mission markers.
 - *Roads* or *Radar*, round or a rounded square, turning with your view, with your vehicle, or north up. It leans back while you drive.
 - Your route with the next turn, your waypoint, the markers of the mods, police while they look for you, enemies, guards and partner.
-- Marks that wait at the edge say how far they are: your goal and the three nearest. Where two of them lie close together, only the nearer one does.
-- Zoom by hand, by speed, and *look around for 8 seconds*; both rows can have a key.
+- Only what you marked waits at the edge: your waypoint and the nearest five of your own markers, with their distance. Everything else is shown while it lies on the map. Where signs would lie on each other the nearest is shown, with a small number for those behind it. (in testing)
+- The zoom follows you softly: closer on foot, wider at speed, closer before a turn, wider in the air. Each has a switch. *Look around for 8 seconds* and *Zoom* can have a key. (in testing)
 - *Hide the game's own* switches the game's setting *Small map* off while ours is on. In a mission the game's map comes back, because only it has
   the mission's markers. What the setting was before is kept in `VINCO_GameMap.ini` and given back when you switch ours off, when the menu goes,
   and at the next start after a crash. If the file is there and the menu is gone for good, set *Small map* in the game's settings yourself.
@@ -71,6 +74,8 @@ flat on the road or floating, the whole way or only near turns. Since 0.8.1 its 
 ## Speedometer with cruise control
 
 *VEHICLE › Handling › Speedometer, trip and navigation*
+
+A ring that fills with your speed up to **the car's own top speed**, fuel and car as bars below it (in testing). The round glass dial is the look from before: arrange the widgets, click it, *As it looked before*. The same goes for weather, navigation and story meters.
 
 - A round glass dial while you drive: the ring fills with your speed up to **the car's own top speed** and turns from
   mint to white to red; above 200 the scale reads in tens, like a rev counter.
@@ -83,7 +88,7 @@ flat on the road or floating, the whole way or only near turns. Since 0.8.1 its 
   (in the gauge's place when there is none, for example on foot), never as notifications.
 - **Trip computer** in the same pill while the cruise control is off: NUM 3 steps through trip distance, average speed,
   driving time and range (an estimate from the fuel used; the game has no consumption value); NUM 3 held for a second
-  starts a new trip.
+  starts a new trip. As a **display of its own** (*Trip computer widget*, below) it leaves this line.
 - Three positions (bottom right, bottom centre, right middle); the old one-line speed stays as *Speedometer look*.
 - The game has no known native for engine revs or the gear, so the ring shows speed rather than a guess.
 
@@ -116,8 +121,23 @@ flat on the road or floating, the whole way or only near turns. Since 0.8.1 its 
   256 route points). It is there within moments of setting the waypoint. Turns are worked out from the route's shape;
   street names are not available. Without a route it shows the direct distance.
 - Readable in any light: dark glass, a little denser by day, white text with a soft rim, the mint ring and arrow.
+- **Two more looks** (*Navigation look*, in testing), without a card: words and symbols stand straight on the game with a soft shadow.
+  *Bar* is a quiet line at the top, below the compass and above the mirror. *Card* is small, at the bottom in the middle.
+  Both show everything at once: the next turn, how close it is, the turn after it, the distance left and the time.
+  *Banner* is the look from before and stays the first choice.
 - Can be moved with *Arrange widgets*. Resource-friendly: nothing without a waypoint; the arrow is worked out from the
   copied route without extra game calls.
+
+## Trip computer widget
+
+*VEHICLE › Handling › Speedometer, trip and navigation*, in testing, off by default
+
+- **Small:** one value, NUM 3 steps through distance, average speed, driving time and range. **Large:** all four at once.
+  NUM 3 held for a second starts a new trip.
+- No card: it stands straight on the game beside the speedometer. While it is on, the speedometer leaves its own trip line
+  out, so no value is there twice.
+- Only while you drive yourself. *Arrange widgets* moves it and sets its size, colours and opacity like any other.
+- Navigation, trip computer, radio and speedometer stand at least 24 pixels (at 1080p) apart when they stand by themselves.
 
 ## Playing without the game's own HUD
 
@@ -127,6 +147,8 @@ place steps aside until the map is gone; your place is kept. What you
 need instead is there as widgets, all of them off at first. *Better Life › Game HUD automatic* can do it by itself, and brings everything back while a mission
 runs, because only the game shows its objective. New since 1.0.0 and untested in the game:
 
+- **No value twice** (on at the start): while the game's HUD is up, ours leave out health, stamina, focus, armour, the stars and the gun. The
+  *Status widget* then shows only what the game does not have, such as food, drink and sleep.
 - **Clock**: time and weekday of the game. A line shows how far the day or the night has come; the sun turns into the moon at eight in the
   evening. On request with the clock of your computer beside it.
 - **Finds**: *+2 Burger* for six seconds when something comes into your bag, on request also what goes. Looks into the bag every two
@@ -171,14 +193,16 @@ that are off leave no hole. Whatever stands in the middle stands exactly there, 
 
 ## In the setup
 
-The setup on the launch screen has two steps for the displays, before you choose your mods. In testing.
+The setup on the launch screen has three steps for the displays, before you choose your mods. In testing.
 
 - **What do you want to see?** Four sets, and below them every display with a switch of its own. *Standard*: your body, your weapon, the car and a compass, no
   minimap. *Standard with help*: the same with a minimap, arrows on the road, markers in the world and warnings. *Only the game's own*: nothing of ours.
   *Everything*: all there is.
+- **How should it look?** Every design drawn, and the one you choose large on a sample of the screen. One press gives everything the same; below it the speedometer, the
+  navigation, the crosshair, the messages and the menu one by one. Go on without a choice and nothing is changed. Later: *SETTINGS › Designs*.
 - **Where should it be?** An empty screen with your displays on it. Drag one with the mouse, or choose it with SPACE and move it with the arrow keys. It catches on edges, on its
   neighbours and on the middle. If there is no room, it goes back. *Put in order* arranges all of them again, *Put my places back* undoes that.
-- **If you have displays already**, both steps begin with them, at your places and in your sizes. Go through without a change and nothing is changed. A button takes you
+- **If you have displays already**, the steps begin with them, at your places and in your sizes. Go through without a change and nothing is changed. A button takes you
   back to how it is now.
 - When the game has loaded, the displays stand as you left them there. Change them at any time on *ME › View* or with *Arrange widgets*.
 - The setup needs a mouse or a keyboard. A controller does not work there yet.
@@ -194,7 +218,13 @@ The setup on the launch screen has two steps for the displays, before you choose
   centred when its size or look changes; *centred* stands at its name. ALT moves freely.
 - **O**, or the button *Put all in order*, brings each to the place it has by itself; sizes and looks stay. The same row is on *ME › View*.
 - **Click a widget** and a panel opens at its edge: **opacity**, **size** (60 to 160 %) and **look** – *VINCØ*, *Game
-  dark*, *Game light*, *No background*, *Glass* or *Pulse*. **Shown** says when it stands there, see below. In testing.
+  dark*, *Game light*, *No background*, *Glass*, *Pulse*, *Slate* or *Modern*. **Shown** says when it stands there, see below. In testing.
+- **Modern** is the look every display starts with, for new players and for whoever never chose one: night blue with cyan, a fine rim, larger numbers
+  that stand still while they change, and signs for fuel, damage, wallet and bank. If you chose a look for even one display, all of yours stay as
+  they are. All twenty displays have it. Not seen in the game yet.
+- **Slate** is the look of the shop windows and conversations: a thin ground that lets the game through, a fine line, rounded bars, and the menu's
+  colours (*Dark*, *Light*, *High contrast*). The ground is denser by day than at night. **Weather, speedometer, status, wanted level, weapon, compass
+  and minimap do not have it**: with *Skin for all widgets* on *Slate* they keep the look they have. Not seen in the game yet.
 - **Widget motion** (*Off*, *Calm*, *Full*): bars and amounts glide, widgets fade in and out, a bar shows what it just lost.
   *Widgets step back when idle* fades a widget nothing has changed about. In testing.
 - Places, sizes and looks are kept in `VINCO_Widgets.ini` in `mods\VINCO`, as screen fractions (any resolution). An update leaves
@@ -280,14 +310,23 @@ situations. `appear(widget, ...)` then asks by itself. `scenetest --table` print
   and Enter, or the mouse. Esc or walking on closes it, and that is never a yes.
 - **Calls and offers** leave you the wheel: J is yes, N is no. A **prompt** (such as filling up) shows its key, E. All three
   keys can be changed.
-- *Panel text size*, *Panel time* and *Panels shown* set how large, how long and how much. *Notification style › Cards as
+- *Panel text size*, *Panel time* and *Amount of messages* set how large, how long and how much. *Notification style › Cards as
   before* brings the old cards back.
+- At most **two notes at a time** stand on the screen, whoever tells them (*Amount of messages › Everything*: three). A danger and the
+  answer to your key go first; other news wait their turn, keep away during a fight, a chase, a mission and a question, and are
+  left out when they say nothing new or would come too late. Money, questions, job lines and the hint for a key always show.
+  Everything that was said can be read again on the phone: *Today › Past notes*.
+- All of it is **small and see-through**: only the patch behind the words is dense, and nothing lies over your own figure. *Talk and
+  message windows › As before* brings the larger, solid look back, at once. *How solid small windows are* sets how much of the game you
+  see through them, together with the windows of the shops. The hint for a key looks the same in both.
 
 ## Apps on the phone
 
 *ME › View › Phone apps*, in testing; the apps come from *Better Life*
 
-- Take the game's phone out as always. Beside it stands a key (K, you can change it): it puts our apps in the
+- A tap on K (you can change the key) takes the phone out of your pocket with our apps on it. The game's own phone is not seen, and
+  closing ours puts it away again. That way is new and was not seen in the game yet.
+- With the game's phone out as always, the same key stands beside it: it puts our apps in the
   place of the game's phone, so only one phone is on the screen. Its calls start story missions, so a call, or putting it away, closes ours
   at once, and the game's phone is back. That only one phone is on the screen was seen in the game on 2026-12-22. That a call closes ours was not seen yet with a call of the game; one made by a mod closed it on 2026-12-24.
 - **Bank**: account, bills, a loan by your credit score, insurance, bookings, paying from the account. **Invest**: savings, an index
@@ -300,23 +339,42 @@ situations. `appear(widget, ...)` then asks by itself. `scenetest --table` print
   **Backroom** (switch the part on): a made-up black market with new offers every day, parcels beside the road, and a risk.
 - **Documents**: your rental contract, insurance, loan, tax assessments, deeds, medical report and police record as papers, with the
   figures the mods really use. What can be ended, you end there.
-- **Homes** (switch the part *Home and sleep* on): 59 homes with filters, viewings, mortgages and offers for your own.
+- **Homes** (switch the part *Home and sleep* on): 60 homes with filters, viewings, mortgages and offers for your own.
 - **City** (switch the part *City services* on): a real ambulance, the fire service, bus and rail between the stations of the map, offices and their hours.
 - **My wallet** (switch the part *Licence and wallet* on): your driving licence and your other papers as cards.
 - **Forecourt**, **Gavel**, **Larder**, **Conch** (switch the part *Market apps* on): new and used cars, a car auction, groceries, a made-up coin. These five
   have not been opened in the game yet.
+- **Fifteen apps with tabs** since 2026-12-30: *Phone*, *Mail*, *IDs and papers*, *Money*, *Home*, *Cars*, *On the move*, *City*, *Shopping*, *Today*, *Work*, *Browser*, *Backroom*, *Outdoors* and *Hangar*. The apps named here stand in them as
+  tabs; an app whose parts are off is not there. Q and E turn the tabs, the arrows and Enter choose, Backspace goes back. The home screen shows the clock, the date, the weather and the part of town of the game.
+- **Past notes** under *Today* are the last thirty things the mods told you, since the start of the game.
+- *Phone size › As before* brings the smaller phone back, *Larger, each app by itself* the larger one without tabs. The letters of the larger ones follow *Panel text size*. The new home screen was not seen in the game yet.
+- **Writing** is done on the phone itself, such as the name on your papers: just type, Enter keeps it, Esc cancels.
+- **Calls** ring on its glass while you hold it: up and down choose an answer, Esc hangs up. With the phone away a call is the small card as before.
+- A **question** of a mod waits until you put the phone away, with all its time. What cannot wait, such as an arrest or a fight, closes the phone at once.
+- What an app tells you stands for four seconds at the top of the phone. All of this is new and was not seen in the game yet.
 - Arrows, Enter and Backspace, or the mouse. What costs money asks first. Not while you drive; a passenger may.
 - Other Lua mods can add apps of their own (`vh.phone_app`, see [lua-api.md](lua-api.md)).
 
 ## Names on the world map
 
-*ME › View › Names on the world map*, behind Labs, in testing, off at first
+*ME › View › Names on the world map*, in testing, on from the start
 
 - The map of the pause menu gets the names of **towns, districts, waters, motorways and streets**, turned with their
   streets; the closer you zoom, the more. English, German and Spanish where a name has a translation.
 - The game's map is only read and never changed. For game version 1.0.2.1 only; on another the row is grey and says why.
 - The names are text files in `mods\VINCO\mapnames`: change them, translate them or add a pack of your own while the
   game runs. How: [map-names.md](map-names.md).
+
+## Places on the world map
+
+*ME › View › Places on the world map*, in testing: *Off*, *Symbols and names*, *Symbols with legend* (from the start)
+
+- The shops, services and sights your mods know get a **symbol** on the map of the pause menu. Far out there are fewer of them and
+  small dots; the closer you zoom, the more, and close by they carry their names.
+- **Point at one** with the mouse or the pad: a card says its name, what it is, a note such as the usual hours, and whether you can
+  walk in. Those places have a mint ring and a small door.
+- The **legend** at the lower left lists what is in the picture, with how many there are.
+- *Better Life > Map markers* gives about 2,400 places; its page chooses the kinds. For other mods: [map-places.md](map-places.md).
 
 ## Session stats
 

@@ -14,15 +14,17 @@ local function menu(hud, map)                                -- the menu's rows 
   local before, state, why = T.need("before"), T.need("state"), T.keep(T.need("why"))
   for k in pairs(why) do why[k] = nil end
   T.set("before", {}) T.set("state", {hud = false, map = false})
-  T.later(function() T.set("before", before) T.set("state", state) end)
+  T.later(function() T.set("before", before) T.set("state", state) vh.store.set("gamehud.cfg.before", next(before) and before or nil) end)
   T.keep(T.need("cfg"))
   return m
 end
 local function parts(list)                                   -- which other parts of Better Life run
   T.fakeVh("better", {running = function(id) return list[id] == true end, level = function() end})
 end
-local function car(there)                                    -- only asked whether there is one: any entity will do
-  T.fake("PED::GET_VEHICLE_PED_IS_USING", there and vh.native("PLAYER::PLAYER_PED_ID") or nil)
+local function car(there, rides)                             -- only asked whether there is one: any entity will do. rides: somebody else drives
+  local me = vh.native("PLAYER::PLAYER_PED_ID")
+  T.fake("PED::GET_VEHICLE_PED_IS_USING", there and me or nil)
+  T.fake("VEHICLE::GET_PED_IN_VEHICLE_SEAT", function() if there and not rides then return me end end)
 end
 local function stands(m) T.wait(1300) return tostring(m.stands[HUD]) .. "/" .. tostring(m.stands[MAP]) end
 local function is(what, m, want) local now = stands(m) return T.ok(what, now == want, "HUD/minimap hidden: " .. now .. ", wanted " .. want) end
@@ -59,6 +61,8 @@ T.case("the game's minimap: only while you drive by the arrows", function()
     is(s[1], m, "false/" .. tostring(s[5]))
     T.ok(s[1] .. ": the page", T.says("Minimap now") == (s[5] and "hidden" or "shown"), T.says("Minimap now"))
   end
+  car(true, true)                                  -- L6-22: as a passenger the arrows and the speedometer show nothing
+  is("riding along: the minimap stays", m, "false/false")
   T.choose("The game's minimap", 3)
   is("Hide it always, on foot too", m, "false/true")
   T.choose("The game's minimap", 1)
@@ -190,6 +194,57 @@ T.case("switched off, both are back as they were", function()
     turn(true)
     T.ok("the part is on again", runs())
   end
+end)
+
+-- L6-23: how the menu's rows stood before the part came was kept where a loaded save brings it back.
+T.case("how the rows stood before is not a thing of the save", function()
+  T.later(function() if not runs() then turn(true) end end)
+  local m = menu(false, false)
+  parts({}) car(false)
+  T.choose("The game's HUD", 3)
+  is("hidden", m, "true/false")
+  local kept = vh.store.get("gamehud.cfg.before")
+  T.ok("kept where a load leaves it alone", type(kept) == "table" and kept.hud == false and vh.store.get("gamehud.before") == nil, tostring(kept and kept.hud))
+  turn(false)
+  T.ok("off: forgotten", vh.store.get("gamehud.cfg.before") == nil and m.stands[HUD] == false)
+  vh.store.set("gamehud.before", {hud = true})   -- as 1.0.0 kept it, from a game that ended without a goodbye
+  turn(true)
+  T.ok("what 1.0.0 kept is still read, and moved", vh.store.get("gamehud.before") == nil and (vh.store.get("gamehud.cfg.before") or {}).hud == true, tostring((vh.store.get("gamehud.cfg.before") or {}).hud))
+  vh.store.delete("gamehud.cfg.before")
+end)
+
+T.case("only our displays: one switch, and every way back", function()
+  local m, on = menu(false, false), {}
+  local mission, dead, held, arrested = false, false, false, false
+  parts(on) car(false)
+  T.fakeVh("shown", function() return false end)
+  T.fakeVh("mission", function() return mission end)
+  T.fakeVh("key_down", function() return held end)
+  T.fake("ENTITY::IS_ENTITY_DEAD", function() return dead end) T.fake("PLAYER::IS_PLAYER_BEING_ARRESTED", function() return arrested end)
+  T.toggle("A profile for each situation", false) T.choose("The game's HUD", 1) T.choose("The game's minimap", 1)
+  T.later(function() T.toggle("Only our displays", false) end)
+  T.mark() T.toggle("Only our displays", true)
+  is("ours are not on: the game's stay", m, "false/false")
+  T.ok("it says which are missing, and what helps", T.told("Nobody of ours shows health, the stars, the weapon, the way") and T.told("Switch ours on"), T.notices())
+  on.status, on.wanted, on.weapon = true, true, true
+  is("one is still missing", m, "false/false") T.ok("the page names it", T.says("Our displays") == "missing: the way", T.says("Our displays"))
+  T.fakeVh("shown", function(v) return v == "turn" end)
+  is("a widget of the menu counts as well: now the game's go", m, "true/true") T.ok("the page says so", T.says("The game's displays") == "hidden" and T.says("Our displays") == "all there", T.says("The game's displays"))
+  mission = true is("a mission: the game's are back", m, "false/false") T.ok("and why", T.says("The game's displays") == "shown: a mission", T.says("The game's displays"))
+  mission = false is("it is over", m, "true/true")
+  dead = true is("you die: back", m, "false/false") dead = false is("and they stay for a while", m, "false/false")
+  T.ok("why", T.says("The game's displays") == "shown: a death or an arrest", T.says("The game's displays"))
+  T.set("badUntil", vh.ticks()) is("then they go again", m, "true/true")
+  arrested = true is("an arrest: back", m, "false/false") arrested = false T.set("badUntil", vh.ticks()) is("over", m, "true/true")
+  held = true vh.store.set("key.gamehud_look", vh.key_code("F9")) T.key("Hold to see the game's") T.later(function() vh.store.delete("key.gamehud_look") end)
+  T.ok("the key goes down: at once", m.stands[HUD] == false and m.stands[MAP] == false) is("as long as it is held", m, "false/false")
+  held = false T.wait(250) T.ok("let go: at once", m.stands[HUD] == true and m.stands[MAP] == true)
+  on.wanted = nil is("one of ours is switched off meanwhile: the game's are back", m, "false/false") on.wanted = true is("on again", m, "true/true")
+  T.toggle("Only our displays", false) is("the switch off: all as before", m, "false/false")
+  T.toggle("Only our displays", true) is("on", m, "true/true")
+  T.toggle("Bring them back in missions", false) mission = true is("in a mission they are back whatever is set below", m, "false/false") mission = false
+  is("hidden", m, "true/true")
+  turn(false) T.ok("the part goes off: both back", m.stands[HUD] == false and m.stands[MAP] == false) turn(true)
 end)
 
 T.case("with the real Status display beside it", function()

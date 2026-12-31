@@ -162,7 +162,34 @@ bool filesFit(const Archives& archives, const Index& index) {
     return true;
 }
 
-bool readResource(const Archives& archives, const FileRow& row, Bytes& out, const Stop& stop, std::string& why) {
+uint64_t keyOf(const std::string& name) {  // MurmurHash3 x64_128 with seed 0, the first half
+    constexpr uint64_t a = 0x87C37B91114253D5, b = 0x4CF5AD432745937F;
+    const auto turn = [](uint64_t x, int r) { return x << r | x >> (64 - r); };
+    const auto mix = [](uint64_t k) {
+        k = (k ^ k >> 33) * 0xFF51AFD7ED558CCD;
+        k = (k ^ k >> 33) * 0xC4CEB9FE1A85EC53;
+        return k ^ k >> 33;
+    };
+    uint64_t h[2] = {}, k[2];
+    const size_t n = name.size();
+    for (size_t at = 0; at <= n; at += 16) {
+        k[0] = k[1] = 0;
+        std::memcpy(k, name.data() + at, std::min<size_t>(16, n - at));
+        h[0] ^= turn(k[0] * a, 31) * b;
+        if (n - at < 16) {  // the end, also an empty one
+            h[1] ^= turn(k[1] * b, 33) * a;
+            break;
+        }
+        h[0] = (turn(h[0], 27) + h[1]) * 5 + 0x52DCE729;
+        h[1] ^= turn(k[1] * b, 33) * a;
+        h[1] = (turn(h[1], 31) + h[0]) * 5 + 0x38495AB5;
+    }
+    h[0] ^= n, h[1] ^= n;
+    h[0] += h[1], h[1] += h[0];
+    return mix(h[0]) + mix(h[1]);
+}
+
+bool readResource(const Archives& archives, const FileRow& row, Bytes& out, const Stop& stop, std::string& why, uint64_t key) {
     why.clear();
     const auto bad = [&](const char* what) { why = what; return false; };
     const size_t packedSize = row.packed, whole = size_t{row.system} + row.graphics;
@@ -199,7 +226,7 @@ bool readResource(const Archives& archives, const FileRow& row, Bytes& out, cons
         at = (at + 15) & ~size_t{15};
     }
     if (end != packedSize) return bad("shorter than the index says");
-    if (nameInside(out) != row.name) return bad("another model lies at its place");
+    if (row.name ? nameInside(out) != row.name : keyOf(nameInside(out)) != key) return bad("another model lies at its place");
     return true;
 }
 

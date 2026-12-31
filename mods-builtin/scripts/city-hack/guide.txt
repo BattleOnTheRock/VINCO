@@ -1,0 +1,7 @@
+title: City hack
+Your phone gets into things that have a signal: *cars* in front of you and *cash machines* beside you.
+Choose a key on the mod's panel. Press it, pick what to do, then *remember the signal* and pick the right one.
+*Stall a car*: its engine goes off for a few seconds.
+A *cash machine* drops a few notes, each one once in two days.
+Each hack takes *battery* and leaves a *trace*. Leave too much of it, and the police find you. It fades with time.
+The more you do, the better you get: longer, further, and in the end every car around you at once. In testing.

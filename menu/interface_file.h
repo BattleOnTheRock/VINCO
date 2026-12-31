@@ -49,9 +49,10 @@ struct Present {
     Interface is;
     vhlayout::Sizes size = vhlayout::sizes();  // the displays as large as the player has them
     int dial = vhlayout::DIAL_RIGHT;           // the row "Speedometer position"
-    // Two displays that are nothing to choose on the pages. They stay where they are, and the others keep clear of them.
-    bool story = false, storyOwn = false, modMeters = false;
-    vhlayout::On put{};         // of those two: one that was put by hand
+    int nav = vhlayout::NAV_BANNER;            // the row "Navigation look"
+    // Three displays that are nothing to choose on the pages. They stay where they are, and the others keep clear of them.
+    bool story = false, storyOwn = false, modMeters = false, trip = false;
+    vhlayout::On put{};         // of those three: one that was put by hand
     vhlayout::Spots putAt{};
 };
 inline vhlayout::On beside(const Present& p, const vhlayout::Choice& c) {  // which of them stand on the screen with this choice
@@ -60,6 +61,7 @@ inline vhlayout::On beside(const Present& p, const vhlayout::Choice& c) {  // wh
     if (c == vhlayout::choiceOf(vhlayout::GAME)) return out;  // nothing of ours, these neither
     out[vhlayout::STORY] = p.story && (!on[vhlayout::STATUS] || p.storyOwn);
     out[vhlayout::MOD_METERS] = p.modMeters && !on[vhlayout::STATUS];
+    out[vhlayout::TRIP] = p.trip;
     return out;
 }
 inline bool samePlace(const vhlayout::Spot& a, const vhlayout::Spot& b) {  // as far as the files know it
@@ -73,7 +75,7 @@ inline bool sameInterface(const Interface& a, const Interface& b) {
     return true;
 }
 
-// The part of kParts that shows this widget, or -1 (the story values and the mod meters have none).
+// The part of kParts that shows this widget, or -1 (the story values, the mod meters and the trip computer have none).
 inline int partOfWidget(int widget) {
     for (int i = 0; i < vhlayout::kPartCount; ++i)
         if (vhlayout::kParts[i].widget == widget) return i;

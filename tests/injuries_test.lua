@@ -5,13 +5,21 @@ local failed, checks = 0, 0
 local function readFile(name) local f = io.open(folder .. "/" .. name, "rb"); if not f then return nil end local t = f:read("a"); f:close(); return t end
 local CLINIC = {}                                  -- id -> where clinics.txt has it
 for id, x, y in (readFile("clinics.txt") or ""):gmatch("(%l+)|[^|\n]+|(%-?[%d.]+)|(%-?[%d.]+)") do CLINIC[id] = {x = tonumber(x), y = tonumber(y)} end
+local DOORS = {}                                   -- id -> from doors.txt: x, y, z of the marker before the door, wake: where you wake up
+for line in (readFile("doors.txt") or ""):gmatch("[^\r\n]+") do
+  local v = {}
+  for part in line:gmatch("[^|]+") do v[#v + 1] = tonumber(part) or part end
+  if #v == 9 then DOORS[v[1]] = {x = v[7], y = v[8], z = v[9], wake = {x = v[4], y = v[5], z = v[6]}} end
+end
+local DOOR = DOORS.city
 local function expect(ok, what)
   checks = checks + 1
   if not ok then failed = failed + 1 end
   print((ok and "ok    " or "FAIL  ") .. what)
 end
 local joaat = dofile(arg[0]:match("^.*[/\\]") .. "modsim/name_hash.lua")
-local function game(level, clinics)                -- clinics: what is in clinics.txt instead, false: there is no such file
+math.random = function() return 0.999 end           -- what chance adds to a hit has its cases in the part's own test.lua
+local function game(level, clinics)                -- clinics: what is in clinics.txt instead, false: there is no such file, 0: none of the mod's files is there
   local g = {now = 1000, hp = 200, max = 200, bone = nil, by = {}, weapon = {}, speed = 0, car = 0, carSpeed = 0, falling = false, wanted = 0,
              bag = {[0x3ADCAB33] = 1, [0x11B52F05] = 1, [0xD2801C3F] = 1}, cash = 500, keys = {}, logs = {}, calls = {}, timers = {}, status = {}, action = {},
              on = {}, meter = nil, aiming = false, dark = false, saved = {}, pos = {x = 0, y = 0, z = 5}, moves = 0, marks = {}, mission = false, events = {}, drawn = 0}
@@ -27,7 +35,7 @@ local function game(level, clinics)                -- clinics: what is in clinic
     ["ENTITY::GET_ENTITY_HEADING"] = function() return math.rad(90) end,
     ["ENTITY::GET_ENTITY_SPEED"] = function(e) return e == 7 and g.speed or g.carSpeed end,
     ["ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY"] = function(_, p) return g.by[p] or false end,
-    ["PED::IS_PED_IN_COMBAT"] = function() return true end, ["PED::IS_PED_FALLING"] = function() return g.falling end,
+    ["PED::IS_PED_IN_COMBAT"] = function() return true end, ["PED::IS_PED_HUMAN"] = function() return true end, ["PED::IS_PED_FALLING"] = function() return g.falling end,
     ["PED::IS_PED_ON_FOOT"] = function() return g.car == 0 end, ["PED::GET_VEHICLE_PED_IS_USING"] = function() return g.car end,
     ["PLAYER::GET_PLAYER_WANTED_LEVEL"] = function() return g.wanted end, ["PLAYER::IS_PLAYER_FREE_AIMING"] = function() return g.aiming end,
     ["CAM::IS_SCREEN_FADED_OUT"] = function() return g.dark end, ["INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED"] = function() return 1 end,
@@ -39,7 +47,12 @@ local function game(level, clinics)                -- clinics: what is in clinic
   vh.notify = vh.log
   dofile((arg[0]:match("^(.*[/\\])") or "") .. "panels_stub.lua")(vh, g)
   vh.has = function() return true end
-  vh.read_file = function(name) if clinics == nil then return readFile(name) end return clinics or nil end
+  g.read = {}                                      -- which of the part's own files were handed out: the real ones, as they lie beside main.lua
+  vh.read_file = function(name)
+    if clinics == 0 then return nil end
+    if clinics == nil or name ~= "clinics.txt" then local t = readFile(name); g.read[name] = t ~= nil or nil; return t end
+    return clinics or nil
+  end
   vh.model_key = function(e) return e * 11 end
   vh.hit_bone = function() return g.bone and joaat(g.bone) end
   vh.weapon = function(p) return g.weapon[p] end
@@ -98,14 +111,17 @@ local function game(level, clinics)                -- clinics: what is in clinic
   return g
 end
 local GUN, KNIFE, BAT = 0x1234, 0x4969611C, 0xA856495A
+do                                                 -- the money files beside the part are the real ones: bills.lua and, read by it, purse.lua
+  local a = game()
+  expect(a.read["bills.lua"] and a.read["purse.lua"] and a.status["Bills that wait (in testing)"]() == "none", "bills.lua and purse.lua beside the part are read, and nothing waits")
+end
 
 local g = game()
 expect(g.wounds() == "none" and g.meter == nil, "unhurt: nothing shown")
 g.speed = 3
 g.hit(24, "skel_l_calf", 20, GUN)
-expect(g.wounds():find("Gunshot wound, leg", 1, true), "a bullet in the calf: " .. g.wounds())
-expect(g.calls["PED::SET_PED_MOVE_RATE_OVERRIDE"] and g.calls["PED::SET_PED_MOVE_RATE_OVERRIDE"][2] < 1, "leg: you limp")
-expect(g.calls["PAD::DISABLE_CONTROL_ACTION"] and g.calls["PAD::DISABLE_CONTROL_ACTION"][2] == joaat("INPUT_SPRINT"), "leg: no sprint")
+expect(g.wounds():find("Gunshot wound, left lower leg", 1, true), "a bullet in the calf: " .. g.wounds())
+expect(g.calls["PED::SET_PED_MAX_MOVE_BLEND_RATIO"] and g.calls["PED::SET_PED_MAX_MOVE_BLEND_RATIO"][2] < 3, "leg: you are slower")
 local before = g.hp; g.run(20)
 local lost = before - g.hp
 expect(lost >= 18 and lost <= 26, "it bleeds: " .. lost .. " of 200 in 20 s")
@@ -122,7 +138,7 @@ g.action["Test: open the clinic menu"]()
 expect(g.opened == "Clinic", "the clinic menu opens")
 g.run(301)
 expect(g.wounds() == "none", "closed for five minutes: healed")
-expect(g.calls["PED::SET_PED_MOVE_RATE_OVERRIDE"][2] == 1.0, "you walk as before")
+expect(g.calls["PED::SET_PED_MAX_MOVE_BLEND_RATIO"][2] == 3.0, "you walk as before")
 
 g = game(); g.speed = 0
 g.hit(10, "skel_r_forearm", 20, GUN)
@@ -141,12 +157,13 @@ g = game(); g.hit(20, "skel_head", 40, BAT)
 expect(g.wounds() == "none", "a bat 40 m away did not do it")
 
 g = game(); g.falling = true; g.run(1); g.falling = false; g.hit(60, "skel_l_foot")
-expect(g.wounds():find("Broken leg"), "a deep fall breaks the leg")
-g.run(1000); expect(g.wounds():find("Broken leg"), "without a splint it does not heal")
-g.pos = {x = CLINIC.city.x + 34, y = CLINIC.city.y, z = 3}; g.run(1)
-g.pos = {x = CLINIC.city.x + 40 - 6, y = CLINIC.city.y, z = 3}; g.run(1)
-expect(g.panel and g.panel.spec.title == "Vice City Hospital" and g.status["You are at"]() == "Vice City Hospital", "standing on the marker asks what you need")
-expect(g.panel.ids.all and g.panel.spec.text:find("Broken leg"), "it names the wounds and offers the whole treatment"); g.opened = nil; g.choose("page"); expect(g.opened == "Clinic", "everything else is on the clinic's page")
+expect(g.wounds():find("Broken left foot"), "a deep fall breaks the leg")
+g.run(1000); expect(g.wounds():find("Broken left foot"), "without a splint it does not heal")
+g.pos = {x = DOOR.x + 40, y = DOOR.y, z = DOOR.z}; g.run(1)
+g.pos = {x = DOOR.x, y = DOOR.y, z = DOOR.z}; g.run(1)      -- the marker stands before the door since 2026-12-26, not at the edge of the road
+expect(not g.panel, "nothing opens by itself at the marker"); g.use("Talk to the nurse")      -- since 2026-12-30: only when you ask
+expect(g.panel and g.panel.spec.title == "Vice City Hospital" and g.status["You are at"]() == "Vice City Hospital", "talking to the nurse asks what you need")
+expect(g.panel.ids.all and g.panel.spec.text:find("Broken left foot"), "it names the wounds and offers the whole treatment"); g.opened = nil; g.choose("page"); expect(g.opened == "Clinic", "everything else is on the clinic's page")
 g.action["Buy a splint ($40)"](); expect(g.cash == 460, "a splint costs $40"); g.action["Put on a splint"](); g.run(601)
 expect(g.wounds() == "none", "with a splint it does")
 g = game(); g.car, g.carSpeed = 9, 30; g.run(1); g.carSpeed = 2; g.run(0.2); g.hit(30, "skel_spine3")
@@ -170,14 +187,13 @@ g.action["Put on a bandage"](); g.run(5); expect(g.saved.stock == nil, "a bandag
 g.bag[0xD2801C3F] = 0; g.run(1); before = g.hp; g.run(20)
 expect(before - g.hp >= 3 and before - g.hp <= 6, "a first aid kit slows it down: " .. before - g.hp)
 -- a clinic: marker between the road and the building, a menu once, not again until you were away
-local C = CLINIC.vitus
-g.pos = {x = C.x + 100, y = C.y, z = 3}; g.run(1)
-local spot = g.saved.spots.vitus
-expect(spot and math.abs(spot.x - (C.x + 34)) < .01 and spot.z == 3, "the marker stands 6 m beside the road")
-g.pos = {x = C.x + 60, y = C.y, z = 3}; g.run(1); expect(g.drawn > 0, "its sign can be seen")
+local spot = DOORS.vitus
+g.pos = {x = spot.x + 26, y = spot.y, z = 3}; g.run(1)
+expect(g.saved.spots_2 == nil, "its place is known: nothing is reckoned from the road"); expect(g.drawn > 0, "its sign can be seen")
 g.wanted = 2; g.pos = {x = spot.x, y = spot.y, z = 3}; g.run(1); expect(g.opened == nil, "closed for you while the police are after you")
 g.wanted = 0; g.pos = {x = spot.x + 20, y = spot.y, z = 3}; g.run(1); g.pos = {x = spot.x + 1, y = spot.y, z = 4}; g.run(1)
-expect(g.panel and g.panel.kind == "decide", "walk in: the clinic asks"); g.choose(nil, "closed"); g.opened = nil
+expect(not g.panel, "walk in: nothing opens by itself"); g.use("Talk to the nurse")
+expect(g.panel and g.panel.kind == "decide", "talk to the nurse: the clinic asks"); g.choose(nil, "closed"); g.opened = nil
 before = g.hp; g.run(30); expect(before == g.hp, "you do not bleed at the clinic")
 expect(g.opened == nil and not g.panel, "it does not ask again by itself")
 expect(g.status["All of it would cost"]() == "$550", "surgery and a drip: " .. g.status["All of it would cost"]())
@@ -188,12 +204,18 @@ g.action["Drip and rest: full health ($100)"](); expect(g.hp == 200 and g.cash =
 g.hit(20, "skel_l_calf", 20, GUN); g.on.economy("economy", {owe = 0}); g.action["Full treatment"]()
 local e = g.events[#g.events]
 expect(e[1] == "bill" and e[2].amount == 550 and e[2].kind == "medical" and e[2].from == "St. Vitus Medical Center" and g.wounds() == "none", "with Economy: a bill")
+-- one whose door nobody has written down: between the road and the building
+do
+  local r = game(nil, "elsewhere|Elsewhere Clinic|3000|3000|5"); r.pos = {x = 3100, y = 3000, z = 3}; r.run(1)
+  local s = r.saved.spots_2 and r.saved.spots_2.elsewhere
+  expect(s and s.x < 3040 and s.x > 3020 and s.z == 3, "without a known door the marker stands beside the road: " .. (s and s.x or "nowhere"))
+end
 -- dying: a bill, and you wake up beside the nearest marker without opening its menu
 g = game(); g.speed = 3; g.pos = {x = 900, y = 2000, z = 9}; g.hit(30, "skel_l_calf", 20, GUN); g.on.economy("economy", {owe = 0})
 g.hp = 0; g.on.player_died(); g.dark = true; g.run(1); g.hp = 200; g.pos = {x = 5000, y = 5000, z = 1}; g.on.player_spawned(); g.run(3)
 expect(g.moves == 0, "waits for the game's own way back"); g.dark = false; g.on.economy("economy", {owe = 0}); g.run(4)
-spot = g.saved.spots.vitus
-expect(spot and g.moves >= 1 and math.abs(math.sqrt((g.pos.x - spot.x) ^ 2 + (g.pos.y - spot.y) ^ 2) - 14) < .1, "you wake up 14 m from the marker of the nearest clinic")
+spot = DOORS.vitus.wake
+expect(g.moves >= 1 and math.sqrt((g.pos.x - spot.x) ^ 2 + (g.pos.y - spot.y) ^ 2) < .1, "you wake up before the door of the nearest clinic")
 expect(g.opened == nil, "the clinic menu stays closed")
 local billed; for _, ev in ipairs(g.events) do if ev[1] == "bill" then billed = ev[2].amount end end
 expect(billed == 600, "hospital bill: $500 and $100 for the wound")
@@ -249,11 +271,11 @@ do                                                -- an ambulance of City servic
   expect(list[2] and list[2].items[1].right == "$" .. list[2].items[2].right:sub(2) and #e.saved.invoices == 1, "documents: the bill of the hospital is among the invoices: " .. (list[2] and list[2].sub or "none"))
 end
 -- clinics.txt gone, or nothing in it that can be read: no clinic, and everything else goes on
-for what, text in pairs({["no clinics.txt"] = false, ["only notes in it"] = "# Clinics\n# id|name|x|y|z\n", ["broken lines"] = "city|Vice City Hospital|-1046\ncity|Hospital|1.2.3|909|5\n"}) do
+for what, text in pairs({["no clinics.txt"] = false, ["main.lua alone"] = 0, ["only notes in it"] = "# Clinics\n# id|name|x|y|z\n", ["broken lines"] = "city|Vice City Hospital|-1046\ncity|Hospital|1.2.3|909|5\n"}) do
   local fine, why = pcall(function()
     local a = game(2, text)
     a.speed = 3; a.run(2); a.hit(30, "skel_l_calf", 20, GUN)
-    assert(a.wounds():find("Gunshot"), "no wound")
+    assert(text == 0 and a.wounds() == "none" or text ~= 0 and a.wounds():find("Gunshot"), "no wound")      -- alone: harm.lua is gone, and with it what a hit means
     a.on.clinic_take("clinic_take", {fee = 120}); a.run(1)
     local e = a.events[#a.events]; assert(e[1] == "clinic_done" and e[2].ok == false, "clinic_take has no answer")
     a.hp = 0; a.run(1); a.on.player_died("player_died"); a.run(5); a.hp = 200; a.on.player_spawned("player_spawned"); a.run(8)
@@ -261,6 +283,8 @@ for what, text in pairs({["no clinics.txt"] = false, ["only notes in it"] = "# C
     assert(a.cash == 0 and #a.saved.invoices == 1 and a.saved.invoices[1].from == "Clinic", "no bill")
     for _, l in ipairs({"docs_ask", "contacts_ask", "web_ask", "places_ask"}) do a.on[l](l, {}) end
     a.action["Test: open the clinic menu"](); a.action["Move the nearest clinic's marker here"](); a.run(1)
+    assert(a.status["Bills that wait (in testing)"]() == "none", "the row of the bills")
+    assert((text == 0) == (a.read["bills.lua"] == nil), "bills.lua: " .. tostring(a.read["bills.lua"]))      -- alone: the wallet as it always was; else the real file
   end)
   expect(fine, what .. ": it runs on" .. (fine and "" or ": " .. tostring(why)))
 end

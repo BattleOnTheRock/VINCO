@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -14,6 +16,7 @@
 #include "../hook/clock.h"
 #include "../hook/crash.h"
 #include "../hook/guard_start.h"
+#include "../hook/held.h"
 #include "../hook/keys.h"
 #include "../hook/natives.h"
 #include "../hook/scripts.h"
@@ -52,6 +55,31 @@ static void threadId(NativeCall* call) { g_unmarked += !ours, call->results[0] =
 static void gameTimer(NativeCall* call) { call->results[0] = static_cast<uint32_t>(g_timer.load()); }
 
 static bool g_natives = false, g_refuse = false, g_on = false, g_known = false;
+// ---- the two natives of held pictures: what was drawn, "<order>:<picture>" ----------------------------------------------------------------------
+static std::string g_pictures;
+static int g_order = 4, g_drawFaults = 0, g_heldUnmarked = 0;
+static std::vector<uint64_t> g_heldCells;
+static void setDrawOrder(NativeCall* call) { g_heldUnmarked += !ours, g_order = static_cast<int>(call->cells[0]); }
+static volatile int* volatile g_heldNowhere = nullptr;
+static void drawByKey(NativeCall* call) {
+    if (g_drawFaults) *g_heldNowhere = 1;
+    g_heldUnmarked += !ours, g_heldCells.assign(call->cells, call->cells + call->count);
+    g_pictures += std::to_string(g_order) + ":" + std::to_string(call->cells[1]) + " ";
+}
+static int g_elsewhere = 0;
+static void elsewhere(NativeCall* call) { ++g_elsewhere, call->results[0] = 5; }  // a native that only draws what is held
+static std::string g_shone;  // lights that were drawn: "red@z "
+static std::vector<uint64_t> g_lightCells;
+static int g_lightFaults = 0;
+static void drawLight(NativeCall* call) {
+    if (g_lightFaults) *g_heldNowhere = 1;
+    g_heldUnmarked += !ours, g_lightCells.assign(call->cells, call->cells + call->count);
+    float z;
+    const auto raw = static_cast<uint32_t>(call->cells[1]);
+    std::memcpy(&z, &raw, 4);
+    g_shone += std::to_string(call->cells[2]) + "@" + std::to_string(static_cast<int>(z)) + " ";
+}
+static std::function<void()> g_inTick;  // what a plugin does in its turn
 struct Pretended : Detours {
     std::vector<Place> places;
     std::vector<void*> wished;
@@ -108,9 +136,12 @@ uint8_t* gameBase() { return nullptr; }
 uint64_t gameSize() { return 0; }
 bool knownBuild() { return g_known; }
 bool readMemory(const void*, void*, size_t) { return false; }
+const std::wstring& homeFolder() { static const std::wstring none; return none; }
 NativeHandler handlerOf(uint64_t id) {
     if (!g_natives) return nullptr;
-    return id == kPlayerPedId ? playerPed : id == kGetFrameCount ? frameCount : id == kGetIdOfThisThread ? threadId : id == kGetGameTimer ? gameTimer : nullptr;
+    if (id == 0xEB31C3C7A18DFDD6ull || id == 0xD1F0E9882BD42914ull || id == 0x1CF8044161B109EAull || id == 0xFC24FC11F934CD75ull || id == 0x25AB2756110D7FD8ull) return elsewhere;
+    return id == kPlayerPedId ? playerPed : id == kGetFrameCount ? frameCount : id == kGetIdOfThisThread ? threadId : id == kGetGameTimer ? gameTimer
+           : id == 0x9F47B86CD5A28148ull ? drawByKey : id == 0xE374C7EB303387C6ull ? setDrawOrder : id == 0xF206D80B2D261FB3ull ? drawLight : nullptr;
 }
 void bindOriginal(uint64_t id, NativeHandler original) {
     if (original) g_bound.push_back(id);
@@ -133,7 +164,10 @@ void overlay::drawNotices() { step("notices"); }
 void overlay::endTick() { step("frame"); }
 void overlay::notify(const char* text) { g_notices.push_back(text); }
 void input::endTick() { step("input"); }
-void pollKeys() { step("keys"); }
+void pollKeys() {
+    step("keys");
+    if (g_inTick) g_inTick();
+}
 void lookForLateHook() { step("late"); }
 const char* inLanguage(const char* english, const char*, const char*) { return english; }
 }  // namespace vinco
@@ -200,6 +234,142 @@ static void tickCases() {
     frame();
     check("the lock is given back down to what the thread held before the scripts", joined(g_steps).find("lock 5") != std::string::npos);
     g_depth = 0;
+}
+
+// ---- pictures the game draws for a plugin -------------------------------------------------------------------------------------------------------
+static void heldCases() {
+    const VincoHeld two[] = {{0x75C5206AEF67001Bull, 11, 0.5f, 0.25f, 0.06f, 0.1f, 0, 0xFF28DCC8u, 10}, {1, 22, 0.1f, 0.1f, 0.1f, 0.1f, 0, 0xFFFFFFFFu, 1}};
+    VincoHeldCount count = {};
+    int answer = -1;
+    const auto give = [&](const VincoHeld* list, int n, int ms) {  // in the turn of a plugin
+        g_inTick = [&, list, n, ms] { answer = onhold::hold(list, n, ms, &count); };
+        frame(), g_inTick = nullptr, g_pictures.clear();
+        return answer;
+    };
+    check("held: not from outside of a script", onhold::hold(two, 2, 500, nullptr) == 0 && !onhold::any);
+    VincoHeld wrong = two[0];
+    wrong.order = 12;
+    const bool order = give(&wrong, 1, 500) == 0;
+    wrong.order = 4, wrong.x = NAN;
+    check("held: no such layer, no such place, too many, no time: refused", order && !give(&wrong, 1, 500) && !give(two, VINCO_MOST_HELD + 1, 500) && !give(two, 2, 0) && !onhold::any);
+
+    check("held: a list is taken", give(two, 2, 500) == 1 && onhold::any && count.frames == 0);
+    ++g_frame, g_gameThread = 3;
+    ask(0);
+    check("held: another script of the game calls first: drawn, each picture on its layer, and the layer set back", g_pictures == "10:11 1:22 " && g_order == 4, g_pictures);
+    ask(0), ask(1), g_gameThread = 7, ask(0);
+    check("held: once in a frame, whoever calls", g_pictures == "10:11 1:22 ", g_pictures);
+    const auto number = [](uint64_t cell) { float f; const uint32_t raw = static_cast<uint32_t>(cell); return std::memcpy(&f, &raw, 4), f; };
+    check("held: the cells of the native", g_heldCells.size() == 15 && g_heldCells[0] == 1 && number(g_heldCells[2]) == 0.1f && g_heldCells[7] == 255 && number(g_heldCells[11]) == 0 && number(g_heldCells[14]) == 1);
+    g_pictures.clear(), ++g_frame, g_gameThread = 0;
+    ask(0);
+    check("held: a call that no script makes draws nothing", g_pictures.empty());
+    g_gameThread = 3, ask(1);
+    check("held: the script clock is a way in, too", g_pictures == "10:11 1:22 ", g_pictures);
+    g_pictures.clear();
+    for (int i = 0; i < 50; ++i) ++g_frame, g_now += 4, ask(i % 2);  // the chosen thread is away, not so long that another one is chosen
+    check("held: fifty frames, fifty times", g_pictures.size() == 50 * std::strlen("10:11 1:22 "));
+    prepareHeldWays();
+    check("held: more ways in, with their own detours", g_detours.places.size() > 2 && g_detours.wished.size() == g_detours.places.size());
+    g_steps.clear(), g_gameThread = 7;
+    bool each = true;
+    for (size_t i = 2; i < g_detours.places.size(); ++i) {
+        g_pictures.clear(), ++g_frame;
+        const uint64_t first = ask(i);
+        each = each && ask(i) == 5 && first == 5 && g_pictures == "10:11 1:22 ";
+    }
+    check("held: each of them draws once in its frame, and the game has its answer", each && g_elsewhere == 2 * static_cast<int>(g_detours.places.size() - 2), g_pictures);
+    check("held: ... and carries no tick", g_steps.empty(), joined(g_steps));
+    g_pictures.clear(), ++g_frame, ours = true, ask(2), ours = false;
+    check("held: a call of our own draws nothing", g_pictures.empty());
+    ask(0);
+    g_gameThread = 7;
+    give(two, 1, 5000);
+    check("held: the count goes on when the list is given again, and no frame was missed", count.frames >= 52 && count.missed == 0, std::to_string(count.frames) + ", " + std::to_string(count.missed));
+    g_frame += 4, ask(1);
+    give(two, 1, 5000);
+    check("held: frames without a call are counted", count.missed == 3, std::to_string(count.missed));
+    g_now += VINCO_LONGEST_HOLD, g_pictures.clear(), frame();
+    const bool still = g_pictures == "10:11 ";
+    g_now += 1, g_pictures.clear(), frame();
+    check("held: it ends by itself, after a second at most", still && g_pictures.empty() && !onhold::any, g_pictures);
+    give(two, 2, 500);
+    check("held: a new list counts from the beginning", count.frames == 0);
+    check("held: an empty list ends it at once", give(nullptr, 0, 0) == 1 && !onhold::any && (frame(), g_pictures.empty()));
+
+    std::atomic<bool> go{false};
+    std::atomic<int> times{0};
+    give(two, 1, 1000);
+    ++g_frame;
+    std::vector<std::thread> many;
+    for (int i = 0; i < 8; ++i) many.emplace_back([&] {
+        g_gameThread = 20;
+        while (!go) std::this_thread::yield();
+        for (int n = 0; n < 2000; ++n) if (onhold::wants(g_frame)) onhold::draw(g_frame), ++times;
+    });
+    go = true;
+    for (auto& t : many) t.join();
+    check("held: eight threads at once draw it once", g_pictures == "10:11 " && times >= 1, g_pictures);
+    check("held: our calls are marked as ours", g_heldUnmarked == 0);
+
+    forget(), g_drawFaults = 1, g_order = 10, ++g_frame, g_gameThread = 3;
+    ask(0);
+    check("held: a fault ends it for this run, the layer is set back, the game has its answer", !onhold::any && g_order == 4 && linesWith("held pictures: 0xC0000005") == 1 && ask(0) == 77, joined(g_lines, "\n"));
+    g_drawFaults = 0, g_gameThread = 7;
+    check("... nothing is taken any more, and ending is still allowed", give(two, 1, 500) == 0 && give(nullptr, 0, 0) == 1);
+}
+// After heldCases: held pictures are broken by now, and lights go on all the same.
+static void lightCases() {
+    const VincoLight two[] = {{1, 2, 3, 255, 200, 100, 7, 3}, {4, 5, 6, 10, 0, 255, 60, 100000}};
+    VincoHeldCount count = {};
+    int answer = -1;
+    const auto give = [&](const VincoLight* list, int n, int ms) {
+        g_inTick = [&, list, n, ms] { answer = onhold::light(list, n, ms, &count); };
+        frame(), g_inTick = nullptr, g_shone.clear();
+        return answer;
+    };
+    check("lights: not from outside of a script", onhold::light(two, 2, 500, nullptr) == 0 && !onhold::any);
+    std::string taken;
+    const auto wrong = [&](const char* what, auto change) {
+        VincoLight l = two[0];
+        change(l);
+        if (give(&l, 1, 500)) taken += std::string(what) + " ";
+    };
+    wrong("x", [](VincoLight& l) { l.x = NAN; }), wrong("z", [](VincoLight& l) { l.z = INFINITY; }), wrong("red", [](VincoLight& l) { l.r = 256; }), wrong("blue", [](VincoLight& l) { l.b = -1; });
+    wrong("range", [](VincoLight& l) { l.range = 60.1f; }), wrong("no range", [](VincoLight& l) { l.range = NAN; }), wrong("intensity", [](VincoLight& l) { l.intensity = 100001; }), wrong("dark", [](VincoLight& l) { l.intensity = -1; });
+    VincoLight many[VINCO_MOST_LIGHTS + 1];
+    for (VincoLight& l : many) l = two[0];
+    if (give(many, VINCO_MOST_LIGHTS + 1, 500)) taken += "17 ";
+    if (give(two, 2, 0)) taken += "no time ";
+    if (give(nullptr, 1, 500)) taken += "no list ";
+    check("lights: what makes no sense is refused", taken.empty() && !onhold::any, taken);
+    check("lights: sixteen are taken", give(many, VINCO_MOST_LIGHTS, 500) == 1 && onhold::any);
+    check("lights: a new list takes their place", give(two, 2, 500) == 1 && count.missed == 0);
+    ++g_frame, g_gameThread = 3;
+    ask(0), ask(1);
+    check("lights: another script of the game calls: each light once in this frame", g_shone == "255@3 10@6 ", g_shone);
+    const auto number = [](uint64_t cell) { float f; const uint32_t raw = static_cast<uint32_t>(cell); return std::memcpy(&f, &raw, 4), f; };
+    check("lights: the cells of the native", g_lightCells.size() == 7 && number(g_lightCells[0]) == 4 && number(g_lightCells[0] >> 32) == 5 && number(g_lightCells[1]) == 6 && g_lightCells[2] == 10 &&
+                                                  g_lightCells[3] == 0 && g_lightCells[4] == 255 && number(g_lightCells[5]) == 60 && number(g_lightCells[6]) == 100000);
+    g_shone.clear();
+    for (int i = 0; i < 50; ++i) ++g_frame, g_now += 4, ask(i % 2);
+    check("lights: fifty frames, fifty times", g_shone.size() == 50 * std::strlen("255@3 10@6 "));
+    g_gameThread = 7, g_frame += 4, ask(1);
+    give(two, 1, 5000);
+    check("lights: frames without a call are counted", count.missed == 3 && count.frames >= 52, std::to_string(count.frames) + ", " + std::to_string(count.missed));
+    g_now += VINCO_LONGEST_HOLD, frame();
+    const bool still = g_shone == "255@3 ";
+    g_now += 1, g_shone.clear(), frame();
+    check("lights: they end by themselves, after a second at most", still && g_shone.empty() && !onhold::any, g_shone);
+    give(two, 2, 500);
+    check("lights: an empty list ends them at once", give(nullptr, 0, 0) == 1 && !onhold::any && (frame(), g_shone.empty()));
+    check("lights: our calls are marked as ours", g_heldUnmarked == 0);
+    give(two, 2, 500);
+    forget(), g_lightFaults = 1, ++g_frame, g_gameThread = 3;
+    ask(0);
+    check("lights: a fault ends them for this run, and the game has its answer", !onhold::any && linesWith("held lights: 0xC0000005") == 1 && ask(0) == 77, joined(g_lines, "\n"));
+    g_lightFaults = 0, g_gameThread = 7;
+    check("... nothing is taken any more, and ending is still allowed", give(two, 1, 500) == 0 && give(nullptr, 0, 0) == 1);
 }
 
 // ---- the rhythm: the first two minutes of a run, right after the first tick ----------------------------------------------------------------------------
@@ -614,6 +784,8 @@ int main() {
     tickCases();
     rhythmCases();
     scriptCases();
+    heldCases();
+    lightCases();
     endCases();
     threadCases();
     faultCases();

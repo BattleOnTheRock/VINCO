@@ -110,4 +110,9 @@ inline std::int64_t pedSlot(std::uint64_t ped, const PedPool& pool) {
 }
 inline bool slotAlive(std::uint32_t flagWord, std::uint32_t mask) { return (~flagWord & mask) == 0; }  // as the table
 
+// ---- Topping up things of the bag ("Food and drinks: top up", menu/extra_rows.inc) ----
+// How many are missing up to MOST. HAVE is what the game counts, and -1 when that cannot be read: then nothing is missing, for nobody
+// knows what is there. Taken for "none", five of each were given on top of what you had.
+constexpr int missingUpTo(int have, int most) { return have < 0 || have >= most ? 0 : most - have; }
+
 }  // namespace vhwallet

@@ -1,0 +1,35 @@
+# The game's own dances we offer: read out of the names of its movement folders (nothing with "sexy" or "twerk"). THE ONE PLACE to change after
+# the questions "Dances" of the test in the game. Then: python -I tools/dances.py (writes menu/dances.inc and every dances.lua of the mods).
+# offer   yes; no: it is not seen in the game, so nobody is offered it and the next strength of the style is taken
+# way     scenario: the posture of that name. anim: the movement "base" out of its folder with vh.anim_play, for the mods only, where the build has it
+# after   ms until it is seen (a guess until it is measured): so long nobody is judged and nothing is said
+# strength 1 low, 2 medium, 3 high, 4 full; forms: m for men, f for women. New styles only at the end: the menu keeps their number.
+name	style	strength	forms	offer	way	after
+stand_dance_hiphop_low	hiphop	1	mf	yes	scenario	3000
+stand_dance_hiphop_med	hiphop	2	mf	yes	scenario	3000
+stand_dance_hiphop_high	hiphop	3	mf	yes	scenario	3000
+stand_dance_latin_low	latin	1	mf	yes	scenario	3000
+stand_dance_latin_med	latin	2	mf	yes	scenario	3000
+stand_dance_latin_high	latin	3	f	yes	scenario	3000
+stand_dance_rock_low	rock	1	mf	yes	scenario	3000
+stand_dance_rock_med	rock	2	mf	yes	scenario	3000
+stand_dance_rock_high	rock	3	mf	yes	scenario	3000
+stand_dance_rock_max	rock	4	mf	yes	scenario	3000
+stand_dance_techno_low	techno	1	mf	yes	scenario	3000
+stand_dance_techno_med	techno	2	mf	yes	scenario	3000
+stand_dance_techno_high	techno	3	mf	yes	scenario	3000
+stand_dance_techno_max	techno	4	mf	yes	scenario	3000
+stand_dance_techno_handsinair_low	hands	1	mf	yes	scenario	3000
+stand_dance_techno_handsinair_med	hands	2	mf	yes	scenario	3000
+stand_dance_techno_handsinair_high	hands	3	mf	yes	scenario	3000
+stand_dance_techno_handsinair_max	hands	4	mf	yes	scenario	3000
+stand_dance_rock_drink_low	rock_drink	1	mf	yes	scenario	3000
+stand_dance_rock_drink_med	rock_drink	2	mf	yes	scenario	3000
+stand_dance_rock_drink_high	rock_drink	3	mf	yes	scenario	3000
+stand_dance_rock_drink_max	rock_drink	4	mf	yes	scenario	3000
+stand_dance_latin_drink_low	latin_drink	1	f	yes	scenario	3000
+stand_dance_latin_drink_med	latin_drink	2	f	yes	scenario	3000
+stand_dance_techno_cringe_med	awkward	2	m	yes	scenario	3000
+stand_dance_techno_cringe_high	awkward	3	m	yes	scenario	3000
+stand_dance_techno_cringe_max	awkward	4	m	yes	scenario	3000
+stand_dance_drunk_med	tipsy	2	f	yes	scenario	3000

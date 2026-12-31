@@ -1,0 +1,10 @@
+# The four stadiums where the league plays: kind|x|y|z|name. Chosen from places.txt of Map markers, which was made
+# from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Placed by people on a map, so some are a little off.
+stadium|-2735.3|4693.6|22|Allied Crystal Stadium
+stadium|-6402.4|-207.6|8|Capri City Jackals Stadium
+stadium|-1612.1|1050.3|2|Fleeca Field
+stadium|-304.2|456.5|5|Sahara Arena

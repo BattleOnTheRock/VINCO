@@ -28,6 +28,7 @@ return function(vh, H)
     {id = "tank", text = "The tank leaks", hint = "There is a faint smell of petrol", cost = 0.03, off = 0.07},
     {id = "tyres", text = "All the tyres are done", hint = "The tyres are of four different makes", cost = 0.02, off = 0.05},
     {id = "electrics", text = "The electrics have a mind of their own", hint = "A light on the dashboard was on last week", cost = 0.04, off = 0.09, drive = true},
+    {id = "gears", text = "The gearbox slips and the brakes pull to one side", hint = "It drives best on a straight road", cost = 0.06, off = 0.14, drive = true, theirs = true},      -- Car trade and the dealers have it; our own offers do not
   }
   C.FAULTS = FAULTS
   local fault = {}
@@ -36,7 +37,7 @@ return function(vh, H)
   function C.repair(car)                         -- what it costs to put everything right: dents by the state, faults by their share
     local r = byModel[car.model]
     local share = (100 - (car.state or 100)) / 100 * 0.25
-    for _, id in ipairs(car.faults or {}) do share = share + (fault[id] and fault[id].cost or 0) end
+    for _, id in ipairs(car.faults or {}) do share = share + (fault[id] and not (car.hidden and car.hidden[id]) and fault[id].cost or 0) end
     return share > 0 and math.max(20, rounded((r and r.price or 20000) * share)) or 0
   end
   -- What Car care has told of a car since you bought it (car.life, yard.lua): the share of its worth that this leaves, and why.
@@ -94,11 +95,11 @@ return function(vh, H)
       local r = pick(d, SHARE)
       local o = {id = day .. "-" .. i, model = r.model, name = r.name, state = 35 + math.floor(d() * 58), miles = 4000 + math.floor(d() * d() * 170) * 1000, seller = SELLERS[1 + math.floor(d() * #SELLERS)],
                  faults = {}, hints = {}}
-      for _, f in ipairs(FAULTS) do
+      for _, f in ipairs(FAULTS) do if not f.theirs then
         local bad = d() < 0.16 + (o.miles > 80000 and 0.12 or 0)
         if bad then o.faults[#o.faults + 1] = f.id end
         if d() < (bad and 0.7 or 0.08) then o.hints[#o.hints + 1] = f.id end      -- a hint can be wrong, and a fault can come without one
-      end
+      end end
       o.price = rounded(C.value(o, {}) * (0.92 + d() * 0.2))
       o.floor = rounded(o.price * (0.86 + d() * 0.1))                            -- as far as the seller goes down
       out[i] = o

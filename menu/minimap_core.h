@@ -498,7 +498,7 @@ private:
 class Water {
 public:
     static constexpr float kStep = 50.f;
-    void clear() { heights_.clear(), shapes_.clear(), changed_ = false; }
+    void clear() { heights_.clear(), shapes_.clear(), changed_ = false, bx_ = 1 << 30; }
     // The next spot to ask, the nearest first. False: all of them are known.
     bool next(Spot focus, float reach, Spot& at) {
         const int cx = static_cast<int>(std::lround(focus.x / kStep)), cy = static_cast<int>(std::lround(focus.y / kStep)), most = static_cast<int>(reach / kStep) + 1;
@@ -515,17 +515,19 @@ public:
     void told(Spot at, float height) {
         heights_[key(static_cast<int>(std::lround(at.x / kStep)), static_cast<int>(std::lround(at.y / kStep)))] = height, changed_ = true;
     }
-    // The shapes anew when something was told: convex, in the world. Squares full of water side by side are one shape. True: they are new.
+    // The shapes anew when something was told, or when you are somewhere else (they reach only as far as the map around the last place,
+    // and on the way back every height may still be known): convex, in the world. Squares full of water side by side are one shape.
+    // True: they are new.
     bool build(Spot focus, float reach, float level) {
-        if (!changed_) return false;
-        changed_ = false, shapes_.clear();
+        const int cx = static_cast<int>(std::lround(focus.x / kStep)), cy = static_cast<int>(std::lround(focus.y / kStep)), most = static_cast<int>(reach / kStep) + 1;
+        if (!changed_ && cx == bx_ && cy == by_ && most == bmost_) return false;
+        changed_ = false, shapes_.clear(), bx_ = cx, by_ = cy, bmost_ = most;
         const float gone = reach * 1.6f + 200.f;
         for (auto it = heights_.begin(); it != heights_.end();) {
             const Spot p{static_cast<float>(static_cast<int32_t>(it->first >> 32)) * kStep, static_cast<float>(static_cast<int32_t>(it->first)) * kStep};
             if (apart(p, focus) > gone) it = heights_.erase(it);
             else ++it;
         }
-        const int cx = static_cast<int>(std::lround(focus.x / kStep)), cy = static_cast<int>(std::lround(focus.y / kStep)), most = static_cast<int>(reach / kStep) + 1;
         for (int y = cy - most; y < cy + most; ++y) {
             int from = 0, many = 0;
             const auto flush = [&] {
@@ -570,6 +572,7 @@ private:
     std::unordered_map<uint64_t, float> heights_;
     std::vector<std::vector<Spot>> shapes_;
     int cx_ = 1 << 30, cy_ = 0, ring_ = 0;
+    int bx_ = 1 << 30, by_ = 0, bmost_ = 0;  // where and how far the shapes were made last
     bool changed_ = false;
 };
 

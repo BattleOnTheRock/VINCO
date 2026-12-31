@@ -32,8 +32,23 @@ int vhWeatherName(lua_State* L) {
     return name.empty() ? giveNil(L) : (giveValue(L, name), 1);
 }
 
+// vh.weather() -> {hash =, name =, next =, next_name =, part =}: what is seen now and what it turns into; nil while it cannot be read.
+int vhWeather(lua_State* L) {
+    Game& game = gameFor(L);
+    Game::Weather w;
+    if (!game.weather(&w) || !w.now) return giveNil(L);
+    const auto named = [&](const char* key, uint32_t hash) {
+        if (const std::string name = game.weatherName(hash); !name.empty()) giveField(L, key, name);
+    };
+    lua_createtable(L, 0, 5);
+    giveField(L, "hash", w.now), named("name", w.now);
+    if (w.coming) giveField(L, "next", w.coming), named("next_name", w.coming), giveField(L, "part", w.part);
+    return 1;
+}
+
 const ApiEntry entries[] = {
     {"goods", vhGoods, nullptr, "group", "list of {hash, name, kind}; or nil, why"},
+    {"weather", vhWeather, nullptr, "", "{hash, name, next, next_name, part}; or nil"},
     {"weather_name", vhWeatherName, nullptr, "hash", "text or nil"},
 };
 

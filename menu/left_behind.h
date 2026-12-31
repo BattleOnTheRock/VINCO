@@ -91,6 +91,37 @@ inline bool takeDrive(Entity& you, Entity& car) {
     return you.valid();
 }
 
+// The game's clock ran slower ("Longer sunsets"): what a minute took before, and what we had made of it.
+constexpr wchar_t kClockNote[] = L"VINCO_LEFT_CLOCK";
+inline void leaveClock(int before, int ours) {
+    wchar_t line[40];
+    swprintf_s(line, L"%d %d", before, ours);
+    SetEnvironmentVariableW(kClockNote, line);
+}
+inline bool takeClock(int& before, int& ours) {
+    wchar_t line[40] = {};
+    const DWORD length = GetEnvironmentVariableW(kClockNote, line, static_cast<DWORD>(std::size(line)));
+    SetEnvironmentVariableW(kClockNote, nullptr);
+    return length && length < std::size(line) && swscanf_s(line, L"%d %d", &before, &ours) == 2 && before > 0 && ours > 0;
+}
+
+// The car you sit in had the power and the top speed kept for its model (model_drive.inc). The next menu knows only the rows.
+constexpr wchar_t kPowerNote[] = L"VINCO_LEFT_POWER";
+inline void leavePower(const Entity& car) {
+    wchar_t line[40];
+    swprintf_s(line, L"%llx %llx", static_cast<unsigned long long>(car.a), static_cast<unsigned long long>(car.b));
+    SetEnvironmentVariableW(kPowerNote, line);
+}
+inline bool takePower(Entity& car) {
+    wchar_t line[40] = {};
+    const DWORD length = GetEnvironmentVariableW(kPowerNote, line, static_cast<DWORD>(std::size(line)));
+    SetEnvironmentVariableW(kPowerNote, nullptr);
+    unsigned long long n[2] = {};
+    if (!length || length >= std::size(line) || swscanf_s(line, L"%llx %llx", &n[0], &n[1]) != 2) return false;
+    car = Entity{n[0], n[1]};
+    return car.valid();
+}
+
 // What mods have done to people and vehicles by the game's own natives, and not taken back, and whether one of them has changed how fast
 // the world goes. A mod's own ending does that when it is
 // switched off; in a reload its ending reaches the game no more.

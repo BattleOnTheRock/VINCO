@@ -341,6 +341,34 @@ void testWater() {
             ++all, right += wet == town::Town::water({x, y});
         }
     check("water: the shore is where it is", static_cast<float>(right) / static_cast<float>(all) > 0.94f, fmt("%d of %d", right, all));
+    // 200 m on and back again: every height there is still known, nothing is told, and the water behind you has to be drawn all the same.
+    Water v;
+    const auto covered = [&v](float fromX, float toX) {
+        int in = 0, sea = 0;
+        for (float x = fromX; x < toX; x += 13.f)
+            for (float y = -260.f; y < 260.f; y += 13.f) {
+                if (!town::Town::water({x, y})) continue;
+                bool wet = false;
+                for (const auto& s : v.shapes()) {
+                    bool inside = true;
+                    for (size_t i = 0; i < s.size(); ++i) inside = inside && cross(s[(i + 1) % s.size()] - s[i], Spot{x, y} - s[i]) >= 0.f;
+                    wet = wet || inside;
+                }
+                ++sea, in += wet;
+            }
+        return sea ? static_cast<float>(in) / static_cast<float>(sea) : -1.f;
+    };
+    const Spot here{1120.f, 0.f}, there{1320.f, 0.f};
+    for (n = 0; v.next(here, 300.f, at) && n < 5000; ++n) v.told(at, town::Town::height(at));
+    v.build(here, 300.f, 0.4f);
+    const float before = covered(900.f, 960.f);
+    for (n = 0; v.next(there, 300.f, at) && n < 5000; ++n) v.told(at, town::Town::height(at));
+    v.build(there, 300.f, 0.4f);
+    const bool nothingToAsk = !v.next(here, 300.f, at);
+    v.build(here, 300.f, 0.4f);
+    check("water: back where you were nothing has to be asked again", nothingToAsk && before > 0.9f, fmt("%f", before));
+    check("water: ... and the water behind you is drawn again", covered(900.f, 960.f) >= before - 0.001f, fmt("%f, before %f", covered(900.f, 960.f), before));
+    check("water: ... and the shapes are still made once", !v.build(here, 300.f, 0.4f));
 }
 
 // ---- the loan of the game's own map ------------------------------------------------------------------------------------------
@@ -567,7 +595,7 @@ void testPictures(const std::filesystem::path& folder, bool allLarge) {
     const VincoHook hook = drawingHook();
     const VincoHook* const before = vinco::hook;
     vinco::hook = &hook;
-    static const char* const kNames[kLooks] = {"vinco", "dark", "light", "clear", "glass", "pulse"};
+    static const char* const kNames[kLooks] = {"vinco", "dark", "light", "clear", "glass", "pulse", "slate", "modern"};
     size_t most = 0;
     double slowest = 0, sum = 0, make = 0, huge = 0;
     int pictures = 0;
@@ -599,6 +627,7 @@ void testPictures(const std::filesystem::path& folder, bool allLarge) {
     };
     for (int look = 0; look < kLooks; ++look)
         for (const bool night : {false, true}) {
+            if (look == L_SLATE) continue;  // not offered for the map
             const bool square = look % 2 == 1;
             Scene s = sceneOf(kTownShot, look, square, night);
             routeTo(s, {240.f, 330.f}, "640 m");
@@ -622,6 +651,29 @@ void testPictures(const std::filesystem::path& folder, bool allLarge) {
                 if (std::fabs(told[i].u - told[j].u) < told[i].w + told[j].w && std::fabs(told[i].v - told[j].v) < told[i].h + told[j].h) bad += " " + std::to_string(j) + " on " + std::to_string(i);
         check("distances: no number on another one", bad.empty(), bad);
         check("distances: the nearest of a row says how far, and so does the one on the other side", told.size() == 2, std::to_string(told.size()));
+        {  // what the widget does before it draws (mapRoom): none of them lies on another one, and the one that is shown counts the rest
+            Scene crowded = s;
+            for (int turn = 0; turn < 2; ++turn) {
+                if (turn) routeTo(crowded, me + there * 420.f, "460 yd");
+                Crowd crowd;
+                std::vector<CrowdMark> marks;
+                const Picture first(crowded);
+                for (size_t i = 0; i < crowded.signs.size(); ++i) {
+                    CrowdMark m;
+                    if (first.spotOf(crowded.signs[i], m)) m.key = i + 1, marks.push_back(m);
+                }
+                crowd.settle(marks, -1.f);
+                int shown = 0, behind = 0;
+                for (size_t i = 0; i < crowded.signs.size(); ++i) {
+                    const Crowd::Room r = crowd.of(i + 1);
+                    crowded.signs[i].room = r.room, crowded.signs[i].more = r.more, shown += r.room > 0.5f, behind += r.more;
+                }
+                check(turn ? "the edge: your goal is shown, the garages behind it are counted" : "the edge: of a row the nearest is shown and counts the others", 
+                      shown == 2 && behind == (turn ? 4 : 3) && (!turn || crowded.signs.back().room == 1.f), fmt("%d shown, %d behind", shown, behind));
+                check("the edge: a number for each that is shown", Picture(crowded).distances().size() == 2);
+                picture(crowded, std::string(turn ? "edge-goal" : "edge-row") + (square ? "-square" : ""), turn == 1, false);
+            }
+        }
         routeTo(s, me + there * 420.f, "460 yd");
         check("distances: that of your goal goes first", Picture(s).distances().size() == 2, std::to_string(Picture(s).distances().size()));
         picture(s, square ? "marks-in-a-row-square" : "marks-in-a-row", false, false);

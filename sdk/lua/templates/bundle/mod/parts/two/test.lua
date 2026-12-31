@@ -1,0 +1,5 @@
+T.case("it says hello", function()
+  T.mark()
+  T.press("Say hello from part two")
+  T.ok("said", T.told("Hello from part two"), T.notices())
+end)

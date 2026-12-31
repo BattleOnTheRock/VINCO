@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORLD = ["native 0x6471F11FF69D8A77 2", "native 0xD1F0E9882BD42914 1", "native 0x158C3F087DC97878 186", "native 0x92E8F3C3EA28A89F 200"]  # a player
 SCREENS = {"16:9": 16 / 9, "21:9": 21 / 9, "4:3": 4 / 3}
 KEYS = ["weather", "speedometer", "navigation", "meters", "modmeters", "status", "wanted", "weapon", "money", "compass", "mirror",
-        "flight", "action", "cabin", "carried", "clock", "finds", "minimap", "radio"]
+        "flight", "action", "cabin", "carried", "clock", "finds", "minimap", "radio", "trip"]
 
 # A player of 0.11, before there were pages about the interface: VINCO_Widgets.ini as that menu wrote it, and the rows about the displays.
 OLD_PLACES = {"weather": "0.0000,0.0000", "speedometer": "0.8764,0.7786", "navigation": "0.3878,0.9234", "meters": "0.0000,0.7416", "modmeters": "0.2774,0.2510",
@@ -224,7 +224,19 @@ def old_player_changes(run):
     run.say(run.begins[:1] == ["1"], "the pages do not begin with it the next time")
 
 
-OWN = ("flip=mirror", "flip=clock", "flip=radio", "flip=arrows", "ground", "drag=money:0.30,0.45", "drag=mirror:0.52,0.60", "keys=status:up,6", "keys=clock:right,9")
+def low_mirror(run):
+    """A real mirror put into the lower half: there your own car hides it or does not, by the car. It hangs at the top, its place stays in the file."""
+    copy = run.pages("flip=mirror", "ground", "drag=mirror:0.52,0.60", "save")
+    run.start(20)
+    first = run.said("stands:")
+    if run.say(len(first) == 1, "no word on where the displays stand"):
+        x, y, w, h = boxes(first[0])["mirror"][:4]
+        run.say(copy["mirror"][1] > 0.5, f"the copy was not put low: {copy['mirror'][:2]}")
+        run.say(y + h / 2 < 0.5 and abs(x + w / 2 - 0.5) < 0.001, f"the mirror hangs at {x:.4f},{y:.4f}")
+    run.say(f"mirror=mid,{copy['mirror'][1]:.4f}" in run.text("VINCO_Widgets.ini"), "its place in the file is another one")
+
+
+OWN = ("flip=mirror", "flip=clock", "flip=radio", "flip=arrows", "ground", "drag=money:0.30,0.45", "drag=mirror:0.52,0.40", "keys=status:up,6", "keys=clock:right,9")
 CASES = {
     "Standard as it is proposed": lambda r: new_player(r, "16:9", ["1", "standard", "12", "0"], "ground"),
     "Standard with help": lambda r: new_player(r, "16:9", ["1", "help", "18", "0"], "set=help", "ground"),
@@ -233,6 +245,7 @@ CASES = {
     "an own choice, some by hand": lambda r: new_player(r, "16:9", ["1", "own", "14", "4"], *OWN),
     "the same on 21:9": lambda r: new_player(r, "21:9", ["1", "own", "14", "4"], *OWN),
     "the same on 4:3": lambda r: new_player(r, "4:3", ["1", "own", "14", "4"], *OWN),
+    "a real mirror put low hangs at the top": low_mirror,
     "the game's own displays stay": lambda r: new_player(r, "16:9", ["1", "own", "12", "0"], "flip=gamehud", "flip=minimap", "ground"),
     "an old player, no setup": lambda r: old_player(r),
     "an old player, setup without a change": lambda r: old_player(r, "ground", "choice"),

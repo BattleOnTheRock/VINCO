@@ -1,0 +1,8 @@
+title: Game probe
+For testers. It asks the game for values and writes the answers to the log, and it has a row for each open question.
+The driving test says on the screen which of the game's counters fired; the Try rows change your car or character and read before and after.
+The *Measure* rows put people and things in front of you, look what the game does with them and clear them away again.
+*Open questions* lists what only the game can answer. One row starts a round that answers what needs no player, 25 minutes at most. *Round with you* asks the few that need you.
+*What opens where* notes which screen each kind of shop opens and what things cost, while you walk through the shops. It shows which kinds are missing and leads you there.
+"Learn what people say" writes down which recorded lines people near you use, each once, with the situation.
+Nothing is changed until you press a row on its page. The log is what we need back.

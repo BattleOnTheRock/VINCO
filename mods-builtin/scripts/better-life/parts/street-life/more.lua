@@ -5,7 +5,7 @@ return function(H)
   local pos, dist, alive, onFoot, finish, mark, hold, money = H.pos, H.dist, H.alive, H.onFoot, H.finish, H.mark, H.hold, H.money
   local function face(a, b) n("TASK::TASK_TURN_PED_TO_FACE_ENTITY", a, b, -1, 0.0, 0.0, 0.0) end
   local function gone(who, here, far)            -- dead or far behind you: the event is over
-    if not alive(who) then finish("Nobody can help them any more", nil, -5) return true end
+    if not alive(who) then finish("Nobody can help them any more", nil, H.byYou(who) and -5 or nil) return true end
     if dist(pos(who), here) > (far or 90) then finish() return true end
   end
   -- Beside them they ask, once; again when you went away and came back. Answers what was chosen; the key for yes takes the first.
@@ -63,7 +63,7 @@ return function(H)
     if pick == "no" then return finish() end
     if pick == "hat" then
       if not vh.cash_take(10) then return finish("Your pockets are empty. The song is free") end
-      vh.emit("expense", {from = "street-life", what = "music", sum = 10, kind = "fun"})
+      vh.emit("expense", {from = "street-life", what = "music", sum = 10, kind = "fun", t = S.minute()})
       finish("The song goes on, louder than before", nil, 3)
     elseif pick == "dance" then ev.dance, ev.told, ev.line = true, true, "Dance along: stay close for 8 s"
     elseif pick == "steal" then
@@ -88,7 +88,7 @@ return function(H)
     vh.after(300, function()                     -- making it takes the game a moment
       if H.ev() ~= ev then return end
       local first = math.random(#DOGS)
-      ev.dog = S.person{model = {DOGS[first], table.unpack(DOGS)}, at = spot, pose = "dog_sniff", name = "Runaway dog", stay = 600000}
+      ev.dog = S.person{model = {DOGS[first], table.unpack(DOGS)}, at = spot, pose = "dog_sniff", name = "Runaway dog", stay = 600000, gone = function(why) ev.dogDead = why == "dead" end}
       if not ev.dog then finish("The dog is back already") end
     end)
     ev.over = function() if ev.dog then S.leave(ev.dog, "home") end end
@@ -98,8 +98,10 @@ return function(H)
     local ev = H.ev()
     local owner, dog = ev.people[1], ev.dog
     if gone(owner, here, 220) or not dog then return end
-    if dog.over or not S.there(dog.ped) then return finish("The dog found its own way home") end
-    if not alive(dog.ped) then return finish("The dog is dead. The street will not forget that", nil, -9) end
+    -- Whoever looks after the people of the mods may see it first: then the dog is let go already, and it had "found its own way home".
+    local there = S.there(dog.ped)
+    if (dog.over or not there) and not ev.dogDead then return finish("The dog found its own way home") end
+    if ev.dogDead or not alive(dog.ped) then return finish("The dog is dead. The street will not forget that", nil, -9) end
     local at = pos(dog.ped)
     if not ev.found then
       if H.stood(at, here, 3.5, 2000, now) then
@@ -144,7 +146,7 @@ return function(H)
     if pick == "cab" then
       local ok, why = vh.cash_take(20)
       if not ok then return finish("No cab: " .. tostring(why)) end
-      vh.emit("expense", {from = "street-life", what = "a cab for somebody", sum = 20})
+      vh.emit("expense", {from = "street-life", what = "a cab for somebody", sum = 20, t = S.minute()})
       finish("The cab is paid. They sleep in their own bed tonight", nil, 5)
     elseif pick == "walk" then
       if not lead(ev, p, d, "Their home", 90, 180) then return finish("They remember: it is right here") end
@@ -252,7 +254,7 @@ return function(H)
     elseif pick == "give" then
       local ok, why = vh.cash_take(20)
       if not ok then return finish("Nothing given: " .. tostring(why)) end
-      vh.emit("expense", {from = "street-life", what = "a donation", sum = 20})
+      vh.emit("expense", {from = "street-life", what = "a donation", sum = 20, t = S.minute()})
       finish("The tin goes into a bag, the bag into a car. There were no turtles", nil, 1)
     elseif pick == "papers" then
       ev.runs, ev.told, ev.line, ev.can = vh.ticks() + 3000, true, "The fake collector runs: catch them on foot", nil

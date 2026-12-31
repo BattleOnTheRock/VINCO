@@ -29,6 +29,8 @@ using vinco::sample::Item;
 struct Shop : vtest::ScriptedGame {  // the menu's two answers
     bool goods(const std::string& group, std::vector<Good>* out, std::string* why) override { return ::goods::forMods(group, out, why); }
     std::string weatherName(uint32_t hash) override { return vinco::weather::wordsOf(hash); }
+    Weather sky;
+    bool weather(Weather* out) override { return *out = sky, sky.now != 0; }
 };
 bool is(const std::string& what, const std::string& got, const std::string& wanted) { return check(what, got == wanted, "\"" + got + "\", not \"" + wanted + "\""); }
 
@@ -201,12 +203,21 @@ end
 vh.log("a", say("cards"))
 vh.on("goods_changed", function(name) vh.log("b", name, say("finds"), say("food")) end)
 vh.log("c", tostring(vh.weather_name(vh.joaat("am_scattered_clouds_su"))), tostring(vh.weather_name(3)), select("#", vh.weather_name(3)))
+vh.on("look", function() local w = vh.weather() vh.log("w", w and table.concat({w.hash, tostring(w.name), tostring(w.next), tostring(w.next_name), tostring(w.part)}, " ") or "nil") end)
 vh.log("d", select(2, pcall(vh.goods, "guns")))
 )");
     folder.put("m/manifest.ini", "permissions = none\n");
     Shop shop;
     lh::Host mods(shop);
     mods.loadAll(folder.path().wstring());
+    const auto sky = [&](uint32_t now, uint32_t coming, float part, const std::string& want) {
+        shop.sky = {now, coming, part}, mods.event("look", "{}"), mods.frame();
+        return shop.wasLogged("w\t" + want);
+    };
+    const uint32_t clouds = joaat("am_scattered_clouds_su");
+    check("no weather to be read", sky(0, 0, 0.f, "nil"));
+    check("a weather that stays", sky(clouds, 0, 0.f, std::to_string(clouds) + " Scattered clouds nil nil nil"));
+    check("one that turns into a kind nobody knows", sky(clouds, 3, 0.25f, std::to_string(clouds) + " Scattered clouds 3 nil 0.25"));
     check("asked before the list is there", shop.wasLogged("a\tnil reading"));
     if (!check("the list comes", until(ready))) return;
     mods.event("goods_changed", "{}"), mods.frame();

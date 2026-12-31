@@ -276,6 +276,13 @@ void capacityBound() {
     for (std::uint64_t k = 1; k <= CandidateStore::kMaxCandidates + 5; ++k)
         store.Record(Category::Prop, k, k, 0, 1, "aimed", "", "t");
     CHECK(store.Size() == CandidateStore::kMaxCandidates && store.DroppedForCapacity() == 5);
+    // The player is told once that no more models get a place, and not before the first one was left out.
+    CHECK(store.FullNews() && !store.FullNews());
+    store.Record(Category::Prop, CandidateStore::kMaxCandidates + 9, 1, 0, 1, "aimed", "", "t");
+    CHECK(store.DroppedForCapacity() == 6 && !store.FullNews());
+    CandidateStore room;
+    room.Record(Category::Prop, 1, 1, 0, 1, "aimed", "", "t");
+    CHECK(!room.FullNews());
 }
 }  // namespace
 

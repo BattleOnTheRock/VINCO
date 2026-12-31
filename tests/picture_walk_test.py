@@ -179,6 +179,7 @@ def play(name, lang, env, steps, renderer, menu, work):
     out.mkdir()
     shutil.copy2(menu, run / "VINCO.asi")
     shutil.copytree(ROOT / "lang", run / "lang")
+    (run / "VINCO_Theme.ini").write_text("look=1\nlooks=3\n")  # its clicks know the places of the look Studio
     (run / "VINCO_Launch.ini").write_text(f"lang={lang}\nshow=0\nsetup=1\n")
     more = {**env}
     if steps:

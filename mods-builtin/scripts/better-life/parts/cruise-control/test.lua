@@ -17,6 +17,8 @@ local function world(kph)
   T.fake(SPEED, function() return car.ms end)
   T.fake("VEHICLE::GET_PED_IN_VEHICLE_SEAT", function() if not car.rides then return ped end end)
   T.fake(WHEELS, function() return car.wheels end)
+  T.fake("VEHICLE::IS_THIS_MODEL_A_BOAT", function() return car.boat or false end)
+  T.fake("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", function() return car.high or 0.5 end)
   T.fake(TOP, function() return car.top end)
   T.fake(PUSH, function(_, v) car.ms = v car.most = math.max(car.most or 0, v) end)
   local x, at = 0, vh.ticks()                                -- it moves by its speed: the mod reads the direction from the way
@@ -56,6 +58,13 @@ T.case("on foot it does nothing", function()
   car.there, car.rides, car.ms = true, true, 60 / 3.6
   T.press(ON_OFF) T.wait(300)
   T.ok("nor in a car somebody else drives", T.called(PUSH) == 0 and not isOn(), T.called(PUSH) .. " times")
+  car.rides, car.wheels, car.boat = false, false, true T.mark() T.press(ON_OFF) T.wait(300)
+  T.ok("in a boat it says no, and does not pretend", not isOn() and T.told("on the road only"), T.notices())
+  car.boat, car.high = false, 40 T.mark() T.press(ON_OFF) T.wait(300)
+  T.ok("nor in the air", not isOn() and T.told("on the road only"), T.notices())
+  car.high = 0.5 T.press(ON_OFF) T.wait(300)
+  T.ok("one wheel on the kerb is still the road", isOn(), T.notices())
+  T.press(ON_OFF) T.wait(300)
 end)
 
 T.case("it holds the speed you drive at", function()
@@ -109,9 +118,15 @@ T.case("how it speeds up", function()
   car.top, car.ms, car.most = 30, 28, 0
   T.wait(1500)
   T.ok("never more than the car can do", car.most <= 30.01 and car.ms > 29.5, string.format("asked for %.1f m/s at most, the car does 30", car.most))
+  local air, up = true, 1
+  T.fake("ENTITY::IS_ENTITY_IN_AIR", function() return air end) T.fake("ENTITY::GET_ENTITY_UPRIGHT_VALUE", function() return up end)
   car.wheels, car.ms = false, 25
   T.mark() T.wait(400)
   T.ok("no push in the air", T.called(PUSH) == 0, T.called(PUSH) .. " times")
+  air, up = false, 0.1 T.mark() T.wait(400)
+  T.ok("none for a car on its side", T.called(PUSH) == 0, T.called(PUSH) .. " times")
+  up = 0.8 T.mark() T.wait(400)
+  T.ok("a motorbike in a bend is held, though the game never says all wheels of it", T.called(PUSH) > 0, T.called(PUSH) .. " times")
 end)
 
 T.case("what switches it off", function()
@@ -156,7 +171,7 @@ T.case("the arithmetic", function()
     end
     return seen
   end
-  for _, rate in ipairs({30, 60, 144}) do
+  for _, rate in ipairs({4, 8, 30, 60, 144}) do
     T.ok("80 to 40 kph in a tenth of a second at " .. rate .. " frames: a crash", drive(80 / 3.6, 40 / 3.6, .1, rate))
     T.ok("the hardest brake at " .. rate .. " frames: none", not drive(60, 0, 5, rate) and not drive(60, 30, 1.25, rate))
   end
@@ -235,6 +250,8 @@ T.case("the speed limiter", function()
   car.back, car.held, car.ms = false, "W", 100 / 3.6 T.wait(1500)
   T.near("the gas changes nothing", kph(), 80, .5)
   car.held = nil
+  T.fakeVh("mission", function() return true end) T.mark() car.ms = 100 / 3.6 T.wait(600) T.ok("it rests during a mission", T.called(PUSH) == 0, T.called(PUSH) .. " times")
+  T.fakeVh("mission", function() return false end) T.wait(1500) T.near("and is there again after it", kph(), 80, .5)
   T.toggle("Speed limiter", false)
   T.mark() car.ms = 100 / 3.6 T.wait(600)
   T.ok("off: as fast as you like", T.called(PUSH) == 0 and math.abs(kph() - 100) < .01, string.format("%.0f kph", kph()))
@@ -320,6 +337,46 @@ T.case("resume", function()
   T.wait(5000) T.near("it drives there", kph(), 90, .5)
   T.press("Resume") T.ok("it runs: the button changes nothing", isOn())
   car.held = "S" T.wait(100) car.held, car.ms = nil, 10 / 3.6 T.mark() T.key("Resume") T.ok("too slow: it says so", not isOn() and T.told("works from 20 kph on"), T.notices())
+end)
+
+-- L6-20: you died at the wheel and the car drove on at the set speed; after a load it said "you left the vehicle"; an arrest, a cell and
+-- the first scene of a mission did not end it.
+T.case("ends nobody pressed a key for", function()
+  own(80)
+  local story = false
+  T.fakeVh("mission", function() return story end)
+  local function ends(what, how, word)
+    car.held, car.there, car.ms, story = nil, true, 80 / 3.6, false
+    T.press(ON_OFF) T.wait(300)
+    local was = isOn()
+    T.mark() how() T.wait(700)
+    local said = T.notices()
+    T.mark() T.wait(300)
+    T.ok(what .. ": it lets go of the car", was and not isOn() and T.called(PUSH) == 0 and (word and said:find(word, 1, true) ~= nil or not word and said == ""), T.called(PUSH) .. " pushes; " .. said)
+  end
+  ends("you die at the wheel", function() T.emit("player_died", {}) end)
+  ends("a load", function() T.emit("player_spawned", {}) end)
+  ends("an arrest", function() T.emit("own_arrest", {}) end)
+  ends("a cell", function() T.emit("custody", {on = true, place = "prison"}) end)
+  ends("a mission begins", function() story = true end, "off: a mission begins")
+  T.emit("custody", "rubbish") T.emit("custody", {on = false}) story = true car.ms = 80 / 3.6
+  T.press(ON_OFF) T.wait(900)
+  T.ok("switched on during a mission, and a cell you leave: it holds", isOn(), T.says("Cruise control"))
+  T.press(ON_OFF) story = false
+end)
+
+-- L6-21: where it runs, in the speedometer or on its own, went back to what it was in the save you loaded.
+T.case("where it runs is a setting", function()
+  local key = "cruise-control."
+  local was = {vh.store.get(key .. "how"), vh.store.get(key .. "cfg.how")}
+  local function again() T.part("cruise-control", false) T.part("cruise-control") T.wait(200) end
+  T.later(function() vh.store.set(key .. "how", was[1]) vh.store.set(key .. "cfg.how", was[2]) again() end)
+  vh.store.set(key .. "how", 2) vh.store.set(key .. "cfg.how", nil) again()
+  T.ok("what 1.0.0 kept is still read", T.need("how") == 2, tostring(T.need("how")))
+  world(80) T.choose("Cruise control", "In the speedometer") T.choose("Cruise control", "On its own")
+  T.ok("kept where a load leaves it alone", vh.store.get(key .. "cfg.how") == 2, tostring(vh.store.get(key .. "cfg.how")))
+  vh.store.set(key .. "how", 1) again()
+  T.ok("and the old place no longer decides", T.need("how") == 2, tostring(T.need("how")))
 end)
 
 T.case("in the speedometer: this part stands aside", function()

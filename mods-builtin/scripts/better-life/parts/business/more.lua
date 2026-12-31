@@ -5,6 +5,7 @@
 --   ev                        today's event with two answers, on the page, in Contacts and as a letter
 --   times                     6 (Strict: 4) for a shop bought while Economy's money balance is on: price, goods, till and income are six times as much
 --   people                    a keeper at the spot where you opened it, up to two customers, robbers you can talk to (stage.lua)
+--   rules.lua, folk.lua       the town hall, licences and checks; troubles of staff and customers, regulars, a bad week
 --   serving                   six customers in three minutes, each wants something: what fits brings the tip
 -- Rivals and protection money are behind a switch that is off. In testing: none of the people has been seen in the game yet.
 
@@ -18,8 +19,9 @@ return function(vh, S, P, E)
   local function hoursOpen(k) return (k.to - k.from) % 24 end
   local function times(s) return s.times or 1 end
   local function aDay(s) return BY[s.kind].hour * hoursOpen(BY[s.kind]) * E.big(s) * times(s) end      -- what a usual day brings
-  local function income(s, sum, kind, what) vh.emit("income", {from = "business", what = what or s.name, sum = math.floor(sum), kind = kind or "shop"}) end
-  local function expense(s, sum, what) vh.emit("expense", {from = "business", what = what .. ", " .. s.name, sum = math.floor(sum)}) end
+  local function income(s, sum, kind, what) vh.emit("income", {from = "business", what = what or "the till of " .. s.name, sum = math.floor(sum), kind = kind or "shop", t = S.minute()}) end
+  -- till: paid out of the till. The wallet never sees it and you never had it as income, so it lowers no tax ("invest") and is no shopping ("free").
+  local function expense(s, sum, what, till, kind) vh.emit("expense", {from = "business", what = what .. ", " .. s.name, sum = math.floor(sum), kind = till and "invest" or kind, free = till or nil, till = till or nil, damage = (what == "a new window" or what == "repairs") or nil, t = S.minute()}) end
   M.income, M.expense = income, expense
 
   -- ---------------------------------------------------------------- the balance: shops are six times as large
@@ -39,7 +41,7 @@ return function(vh, S, P, E)
   local WAGE = {0.10, 0.16, 0.24}                 -- and cost of a usual day
   local BRAND = 55                                -- three shops with a name this good
   M.PRICES, M.GRADES = PRICES, GRADES
-  function M.goods(s) return GOODS[s.grade or 2] end
+  function M.goods(s) return GOODS[s.grade or 2] * (s.tight and 1.1 or 1) end      -- tight: after a bad week the supplier wants more
   function M.use(s) return (s.price or 2) == 1 and 1.25 or (s.price or 2) == 3 and 0.7 or 1 end
   local function branded()
     if not E.brand() or #shops < 3 then return false end
@@ -54,9 +56,24 @@ return function(vh, S, P, E)
     f = f * (0.8 + good / 250) * ((s.grade or 2) == 2 and 1 or s.grade == 1 and 0.92 or 1.08)
     if s.staff then f = f * SKILL[s.staff.skill] end
     if s.rival then f = f * 0.8 end
+    if s.slump then f = f * s.slump.f end
+    if s.hand == S.day() then f = f * 1.1 end     -- a friend behind the counter, today only
+    if E.L then f = f * E.L.factor(s) end
+    if E.F then f = f * E.F.factor(s) end
+    if E.T then f = f * E.T.factor(s) end      -- what the town meeting decided about closing time
     if branded() then f = f * 1.1 end
     return f
   end
+  -- a friend stands behind the counter for a day (Friends): the shop without staff that brings the most
+  vh.on("shop_help", function(_, v)
+    if type(v) ~= "table" or v.id == nil or #shops == 0 then return end
+    local best
+    for _, s in ipairs(shops) do
+      if not s.staff and s.hand ~= S.day() and (not best or aDay(s) > aDay(best)) then best = s end
+    end
+    if best then best.hand = S.day() save() end
+    vh.emit("shop_helped", {id = v.id, ok = best ~= nil, place = best and best.name, why = not best and "every shop has somebody behind the counter" or nil})
+  end)
   vh.on("area_name", function(_, v)               -- the name of these streets, for a shop you stand near
     local i, d = E.nearest()
     if i and d < 150 and type(v) == "table" and v.known ~= false and tonumber(v.value) then shops[i].place = clamp(math.floor(v.value), 0, 100) end
@@ -67,7 +84,7 @@ return function(vh, S, P, E)
   local ABLE = {"has to learn it", "knows the work", "is one of the best"}
   local TRUST = {{75, "Six years at the last place, and they are sorry to lose them."}, {50, "Changes the job now and then."}, {0, "Left the last place without a reference."}}
   local function word(honest) for _, t in ipairs(TRUST) do if honest >= t[1] then return t[2] end end end
-  M.word, M.ABLE = word, ABLE
+  M.word, M.ABLE, M.SKILL, M.aDay = word, ABLE, SKILL, aDay
   local function dice(seed)                       -- the same three people all day long
     local v = seed % 2147483647
     return function(a, b) v = (v * 48271 + 11) % 2147483647; return a + v % (b - a + 1) end
@@ -86,19 +103,20 @@ return function(vh, S, P, E)
     end
     return list
   end
-  function M.hire(s, i)
+  function M.hire(s, i, wage)                     -- wage: what was agreed in the talk
     local c = M.candidates(s)[i]
     if not c then return end
     if s.staff then return say(s.staff.name .. " works at " .. s.name .. " already") end
+    c.wage = wage or c.wage
     s.staff, s.taken, s.short, s.unpaid = c, 0, 0, 0
     save()
     say(c.name .. " starts at " .. s.name .. " today, " .. money(c.wage) .. " a day out of the till")
     M.build()
   end
-  function M.dismiss(s)
+  function M.dismiss(s, quiet)
     if not s.staff then return say(s.name .. " has no staff") end
-    say(s.staff.name .. " packs up and goes")
-    s.staff, s.short, s.asked = nil, 0, (s.asked or 0) + 1
+    if not quiet then say(s.staff.name .. " packs up and goes") end
+    s.staff, s.short, s.asked, s.trouble = nil, 0, (s.asked or 0) + 1, nil
     save()
     M.build()
   end
@@ -113,12 +131,13 @@ return function(vh, S, P, E)
     save()
   end
   function M.sold(s, sum)                         -- an open hour brought SUM: what of it reaches the till
+    if E.F then E.F.takes(s, sum) end
     local w = s.staff
-    if not w then return sum end
+    if not w or w.ill then return sum end
     s.taken = (s.taken or 0) + sum
     if w.honest < 75 and math.random() < (100 - w.honest) / 100 * 0.3 then
       local gone = math.floor(sum * 0.5)
-      s.short = (s.short or 0) + gone
+      s.short, w.got = (s.short or 0) + gone, (w.got or 0) + gone
       return sum - gone
     end
     return sum
@@ -128,14 +147,23 @@ return function(vh, S, P, E)
   -- cost: of what a usual day brings. The first answer costs, the second is a risk. No answer until the next one is the second.
   local function fine(s, sum, what)
     sum = S.cost(sum)
-    if s.till >= sum then s.till = s.till - sum; expense(s, sum, what); return "out of the till" end
-    vh.emit("bill", {from = "Trade office", what = what .. ", " .. s.name, amount = math.floor(sum), kind = "fine"})
+    if s.till >= sum and not E.selling(s) then s.till = s.till - sum; expense(s, sum, what, true); return "out of the till" end
+    E.bill({from = "Trade office", what = what .. ", " .. s.name, amount = math.floor(sum), kind = "fine", t = S.minute()})
     return "as a bill"
   end
   local function good(s, by) s.good = clamp((s.good or 50) + by, 0, 100) end
+  -- Pays SUM for the shop: out of the till, or out of your wallet. Answers nil, or why not.
+  local function pays(s, sum, what)
+    if sum < 1 then return end
+    if s.till >= sum and not E.selling(s) then s.till = s.till - sum; expense(s, sum, what, true) return end
+    local ok, why = vh.cash_take(math.min(20000, sum), "Costs of " .. s.name)
+    if not ok then return tostring(why) end
+    expense(s, math.min(20000, sum), what)
+  end
+  M.fine, M.better, M.pays, M.money = fine, good, pays, money
   local EVENTS = {
     {id = "inspection", text = "The health office looks at %s today", a = "Have it cleaned first", cost = 0.15, b = "Let them come as it is",
-      yes = function(s) good(s, 6) return "not a crumb to be found. A good mark" end,
+      yes = function(s) good(s, 6) s.clean = S.day() return "not a crumb to be found. A good mark" end,
       no = function(s) if (s.grade or 2) == 1 or math.random() < 0.4 then local sum = aDay(s) * 0.5; return "dirty shelves. " .. money(S.cost(sum)) .. " fine, " .. fine(s, sum, "health office") end good(s, 3) return "they found nothing" end},
     {id = "late", text = "The delivery for %s does not come today", a = "Buy next door, dearer", cost = 0.35, b = "Sell what is left",
       yes = function(s) s.stock = math.max(s.stock, 0.6) return "the shelves are filled, nobody noticed" end,
@@ -149,6 +177,9 @@ return function(vh, S, P, E)
     {id = "review", text = "Somebody writes that %s is the worst place in town", a = "Invite them once more", cost = 0.08, b = "Take no notice",
       yes = function(s) good(s, 10) return "they take it back, in public" end,
       no = function(s) good(s, -8) return "people read such things" end},
+    {id = "road", text = "The city digs up the street in front of %s", a = "Put up signs and lamps", cost = 0.20, b = "Sit it out",
+      yes = function(s) s.slump = {f = 0.9, days = 4} return "people find their way around the hole" end,
+      no = function(s) s.slump = {f = 0.6, days = 4} return "for four days hardly anybody walks past" end},
     {id = "rival", rivals = true, text = "Somebody opens the same kind of shop beside %s", a = "Hand out leaflets", cost = 0.30, b = "Wait and see",
       yes = function(s) good(s, 4) s.rival = nil return "your customers stay with you" end,
       no = function(s) s.rival = 3 return "a fifth of them go over there for the next three days" end},
@@ -169,13 +200,8 @@ return function(vh, S, P, E)
     local e = M.event(s)
     if not e then return say("nothing is open at " .. s.name) end
     if first then
-      local sum = M.price(s)
-      if s.till >= sum then s.till = s.till - sum
-      else
-        local ok, why = vh.cash_take(math.min(20000, sum))
-        if not ok then return say("not paid: " .. tostring(why)) end
-      end
-      expense(s, sum, e.a:lower())
+      local why = pays(s, M.price(s), e.a:lower())
+      if why then return say("not paid: " .. why) end
     end
     s.ev = nil
     say(s.name .. ": " .. (first and e.yes or e.no)(s))
@@ -196,7 +222,7 @@ return function(vh, S, P, E)
     if not E.cfg().daily or #shops == 0 or math.random() >= 0.6 then return end
     local list, s = {}, pick(shops)
     for _, e in ipairs(EVENTS) do
-      if (not e.rivals or E.cfg().rivals) and not (e.id == "gang" and (s.safe or (s.place or 50) >= 60)) and not (e.id == "rival" and s.rival) then list[#list + 1] = e end
+      if (not e.rivals or E.cfg().rivals) and not (e.id == "gang" and (s.safe or (s.place or 50) >= 60)) and not (e.id == "rival" and s.rival) and not (e.id == "road" and s.slump) then list[#list + 1] = e end
     end
     M.happens(s, pick(list))
   end
@@ -209,12 +235,13 @@ return function(vh, S, P, E)
       end
       if s.back then                              -- the police have what the robber took, thanks to your photo
         s.back.hours = s.back.hours - 1
-        if s.back.hours < 1 then s.till = math.min(E.holds(s), s.till + s.back.sum); say("the police bring back " .. money(s.back.sum) .. " to " .. s.name .. ", thanks to your photo"); s.back = nil end
+        if s.back.hours < 1 then s.till = math.min(E.holds(s), s.till + s.back.sum); say("the police bring back " .. money(s.back.sum) .. " to " .. s.name .. (s.back.who and ". " .. s.back.who .. " had it at home" or ", thanks to your photo")); s.back = nil end
       end
       if hour == (BY[s.kind].to + 23) % 24 then   -- the last open hour is over: the day is counted
         local w = s.staff
         if w then
-          if s.till >= w.wage then s.till, s.unpaid = s.till - w.wage, 0; expense(s, w.wage, "wages")
+          if w.nopay then s.unpaid = 0            -- ill, and it was agreed that the wage rests
+          elseif s.till >= w.wage then s.till, s.unpaid = s.till - w.wage, 0; expense(s, w.wage, "wages of " .. w.name, true)
           else
             s.unpaid = (s.unpaid or 0) + 1
             if s.unpaid >= 2 then say(w.name .. " was not paid for two days and stays at home"); s.staff = nil; M.build() else say(w.name .. "'s wage was not in the till of " .. s.name) end
@@ -225,6 +252,7 @@ return function(vh, S, P, E)
         local aim = ({35, 50, 70})[s.grade or 2] + ({8, 0, -8})[s.price or 2] + (s.staff and (s.staff.skill - 1) * 8 or 0)
         s.good = math.floor((s.good or 50) + (aim - (s.good or 50)) * 0.2 + 0.5)
         if s.rival then s.rival = s.rival > 1 and s.rival - 1 or nil end
+        if s.slump then s.slump.days = s.slump.days - 1; if s.slump.days < 1 then s.slump = nil; say("the street in front of " .. s.name .. " is open again") end end
         if s.safe then s.safe = s.safe > 1 and s.safe - 1 or nil end
       end
     end
@@ -256,21 +284,25 @@ return function(vh, S, P, E)
   local function keeperTalk(s, q)
     local i, options = E.nearest(), {}
     if not i or shops[i] ~= s then return end
+    if E.A and E.A.keeper(s, q) then return end
+    if E.F and E.F.keeper(s, q) then return end   -- something on their mind comes first
     local function add(id, text, right, why) options[#options + 1] = {id = id, text = text, right = right, why = why} end
     add("till", "Hand me the till", money(s.till), s.till < 1 and "It is empty" or nil)
     if s.till > 5000 then add("bank", "Take the till to the bank", money(s.till)) end
     add("serve", "I'll serve for a while", nil, M.serveWhy(s))
     add("how", "How is it going?")
+    if not s.staff and E.F then add("work", "Has anybody asked for work?") end
     add("bye", "Carry on")
     vh.talk{ped = q.ped, name = s.staff and s.staff.name or "Behind the counter", seconds = 30, text = s.ev and string.format(M.event(s).text, s.name) .. "." or "Boss. What can I do for you?", options = options, on_answer = function(id)
       if id == "till" then E.collect()
       elseif id == "bank" then M.toBank(s)
       elseif id == "serve" then M.serve(s)
+      elseif id == "work" then M.interview(s, 1 + S.hour() % 3)
       elseif id == "how" then
         local g = s.good or 50
         vh.talk{ped = q.ped, name = s.staff and s.staff.name or "Behind the counter", seconds = 12, options = {}, text =
           (g >= 65 and "People come from the other end of town." or g >= 45 and "It goes as it goes." or "To be honest, they talk badly about us.") .. (s.stock < 0.25 and " And we are running out of goods." or "")
-          .. (s.staff and s.staff.honest < 50 and not s.staff.warned and " The till? What about the till?" or "")}
+          .. (s.staff and s.staff.honest < 50 and not s.staff.warned and " The till? What about the till?" or "") .. (E.F and E.F.word(s) or "")}
       end
     end}
   end
@@ -280,9 +312,9 @@ return function(vh, S, P, E)
     if not s or keeper or d > 70 or not ready() or S.room() == 0 or not E.open(BY[s.kind], S.hour()) then return end
     local at = {x = s.x, y = s.y, z = s.z}
     if d < 8 or S.seen(at) and d < 45 then return end
-    local who = s.staff or s
+    local who = s.staff and not s.staff.ill and s.staff or s
     local look = who.look or face()
-    local q, why = S.person{model = look, at = at, heading = 0, pose = s.kind == "bar" and "glass" or s.kind == "wash" and "wipe" or "counter", name = "Behind the counter", text = "Talk", radius = 3,
+    local q, why = S.person{model = look, at = at, heading = 0, pose = s.kind == "bar" and "glass" or s.kind == "wash" and "wipe" or "counter", name = who == s.staff and s.staff.name or "Behind the counter", text = "Talk", radius = 3,
       on_use = function(q) keeperTalk(s, q) end, gone = function() keeper = nil end}
     log("keeper at %s: %s", s.name, q and "there" or why)
     if q then
@@ -297,9 +329,12 @@ return function(vh, S, P, E)
     local a, r = math.random() * 2 * math.pi, 2.2 + math.random() * 1.5
     local at = {x = s.x + math.cos(a) * r, y = s.y + math.sin(a) * r, z = s.z}
     if S.seen(at) then return end
-    local q = S.person{model = face(), at = at, heading = a + math.pi / 2, pose = pick({"browse", "window", "wait", "phone"}), name = "Customer", stay = 60000 + math.random(40000), gone = function(_, q)
+    local who = E.F and E.F.visitor(s) or {}      -- a regular, a complaint, somebody who asks for work; or just a customer
+    local q = S.person{model = who.look or face(), at = at, heading = a + math.pi / 2, pose = who.pose or pick({"browse", "window", "wait", "phone"}), name = who.name or "Customer", text = who.text, on_use = who.on_use, radius = 3, stay = 60000 + math.random(40000), gone = function(_, q)
       for i = #guests, 1, -1 do if guests[i] == q then table.remove(guests, i) end end
+      if who.gone then who.gone() end
     end}
+    if q and who.came then who.came(q) end
     if q then guests[#guests + 1] = q end
   end
   M.keeper, M.guests = function() return keeper end, guests
@@ -320,7 +355,7 @@ return function(vh, S, P, E)
     club = {{"I am on the list. Look again.", "One moment, I ask inside", "Everybody says that", "Fifty dollars and you are"}, {"My coat is worth more than this place.", "It goes to the cloakroom, here is your number", "Throw it over the rail", "Then keep it on"}, {"My friend feels ill.", "Water, and a chair outside", "One more song", "Not in here"}},
   }
   M.ORDERS, M.ANY = ORDERS, ANY
-  local function endServe(why)
+  local function endServe(why, spared)            -- spared: something came in between, or there was nothing left to sell
     local v = serving
     if not v then return end
     serving = nil
@@ -329,13 +364,13 @@ return function(vh, S, P, E)
     v.s.served = S.minute()
     local sum = v.n > 0 and S.wage(230 * v.right / 6) or 0
     if v.right > 0 then
+      if not (spared and v.right < 4) then good(v.s, v.right - 3) end
+      local ok = sum < 1 or vh.cash_add(math.min(5000, sum), "Tips, " .. v.s.name) or vh.bank_add(math.min(5000, sum), "Tips, " .. v.s.name)
+      if ok then income(v.s, sum, "wage", "tips behind the counter, " .. v.s.name) else v.takings, sum = v.takings + sum, 0 end      -- neither the wallet nor the account takes them: into the till
       v.s.till = math.min(E.holds(v.s), v.s.till + v.takings)
-      good(v.s, v.right - 3)
-      local ok = vh.cash_add(math.min(5000, sum))
-      if ok then income(v.s, sum, "wage", "tips") else sum = 0 end
       say(string.format("%d of %d customers got what they wanted. %s of tips for you, %s in the till", v.right, v.n, money(sum), money(v.takings)))
     else say(why or "nobody was served") end
-    vh.emit("job_over", {from = "business", id = "serve", title = "Behind the counter", pay = v.right > 0 and sum or 0, good = v.right >= 4, stars = clamp(v.right - 1, 0, 5), minutes = (vh.ticks() - v.since) / 60000})
+    vh.emit("job_over", {from = "business", id = "serve", title = "Behind the counter", pay = v.right > 0 and sum or 0, good = v.right >= 4, stars = clamp(v.right - 1, 0, 5), minutes = (vh.ticks() - v.since) / 60000, why = spared and v.right < 4 and "cut short" or nil})
     log("served %d of %d, %d dollars", v.right, v.n, sum)
     save()
   end
@@ -344,13 +379,13 @@ return function(vh, S, P, E)
     if not E.open(BY[s.kind], S.hour()) then return "It is closed" end
     if s.stock <= 0 then return "There are no goods" end
     if s.served and S.minute() - s.served < 360 and S.minute() >= s.served then return "Once in six hours of the clock" end
-    if not S.free() then return "Not now" end
+    if not S.free() then return vh.has("mission") and vh.mission() ~= false and "Not during a mission" or (tonumber(vh.native("PLAYER::GET_PLAYER_WANTED_LEVEL", S.me())) or 0) > 0 and "Not while the police are after you" or "Not now" end
   end
   local function nextCustomer()
     local v = serving
     if not v then return end
     if v.n >= 6 then return endServe() end
-    if v.s.stock <= 0 then return endServe("the shelves are empty") end
+    if v.s.stock <= 0 then return endServe("the shelves are empty", true) end
     v.n = v.n + 1
     local o = v.list[v.n]
     local order = {2, 3, 4}
@@ -365,7 +400,7 @@ return function(vh, S, P, E)
       if id == "right" then v.right = v.right + 1 end
       v.next = vh.ticks() + 6000
     end}
-    if not v.panel then return endServe("not now") end
+    if not v.panel then return endServe("not now", true) end
   end
   function M.serve(s)
     local why = M.serveWhy(s)
@@ -445,10 +480,10 @@ return function(vh, S, P, E)
   function M.toBank(s)
     if s.till < 1 then return say("the till of " .. s.name .. " is empty") end
     local sum = math.min(2000000, s.till)
-    local why = P.into(sum, {kind = "till", shop = s.name, account = true})
+    local why = P.into(sum, {kind = "till", shop = s.name, id = s.id, account = true, text = "Till of " .. s.name})
     if why then return say("not paid in. " .. why) end
-    s.till, s.full = s.till - sum, nil
-    income(s, sum)
+    s.till, s.full, s.earned = s.till - sum, nil, (s.earned or 0) + sum
+    E.stats().earned = E.stats().earned + sum      -- the income is told when the account shows it (DONE.till in main.lua)
     say(money(sum) .. " from " .. s.name .. " are on the way into your account")
     save()
   end
@@ -498,13 +533,14 @@ return function(vh, S, P, E)
     page:help("On the spot, in one sum, straight into the account.")
     page:section("Staff")
     if s.staff then
-      page:info(s.staff.name .. " " .. ABLE[s.staff.skill] .. ". " .. money(s.staff.wage) .. " a day, out of the till.")
+      page:info(s.staff.name .. " " .. ABLE[s.staff.skill] .. ". " .. money(s.staff.wage) .. " a day, out of the till." .. (s.staff.ill and " Ill at the moment." or ""))
+      if E.F then E.F.rows(page, s) end
       page:action("Have a word about the till", function() M.aWord(s) end)
       page:action("Let them go", function() M.dismiss(s) end)
     else
       page:info("Nobody works here but you. Three people have asked today:")
       for i, c in ipairs(M.candidates(s)) do
-        page:action(string.format("Take on %s (%s a day)", c.name, money(c.wage)), function() M.hire(s, i) end)
+        page:action(string.format("Take on %s (%s a day)", c.name, money(c.wage)), function() if E.F and E.cfg().people then M.interview(s, i) else M.hire(s, i) end end)
         page:help(c.name .. " " .. ABLE[c.skill] .. ". " .. word(c.honest))
       end
     end
@@ -515,6 +551,8 @@ return function(vh, S, P, E)
       page:action(e.a .. " (" .. money(M.price(s)) .. ")", function() M.answer(s, true) end)
       page:action(e.b, function() M.answer(s, false) end)
     else page:info("Nothing out of the ordinary.") end
+    if E.F then E.F.fussRows(page, s) end
+    if E.L then E.L.rows(page, s) end
     page:action("Serve customers yourself", function() M.serve(s) end)
     page:help("On the spot, once in six hours of the clock: six customers in about three minutes. Give each what fits, that brings tips and a better name.")
     page:section("A brand of your own")
@@ -540,7 +578,7 @@ return function(vh, S, P, E)
     local v = serving
     if v then
       if not i or shops[i] ~= v.s or d > 15 then return endServe("you left the counter") end
-      if not S.free() then return endServe("another time") end
+      if not S.free() then return endServe("another time", true) end
       vh.task_line("business", {left = "Behind the counter", mid = v.panel and "Customer " .. v.n .. " of 6" or "Next, please", right = v.right .. " happy", progress = v.n / 6})
       if v.next and now >= v.next then v.next = nil; nextCustomer() end
     end
@@ -550,6 +588,10 @@ return function(vh, S, P, E)
     M.heistOver()
     S.clear("stopped")
   end
-  vh.on("player_spawned", function() keeper, robber, serving = nil, nil, nil; for i = #guests, 1, -1 do guests[i] = nil end end)
+  vh.on("player_spawned", function()              -- another body: nobody stands behind the counter any more, and no tips go into the other one's pocket
+    if serving then if serving.panel then vh.note_close(serving.panel) end vh.task_line("business") end
+    keeper, robber, serving = nil, nil, nil
+    for i = #guests, 1, -1 do guests[i] = nil end
+  end)
   return M
 end

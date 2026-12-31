@@ -41,6 +41,14 @@ function Run([string]$script, [string[]]$with) {
     $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script @with 2>&1 | ForEach-Object { "$_" }
     return [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($out -join "`n") }
 }
+function Run-Line([string]$line) {
+    # powershell.exe with a command line exactly as given, the same from every shell that runs this test
+    $how = New-Object Diagnostics.ProcessStartInfo 'powershell.exe', $line
+    $how.UseShellExecute = $false; $how.RedirectStandardOutput = $true; $how.RedirectStandardError = $true; $how.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($how)
+    $err = $p.StandardError.ReadToEndAsync(); $out = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+    return [pscustomobject]@{ Code = $p.ExitCode; Out = ($out + $err.Result).Trim() }
+}
 function Install([string]$release, [string]$mods, [string[]]$more = @('-SkipProgramCheck')) { return Run (Join-Path $release 'install-vinco.ps1') (@('-Mods', $mods) + $more) }
 function Big([string]$file) {
     # 200 MB, so that a copy of it takes long enough to be cut off
@@ -218,6 +226,11 @@ try {
             Check ($r.Code -eq 0 -and ($r.Out -match 'Changed since VINCO was installed, .*: scripts\\better-life\\main\.lua, scripts\\taxi\\main\.lua\.') -eq ($v -eq '1.0.1') -and $r.Out -notmatch "not VINCO's") "changed, ${v}: $($r.Out)"
             Test-Installed $m $later "changed, $v"
         }
+        # a text of a language somebody made better: kept, and said
+        $words = New-Mods 'changed-words'; $texts = @{ 'VINCO/lang/xx.txt' = "Open => Auf`n" }
+        [void](Install (New-Release '1.0.0' $texts) $words); Put (Join-Path $words 'VINCO\lang\xx.txt') 'better words'; Start-Sleep -Milliseconds 1050
+        $r = Install (New-Release '1.0.1' $texts) $words
+        Check ($r.Code -eq 0 -and $r.Out -match 'Changed since VINCO was installed, .*VINCO\\lang\\xx\.txt' -and @(Get-ChildItem (Join-Path $words 'VINCO-backups\changed-files-*\VINCO\lang\xx.txt') | Where-Object { (Text $_.FullName) -eq 'better words' }).Count -eq 1) "changed words: $($r.Out)"
         $b = Join-Path $m "VINCO-backups\$(Backups $m 'changed-files-*')\scripts"
         Check ((Text "$b\taxi\main.lua") -eq 'my own work' -and (Text "$b\better-life\main.lua") -eq 'laid over it' -and @(Get-ChildItem $b -File -Recurse).Count -eq 2) 'changed: four updates later both files are there, and only they'
         Put (Join-Path $m 'scripts\taxi\main.lua') 'work after it'; Start-Sleep -Milliseconds 1050
@@ -313,7 +326,7 @@ try {
         for ($i = 0; $i -lt 4; $i++) { Start-Sleep -Milliseconds 1050; $r = Install $(if ($i % 2) { $one } else { $two }) $m; Check ($r.Code -eq 0) "same names, update ${i}: $($r.Out)" }
         foreach ($f in $theirs.Keys) { Check ((Text (Join-Path $m "scripts\$f")) -eq $theirs[$f]) "same names, four updates later: $f is as it was" }
         Check ((Tree (Join-Path $m 'scripts\taxi')) -eq $taxi) 'same names, four updates later: the taxi is as it was'
-        Check ((Text (Join-Path $m 'scripts\economy\store.json')) -eq 'saved in 0.10.0' -and (Backups $m '0.10.0-*').Count -eq 0) 'four updates later the backup of 0.10.0 is gone, but not what our old mods have saved'
+        Check ((Text (Join-Path $m 'scripts\economy\store.json')) -eq 'saved in 0.10.0' -and @(Backups $m '0.10.0-*').Count -eq 1) 'four updates later the backup of 0.10.0 stays, it has no list of what is ours, and so does what our old mods have saved'
 
         # ---- our old map-markers: the one manifest of ours that does not name VINCO alone as its author. Only this folder, only this line
         $line = 'author = ViceHook (MIT), built into VINCO'
@@ -395,7 +408,8 @@ try {
         Rename-Item (Join-Path $m 'VINCOHook.dll') 'VINCOHook.dll.disabled'
         for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Milliseconds 1050; $r = Install $(if ($i % 2) { $one } else { $two }) $m; Check ($r.Code -eq 0) "again ${i}: $($r.Out)" }
         Check (-not (Test-Path (Join-Path $m 'VINCOHook.dll.disabled')) -and (Test-Path (Join-Path $m 'VINCOHook.dll'))) 'update: one hook file, not a second one that is switched off'
-        $b = Backups $m | Where-Object { $_ -notlike '*-rolled-back' -and $_ -notlike '*-restored' }
+        $b = @(Backups $m | Where-Object { $_ -notlike '*-rolled-back' -and $_ -notlike '*-restored' })
+        $unsure = @($b | Where-Object { -not (Test-Path (Join-Path $m "VINCO-backups\$_\VINCO\VINCO-FILES.txt")) }); $b = @($b | Where-Object { (Test-Path (Join-Path $m "VINCO-backups\$_\VINCO\VINCO-FILES.txt")) })
         Check ($b.Count -eq 3) "the newest three backups stay ($($b -join ', '))"
     }
 
@@ -460,7 +474,7 @@ try {
         Check ($r.Code -eq 0 -and $r.Out -match 'Put back: 0\.10\.0-' -and (Tree $m) -eq $before) "own folder: back takes the real backup: $($r.Out) $(Differences $before (Tree $m))"
         for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Milliseconds 1050; $r = Install $(if ($i % 2) { $one } else { $two }) $m; Check ($r.Code -eq 0) "own folder, update ${i}: $($r.Out)" }
         foreach ($d in $own) { Check ((Text (Join-Path $m "VINCO-backups\$d\SAVE1.bin")) -eq 'precious') "own folder: five updates later $d is there" }
-        Check ((Text (Join-Path $m 'VINCO-backups\zz-new\SAVE2.bin')) -eq 'precious' -and (Test-Path (Join-Path $m 'VINCO-backups\my-empty')) -and @(Backups $m '*0-2026*' | Where-Object { $_ -notmatch 'rolled|restored' }).Count -le 3) 'own folder: the others too, and old backups go'
+        Check ((Text (Join-Path $m 'VINCO-backups\zz-new\SAVE2.bin')) -eq 'precious' -and (Test-Path (Join-Path $m 'VINCO-backups\my-empty')) -and @(Backups $m '*0-2026*' | Where-Object { $_ -notmatch 'rolled|restored' -and (Test-Path (Join-Path $m "VINCO-backups\$_\VINCO\VINCO-FILES.txt")) }).Count -le 3) 'own folder: the others too, and old backups go'
         for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Milliseconds 1050; [void](Install $(if ($i % 2) { $one } else { $two }) $m); $r = Install $one $m @('-Rollback', '-SkipProgramCheck'); Check ($r.Code -eq 0) "own folder, there and back ${i}: $($r.Out)" }
         $b = @(Backups $m '*-rolled-back' | Where-Object { $_ -notlike 'my-saves*' }) + @(Backups $m '*-restored' | Where-Object { $_ -ne '1.0.0-20201231-120000-restored' })
         Check ($b.Count -eq 3) "own folder: of what rollbacks left the newest three stay ($($b -join ', '))"
@@ -612,7 +626,12 @@ try {
         # ---- a list somebody changed must not reach files of the player or other folders
         $m = New-Mods 'evil'; [void](Install $one $m)
         $aim = Join-Path (Split-Path $m) 'saves.txt'; Put $aim 'save'; Put (Join-Path $m 'VINCO\VINCO_Settings.ini') 'mine'; Put (Join-Path $m 'Other.asi') 'other'; Put (Join-Path $m 'scripts\taxi\store.json') 'fares'
-        $players = 'VINCO\VINCO_Launch.png', 'VINCO\VINCO_Launch.jpg', 'VINCO\VINCO_Cars.txt', 'VINCO\VINCO_Catalog.tsv', 'VINCO\VINCO_Mods.json', 'scripts\taxi\store.before-reset.json', 'scripts\taxi\store.before-test.json', 'scripts\taxi\store.json.bad'
+        $players = 'VINCO\VINCO_Launch.png', 'VINCO\VINCO_Launch.jpg', 'VINCO\VINCO_Cars.txt', 'VINCO\VINCO_Catalog.tsv', 'VINCO\VINCO_Mods.json', 'scripts\taxi\store.before-reset.json', 'scripts\taxi\store.before-test.json', 'scripts\taxi\store.json.bad',
+            'VINCO\VINCO_TestReports.txt', 'VINCO\VINCO_Faults.txt', 'VINCO\sent-reports\sent-2026-12-25_18-02-11.txt', 'VINCO\reports-to-send\report-2026-12-25_18-02-11.txt'  # the yes to the test reports and the player's copies of them
+        # ... and everything else the menu writes beside itself while somebody plays: the mods' data of each save, the own radio, the profiles, the account book
+        $players += 'VINCO\reports-preview\would-send-2026-12-25_18-02-11.txt', 'VINCO\save-states\states.txt', 'VINCO\keep-round\whole.txt', 'VINCO\keep-round.txt', 'VINCO\keep-round-owed.txt', 'VINCO\account-book.txt',
+            'VINCO\VINCO_ModProfileBefore.json', 'VINCO\VINCO_ModProfiles\mine.json', 'VINCO\VINCO_PartsRefused.tsv', 'VINCO\VINCO_RadioFile.txt', 'VINCO\VINCO_RadioFile-test.txt', 'VINCO\VINCO_RadioVolume.txt',
+            'VINCO\VINCO_TestRounds.txt', 'VINCO\radio\song.mp3', 'VINCO\radio-test\tone.wav'
         foreach ($f in $players) { Put (Join-Path $m $f) "mine: $f" }
         Put (Join-Path $m 'VINCO\VINCO-FILES.txt') ((Text (Join-Path $m 'VINCO\VINCO-FILES.txt')) + ((@('../saves.txt', 'VINCO/../../saves.txt', $aim, 'VINCO/VINCO_Settings.ini', 'Other.asi', 'scripts/taxi/store.json') + ($players -replace '\\', '/') | ForEach-Object { "$zero  $_" }) -join "`r`n"))
         $r = Install $two $m
@@ -648,7 +667,11 @@ try {
         $m = New-Mods 'a layer [1] & more'
         Put (Join-Path (Split-Path $m) 'vodka.exe') 'layer'
         $r = Install $one (Split-Path $m); Check ($r.Code -eq 1 -and $r.Out -match 'folder of the layer') "the folder of the layer: $($r.Out)"
-        $r = Install $one "$m\"; Check ($r.Code -eq 1 -and $r.Out -match 'without a backslash') "a backslash before the quote, more behind it: $($r.Out)"
+        # The line as somebody types it in cmd.exe: "...\mods\" -SkipProgramCheck arrives as one damaged word, and the installer says so. The line is
+        # handed over as it is, because the shells put it together differently: Windows PowerShell leaves the backslash alone, PowerShell 7 doubles it
+        # (then the folder arrives whole, and the installer installs: the next check).
+        $r = Run-Line "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $one 'install-vinco.ps1')`" -Mods `"$m\`" -SkipProgramCheck"
+        Check ($r.Code -eq 1 -and $r.Out -match 'without a backslash') "a backslash before the quote, more behind it: $($r.Out)"
         $r = Run (Join-Path $one 'install-vinco.ps1') @('-SkipProgramCheck', '-Mods', "$m\"); Check ($r.Code -eq 0) "brackets, blanks and a backslash at the end: $($r.Out)"
         Test-Installed $m $one 'brackets and blanks'
         $m = New-Old "$([char]0xDC)bung $([char]0x5C71)" '0.10.0'  # letters that are not ASCII
@@ -668,16 +691,18 @@ try {
                 return [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($out -join "`n") }
             }
             $repo = Join-Path $Work 'repo'
-            foreach ($f in 'tools\make_release.py', 'tools\install-vinco.ps1', 'tests\old_names_test.py') { Put (Join-Path $repo $f) (Text (Join-Path $Root $f)) }
+            foreach ($f in 'tools\make_release.py', 'tools\own_mods.py', 'tools\file_check.py', 'tools\mods_pack.py', 'tools\sign_mods.py', 'tools\install-vinco.ps1', 'tests\old_names_test.py') { Put (Join-Path $repo $f) (Text (Join-Path $Root $f)) }
             foreach ($f in 'LICENSE.md', 'LICENSE-EXPLAINED.md', 'NOTICE.md', 'CREDITS.md', 'docs\lua-api.md') { Put (Join-Path $repo $f) "text of $f" }
             Put (Join-Path $repo 'docs\FEATURES.md') 'Rows listed: 533. Stable: 1. Lab: 2.'
             $bin = Join-Path $repo 'package\bin'
             foreach ($f in 'VINCOHook.dll', 'VINCO\VINCO.asi', 'VINCO\VincoStudio.dll', 'VINCO\VINCO_BaseCatalog.tsv', 'VINCO\VINCO_ModelNames.tsv', 'VINCO\VINCO_Thumbs.tsv', 'VINCO\VINCO_Logo.png', 'VINCO\VINCO_Speedo.png', 'VINCO\lang\de.txt',
-                'VINCO\lang\es.txt', 'VINCO\mapnames\10-leonida.tsv', 'VINCO\thumbs\vehicle_0.webp', 'VINCO\thumbs\ped_0.webp', 'scripts\better-life\main.lua', 'scripts\better-life\parts\needs\main.lua', 'scripts\taxi\main.lua') { Put (Join-Path $bin $f) "built: $f" }
+                'VINCO\lang\es.txt', 'VINCO\mapnames\10-leonida.tsv', 'VINCO\foreign\ViceHook.dll', 'VINCO\thumbs\vehicle_0.webp', 'VINCO\thumbs\ped_0.webp', 'scripts\better-life\main.lua', 'scripts\better-life\parts\needs\main.lua', 'scripts\taxi\main.lua') { Put (Join-Path $bin $f) "built: $f" }
             Put (Join-Path $bin 'scripts\taxi\manifest.ini') "id = taxi`nname = Taxi fares`n"; Put (Join-Path $bin 'scripts\taxi\store.json') 'somebody played with the package'
             foreach ($f in 'store.json.bad', 'store.before-reset.json', 'store.before-test.json') { Put (Join-Path $bin "scripts\taxi\$f") 'somebody played with the package' }
+            Put (Join-Path $repo 'tests-in-game\README.md') 'the guide for testers'
+            foreach ($f in 'taxi\test.lua', 'better-life\parts\home\rooms_test.lua', 'probe\test.lua') { Put (Join-Path $repo "mods-builtin\scripts\$f") 'a test' }
             $out = Join-Path $Work 'out'
-            $make = @((Join-Path $repo 'tools\make_release.py'), '--version', '1.0.0', '--tests', '77', '--no-gate', '--out')
+            $make = @((Join-Path $repo 'tools\make_release.py'), '--version', '1.0.0', '--tests', '77', '--no-gate', '--no-test-version', 'this is a test of the packer', '--out')
             $r = Python ($make + $out)
             Check ($r.Code -eq 0) "make_release: $($r.Out)"
             Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -694,6 +719,23 @@ try {
             Check ($install.Contains('Delete VINCOHook.dll and the folder VINCO from the mods folder.') -and $install.Contains('the 2 mods of VINCO') -and $install.Contains('better-life, taxi.') -and $install.Contains('LICENSE.md')) "INSTALL.txt: $install"
             $sums = Text (Join-Path $out 'SHA256SUMS.txt')
             Check ($sums.Contains("$(Sum (Join-Path $out 'VINCO-1.0.0-win64.zip'))  VINCO-1.0.0-win64.zip")) 'SHA256SUMS.txt: the zip'
+            $pack = [IO.Compression.ZipFile]::OpenRead((Join-Path $out 'VINCO-1.0.0-mod-tests.zip'))
+            $inside = @($pack.Entries | ForEach-Object { $_.FullName } | Sort-Object); $pack.Dispose()
+            Check (($inside -join ' ') -eq (@('CREDITS.md', 'LICENSE-EXPLAINED.md', 'LICENSE.md', 'NOTICE.md', 'TESTS-IN-GAME.md', 'mods/scripts/better-life/parts/home/rooms_test.lua', 'mods/scripts/taxi/test.lua' | Sort-Object) -join ' ')) "the tests of the mods, without the Game probe: $inside"
+            Check ($sums.Contains("$(Sum (Join-Path $out 'VINCO-1.0.0-mod-tests.zip'))  VINCO-1.0.0-mod-tests.zip")) 'SHA256SUMS.txt: the tests of the mods'
+            # the mods alone, for a menu that is installed already (more: tests/mods_only_test.py)
+            $pack = [IO.Compression.ZipFile]::OpenRead((Join-Path $out 'VINCO-1.0.0-mods-only.zip'))
+            $inside = @($pack.Entries | ForEach-Object { $_.FullName } | Sort-Object); $pack.Dispose()
+            Check (($inside -join ' ') -eq (@('CREDITS.md', 'LICENSE-EXPLAINED.md', 'LICENSE.md', 'NOTICE.md', 'READ-ME-MODS-ONLY.txt', 'install-vinco.ps1', 'mods/VINCO/VINCO-MODS.txt', 'mods/scripts/better-life/main.lua',
+                'mods/scripts/better-life/parts/needs/main.lua', 'mods/scripts/taxi/main.lua', 'mods/scripts/taxi/manifest.ini' | Sort-Object) -join ' ')) "only the mods: $inside"
+            Check ($sums.Contains("$(Sum (Join-Path $out 'VINCO-1.0.0-mods-only.zip'))  VINCO-1.0.0-mods-only.zip")) 'SHA256SUMS.txt: only the mods'
+            Check ($names -contains 'mods\VINCO\VINCO-MODS.txt' -and $list.Contains("$(Sum (Join-Path $dir 'mods\VINCO\VINCO-MODS.txt'))  VINCO/VINCO-MODS.txt")) 'zip: the list of the mods, and the list of files names it'
+            # the engine for plugins made for other loaders is a download of its own
+            Check (-not ($names -like '*foreign*') -and -not $list.Contains('foreign/')) 'zip: without the part for other loaders'
+            $pack = [IO.Compression.ZipFile]::OpenRead((Join-Path $out 'VINCO-1.0.0-other-loaders.zip'))
+            $inside = @($pack.Entries | ForEach-Object { $_.FullName } | Sort-Object); $pack.Dispose()
+            Check (($inside -join ' ') -eq (@('CREDITS.md', 'LICENSE-EXPLAINED.md', 'LICENSE.md', 'NOTICE.md', 'READ-ME-OTHER-LOADERS.txt', 'mods/VINCO/foreign/ViceHook.dll' | Sort-Object) -join ' ')) "the part for other loaders: $inside"
+            Check ($sums.Contains("$(Sum (Join-Path $out 'VINCO-1.0.0-other-loaders.zip'))  VINCO-1.0.0-other-loaders.zip")) 'SHA256SUMS.txt: the part for other loaders'
             foreach ($f in $names) { Check ($sums.Contains("$(Sum (Join-Path $dir $f))  $($f.Replace('\', '/'))")) "SHA256SUMS.txt: $f" }
             $notes = Text (Join-Path $out 'RELEASE-NOTES.md')
             Check ($notes.Contains('Taxi fares') -and $notes.Contains('533 menu rows') -and $notes.Contains('/blob/main/LICENSE.md') -and $notes -notmatch 'LICENSE-Kerosene|\{\w+\}') 'RELEASE-NOTES.md'
@@ -702,23 +744,42 @@ try {
             Test-Installed $m $dir 'the made release'
             $r = Install $dir $m @('-Rollback', '-SkipProgramCheck')
             Check ($r.Code -eq 0 -and (Tree $m) -eq $before) "the made release, back: $($r.Out) $(Differences $before (Tree $m))"
+            $m = New-Mods 'other-loaders'; $part = Join-Path $m 'VINCO\foreign\ViceHook.dll'
+            [void](Install $dir $m); Put $part 'the extra download'
+            $r = Install $dir $m
+            Check ($r.Code -eq 0 -and (Text $part) -eq 'the extra download') "an update leaves the extra download where it is, and it is no other hook: $($r.Out)"
             # a page of its own for the release
             Put (Join-Path $repo 'docs\releases\1.0.0.md') "# VINCO 1.0.0`n`nThe text.`n"
             $r = Python ($make + (Join-Path $Work 'out-no-notice'))
             Check ($r.Code -ne 0 -and $r.Out -match 'does not end with the notice') "release page without the notice about the licence: $($r.Out)"
+            $part = Join-Path $bin 'VINCO\foreign\ViceHook.dll'; $engine = Text $part; Remove-Item $part
+            $r = Python ($make + (Join-Path $Work 'out-no-part')); Check ($r.Code -ne 0 -and $r.Out -match 'no-other-loaders') "the part for other loaders is missing: $($r.Out)"
+            Put $part $engine
             $page = Text (Join-Path $Root 'docs\releases\1.0.0.md')  # the notice in the words of the real page
             Put (Join-Path $repo 'docs\releases\1.0.0.md') "# VINCO 1.0.0`n`nThe text.`n`n$($page.Substring($page.LastIndexOf('> [!IMPORTANT]')))"
             $r = Python ($make + (Join-Path $Work 'out2')); $notes = Text (Join-Path $Work 'out2\RELEASE-NOTES.md')
             Check ($r.Code -eq 0 -and $notes.StartsWith('# VINCO 1.0.0') -and $notes.Contains('all 77 test programs') -and $notes.TrimEnd().EndsWith('LICENSE-EXPLAINED.md)')) "release page: $($r.Out)"
             # what it refuses
             foreach ($case in @(('scripts\taxi\main.lua', 'reads ViceMenu_Settings.ini', 'before 1\.0\.0'), ('VINCO\ViceHook_Workshop.tsv', 'x', 'before 1\.0\.0'), ('VINCO.asi', 'an old build', 'Rests of an older build'),
-                ('VINCO\VINCO_Settings.ini', 'mine', 'belongs to a player'), ('VINCO\logs\a.log', 'mine', 'belongs to a player'), ('VINCO\VINCO_Cars.txt', 'mine', 'belongs to a player'), ('VINCO\VINCO_Launch.png', 'mine', 'belongs to a player'), ('VINCO\VINCO_Launch.jpg', 'mine', 'belongs to a player'), ('VINCO\VINCO_Backups\a.txt', 'mine', 'belongs to a player'))) {
+                ('VINCO\VINCO_Settings.ini', 'mine', 'belongs to a player'), ('VINCO\logs\a.log', 'mine', 'belongs to a player'), ('VINCO\VINCO_Cars.txt', 'mine', 'belongs to a player'), ('VINCO\VINCO_Launch.png', 'mine', 'belongs to a player'), ('VINCO\VINCO_Launch.jpg', 'mine', 'belongs to a player'), ('VINCO\VINCO_Backups\a.txt', 'mine', 'belongs to a player'), ('VINCO\content\harbour\package.ini', 'mine', 'belongs to a player'), ('VINCO\VINCO_TestReports.txt', 'mine', 'belongs to a player'), ('VINCO\VINCO_Faults.txt', 'mine', 'belongs to a player'), ('VINCO\sent-reports\sent-2026-12-25_18-02-11.txt', 'mine', 'belongs to a player'), ('VINCO\reports-to-send\report-2026-12-25_18-02-11.txt', 'mine', 'belongs to a player'),
+                ('VINCO\reports-preview\would-send-2026-12-25_18-02-11.txt', 'mine', 'belongs to a player'), ('VINCO\save-states\states.txt', 'mine', 'belongs to a player'), ('VINCO\keep-round\whole.txt', 'mine', 'belongs to a player'),
+                ('VINCO\keep-round.txt', 'mine', 'belongs to a player'), ('VINCO\keep-round-owed.txt', 'mine', 'belongs to a player'), ('VINCO\account-book.txt', 'mine', 'belongs to a player'), ('VINCO\VINCO_ModProfileBefore.json', 'mine', 'belongs to a player'),
+                ('VINCO\VINCO_ModProfiles\mine.json', 'mine', 'belongs to a player'), ('VINCO\VINCO_PartsRefused.tsv', 'mine', 'belongs to a player'), ('VINCO\VINCO_RadioFile.txt', 'mine', 'belongs to a player'), ('VINCO\VINCO_RadioFile-test.txt', 'mine', 'belongs to a player'),
+                ('VINCO\VINCO_RadioVolume.txt', 'mine', 'belongs to a player'), ('VINCO\VINCO_TestRounds.txt', 'mine', 'belongs to a player'), ('VINCO\radio\song.mp3', 'mine', 'belongs to a player'), ('VINCO\radio-test\tone.wav', 'mine', 'belongs to a player'))) {
                 $at = Join-Path $bin $case[0]; $was = if (Test-Path $at) { Text $at } else { $null }
                 Put $at $case[1]
                 $r = Python ($make + (Join-Path $Work 'out3'))
                 Check ($r.Code -ne 0 -and $r.Out -match $case[2] -and -not (Test-Path (Join-Path $Work 'out3\VINCO-1.0.0-win64.zip'))) "refused, $($case[0]): $($r.Out)"
                 if ($null -eq $was) { Remove-Item $at } else { Put $at $was }
             }
+            foreach ($case in @(('scripts\taxi\test.lua', 'a test', 'tests of the mods'), ('scripts\probe\rounds.txt', 'questions', 'tests of the mods'), ('VINCO\VINCO.asi', 'with VINCO-TEST-VERSION in it', 'is the test version'))) {
+                $at = Join-Path $bin $case[0]; $was = if (Test-Path $at) { Text $at } else { $null }
+                Put $at $case[1]; $r = Python ($make + (Join-Path $Work 'out3'))
+                Check ($r.Code -ne 0 -and $r.Out -match $case[2] -and -not (Test-Path (Join-Path $Work 'out3\VINCO-1.0.0-win64.zip'))) "refused, for testers only, $($case[0]): $($r.Out)"
+                if ($null -eq $was) { Remove-Item $at } else { Put $at $was }
+            }
+            $r = Python (@($make | Where-Object { $_ -notin '--no-test-version', 'this is a test of the packer' }) + (Join-Path $Work 'out3'))
+            Check ($r.Code -ne 0 -and $r.Out -match 'build-test-version' -and -not (Test-Path (Join-Path $Work 'out3\VINCO-1.0.0-win64.zip'))) "refused, no test version and no reason: $($r.Out)"
             Rename-Item (Join-Path $repo 'CREDITS.md') 'c'; $r = Python ($make + (Join-Path $Work 'out3')); Rename-Item (Join-Path $repo 'c') 'CREDITS.md'
             Check ($r.Code -ne 0 -and $r.Out -match 'CREDITS\.md') "refused, no credits page: $($r.Out)"
             Rename-Item (Join-Path $bin 'VINCOHook.dll') 'x'; $r = Python ($make + (Join-Path $Work 'out3')); Rename-Item (Join-Path $bin 'x') 'VINCOHook.dll'

@@ -33,11 +33,11 @@ int main() {
     dead.alive = false;
     is("dead", a, dead, "player_died{}");
     is("still dead", dead, dead, "");
-    is("alive again", dead, a, "player_spawned{}");
+    is("alive again", dead, a, "player_spawned{\"why\":\"death\"}");
     Seen otherDead = on(2);
     otherDead.alive = false;
     is("a new ped that is dead at once", a, otherDead, "player_spawned{} player_died{}");
-    is("dead, then another ped alive: one event", dead, on(2), "player_spawned{}");
+    is("dead, then another ped alive: one event", dead, on(2), "player_spawned{\"why\":\"death\"}");
     Seen car = a;
     car.inVehicle = true;
     is("in a vehicle", a, car, "entered_vehicle{}");
@@ -46,7 +46,7 @@ int main() {
     carDead.alive = false;
     is("dead at the wheel: a dead player is in no vehicle", car, carDead, "player_died{} left_vehicle{}");
     is("the dead one is lifted out: nothing new", carDead, dead, "");
-    is("alive again in a vehicle", dead, car, "player_spawned{} entered_vehicle{}");
+    is("alive again in a vehicle", dead, car, "player_spawned{\"why\":\"death\"} entered_vehicle{}");
     Seen two = a;
     two.stars = 2;
     is("stars", a, two, "wanted_changed{\"level\":2,\"was\":0}");
@@ -57,6 +57,26 @@ int main() {
     is("menu closed", menu, a, "menu_closed{}");
     Seen all = on(3);
     all.inVehicle = all.menuOpen = true, all.stars = 5;
-    is("all at once, always in this order", dead, all, "player_spawned{} entered_vehicle{} wanted_changed{\"level\":5,\"was\":0} menu_opened{}");
+    is("all at once, always in this order", dead, all, "player_spawned{\"why\":\"death\"} entered_vehicle{} wanted_changed{\"level\":5,\"was\":0} menu_opened{}");
+    // Why the player came (2026-12-26): said only where it is safe, and never a wrong word.
+    const auto as = [&](uint64_t ped, int body, bool screen = false, bool alive = true) {
+        Seen s = on(ped);
+        s.body = body, s.screen = screen, s.alive = alive;
+        return s;
+    };
+    const std::string load = "player_spawned{\"why\":\"load\"}", death = "player_spawned{\"why\":\"death\"}", change = "player_spawned{\"why\":\"switch\"}", none = "player_spawned{}";
+    is("why: a loading screen, the same character: a load", as(1, 0), as(2, 0, true), load);
+    is("why: the same in a body that nobody knows", as(1, -1), as(2, -1, true), load);
+    is("why: a loading screen and the other character: a save of the other one, or a change with such a screen - not said", as(1, 0), as(2, 1, true), none);
+    is("why: a loading screen after a death: not said", as(1, 0, false, false), as(2, 0, true), none);
+    is("why: dead, then alive without a loading screen: a death", as(1, 1, false, false), as(2, 1), death);
+    is("why: the same ped alive again: a death", as(1, 1, false, false), as(1, 1), death);
+    is("why: dead, then the other character: not said", as(1, 0, false, false), as(2, 1), none);
+    is("why: Jason becomes Lucia, alive, no loading screen: a change of the character", as(1, 0), as(2, 1), change);
+    is("why: and back", as(1, 1), as(2, 0), change);
+    is("why: another ped of the same character, nothing else: not said", as(1, 0), as(2, 0), none);
+    is("why: a borrowed body, into it and out of it: not said", as(1, 0), as(2, -1), none);
+    is("why: ... out of it", as(1, -1), as(2, 0), none);
+    is("why: a loading screen that changes nobody tells nothing", as(1, 0), as(1, 0, true), "");
     return vtest::finish("eventstest");
 }

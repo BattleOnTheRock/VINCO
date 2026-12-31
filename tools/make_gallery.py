@@ -104,8 +104,14 @@ class Words:
         return self.of[lang].get(text, text)
 
 
+LOOK = 1  # the look of the walks (menu/theme.h): 1 Studio, whose places the crops of the gallery know, 2 Modern. tests/page_fit_test.py sets it
+
+
 def go(words, lang, group, tab=None):
-    """Clicks a group in the sidebar and a tab above the page."""
+    """Clicks a group in the sidebar and a tab above the page; in the look Modern a tab at the top and a page on the left."""
+    if LOOK == 2:
+        steps = [("clickin", 330, 32, 1820, 108, words.upper(lang, group)), ("settle", 15)]
+        return steps + ([("clickin", 24, 216, 256, 720, words.text(lang, tab)), ("settle", 30)] if tab else [])
     steps = [("clickin", 0, 0, 240, 900, words.upper(lang, group)), ("settle", 15)]
     if tab:
         steps += [("clickin", 240, 165, 1500, 215, words.upper(lang, tab)), ("settle", 30)]
@@ -119,7 +125,7 @@ TABS = [("ME", "Vitals"), ("ME", "Moves"), ("ME", "Wanted"), ("ME", "Look"), ("M
         ("WORLD", "Time & weather"), ("WORLD", "City"), ("WORLD", "Build"),
         ("RESEARCH", "Discovery"), ("RESEARCH", "Libraries"), ("RESEARCH", "Explorer"), ("RESEARCH", "Signals"),
         ("SETTINGS", "Menu"), ("SETTINGS", "Labs"), ("SETTINGS", "System"), ("SETTINGS", "About"),
-        ("SETTINGS", "Release test")]
+        ("SETTINGS", "Release test")]  # this tab is in the test version only: --build build-test (tools/build-test-version.ps1)
 CAR_TABS = [("VEHICLE", "This vehicle"), ("VEHICLE", "Handling"), ("VEHICLE", "Garage"), ("VEHICLE", "Workshop"),
             ("VEHICLE", "Hangar")]
 
@@ -235,7 +241,7 @@ class Maker:
         library = [self.args.library_data / f for f in LIBRARY_FILES] if self.args.library_data else []
         run = install_menu(self.work / "run" / name, ROOT, self.build / "Release" / "VINCO.asi", [f for f in library if f.is_file()])
         (run / "VINCO_Theme.ini").write_text(f"theme={options.get('theme', 0)}\nstyle={options.get('style', 0)}\nbarplay=1\n"
-                                                f"look=1\nskin={options.get('skin', 0)}\nmodlib=0\n")
+                                                f"look={LOOK}\nlooks=3\nskin={options.get('skin', 0)}\nmodlib=0\n")
         (run / "VINCO_Launch.ini").write_text(f"lang={lang}\nshow=0\nsetup=1\n")
         if options.get("labs"):
             (run / "VINCO_Unlock.ini").write_text("unlock=1\n")

@@ -54,7 +54,8 @@ def number_of(name, sdk, by_name):
 
 def lost_natives(names, called, sdk, db):
     """Of these names the ones whose native is not called any more, with the reason."""
-    by_name = {name: number for number, name in db.items()}
+    by_name = {name.split("::", 1)[1]: number for name, number in sdk.items()}  # the old names as well, which go on working
+    by_name.update({name: number for number, name in db.items()})
     out = []
     for name in sorted(names):
         number = number_of(name, sdk, by_name)
@@ -98,7 +99,7 @@ def main():
         if f"native\t{name}" in want or name not in lost_natives_names([name], called, db):
             print(f"regression_test: {name} is called or listed again, so its reason in GONE is out of date: {reason}")
             lost.append(name)
-    names_in_db = set(db.values())
+    names_in_db = set(db.values()) | {name.split("::", 1)[1] for name, number in un.sdk_map().items() if number in db}
     for n in sorted(natives):
         name = n.split("\t", 1)[1]
         short = name.split("::", 1)[1]

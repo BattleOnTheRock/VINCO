@@ -29,7 +29,7 @@ int wmain(int argc, wchar_t** argv) {
     std::ofstream(menu / "VINCO_Launch.ini", std::ios::binary) << "lang=en\nshow=0\nsetup=1\n";
     std::ofstream(menu / "VINCO_Unlock.ini", std::ios::binary) << "unlock=1\n";  // Labs
     // A click on a text that is not there ends the renderer with 10; a picture's texts are in pages.tsv.
-    std::ofstream(work / "steps.txt", std::ios::binary) << "weapon\t0x298D4E30\nsettle\t300\nclick\tINVENTORY\nsettle\t15\nclick\tWORKSHOP\nsettle\t20\nclick\tANY WEAPON  \xE2\x80\xBA\nsettle\t120\nshot\tpage.png\n"
+    std::ofstream(work / "steps.txt", std::ios::binary) << "weapon\t0x298D4E30\nsettle\t300\nclick\tINVENTORY\nsettle\t15\nclick\tWorkshop\nsettle\t20\nclick\tANY WEAPON  \xE2\x80\xBA\nsettle\t120\nshot\tpage.png\nkey\tNUM8\nsettle\t20\nshot\tend.png\n"
                                                            "key\tESC\nsettle\t20\nclick\tOPEN\nsettle\t90\nkey\tNUM*\nsettle\t30\nshot\tstudio.png\n"
                                                            "click\tHandguard\nsettle\t10\nshot\tguard.png\nclick\tRail plate\nsettle\t10\nshot\trail.png\nclick\tMore\nsettle\t10\nshot\tmore.png\n";
     SetEnvironmentVariableW(L"VH_RENDER_WEAPON", L"0x298D4E30");
@@ -43,7 +43,7 @@ int wmain(int argc, wchar_t** argv) {
     for (std::string text; std::getline(pages, text);) shown[text.substr(0, text.find('\t'))] = text;
     const auto has = [&](const char* picture, const char* text) { return shown[picture].find(text) != std::string::npos; };
     for (const char* row : {"Vorderschaft: Long one", "Handguard: Ribbed one", "Rail plate: Flat one", "Schlitten: Polished one", "Magazine: Extended"})
-        vtest::check(std::string("the page has the row ") + row, has("page.png", row), shown["page.png"]);
+        vtest::check(std::string("the page has the row ") + row, has("page.png", row) || has("end.png", row), shown["page.png"] + "\n" + shown["end.png"]);  // NUM 8 on the first row: the end of the list
     vtest::check("the tab Handguard: both places, by the word and with the game's name",
                  has("guard.png", "Long one") && has("guard.png", "Vorderschaft") && has("guard.png", "Ribbed one") && !has("guard.png", "Flat one"), shown["guard.png"]);
     vtest::check("the tab Rail plate", has("rail.png", "Flat one") && !has("rail.png", "Long one"), shown["rail.png"]);

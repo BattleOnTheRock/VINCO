@@ -423,6 +423,16 @@ constexpr int kShoreATick = 8;          // each asks once for ground and up to f
 constexpr float kGoldenTurn = 2.39996323f;  // radians
 constexpr float kAboveWater = 1.f;      // the shore has to be this much higher than the water: waves
 
+// The way off a roof.
+constexpr float kRoof = 4.f;            // m over the height of the goal, and over the street
+constexpr float kStreetFar = 150.f;     // m from the goal
+constexpr float kCovered = 2.5f;        // m: with the topmost ground so far over a street there is a bridge or a roof over it
+constexpr float kKerb = 6.f, kPavement = 25.f;  // m from the middle of the road: beside it, and as far a pavement may be
+constexpr int kYardPlaces = 351;         // (kStreetFar / kShoreGrain) squared: no street, so open ground at the height of the goal
+constexpr float kYardFlat = 0.6f, kYardStep = 1.5f;  // m: so even the ground has to be so far round it
+constexpr float kEdge = 3.f, kEdgeStep = 2.f;        // m: a roof ends in a drop like that within one step, a hill does not
+constexpr uint64_t kStreetWait = 3000, kStreetEach = 250;  // ms: the ground there may still be loading
+
 struct Trip {
     enum class Leg { none, held, watched };
     Leg leg = Leg::none;
@@ -448,11 +458,17 @@ struct Trip {
     int shoreNext = 1;
     float middleX = 0.f, middleY = 0.f, middleGround = 0.f;  // round which it is looked for
 
+    bool street = false, streetDone = false;  // off a roof, onto a street
+    uint64_t streetFrom = 0, streetNext = 0;
+    int yardNext = 0;            // the how many-eth place beside the building is tried; 0: a street is still looked for
+    bool yard = false;           // set down there
+
     bool blind = false;          // let go without ground
     bool second = false;
     Vector3 landed;
     uint64_t watchUntil = 0;
 } g_trip;
+Landing g_landing;
 
 struct Stand {
     float z = 0.f;               // the ground or the surface of the water
@@ -504,6 +520,8 @@ void setDown(Trip& t, float z, const std::string& message, uint64_t now) {
 }
 std::string arrivedText(const Trip& t, const Stand& s) {
     std::string text = "Teleported to " + t.name + s.where;
+    if (t.street && g_landing.street) return text + put(" (nearest street, %ld m)", std::lround(onTheMap(t.x - t.goal.x, t.y - t.goal.y)));
+    if (t.yard) return text + put(" (nearest open ground, %ld m)", std::lround(onTheMap(t.x - t.goal.x, t.y - t.goal.y)));
     if (t.shore && !s.wet) text += put(" (nearest dry ground, %ld m)", std::lround(onTheMap(t.x - t.goal.x, t.y - t.goal.y)));
     return text;
 }
@@ -545,6 +563,120 @@ bool lookForShore(Trip& t, uint64_t now) {
         return true;
     }
     return false;
+}
+
+// ---- Off a roof -------------------------------------------------------------------------------------------------------
+bool inPuddle(float x, float y, float ground) { return waterAbove(x, y, ground - 0.4f, nullptr); }  // also water that is not deep
+bool openGround(float x, float y, float about, float by, float* z) {  // ground at this height, nothing over it, dry
+    return groundAt(x, y, z) && std::fabs(*z - about) <= by && !inPuddle(x, y, *z);
+}
+struct Road { Vector3 at; float heading = 0.f; };
+bool roadNear(Vector3 from, Road* out) {
+    Out<Vector3> node;
+    Out<float> heading;
+    const bool is = vh::invoke<bool>(0x34DBCCABDC3002B3ull, from, node.cell(), heading.cell(), 1, 3.f, FALSE);  // GET_CLOSEST_VEHICLE_NODE_WITH_HEADING
+    const Vector3 at = node.value();
+    if (lastCall != VINCO_CALL_DONE || !is || !usable(at) || (at.x == 0.f && at.y == 0.f)) return false;
+    *out = {{at.x, at.y, at.z, 0.f}, heading.value()};
+    return true;
+}
+// Where a person stands beside this road: on its pavement, else 6 m to its right, else on it.
+Vector3 besideRoad(const Road& r, float ground) {
+    float z = 0.f;
+    if (host::nativeExists(0x75BE663549E37178ull)) {
+        Out<Vector3> cell;
+        const bool is = vh::invoke<bool>(0x75BE663549E37178ull, r.at, TRUE, cell.cell(), 0);                       // GET_SAFE_COORD_FOR_PED
+        const Vector3 p = cell.value();
+        if (lastCall == VINCO_CALL_DONE && is && usable(p) && onTheMap(p.x - r.at.x, p.y - r.at.y) <= kPavement && std::fabs(p.z - ground) <= kRoof && openGround(p.x, p.y, ground, 2.f, &z)) return {p.x, p.y, z, 0.f};
+    }
+    const float x = r.at.x + kKerb * std::cos(r.heading), y = r.at.y + kKerb * std::sin(r.heading);
+    if (std::isfinite(r.heading) && openGround(x, y, ground, 0.6f, &z)) return {x, y, z, 0.f};
+    return {r.at.x, r.at.y, ground, 0.f};
+}
+enum class Street { found, none, high };  // high: no street lies lower than this, so it is no roof but a hill
+Street lookForStreet(const Trip& t, bool roof, Vector3* out) {
+    if (!host::nativeExists(0x34DBCCABDC3002B3ull)) return Street::none;
+    float best = kStreetFar;
+    Road road;
+    float ground = 0.f;
+    bool any = false, lower = false;
+    // The nearest one may lie under a bridge or be too high: so it is asked from places round the goal as well.
+    for (int i = 0; i < 13; ++i) {
+        const float away = i == 0 ? 0.f : i < 7 ? 45.f : 100.f, turn = 1.0471976f * static_cast<float>(i);
+        Road r;
+        if (!roadNear({t.goal.x + away * std::cos(turn), t.goal.y + away * std::sin(turn), t.goal.z, 0.f}, &r)) continue;
+        const float far_ = onTheMap(r.at.x - t.goal.x, r.at.y - t.goal.y);
+        if (far_ > kStreetFar) continue;
+        any = true;
+        if (roof && t.ground <= r.at.z + kRoof) continue;
+        lower = true;
+        float z = 0.f;
+        if (far_ < best && openGround(r.at.x, r.at.y, r.at.z, kCovered, &z)) best = far_, road = r, ground = z;
+    }
+    if (best >= kStreetFar) return any && !lower ? Street::high : Street::none;
+    *out = t.thing == t.who ? besideRoad(road, ground) : Vector3{road.at.x, road.at.y, ground, 0.f};
+    return Street::found;
+}
+// Between the goal and this place the topmost ground drops like the edge of a roof. Else it is a slope, and you stand on a hill.
+bool edgeBetween(const Trip& t, float x, float y) {
+    const float far_ = onTheMap(x - t.x, y - t.y);
+    float before = t.ground;
+    for (float way = kEdgeStep; way < far_ + kEdgeStep; way += kEdgeStep) {
+        const float part = std::min(way / far_, 1.f);
+        float z = 0.f;
+        if (!groundAt(t.x + (x - t.x) * part, t.y + (y - t.y) * part, &z)) continue;
+        if (before - z > kEdge) return true;
+        before = z;
+    }
+    return false;
+}
+// On a roof and no street near (2026-12-28: the airport, the prison, the observatory): open ground as high as the goal, a few places each tick.
+// True: it is still being looked for, or you are taken there.
+bool toYard(Trip& t, uint64_t now) {
+    for (int i = 0; i < kShoreATick && t.yardNext <= kYardPlaces; ++i) {
+        const float n = static_cast<float>(t.yardNext++), away = kShoreGrain * std::sqrt(n), turn = kGoldenTurn * n;
+        const float x = t.goal.x + away * std::cos(turn), y = t.goal.y + away * std::sin(turn);
+        float z = 0.f, side = 0.f;
+        if (!openGround(x, y, t.goal.z, kRoof, &z)) continue;
+        bool flat = true;
+        for (int k = 0; k < 4 && flat; ++k) flat = groundAt(x + (k < 2 ? kYardStep - 2.f * kYardStep * static_cast<float>(k) : 0.f), y + (k < 2 ? 0.f : kYardStep - 2.f * kYardStep * static_cast<float>(k - 2)), &side) && std::fabs(side - z) <= kYardFlat;
+        if (!flat) continue;
+        t.streetDone = true;
+        if (!edgeBetween(t, x, y)) {
+            host::logLine(put("VINCO: teleport: the ground falls gently to %.1f %.1f %.1f: a hill, it stays", x, y, z));
+            return false;
+        }
+        host::logLine(put("VINCO: teleport: a roof, %.1f m over the goal's height, no street near is free: to open ground at %.1f %.1f %.1f", t.ground - t.goal.z, x, y, z));
+        t.yard = true, t.x = x, t.y = y, t.ground = z, t.foundAt = t.sameSince = now;
+        return true;
+    }
+    if (t.yardNext <= kYardPlaces) return true;
+    t.streetDone = true, g_landing.roof = true;
+    host::logLine(put("VINCO: teleport: the ground is %.1f m over the goal's height, no street near is free and no open ground: it stays", t.ground - t.goal.z));
+    return false;
+}
+// True: it is still being looked for, or you are taken there.
+bool toStreet(Trip& t, uint64_t now) {
+    if (!t.street || t.streetDone) return false;
+    const bool roof = t.ground > t.goal.z + kRoof;
+    if (!roof && !inPuddle(t.x, t.y, t.ground)) return t.streetDone = true, false;
+    if (t.yardNext) return toYard(t, now);
+    if (!t.streetFrom) t.streetFrom = now;
+    if (now < t.streetNext) return true;
+    t.streetNext = now + kStreetEach;
+    Vector3 to;
+    const Street is = lookForStreet(t, roof, &to);
+    if (is == Street::none && now - t.streetFrom < kStreetWait) return true;
+    if (roof && is == Street::none) return t.yardNext = 1, true;
+    t.streetDone = true;
+    if (is != Street::found) {
+        host::logLine(put("VINCO: teleport: %s %.1f m over the goal's height, %s", roof ? "the ground is" : "shallow water,", t.ground - t.goal.z, is == Street::high ? "but no street lies lower: a hill" : "and no street near is free: it stays"));
+        return false;
+    }
+    host::logLine(put("VINCO: teleport: %s %.1f m over the goal's height: to the street at %.1f %.1f %.1f", roof ? "a roof," : "shallow water,", t.ground - t.goal.z, to.x, to.y, to.z));
+    g_landing.street = true;
+    t.x = to.x, t.y = to.y, t.ground = to.z, t.foundAt = t.sameSince = now;
+    return true;
 }
 
 // After a break you are elsewhere, with the same body. Was a save loaded, nothing of it is ours to touch; did the game only move you, our
@@ -608,7 +740,7 @@ void tickHeld(Trip& t, uint64_t now) {
         if (apart(to, t.hold) > kSame) keep(t, to);
     };
     down();
-    if (late) return setDown(t, s.z, arrivedText(t, s), now);
+    if (late) return g_landing.roof = t.street && !t.streetDone && !s.wet && t.ground > t.goal.z + kRoof, setDown(t, s.z, arrivedText(t, s), now);
     if (now - t.sameSince < kSettle) return;
     const bool solid = vh::invoke<bool>(0xAD4630A3414E9FF6ull, t.thing);                                  // HAS_COLLISION_LOADED_AROUND_ENTITY
     if (s.wet && !t.afloat && !t.noShore) {
@@ -616,6 +748,7 @@ void tickHeld(Trip& t, uint64_t now) {
         if (lookForShore(t, now) || t.noShore) s = standOver(t.x, t.y, t.ground), down();
         return;
     }
+    if (!t.shore && !s.wet && toStreet(t, now)) return;
     if (solid || (s.wet && now - t.foundAt >= kSolidWait)) setDown(t, s.z, arrivedText(t, s), now);
 }
 
@@ -645,7 +778,7 @@ void tickWatched(Trip& t, uint64_t now) {
 
 }  // namespace
 
-Answer teleportTo(Vector3 place, const std::string& name, bool tell) {
+Answer teleportTo(Vector3 place, const std::string& name, bool tell, bool street) {
     const auto no = [tell](Outcome outcome, const char* why) {
         const Answer a{outcome, 0, why};
         if (tell) host::tell(a);
@@ -662,7 +795,7 @@ Answer teleportTo(Vector3 place, const std::string& name, bool tell) {
     if (underWay && was.thing != thing) letGo(was);
     Trip t;
     t.leg = Trip::Leg::held, t.thing = thing, t.who = who;
-    t.goal = {place.x, place.y, place.z, 0.f}, t.x = place.x, t.y = place.y, t.name = name, t.tell = tell;
+    t.goal = {place.x, place.y, place.z, 0.f}, t.x = place.x, t.y = place.y, t.name = name, t.tell = tell, t.street = street;
     t.ownHeight = place.z != 0.f;
     const bool vehicle = thing != who;
     // A boat held in the air, or let go there because no ground came, is still a boat.
@@ -677,7 +810,7 @@ Answer teleportTo(Vector3 place, const std::string& name, bool tell) {
     underWay ? host::placeAt(thing, t.hold) : host::teleport(thing, t.hold);
     freeze(thing, true);
     setVelocity(thing, {});
-    g_trip = std::move(t), g_left = Left{};
+    g_trip = std::move(t), g_left = Left{}, g_landing = Landing{};
     return {Outcome::waiting, 0, ""};
 }
 Answer teleportToWaypoint() {
@@ -693,6 +826,7 @@ Answer teleportToWaypoint() {
     const Answer a{Outcome::unreadable, 0, "Waypoint position not readable"};
     return host::tell(a), a;
 }
+Landing lastLanding() { return g_landing; }
 bool teleportRunning() { return g_trip.leg != Trip::Leg::none; }
 Held held() {
     if (g_trip.leg == Trip::Leg::held) return {g_trip.thing, true, g_trip.goal};
@@ -732,6 +866,6 @@ void tickTeleport(uint64_t now) {
     held ? tickHeld(t, now) : tickWatched(t, now);
 }
 
-void startAnew() { g_trip = Trip{}, g_left = Left{}, g_foot = Foot{}, g_healer = Healer{}, g_nextHeal = 0; }
+void startAnew() { g_trip = Trip{}, g_landing = Landing{}, g_left = Left{}, g_foot = Foot{}, g_healer = Healer{}, g_nextHeal = 0; }
 
 }  // namespace vinco::moving

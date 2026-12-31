@@ -1,0 +1,62 @@
+# Homes with rooms to walk into, for Home and sleep (rooms.lua). NOT TESTED as homes: the tour stood in most of them (2026-12-27), nobody has lived in one.
+# id|kind|name|x|y|z|size in square metres|rooms|price|area|state|x|y|z a step behind the door|metres from the door to the farthest door
+# state: open = for sale like any home: walked into in the game in two or three rounds, the door obeyed, nobody attacked (2026-12-30). testing = offered only with "Homes with rooms, in testing" on. dark = as testing, and its card says that it is dark inside even by
+#   day (seen on the pictures of the tour). look = the tour only, not for sale. guarded = the tour only, and
+#   people who guard it are likely. story = the story of the game uses it or begins a mission there: listed so that nobody adds it, never
+#   offered and never visited. A line that was walked in the game moves to homes.txt with its id; an id never changes.
+# x, y, z: where a person stands, a metre over the floor. Everything here (places, doors, size, how many rooms) is our own reckoning from
+# the game's own building files, without a data table of somebody else. The same reckoning puts the spot behind the door of the Sandbar
+# House 0.1 m from where we stood in the game. The names are ours.
+# caprisouth stands under a tent for pest control and is black inside: the tour only.
+# Not in the list: boatocean and boatwaning, two houseboats. In the game there is no floor at either place, you stand in the water (2026-12-27).
+# rowtrailer in Ambrosia Row: people live there and go for you. look_southflat in Southside: its door stays shut and a plan of a place hangs
+# on the wall in there, most likely the story's (both seen in the game on 2026-12-30). lanetrailer in Ambrosia Lane: empty on the first visit,
+# on the second one somebody was in there and went for you (2026-12-30).
+waningrooms|house|Waning Sands House|-15.6|3508.0|3.6|149|9|84000|Leonard County|testing|-12.5|3508.3|3.7|17
+belvillerooms|house|Belville Family House|-1578.3|2939.6|17.1|118|7|0|Belville|guarded|-1575.8|2941.4|17.2|13
+cabinlow|house|Lower Tallaloko Cabin|-2007.5|7049.5|41.2|90|7|48000|Lummox County|testing|-2008.1|7046.4|41.3|14
+cabinhigh|house|Upper Tallaloko Cabin|-1972.3|6996.0|57.0|90|7|46000|Lummox County|testing|-1972.4|6992.9|57.1|14
+oldsouthside|house|Old Southside Home|-1875.5|-2074.6|5.8|82|6|33000|Vice City|testing|-1873.8|-2072.0|5.9|17
+hamletfield|house|Hamlet Field House|-2665.3|-3236.4|7.0|76|5|35000|Hamlet|testing|-2665.0|-3233.3|7.0|11
+hamletsmall|house|Small Hamlet House|-2806.5|-3319.0|4.6|34|3|31000|Hamlet|testing|-2806.8|-3322.1|4.6|13
+peacockrooms|house|Peacock Estates House|-1035.9|-2663.4|3.2|67|5|72000|Vice City|testing|-1034.0|-2665.8|3.2|16
+lentobay|house|Key Lento Bay House|-2297.0|-5851.1|6.3|73|6|79000|Leonida Keys|testing|-2295.0|-5848.7|6.2|8
+lentosouth|house|Key Lento South House|-2859.8|-6239.2|6.3|73|6|77000|Leonida Keys|testing|-2857.6|-6237.0|6.2|8
+lentopoint|house|Key Lento Point House|-2890.9|-6569.2|6.0|73|6|81000|Leonida Keys|testing|-2889.2|-6571.8|5.9|8
+lentonorth|house|Key Lento North House|-1871.6|-5334.2|7.7|107|5|102000|Leonida Keys|dark|-1870.2|-5337.0|7.8|15
+lentoeast|house|Key Lento East House|-2567.2|-6286.2|8.5|107|5|104000|Leonida Keys|testing|-2569.3|-6288.5|8.5|15
+watsonlong|house|Watson Bay Long House|-4918.4|-2993.2|7.8|107|5|54000|Watson Bay|dark|-4920.7|-2991.1|7.8|15
+watsonshore|house|Watson Bay Shore House|-5032.8|-3166.2|3.8|91|7|47000|Watson Bay|testing|-5035.4|-3168.0|3.8|15
+watsoncreek|house|Watson Bay Creek House|-4960.7|-2897.1|6.2|91|7|46000|Watson Bay|testing|-4962.4|-2899.7|6.3|15
+ambrosiarow|house|Ambrosia Row House|-3244.3|4040.1|28.6|91|7|39000|Ambrosia|testing|-3247.4|4040.1|28.7|15
+ambrosialake|house|Ambrosia Lake House|-2579.3|4102.7|23.2|147|9|72000|Ambrosia|testing|-2582.0|4101.1|23.3|19
+canalside|house|Canal Side House|-2573.6|4250.2|23.2|146|6|69000|Ambrosia|testing|-2576.3|4248.7|23.3|22
+capricourt|house|Capri Court House|-6642.4|75.7|9.4|147|9|142000|Capri|testing|-6639.4|74.9|9.5|19
+caprisouth|house|Capri South House|-6540.8|-38.5|7.9|183|8|0|Capri|look|-6543.9|-38.3|8.0|10
+caprigarden|house|Capri Garden House|-7084.3|455.4|6.2|170|9|152000|Capri|testing|-7083.5|452.4|6.3|19
+belvillegarden|house|Belville Garden House|-1621.7|2902.3|16.3|170|9|88000|Belville|testing|-1623.5|2904.9|16.3|19
+belvilleeast|house|Belville East House|-1185.1|2645.3|11.4|170|9|86000|Belville|testing|-1185.0|2642.2|11.5|19
+littlesalton|house|Little Salton Home|-1355.0|-728.3|3.7|54|6|41000|Vice City|dark|-1353.8|-731.2|3.6|14
+look_harvest|house|Rooms of Harvest House|-2860.7|-3346.7|7.6|108|6|0|Hamlet|look|-2863.7|-3346.2|7.7|16
+look_leaf|villa|Mansion in Leaf Links|544.1|2204.9|4.5|158|1|0|Vice Beach|look|544.0|2207.9|4.5|18
+look_starfish|villa|Mansion on Starfish Island|594.6|378.6|4.7|513|11|0|Vice Beach|guarded|591.9|377.1|4.7|21
+look_vespucci|villa|Mansion on Vespucci Island|497.5|1214.6|2.9|257|5|0|Vice Beach|guarded|494.5|1213.8|2.9|23
+look_southside|house|Second house in Southside|-1721.0|-2162.9|5.6|62|5|0|Vice City|guarded|-1719.3|-2160.3|5.7|14
+story_keylento|house|House in Key Lento|-2352.1|-5523.0|7.0|0|0|0|Leonida Keys|story|-2352.1|-5526.1|7.0|16
+story_watson|house|House in Watson Bay|-4579.0|-2939.5|6.2|0|0|0|Watson Bay|story|-4579.7|-2936.4|6.2|15
+story_belville|house|First house in Belville|-1419.2|2988.0|14.8|0|0|0|Belville|story|-1419.2|2991.1|14.9|21
+story_belville2|house|Second house in Belville|-1444.2|2986.5|15.2|0|0|0|Belville|story|-1444.2|2989.6|15.2|19
+story_boat|house|Houseboat in Peacock Bay|-780.1|-1972.4|2.2|0|0|0|Vice City|story|-781.7|-1975.1|2.3|28
+# The trailers: one plan of the game that stands 28 times, a bath and bare walls, no furniture. Eight of them, walked into on 2026-12-30 or still to be.
+# racetrailer: two stars once, right after a test with an arrest, none in the two other rounds. gellhorntrailer: its door is not locked, and a guard
+# of the game, 31 m away in a house of his own, does not like you; he never came. The two small flats are furnished, nobody was at home in any round.
+saltontrailer|trailer|Little Salton Trailer|-1503.4|-744.7|4.0|44|3|4700|Vice City|testing|-1503.0|-741.7|4.0|8
+saltoncorner|trailer|Little Salton Corner Trailer|-1513.3|-637.7|3.9|44|3|4600|Vice City|testing|-1513.1|-640.7|3.9|8
+northtrailer|trailer|North Side Trailer|-600.4|1572.9|3.9|44|3|4700|Vice City|testing|-602.6|1570.9|3.9|8
+northend|trailer|North End Trailer|-692.8|1514.7|3.9|44|3|4600|Vice City|testing|-690.2|1516.3|3.9|8
+racetrailer|trailer|Raceway Trailer|-6398.0|2758.6|11.2|44|3|4300|Port Gellhorn|open|-6400.4|2756.8|11.2|8
+gellhorntrailer|trailer|Gellhorn Trailer|-6383.9|3257.8|5.9|44|3|4200|Port Gellhorn|open|-6383.3|3254.8|5.9|8
+roadtrailer|trailer|Roadhouse Trailer|-6382.4|4201.5|14.9|44|3|4600|Port Gellhorn|open|-6379.4|4201.7|14.9|8
+gellhornshore|trailer|Gellhorn Shore Trailer|-6801.1|3949.1|4.3|44|3|4000|Port Gellhorn|open|-6799.3|3951.5|4.3|8
+look_hamletflat|flat|Small flat in Hamlet|-2688.0|-3178.7|9.6|45|3|27000|Hamlet|open|-2687.8|-3175.7|9.6|8
+look_manorflat|flat|Small flat in Thacker Manor|-1267.2|836.4|9.9|54|3|36000|Vice City|open|-1264.2|836.4|9.9|8

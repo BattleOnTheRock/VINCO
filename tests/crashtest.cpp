@@ -143,6 +143,11 @@ static int die(const std::string& how) {
     g_tick = GetCurrentThreadId(), g_running = 0x562E51A9867EED7Dull;
     keepCrashFilter();
     setDoing("VEHICLE > Repair");
+    for (int i = 0; i < 40; ++i) noteStep(("mod-on:m" + std::to_string(i)).c_str(), nullptr);  // more than are kept
+    noteStep("Not a word", nullptr), noteStep("", nullptr), noteStep(nullptr, "x"), noteStep(std::string(64, 'a').c_str(), nullptr);
+    noteStep("enter-car", nullptr);
+    std::thread([] { noteStep("row:1f3a90bc", "Repair\nThread: 5"); }).join();
+    noteState("version=1.0.1 on=foot"), noteState("version=1.0.1 on=car mods=taxi,pet");
     const auto parked = [](auto first) {  // does it on a thread that stays as if dead
         std::thread([first] { first(), Sleep(INFINITE); }).detach();
         Sleep(200);
@@ -237,9 +242,12 @@ static void crashes() {
         {"last action", "Last action: VEHICLE > Repair\r\n"},
         {"detours", "Detours: 2 of 3 on, off: XInputGetState\r\n"},
         {"registers", "Registers: rip 0x[0-9A-F]+ rsp 0x[0-9A-F]+ rcx 0x[0-9A-F]+ rdx 0x[0-9A-F]+\r\n"},
-        {"stack", "stack[^\r]*\r\n(  \\S[^\r]*\\+0x[0-9A-F]+\r\n){3,16}(  \\(the stack ends here\\)\r\n)?Please"}};
+        {"words for a fault report", "Fault: c0000005 hook\\+[1-9a-f][0-9a-f]{0,7} 562e51a9867eed7d menu\r\n"},
+        {"situation, the newest one", "Situation: version=1\\.0\\.1 on=car mods=taxi,pet\r\n"},
+        {"last thirty steps", "newest last:\r\n(  \\d+\\.\\d{3} s  mod-on:m\\d+\r\n){28}  \\d+\\.\\d{3} s  enter-car\r\n  \\d+\\.\\d{3} s  row:1f3a90bc  \\(Repair Thread: 5\\)\r\nCode"},
+        {"stack", "stack[^\r]*\r\n(  \\S[^\r]*\\+0x[0-9A-F]+\r\n){3,16}(  \\(the stack ends here\\)\r\n)?Places:( (hook|windows)\\+[0-9a-f]{1,8}| other){3,11}\r\nPlease"}};
     for (const auto& c : kContents) check(std::string("crash: the report has its ") + c.what, has(d.report, c.pattern), d.report);
-    check("crash: whole and closed", !d.report.empty() && d.report.size() < 6000 && d.report.substr(d.report.size() - 2) == "\r\n" && d.report.find("\r\n\r\n") == std::string::npos);
+    check("crash: whole and closed", !d.report.empty() && d.report.size() < 12000 && d.report.substr(d.report.size() - 2) == "\r\n" && d.report.find("\r\n\r\n") == std::string::npos);
     check("crash: a line in the log with the file", has(d.log, "\\] CRASH 0xC0000005 \\(access violation\\) at crashtest\\.exe\\+0x[0-9A-F]+, writing address 0x10, report: VINCO_crash_[-_0-9]+\\.log\r\n"), d.log);
     check("crash: the log says that it is armed", has(d.log, "crash report: armed") && !has(d.log, "another filter"), d.log);
 
@@ -254,6 +262,7 @@ static void crashes() {
     d = crashAs("exception");
     check("crash: a C++ exception nobody catches", d.ended && d.code == 0xE06D7363 && has(d.report, "0xE06D7363 \\(C\\+\\+ exception\\)") && has(d.report, "0x0000000000001234 \\(not in our list\\)") &&
                                                         has(d.report, "Last action: -\r\n"), d.report);
+    check("crash: what nobody has noted is said as well", has(d.report, "Fault: e06d7363 windows\\+[0-9a-f]+ 0000000000001234 menu\r\n"), d.report);
     d = crashAs("code");
     check("crash: a fault without an address", d.ended && d.code == 0xC000001D && has(d.report, "0xC000001D \\(illegal instruction\\) at \\S+\r\n"), d.report);
     d = crashAs("stack");
@@ -267,7 +276,8 @@ static void crashes() {
     d = crashAs("report-faults");
     check("crash: a second fault while the report is written: the next one still gets it", d.ended && d.layer && d.code == kAccess, number(d.code));
     d = crashAs("two");
-    check("crash: eight threads at once: one whole report", d.ended && d.reports == 1 && has(d.report, "another thread") && has(d.report, "Native running: none\r\n") && has(d.report, "Please"), d.report);
+    check("crash: eight threads at once: one whole report", d.ended && d.reports == 1 && has(d.report, "another thread") && has(d.report, "Native running: none\r\n") && has(d.report, "Fault: c0000005 hook\\+[0-9a-f]+ none other\r\n") &&
+                                                                    has(d.report, "s  enter-car\r\n") && has(d.report, "Please"), d.report);
     check("crash: and one line in the log", has(d.log, "\\] CRASH ") && !has(d.log, "CRASH [^]*CRASH "), d.log);
 
     // A stack full of pointers into the game's memory, as it is while the game runs.
@@ -284,7 +294,7 @@ static void crashes() {
                                                                              d.report.find("  crashtest.exe" + inFile(reinterpret_cast<void*>(repair), nullptr)) != std::string::npos, d.report);
     check("stack: what lies in a file but is no code is left out", !d.report.empty() && d.report.find(inFile(kNoCode, nullptr)) == std::string::npos, d.report);
     d = crashAs("stack-hangs");  // one thread is at it for ever, a second one crashes, too: the layer ends the game
-    check("stack: what matters most is in the file before the stack is looked at", d.ended && d.layer && d.code == kAccess && d.reports == 1 && has(d.report, "Exception: 0xC0000005[^]*Registers: rip 0x[0-9A-F]+ [^\r]*\r\n$"), d.report);
+    check("stack: what matters most is in the file before the stack is looked at", d.ended && d.layer && d.code == kAccess && d.reports == 1 && has(d.report, "Exception: 0xC0000005[^]*Registers: rip 0x[0-9A-F]+[^]*  row:1f3a90bc  \\(Repair Thread: 5\\)\r\n$"), d.report);
     check("stack: and the line in the log, too", has(d.log, "\\] CRASH 0xC0000005 [^\r]*, report: VINCO_crash_"), d.log);
 
     d = crashAs("no-folder");
@@ -531,6 +541,45 @@ static void texts() {
     setDoing(nullptr);
 }
 
+// ---- the steps -----------------------------------------------------------------------------------------------------------------------------
+static std::string allSteps() {
+    std::string s(stepList(nullptr, 0), '?');
+    stepList(s.data(), static_cast<uint32_t>(s.size()));
+    return s.c_str();
+}
+static void steps() {
+    check("steps: none at first", stepList(nullptr, 0) == 1 && allSteps().empty());
+    noteStep("pause", nullptr), noteStep("mod-on:taxi", ""), noteStep("row:00000001", "\x01 a");
+    const std::string few = allSteps();
+    check("steps: in their order, with their age", std::regex_match(few, std::regex("  \\d+\\.\\d{3} s  pause\r\n  \\d+\\.\\d{3} s  mod-on:taxi\r\n  \\d+\\.\\d{3} s  row:00000001  \\(  a\\)\r\n")), few);
+    for (const char* bad : {"Pause", "a b", "a\r\nb", "a_b", "C:\\x", "\xC3\xBC"}) noteStep(bad, nullptr);
+    noteStep(std::string(64, 'x').c_str(), nullptr);
+    check("steps: what is no word is not noted", linesOf(allSteps()).size() == 3, allSteps());
+    noteStep(std::string(63, 'x').c_str(), (std::string(62, 'y') + u8"\u00fc").c_str());
+    check("steps: the longest one is whole, and no half letter", allSteps().find("  " + std::string(63, 'x') + "  (" + std::string(62, 'y') + ")\r\n") != std::string::npos, allSteps());
+    std::atomic<bool> stop{false};
+    std::vector<std::thread> all;
+    for (int t = 0; t < 48; ++t)  // more than the computer has cores for: some are halted in the middle of a line
+        all.emplace_back([&, t] {
+            const std::string mine(static_cast<size_t>(40 + t % 20), static_cast<char>('a' + t % 20));
+            while (!stop) noteStep(mine.c_str(), mine.c_str());
+        });
+    Sleep(5);
+    int mixed = 0;
+    for (int i = 0; i < 2000; ++i)
+        for (const std::string& l : linesOf(allSteps())) {
+            const size_t at = l.find("s  "), open = l.find("  (");
+            const std::string word = at == std::string::npos ? "" : l.substr(at + 3, open == std::string::npos ? std::string::npos : open - at - 3);
+            const bool one = !word.empty() && word.size() == 40u + static_cast<unsigned char>(word[0]) - 'a' && word.find_first_not_of(word[0]) == std::string::npos;
+            const bool old = l.find("pause") != std::string::npos || l.find("taxi") != std::string::npos || l.find("row:") != std::string::npos || word == std::string(63, 'x');
+            mixed += !old && !(one && open != std::string::npos && l.substr(open) == "  (" + word + ")");
+        }
+    stop = true;
+    for (std::thread& t : all) t.join();
+    check("steps: many threads, and no line of two", !mixed, number(mixed));
+    check("steps: thirty at most", linesOf(allSteps()).size() == 30, number(static_cast<long long>(linesOf(allSteps()).size())));
+}
+
 // ---- the report of an earlier run ---------------------------------------------------------------------------------------------------------
 static void last() {
     const vtest::TempFolder folder("vinco-last");
@@ -554,7 +603,7 @@ static void last() {
     lastCrash(text.data(), need);
     check("last: the newest of an earlier run, with its file first", std::string(text.c_str()) == "File: VINCO\\logs\\VINCO_crash_2026-01-03_00-00-00.log\nthe newest\r\nline 2" && text[need] == '?', text);
     put("VINCO_crash_2026-01-04_00-00-00.log", std::string(20000, 'z'), 0);
-    check("last: 8 KB of it at most", lastCrash(nullptr, 0) == std::strlen("File: VINCO\\logs\\VINCO_crash_2026-01-04_00-00-00.log\n") + 8192 + 1, number(lastCrash(nullptr, 0)));
+    check("last: 16 KB of it at most", lastCrash(nullptr, 0) == std::strlen("File: VINCO\\logs\\VINCO_crash_2026-01-04_00-00-00.log\n") + 16384 + 1, number(lastCrash(nullptr, 0)));
 }
 
 int main(int argc, char** argv) {
@@ -563,6 +612,7 @@ int main(int argc, char** argv) {
         return die(argv[2]);
     }
     texts();
+    steps();
     crashes();  // each in a process of its own
     log();
     last();

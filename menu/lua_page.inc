@@ -28,6 +28,7 @@ bool luaRow(const lh::Item& it, const LuaRowRef& at, std::vector<std::shared_ptr
     switch (it.kind) {
         case lh::Item::ACTION:
             row = withHelp(buttonFor(it.label, [at] { useLuaRow(at); }), "Runs at once. The mod's answer comes as a message.");
+            if (!it.says.empty()) row.button.word = it.says;  // a text that is typed
             return true;
         case lh::Item::STATUS: {
             MenuRow i;
@@ -63,9 +64,12 @@ bool luaRow(const lh::Item& it, const LuaRowRef& at, std::vector<std::shared_ptr
 // What stands at the end of the first page of every mod: its guide, its switch, its version.
 void addAboutThisMod(const lh::Mod& m, std::vector<MenuRow>& items) {
     items.push_back(headline("This mod"));
-    std::string title;
-    std::vector<std::string> steps;
-    const bool guide = vhguide::readFile(m.dir, m.name, &title, &steps);
+    // Read once, and again only when guide.txt is another file or half a minute has gone: this page is built anew with every change of a row.
+    static vhonce::Stamp stamp;
+    static std::string title, of;
+    static std::vector<std::string> steps;
+    static bool guide = false;
+    if (!stamp.fresh(std::filesystem::path(m.dir) / L"guide.txt", vhonce::nowMs()) || of != m.name) of = m.name, guide = vhguide::readFile(m.dir, m.name, &title, &steps);
     if (guide) {
         MenuRow play = buttonFor("Guide in the game", [folder = m.folder] {
             for (const auto& mod : g_lua.mods())

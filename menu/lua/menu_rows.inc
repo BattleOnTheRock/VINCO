@@ -32,6 +32,10 @@ bool useRow(const std::string& tab, const std::string& row, int mode, int value,
     if (!leaf->held.reach.empty() || !leaf->held.question.empty()) return *why = "risky or confirmed rows can only be used in the menu", false;
     if (leaf->held.locked && !leaf->held.lab) return *why = "the row is not available", false;
     if (leaf->held.lab && !g_labsEnabled) return *why = "a Lab row: SETTINGS > Labs > Experimental features is OFF", false;
+    if (mode != 2 && !(mode == 1 && leaf->onOff.at && !value) && !vhsaves::rowMay(*leaf, why)) return false;
+    // The menu looks for updates only when the player says so (docs/PRIVACY.md): no mod says it for them.
+    if (mode != 2 && asksForUpdates(*leaf))
+        return *why = "the search for updates is the player's own", false;
     const std::string line = "VINCO: lua: row " + tab + " > " + row;
     // The row's own function may build its page again, and LEAF with everything in it is gone then: from there on only copies count.
     // What came of it says the row that stands there now (the function may have refused), or what was wanted when there is none.

@@ -212,6 +212,13 @@ void roomForOurFiles(const fs::path& source) {
     look(source / "lang", "lang/"), look(source / "mapnames", "mapnames/"), look(source / "thumbs", "thumbs/");
     check("the names of a release fit into the room for them", !longest.empty() && 1 + longest.size() + 5 <= vhfolders::kRoom - 2, longest);  // 2: "scripts" is longer than "VINCO"
 
+    {   // a picture of a screen in HDR: what is brighter than white keeps its shape and its colour
+        const auto shown = [](float r, float g, float b) { std::array<BYTE, 3> o{}; const float in[] = {r, g, b}; vhshot::toneMap(in, o.data()); return o; };
+        const auto black = shown(0, 0, 0), grey = shown(.4f, .4f, .4f), white = shown(1.75f, 1.75f, 1.75f), sky = shown(6, 6, 6), sun = shown(125, 125, 125), red = shown(12, 3, 3), below = shown(-.2f, .4f, .4f);
+        check("the light of a screen in HDR, from black to the sun", black[0] == 0 && black[0] < grey[0] && grey[0] < white[0] && white[0] < sky[0] && sky[0] < sun[0] && red[0] > red[1] + 60 && below[0] == 0,
+              std::to_string(grey[0]) + " " + std::to_string(white[0]) + " " + std::to_string(sky[0]) + " " + std::to_string(sun[0]));
+        check("numbers of half the size", vhshot::halfToFloat(0x3C00) == 1.0f && vhshot::halfToFloat(0xC000) == -2.0f && vhshot::halfToFloat(0x3555) > .333f && vhshot::halfToFloat(0x3555) < .334f && vhshot::halfToFloat(0x7C00) > 60000.0f);
+    }
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const LongTempFolder temp("folderstest-room");
     vhshot::Picture picture = vhshot::sized(RECT{0, 0, 32, 16}, 32);
@@ -246,6 +253,38 @@ void otherLetters() {
     check("a log file there", write(vhfolders::runLog("VINCO_Signals"), "line\n") && read(logsFolder() / L"VINCO_Signals_2026-12-23_10-00-00.log") == "line\n");
 }
 
+// What the Explorer is handed to show a folder. Without the '\\' at its end Windows runs a program of that name that lies beside the folder
+// ("logs.cmd" beside "logs"): an archive unpacked into the mods folder can bring one.
+void foldersToShow(const fs::path& source) {
+    const vtest::TempFolder temp("folderstest-show");
+    Table t(temp.path() / L"mods");
+    fs::create_directories(logsFolder());
+    check("a file beside the folder with its name", write(dataFolder() / L"logs.cmd", "@echo off\n") && write(dataFolder() / L"logs.exe", "MZ"));
+    const std::wstring shown = vhfolders::folderToShow(logsFolder());
+    std::error_code ec;
+    check("show: the folder itself, with the '\\' behind which Windows looks for no program", shown.size() > 6 && shown.compare(shown.size() - 6, 6, L"\\logs\\") == 0 && fs::is_directory(shown, ec));
+    check("show: a program is never handed over", vhfolders::folderToShow(dataFolder() / L"logs.cmd").empty() && vhfolders::folderToShow(dataFolder() / L"logs.exe").empty());
+    check("show: nor what is not there, nor nothing", vhfolders::folderToShow(dataFolder() / L"reports-to-send").empty() && vhfolders::folderToShow({}).empty() && !vhfolders::showFolder(dataFolder() / L"reports-to-send") && !vhfolders::showFolder(dataFolder() / L"logs.cmd"));
+    check("show: '/' becomes '\\', one at the end stays one", vhfolders::folderToShow(fs::path(dataFolder().wstring() + L"/logs/")) == shown && vhfolders::folderToShow(fs::path(shown)) == shown);
+    const LongTempFolder deep("folderstest-show-long");
+    const fs::path deepLogs = vhfolders::reachable(deep.path() / std::wstring(120, L'a') / std::wstring(120, L'b') / L"logs", 0);
+    fs::create_directories(deepLogs, ec);
+    const std::wstring farShown = vhfolders::folderToShow(deepLogs);
+    check("show: a folder Windows reaches only in the long form is handed over as people write it", !ec && farShown.compare(0, 4, L"\\\\?\\") != 0 && farShown.size() > 250 && farShown.back() == L'\\', shown == farShown ? "" : fs::path(farShown).u8string().substr(0, 60));
+    // Nothing in the menu hands anything else to the shell: no file, no address, no word of a mod.
+    int calls = 0, places = 0;
+    for (const auto& e : fs::recursive_directory_iterator(source / "menu"))
+        if (e.is_regular_file()) {
+            const std::string text = read(e.path());
+            for (size_t at = 0; (at = text.find("ShellExecute", at)) != std::string::npos; ++at) ++calls;
+            for (size_t at = 0; (at = text.find("vhfolders::showFolder(", at)) != std::string::npos; ++at) ++places;
+        }
+    check("show: the menu hands the shell something in one place only, folders.h", calls == 1 && places >= 5 && read(source / "menu" / "folders.h").find("ShellExecuteW(nullptr, L\"explore\", text.c_str()") != std::string::npos, std::to_string(calls) + " calls, " + std::to_string(places) + " places");
+    for (const char* other : {"hook", "sdk"})
+        for (const auto& e : fs::recursive_directory_iterator(source / other))
+            if (e.is_regular_file()) check("show: the hook hands the shell nothing", read(e.path()).find("ShellExecute") == std::string::npos, e.path().filename().u8string());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -259,5 +298,6 @@ int main(int argc, char** argv) {
     betweenShortAndLong();
     roomForOurFiles(argv[1]);
     otherLetters();
+    foldersToShow(argv[1]);
     return vtest::finish("folderstest");
 }

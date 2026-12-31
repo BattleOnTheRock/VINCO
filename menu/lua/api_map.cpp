@@ -1,6 +1,8 @@
-// Markers on the map (SPEC 1.9). A marker belongs to the mod that made it: no other one can change it, and it goes with the mod.
+// Markers on the map (SPEC 1.9), and places with a name for the map of the pause menu. They belong to the mod that made them: no other one can
+// change them, and they go with it.
 #include "inside.h"
 #include "../marker_colours.h"
+#include "../place_icons.h"
 
 #include <optional>
 #include <utility>
@@ -10,6 +12,12 @@ namespace {
 
 int keepMarker(lua_State* L, int id) {  // 0: the game made none
     if (!id) return giveNil(L);
+    // The game gives the number of a marker that is gone to the next one. Whoever still holds it has nothing left there.
+    for (const auto& mod : stateOf(L).host.inside().mods) {
+        if (!mod->state) continue;
+        std::vector<int>& theirs = mod->state->markers;
+        theirs.erase(std::remove(theirs.begin(), theirs.end(), id), theirs.end());
+    }
     stateOf(L).markers.push_back(id);
     return lua_pushinteger(L, id), 1;
 }
@@ -27,12 +35,13 @@ uint32_t hashArg(lua_State* L, int i, const char* wanted) {  // a number as it i
 }
 uint32_t styleArg(lua_State* L, int i) {
     static const char* const names[] = {"waypoint", "friendly", "objective", "safehouse"};
-    const char* const wanted = "\"waypoint\", \"friendly\", \"objective\", \"safehouse\" or the hash of a blip style";
+    const char* const wanted = "\"waypoint\", \"friendly\", \"objective\", \"safehouse\", \"own\" or the hash of a blip style";
     uint32_t style = 0;
     if (lua_type(L, i) == LUA_TNUMBER) {
         style = static_cast<uint32_t>(intArg(L, i));
     } else if (!lua_isnoneornil(L, i)) {
         const std::string name = lua_type(L, i) == LUA_TSTRING ? lua_tostring(L, i) : "";
+        if (name == "own") return kOwnMarker;  // a place the player marked: looks as an objective, and waits at the edge of the menu's minimap
         if (std::find(std::begin(names), std::end(names), name) == std::end(names)) badArg(L, i, wanted);
         style = joaat(("blip_style_" + name).c_str());
     }
@@ -97,7 +106,53 @@ int vhMarkerScale(lua_State* L) {
     return lua_pushboolean(L, id && size > 0.0 && size <= 10.0 && game.markerSize(id, static_cast<float>(size))), 1;
 }
 
+int vhMapPlaces(lua_State* L) {  // vh.map_places(key, {{name =, x =, y = [, icon, colour, group, inside, note]}, ...} or nil) -> bool
+    const std::string word = textArg(L, 1);
+    const bool gives = !lua_isnoneornil(L, 2);
+    if (word.empty() || word.size() > 100) badArg(L, 1, "a word of 1 to 100 letters");
+    if (gives) tableArg(L, 2);
+    Game& game = gameFor(L);
+    ModState& m = stateOf(L);
+    const lua_Integer count = gives ? luaL_len(L, 2) : 0;
+    std::vector<Game::MapPlace> list;
+    list.reserve(static_cast<size_t>(std::clamp<lua_Integer>(count, 0, Game::kPlacesMost)));
+    for (lua_Integer i = 1; i <= std::min<lua_Integer>(count, Game::kPlacesMost); ++i) {
+        const int n = static_cast<int>(i);
+        if (lua_geti(L, 2, i) != LUA_TTABLE) refuse(L, "place %d has to be a table {name =, x =, y =}", n);
+        const int t = lua_gettop(L);
+        Game::MapPlace p;
+        const auto number = [&](const char* key) {
+            int good = 0;
+            lua_getfield(L, t, key);
+            const auto v = static_cast<float>(lua_tonumberx(L, -1, &good));
+            if (!good) refuse(L, "place %d: %s has to be a number", n, key);
+            return lua_pop(L, 1), v;
+        };
+        p.x = number("x"), p.y = number("y");
+        p.name = textField(L, t, "name", 60), p.group = textField(L, t, "group", 40), p.note = textField(L, t, "note", 80), p.inside = truthField(L, t, "inside");
+        for (std::string* text : {&p.name, &p.group, &p.note})
+            std::replace_if(text->begin(), text->end(), [](char c) { return static_cast<unsigned char>(c) < ' '; }, ' ');  // each is one line on the map
+        if (const std::string icon = textField(L, t, "icon", 40, "pin"); (p.icon = vhplace::find(icon)) < 0) refuse(L, "place %d: there is no symbol \"%s\"", n, icon.c_str());
+        const std::string colour = textField(L, t, "colour", 40, "light_blue");
+        const vhmarker::Colour* const is = vhmarker::colourNamed(colour);
+        if (!is) refuse(L, "place %d: there is no colour \"%s\"", n, colour.c_str());
+        p.colour = static_cast<int>(is - vhmarker::kColours);
+        list.push_back(std::move(p));
+        lua_settop(L, t - 1);
+    }
+    if (count > static_cast<lua_Integer>(Game::kPlacesMost)) return lua_pushboolean(L, false), 1;
+    if (Tap* tap = purse(L)) tap->line("places", word + ": " + std::to_string(list.size()));
+    const std::string key = modIn(L).folder + "\n" + word;
+    const bool good = game.mapPlaces(key, list);
+    const auto mine = std::find(m.places.begin(), m.places.end(), key);
+    if (good && !list.empty() && mine == m.places.end()) m.places.push_back(key);
+    if (good && list.empty() && mine != m.places.end()) m.places.erase(mine);
+    return lua_pushboolean(L, good), 1;
+}
+
 const ApiEntry entries[] = {
+    // places with names on the map of the pause menu
+    {"map_places", vhMapPlaces, nullptr, "key, places or nil", "bool"},
     // putting one on the map and taking it away
     {"marker_add", vhMarkerAdd, nullptr, "vector, [style = \"waypoint\"]", "id or nil"},
     {"marker_add_for", vhMarkerAddFor, nullptr, "entity, [style = \"waypoint\"]", "id or nil"},

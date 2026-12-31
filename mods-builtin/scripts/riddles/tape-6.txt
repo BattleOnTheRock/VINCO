@@ -1,0 +1,47 @@
+# A riddle of Strange Leonida (VINCO, PolyForm Noncommercial 1.0.0). Our own invention: nothing in here is a secret of the game.
+# It gives everything away. Play first, read later. howto.txt says how to write one.
+story: Tape 6: The closed eye
+about: It saw further than anybody, and now it sees nothing.
+author: VINCO
+minutes: 25
+call: dora, Put on a jacket. Tonight we go up, and my technician comes with us, because he does not believe me. Say good evening, Abel. He nods. You cannot hear it.
+
+person dora: Dora Quill, old_woman
+person abel: Abel Finch, old_man
+
+place dome: map Abandoned Observatory
+
+clue word: The sixth card says: BEFORE
+clue fire: Abel was blamed for the fire that ended The Strange Hour. He says he did not lay it.
+
+[riddle]
+find dome, 45 m, stay 10 s
+  It has one eye and a heavy lid. For thirty years it stared at the oldest light there is, and nobody has opened it since. Climb up at night, on foot at the end, and look for it a while.
+  hint: The oldest light comes from the stars.
+  hint: An observatory that was given up, on a mountain in the northwest. Between nine in the evening and five in the morning.
+  hours: 21 to 5
+  only: foot
+  finds: word
+  next: abel
+
+[abel]
+talk abel at dome
+  So the tapes did reach somebody. I am Abel. I sat behind the glass. They cut us off in the middle of the last night, then the studio burned, and I was the one with the matches. I smoke, you know.
+  - Did you do it? -> ask, clue fire
+  - Whatever I find, I bring it to you first. -> promise
+  - I only want the card. -> card
+
+[ask]
+talk abel at dome
+  No. But the owner had insurance, and I had a record. Guess whom they asked first. Dora knew something. Then she was gone.
+  - Whatever I find, I bring it to you first. -> promise
+  - That is a long time ago. -> card
+
+[promise]
+end
+  He shakes your hand for a long time. "She always stood on the side of the listeners." On the card stands one word: BEFORE.
+  keep: abel
+
+[card]
+end
+  "Of course", he says and looks up at the shutters. On the card stands one word: BEFORE.

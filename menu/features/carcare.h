@@ -75,12 +75,18 @@ std::vector<Tyres> tyreKinds(Kind kind);  // the first one is "as the game made 
 int kindOn(const std::vector<Tyres>& kinds, const Parts& parts);  // which of them the vehicle has; 0: none
 void fitTyres(const Tyres& set, uint64_t now);
 void fitKind(const Tyres& kind, uint64_t now);
+struct TyresTried {
+    uint64_t model = 0;
+    uint32_t part = 0;  // 0: none since the last question
+    bool refused = false;
+};
+TyresTried tyresTried();  // how the last tyres did on this model, told once
 void tick(uint64_t now);  // reads back what was fitted
 bool busy();              // not read back yet, the old parts are being put on again, or quick presses are done one by one
 
 // ---- Grip -------------------------------------------------------------------------------------------------------------
-constexpr float kGrip[] = {1.f, 1.5f, 2.f, 3.f, 4.f, 5.f};      // as the row "Grip" counts them
-float pressure(float level, float speed, int milliseconds);     // change of speed downwards in m/s, 0: do not press
+constexpr float kGrip[] = {1.f, 1.5f, 2.f, 3.f, 4.f, 5.f, 0.7f};  // as the row "Grip" counts them; the last one is no entry of it, but of the set "Drift"
+float pressure(float level, float speed, int milliseconds);     // change of speed downwards in m/s, 0: do not press; below 0 for a level under 1
 void pressDown(int level);                                      // each tick; 0: off
 void useKinds(Kind (*kindOf)(uint64_t model));                  // the menu's own list of vehicles
 Kind kindOf(const Vehicle& v, const Parts* parts = nullptr);

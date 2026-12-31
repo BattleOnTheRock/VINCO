@@ -6,6 +6,7 @@
 #include <cstring>
 #include "../../sdk/vinco/invoke.h"
 #include "../compat.h"
+#include "../fault_guard.h"
 #include "../game/image.h"
 #include "../host.h"
 #include "../text_core.h"
@@ -27,6 +28,7 @@ Vector3 coordsOf(Entity e) { return vh::invoke<Vector3>(0x6C660BB25792A0F9ull, e
 bool exists(Entity e) { return e.valid() && vh::invoke<bool>(0xD1F0E9882BD42914ull, e); }           // DOES_ENTITY_EXIST
 bool dead(Entity e) { return vh::invoke<bool>(0x18AFB44582A4E077ull, e); }                          // IS_ENTITY_DEAD
 void freeze(Entity e, bool on) { vh::invoke<void>(0x294E68AB82610485ull, e, on ? TRUE : FALSE); }   // FREEZE_ENTITY_POSITION
+void worldPace(float share) { vh::invoke<void>(0xAF7AB7A9697D509Full, share); }    // SET_TIME_SCALE
 void show(Entity e, bool on) { vh::invoke<void>(0x37B27ED0E86B4B03ull, e, on ? TRUE : FALSE); }     // SET_ENTITY_VISIBLE
 void solid(Entity e, bool on) { vh::invoke<void>(0xF6BAC47309907DF6ull, e, on ? TRUE : FALSE, FALSE, FALSE); }  // SET_ENTITY_COLLISION
 void scriptCameras(bool on) { vh::invoke<void>(0x1B6BD1B0CCD7EE98ull, on ? TRUE : FALSE, FALSE, 0, TRUE, FALSE, 0); }  // RENDER_SCRIPT_CAMS
@@ -35,6 +37,12 @@ bool cameraShown(int c) { return vh::invoke<bool>(0x3AC92C60BBEA0759ull, c); }  
 void cameraAt(int c, Vector3 at) { vh::invoke<void>(0x611B6219061182BEull, c, at, FALSE); }         // SET_CAM_COORD
 void cameraTurned(int c, Vector3 r) { vh::invoke<void>(0xF52878E69C20597Eull, c, r, 2, FALSE); }    // SET_CAM_ROT
 void cameraLens(int c, float lens) { vh::invoke<void>(0x77262BD6D89991A6ull, c, lens); }            // SET_CAM_FOV
+// The game takes the camera there by itself, evenly, also in the pictures in which the scripts have no turn (about one in eight). Measured on
+// 2026-12-27 (question 539): 1.2 cm off its way on average. The last five arguments are the ones of that measurement.
+bool cameraTravels(int c, Vector3 at, Vector3 r, float lens, int ms) {
+    vh::invoke<void>(0x47C2B2F55B844000ull, c, at, r, lens, ms, 0, 0, 2, FALSE, FALSE);  // SET_CAM_PARAMS
+    return vinco::lastCall == VINCO_CALL_DONE;
+}
 void focusOn(Vector3 at) { vh::invoke<void>(0x99BABF1DDA091077ull, at, Vector3{0.f, 0.f, 0.f, 0.f}); }  // SET_FOCUS_POS_AND_VEL
 void focusBack() { vh::invoke<void>(0x1B6C104179335083ull); }                      // CLEAR_FOCUS
 
@@ -206,7 +214,7 @@ void tickImpact(Impact what, uint64_t now) {
     case Impact::off: break;
     }
     if (!faulted()) return;  // no line for each shot, but for the one that went wrong
-    g_impactOff = true;
+    g_impactOff = true, ::vhfault::guard(::vhfault::Guard::impactEffect);
     say("VINCO: impact effect %d: fault 0x%08X, %.1f m away at %.1f %.1f %.1f - off for this session", static_cast<int>(what), vinco::lastFault, away, h.at.x, h.at.y, h.at.z);
     host::notify("Impact effect: switched off for this session after a fault (see the VINCOHook log)");
 }
@@ -267,7 +275,23 @@ struct FreeCamera {
     Ped who{};
     Entity held{};                 // you or your vehicle: stands still meanwhile
     Vector3 home{};                // where it goes back to when it flew itself
+    bool lent = false;             // to a mod, until this time if it does not ask again
+    uint64_t until = 0;
+    Lend lend;
+    float turnedPitch = 0.f, turnedYaw = 0.f;
+    float lens = 0.f;              // the camera has this one
+    bool ride = false;             // it goes along this way by itself
+    film::Path path;
+    double rode = 0.0, wait = 0.0; // ms along it, and still to stand at its start
+    float hand = 0.f;
+    bool travels = false, cannotTravel = false;  // the game itself moves the camera along the way (cameraTravels)
+    double pieceEnds = -1.0;       // ms along the way: until then the last piece goes, by the game or by the menu
+    uint64_t nextLook = 0;         // for a mission
 } g_free;
+std::atomic<film::Shows> g_shows{film::Shows::asItIs};
+std::atomic<bool> g_paced{false};
+std::atomic<float> g_bars{0.f};
+std::string g_rodeWhose, g_rodeWhy;  // the last ride that ended by itself, for its mod
 int g_goodType = 0;  // the type that was seen before in this session comes first
 
 struct Ghost {
@@ -285,7 +309,7 @@ bool openCamera(uint64_t now) {  // the next type that the game makes a camera o
     for (int type; (type = nextType(f)) >= 0;) {
         f.tried |= 1 << type;
         f.handle = newCamera(type, f.eye);
-        if (f.handle >= 0) return f.type = type, f.madeAt = now, f.seen = false, true;
+        if (f.handle >= 0) return f.type = type, f.madeAt = now, f.seen = false, f.lens = f.eye.lens, true;
         host::logLine("VINCO: freecam: the game makes no camera of type " + std::to_string(type));
     }
     return false;
@@ -310,40 +334,114 @@ Steer keysAndPad() {
     s.fast = held(VK_SHIFT, 0, 0), s.slow = held(VK_MENU, 0, 0);
     return s;
 }
+// Of a lent camera: the letters and buttons beside these belong to the mod, also the pad's cross and Ctrl.
+Steer lentKeys(const Lend& lend) {
+    const auto held = [](int a, int b) { return host::keyHeld(a) || (b && host::keyHeld(b)); };
+    const auto both = [](bool plus, bool minus) { return static_cast<float>(plus) - static_cast<float>(minus); };
+    Steer s;
+    s.ahead = both(held('W', VK_GAMEPAD_LEFT_THUMBSTICK_UP), held('S', VK_GAMEPAD_LEFT_THUMBSTICK_DOWN));
+    s.right = both(held('D', VK_GAMEPAD_LEFT_THUMBSTICK_RIGHT), held('A', VK_GAMEPAD_LEFT_THUMBSTICK_LEFT));
+    s.up = both(held(VK_SPACE, VK_GAMEPAD_RIGHT_TRIGGER), held('Q', VK_GAMEPAD_LEFT_TRIGGER));
+    const float ways = std::sqrt(s.ahead * s.ahead + s.right * s.right + s.up * s.up), share = lend.speed / 10.f / std::max(1.f, ways);  // steered() flies 10 m a second
+    s.ahead *= share, s.right *= share, s.up *= share;
+    s.fast = held(VK_SHIFT, 0), s.slow = held(VK_MENU, 0);
+    return s;
+}
 // What steers the camera must not steer the game: no jump, no shot, no weapon wheel.
 void keepFromGame() {
     vinco::hook->blockInput(VINCO_BLOCK_KEYBOARD | VINCO_BLOCK_LEFT_CLICK | VINCO_BLOCK_PAD_NAV);
     if (g_free.shotsAnyway || !(host::keyHeld(VK_GAMEPAD_RIGHT_TRIGGER) || host::keyHeld(VK_GAMEPAD_LEFT_TRIGGER))) return;
-    // The pad's triggers always reach the game. What this native takes for "player" is not proven: one answer that is not "done" ends it.
-    const int player = vh::invoke<int>(0x26A8372BB81C7A4Full);                     // GET_PLAYER_INDEX
-    vh::invoke<void>(0x2A060376D68F6D60ull, player, TRUE);                         // DISABLE_PLAYER_FIRING, for this picture
+    // The pad's triggers always reach the game. DISABLE_CONTROL_ACTION, for this picture: the trigger and what belongs to it. DISABLE_PLAYER_FIRING
+    // did nothing in the game (2026-12-28). One answer that is not "done" ends it.
+    vh::invoke<void>(0xF863094301664992ull, 0, 0x07CE1E61u, TRUE);
     g_free.shotsAnyway = vinco::lastCall != VINCO_CALL_DONE;
+}
+void rideOver() {  // the camera stays where it is
+    if (!g_free.ride) return;
+    g_free.ride = false;
+    if (g_paced.exchange(false)) worldPace(1.f);
+    g_shows = film::Shows::asItIs, g_bars = 0.f;
+}
+const char* rideEnds(uint64_t now) {  // null: it goes on
+    if (host::away() == host::Away::loading) return "a load";
+    if (now < g_free.nextLook) return nullptr;
+    g_free.nextLook = now + 100;
+    return host::mission() ? "a mission" : nullptr;  // "not known" counts as one
+}
+// A curve or a gentle start: the game goes along it in short lines, so it stays even where the scripts miss a picture. Each piece ends where and
+// when the way says, whatever the last one did. Not in a slow world: which clock the game's own way goes by there was not measured.
+void ridePiece() {
+    FreeCamera& f = g_free;
+    if (f.path.paced() || f.rode < f.pieceEnds || f.rode >= f.path.ms()) return;
+    const bool first = !f.travels;  // the menu has put it so far
+    f.pieceEnds = f.path.pieceEnd(f.rode);
+    const film::Shot end = f.path.at(f.pieceEnds);
+    if (film::Path::acrossSouth(f.eye.yaw, end.yaw)) return void((f.travels = false, f.lens = 0.f));  // the menu puts it for this piece
+    const auto turn = [](float pitch, float yaw) { return Vector3{pitch, 0.f, static_cast<float>(std::remainder(double(yaw), film::kTurn)), 0.f}; };
+    if (first) cameraAt(f.handle, f.eye.at), cameraTurned(f.handle, turn(f.eye.pitch, f.eye.yaw)), cameraLens(f.handle, f.eye.lens);
+    f.travels = cameraTravels(f.handle, end.at, turn(end.pitch, end.yaw), end.lens, std::max(1, static_cast<int>(std::lround(f.pieceEnds - f.rode))));
+    f.lens = 0.f, f.cannotTravel = !f.travels;
+    if (first && f.travels) host::logLine("VINCO: camera ride: the game goes along it by itself, piece by piece");
+}
+void rideStep(float seconds) {
+    FreeCamera& f = g_free;
+    if (f.seen) {
+        double ms = std::isfinite(seconds) ? std::clamp(static_cast<double>(seconds), 0.0, 0.1) * 1000.0 : 0.0;  // after a hitch it goes on from there
+        if (f.travels && std::isfinite(seconds)) ms = std::max(0.0, static_cast<double>(seconds)) * 1000.0;  // the game did not wait for us
+        const double stands = std::min(ms, f.wait);
+        f.wait -= stands, f.rode = std::min(f.rode + ms - stands, f.path.ms());
+    }
+    const film::Shot s = film::shaken(f.path.at(f.rode), f.rode, f.hand);
+    f.eye = {s.at, s.pitch, s.yaw, s.lens};
+    if (g_paced) worldPace(s.world);
+    if (f.cannotTravel || !f.seen || f.wait > 0.0 || f.hand > 0.f) return;
+    if (!f.path.straight()) return ridePiece();
+    if (f.travels) return;
+    const int left = static_cast<int>(std::lround(f.path.ms() - f.rode));
+    if (left < 100) return;
+    // It starts where the camera stands now, so that is put there first.
+    cameraAt(f.handle, f.eye.at), cameraTurned(f.handle, Vector3{f.eye.pitch, 0.f, f.eye.yaw, 0.f}), cameraLens(f.handle, f.lens = f.eye.lens);
+    const film::Shot end = f.path.at(f.path.ms());
+    f.travels = cameraTravels(f.handle, end.at, Vector3{end.pitch, 0.f, end.yaw, 0.f}, end.lens, left);
+    f.cannotTravel = !f.travels;
+    if (f.travels) host::logLine("VINCO: camera ride: the game goes along it by itself, " + std::to_string(left) + " ms");
 }
 void tickFreeCamera(uint64_t now, float seconds) {
     FreeCamera& f = g_free;
     const Ped you = host::me();
     if (!you.valid() || you != f.who || dead(you)) return freeCameraOff("ended");
+    if (f.lent && now >= f.until) return freeCameraOff("the mod asks for it no more");
+    if (f.ride)
+        if (const char* const why = rideEnds(now)) return freeCameraOff(why);
     if (f.handle >= 0 && !f.seen && now - f.madeAt >= kTrial) {
         const Seen seen = inPicture(f.handle, f.eye);
         if (seen == Seen::yes) {
             f.seen = true, g_goodType = f.type;
             host::logLine("VINCO: freecam: camera renders (type " + std::to_string(f.type) + ")");
-            host::notify("Freecam on: W/A/S/D, Space/E up, Ctrl/Q down, Shift fast, Alt slow, Z/X zoom (menu closed)");
+            if (!f.lent) host::notify("Freecam on: W/A/S/D, Space/E up, Ctrl/Q down, Shift fast, Alt slow, Z/X zoom (menu closed)");
         } else if (seen == Seen::no) {
             host::logLine("VINCO: freecam: camera of type " + std::to_string(f.type) + " is not shown");
             endCamera(f.handle);
-            if (!openCamera(now)) scriptCameras(false), focusBack(), flyYourself();
+            if (!openCamera(now)) {
+                if (f.lent) return freeCameraOff("the game shows no camera of the menu");
+                scriptCameras(false), focusBack(), flyYourself();
+            }
         }
     } else if (f.seen && !cameraThere(f.handle)) {
         return freeCameraOff("the game took the camera away");
     }
     const bool steering = !host::menuOpen();
-    Steer s = steering ? keysAndPad() : Steer{};
+    Steer s = !steering ? Steer{} : !f.lent ? keysAndPad() : f.lend.move && !f.ride ? lentKeys(f.lend) : Steer{};
     const Vector3 turn = gameTurn();  // mouse and stick turn the game's camera; what it turns, this one turns
     if (f.looked && usable(turn)) s.pitch = turn.x - f.pitch, s.yaw = std::remainder(turn.z - f.yaw, 360.f * kDegree);
     if (usable(turn)) f.looked = true, f.pitch = turn.x, f.yaw = turn.z;
-    const float lens = f.eye.lens;
-    f.eye = steered(f.eye, s, seconds);
+    if (f.lent) {
+        f.turnedPitch += s.pitch, f.turnedYaw += s.yaw;
+        if (!f.lend.turn) s.pitch = s.yaw = 0.f;
+    }
+    if (f.ride) rideStep(seconds);
+    else f.eye = steered(f.eye, s, seconds);
+    if (f.lent && !f.ride) f.eye = keptNear(f.eye, f.lend.middle, f.lend.reach);
     if (now >= f.nextHold) {  // the game's scripts free you now and then, and a camera of ours that ends takes this one with it
         f.nextHold = now + 200;
         freeze(f.held, true);
@@ -352,8 +450,10 @@ void tickFreeCamera(uint64_t now, float seconds) {
     if (f.byYou) {
         host::placeAt(f.held, f.eye.at);
     } else {
-        cameraAt(f.handle, f.eye.at), cameraTurned(f.handle, Vector3{f.eye.pitch, 0.f, f.eye.yaw, 0.f});
-        if (f.eye.lens != lens) cameraLens(f.handle, f.eye.lens);
+        if (!f.travels) {
+            cameraAt(f.handle, f.eye.at), cameraTurned(f.handle, Vector3{f.eye.pitch, 0.f, f.eye.yaw, 0.f});
+            if (f.eye.lens != f.lens) cameraLens(f.handle, f.lens = f.eye.lens);
+        }
         focusOn(f.eye.at);  // the world loads round the camera, not round you
     }
     if (steering) keepFromGame();
@@ -361,6 +461,7 @@ void tickFreeCamera(uint64_t now, float seconds) {
 }  // namespace
 
 Answer freeCameraOn(uint64_t now) {
+    lentCameraBack({});  // the row of the player goes first
     if (g_free.on) return {};
     const Ped you = host::me();
     if (cameraTurn() == Turn::neither) return {Outcome::notHere, 0, "Freecam: not on this version of the game"};
@@ -379,6 +480,8 @@ Answer freeCameraOn(uint64_t now) {
 }
 void freeCameraOff(const char* why) {
     if (!g_free.on) return;
+    if (g_free.ride) g_rodeWhose = g_free.lend.whose, g_rodeWhy = why ? why : "it was given back";
+    rideOver();
     const FreeCamera f = g_free;
     g_free = {};
     if (g_ghost.on) g_ghost.on = false, host::setOwnRows(g_ghost.before);
@@ -393,6 +496,7 @@ void freeCameraOff(const char* why) {
     const host::OwnRows own = host::ownRows();
     if (exists(f.held) && !(own.still && f.held == host::me())) freeze(f.held, false);
     if (exists(f.who) && !(own.unseen && f.who == host::me())) show(f.who, true);  // a body you left is seen again in any case
+    if (f.lent) return host::logLine("VINCO: lent camera: back from " + f.lend.whose + " - " + (why ? why : "done"));  // the mod tells the player
     host::logLine(std::string("VINCO: freecam: off - ") + (why ? why : "another part of the menu"));
     if (why) host::notify(std::string("Freecam: ") + why);
 }
@@ -400,8 +504,99 @@ bool freeCameraRuns() { return g_free.on; }
 bool freeCameraByYou() { return g_free.on && g_free.byYou; }
 int freeCameraHandle() { return g_free.handle; }
 
+Eye keptNear(Eye eye, Vector3 middle, float reach) {
+    const float away = between(eye.at, middle);
+    if (away <= reach || away < 0.001f) return eye;
+    const float share = reach / away;
+    eye.at = Vector3{middle.x + (eye.at.x - middle.x) * share, middle.y + (eye.at.y - middle.y) * share, middle.z + (eye.at.z - middle.z) * share, 0.f};
+    return eye;
+}
+bool cameraLent() { return g_free.on && g_free.lent; }
+void lentCameraBack(const std::string& whose) {
+    if (cameraLent() && (whose.empty() || whose == g_free.lend.whose)) freeCameraOff(nullptr);
+}
+namespace {
+Answer lendTo(const std::string& whose, const Eye& from, uint64_t now) {  // starts it for this mod; nothing to do when it has it
+    FreeCamera& f = g_free;
+    if (cameraLent()) return f.lend.whose == whose ? Answer{Outcome::done, 0, {}} : Answer{Outcome::refused, 0, "another mod has the camera"};
+    const Ped you = host::me();
+    if (f.on) return {Outcome::refused, 0, "the free camera is on"};
+    if (host::cameraTaken()) return {Outcome::refused, 0, "another camera is on"};
+    if (cameraTurn() == Turn::neither) return {Outcome::notHere, 0, "not on this version of the game"};
+    if (!you.valid() || dead(you)) return {Outcome::refused, 0, "only while you play"};
+    host::stopFlying();
+    wideViewOff();
+    f = FreeCamera{};
+    f.on = f.lent = true, f.who = you, f.held = host::mover(), f.lend.whose = whose;
+    f.eye = from;
+    freeze(f.held, true);
+    host::logLine("VINCO: lent camera: to " + whose);
+    if (openCamera(now)) return {Outcome::done, 0, {}};
+    freeCameraOff("the game makes no camera");
+    return {Outcome::failed, 0, "the game makes no camera"};
+}
+// Nobody knows how to stop a camera that the game moves, so one that this mod had on its way is given back for a new one. In one tick: no picture between.
+bool travelled(const std::string& whose) {
+    if (!cameraLent() || !g_free.travels || g_free.lend.whose != whose) return false;
+    freeCameraOff("a new camera follows");
+    return true;
+}
+Answer rideNow(uint64_t now, uint32_t ms, Playing* out) {
+    FreeCamera& f = g_free;
+    f.until = now + ms;
+    if (out) *out = Playing{f.eye, static_cast<int>(std::lround(f.rode)), static_cast<int>(std::lround(f.path.ms())), f.seen, f.rode >= f.path.ms()};
+    return {Outcome::done, 0, {}};
+}
+}  // namespace
+
+Answer lendCamera(const Lend& wish, uint64_t now, uint32_t ms, Lent* out) {
+    FreeCamera& f = g_free;
+    Lend lend = wish;
+    if (const Eye was = f.eye; travelled(lend.whose) && !lend.jump) lend.from = was;
+    const bool starts = !cameraLent();
+    if ((starts || lend.jump) && (!usable(lend.from.at) || !usable(lend.middle))) return {Outcome::refused, 0, "no such place"};
+    if (const Answer a = lendTo(lend.whose, keptNear(lend.from, lend.middle, lend.reach), now); !a.ok()) return a;
+    rideOver();
+    if (!starts && lend.jump) f.eye = keptNear(lend.from, lend.middle, lend.reach);
+    f.until = now + ms;
+    f.lend = lend;
+    if (out) *out = Lent{f.eye, f.turnedPitch, f.turnedYaw, f.seen};
+    f.turnedPitch = f.turnedYaw = 0.f;
+    return {Outcome::done, 0, {}};
+}
+Answer playCamera(const Play& play, uint64_t now, uint32_t ms, Playing* out) {
+    const Ped you = host::me();
+    if (!you.valid() || dead(you) || host::away() == host::Away::loading) return {Outcome::refused, 0, "only while you play"};
+    if (host::mission()) return {Outcome::refused, 0, "not in a mission"};
+    if (const std::string why = film::wrong(play.ride, coordsOf(you), kRideReach); !why.empty()) return {Outcome::refused, 0, why};
+    film::Path path;
+    path.set(play.ride);
+    const double from = path.msOf(static_cast<std::size_t>(std::max(0, play.from)));
+    const film::Shot s = film::shaken(path.at(from), from, play.ride.hand);
+    const Eye eye{s.at, s.pitch, s.yaw, s.lens};
+    travelled(play.whose);
+    if (const Answer a = lendTo(play.whose, eye, now); !a.ok()) return a;
+    rideOver();
+    FreeCamera& f = g_free;
+    f.eye = eye, f.path = path, f.rode = from, f.wait = std::max(0, play.wait), f.hand = play.ride.hand, f.nextLook = 0, f.ride = true;
+    g_shows = play.shows, g_bars = play.bars, g_paced = path.paced();
+    char line[96];
+    std::snprintf(line, sizeof line, "VINCO: camera ride: %d points, %d ms, from %d", static_cast<int>(play.ride.points.size()), static_cast<int>(path.ms()), static_cast<int>(from));
+    host::logLine(line);
+    return rideNow(now, ms, out);
+}
+Answer playOn(const std::string& whose, uint64_t now, uint32_t ms, Playing* out) {
+    if (g_free.ride && g_free.lend.whose == whose) return rideNow(now, ms, out);
+    return {Outcome::refused, 0, g_rodeWhose == whose && !g_rodeWhy.empty() ? g_rodeWhy : "no ride runs"};
+}
+film::Shows rideShows() { return g_shows; }
+bool quietRide() { return g_shows == film::Shows::nothing; }
+float rideBars() { return g_bars; }
+bool worldPaced() { return g_paced; }
+
 Answer ghostOn(uint64_t now) {
     if (g_ghost.on) return {};
+    lentCameraBack({});
     const bool camera = g_free.on;
     const host::OwnRows before = host::ownRows();
     if (!camera) {
@@ -493,7 +688,7 @@ CameraRows tickCameras(const CameraRows& rows, uint64_t now, float seconds) {
     CameraRows out{g_free.on, g_ghost.on, std::clamp(rows.wide, 0, 4)};
     if (!tickWide(out.wide, now)) {
         out.wide = 0;
-        dropWide(nullptr), g_wide = WideView{};
+        dropWide(nullptr), g_wide = WideView{}, ::vhfault::guard(::vhfault::Guard::wideView);
         host::notify("Wide field of view: the game gave no camera - switched off");
     }
     return out;
@@ -606,6 +801,7 @@ void lensStop() {
 void startAnew() {
     lensStop();
     g_turn = TurnCheck{}, g_nextTurnLook = 0, g_nextImpact = 0, g_impactTold = g_impactOff = g_lightningOff = false;
+    g_shows = film::Shows::asItIs, g_paced = false, g_bars = 0.f, g_rodeWhose.clear(), g_rodeWhy.clear();
     g_free = FreeCamera{}, g_goodType = 0, g_ghost = Ghost{}, g_wide = WideView{}, g_share = nullptr, g_lensTold = 0;
 }
 

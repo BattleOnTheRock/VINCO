@@ -108,13 +108,14 @@ local function put(ped, native, value)   -- value nil: give it back (1.0), but o
     vh.log("effects: " .. native .. " = " .. value)
   end
 end
+local news = {}                                  -- what began in this second: one message for all of it
 local function mark(id, on, detail)
   on = on and true or false
   if (active[id] or false) == on then return end
   active[id] = on or nil
   local e = EFFECTS[id]
   vh.log("effects: " .. e.name .. (on and " on" or " off") .. (detail and (" (" .. detail .. ")") or ""))
-  if cfg.tell and on then vh.notify((e.good and "+ " or "- ") .. e.name .. ": " .. (detail or e.what)) end
+  if cfg.tell and on then news[#news + 1] = {(e.good and "+ " or "- ") .. e.name, detail or e.what} end
 end
 
 -- Weakened: the maximum health the character really has, and what this part made of it.
@@ -135,8 +136,33 @@ local function gameHours()
   local h, m = n("CLOCK::GET_CLOCK_HOURS"), n("CLOCK::GET_CLOCK_MINUTES")
   return (type(h) == "number" and h or 0) + (type(m) == "number" and m or 0) / 60
 end
-local lastClock, hungryHours, heldTold = nil, 0, false
+local lastClock, heldTold = nil, false
+-- How long each of the two has been hungry, in game hours: kept, so that a new start of the game does not feed anybody.
+local hungry = vh.store.get("hungry", {})
+if type(hungry) ~= "table" then hungry = {} end
+local hungryHours, who, body_ = 0, nil, nil       -- of the one you are now; the key of that one; the body the values were set on
+local function person(ped)
+  if ped == body_ then return end
+  local was = body_
+  if was and n("ENTITY::DOES_ENTITY_EXIST", was) == true then      -- the other one goes on without you, and without what we did
+    for native in pairs(set) do n(native, was, 1.0) end
+    maxBack(was)
+  end
+  set, base, weakStep, heldTold = {}, nil, 0, false
+  body_ = ped
+  local key = vh.model_key(ped)
+  key = math.type(key) == "integer" and string.format("%X", key) or "?"
+  if key ~= who then who, hungryHours, lastClock = key, math.max(0, math.min(40, tonumber(hungry[key]) or 0)), nil end
+end
+local function keepHunger()
+  local hours = math.floor(hungryHours)
+  if not who or (hungry[who] or 0) == hours then return end
+  hungry[who] = hours > 0 and hours or nil
+  vh.store.set("hungry", hungry)
+end
 
+local FROM_NEEDS = {"awake", "crash", "heavy", "sore", "ill"}      -- what Needs tells of your body ("body"): shown here, done there
+local function share(v) return v ~= 1 and v or nil end        -- 1 is the game's own value: nothing to set
 local function tick()
   local ped = me()
   if not ped or n("ENTITY::IS_ENTITY_DEAD", ped) then return end
@@ -149,18 +175,20 @@ local function tick()
     vh.store.delete("max")
   end
   kept = nil
+  person(ped)
+  local story = vh.has("mission") and vh.mission() == true      -- a mission is played with the health and the breath it was made for
   local food, drink, rest = level("food"), level("drink"), level("rest")
   local health, max = n("ENTITY::GET_ENTITY_HEALTH", ped), n("ENTITY::GET_ENTITY_MAX_HEALTH", ped, false)
-  local hurt = cfg.hurt and (cfg.test == 5 or (type(health) == "number" and type(max) == "number" and max > 1 and health / max < 0.30))
+  local hurt = cfg.hurt and not story and (cfg.test == 5 or (type(health) == "number" and type(max) == "number" and max > 1 and health / max < 0.30))
 
   local fresh = body.on and vh.ticks() - body.at < 15000       -- Needs says nothing while you sleep: the effects stay
   local fit = fresh and cfg.good and 1 - math.floor(body.fit / 25) * 0.05 or 1
   local ill = fresh and body.cold > 0
   local breath, recover = fresh and body.breath or 1, fresh and body.recover or 1      -- what Needs knows of training, food and habits
   if not cfg.good then breath, recover = math.max(1, breath), math.min(1, recover) end
+  if story then ill, breath, recover = false, math.min(1, breath), math.max(1, recover) end
   fit = fit * breath
   local cold = (ill and 0.7 or 1) * recover
-  local function share(v) return v ~= 1 and v or nil end        -- 1 is the game's own value: nothing to set
   local theirs = cfg.test == 1 and body.on                      -- Needs sets low bars itself: not in a test, not on "Display only"
   -- the good side
   local fed = cfg.good and food ~= nil and food >= 0.8
@@ -181,7 +209,7 @@ local function tick()
   mark("hurt", hurt and not needsHasRecharge); mark("cold", ill); mark("fit", fresh and cfg.good and body.fit >= 25)
   mark("trained", fresh and cfg.good and math.max(body.stamina or 0, body.lungs or 0, body.power or 0) >= 10)
   mark("rhythm", fresh and cfg.good and body.rhythm)
-  for _, id in ipairs({"awake", "crash", "heavy", "sore", "ill"}) do mark(id, fresh and (body[id] or 0) > 0) end
+  for _, id in ipairs(FROM_NEEDS) do mark(id, fresh and (body[id] or 0) > 0) end
   mark("hot", fresh and (body.heat or 0) >= (active.hot and 45 or 60))
   mark("craving", fresh and (body.craving or 0) >= 60)
   mark("drunk", fresh and body.drunk >= (active.drunk and 30 or 40))
@@ -197,8 +225,9 @@ local function tick()
     end
   end
   lastClock = now
-  local step = cfg.weak and math.min(3, math.floor(hungryHours / 5)) or 0
-  if cfg.test == 3 or cfg.test == 4 then step = cfg.weak and 1 or 0 end
+  keepHunger()
+  local step = cfg.weak and not story and math.min(3, math.floor(hungryHours / 5)) or 0
+  if cfg.test == 3 or cfg.test == 4 then step = cfg.weak and not story and 1 or 0 end
   if step ~= weakStep and type(max) == "number" and max > 1 then
     if step == 0 then maxBack(ped)
     else
@@ -221,9 +250,25 @@ local function tick()
     end
   end
   mark("weak", weakStep > 0, weakStep > 0 and (weakStep * 10 .. " % less maximum health") or nil)
+  if #news > 0 then
+    if #news < 3 then for _, t in ipairs(news) do vh.notify(t[1] .. ": " .. t[2]) end
+    else
+      local names = {}
+      for i, t in ipairs(news) do names[i] = t[1] end
+      vh.notify(table.concat(names, ",  "))
+    end
+    news = {}
+  end
 end
 vh.every(1000, tick)
-vh.on("player_spawned", function() base, weakStep = nil, 0 end)   -- a new body: the game gave it its own maximum
+vh.on("player_spawned", function()
+  local was, now = body_, me()
+  if was and now and was ~= now and n("ENTITY::DOES_ENTITY_EXIST", was) == true then      -- a change of the character: the other one walks on, without what we did
+    for native in pairs(set) do n(native, was, 1.0) end
+    maxBack(was)
+  end
+  set, base, weakStep, body_ = {}, nil, 0, nil   -- a new body: the game gave it its own values
+end)
 
 local function relax()
   local ped = me()

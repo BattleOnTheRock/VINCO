@@ -12,7 +12,7 @@ local function menu(at, missing)                             -- the menu's row s
     return true, row
   end)
   T.fakeVh("row", function(tab, name, value) if missing then return nil, "no such row" end asked = asked + 1 row = value return true, value end)
-  T.fakeVh("draw_text", function(text, x, y, size, colour, align) texts[#texts + 1] = {text, colour, x, y, align} vh.draw_text(text, x, y, size, colour, align) end)
+  T.fakeVh("draw_text", function(text, x, y, size, colour, align) if colour >> 8 ~= 0 then texts[#texts + 1] = {text, colour, x, y, align} end vh.draw_text(text, x, y, size, colour, align) end)
 end
 local function drawn() texts = {} T.wait(200) return texts[1] and texts[1][1], texts[1] and texts[1][2] end
 
@@ -32,7 +32,7 @@ T.case("switched off, your choice is back", function()
   for at, name in ipairs({"Off", "While wanted", "Always"}) do
     menu(at)
     local before = T.get("before")
-    T.later(function() T.set("before", before) end)
+    T.later(function() T.set("before", before) vh.store.set("wanted.cfg.before", before) end)
     T.set("before", nil)
     T.choose("Show", at == ALWAYS and "While wanted" or "Always")
     local during = row
@@ -97,6 +97,15 @@ T.case("the description: clothes and car", function()
   T.need("poster").at = vh.ticks() - 30000 T.ok("the poster came down", says() == "-", T.says("Description known"))
 end)
 
+T.case("what Police Supremacy says they know", function()
+  menu(OFF) T.set("poster", nil) T.set("seen", nil) T.later(function() T.set("knows", nil) end)
+  local function tell(more) local v = {from = "police-supremacy", clothes = true, car = true, fits = {clothes = true, car = false}, shown = true} for k, x in pairs(more or {}) do v[k] = x end T.emit("police_knows", v) T.wait(2100) return T.says("Description known") end
+  T.ok("without a star: your clothes still fit", tell() == "your clothes", T.says("Description known"))
+  T.ok("nothing fits any more", tell({fits = {}}) == "it no longer fits", T.says("Description known"))
+  T.ok("they know nothing", tell({clothes = false, car = false, fits = {}}) == "-", T.says("Description known"))
+  T.ok("hidden there: nothing here either", tell({shown = false}) == "-", T.says("Description known"))
+end)
+
 T.case("the row of the real menu", function()
   local ok, was = vh.row_state("View", "Wanted widget")
   if not T.ok("the menu has the row", ok, tostring(was)) then return end
@@ -107,4 +116,44 @@ T.case("the row of the real menu", function()
   T.choose("Show", "While wanted") T.wait(300)
   _, now = vh.row_state("View", "Wanted widget")
   T.game("While wanted, too", now == WHILE, "the row stands on " .. tostring(now))
+end)
+
+-- L6-25: what you chose here went back to what it was in the save you loaded: it was kept beside the things of the save.
+T.case("what you chose here is a setting", function()
+  local key, names = "wanted.", {"show", "file"}
+  local was, rows = {}, {}
+  for _, k in ipairs(names) do was[k] = {vh.store.get(key .. k), vh.store.get(key .. "cfg." .. k)} end
+  for _, row in ipairs({"Wanted widget"}) do local ok, v = vh.row_state("View", row) if ok then rows[row] = v end end
+  local function again() T.part("wanted", false) T.part("wanted") T.wait(200) end
+  T.later(function()
+    for _, k in ipairs(names) do vh.store.set(key .. k, was[k][1]) vh.store.set(key .. "cfg." .. k, was[k][2]) end
+    again()
+    for row, v in pairs(rows) do vh.row("View", row, v) end
+  end)
+  for _, k in ipairs(names) do vh.store.set(key .. "cfg." .. k, nil) end
+  vh.store.set(key .. "show", 2) vh.store.set(key .. "file", true) again()
+  T.ok("what 1.0.0 kept is still read", T.row("Show").value == 2 and T.row("On file: also on the screen", "toggle").on == true, tostring(T.row("Show").value))
+  T.choose("Show", 1) T.toggle("On file: also on the screen", false)
+  T.ok("kept where a load leaves it alone", vh.store.get(key .. "cfg.show") == 1 and vh.store.get(key .. "cfg.file") == false, tostring(vh.store.get(key .. "cfg.show")))
+  vh.store.set(key .. "show", 2) vh.store.set(key .. "file", true) again()
+  T.ok("and the old place no longer decides", T.row("Show").value == 1 and T.row("On file: also on the screen", "toggle").on == false, tostring(T.row("Show").value))
+end)
+
+-- The menu's own widget with the four symbols (face, clothes, car, camera), as Police Supremacy tells it. Only pictures: the menu draws them.
+T.case("pictures: what the police know, in the menu's widget", function()
+  if T.rehearsal then return end
+  local ok, before = vh.row_state("View", "Wanted widget")
+  if not ok then return T.skip("the symbols", "no such row") end
+  T.later(function() vh.row("View", "Wanted widget", before) end)
+  vh.row("View", "Wanted widget", ALWAYS)
+  local now = {}
+  local beat = vh.every(50, function() for _, k in ipairs({"known_face", "known_clothes", "known_car", "known_camera", "fits_face", "fits_clothes", "fits_car"}) do vh.shown(k, now[k] == true) end end)
+  T.later(function() vh.cancel(beat) end)
+  for _, s in ipairs({{"nothing-known", {}}, {"face-and-clothes-fit", {known_face = true, known_clothes = true, fits_face = true, fits_clothes = true}},
+                      {"clothes-changed-filmed", {known_clothes = true, known_camera = true}}, {"everything", {known_face = true, known_clothes = true, known_car = true, known_camera = true, fits_face = true, fits_car = true}}}) do
+    now = s[2]
+    T.wait(1200)
+    local _, at = vh.shown("known_face", now.known_face == true)
+    T.game("the menu shows it: " .. s[1], at ~= nil, type(at) == "table" and string.format("%.3f, %.3f", at.x, at.y) or "nowhere") T.shot("symbols-" .. s[1])
+  end
 end)

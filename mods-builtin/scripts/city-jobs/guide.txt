@@ -1,8 +1,9 @@
 title: City jobs
 Work for the city as *firefighter, paramedic, bus driver* or in the *breakdown service*. Choose the job on the mod's panel and press *Start work*. A shift is four hours of the game and ends with a sheet.
-*Fire:* drive there, get out and stand close for a few seconds, or use a fire engine's water.
-*Patient:* reach them in time and answer *three quick questions*. All right: half the time. Who is badly off rides with you to a hospital: drive calmly.
+*Fire:* look first, then give the order. Keep the *wind in your back*, put out one seat after the other and watch the *tank*. A hydrant fills it. Begin and end at a *fire station* for a tenth on top. All of it in testing.
+*Patient:* look, ask, measure, treat out of your *bag*, then decide: home, *hospital* or another ambulance. Tell the doctor the truth. A hospital fills the bag. Not safe there? *Wait at the corner* (in testing).
 *Bus:* lines with real stops. Be there on time and leave when the clock is at zero. Too early counts as a mistake, too.
 *Breakdown:* look at the car, find the cause and repair it, or have it towed for less.
-The right vehicle pays *half as much again*: VEHICLE > Spawn > Police & services.
+The right vehicle pays *half as much again*: VEHICLE > Garage > Police and service version.
 Five ranks open the *night rate, big call-outs, the choice of calls* and the *control room*.
+After a fire, *look at the traces* and write down what lit it (in testing). A court can give you *community service*: calls without pay. Nobody starts a shift *drunk* or beside another job.

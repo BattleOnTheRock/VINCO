@@ -11,6 +11,7 @@
 #include "../menu/hud_scene.h"
 #include "../menu/lua/inside.h"
 #include "../menu/marker_colours.h"
+#include "../menu/place_icons.h"
 #include "../menu/mod_meters.h"
 #include "../menu/speech.h"
 #include "../menu/street_names.h"
@@ -55,6 +56,7 @@ struct Stage : lh::Game {
     std::vector<Entity> around;
     std::vector<lh::RoutePoint> route;
     std::vector<vhdoors::Door> doors;
+    std::vector<vhplaces::Place> places;
     bool answers = true, dressed = true;
     Outfit worn;
     int box = 0;  // the game's hint box: its number, 0 when it cannot be used
@@ -87,18 +89,37 @@ struct Stage : lh::Game {
     lh::FittedParts partsOn(Entity) override { return {}; }
     bool setPart(Entity, uint32_t, bool) override { return false; }
     bool release(Entity e) override { return say("release %llu", e.a), answers; }
-    bool throwEntity(Entity e, Vector3 v) override { return say("throw %llu %g %g %g", e.a, v.x, v.y, v.z), answers; }
-    bool storyPerson(Entity e) override { return e.a == 7; }
+    bool takeBack(Entity e) override { return say("take back %llu", e.a), answers; }
+    std::string adopt(Entity e) override { return say("adopt %llu", e.a), e.a == 7 ? "story" : e.a == 8 ? "mission" : answers ? "" : "gone"; }
+    bool giveBack(Entity e, bool forgotten) override { return say(forgotten ? "back %llu, forgotten" : "back %llu", e.a), answers; }
+    bool throws = true;
+    bool throwEntity(Entity e, Vector3 v) override { return say("throw %llu %g %g %g", e.a, v.x, v.y, v.z), answers && throws; }
+    std::string notThrown(Entity e) override { return e.a == 7 ? "story" : e.a == 6 ? "yours" : ""; }
+    uint64_t held = 7, brought = 0;
+    bool storyPerson(Entity e) override { return e.a == held; }
+    bool byMod(Entity e) override { return e.a == brought; }
+    uint64_t wanted = 0;
+    bool gameWants(Entity e) override { return e.a == wanted; }
     int missionNow = -1;
     int mission() override { return missionNow; }
     bool outfit(Entity e, Outfit* o) override { return e.valid() && dressed ? (*o = worn, true) : false; }
     bool wears(Entity e, std::vector<uint32_t>* o) override { return e.valid() && dressed ? (*o = {0x11, 0xFFFFFFF0u}, true) : false; }
+    bool wearUniform(const std::string& job, std::string* why) override { return say("uniform %s", job.c_str()), *why = answers ? "" : "busy: x", answers; }
+    void uniformFor(const std::string& mod) override { say("uniform for %s", mod.c_str()); }
+    bool wearOwn(std::string* why) override { return say("own clothes"), *why = answers ? "" : "no uniform of a mod is on", answers; }
     bool aimTarget(uint32_t within, Entity* e) override { return say("aimed %u", within), *e = Entity{5, 6}, answers; }
     bool nearbyPeople(float radius, int most, std::vector<Entity>* o) override { return say("people %g %d", radius, most), *o = around, answers; }
     bool nearbyVehicles(float radius, int most, std::vector<Entity>* o) override { return say("vehicles %g %d", radius, most), *o = around, answers; }
     bool gpsRoute(float ahead, float step, std::vector<lh::RoutePoint>* o) override { return say("route %g %g", ahead, step), *o = route, answers; }
     bool doorsNear(Vector3 at, float radius, std::vector<vhdoors::Door>* o) override { return say("doors %g %g %g %g", at.x, at.y, at.z, radius), *o = doors, answers; }
-    bool doorLock(uint64_t id, bool on, std::string* why) override { return say("lock %llu %d", id, on), *why = "ordered", answers; }
+    bool doorLock(uint64_t id, bool on, bool any, std::string* why) override { return say(any ? "lock %llu %d any" : "lock %llu %d", id, on), *why = "ordered", answers; }
+    bool placesNear(Vector3 at, float radius, std::vector<vhplaces::Place>* o) override { return say("places %g %g %g %g", at.x, at.y, at.z, radius), *o = places, answers; }
+    bool placeOpen(uint32_t id, bool on, std::string* why) override { return say("place %u %d", id, on), *why = "ordered", answers; }
+    bool hazards(Entity e, bool on, const std::string& mod, std::string* why) override { return say("hazards %llu %d of %s", e.a, on, mod.c_str()), *why = on ? "light" : "off", answers; }
+    bool horn(Entity e, int way, const std::string& mod, std::string* why) override { return say("horn %llu %d of %s", e.a, way, mod.c_str()), *why = "asked", answers; }
+    bool carMine(Entity e, const std::string& mod, const std::string& id, std::string* why) override { return say("car %llu is %s of %s", e.a, id.c_str(), mod.c_str()), *why = answers ? "" : "that is no vehicle", answers; }
+    std::string carPicture(const std::string& mod, const std::string& id) override { return id == "1" ? "own:" + mod : std::string(); }
+    std::string facePicture(const std::string& who, FaceDo what, std::string* why) override { return say("face %s %d", who.c_str(), static_cast<int>(what)), *why = answers ? "" : "it is too dark", what == FaceDo::take ? "busy" : answers ? "there" : "none"; }
     int64_t wallet = -1, account = -1;
     int64_t cash() override { return wallet; }
     int64_t bank() override { return account; }
@@ -125,6 +146,41 @@ struct Stage : lh::Game {
     void drawMark(float x, float y, float size, float angle, uint32_t rgba) override { shapes.push_back({"mark", "", {x, y, size, angle}, rgba}); }
     void drawArrow3d(const lh::Arrow3d& a) override { arrows.push_back(a); }
     bool drawIcon(const std::string& name, float x, float y, float size, uint32_t rgba, uint32_t plate) override { return shapes.push_back({"icon", name, {x, y, size}, rgba, plate}), name == "bank"; }
+    std::map<std::string, std::vector<MapPlace>> onMap;  // on the world map, by the key with its mod
+    bool mapPlaces(const std::string& key, const std::vector<MapPlace>& l) override {
+        if (answers) l.empty() ? void(onMap.erase(key)) : void(onMap[key] = l);
+        return answers;
+    }
+    std::string shining;  // what the hook was given last: "red@x ... for ms"
+    int shoneTimes = 0;
+    bool holdLights(const std::vector<HeldLight>& l, int ms, uint32_t* frames, uint32_t* missed) override {
+        shining.clear(), ++shoneTimes;
+        for (const HeldLight& one : l) shining += std::to_string(one.r) + "@" + std::to_string(static_cast<int>(one.x)) + " ";
+        shining += "for " + std::to_string(ms);
+        return *frames = 12, *missed = 2, answers;
+    }
+    CameraWish wished;
+    std::string whyNoCamera, cameraGone;
+    bool holdCamera(const CameraWish& w, int ms, CameraNow* to, std::string* why) override {
+        if (!whyNoCamera.empty()) return *why = whyNoCamera, false;
+        wished = w;
+        return say("camera of %s for %d", w.whose.c_str(), ms), *to = {w.at, w.pitch, w.yaw, w.lens, 0.25f, 0.5f, true}, true;
+    }
+    RideWish rides;
+    std::string rideOf;  // "" none
+    bool playCamera(const std::string& whose, const RideWish* wish, int ms, RideNow* to, std::string* why) override {
+        if (!whyNoCamera.empty() || (!wish && rideOf != whose)) return *why = whyNoCamera.empty() ? "no ride runs" : whyNoCamera, false;
+        if (wish) rides = *wish, rideOf = whose;
+        const auto& p = rides.ride.points[0];
+        return say("ride for %d", ms), *to = {p.at, p.pitch, p.yaw, p.lens, wish ? 0 : 40, 5000, true, !wish}, true;
+    }
+    void cameraBack(const std::string& whose) override { cameraGone += whose + ";"; }
+    bool ray(Vector3 from, Vector3 to, Entity e, int what, RayHit* o) override {
+        say("ray %g %g past %llu for %d", from.z, to.z, e.a, what);
+        return *o = {Vector3{1.f, 2.f, 0.5f}, Vector3{0.f, 0.f, 1.f}, Entity{e.a, e.b}, 2.5f}, answers;
+    }
+    bool modelSize(uint64_t key, Vector3* low, Vector3* high) override { return say("size of %llX", key), *low = Vector3{-1.f, -2.f, -0.5f}, *high = Vector3{1.f, 2.f, 1.5f}, answers; }
+    bool waterAt(Vector3 at, float* height) override { return say("water %g %g %g", at.x, at.y, at.z), *height = 2.5f, answers; }
     void drawRect(float x, float y, float w, float h, uint32_t rgba) override { shapes.push_back({"rect", "", {x, y, w, h}, rgba}); }
     void drawText(const std::string& t, float x, float y, float size, uint32_t rgba, int align) override { shapes.push_back({"text", t, {x, y, size}, rgba, 0, align}); }
     void dim(float alpha, uint32_t ms, const std::string& caption) override { say("dim %g %u %s", alpha, ms, caption.c_str()); }
@@ -155,6 +211,10 @@ struct Stage : lh::Game {
     void phoneRemove(const std::string& key) override { apps.erase(key); }
     void phoneBadge(const std::string& key, int n) override { say("badge %s %d", key.c_str(), n); }
     bool phoneOpen(const std::string& key, const std::string& path) override { return openedKey = key, openedPath = path, answers; }
+    int askNow(vhnote::Ask a, Entity who) override { return say("urgent %s", a.name.c_str()), ask(std::move(a), who); }
+    int phoneCall(vhnote::Ask a, int icon) override { return say("rings %s %d", a.name.c_str(), icon), phoneOut ? (asks.push_back(std::move(a)), ++nextId) : 0; }
+    bool phoneTold(const std::string& folder, const vhnote::Note& n) override { return phoneOut && (say("glass of %s: %s", folder.c_str(), n.text.c_str()), true); }
+    bool phoneOut = false;
 };
 
 // One folder of mods over the stand-in game. run() starts a mod with this code and gives what it wrote with vh.log.
@@ -192,6 +252,8 @@ const std::string Rig::kHelp = "local function err(f, ...) local ok, e = pcall(f
 bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 bool is(const char* what, const std::string& got, const std::string& wanted) { return check(what, got == wanted, "\"" + got + "\", not \"" + wanted + "\""); }
 std::string last(const std::vector<std::string>& list) { return list.empty() ? "" : list.back(); }
+// How many of the lines a test looks at are this one.
+int asked(const Stage& game, const std::string& line) { return static_cast<int>(std::count(game.asked.begin(), game.asked.end(), line)); }
 bool whole(const std::string& text) {  // no character is cut in the middle
     size_t i = 0;
     while (i < text.size()) {
@@ -428,6 +490,34 @@ void phoneApps() {
     r.game.apps["b:one"].fill("", page);
     is("the new view counts", page.title, "b2");
 }
+void onTheGlass() {  // writing, a call, messages, an urgent question (2026-12-26)
+    Rig r;
+    const std::string out = r.run(R"(
+        local function heard(id, why) log(tostring(id) .. '=' .. tostring(why)) end
+        vh.phone_app{id = 'app', view = function() return {title = 'T', {kind = 'input', text = 'Name', value = 'Ann', max = 24, on = function(t) log('got ' .. t) end}, {kind = 'input', text = 'n', value = 12, number = true, max = 900}} end}
+        log(vh.phone_call{name = 'Kim', options = {'a'}, on_answer = heard}) vh.note('outside') vh.notify('outside too')
+        function out() log(math.type(vh.phone_call{name = 'Kim', icon = 'car', text = 'Hm?', seconds = 500, options = {'One', {id = 'x', text = 'Two'}}, on_answer = heard})) vh.note{kind = 'receipt', text = 'inside'} vh.notify('inside too') vh.talk{name = 'Cop', urgent = true} vh.talk{name = 'Jo'} end
+        log(err(vh.phone_call, {options = {'a'}})) log(err(vh.phone_call, {name = 'x'})) log(err(vh.phone_call, {name = 'x', options = {'a', 'b', 'c', 'd', 'e'}})) log(err(vh.phone_call))
+        vh.page('p'):action('go', out))");
+    check("the phone is away: nil, and notes go where they always went", has(out, "nil") && has(last(r.game.asked), "rings Kim") && r.game.notes.size() >= 1 && r.game.asks.empty(), out);
+    check("refusals of a call", has(out, "it needs a name") && has(out, "it needs options") && has(out, "at most 4 options") && has(out, "vh.phone_call, argument 1: a table"), out);
+    vhphone::Page p;
+    const auto app = r.game.apps["m:app"];
+    if (!check("a page with fields", app.fill("", p) && p.items.size() == 2, r.error("m"))) return;
+    using I = vhphone::Item;
+    check("a field: its text, how many letters, digits", p.items[0].kind == I::INPUT && p.items[0].typed == "Ann" && p.items[0].letters == 24 && !p.items[0].number && p.items[0].act == 1 && p.items[1].typed == "12" && p.items[1].number && p.items[1].letters == 60 && p.items[1].act == -1);
+    app.type(1, "J\xC3\xB6rg"), app.type(2, "x"), app.type(9, "x");
+    check("what was written comes back to its function", has(r.said("m"), "got J\xC3\xB6rg") && !has(r.said("m"), "got x") && r.game.acts == 0, r.said("m"));
+    r.game.phoneOut = true, r.game.asked.clear();
+    const size_t before = r.game.notes.size();
+    r.host->select(r.host->generation(), 0, 0, 0), r.tick();
+    std::string all;
+    for (const std::string& one : r.game.asked) all += one + "; ";
+    check("on the glass: the call, both messages; urgent only what says so", has(all, "rings Kim " + std::to_string(vhphone::I_CAR)) && has(all, "glass of m: inside;") && has(all, "glass of m: inside too") && has(all, "urgent Cop") && !has(all, "urgent Jo") && r.game.notes.size() == before, all);
+    if (!check("the questions arrive", r.game.asks.size() == 3 && r.game.asks[0].options.size() == 2 && r.game.asks[0].seconds == 120.f && has(r.said("m"), "integer"), r.said("m"))) return;
+    r.game.asks[0].answer("x", ""), r.tick();
+    check("the answer", has(r.said("m"), "x=nil"), r.said("m"));
+}
 void phonePages() {
     Rig r;
     r.run(std::string(kLong) + R"(
@@ -539,6 +629,42 @@ void route() {
     r.game.answers = false;
     is("no route", r.run("log(vh.gps_route())").substr(out.size() + 1), "nil");
 }
+void places() {
+    Rig r;
+    r.game.places = {{0xFEDCBA98u, vhplaces::kShut | vhplaces::kKnown, 1, 2, 3, 4.5f}, {7, vhplaces::kHidden, 1, 2, 3, 6}};
+    std::string out = r.run("local l = vh.places_near(1, 2, 3) local p = l[1] log(#l, ('%X'):format(p.id), p.x, p.z, p.far, p.shut, p.hidden, p.known) log(l[2].shut, l[2].hidden, l[2].known) log(vh.place_open(p.id, true)) vh.place_open(7) vh.places_near(1, 2, 3, 300)"
+                            " for _, r in ipairs{0, 301} do log(err(vh.places_near, 1, 2, 3, r)) end log(vh.place_open(0x100000000, true))");
+    check("a place with all its fields", has(out, "2\tFEDCBA98\t1.0\t3.0\t4.5\ttrue\tfalse\ttrue") && has(out, "false\ttrue\tfalse"), out);
+    check("60 m, up to 300; opened and shut", r.game.asked == std::vector<std::string>{"places 1 2 3 60", "place 4275878552 1", "place 7 0", "places 1 2 3 300"} && has(out, "up to 300 m, not 301") && has(out, "no place from the list"), out);
+}
+void horns() {
+    Rig r;
+    const std::string out = r.run("local e = vh.aimed_entity() log(vh.horn(e)) vh.horn(e, 'twice') vh.horn(e, 'long') log(err(vh.horn, e, 'forever')) log(err(vh.horn, 5))");
+    check("the horn: short by itself, twice, long, for this mod", r.game.asked == std::vector<std::string>{"aimed 0", "horn 5 0 of m", "horn 5 1 of m", "horn 5 2 of m"} && has(out, "true\tasked"), out);
+    check("the horn: another word, and no vehicle", has(out, "vh.horn, argument 2: short, twice or long") && has(out, "vh.horn, argument 1: an entity or nil"), out);
+}
+void carPictures() {
+    Rig r;
+    const std::string out = r.run("local e = vh.aimed_entity() log(vh.car_mine(e, 'a7')) log(vh.car_picture('1'), vh.car_picture('2')) log(err(vh.car_mine, 5, 'a')) log(err(vh.car_mine, e)) log(err(vh.car_picture))");
+    check("a car of the mod, for its picture", r.game.asked == std::vector<std::string>{"aimed 0", "car 5 is a7 of m"} && has(out, "true") && has(out, "own:m\tnil"), out);
+    check("a car of the mod: no vehicle, no word", has(out, "vh.car_mine, argument 1: an entity or nil") && has(out, "vh.car_mine, argument 2:") && has(out, "vh.car_picture, argument 1:"), out);
+}
+void facePictures() {
+    Rig r;
+    std::string out = r.run("log(vh.face_picture('lucia')) log(vh.face_picture('jason', 'take')) log(vh.face_picture('jason', 'delete')) log(err(vh.face_picture)) log(err(vh.face_picture, 'you')) log(err(vh.face_picture, 'lucia', 'send'))");
+    check("the picture of a face: looked for, taken, deleted", r.game.asked == std::vector<std::string>{"face lucia 0", "face jason 1", "face jason 2"} && has(out, "there") && has(out, "busy"), out);
+    check("the picture of a face: only of the two, and only these words", has(out, "vh.face_picture, argument 1:") && has(out, "lucia or jason") && has(out, "take or delete"), out);
+    Rig no;
+    no.game.answers = false;
+    out = no.run("log(vh.face_picture('lucia'))");
+    check("the picture of a face: none, and why", has(out, "none\tit is too dark"), out);
+}
+void hazardLights() {
+    Rig r;
+    const std::string out = r.run("local e = vh.aimed_entity() log(vh.hazard_lights(e)) log(vh.hazard_lights(e, true)) log(vh.hazard_lights(e, false)) log(err(vh.hazard_lights, 5))");
+    check("hazard lights: on when nothing is said, off", r.game.asked == std::vector<std::string>{"aimed 0", "hazards 5 1 of m", "hazards 5 1 of m", "hazards 5 0 of m"} && has(out, "true\tlight") && has(out, "true\toff"), out);
+    check("hazard lights: no vehicle", has(out, "vh.hazard_lights, argument 1: an entity or nil"), out);
+}
 void doors() {
     Rig r;
     vhdoors::Door d;
@@ -553,6 +679,9 @@ void doors() {
     r.game.asked.clear();
     out = r.run("for _, on in ipairs{true, 1, 0, 'x', {}} do vh.door_lock(7, on) end vh.door_lock(7, false) vh.door_lock(7, nil) vh.door_lock(7) log('end', err(vh.door_lock))");
     check("in place of a bool only nil and false mean no", r.game.asked == std::vector<std::string>{"lock 7 1", "lock 7 1", "lock 7 1", "lock 7 1", "lock 7 1", "lock 7 0", "lock 7 0", "lock 7 0"} && has(out, "end\tvh.door_lock, argument 1"), out);
+    r.game.asked.clear(), r.game.doors[0].flags |= vhdoors::kLocked;
+    out = r.run("local d = vh.doors_near(1, 2, 3)[1] log(d.lockable, d.fixed) vh.door_lock(7, false, true) vh.door_lock(7, true, 1) vh.door_lock(7, false, false)");
+    check("one that never opens says so, and is asked only on purpose", has(out, "false\ttrue") && r.game.asked == std::vector<std::string>{"doors 1 2 3 45", "lock 7 0 any", "lock 7 1 any", "lock 7 0"}, out);
     r.game.answers = false;
     is("not on this build: nil", r.run("log(vh.doors_near(1, 2, 3))").substr(out.size() + 1), "nil");
 }
@@ -564,6 +693,13 @@ void clothes() {
     is("what somebody wears", out, "5\t3\t2\t0.5\tfalse\ttrue\tnil 2\t17\t4294967280 nil\tnil");
     r.game.worn.uniform = "police";
     is("a uniform only when there is one", r.run(show).substr(out.size() + 1, 35), "6\t3\t2\t0.5\tfalse\ttrue\tpolice 2\t17\t42");
+    Rig w;
+    out = w.run("log(vh.wear_uniform()) log(vh.wear_uniform('fire')) log(vh.wear_own()) log(err(vh.wear_uniform, 'clown'))");
+    check("a uniform on and off", out.rfind("true\t true\t true\t", 0) == 0 && out.find("police, tactical") != std::string::npos, out);
+    w.game.answers = false;
+    check("the game hears which mod put it on, after each yes", asked(w.game, "uniform for m") == 2);
+    is("and why not", w.run("log(vh.wear_uniform('police')) log(vh.wear_own())").substr(out.size() + 1), "false\tbusy: x false\tno uniform of a mod is on");
+    check("... and nothing of a no", asked(w.game, "uniform for m") == 2);
 }
 void money() {
     Rig r;
@@ -581,6 +717,24 @@ lh::NativeAnswer yes(uint64_t cell = 1) {
     return a;
 }
 template <typename T> void write(uint64_t address, const T& value) { memcpy(reinterpret_cast<void*>(address), &value, sizeof value); }
+void paintColours() {
+    Rig r;
+    std::vector<uint64_t> asked;
+    r.game.natives[0xCC9674C536710C5Cull] = [&](const uint64_t* c, int count) {
+        asked.push_back(c[0]);
+        if (count != 4 || (c[1] | c[2] | c[3]) & 15) return yes(0);  // three places of 16 bytes
+        if (c[0] == 0xCD483452u) return yes(0xFF00);                 // only the lowest byte is the answer
+        write(c[1], 0x9Cll), write(c[2], 0ll), write(c[3], 0x0Ell);
+        return yes(1);
+    };
+    const std::string out = r.run("log(('%06X'):format(vh.paint_colour(0x31CF6D0F)), vh.paint_colour(0xCD483452)) for _, v in ipairs{0, -1, 0x100000000, 'red', 1.5} do log(err(vh.paint_colour, v)) end");
+    check("the colour of a paint", has(out, "9C000E\tnil") && asked == std::vector<uint64_t>{0x31CF6D0Full, 0xCD483452ull}, out);
+    size_t refusals = 0;
+    for (size_t at = 0; (at = out.find("vh.paint_colour, argument 1", at)) != std::string::npos; ++at) ++refusals;
+    check("no part, no question", refusals == 5, out);
+    Rig gone;  // a game without this native
+    check("not there in this game: nil", has(gone.run("log(vh.paint_colour(5))"), "nil"));
+}
 void roads() {
     Rig r;
     float heading = -1.08f, x = 10.f;
@@ -612,6 +766,23 @@ void roads() {
     std::string out = r.run("log(vh.road_near({x = 0, y = 0, z = 5}), vh.road_near({x = nan, y = 1, z = 5}), vh.road_near({x = 1, y = inf, z = 5}), 'end') log(err(vh.road_near, {x = 1, y = 2}))");
     check("no place: nil without a call", has(out, "nil\tnil\tnil\tend") && r.game.called.empty(), out);
     check("half a place", has(out, "vh.road_near, argument 1: a number is missing in .z"), out);
+    // a road 80 m to the east: the game knows it only from close by
+    r.game.natives[0x34DBCCABDC3002B3ull] = [](const uint64_t* c, int) {
+        float place[4];
+        memcpy(place, c, 16);
+        if (std::hypot(place[0] - 580.f, place[1] - 500.f) > 45.f) return yes(0);
+        return write(c[2], Vector3{580, 500, 3}), yes(1);
+    };
+    r.game.called.clear();
+    out = r.run("log(vh.road_near({x = 500, y = 500, z = 3}))");
+    check("without a reach the game is asked once", r.game.called.size() == 1 && has(out, "nil"), out);
+    out = r.run("local p = vh.road_near({x = 500, y = 500, z = 3}, 150) log(p and p.x or 'none')");
+    check("with a reach it is found from beside", has(out, "580"), out);
+    out = r.run("local p = vh.road_near({x = 500, y = 500, z = 3}, 70) log(p and p.x or 'none')");
+    check("one beyond the reach does not count", has(out, "none"), out);
+    r.game.called.clear();
+    out = r.run("local p = vh.road_near({x = 5000, y = 500, z = 3}, 1000) log(p and p.x or 'none')");
+    check("no road at all: seventeen questions at most", has(out, "none") && r.game.called.size() == 17, std::to_string(r.game.called.size()));
 
     r.game.natives[vhstreet::kNative] = [&](const uint64_t* c, int count) {
         aligned = aligned && c[2] % 16 == 0 && c[3] % 16 == 0 && count == 4;
@@ -646,6 +817,15 @@ void people() {
     r.game.natives.erase(0x56C92433B5671DD7ull);
     r.game.natives[0xA05C61368D6F8DCAull] = [](const uint64_t*, int) { return yes(1); };
     is("the game says no weapon; the other way to hear somebody", r.run("local e = vh.aimed_entity() log(vh.weapon(e), vh.speaking(e))").substr(out.size() + 1), "nil\ttrue");
+    const char* whose = "local n = table.pack(vh.story_person(vh.aimed_entity())) log('whose', n.n, n[1], n[2])";
+    r.game.held = 5;
+    check("held by a script of the game: the story", has(r.run(whose), "whose\t1\ttrue\tnil"));
+    r.game.wanted = 5;
+    check("the game wants something of them now", has(r.run(whose), "whose\t2\ttrue\tnow"));
+    r.game.brought = 5;
+    check("held as well, but a mod made them: it says so", has(r.run(whose), "whose\t2\ttrue\tmod"));
+    r.game.held = 7;
+    check("held by nobody: no more to say", has(r.run(whose), "whose\t1\tfalse\tnil"));
 }
 void voices() {
     Rig r;
@@ -661,6 +841,25 @@ void voices() {
     check("nobody, and no line", has(out, "false\tnobody, or no line false\tnobody, or no line"), out);
     check("a line and a take there are not", has(out, "vh.say: \"no line\" is not a line") && has(out, "vh.say, argument 3: a take from 1 to 99, or -1 for any, not 0") && has(out, "vh.say, argument 2: a text"), out);
     check("eight a second over all mods", has(out, "false\ttoo many lines at once"), out);
+    // A voice that does not have the line says the nearest one it has.
+    Sleep(1050);
+    std::vector<uint64_t> tried;
+    uint32_t has_ = vhspeech::half("generic_shocked_high");
+    r.game.natives[0xD72BDB9D71FB0122ull] = [&](const uint64_t* c, int) {
+        const uint64_t* b = reinterpret_cast<const uint64_t*>(c[2]);
+        tried.push_back(b[2]), tried.push_back(b[3] & 0xFFFFFFFF);
+        return yes(b[2] == has_);
+    };
+    const std::string near_ = r.run("local e = vh.aimed_entity() log(vh.say(e, 'beg', 2)) log(vh.say(e, 'nice_car'))").substr(out.size() + 1);
+    check("not in this voice: the nearest line, any take", near_ == "true false\tthe game refused it" &&
+              tried == std::vector<uint64_t>{vhspeech::half("gun_beg"), 2, vhspeech::half("generic_frightened_high"), 0xFFFFFFFF, has_, 0xFFFFFFFF, vhspeech::half("nice_car"), 0xFFFFFFFF}, near_);
+    bool ends = true;
+    for (const auto& i : vhspeech::kInstead) {
+        uint32_t at = vhspeech::half(i.line);
+        for (int n = 0; n < 3 && at; ++n) at = vhspeech::instead(at);
+        ends = ends && !at;
+    }
+    check("no line leads round in a circle", ends);
 }
 void things() {
     Rig r;
@@ -675,7 +874,133 @@ void things() {
     is("deleted once", r.said("m"), "false\tfalse\tfalse true\tfalse");
     r.find("m")->spawned.push_back({5, 6});
     r.tick(60);
-    check("given back once", has(r.said("m"), "true\tfalse true\tfalse") && last(r.game.asked) == "release 5" && r.find("m")->spawned.size() == 1, r.said("m"));
+    check("given back once, and the second no says why", has(r.said("m"), "true\tfalse true\tfalse\tnot yours") && last(r.game.asked) == "release 5" && r.find("m")->spawned.size() == 1, r.said("m"));
+}
+// vh.adopt, vh.release of somebody adopted, vh.take_back, and every way a mod ends while it holds somebody (2026-12-26).
+void adopting() {
+    Rig r;
+    r.game.around = {{7, 7}, {8, 8}, {9, 9}, {10, 10}};
+    const std::string out = r.run(R"(
+        local p = vh.nearby_people() story, mission, a, b = p[1], p[2], p[3], p[4]
+        log(vh.adopt(story)) log(vh.adopt(mission)) log(vh.adopt(nil)) log(vh.adopt(a)) log(vh.adopt(a)) log(vh.delete(a))
+        log(vh.release(a)) log(vh.release(a)) log(vh.adopt(b)) log(vh.take_back(b)) log(err(vh.adopt)) log(err(vh.adopt, 5)))");
+    is("adopt: nobody of the story or of a mission, nobody; once is enough; no deleting; given back once",
+       out, "false\tstory false\tmission false\tgone true true false true false\tnot yours true false\tnot yours none vh.adopt, argument 1: an entity or nil, not 5");
+    check("adopt: the game is asked once for each, and gives back by the mod's word", asked(r.game, "adopt 9") == 1 && asked(r.game, "back 9") == 1 && asked(r.game, "adopt 10") == 1, std::to_string(asked(r.game, "adopt 9")));
+    check("adopt: what it holds is on its list", r.find("m")->adopted == std::vector<Entity>{{10, 10}});
+
+    // The ways a mod ends. Each time what it adopted is the game's again, and what it made and left goes once nobody sees it.
+    const auto ends = [](const char* what, const std::string& code, const std::function<void(Rig&)>& end) {
+        Rig e;
+        e.game.around = {{9, 9}};
+        e.mod("m", "held = vh.nearby_people()[1] log(vh.adopt(held)) " + code);
+        e.load();
+        if (lh::Mod* const m = e.find("m")) m->spawned = {{20, 20}, {21, 21}};
+        e.tick();
+        end(e);
+        lh::Mod* const m = e.find("m");
+        check(what, m && asked(e.game, "back 9, forgotten") == 1 && asked(e.game, "release 20") == 1 && asked(e.game, "release 21") == 1 && m->adopted.size() == (m->on ? 1u : 0u) && m->spawned.empty() && m->released.empty(),
+              e.said("m") + " | " + e.error("m") + " | " + (e.game.asked.empty() ? "" : e.game.asked.back()));
+    };
+    ends("ends: switched off", "", [](Rig& e) { e.host->setOn(0, false); });
+    ends("ends: an error in a timer", "vh.after(20, function() error('broken') end)", [](Rig& e) { e.tick(30), e.tick(30); });
+    ends("ends: an error in its own tidying up as well", "vh.on_stop(function() error('broken too') end)", [](Rig& e) { e.host->setOn(0, false); });
+    ends("ends: all mods are loaded anew", "", [](Rig& e) { e.load(); });
+    ends("ends: the store of another save is put in its place", "vh.store.set('k', 1)", [](Rig& e) {
+        e.host->flushStores(true);
+        e.host->putStores(e.folder.path().wstring(), {{"m", "{\"k\":2}"}});
+    });
+    {  // the mod let go of everything itself: the host has nothing left to do, and gives nobody back twice
+        Rig e;
+        e.game.around = {{9, 9}};
+        e.mod("m", "local held = vh.nearby_people()[1] vh.adopt(held) vh.on_stop(function() log(vh.release(held)) end)");
+        e.load(), e.host->setOn(0, false);
+        check("ends: what the mod gave back itself is not given back again", asked(e.game, "back 9") == 1 && asked(e.game, "back 9, forgotten") == 0 && has(e.said("m"), "true"), e.said("m"));
+    }
+    {  // two mods and one person
+        Rig e;
+        e.game.around = {{9, 9}};
+        e.mod("a", "log(vh.adopt(vh.nearby_people()[1]))");
+        e.mod("b", "vh.after(20, function() local p = vh.nearby_people()[1] log(vh.adopt(p)) log(vh.release(p)) log(vh.take_back(p)) end)");
+        e.load(), e.tick(30), e.tick(30);
+        check("two mods: the second one hears that somebody is taken, and can neither release nor take back", e.said("a") == "true" && e.said("b") == "false\ttaken false\tnot yours false\tnot yours" && asked(e.game, "adopt 9") == 1, e.said("a") + " | " + e.said("b"));
+        e.host->setOn(0, false), e.tick(30);
+        e.mod("b", "log(vh.adopt(vh.nearby_people()[1]))");
+        e.host->setOn(1, false), e.host->setOn(1, true);
+        check("two mods: free again when the first one ended", asked(e.game, "back 9, forgotten") == 1 && asked(e.game, "adopt 9") == 2 && has(e.said("b"), "not yours true"), e.said("b"));
+    }
+    {  // not more than 64 at a time
+        Rig e;
+        for (uint64_t i = 0; i < 40; ++i) e.game.around.push_back({100 + i, 100 + i});
+        e.mod("m", "local n, why = 0 local function more() for _, p in ipairs(vh.nearby_people(60, 48)) do local ok, w = vh.adopt(p) if ok then n = n + 1 else why = w end end end more() vh.after(20, function() more() vh.log(n, why) end)");
+        e.load();
+        for (Entity& one : e.game.around) one.a += 100, one.b += 100;
+        e.tick(30), e.tick(30);
+        is("adopt: 64 at a time, then the mod hears why not", e.said("m"), "64\tfull");
+    }
+
+    {  // the game's own name for taking over, as the mods of 1.0 call it: the same rules, the same list, the same end
+        Rig e;
+        e.game.around = {{7, 7}, {9, 9}, {10, 10}};
+        const uint64_t takeOver = 0xF7D1A79123E63D77ull;
+        e.game.natives[takeOver] = [](const uint64_t*, int) { return lh::NativeAnswer{}; };
+        e.mod("m", R"(local log = vh.log local p = vh.nearby_people() local N = "ENTITY::SET_ENTITY_AS_MISSION_ENTITY" made = vh.aimed_entity()
+            vh.after(20, function() vh.native(N, p[1], true, true) vh.native(N, p[2], true, true) vh.native(N, p[2], true, true) vh.native(N, made, true, true) vh.native(N, p[3], false, true) vh.native(N, nil, true, true)
+                log(vh.release(p[1])) log(vh.release(p[2])) log(vh.release(p[3])) end))");
+        e.load();
+        e.find("m")->spawned = {{5, 6}};
+        e.tick(30), e.tick(30);
+        const auto reached = [&](uint64_t who) { return std::count_if(e.game.called.begin(), e.game.called.end(), [&](const Native& n) { return n.id == takeOver && n.cells[0] == who; }); };
+        check("by the native: somebody of the street goes by the rules of vh.adopt, once", asked(e.game, "adopt 9") == 1 && asked(e.game, "adopt 7") == 1 && reached(9) == 0 && reached(7) == 0, e.said("m"));
+        check("by the native: what the mod made, other flags and nobody are called as before", reached(5) == 1 && reached(10) == 1 && reached(0) == 1 && asked(e.game, "adopt 5") == 0 && asked(e.game, "adopt 10") == 0);
+        is("by the native: vh.release gives back whom it took over, and nobody else", e.said("m"), "false\tnot yours true false\tnot yours");
+        check("by the native: ... to the game, by the mod's word", asked(e.game, "back 9") == 1 && e.find("m")->adopted.empty());
+    }
+
+    {  // who may take over may give back: vh.release asks for "natives" or "spawn", for it reaches only what the mod made or took over
+        Rig e;
+        e.game.around = {{9, 9}};
+        const auto with = [&](const char* name, const char* groups, const char* code) { e.mod(name, code), e.folder.put(fs::u8path(name) / "manifest.ini", std::string("permissions = ") + groups + "\n"); };
+        with("n", "natives", "local held = vh.nearby_people()[1] vh.log(vh.adopt(held)) vh.log(vh.release(held))");
+        with("s", "spawn", "vh.log(vh.release(vh.aimed_entity()))");
+        with("f", "files", "vh.log(pcall(vh.release, vh.aimed_entity()))");
+        with("d", "natives", "vh.log(pcall(vh.delete, vh.aimed_entity()))");
+        e.load();
+        check("release: with \"natives\" alone a mod gives back what it took over", e.find("n")->on && has(e.said("n"), "true true") && asked(e.game, "back 9") == 1, e.said("n") + " " + e.find("n")->error);
+        check("release: with \"spawn\" alone as before", e.find("s")->on && has(e.said("s"), "not yours"), e.said("s") + " " + e.find("s")->error);
+        check("release: with neither the manifest is named", has(e.said("f"), "false") && has(e.said("f"), "permissions = spawn"), e.said("f"));
+        check("delete: still for \"spawn\" only", has(e.said("d"), "false") && has(e.said("d"), "permissions = spawn"), e.said("d"));
+    }
+
+    // vh.take_back
+    Rig t;
+    t.mod("m", R"(local log = vh.log local e = vh.aimed_entity()
+        vh.after(20, function() log(vh.take_back(e)) log(vh.release(e)) log(vh.take_back(e)) log(vh.take_back(e)) log(vh.release(e)) log(vh.take_back(nil)) end))");
+    t.load();
+    t.find("m")->spawned = {{5, 6}};
+    t.tick(30), t.tick(30);
+    is("take back: only what it released, once, and then it is the mod's own again", t.said("m"), "false\tnot yours true true false\tnot yours true false\tnot yours");
+    check("take back: the game is asked, and the list of what waits holds it again", asked(t.game, "take back 5") == 1 && asked(t.game, "release 5") == 2 && t.find("m")->released == std::vector<Entity>{{5, 6}} && t.find("m")->spawned.empty());
+    t.mod("n", "local e = vh.aimed_entity() vh.after(20, function() vh.log(vh.take_back(e)) end)");
+    t.load();
+    t.game.answers = false;
+    t.find("n")->released = {{5, 6}};
+    t.tick(30), t.tick(30);
+    is("take back: gone in the meantime", t.said("n"), "false\tgone");
+}
+void throwing() {
+    Rig r;
+    r.game.around = {{7, 7}, {9, 9}};
+    const std::string out = r.run("local p = vh.nearby_people() log(vh.throw(p[2], 1, 2, 3)) log(vh.throw(p[1], 1, 2, 3))");
+    r.game.throws = false;
+    is("throw: yes; a no with the game's reason; a no without one stays a bare no", out + " | " + r.run("local p = vh.nearby_people() log(vh.throw(p[2], 1, 2, 3)) log(vh.throw(p[1], 1, 2, 3))").substr(out.size() + 1),
+       "true true | false false\tstory");
+    Rig t;
+    t.game.around = {{7, 7}};
+    is("the body of somebody of the story stays the game's", t.run("local p = vh.nearby_people()[1] log(vh.go_limp(p, 500)) log(vh.anim_play(p, 'a', 'b'))"), "false\tstory false\tstory");
+    Rig own;
+    own.game.around = {{6, 6}};
+    is("your own vehicle does not go limp", own.run("log(vh.go_limp(vh.nearby_people()[1], 500))"), "false\tyours");
 }
 
 // ---- the map ------------------------------------------------------------------------------------------------------------------
@@ -749,10 +1074,65 @@ void map() {
     r.load();
     r.tick();
     is("the markers of another mod", r.said("thief"), "false\tfalse\tfalse\tfalse\tfalse\tfalse\tfalse");
+    // The game takes a marker away by itself and gives its number to the next one: that belongs to who made the next one, and to nobody else.
+    r.mod("heir", "vh.on('heir', function() log(vh.marker_add({x = 1, y = 2, z = 3}), vh.marker_move(12, {x = 0, y = 0, z = 0})) end)");
+    r.load();
+    const int number = r.find("m")->state->markers.at(0);
+    r.find("heir")->state->markers.clear(), r.game.markers.erase(number), r.game.nextId = number - 1;
+    r.host->event("heir", "null"), r.tick();
+    const auto holds = [&](const char* mod) { const auto& all = r.find(mod)->state->markers; return std::count(all.begin(), all.end(), number); };
+    check("a number that the game gives again has one owner", has(r.said("heir"), std::to_string(number) + "\t") && holds("heir") == 1 && holds("m") == 0, r.said("heir"));
+    r.game.nextId = number - 1, r.host->event("heir", "null"), r.tick();
+    check("... also when it is the same mod", holds("heir") == 1, std::to_string(holds("heir")));
+    size_t m = 0;
+    while (r.host->mods()[m]->folder != "m") ++m;
+    r.host->setOn(m, false);
+    check("... and it stays when the one before it goes", r.game.markers.count(number) == 1);
+    r.host->setOn(m, true);
     r.host->loadAll((r.folder.path() / "nothing").wstring());
     check("they go with their mod", r.game.markers.empty(), std::to_string(r.game.markers.size()));
     r.game.answers = false;
     check("the game made none", has(r.run("log(vh.marker_add({x = 1, y = 2, z = 3}), vh.marker_add_for(nil), 'none')"), "nil\tnil\tnone") && r.find("m")->state->markers.empty(), r.said("m"));
+}
+
+// ---- places with names on the map of the pause menu ---------------------------------------------------------------------------------
+void mapPlaces() {
+    Rig r;
+    const std::string out = r.run(std::string(kLong) + R"(
+        log(vh.map_places('shops', {{name = 'Cafe', x = 1, y = 2.5, icon = 'fork', colour = 'orange', group = 'Cafes', note = 'open', inside = true}, {name = 7, x = 1, y = 2}}))
+        log(vh.map_places('long', {{name = long, x = 0, y = 0, group = long, note = 'a\nb' .. long}}), vh.map_places('gone', {{name = 'x', x = 0, y = 0}}), vh.map_places('gone', nil), vh.map_places('gone', {}), vh.map_places('never'))
+        local many = {} for i = 1, 12000 do many[i] = {name = 'x', x = i, y = 0} end log('12000', vh.map_places('many', many)) many[12001] = many[1] log('12001', vh.map_places('many', many)) vh.map_places('many')
+        log(err(vh.map_places)) log(err(vh.map_places, '', {})) log(err(vh.map_places, 'a', 5)) log(err(vh.map_places, 'a', {5})) log(err(vh.map_places, 'a', {{name = 'x', x = 1}})) log(err(vh.map_places, 'a', {{name = 'x', x = 'b', y = 1}}))
+        log(err(vh.map_places, 'a', {{x = 1, y = 1, icon = 'nonsense'}})) log(err(vh.map_places, 'a', {{x = 1, y = 1, colour = 'beige'}})))");
+    const auto& p = r.game.onMap;
+    if (!check("two lists stand, each under its mod and its key", p.size() == 2 && p.count("m\nshops") && p.count("m\nlong"), out)) return;
+    const auto& shop = p.at("m\nshops");
+    check("a place as it comes", shop.size() == 2 && shop[0].name == "Cafe" && shop[0].x == 1.f && shop[0].y == 2.5f && shop[0].group == "Cafes" && shop[0].note == "open" && shop[0].inside &&
+                                     std::string(vhplace::kIcons[shop[0].icon]) == "fork" && std::string(vhmarker::kColours[shop[0].colour].word) == "orange");
+    check("what is left out: a blue pin nobody walks into", shop[1].name == "7" && std::string(vhplace::kIcons[shop[1].icon]) == "pin" && std::string(vhmarker::kColours[shop[1].colour].word) == "light_blue" && !shop[1].inside && shop[1].group.empty());
+    const auto& cutOne = p.at("m\nlong")[0];
+    check("name 60, group 40, note 80, no line breaks", cut(cutOne.name, 60) && cut(cutOne.group, 40) && cut(cutOne.note, 80) && !has(cutOne.note, "\n"));
+    check("taken away, also what never was there", has(out, "true\ttrue\ttrue\ttrue\ttrue"), out);
+    check("8,000 and not one more", has(out, "12000\ttrue") && has(out, "12001\tfalse"), out);
+    check("refusals say which place and what", has(out, "vh.map_places, argument 1") && has(out, "vh.map_places, argument 2") && has(out, "place 1 has to be a table") && has(out, "place 1: y has to be a number") && has(out, "place 1: x has to be a number") &&
+                                                   has(out, "there is no symbol \"nonsense\"") && has(out, "there is no colour \"beige\""), out);
+    r.mod("n", "vh.map_places('shops', {{name = 'Other', x = 1, y = 2}}) vh.on('bad', function() error('x') end)");
+    r.load();
+    check("the same key in another mod is another list", p.size() == 3 && p.at("n\nshops")[0].name == "Other");
+    r.host->setOn(0, false);
+    check("they go with their mod, the other's stay", p.size() == 1 && p.count("n\nshops"));
+    r.host->loadAll((r.folder.path() / "nothing").wstring());
+    check("... and the last one's as well", p.empty());
+
+    Rig b;  // a part of a bundle has keys of its own, and its places go with the part
+    b.folder.put(fs::u8path("m") / "parts" / "one" / "main.lua", "vh.log(vh.map_places('a', {{name = 'One', x = 1, y = 2}}))");
+    b.folder.put(fs::u8path("m") / "parts" / "two" / "main.lua", "vh.map_places('a', {{name = 'Two', x = 1, y = 2}}) vh.map_places('b', {{name = 'Three', x = 1, y = 2}})");
+    b.run("vh.bundle{top = function() end, {id = 'one', name = 'One', on = true}, {id = 'two', name = 'Two', on = true}} vh.on('off', function() vh.part_switch('two', false) end)");
+    check("a part's key is its own", b.game.onMap.size() == 3 && b.game.onMap.count("m\none.a") && b.game.onMap.count("m\ntwo.a") && b.game.onMap.count("m\ntwo.b"), b.said("m") + b.error("m"));
+
+    Rig old;
+    old.game.answers = false;
+    is("a game whose map cannot be drawn on", old.run("log(vh.map_places('a', {{name = 'x', x = 1, y = 2}}))"), "false");
 }
 
 // ---- drawing ------------------------------------------------------------------------------------------------------------------
@@ -783,6 +1163,131 @@ void drawing() {
     check("refusals name the argument", has(out, "vh.draw_text, argument 5: a whole number, not \"red\"") && has(out, "vh.draw_rect, argument 1") && has(out, "vh.draw_arrow3d, argument 1") && has(out, "vh.draw_icon, argument 1: a text"), out);
 }
 
+// ---- lights that stay: one list for each mod, one list for the hook ----------------------------------------------------------------
+void lights() {
+    Rig r;
+    is("a list is taken, and what became of it", r.run("log(vh.hold_lights({{x = 1, y = 2, z = 3, r = 200, g = 0.4, range = 60, intensity = 100000}, {x = 2, y = 2, z = 3}}, 400))"), "true\t12\t2");
+    is("as the hook gets it", r.game.shining, "200@1 255@2 for 400");
+    r.mod("b", "vh.hold_lights({{x = 7, y = 2, z = 3, r = 9}}, 900) vh.on('end', function() vh.hold_lights({}) end) vh.on('full', function() local t = {} for i = 1, 15 do t[i] = {x = i, y = 0, z = 0} end log(vh.hold_lights(t)) t[15] = nil log(vh.hold_lights(t, 100)) end)");
+    r.load();
+    is("two mods: one list, with the longest time", r.game.shining, "9@7 200@1 255@2 for 900");
+    r.tick(300);
+    const int times = r.game.shoneTimes;
+    r.tick(50);
+    check("nothing is handed on while nothing changes", r.game.shoneTimes == times);
+    r.tick(60);
+    is("one is over, the other goes on for the rest of its time", r.game.shining, "9@7 for 490");
+    r.host->event("full", "{}"), r.tick();
+    check("sixteen in all", has(r.said("b"), "true"), r.said("b"));
+    r.host->event("end", "{}"), r.tick();
+    is("an empty list ends them", r.game.shining, "for 0");
+    r.load();
+    r.host->setOn(0, false);
+    check("they go with their mod", !has(r.game.shining, "9@7") || !has(r.game.shining, "200@1"), r.game.shining);
+    r.host->loadAll((r.folder.path() / "nothing").wstring());
+    is("... and the last one's as well", r.game.shining, "for 0");
+
+    Rig one;
+    const std::string out = one.run(R"(
+        local function L(t) t.x, t.y, t.z = t.x or 1, t.y or 2, t.z or 3 return {t} end
+        log(vh.hold_lights(L{x = 5}, 1000)) log('|', (vh.hold_lights(L{r = 256})), (vh.hold_lights(L{b = -1})), (vh.hold_lights(L{range = 61})), (vh.hold_lights(L{intensity = -1})), (vh.hold_lights(L{x = nan})), (vh.hold_lights(L{range = inf})), '|')
+        local t = {} for i = 1, 17 do t[i] = L{}[1] end log('many', (vh.hold_lights(t)), '|')
+        log(err(vh.hold_lights)) log(err(vh.hold_lights, {5})) log(err(vh.hold_lights, {{x = 1, y = 2}})) log(err(vh.hold_lights, L{r = 'red'})) log(err(vh.hold_lights, {}, 0)) log(err(vh.hold_lights, {}, 1001)))");
+    check("numbers out of their bounds and too many: no light, no error, and what shone goes on", has(out, "|\tfalse\tfalse\tfalse\tfalse\tfalse\tfalse\t|") && has(out, "many\tfalse\t|") && one.game.shining == "255@5 for 1000", out + one.game.shining);
+    check("refusals say what is wrong", has(out, "vh.hold_lights, argument 1") && has(out, "light 1 has to be a table") && has(out, "light 1: z has to be a number") && has(out, "light 1: r has to be a number") && has(out, "vh.hold_lights, argument 2: 1 to 1000"), out);
+    Rig bundle;
+    bundle.run("local function part(name, x, ms) load('vh.hold_lights({{x = ' .. x .. ', y = 0, z = 0}}, ' .. ms .. ')', '=' .. name)() end part('hall', 1, 300) part('shops', 2, 900) part('hall', 3, 300)");
+    is("each part of a bundle has a list of its own", bundle.game.shining, "255@2 255@3 for 900");
+    const std::string many = bundle.run("local function part(name, n) local t = {} for i = 1, n do t[i] = {x = i, y = 0, z = 0} end return load('return (vh.hold_lights(...))', '=' .. name)(t) end log(part('hall', 10), part('shops', 7), part('shops', 6), part('hall', 11), part('hall', 9))");
+    is("... and all together sixteen", many, "true\tfalse\ttrue\tfalse\ttrue");
+    bundle.host->setOn(0, false);
+    is("... which end with the bundle", bundle.game.shining, "for 0");
+
+    Rig old;
+    old.game.answers = false;
+    is("a hook that cannot", old.run("log((vh.hold_lights({{x = 1, y = 2, z = 3}})))"), "false");
+}
+
+// ---- a camera of the mod's own, a ray, the size of a model -------------------------------------------------------------------------
+void ownCamera() {
+    const auto fresh = [](Rig& of, const std::string& code) { return of.game.lines.clear(), of.game.asked.clear(), of.run(code); };
+    Rig r;
+    std::string out = fresh(r, "local c = vh.hold_camera({x = 1, y = 2, z = 3, yaw = 0.5, reach = 900, speed = 99, turn = false}, 250) log(c.x, c.z, c.yaw, c.lens, c.turned_pitch, c.turned_yaw, c.shown)");
+    is("what it answers", out, "1.0\t3.0\t0.5\t50.0\t0.25\t0.5\ttrue");
+    const auto& w = r.game.wished;
+    check("numbers out of their bounds are cut, the middle is where it starts, what is left out is on", w.reach == 200.f && w.speed == 10.f && w.middle.x == 1.f && w.middle.z == 3.f && !w.turn && w.move);
+    fresh(r, "vh.hold_camera({x = 1, y = 2, z = 3, middle = {x = 7, y = 8, z = 9}, move = false})");
+    check("a middle of its own", w.middle.x == 7.f && w.middle.z == 9.f && !w.move && w.turn);
+    fresh(r, ""), r.game.cameraGone.clear();
+    check("it is given back once, not twice", fresh(r, "vh.hold_camera({x = 1, y = 2, z = 3}) log(vh.hold_camera(nil), 'x') vh.hold_camera()") == "nil\tx" && std::count(r.game.cameraGone.begin(), r.game.cameraGone.end(), ';') == 1, r.game.cameraGone);
+    r.game.cameraGone.clear();
+    fresh(r, "vh.hold_camera({x = 1, y = 2, z = 3})");
+    r.host->setOn(0, false);
+    check("it goes with its mod", std::count(r.game.cameraGone.begin(), r.game.cameraGone.end(), ';') == 1 && has(r.game.cameraGone, "/"), r.game.cameraGone);
+    Rig no;
+    no.game.whyNoCamera = "another camera is on";
+    is("no camera: nil and why", fresh(no, "log(vh.hold_camera({x = 1, y = 2, z = 3}))"), "nil\tanother camera is on");
+    is("a place that is none", fresh(no, "log(vh.hold_camera({x = nan, y = 2, z = 3}))"), "nil\tno such place");
+    out = fresh(no, "log(err(vh.hold_camera, 5)) log(err(vh.hold_camera, {x = 1})) log(err(vh.hold_camera, {x = 1, y = 2, z = 3}, 1001)) log(err(vh.hold_camera, {x = 1, y = 2, z = 3, middle = 5}))");
+    check("refusals", has(out, "vh.hold_camera, argument 1") && has(out, "vh.hold_camera, argument 2: 1 to 1000"), out);
+
+    Rig s;
+    s.game.answers = true;
+    is("a ray", fresh(s, "local h = vh.ray({x = 1, y = 2, z = 3}, {x = 1, y = 2, z = 0}) log(h.x, h.y, h.z, h.nz, h.far, h.entity)"), "1.0\t2.0\t0.5\t1.0\t2.5\tnil");
+    check("everything, past nobody", asked(s.game, "ray 3 0 past 0 for -1") == 1);
+    is("water", fresh(s, "log(vh.water_at({x = 1, y = 2, z = 3}), vh.water_at({x = inf, y = 0, z = 0}))"), "2.5\tnil");
+    check("the water once", asked(s.game, "water 1 2 3") == 1);
+    fresh(s, "local e = vh.aimed_entity() local h = vh.ray({x = 1, y = 2, z = 3}, {x = 1, y = 2, z = 0}, {ignore = e, what = 'world+things'}) log(h.entity == e)");
+    check("past one, for two kinds", asked(s.game, "ray 3 0 past 5 for 17") == 1);
+    out = fresh(s, "local a, b = {x = 1, y = 2, z = 3}, {x = 1, y = 2, z = 0} log(err(vh.ray, a)) log(err(vh.ray, a, b, {what = 'ghosts'})) log(vh.ray(a, {x = inf, y = 0, z = 0}))");
+    check("refusals of the ray", has(out, "vh.ray, argument 2") && has(out, "not \"ghosts\"") && has(out, "nil"), out);
+    is("the size of a model", fresh(s, "local low, high = vh.model_size(0xC7E4936B5A1D08F2) log(low.x, low.z, high.y, high.z)"), "-1.0\t-0.5\t2.0\t1.5");
+    check("with the whole key", asked(s.game, "size of C7E4936B5A1D08F2") == 1);
+    s.game.answers = false;
+    is("no water", fresh(s, "log(vh.water_at({x = 1, y = 2, z = 3}), 'end')"), "nil\tend");
+    is("nothing hit, no such model", fresh(s, "log(vh.ray({x = 1, y = 2, z = 3}, {x = 1, y = 2, z = 0}), vh.model_size(5), vh.model_size(0), 'end')"), "nil\tnil\tnil\tend");
+}
+
+// ---- a camera along a ride --------------------------------------------------------------------------------------------------------
+void cameraRide() {
+    const auto fresh = [](Rig& of, const std::string& code) { return of.game.lines.clear(), of.game.asked.clear(), of.run(code); };
+    const std::string two = "{{x = 1, y = 2, z = 3}, {x = 5, y = 2, z = 3, pitch = 0.1, yaw = 0.2, lens = 30, world = 0.5, ms = 700}}";
+    Rig r;
+    std::string out = fresh(r, "local c = vh.play_camera({points = " + two + "}, 250) log(c.at, c.total, c.x, c.lens, c.shown, c.done)");
+    is("a ride: what it answers", out, "0\t5000\t1.0\t50.0\ttrue\tfalse");
+    const auto& w = r.game.rides;
+    check("what is left out", w.ride.points.size() == 2 && w.ride.soft && !w.ride.even && w.ride.hand == 0.f && w.from == 0 && w.wait == 0 && w.bars == 0.f && w.shows == vinco::film::Shows::asItIs && w.ride.points[0].ms == 2000 && w.ride.points[0].world == 1.f);
+    check("what is given", w.ride.points[1].at.x == 5.f && w.ride.points[1].lens == 30.f && w.ride.points[1].world == 0.5f && w.ride.points[1].ms == 700 && w.ride.points[1].yaw == 0.2f);
+    is("it goes on", fresh(r, "local c = vh.play_camera(true) log(c.at, c.done)"), "40\ttrue");
+    fresh(r, "vh.play_camera({points = " + two + ", soft = false, even = true, hand = 9, bars = 2.39, quiet = true, from = 2, wait = 9000})");
+    check("the rest, cut to its bounds", !w.ride.soft && w.ride.even && w.ride.hand == 1.f && w.bars == 2.39f && w.shows == vinco::film::Shows::nothing && w.from == 1 && w.wait == 2000);
+    using vinco::film::Shows;
+    for (const auto& [word, is_] : {std::pair{"nothing", Shows::nothing}, {"displays", Shows::displays}, {"all", Shows::all}}) {
+        fresh(r, "vh.play_camera({points = " + two + ", shows = '" + word + "'})");
+        check(std::string("what it shows: ") + word, w.shows == is_);
+    }
+    fresh(r, "vh.play_camera({points = " + two + ", shows = 'displays', quiet = true})");
+    check("the word goes before the older quiet", w.shows == Shows::displays);
+    out = fresh(r, "log(err(vh.play_camera, {points = " + two + ", shows = 'widgets'}))");
+    check("another word is refused", has(out, "not \"widgets\""), out);
+    fresh(r, "vh.play_camera({points = " + two + "})");  // one that runs: the refused one began nothing
+    r.game.cameraGone.clear();
+    check("given back once, by either of the two", fresh(r, "log(vh.play_camera(nil), 'x') vh.hold_camera(nil) vh.play_camera(nil)") == "nil\tx" && std::count(r.game.cameraGone.begin(), r.game.cameraGone.end(), ';') == 1, r.game.cameraGone);
+    fresh(r, "vh.play_camera({points = " + two + "})");
+    r.game.cameraGone.clear(), r.host->setOn(0, false);
+    check("a ride goes with its mod", has(r.game.cameraGone, "/"), r.game.cameraGone);
+    Rig no;
+    is("none runs", fresh(no, "log(vh.play_camera(true))"), "nil\tno ride runs");
+    out = fresh(no, "log(err(vh.play_camera, 5)) log(err(vh.play_camera, {})) log(err(vh.play_camera, {points = {{x = 1, y = 2, z = 3}, 7}})) log(err(vh.play_camera, {points = {{x = 1, y = 2}}})) log(err(vh.play_camera, {points = {}}, 1001))");
+    check("mistakes of the mod", has(out, "vh.play_camera, argument 1") && has(out, "needs points") && has(out, "point 2 has to be a table") && has(out, "point 1: z has to be a number") && has(out, "argument 2: 1 to 1000"), out);
+
+    is("the way: its ends and when it is where", fresh(no, "local w = vh.camera_path({points = " + two + "}, 4) log(w.total, #w.times, w.times[1], w.times[2], #w.places, w.places[1].x, w.places[3].x, w.places[5].x, w.places[5].ms)"),
+       "2000\t2\t0\t2000\t5\t1.0\t3.0\t5.0\t2000");
+    is("sixty steps", fresh(no, "log(#vh.camera_path({points = " + two + "}).places)"), "61");
+    is("no ride: nil and why", fresh(no, "log(vh.camera_path({points = {}})) log(vh.camera_path({points = {{x = 1, y = 2, z = 3, ms = nan}, {x = nan, y = 2, z = 3}}}))"), "nil\ta ride needs two points nil\ta number is missing");
+    is("twenty-one points", fresh(no, "local p = {} for i = 1, 5000 do p[i] = {x = i, y = 2, z = 3} end log(vh.camera_path({points = p}))"), "nil\ttwenty points are the most");
+}
+
 // ---- what is shown when (hud_scene.h) -------------------------------------------------------------------------------------------
 void scenes() {
     Rig r;
@@ -805,7 +1310,7 @@ void offAndMissing() {
     int open = 0, count = 0;
     for (const lh::ApiChapter& chapter : {lh::panelsApi(), lh::worldApi(), lh::mapApi(), lh::drawApi()})
         for (size_t i = 0; i < chapter.count; ++i) ++count, open += chapter.first[i].run == lh::laterOn;
-    check("68 functions, all written", !open && count == 68, std::to_string(open) + " open of " + std::to_string(count));
+    check("92 functions, all written", !open && count == 92, std::to_string(open) + " open of " + std::to_string(count));
 
     // A mod that fails calls everything once more in its clean-up of a table (__gc runs when it is off already).
     Rig r;
@@ -814,11 +1319,11 @@ void offAndMissing() {
         local e, at, tab = vh.aimed_entity(), {x = 1, y = 2, z = 3}, {left = 'x', text = 'x', id = 'x', options = {'a'}, on_use = print, view = print}
         local calls = {
             {'note', 'x'}, {'task_line', 'x', tab}, {'prompt', tab}, {'talk', tab}, {'call', tab}, {'decide', tab}, {'note_close', 1}, {'note_keys'}, {'guide', {'x'}}, {'meter', 'x', 'x', 1}, {'dim', 1},
-            {'phone_app', tab}, {'phone_remove', 'x'}, {'phone_badge', 'x', 1}, {'phone_open', 'x'}, {'delete', e}, {'release', e}, {'throw', e, 0, 0, 0}, {'aimed_entity'}, {'nearby_people'}, {'nearby_vehicles'}, {'road_near', at},
-            {'street', at}, {'gps_route'}, {'doors_near', 1, 2, 3}, {'door_lock', 1, true}, {'weapon', e}, {'hit_bone', e}, {'wears', e}, {'outfit', e}, {'story_person', e}, {'say', e, 5}, {'speaking', e}, {'last_line', e}, {'hush', e},
+            {'phone_app', tab}, {'phone_remove', 'x'}, {'phone_badge', 'x', 1}, {'phone_open', 'x'}, {'phone_call', {name = 'x', options = {'a'}}}, {'delete', e}, {'release', e}, {'take_back', e}, {'adopt', e}, {'throw', e, 0, 0, 0}, {'aimed_entity'}, {'nearby_people'}, {'nearby_vehicles'}, {'road_near', at},
+            {'street', at}, {'gps_route'}, {'doors_near', 1, 2, 3}, {'door_lock', 1, true}, {'places_near', 1, 2, 3}, {'place_open', 1, true}, {'horn', e}, {'car_mine', e, 'x'}, {'car_picture', 'x'}, {'face_picture', 'lucia'}, {'paint_colour', 5}, {'hazard_lights', e}, {'weapon', e}, {'hit_bone', e}, {'wears', e}, {'outfit', e}, {'wear_uniform'}, {'wear_own'}, {'story_person', e}, {'say', e, 5}, {'speaking', e}, {'last_line', e}, {'hush', e},
             {'cash'}, {'bank'}, {'cash_add', 1}, {'cash_take', 1}, {'bank_add', 1}, {'bank_take', 1}, {'give_item', 1}, {'take_item', 1}, {'mission'}, {'units'}, {'scene'}, {'speedometer_cruise'}, {'marker_add', at}, {'marker_add_for', e},
-            {'marker_move', 1, at}, {'marker_remove', 1}, {'marker_name', 1, 'x'}, {'marker_sprite', 1, 'x'}, {'marker_colour', 1}, {'marker_scale', 1, 1}, {'world_to_screen', 1, 2, 3}, {'draw_as', 'warning'}, {'draw_rect', 0, 0, 1, 1, 1}, {'draw_text', 'x', 0, 0, 0.1, 1},
-            {'draw_icon', 'bank', 0, 0, 0.1, 1}, {'draw_mark', 0, 0, 0.1, 0, 1}, {'draw_arrow', 0, 0, 0.1, 0}, {'draw_arrow3d', 1, 2, 3, 4}}
+            {'marker_move', 1, at}, {'marker_remove', 1}, {'marker_name', 1, 'x'}, {'marker_sprite', 1, 'x'}, {'marker_colour', 1}, {'marker_scale', 1, 1}, {'world_to_screen', 1, 2, 3}, {'draw_over', 1, 2, 3}, {'draw_as', 'warning'}, {'draw_rect', 0, 0, 1, 1, 1}, {'draw_text', 'x', 0, 0, 0.1, 1},
+            {'draw_icon', 'bank', 0, 0, 0.1, 1}, {'draw_mark', 0, 0, 0.1, 0, 1}, {'draw_arrow', 0, 0, 0.1, 0}, {'draw_arrow3d', 1, 2, 3, 4}, {'hold_lights', {}}, {'hold_camera', at}, {'play_camera', true}, {'camera_path', {points = {}}}, {'ray', at, at}, {'model_size', 1}, {'map_places', 'a', {}}}
         local function all(wanted)
             local n = 0
             for _, c in ipairs(calls) do local said = err(vh[c[1]], table.unpack(c, 2)) if said:find('this mod is off', 1, true) then n = n + 1 elseif wanted then log('NOT REFUSED ' .. c[1] .. ': ' .. said) end end
@@ -829,7 +1334,7 @@ void offAndMissing() {
     r.load();
     r.game.lines.clear();
     r.host->loadAll((r.folder.path() / "nothing").wstring());
-    is("a mod that is off is refused everywhere", r.said("m"), "67\t67");
+    is("a mod that is off is refused everywhere", r.said("m"), "88\t88");
     check("and leaves nothing behind", vhmeter::all().empty() && r.game.standing.empty() && r.game.apps.empty() && r.game.markers.empty());
 }
 void underTest() {  // money, panels and job lines of the mod under test
@@ -844,6 +1349,8 @@ void underTest() {  // money, panels and job lines of the mod under test
             vh.decide{title = "Sure", on_answer = function(id) got = id end} T.answer("yes") T.ok("decide has a yes", got == "yes")
             vh.call{text = "Come", yes = "Ja", on_answer = function(id, w) got = tostring(id) .. w end} T.ok("a call", T.panel().options[1].text == "Ja") T.answer(nil, "timeout") T.ok("no answer", got == "niltimeout")
             id = vh.talk{text = "x", options = {"a"}} vh.note_close(id) T.ok("closed", T.panel() == nil)
+            local function ring() return vh.phone_call{name = "Kim", options = {"a", "b"}, on_answer = function(id) got = id end} end
+            T.ok("no phone, no call", ring() == nil) T.in_phone(true) T.ok("a call on the phone", ring() and T.panel().kind == "phone_call") T.answer("2") T.ok("its answer", got == "2")
         end)
         T.case("purse", function()
             T.purse(100, 200) T.ok("its own", vh.cash() == 100 and vh.bank() == 200) T.ok("moves", vh.cash_add(5) and vh.cash_take(50) and vh.bank_take(200) and not vh.bank_take(1) and vh.cash() == 55 and vh.bank() == 0)
@@ -854,7 +1361,7 @@ void underTest() {  // money, panels and job lines of the mod under test
     int bad = 0;
     std::string failed;
     for (const auto& s : r.host->tap.said) if (s.verdict == 1) ++bad, failed += s.name + " (" + s.detail + ") ";
-    check("panels, purse and bag of a test", !r.host->tap.busy && !bad && r.host->tap.said.size() == 11, std::to_string(r.host->tap.said.size()) + " " + failed + r.host->tap.error);
+    check("panels, purse and bag of a test", !r.host->tap.busy && !bad && r.host->tap.said.size() == 14, std::to_string(r.host->tap.said.size()) + " " + failed + r.host->tap.error);
     check("nothing of it reached the game but the job line", r.game.asks.empty() && r.game.prompts.empty() && r.game.tasks.size() == 1 && r.game.asked.empty() && r.game.notes.size() == 1);
 }
 
@@ -864,9 +1371,9 @@ int main() {
     SetConsoleOutputCP(CP_UTF8);
     notes(), jobs(), prompts(), questions();
     hints(), guides(), meters(), darkness();
-    phoneApps(), phonePages();
-    around(), route(), doors(), clothes(), money(), roads(), people(), voices(), things();
-    colours(), map(), drawing(), scenes();
+    phoneApps(), phonePages(), onTheGlass();
+    around(), route(), doors(), places(), horns(), carPictures(), facePictures(), hazardLights(), paintColours(), clothes(), money(), roads(), people(), voices(), things(), adopting(), throwing();
+    colours(), map(), drawing(), mapPlaces(), lights(), ownCamera(), cameraRide(), scenes();
     offAndMissing(), underTest();
     return vtest::finish("luaworldtest");
 }

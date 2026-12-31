@@ -1,0 +1,32 @@
+# The treasure maps of the collector: map|id|title, three times step|x|y|z|place|riddle|hint, find|key|name|text. The places are chosen from places.txt of Map markers, made
+# from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Placed by people on a map, so some are a little off.
+# The riddles are our own. Whoever wants to look for themselves should stop reading here.
+map|tin|The map in the biscuit tin
+step|-755.3|-876.6|2|Pixel Fountain|The first page smells of cinnamon. "Begin where the water falls in little squares and nobody has ever dried a towel."|A fountain in the city, near the water. It looks as if it came out of a computer.
+step|791.8|928.9|3|Blanco Memorial|"From there across the bay. Somebody has a stone there, and fresh flowers. He never got to see the towers."|A memorial, on the way from the city to the beach.
+step|1887.2|242.3|3|Iguana|"Dig where the green one lies. It does not bite, it does not blink, and it has been waiting for a fly since the beginning."|A large animal by the beach, further south.
+find|letters|A tin full of love letters|Two names, one summer, 1961. One of them still lives here, says the telephone book.
+map|sailor|A chart without a ship
+step|-5965.1|-6243.7|1|Fingerpost|The chart shows a cross on land. "In the keys somebody points in every direction at once. Stand under him."|A signpost, far down in the keys.
+step|-3400.0|-6839.4|2|Fatal Incursion Plaque|"Then to the metal that remembers. They came by night, and the water kept some of them."|A plaque in the keys, by the water.
+step|-5909.9|-6169.3|1|Beach Party Site|"I buried it where they dance until the sun comes up. Nobody looks at the ground there."|A place for parties in the keys, not far from where you began.
+find|watch|A captain's watch|It stands at ten past four. On the back there is an inscription: "For Ruth, who waits".
+map|dust|The painter's sketchbook
+step|-3767.2|-462.0|8|Vice City Sign|First sheet: letters taller than a house, seen from behind. "Everybody takes pictures of them. I drew the back."|The name of the city, large, on the way into the wet country.
+step|-3584.2|-2789.9|4|Marshland Animal Park|Second sheet: a fence, and an eye behind it. "Which of us two has paid to get in?"|Animals behind fences, in the wet country.
+step|-4454.7|-3747.7|2|Fracking Site|Last sheet: an iron neck that nods to the ground. "Here I put it back into the earth, where the colour came from."|They take something out of the earth there, south of the animals.
+find|painting|A small painting in oilcloth|The swamp in the evening light. In the corner there is a name that hangs in a museum.
+map|saddle|A song with three verses
+step|-3156.1|4367.6|24|Ambrosia Rodeo|A record without a label. First verse: "Eight seconds, darling, that was all we had, and the horse was not even mine."|Whoever sits up there falls down again. In the north, near the town with the sweet name.
+step|-4052.9|6911.5|96|Stone Hills Sawmill|Second verse: "Then I cut pines until my hands were song."|Where trees become boards, in the mountains.
+step|-4832.6|7048.9|32|Motorcycle Memorial|Last verse: "Lay me down where the engines are quiet. My guitar money lies there, too."|A memorial for those who rode on two wheels, west of the boards.
+find|coins|A cigar box full of coins|And a note: "For whoever knows all three verses. Buy the band a drink".
+map|school|The class of 1978
+step|-6562.5|3976.6|8|Gellhorn Drive-In Theatre|A page from a school yearbook. "Our first film. Nobody remembers the film. The windows were steamed up."|A cinema one drives into, near Port Gellhorn.
+step|-4496.0|3836.8|20|Dino Golf Challenge|"The class trip: Dwight hit a ball into the mouth of a giant, and it is still in there."|Golf, but small, and with animals that have died out.
+step|-5650.9|2617.3|81|Carousell Hill|"We buried the box where one turns round by oneself. In twenty-five years we would all come back. Nobody came."|A hill whose name sounds like a fair, near Port Gellhorn.
+find|class|The box of the class of 1978|Thirty letters to themselves. Twenty-nine are closed.

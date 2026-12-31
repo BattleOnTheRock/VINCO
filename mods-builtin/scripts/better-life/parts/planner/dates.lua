@@ -1,6 +1,8 @@
 -- Planner, the calendar: the dates of all mods, kept over a restart, a reminder in real minutes, and the way there.
 --   "date_add" {from, id, title, day, hour, at}   "date_drop" {from, id}   we ask "date_ask" at the start
 --   "date_due" {from, id, title, minutes}         ours, once for each date, about six real minutes before
+-- A date of a part of Better Life that is switched off rests: it is not shown, nobody is reminded of it, and when its time is over it goes
+-- without a line in the diary. Switched on again before that, it is there as before. Other mods cannot be asked whether they run.
 return function(vh, S, H)                        -- H: ID, cfg(), log(...), over(date, how), busy() (a mission runs: say nothing now)
   local ID, MOST = H.ID, 60
   local THERE, EARLY, LATE = 60, 90, 60          -- metres; game minutes around a date in which being there counts
@@ -27,6 +29,7 @@ return function(vh, S, H)                        -- H: ID, cfg(), log(...), over
     end
     seen.minute, seen.at = now, ticks
   end
+  vh.on("waiting", function() seen = nil end)     -- Home and sleep: the clock runs fast because you wait, that is not its pace
   function M.left(till, now)                     -- game minutes -> real minutes
     now = now or S.minute()
     if till <= now then return 0 end
@@ -43,14 +46,17 @@ return function(vh, S, H)                        -- H: ID, cfg(), log(...), over
   end
 
   -- ---------------------------------------------------------------- the list
-  local function save() table.sort(list, function(a, b) if a.minute ~= b.minute then return a.minute < b.minute end return a.key < b.key end); vh.store.set("dates", list) end
+  local shown                                    -- the dates whose part runs, made anew when something changed and every two seconds
+  local function save() table.sort(list, function(a, b) if a.minute ~= b.minute then return a.minute < b.minute end return a.key < b.key end); vh.store.set("dates", list); shown = nil end
+  local function partOn(id) return vh.better ~= nil and vh.better.running ~= nil and vh.better.running(id) == true end
+  local function rests(d) return d.part == true and vh.better ~= nil and vh.better.running ~= nil and not partOn(d.from) end
   local function text(v, most) return (type(v) == "string" or type(v) == "number") and tostring(v) ~= "" and tostring(v):sub(1, most) or nil end
   local function read(v)
     if type(v) ~= "table" then return nil end
     local from, id, title, day, hour = text(v.from, 40), text(v.id, 60), text(v.title, 70), math.tointeger(v.day), tonumber(v.hour)
     if not (from and id and title and day and hour and hour >= 0 and hour <= 24) then return nil end
     local at = type(v.at) == "table" and tonumber(v.at.x) and tonumber(v.at.y) and {x = v.at.x + 0.0, y = v.at.y + 0.0, z = (tonumber(v.at.z) or 0) + 0.0} or nil
-    return {key = from .. "|" .. id, from = from, id = id, title = title, minute = day * 1440 + math.floor(hour * 60 + 0.5), at = at}
+    return {key = from .. "|" .. id, from = from, id = id, title = title, minute = day * 1440 + math.floor(hour * 60 + 0.5), at = at, part = partOn(from) or nil}
   end
   for _, d in ipairs(vh.store.get("dates", {})) do
     if type(d) == "table" and type(d.key) == "string" and type(d.title) == "string" and math.type(d.minute) == "integer" then list[#list + 1] = d end
@@ -61,7 +67,7 @@ return function(vh, S, H)                        -- H: ID, cfg(), log(...), over
     for i, d in ipairs(list) do
       if d.key == new.key then
         if d.minute == new.minute then new.told, new.kept = d.told, d.kept end      -- told again at our question, not a new one
-        if d.minute == new.minute and d.title == new.title and (d.at and d.at.x) == (new.at and new.at.x) then return true end
+        if d.minute == new.minute and d.title == new.title and (d.at and d.at.x) == (new.at and new.at.x) and d.part == new.part then return true end
         list[i] = new
         save()
         return true
@@ -88,13 +94,25 @@ return function(vh, S, H)                        -- H: ID, cfg(), log(...), over
         local off = S.minute() - d.minute
         take(d)
         if lead and lead.key == key then stopLead() end
-        if off >= -EARLY and off <= LATE then H.over(d, "kept") end      -- called off long before: nothing to write down
+        if off >= -EARLY and off <= LATE and (not d.at or d.kept) then H.over(d, "kept") end      -- called off long before: nothing to write down; nor when it had a place and you never were there
         return true
       end
     end
     return false
   end
-  function M.all() return list end
+  function M.all()                               -- what the pages show: without the dates of parts that are switched off
+    if shown then return shown end
+    shown = list                                 -- nothing rests: the list itself
+    for _, d in ipairs(list) do
+      if rests(d) then
+        shown = {}
+        for _, x in ipairs(list) do if not rests(x) then shown[#shown + 1] = x end end
+        break
+      end
+    end
+    return shown
+  end
+  function M.kept() return list end              -- all of them, as the store has them
   function M.find(key) for _, d in ipairs(list) do if d.key == key then return d end end end
   function M.clear() for i = #list, 1, -1 do if list[i].from == ID then table.remove(list, i) end end save() end
   function M.when(d, now)                        -- "today, 14:00"
@@ -146,24 +164,27 @@ return function(vh, S, H)                        -- H: ID, cfg(), log(...), over
   function M.watch(p)                            -- every two seconds
     local now = S.minute()
     M.pace(now, vh.ticks())
+    shown = nil
     if #list == 0 then return end
     local here = S.pos(p)
     for i = #list, 1, -1 do
       local d = list[i]
       if d then
-        if d.told and d.minute - now > 1440 then d.told = nil end      -- an older save: the date lies ahead again
-        if now < d.minute then
+        local off = rests(d)
+        if d.told and (d.minute - now > 1440 or type(d.told) == "number" and now < d.told - 5) then d.told = nil end      -- an older save: the date lies ahead again
+        if now < d.minute and not off then
           if not d.told then
             local left = M.left(d.minute, now)
-            if left <= H.cfg().warn then d.told = true; remind(d, left) end
+            if left <= H.cfg().warn then d.told = now; remind(d, left) end
           end
           if d.ask and not H.busy() then ask(d, M.left(d.minute, now)) end
         end
-        if d.at and not d.kept and now >= d.minute - EARLY and S.far(here, d.at) < THERE then d.kept = true; save() end
+        if d.at and not d.kept and not off and now >= d.minute - EARLY and S.far(here, d.at) < THERE then d.kept = true; save() end
         if now > d.minute + LATE then
           take(d)
           if lead and lead.key == d.key then stopLead() end
-          H.over(d, not d.at and "over" or d.kept and "kept" or "missed")
+          -- its part is off, or the story called you away: nobody missed anything
+          H.over(d, off and "off" or not d.at and "over" or d.kept and "kept" or H.story and H.story() and "mission" or "missed")
         end
       end
     end

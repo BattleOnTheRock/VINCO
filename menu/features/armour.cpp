@@ -239,6 +239,7 @@ void keepFull() {
     if (g.tries == 1) host::tell(answer);
     else host::logForNotify(answer.text);
 }
+Reading reading() { return {valueOf(host::me()), mostOf(host::me())}; }
 bool full() { return host::me().valid() && isFull(host::me()); }
 void forget() { g.tries = 0, g.tryNext = g.keepNext = 0; }
 

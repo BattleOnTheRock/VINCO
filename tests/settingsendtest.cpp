@@ -24,7 +24,7 @@ const std::string kGod = "toggle\tPlayer & Vitals\tGod mode\t", kRegen = "toggle
                   kSpawn = "toggle\tSettings\tEnable experimental library spawning\t";
 const std::string kMine = kGod + "0\n" + kRegen + "1\n" + kLab + "1\n";
 // The last row of SETTINGS / System asks first, and CANCEL has the focus.
-const std::string kQuit = "key\tF4\nsettle\t2\nclick\tSETTINGS\nclick\tSYSTEM\nkey\tNUM8\nsettle\t2\nkey\tNUM5\nsettle\t2\nkey\tNUM6\nsettle\t2\nkey\tNUM5\nsettle\t300\n";
+const std::string kQuit = "key\tF4\nsettle\t2\nclick\tSETTINGS\nclick\tSystem\nkey\tNUM8\nsettle\t2\nkey\tNUM5\nsettle\t2\nkey\tNUM6\nsettle\t2\nkey\tNUM5\nsettle\t300\n";
 bool has(const std::string& text, const std::string& what) { return text.find(what) != std::string::npos; }
 
 struct Case {

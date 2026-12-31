@@ -107,9 +107,9 @@ def main():
             today = last_release(a.old) + [f for f in today if f[-1] != KEROSENE]
         text = "\n".join(make(a.index, today)) + "\n"
         if a.check:
-            same = path.read_text(encoding="utf-8") == text
+            same = path.is_file() and path.read_text(encoding="utf-8") == text
             bad += not same
-            print(file, "is as the program makes it" if same else "is NOT what the program makes")
+            print(file, "is as the program makes it" if same else "is NOT what the program makes" if path.is_file() else "is not there")
         else:
             path.write_text(text, encoding="utf-8", newline="\n")
             print(file, text.count("\n"), "lines")

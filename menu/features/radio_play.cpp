@@ -19,6 +19,7 @@
 #include <mutex>
 #include <optional>
 
+#include "../fault_guard.h"
 #include "../file_core.h"
 #include "../text_core.h"
 
@@ -178,14 +179,19 @@ struct Player::Inside {
     std::size_t station = 0;
     Order order, spokenOrder;
     int sinceSpoken = 0, broken = 0;
+    double goOn = 0.0;          // the song that is opened next begins at this second, once
     bool moved = true;          // the order stands at the song that comes, not at the one that is heard
     std::optional<bool> ahead;  // a deck was made READY: whether it is an announcement
     Suspects suspects;
 
     void readerLoop();
     void follow(const Wish& w, bool anew);
-    void beginStation(const std::string& song);
-    bool load(int d, bool spoken, const Song& song);
+    void beginStation(const std::string& song, double from = 0.0);
+    bool load(int d, bool spoken, const Song& song, double from = 0.0);
+    double heardAt() const {    // seconds of the song that plays, or that waits for the end of a break
+        const int d = deckIn(Mixer::PLAYING), r = d >= 0 ? d : deckIn(Mixer::READY);
+        return r < 0 ? 0.0 : static_cast<double>(mixer.deck[r].played.load()) / kRate;
+    }
     bool pour(int d, std::size_t most);
     void close(int d, bool leak = false);
     bool prepare();
@@ -215,7 +221,7 @@ void Player::Inside::close(int d, bool leak) {
     r = Reading{};
     open[d] = false;
 }
-bool Player::Inside::load(int d, bool spoken, const Song& song) {
+bool Player::Inside::load(int d, bool spoken, const Song& song, double from) {
     close(d);
     Reading& r = reading[d];
     const std::string name = textcore::fromWide(song.file);
@@ -254,6 +260,13 @@ bool Player::Inside::load(int d, bool spoken, const Song& song) {
                 const std::string title = textOf(tags.Get(), kTitle), artist = textOf(tags.Get(), kArtist);
                 if (!title.empty()) r.named = {artist, title};
             }
+            from = goOnAt(from, r.length);
+            if (from > 0.0) {
+                PROPVARIANT to;
+                PropVariantInit(&to);
+                to.vt = VT_I8, to.hVal.QuadPart = static_cast<LONGLONG>(from * 1e7);
+                if (FAILED(r.reader->SetCurrentPosition(GUID_NULL, to))) from = 0.0;  // a file one cannot jump in: from its beginning
+            }
         }
     } catch (...) {  // compiled with /EHa: also a fault inside a decoder
         close(d, true);
@@ -267,6 +280,7 @@ bool Player::Inside::load(int d, bool spoken, const Song& song) {
     r.spoken = spoken, r.file = song.file;
     open[d] = true;
     mixer.fill(d, spoken);
+    mixer.deck[d].played = static_cast<uint64_t>(from * kRate);
     if (!pour(d, kRate / 2) || (mixer.deck[d].ended && !mixer.deck[d].ring.ready())) {
         close(d);
         suspects.fine(name);
@@ -344,12 +358,12 @@ bool Player::Inside::prepare() {
     for (int tries = 0; tries < 5 && !stop; ++tries) {
         const std::size_t i = order.now() == Order::kNone ? order.next() : order.now();
         if (i == Order::kNone) return false;
-        if (load(d, false, s->songs[i])) return ++sinceSpoken, ahead = false, mixer.ready(d), true;
+        if (load(d, false, s->songs[i], std::exchange(goOn, 0.0))) return ++sinceSpoken, ahead = false, mixer.ready(d), true;
         order.leaveOut(i), ++broken;
     }
     return false;  // there is more to try in the next round
 }
-void Player::Inside::beginStation(const std::string& song) {
+void Player::Inside::beginStation(const std::string& song, double from) {
     mixer.drop(), SetEvent(wakeSound.get());
     for (int i = 0; i < 100 && !mixer.dropped() && !stop; ++i) Sleep(5);
     close(0), close(1), ahead.reset(), moved = true;
@@ -357,6 +371,7 @@ void Player::Inside::beginStation(const std::string& song) {
     if (!s) return;
     std::size_t first = Order::kNone;
     for (std::size_t i = 0; i < s->songs.size(); ++i) if (!song.empty() && textcore::fromWide(s->songs[i].file) == song) first = i;
+    goOn = first == Order::kNone ? 0.0 : from;
     const uint64_t seed = host.seed ? host.seed : GetTickCount64() * 0x9E3779B97F4A7C15ull ^ GetCurrentProcessId();
     order.begin(s->songs.size(), does.shuffle, seed, first);
     spokenOrder.begin(s->spoken.size(), true, seed + 1);
@@ -376,11 +391,12 @@ void Player::Inside::follow(const Wish& w, bool anew) {
     mixer.blend(w.blend), mixer.volume(w.volume);
     const bool folder = anew || w.folder != old.folder || w.ownName != old.ownName;
     std::string to = w.station, song = w.song;
+    double from = w.from;
     if (folder) {
         if (here() && w.station == old.station) {  // it goes on where it was, if that is still there
             to = here()->name;
             const std::lock_guard<std::mutex> hold(lock);
-            if (!now.song.empty() && !now.spoken) song = now.song;
+            if (!now.song.empty() && !now.spoken) song = now.song, from = heardAt();
         }
         say(Doing::reading);
         read(w.ownName, w.folder);
@@ -388,7 +404,7 @@ void Player::Inside::follow(const Wish& w, bool anew) {
     if (folder || w.station != old.station) {
         std::size_t at = 0;
         for (std::size_t i = 0; i < found.stations.size(); ++i) if (found.stations[i].name == to) at = i;
-        if (folder || at != station) station = at, beginStation(song);
+        if (folder || at != station) station = at, beginStation(song, from);
     } else if (w.shuffle != old.shuffle) {
         const int r = deckIn(Mixer::READY);
         if (r >= 0 && deckIn(Mixer::PLAYING) >= 0 && ahead && mixer.takeBack(r)) {
@@ -408,6 +424,7 @@ void Player::Inside::begun() {
 // BY songs on or back from the one that is heard; back after more than a few seconds is its beginning again.
 void Player::Inside::skip(int by) {
     begun();
+    goOn = 0.0;
     int r = deckIn(Mixer::READY);
     const int plays = deckIn(Mixer::PLAYING);
     if (by == 1 && r >= 0 && plays >= 0 && ahead && !*ahead) return mixer.hurry();
@@ -634,10 +651,10 @@ template <void (Player::Inside::*Loop)()> DWORD WINAPI Player::Inside::thread(LP
         try {
             ((**in).*Loop)();
         } catch (const std::exception& e) {
-            (*in)->log(std::string("stopped: ") + e.what());
+            (*in)->log(std::string("stopped: ") + e.what()), ::vhfault::guard(::vhfault::Guard::ownRadio);
             (*in)->stop = true, (*in)->wake();
         } catch (...) {
-            (*in)->log("stopped by a fault");
+            (*in)->log("stopped by a fault"), ::vhfault::guard(::vhfault::Guard::ownRadio);
             (*in)->stop = true, (*in)->wake();
         }
         if (--(*in)->threads == 0) {
@@ -709,11 +726,10 @@ Now Player::now() const {
     if (!in_) return {};
     Now n;
     { const std::lock_guard<std::mutex> hold(in_->lock); n = in_->now; }
+    n.at = in_->heardAt();
     const Mixer& m = in_->mixer;
     n.still = m.still(), n.peak = m.peak();
     for (int i = 0; i < 4; ++i) n.bars[i] = m.bar(i);
-    const int d = m.deck[0].state == Mixer::PLAYING ? 0 : m.deck[1].state == Mixer::PLAYING ? 1 : -1;
-    n.at = d < 0 ? 0.0 : static_cast<double>(m.deck[d].played.load()) / kRate;
     return n;
 }
 

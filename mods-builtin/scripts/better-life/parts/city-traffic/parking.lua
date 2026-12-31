@@ -12,7 +12,7 @@ return function(vh, H)
   local parks, asked = {}, -1e9
   local left                                     -- your car where you left it: {car, at, since, bad, ticket, towed}
   local towed                                    -- {car, at, prompt, mark}
-  local tickets = vh.store.get("tickets", {})    -- the days of the last ones
+  local tickets = {}                             -- the days of the last ones, for who is played
   local told = tonumber(vh.store.get("parking.told", 0)) or 0
   local F = {}
 
@@ -42,11 +42,11 @@ return function(vh, H)
     local fine, area, day = S.cost(FEE), S.area(l.at), S.day()
     for i = #tickets, 1, -1 do if math.abs(day - tickets[i]) > 7 then table.remove(tickets, i) end end
     tickets[#tickets + 1] = day
-    vh.store.set("tickets", tickets)
+    H.put("tickets", tickets)
     log("parking: a ticket in %s, $%d, number %d this week", area, fine, #tickets)
     if H.runs("police-supremacy") then H.offence("parking", 1, fine, l.at, area)
-    elseif H.hasEconomy() then vh.emit("bill", {from = "Parking office", what = "parked in the road", amount = fine, kind = "fine"})
-    else vh.cash_take(math.max(1, math.min(fine, vh.cash() or 0))) end
+    elseif H.hasEconomy() then vh.emit("bill", {from = "Parking office", what = "parked in the road", amount = fine, kind = "fine", t = S.minute()})
+    else H.take(fine, "a parking ticket", "fine") end
     if #tickets % 3 == 0 then vh.emit("points", {points = 1}) end
     local text = "Your car stood in the road in " .. area .. ". The ticket is $" .. fine .. (#tickets % 3 == 0 and ", and the third one in a week costs a point." or ".")
     if H.runs("phone") then vh.emit("mail", {from = H.ID, sender = "Parking office", subject = "Parking ticket", text = text})
@@ -60,39 +60,68 @@ return function(vh, H)
     if not t then return end
     if t.prompt then vh.note_close(t.prompt) end
     if t.mark then vh.marker_remove(t.mark) end
-    if S.there(t.car) then n("VEHICLE::SET_VEHICLE_DOORS_LOCKED", t.car, 1) end
+    if S.there(t.car) then
+      n("VEHICLE::SET_VEHICLE_DOORS_LOCKED", t.car, 1)
+      if t.ours then vh.release(t.car) end        -- until 2026-12-26 it stayed held for as long as the part ran
+    end
     log("towed car: %s", why)
   end
   local function tow(l)
     l.towed = true
     local park, far = nearest(l.at)
     if towed or not park or far > 1500 then return log("towing: no car park within 1,500 m") end
-    vh.emit("service_ask", {id = H.ID .. ":tow", from = "City traffic", kind = "tow", at = {x = l.at.x, y = l.at.y, z = l.at.z}})
-    l.towAt = vh.ticks() + 20000                   -- without a truck to look at it goes then
+    -- The tow service of City services hangs it at the hook and says "delivered" once nobody sees it any more; what comes then is done here (away).
+    vh.emit("service_ask", {id = H.ID .. ":tow", from = "City traffic", kind = "tow", at = {x = l.at.x, y = l.at.y, z = l.at.z}, car = tostring(l.car), to = "asker"})
+    l.towAt = l.towAt or vh.ticks() + 20000        -- without a truck to look at it goes then
+  end
+  vh.on("service_state", function(_, v)
+    local l = left
+    if type(v) ~= "table" or v.id ~= H.ID .. ":tow" or not l or not l.towed then return end
+    if v.state == "delivered" then l.gone, l.towAt = true, vh.ticks()
+    elseif v.state == "none" or v.state == "gone" then if not l.gone then l.towAt = vh.ticks() + 2000 end
+    elseif v.hook then l.towAt = vh.ticks() + 300000 end      -- they are at it: hands off
+  end)
+  -- The game does not clear it off the street: true when it is ours to give back, false when another mod, a part of ours or a mission holds it.
+  local function hold(e)
+    if vh.has("adopt") then return vh.adopt(e) == true end
+    if n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", e) == true then return false end      -- a menu from before 2026-12-26
+    n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", e, true, true)
+    return true
   end
   local function away(l)                         -- now it is moved: only while nobody looks
     local me = S.me()
-    if not me or not S.there(l.car) or S.seen(l.at) and S.far(S.pos(me), l.at) < 120 or S.car(me) == l.car then return end
+    if not me or not S.there(l.car) or S.car(me) == l.car then return end
+    local now = S.pos(l.car)
+    if not l.gone and S.seen(l.at) and S.far(S.pos(me), l.at) < 120 or S.seen(now) and S.far(S.pos(me), now) < 120 then return end
     local park = nearest(l.at)
     local road, way
-    if park then road, way = vh.road_near({x = park.x, y = park.y, z = park.ground or l.at.z}) end
+    if park then road, way = vh.road_near({x = park.x, y = park.y, z = park.ground or l.at.z}, 150) end
+    if park and not road then                    -- roads are known only near you: the truck drives off, the car is moved when you are nearer
+      if not l.wait then l.wait = true vh.emit("service_done", {id = H.ID .. ":tow"}) log("towing: the road at %s is not known yet", park.name) end
+      l.towAt = vh.ticks() + 20000 return
+    end
     if not road or S.far(road, park) > 80 then l.towAt = nil return log("towing: no road at %s", park and park.name or "no car park") end
     local d = math.max(0.1, S.far(road, park))
     local at = {x = road.x + (park.x - road.x) * math.min(1, 7 / d), y = road.y + (park.y - road.y) * math.min(1, 7 / d), z = road.z + 0.6}
-    n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", l.car, true, true)
+    local ours = hold(l.car)
     n("ENTITY::SET_ENTITY_COORDS", l.car, at, false, false, false, false, -1.0)
     n("ENTITY::SET_ENTITY_HEADING", l.car, math.rad(way or 0))
     n("VEHICLE::SET_VEHICLE_DOORS_LOCKED", l.car, 2)
     vh.emit("service_done", {id = H.ID .. ":tow"})
-    towed = {car = l.car, at = at, name = park.name, day = S.day()}
+    towed = {car = l.car, at = at, name = park.name, day = S.day(), ours = ours}
     left = nil
-    if vh.has("marker_add") then towed.mark = vh.marker_add(at, "objective") if towed.mark and vh.has("marker_name") then vh.marker_name(towed.mark, "Your towed car") end end
     local fee = S.cost(TOW)
+    local key = vh.has("model_key") and vh.model_key(l.car) or nil
+    -- One of yours from Market is put away and made again when you walk off: there it stays locked until this is paid.
+    local function told_(paid) if key then vh.emit("car_towed", {from = H.ID, key = tostring(key), at = {x = at.x, y = at.y, z = at.z}, name = park.name, fee = fee, paid = paid}) end end
+    told_()
+    if vh.has("marker_add") then towed.mark = vh.marker_add(at, "objective") if towed.mark and vh.has("marker_name") then vh.marker_name(towed.mark, "Your towed car") end end
     towed.prompt = vh.prompt{text = "Get your car back", price = "$" .. fee, entity = l.car, radius = 5, on_use = function()
       local ok, why = vh.cash_take(fee)
       if not ok then return vh.notify("Not paid: " .. tostring(why)) end
-      vh.emit("expense", {from = H.ID, what = "a towed car", sum = fee})
+      vh.emit("expense", {from = H.ID, what = "a towed car", sum = fee, t = S.minute()})
       vh.notify("The car is yours again")
+      told_(true)
       free("paid")
     end}
     log("towed to %s, %.0f m", park.name, S.far(at, l.at))
@@ -136,7 +165,7 @@ return function(vh, H)
       end
     end
     if not l.bad then return end
-    if now % 5000 < 1000 and S.far(S.pos(l.car), l.at) > 6 then left = nil return end      -- somebody has moved it
+    if now % 5000 < 1000 and not l.towed and S.far(S.pos(l.car), l.at) > 6 then left = nil return end      -- somebody has moved it
     local wait = cfg.parkwait * 60000
     if not l.ticket and now - l.since > wait then ticket(l) end
     if cfg.tow and l.ticket and not l.towed and now - l.since > wait * 2 then tow(l) end
@@ -148,6 +177,11 @@ return function(vh, H)
     if not l or l.bad == nil then return "nothing to say" end
     if not l.bad then return "stands well" end
     return l.ticket and "a ticket is on it" or string.format("in the road, ticket in %d min", math.max(1, math.ceil((cfg.parkwait * 60000 - (vh.ticks() - l.since)) / 60000)))
+  end
+  function F.turn(v, first)                      -- somebody else is played now: their tickets; the car the other one left is not theirs
+    tickets = {}
+    for _, d in ipairs(v) do if tonumber(d) then tickets[#tickets + 1] = tonumber(d) end end
+    if not first then left, mine = nil, nil end
   end
   function F.stop(why) left, mine = nil, nil; free(why or "stopped") end
   return F

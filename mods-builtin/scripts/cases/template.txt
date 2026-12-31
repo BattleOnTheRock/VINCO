@@ -15,6 +15,14 @@ clue lock: The lock lies on the ground. It was opened with a key.
 clue key: Only Tom and Kim have a key.
 odd: lock + key = kim: If it was opened with a key, was it Kim?
 
+# For the board in the notebook. A story can do without these lines and without the step "question": see howto.txt
+clue hands: Kim has black hands, and she works in a clothes shop.
+thing bicycle: Tom's bicycle
+fact lock: found at cafe, certain, about bicycle
+fact key: said by tom, likely, about bicycle kim
+fact hands: seen at shop, certain, about kim
+fit: lock + hands = mended: Black hands come from a chain. Somebody has repaired a bicycle.
+
 [start]
 talk tom at cafe
   It stood right here. Look at the ground if you like.
@@ -37,12 +45,21 @@ talk kim at shop
   Hello! Are you looking for something?
   - You have a key to Tom's bicycle. -> good, if kim
   - Did you see anybody with a bicycle? -> open
+  - What is that on your hands? -> hands, clue hands, if lock
+
+[hands]
+question kim at shop
+  Oh, that. Ink, I think. What else do you want to know?
+  on lock, The lock was opened with a key: Then it was somebody with a key. I am not saying anything.
+  on mended, You have repaired a bicycle: All right, all right! But not a word to Tom before I am finished.
+  next: ask
 
 [good]
 end
   Kim laughs. She had the tyre mended as a surprise. Tom owes you a coffee.
   pay: 50
   deed: 2
+  later: tom, 2 days, It rides like new! I still owe you that coffee, don't I?
 
 [open]
 end

@@ -8,13 +8,16 @@
 //   map       opens the map of the pause menu and looks whether the names lie on it
 //   bridge    the game's own menu from ours: its idle camera, its settings, its map page
 //   peds      raised hands, a fight, running: every way to tell a person, measured one after the other
+//   rounds    the questions only the game can answer, in blocks of 25 minutes (release_rounds.inc)
 //   arrest    one star and hands up, then what the game does with you (the watcher also works by itself)
 // Every answer is a log line that starts with "release test:"; "release test: RESULT" lines are the verdicts. Pictures go to
 // VINCO/logs/release-test-<date>_<time> as JPEG, only while the game is in front. Nothing is sent anywhere.
 // Included by menu.cpp after everything else.
 // =====================================================================================================================
 #if VINCO_RELEASE_TEST
+#include "release_close.h"
 #include "release_rules.h"
+#include "release_rounds.h"
 #include "release_shot.h"
 #include "map_check.h"
 #include "map_fake.h"
@@ -22,13 +25,70 @@
 #include "prison_tour.inc"
 
 namespace vhauto { void tick(); extern bool g_inspectorOnly; }  // release_auto.inc: starts by itself when a file asks for it
-namespace vhauto { void tick(); }  // release_auto.inc: starts by itself when a file asks for it
+namespace vhkeep { void tick(); }  // release_keep.inc: does it last? The words keep-1 and keep-2
 namespace vhrt {
 void stop(const char* why);
 void addRows();
 void rowsEnd();
+bool rowPressed(const std::string& key);  // release_rows.inc: a button of the menu by its name, as docs/FEATURES.md writes it
+void rowResult(int verdict, const std::string& key, const std::string& detail);
 void addNewest(bool loud);  // release_new.inc
 void newestEnd();
+void addCallCount();                    // release_callcount.inc: the word "callcount"
+void addMapList();                      // release_maplist.inc: the word "maplist"
+void addBlipKinds();                    // release_blipkinds.inc: the word "blipkinds"
+void addReview(), reviewEnd();          // release_review.inc: the word "review"
+void addNearest(), nearestEnd();        // release_nearest.inc: the word "nearest"
+bool borrowedLoose();                   // the part "borrowed" changes your body just now
+void addBorrowed(), borrowedEnd();      // release_borrowed.inc: the word "borrowed", only when it is asked for by name
+void carPartsEnd();                     // release_carparts.inc: "partsplain" and five more, each a question of a round
+void addWhole(), wholeEnd();            // release_wholescene.inc: the word "wholescene", only when it is asked for by name
+void addCompare(), mirrorCompareEnd();  // release_mirror_compare.inc: the word "mirrorcompare"
+void addSteady(), mirrorSteadyEnd();   // release_mirror_hold.inc: the word "mirrorhold"
+void addStanding(), standingEnd();      // release_standing.inc: the word "standing"
+void addSnow(int what), addSnowTrail(), addSnowTraffic(), addSnowTone(bool steady), addSnowSun(), addSnowMapWhere(), addSnowMapSquare(bool small), addSnowSoon(), addSnowToneSize(), addSnowSettle(), addSnowDayFlakes(), addSnowNear(), addSnowColour(), addSnowSky(), addSnowLooks(), addSnowKinds(), addSnowSwitches(), addSnowNumbers(), addSnowFlakes(), addSnowColours(), addSnowFall(), addSnowGlow(), addSnowHours(), addSnowWet(), addSnowMap(), addSnowMapSmall(), addSnowPatches(), addSnowTracks(), addSnowCars(), addSnowRows(int what), snowEnd();      // snow_probe.inc: the words "snow", "snowfield", "snowcity", "snowfall", "snowtown", "snownight", "snowroom", "snowlook", "snowkinds", "snowswitch", "snownumbers", "snowflakes", "snowcolours", "snowfalling", "snowglow", only when asked for by name
+bool g_doSteady = false;  // the word "mirrorhold"
+bool g_doCompare = false, g_doCalls = false, g_doReview = false, g_doStanding = false, g_doNearest = false, g_doBorrowed = false, g_doWhole = false;
+void addSnowRain(), addSnowRoof(), addSnowWhiteCar(), addSnowCarWord(), addSnowMirror(), addSnowUnder(), snowThingsEnd();  // snow_roof_probe.inc: the words "snowrain", "snowroof", "snowwhitecar", "snowcarword", "snowmirror" and "snowunder", only when asked for by name
+void addAir(), airEnd();                // air_probe.inc: the word "airtemperature", only when asked for by name
+void addOurWardrobe(), addOurWorkshop(), addOurBill(), addTheirWindows(), onsiteEnd();  // release_onsite.inc: "ourwardrobe", "ourworkshop", "ourbill", "theirwindows", only when asked for by name
+void addHorn(), hornEnd();              // release_horn.inc: the word "horn"
+void addGameTalkWatch(), addGameTalk(), gameTalkEnd();  // release_gametalk.inc: "gametalkwatch", "gametalk"
+void addTalkReach(), talkReachEnd();  // release_talkreach.inc: "talkreach"
+bool g_doHorn = false;
+void addFire(), fireEnd();              // release_fire.inc: the word "fire"
+bool g_doFire = false;
+void addHead(), headEnd();              // release_head.inc: the word "head"
+bool g_doHead = false;
+void addHair(), hairEnd();              // release_hair.inc: the word "hair"
+bool g_doHair = false;
+void addStreet(), streetEnd();          // release_street_clothes.inc: the word "streetclothes"
+bool g_doStreet = false;
+void addDrive(), driveEnd();            // release_drive.inc: the word "drive"
+void addSoftDrive(), softDriveEnd();    // release_softdrive.inc: the word "softdrive", only in the rounds
+void addAutoDrive(), autodriveEnd();    // release_autodrive.inc: the word "autodrive", only in the rounds
+bool g_doDrive = false;
+void addStickers(), stickersEnd();      // release_stickers.inc: the word "stickers"
+bool g_doStickers = false;
+void addRadioHeard(), heardEnd();       // release_radioheard.inc: the word "radioheard"
+bool g_doHeard = false;
+void addOwnPixels(), pixelsEnd(), pixelsTick();  // release_pixels.inc: the word "ownpixels", only when it is asked for by name
+bool g_doPixels = false;
+void addBuilder(), builderEnd();        // release_builder.inc: the word "builder"
+void addMenuLook(), menuLookEnd();      // release_menu_look.inc: the word "menulook"
+bool g_doBuilder = false;
+void addCrashSearch(), crashSearchEnd();  // release_crash_search.inc: the word "crashsearch"
+bool g_doCrashSearch = false;
+void addDualSense(), dualSenseEnd();    // release_dualsense.inc: the word "dualsense"
+bool g_doDualSense = false;
+void addSunset(), sunsetEnd();          // release_sunset.inc: the word "sunset"
+bool g_doSunset = false;
+void addCarPictures(), addPaintKinds(), addPaintOrders(), carPicEnd(), addCarMirror(), carMirrorEnd();  // release_car_pictures.inc: the words "carpictures" and "carmirror"
+bool g_doCarPictures = false, g_doCarMirror = false;
+void addHazards(), hazardsEnd();        // release_hazards.inc: the word "hazards"
+bool g_doHazards = false;
+void addFaults(), addLifeError(), faultsEnd();          // release_faults.inc: the word "faults"
+bool g_doFaults = false;
 void addShort();  // the words "clothes" and "cars"
 extern bool g_doClothes, g_doCars;
 void addGameLists(), addList(const char* say, bool (*read)(), const char* what);  // release_lists.inc: game-lists.tsv for the page renderer
@@ -39,6 +99,9 @@ bool g_doShow = true;
 void lifeRecover();
 double sizeOf(const Ped& p);
 void addMods();  // release_mods.inc
+void handHolds(int want), addRound(), roundTick(), roundBegan(), roundEnd(const char* why), roundHeard(const std::string& text), roundRows(std::vector<MenuRow>& items);  // release_rounds.inc
+bool roundOn();
+std::string roundSays();
 void modsEnd();
 void modsRecover();
 void addCustody();  // custody_probe.inc
@@ -48,18 +111,27 @@ void custodySummary();
 void addOwnArrest(), ownEnd(), ownTick();  // ownarrest_probe.inc
 void addEstate(), estateEnd(), estateTick();  // estate_probe.inc
 void addMoney(), moneyEnd(), moneyTick();  // release_money.inc
+void notTrade(int64_t change);  // release_owes.inc: a booking of the test, which Economy must take neither for income nor for a purchase
+void owesTick(), owesWatch(), owesStrike(int id), owesLeave(int id);  // release_owes.inc: what a run owes you when the game closes in the middle of a booking
+int owesPurchase(const char* part, int64_t price, int64_t sale, int64_t wallet, int64_t bank);
+int owesArrest(int64_t fee, int64_t most, int64_t wallet, int64_t bank);
+void addSaves();                           // release_saves.inc
 void addMoreWidgets(), moreWidgetsEnd();  // release_more_widgets.inc
 extern bool g_doWidgets;
 void addMinimap(), minimapEnd();  // release_minimap.inc
 void addInterface(), interfaceEnd();  // release_interface.inc
 bool g_doInterface = true;  // every set of displays: places, the middle, no value twice
-void addRadio(), radioEnd();  // release_radio.inc
+void addRadio(), radioEnd(), radioRecover();  // release_radio.inc
 void openPlace(bool unlessQuiet = false);  // release_topics.inc
 void addPeds(bool handsOnly), pedsEnd();  // peds_probe.inc
 void addChat(), chatEnd();  // talk_probe.inc
 void addScenes(), scenesEnd();  // release_scene.inc
 void addEsc(), escEnd(), escWorkerStop();  // esc_probe.inc
-void addLaunchLook();  // release_launch.inc
+void addLaunchLook(), launchEnd(), launchRecover();  // release_launch.inc
+void addScreens(), screensEnd();  // release_screens.inc
+bool press(const std::string& key, int to);  // release_rows.inc: a row of the menu, as the player would; putBack: as they had it
+void putBack(const std::string& key);
+bool g_doScreens = true;    // the five looks of the screens of the mods, and what closes them
 bool g_doLaunch = true;     // the launch screen's pages, drawn over the game: a picture of each
 void addSetup();            // release_setup.inc
 bool g_doSetup = true;      // the setup's two pages about the interface, played, and what stands in the game afterwards
@@ -102,7 +174,7 @@ int g_phase = 0;  // for the running step's own use, 0 when it begins
 ULONGLONG g_since = 0, g_began = 0, g_stopHeld = 0;
 
 // What is put back at the end, however the run ends.
-struct Home { bool set = false; Vector3 at{}, undo{}; float heading = 0.f; bool god = false, never = false, spawn = false, undoValid = false, open = false, live = false; int panel = 0; Ped who{}; Vector3 start{}; float startHeading = 0.f; bool ground = false; } g_home;  // at: where the test happens, start: where you were
+struct Home { bool set = false; Vector3 at{}, undo{}; float heading = 0.f; bool god = false, never = false, spawn = false, undoValid = false, open = false, live = false; int panel = 0; Ped who{}; Vector3 start{}; float startHeading = 0.f; bool ground = false; int health = 0; bool everyone = false; } g_home;  // at: where the test happens, start: where you were
 Vehicle g_car{};
 std::vector<Object> g_props;
 int g_design[8] = {}, g_designMore[std::size(vhgs::g_designMore)] = {};
@@ -115,6 +187,22 @@ int rehearsal() {
         return GetEnvironmentVariableW(L"VINCO_RT_SPEED", v, 8) ? std::clamp(_wtoi(v), 0, 50) : 0;
     }();
     return speed;
+}
+// For the rehearsal only, so that the ways back can be tried without the game: VINCO_RT_STOP=<text> ends the run as Backspace does when
+// the step whose name holds that text is about to begin, VINCO_RT_THROW=<text> lets that step throw, VINCO_RT_MANY=<MB> is from where
+// on the pictures of all runs count as many (2 GB in the game). Not read in the game (rehearsal() is 0 there).
+struct RehearsalAsks { std::string stopAt, throwIn; int manyMb = 0; };
+const RehearsalAsks& rehearsalAsks() {
+    static const RehearsalAsks asks = [] {
+        RehearsalAsks a;
+        if (!rehearsal()) return a;
+        char v[64] = {};
+        if (GetEnvironmentVariableA("VINCO_RT_STOP", v, sizeof v)) a.stopAt = v;
+        if (GetEnvironmentVariableA("VINCO_RT_THROW", v, sizeof v)) a.throwIn = v;
+        if (GetEnvironmentVariableA("VINCO_RT_MANY", v, sizeof v)) a.manyMb = std::clamp(atoi(v), 0, 1 << 20);
+        return a;
+    }();
+    return asks;
 }
 ULONGLONG clockNow() {
     static const ULONGLONG from = GetTickCount64();
@@ -132,8 +220,44 @@ void result(int verdict, const std::string& name, const std::string& detail) {
     line(std::string("RESULT ") + kVerdict[verdict] + " " + name + " - " + detail);
     g_rebuild = true;
 }
+// What the run spent its time on and what it did not get to, for the last lines of the log (vhrules::partOf says which part a step is).
+struct PartTime { std::string name; ULONGLONG ms = 0; int steps = 0, cut = 0; };
+std::vector<PartTime> g_parts;  // in the order they began
+// What ends a run from outside, looked at twice a second: a mission that begins, and the game loading (a save, from the pause menu).
+struct Outside { ULONGLONG at = 0, loadSeen = 0; int mission = 0, loading = 0; } g_outside;
+std::string g_partNow;
+// Every switch and choice the menu would write to your settings, as it stood at START: compared at the end, so that the test says itself
+// whether it left the menu as it found it (2026-12-26: seven parts did not, after a stop). Asks the game nothing.
+std::string g_rowsAtStart;
+// The files beside the menu that rows of the test write at once (release_close.h): copied at START, compared at the end, and put back
+// at the next start of the game when it closed in the middle of a run.
+bool g_filesKept = false;
+std::string g_closedSaid;  // what vincoStart put back, for the first tick
+vhclose::Kept keptFiles() { return {dataFolder()}; }
+// From vincoStart, before the launch screen or anything else reads a file. One look at the disk at a usual start.
+void closedInTheMiddle() {
+    const vhclose::Kept kept = keptFiles();
+    std::error_code ec;
+    if (kept.home.empty() || !std::filesystem::exists(kept.to(), ec)) return;
+    const bool closed = kept.there();
+    std::string said;
+    const bool all = kept.back(&said);
+    if (!closed) return;
+    g_closedSaid = said;
+    logLine(("VINCO: release test: the game closed in the middle of the last run. Your files beside the menu as they stood at its START: " + said + (all ? "" : ". The copies stay in VINCO_ReleaseTestKept and are tried again at the next start")).c_str());
+}
+void closedTell() {  // once, when you play: said to the player as well
+    if (g_closedSaid.empty() || !vhgs::playing()) return;
+    line("the game closed in the middle of the last run: " + std::exchange(g_closedSaid, {}));
+    notify("Release test: the game closed in the last run. Your settings and lists are as they stood before it");
+}
+PartTime& partTime(const std::string& name) {
+    for (PartTime& p : g_parts) if (p.name == name) return p;
+    g_parts.push_back({name});
+    return g_parts.back();
+}
 void add(std::string say, ULONGLONG most, std::function<bool(ULONGLONG)> run) { g_steps.push_back({std::move(say), most, std::move(run)}); }
-void wait(ULONGLONG ms, const char* say = "a moment") { add(say, ms + 1000, [ms](ULONGLONG t) { return t >= ms; }); }
+void wait(ULONGLONG ms, std::string say = "a moment") { add(std::move(say), ms + 1000, [ms](ULONGLONG t) { return t >= ms; }); }
 void once(std::string say, std::function<void()> f) { add(std::move(say), 1000, [f = std::move(f)](ULONGLONG) { f(); return true; }); }
 
 // ---------------------------------------------------------------------------------------------------- pictures
@@ -146,13 +270,35 @@ std::atomic<int> g_shotBad{0}, g_shotGood{0}, g_shotWay{0};
 void reapShot() { if (!g_shotBusy && g_shotThread.joinable()) g_shotThread.join(); }
 struct Station { std::string name, file; };
 void writeReport(const std::string& summary);
+// How much a folder holds. Walked once at the end of a run, never while it runs or while none is on.
+struct FolderHolds { std::uintmax_t bytes = 0; int files = 0, runs = 0; };
+void addFolder(const std::filesystem::path& folder, FolderHolds& sum) {
+    std::error_code ec;
+    for (std::filesystem::recursive_directory_iterator it(folder, std::filesystem::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code one;
+        if (!it->is_regular_file(one)) continue;
+        const std::uintmax_t size = it->file_size(one);
+        if (!one) sum.bytes += size, ++sum.files;
+    }
+}
+constexpr std::uintmax_t kManyPictures = 2ull << 30;  // 2 GB in all runs together: from there on the summary says so
+FolderHolds allRuns() {  // every folder release-test-* of VINCO/logs
+    FolderHolds all;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(logsFolder(), ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code one;
+        if (it->is_directory(one) && it->path().filename().u8string().rfind("release-test-", 0) == 0) addFolder(it->path(), all), ++all.runs;
+    }
+    return all;
+}
 std::vector<Station> g_stations;
 int g_shotWide = 1600;
 bool snap(const std::string& name, ULONGLONG t, int& step);
 // Nobody touches mouse or keyboard during the test, so after a while the game puts its idle camera on: black bars, no HUD,
 // no widgets. Most pictures of the mods showed only that (2026-12-22). A small look around every five seconds keeps it away;
 // if it came all the same, the ways to end it are tried one after the other and the log says which one worked.
-// The names in our table are one off here: what it calls IS_CINEMATIC_IDLE_CAM_RENDERING says whether the clock stands still, and the
+// The names of the database are one off here: what it calls IS_CINEMATIC_IDLE_CAM_RENDERING says whether the clock stands still (since
+// 2026-12-26 VINCO_IS_CLOCK_STOPPED in our table, the part "bridge" goes on asking it by the old name), and the
 // idle camera is asked by the native below (read in the game file 2026-12-22; the part "bridge" compares the two in the game).
 bool idleFilm() { return !vhgs::ownCamera() && (CAM::IS_CINEMATIC_FIRST_PERSON_VEHICLE_INTERIOR_CAM_RENDERING() || CAM::IS_CINEMATIC_CAM_RENDERING()) && !vhtour::g_watch.began; }
 void sendMove(int dx) {
@@ -222,7 +368,7 @@ bool snap(const std::string& name, ULONGLONG t, int& step) {  // STEP 1 at the b
                 line("PICTURE " + clean + " - " + name);
                 g_stations.push_back({name, clean});
                 if (g_stations.size() % 20 == 0) writeReport("still running, or the game ended in the middle");  // there even after a crash
-                g_shotBusy = true;
+                g_shotBusy = true, vhshot::taken = false;
                 g_shotThread = std::thread([r, w, path = g_folder / clean, wide = g_shotWide]() mutable {
                     // real pixels: on a scaled display the window's size comes in points, and the picture was the top left corner
                     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -236,7 +382,7 @@ bool snap(const std::string& name, ULONGLONG t, int& step) {  // STEP 1 at the b
                 });
             }
         }
-        if (t < 380) return false;
+        if (t < 380 || (g_shotBusy && !vhshot::taken && t < 3000)) return false;  // on a screen in HDR it takes a third of a second to ask for
         g_quiet = false;
         return true;
 }
@@ -256,6 +402,9 @@ void writeReport(const std::string& summary) {
     for (int v : {static_cast<int>(FAIL), static_cast<int>(LOOK), static_cast<int>(PASS), static_cast<int>(SKIP)})
         for (const Result& r : g_results)
             if (r.verdict == v) s += std::string("<tr><td><b style=color:") + kColour[v] + ">" + kVerdict[v] + "</b><td>" + html(r.name) + "<td>" + html(r.detail);
+    s += "</table><h2>Parts</h2><table>";
+    for (const PartTime& t : g_parts)
+        if (t.ms >= 1000 || t.cut) s += "<tr><td>" + html(t.name) + fmt("<td>%.0f s<td>%d steps", static_cast<double>(t.ms) / 1000.0, t.steps) + (t.cut ? fmt("<td>%d cut off", t.cut) : std::string("<td>"));
     s += "</table><h2>Stations</h2>";
     for (const Station& p : g_stations) s += "<figure><a href=\"" + p.file + "\"><img loading=lazy src=\"" + p.file + "\"></a><figcaption>" + html(p.name) + "</figcaption></figure>";
     writeFileAtomic(g_folder / L"report.html", s);
@@ -365,10 +514,15 @@ constexpr Stop kStops[] = {
 float g_z0 = 0.f;
 
 // The place for a test car: seven metres along the free way of the test ground, while you are there.
+struct QuietSpot { bool set = false; Vector3 at{}; float turn = 0.f; };
+QuietSpot g_quietSpot;  // where quietPlace() has put you: 551 and 552 went there, were 40 m from the ground of the round, and never asked for a car
 bool groundForCar(Vector3* at, float* turn) {
-    if (!g_home.set || !g_home.ground || distanceBetween(ENTITY::GET_ENTITY_COORDS(me(), FALSE), g_home.at) > 40.f) return false;
-    *turn = g_home.heading;
-    *at = vec(g_home.at.x - std::sin(*turn) * 7.f, g_home.at.y + std::cos(*turn) * 7.f, g_home.at.z);
+    const Vector3 here = ENTITY::GET_ENTITY_COORDS(me(), FALSE);
+    const bool home = g_home.set && g_home.ground && distanceBetween(here, g_home.at) <= 40.f;
+    if (!home && !(g_quietSpot.set && distanceBetween(here, g_quietSpot.at) <= 40.f)) return false;
+    const Vector3 from = home ? g_home.at : g_quietSpot.at;
+    *turn = home ? g_home.heading : g_quietSpot.turn;
+    *at = vec(from.x - std::sin(*turn) * 7.f, from.y + std::cos(*turn) * 7.f, from.z);
     return true;
 }
 void setGod(bool on) {
@@ -652,6 +806,16 @@ int g_bodyWas[cstudio::kBodyRows] = {};
 uint32_t g_piece = 0;
 size_t g_clothesWere = 0;
 void addCharacter() {
+    add("character editor: you stand still", 15000, [](ULONGLONG t) {  // after a fall you lie there for a while: a wardrobe with somebody on his knees
+        static ULONGLONG since = 0;
+        if (t == 0) since = 0;
+        const Ped p = me();
+        const bool lies = !p.valid() || PED::IS_PED_RAGDOLL(p) || TASK::IS_PED_GETTING_UP(p) || PED::IS_PED_FALLING(p) || ENTITY::GET_ENTITY_SPEED(p) > 0.3f;
+        if (lies) since = t;
+        if (t < since + 2500 && t < 14000) return false;
+        if (since || lies) line(fmt("character editor: you stood still after %.1f s", static_cast<double>(since) / 1000.0) + (lies ? ", NOT really" : ""));
+        return true;
+    });
     once("character editor", [] {
         setMenuOpen(true);
         g_home.live = cstudio::g_live;
@@ -719,12 +883,19 @@ void addCharacter() {
     once("character editor: closing", [] { closeStudios(); cstudio::g_live = g_home.live; });
     wait(600);
 }
+#define VH_IN " \xE2\x80\xBA "  // between a tab and its row, as release_rows.inc has it
 void addInspector() {
     static const char* const kinds[] = {"people", "animals"};
     for (int kind : {static_cast<int>(istudio::PEOPLE), static_cast<int>(istudio::ANIMALS), static_cast<int>(istudio::PROPS)}) {
         const std::string name = std::string("Inspector ") + (kind == istudio::PEOPLE ? kinds[0] : kind == istudio::ANIMALS ? kinds[1] : "props");
         once(name, [kind] {
             setMenuOpen(true);
+            if (kind == istudio::PEOPLE) {  // the first one through the menu's own row, which opens the studio on people
+                const std::string row = "Discovery" VH_IN "Open the model inspector";
+                const bool pressed = rowPressed(row);
+                rowResult(!pressed ? SKIP : vstudio::g_open && istudio::isOpen() ? PASS : FAIL, row, pressed ? std::string(vstudio::g_open && istudio::isOpen() ? "the studio and its inspector are open" : "the inspector is NOT open after the press")
+                                                                                                              : std::string("not run: the row cannot be used now; opened without it"));
+            }
             if (!vstudio::g_open) vstudio::open();
             vstudio::goTo(2);
             istudio::g_live = false;
@@ -1041,6 +1212,31 @@ void placesUnderMore() {
     if (seen.empty()) return result(SKIP, "Weapon places under More", "the game's list of weapon parts is not read");
     result(fresh.empty() ? PASS : LOOK, "Weapon places under More", fmt("%d places, new: ", under) + (fresh.empty() ? "none" : fresh));
 }
+// Where the gun lies in the picture, by the game's own projection of the corners of its size: outside the free part of the stage, or behind the body,
+// is a fault. On 2026-12-28 the pictures showed a leg and a road, and nobody was told.
+void addGunInView(const char* gun, int view, std::function<bool()> when = nullptr) {
+    const std::string name = std::string("Weapon workshop: ") + gun + ", " + wpstudio::kViewName[view];
+    add("weapon workshop: is the gun in the picture", 3000, [name, when](ULONGLONG) {
+        if (when && !when()) return true;  // there is no gun, and that was said already
+        if (!wpstudio::inHand()) return result(SKIP, name, "no weapon in your hands"), true;
+        if (!wpstudio::g_camOn) return result(FAIL, name, "the weapon camera does not run"), true;
+        const gunview::Box box = wpstudio::gunBox();
+        const gunview::Room own = gunview::around(box, wpstudio::g_eye, wpstudio::lensNow()), may = wpstudio::kFreeStage;
+        gunview::Room is{9.f, 9.f, -9.f, -9.f};
+        int seen = 0;
+        for (const gunview::P& c : box.corners())
+            if (const auto s = vhgs::screenPlace(vec(c.x, c.y, c.z)); s.seen) ++seen, is = {std::min(is.left, s.x), std::min(is.top, s.y), std::max(is.right, s.x), std::max(is.bottom, s.y)};
+        const float hidden = gunview::hidden(box, wpstudio::g_eye, wpstudio::g_body);
+        constexpr float kSlack = 0.02f;  // the hand moves between two ticks
+        const bool inside = seen == 8 && is.left >= may.left - kSlack && is.top >= may.top - kSlack && is.right <= may.right + kSlack && is.bottom <= may.bottom + kSlack;
+        result(inside && hidden <= 0.5f ? PASS : FAIL, name,
+               fmt("%d of 8 corners on the screen, %.0f to %.0f %% across, %.0f to %.0f %% down (free: %.0f to %.0f, %.0f to %.0f; by our own reckoning %.0f to %.0f, %.0f to %.0f), %.0f %% behind the body, %.2f m away, turned %.0f, risen %.0f, %s, size %s",
+                   seen, is.left * 100.f, is.right * 100.f, is.top * 100.f, is.bottom * 100.f, may.left * 100.f, may.right * 100.f, may.top * 100.f, may.bottom * 100.f, own.left * 100.f, own.right * 100.f, own.top * 100.f,
+                   own.bottom * 100.f, hidden * 100.f, wpstudio::g_eye.dist, wpstudio::g_aside.turn, wpstudio::g_aside.rise, wpstudio::g_aside.free ? "free view" : "something of the world in the way", wpstudio::g_boxRead ? "read" : "guessed"));
+        return true;
+    });
+}
+void addRifleViews();  // release_studio_pics.inc
 void addWeapon() {
     once("weapon places under More", placesUnderMore);
     // the test was left out on 2026-12-22 because the hands were empty: it takes a pistol by itself
@@ -1050,7 +1246,10 @@ void addWeapon() {
     });
     once("weapon workshop", [] {
         setMenuOpen(true);
-        wpstudio::open();
+        const std::string row = "Workshop" VH_IN "Weapon studio";  // through the menu's own row
+        const bool pressed = rowPressed(row);
+        rowResult(!pressed ? SKIP : wpstudio::isOpen() ? PASS : FAIL, row, pressed ? std::string(wpstudio::isOpen() ? "the studio is open" : "the studio is NOT open after the press") : std::string("not run: the row cannot be used now; opened without it"));
+        if (!wpstudio::isOpen()) wpstudio::open();
         wpstudio::g_view = wpstudio::LIVE;
         wpstudio::setCamView(wpstudio::V_LEFT);
         if (!wpstudio::inHand()) result(SKIP, "Weapon workshop", "no weapon in your hands, and the game did not draw the pistol");
@@ -1066,6 +1265,7 @@ void addWeapon() {
     for (int v : {static_cast<int>(wpstudio::V_LEFT), static_cast<int>(wpstudio::V_RIGHT), static_cast<int>(wpstudio::V_MUZZLE), static_cast<int>(wpstudio::V_SIGHTS)}) {
         once("weapon workshop: next view", [v] { wpstudio::setCamView(v); });
         wait(1300);
+        addGunInView("pistol", v);
         shot("weapon-view-" + std::to_string(v));
     }
     if (g_doGun) {
@@ -1108,6 +1308,7 @@ void addWeapon() {
     }
     once("weapon workshop: closing", closeStudios);
     wait(600);
+    addRifleViews();
     if (g_doGun) addGunPart();
 }
 
@@ -1118,13 +1319,14 @@ void keepDesigns(bool put) {
     for (size_t i = 0; i < std::size(g_designMore); ++i) put ? vhgs::g_designMore[i] = g_designMore[i] : g_designMore[i] = vhgs::g_designMore[i];
     g_designKept = !put;
 }
+#undef VH_IN
 void addPictures() {
     once("widgets", [] { setMenuOpen(false); keepDesigns(false); });
     wait(1500);
     for (int d = 0; d < vhgs::kDesigns; ++d) {
-        once(std::string("widgets: ") + vhgs::kDesignNames[d], [d] {
-            for (int& x : vhgs::g_design) x = d;
-            for (int& x : vhgs::g_designMore) x = d;
+        once(std::string("widgets: ") + vhwlook::kAll[d].name, [d] {
+            // Slate is not offered for seven of them: those stand beside it as VINCO
+            for (int w = 0; w < vhgs::kWidgets; ++w) vhgs::designOf(w) = vhwlook::drawnAs(w, d);
         });
         wait(900);
         shot("widgets-design-" + std::to_string(d));
@@ -1152,6 +1354,7 @@ void addPictures() {
 #include "marker_probe.inc"
 #include "map_probe.inc"
 #include "bridge_probe.inc"
+#include "tips_probe.inc"
 #include "backroom_probe.inc"
 #include "rides_probe.inc"
 #include "voice_probe.inc"
@@ -1162,10 +1365,25 @@ void addPictures() {
 // ---------------------------------------------------------------------------------------------------- the run
 struct { bool gun = false, arrest = false, city = false, rescue = false; } g_own;
 #include "release_record.inc"
+void frameCostSay();
 void finish(const char* why) {
+    // What was not begun is said, part by part: a run that ends early must not look like one that tested everything.
+    {
+        std::vector<PartTime> left;
+        std::string part = g_partNow;
+        for (size_t i = g_fresh ? 0 : 1; i < g_steps.size(); ++i) {
+            part = vhrules::partOf(g_steps[i].say, part);
+            if (left.empty() || left.back().name != part) left.push_back({part});
+            ++left.back().steps;
+        }
+        if (!g_fresh && !g_steps.empty()) partTime(g_partNow).ms += clockNow() - g_since, ++partTime(g_partNow).cut, result(SKIP, "Not run to its end: " + g_steps.front().say, std::string("the run ended in the middle of this step: ") + why);
+        for (const PartTime& l : left) result(SKIP, "Not run: " + l.name, fmt("%d steps not begun, the run ended before: ", l.steps) + why);
+    }
     vhtour::endTour(why, false);
     recEnd();
     showcaseEnd();
+    mirrorSteadyEnd();
+    mirrorCompareEnd();
     newestEnd();
     modsEnd();
     rowsEnd();
@@ -1177,6 +1395,7 @@ void finish(const char* why) {
     keepDesigns(true);
     vhgs::backFromTest();
     keepAwake(clockNow(), true);
+    handHolds(0);
     clearProps();
     probeEnd();
     panelsEnd();
@@ -1187,7 +1406,9 @@ void finish(const char* why) {
     markerEnd();
     mapEnd();
     bridgeEnd();
+    tipsEnd();
     escEnd();
+    screensEnd();
     backroomEnd();
     ridesEnd();
     voicesEnd();
@@ -1203,6 +1424,39 @@ void finish(const char* why) {
     scenesEnd();
     ownEnd();
     custodyEnd();
+    reviewEnd();
+    standingEnd();
+    airEnd();
+    snowThingsEnd();
+    snowEnd();
+    nearestEnd();
+    borrowedEnd();
+    hornEnd();
+    gameTalkEnd();
+    talkReachEnd();
+    onsiteEnd();
+    hazardsEnd();
+    faultsEnd();
+    sunsetEnd();
+    carPicEnd();
+    carMirrorEnd();
+    fireEnd();
+    headEnd();
+    hairEnd();
+    streetEnd();
+    wholeEnd();
+    carPartsEnd();
+    driveEnd();
+    autodriveEnd();
+    softDriveEnd();
+    stickersEnd();
+    heardEnd();
+    pixelsEnd();
+    builderEnd();
+    menuLookEnd();
+    crashSearchEnd();
+    dualSenseEnd();
+    launchEnd();
     const Ped p = me();
     if (g_car.valid()) {
         if (p.valid() && myVehicle().valid() && myVehicle() == g_car) TASK::CLEAR_PED_TASKS_IMMEDIATELY(p, FALSE, FALSE);
@@ -1213,23 +1467,69 @@ void finish(const char* why) {
         if (p.valid()) letGo();
         g_undoSpot = g_home.undo, g_undoValid = g_home.undoValid;
         g_allowLibrarySpawn = g_home.spawn;
+        // rows and parts lower your health to see it come back: never less than you had (a stop in the middle left 55 %)
+        if (p.valid() && p == g_home.who && !ENTITY::IS_ENTITY_DEAD(p) && g_home.health > 0 && ENTITY::GET_ENTITY_HEALTH(p) < g_home.health) ENTITY::SET_ENTITY_HEALTH(p, g_home.health, Entity{}, FALSE, FALSE);
+        g_peopleSelectAll = g_home.everyone;
         setGod(g_home.god);
         setPanelStyle(g_home.panel);
         g_wish.law.noStars = g_home.never, limitStars();  // always: many parts leave the limit at 5
         g_home.set = false;
+    }
+    if (!g_rowsAtStart.empty()) {  // after every way back: what still stands otherwise is the test's fault, whatever ended the run
+        size_t rows = 0;
+        const std::vector<std::string> left = vhrules::rowsLeftChanged(g_rowsAtStart, settingsText(rows));
+        std::string said;
+        for (size_t i = 0; i < left.size(); ++i) {
+            line("LEFT CHANGED " + left[i]);
+            if (i < 6) said += (i ? "; " : "") + left[i];
+        }
+        if (left.size() > 6) said += fmt("; and %d more, see the lines LEFT CHANGED", static_cast<int>(left.size() - 6));
+        result(left.empty() ? PASS : FAIL, "The menu after the test: every switch and choice as before", left.empty() ? fmt("%d rows compared with START", static_cast<int>(rows)) : said);
+        g_rowsAtStart.clear();
+    }
+    if (std::exchange(g_filesKept, false)) {  // the same for the rows that write a file of their own at once: the language, the look, the mods, the lists
+        const vhclose::Kept kept = keptFiles();
+        int files = 0, newer = 0;
+        const std::vector<std::string> left = kept.changed(&files, &newer);
+        std::string said;
+        for (size_t i = 0; i < left.size(); ++i) {
+            line("LEFT CHANGED " + left[i]);
+            if (i < 4) said += (i ? "; " : "") + left[i];
+        }
+        if (left.size() > 4) said += fmt("; and %d more, see the lines LEFT CHANGED", static_cast<int>(left.size() - 4));
+        result(left.empty() ? PASS : FAIL, "The files beside the menu after the test: as at START", left.empty() ? fmt("%d files compared line by line; %d keys are new in them, with what their rows wrote", files, newer) : said);
+        kept.ended();  // the run ended by itself: nothing is put back at the next start
     }
     int n[4] = {};
     for (const Result& r : g_results) ++n[r.verdict];
     if (g_shotNo || g_shotBad) line(fmt("pictures: %d written, %d failed", g_shotGood.load(), g_shotBad.load()));
     if (g_all) g_all = false, g_doGun = g_own.gun, g_doArrest = g_own.arrest, g_doCity = g_own.city, g_doRescue = g_own.rescue;
     line(fmt("SUMMARY %s after %.0f s: %d pass, %d fail, %d to look at, %d skipped", why, static_cast<double>(clockNow() - g_began) / 1000.0, n[PASS], n[FAIL], n[LOOK], n[SKIP]));
+    // Once more at the very end, to be copied: what failed, what was not run and why, and where the time went.
+    for (const Result& r : g_results) if (r.verdict == FAIL) line("FAILED " + r.name + " - " + r.detail);
+    for (const Result& r : g_results) if (r.verdict == SKIP) line("NOT RUN " + r.name + " - " + r.detail);
+    for (const PartTime& t : g_parts)
+        if (t.ms >= 1000 || t.cut) line(fmt("TIME %.0f s, %d steps", static_cast<double>(t.ms) / 1000.0, t.steps) + (t.cut ? fmt(", %d cut off", t.cut) : std::string()) + ": " + t.name);
+    frameCostSay();
     notify(std::string("Release test ") + why + fmt(": %d pass, %d fail, %d to look at, %d skipped", n[PASS], n[FAIL], n[LOOK], n[SKIP]));
     reapShot();
-    writeReport(std::string(why) + fmt(": %d pass, %d fail, %d to look at, %d skipped, %d pictures", n[PASS], n[FAIL], n[LOOK], n[SKIP], g_shotGood.load()));
+    // The pictures of every run stay, for the gallery and to compare: nothing is ever removed by the test. So it says how much it is.
+    const ULONGLONG walkFrom = GetTickCount64();
+    const FolderHolds all = allRuns();
+    const bool many = all.bytes > (rehearsalAsks().manyMb ? static_cast<std::uintmax_t>(rehearsalAsks().manyMb) << 20 : kManyPictures);
+    const std::string much = many ? fmt("The pictures of all %d runs hold %.1f GB in VINCO/logs. Nothing is removed by itself: delete the folders release-test-... of old runs there by hand when you do not need them any more",
+                                        all.runs, static_cast<double>(all.bytes) / 1073741824.0) : std::string();
+    writeReport(std::string(why) + fmt(": %d pass, %d fail, %d to look at, %d skipped, %d pictures", n[PASS], n[FAIL], n[LOOK], n[SKIP], g_shotGood.load()) + (many ? ". " + much : std::string()));
     line("report: " + g_folder.filename().u8string() + "\\report.html in the folder VINCO/logs");
     custodySummary();
     if (g_arrestOnce) g_doArrest = g_arrestOnce = false;
+    roundEnd(why);
     g_rebuild = true;
+    if (many) line("SUMMARY " + much), notify("Release test: the pictures of all runs hold more than 2 GB. Delete the folders of old runs in VINCO/logs by hand when you do not need them any more");
+    FolderHolds mine;  // last of all
+    addFolder(g_folder, mine);
+    line(fmt("FOLDER VINCO/logs/%s holds %d files, %.1f MB; all %d runs together %.1f MB (counted in %d ms)", g_folder.filename().u8string().c_str(), mine.files, static_cast<double>(mine.bytes) / 1048576.0, all.runs,
+             static_cast<double>(std::max(all.bytes, mine.bytes)) / 1048576.0, static_cast<int>(GetTickCount64() - walkFrom)));
 }
 void addReturn() {  // to where START was pressed: the ground there has to load first
     add("back to where you were", 14000, [](ULONGLONG t) {
@@ -1245,12 +1545,20 @@ void addReturn() {  // to where START was pressed: the ground there has to load 
 // beside a road within 135 m, no roof, four metres free all round and fourteen metres free one way, level for a car.
 // How far it is free all round a spot, FAR metres from ROAD towards ANGLE; 0: no place for the test. On 2026-12-22 (22:41) the rays went
 // only up to 1.2 m, under the bed of a lorry: "16 m free all round" was a yard of a truck stop, and nobody could come up to you.
+// Places the rays call free, but plants stand there: seen on the pictures.
+constexpr struct { float x, y; } kPlanted[] = {{-3300.f, -6723.f}};  // mangroves near Key Lento, 2026-12-25
 float besideRoad(const Vector3& road, float angle, float far_, Vector3& at, float& turn) {
     const float x = road.x + std::cos(angle) * far_, y = road.y + std::sin(angle) * far_;
+    for (const auto& p : kPlanted) if (std::hypot(p.x - x, p.y - y) < 25.f) return 0.f;
     const Hit down = ray(vec(x, y, road.z + 2.5f), vec(x, y, road.z - 3.f));
     if (!down.any || down.what.valid()) return 0.f;
     const float z = road.z + 2.5f - down.dist;
     if (ray(vec(x, y, z + 1.f), vec(x, y, z + 25.f)).any) return 0.f;
+    // Not on a lane of another road: on 2026-12-26 five blocks stood on the drive of the airport, with a jam behind them.
+    for (int k = 0; k < 9; ++k) {
+        const float h = 0.7853982f * static_cast<float>(k), r = k < 8 ? 3.f : 0.f;
+        if (PATHFIND::IS_POINT_ON_ROAD(vec(x + std::cos(h) * r, y + std::sin(h) * r, z), Entity{})) return 0.f;
+    }
     float least = 99.f, most = 0.f;
     for (int k = 0; k < 12 && least >= 4.f; ++k) {
         const float h = 0.5235988f * static_cast<float>(k), dx = -std::sin(h), dy = std::cos(h);  // a heading: 0 north, growing left
@@ -1264,6 +1572,23 @@ float besideRoad(const Vector3& road, float angle, float far_, Vector3& at, floa
     if (least < 4.f || most < 14.f) return 0.f;
     at = vec(x, y, z + 1.f);
     return least;
+}
+// Which kind of ray meets plants is not known: twelve rays of eight metres at the height of the chest, for each kind. One line in the log,
+// to be compared with the pictures of the same place.
+void measurePlants(const Vector3& at) {
+    constexpr struct { int what, options; } kKinds[] = {{-1, 7}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 4}, {256, 0}, {256, 7}};
+    std::string all;
+    for (const auto& k : kKinds) {
+        int met = 0;
+        float least = 99.f;
+        for (int i = 0; i < 12; ++i) {
+            const float h = 0.5235988f * static_cast<float>(i);
+            const auto hit = vinco::viewing::ray(vec(at.x, at.y, at.z + 0.3f), vec(at.x + std::cos(h) * 8.f, at.y + std::sin(h) * 8.f, at.z + 0.3f), me(), k.what, k.options);
+            if (hit.any) ++met, least = std::min(least, hit.distance);
+        }
+        all += fmt("%s%d/%d: %d of 12, nearest %.1f", all.empty() ? "" : "; ", k.what, k.options, met, met ? least : 0.f);
+    }
+    line("rays and plants, kinds/options: " + all);
 }
 // A quiet road in the country, for scenes in which somebody has to come up to you: a patrol car, an officer, people who walk along or
 // run away (asked for on 2026-12-22: in the towns cars, lorries and fences stood in their way). Street positions from mapnames/. Goes
@@ -1341,6 +1666,7 @@ void quietPlace() {
         letGo();
         ENTITY::SET_ENTITY_HEADING(me(), s->turn);
         known = true, where = s->best, turned = s->turn, g_quietFound = true;
+        g_quietSpot = {true, s->best, s->turn};
         line(fmt("quiet place: %s, at %.1f %.1f %.1f, %.0f m free all round, %zu people within 40 m", s->place < std::size(kQuiet) ? kQuiet[s->place].name : "again", s->best.x, s->best.y, s->best.z, s->free, peopleNearby(40.f, 24).size()));
         return true;
     });
@@ -1353,8 +1679,12 @@ void addGround() {
         constexpr float kFar[] = {8.f, 12.f, 17.f, 23.f, 30.f};
         constexpr size_t kPlaces = 5 * 12;
         static ULONGLONG went = 0;
-        if (t == 0) {
-            *s = {};
+        // Right after a load the game knows no road yet (0 roads on 2026-12-26, and the whole block stood on a roof): ask again each second.
+        static ULONGLONG asked = 0;
+        if (t == 0) *s = {}, asked = 0, g_phase = 0;
+        if (g_phase == 0) {
+            if (t && t - asked < 1000) return false;
+            asked = t;
             for (int i = 0; i < 25; ++i) {
                 const float r = i ? 45.f * static_cast<float>(1 + (i - 1) / 8) : 0.f, a = 0.7853982f * static_cast<float>(i);
                 const Vector3 q = vec(g_home.start.x + std::cos(a) * r, g_home.start.y + std::sin(a) * r, g_home.start.z);
@@ -1365,6 +1695,7 @@ void addGround() {
                 for (const Vector3& o : s->roads) known |= distanceBetween(o, road) < 15.f;
                 if (!known && s->roads.size() < 5) s->roads.push_back(road);
             }
+            if (s->roads.empty() && t < 20000) return false;
             g_phase = 1;
         }
         for (int n = 0; g_phase == 1 && n < 4; ++n, ++s->at) {
@@ -1376,15 +1707,16 @@ void addGround() {
             if (free > s->free) s->free = free, s->best = at, s->turn = turn;
         }
         if (g_phase == 1) return false;
-        if (s->free <= 0.f) {
-            result(LOOK, "Test ground", fmt("no free place beside a road within 135 m (%zu roads): the test stays where you are", s->roads.size()));
-            return true;
+        if (s->free <= 0.f) {  // a roof, the open sea: to the roadside where the tests of 2026-12-26 stood, 16 m free all round
+            line(fmt("no free place beside a road within 135 m (%zu roads): to the known one", s->roads.size()));
+            s->best = vec(-3978.f, 5756.4f, 90.7f), s->turn = 0.f, s->free = 16.f, went = t;
         }
         holdAt(s->best);
         if (t - went < 2500 || (t - went < 12000 && !ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(me()))) return false;
         letGo();
         ENTITY::SET_ENTITY_HEADING(me(), s->turn);
         g_home.at = s->best, g_home.heading = s->turn, g_home.ground = true;
+        measurePlants(s->best);
         result(PASS, "Test ground", fmt("%.0f m from where you were, at %.1f %.1f %.1f, %.0f m free all round", distanceBetween(s->best, g_home.start), s->best.x, s->best.y, s->best.z, s->free));
         return true;
     });
@@ -1405,7 +1737,11 @@ void start(bool all = false) {
     if (!p.valid() || (!vhgs::playing() && !rehearsal())) return notify("Release test: start it while you play");
     if (myVehicle().valid()) return notify("Release test: get out of the vehicle first");
     if (transformed()) return notify("Release test: go back to your own character first");
+    if (vhfind::on()) return notify("Release test: end the search for the mod that crashes the game first");
     if (g_camMode != CAM_OFF || g_wish.you.throughWalls) return notify("Release test: switch Freecam and 'Fly through everything' off first");
+    // Missions are never disturbed: the test teleports, makes cars and people and changes the clock. An activity is let through, as the
+    // start by itself does (release_auto.inc), which waits a minute for it first.
+    if (vhrules::missionStops(vinco::weather::missionNow(), vinco::weather::activityNow(), rehearsal() != 0)) return notify("Release test: finish the mission first");
     SYSTEMTIME t;
     GetLocalTime(&t);
     std::error_code ec;
@@ -1414,24 +1750,69 @@ void start(bool all = false) {
     g_steps.clear();
     g_results.clear();
     g_stations.clear();
+    g_parts.clear(), g_partNow.clear();
+    g_outside = {};
     g_shotNo = 0, g_shotBad = 0, g_shotGood = 0, g_shotWay = 0;
     g_carsGone = g_carsBack = g_carsLeft = 0;
-    g_home = {true, ENTITY::GET_ENTITY_COORDS(p, FALSE), g_undoSpot, ENTITY::GET_ENTITY_HEADING(p), g_wish.you.unharmed, g_wish.law.noStars, g_allowLibrarySpawn, g_undoValid, false, cstudio::g_live, g_panelStyle, p, ENTITY::GET_ENTITY_COORDS(p, FALSE), ENTITY::GET_ENTITY_HEADING(p), false};
+    // A mod may hold Never wanted on just now, as during an arrest: that is not yours, and given back as yours it stayed on for good (2026-12-31)
+    g_home = {true, ENTITY::GET_ENTITY_COORDS(p, FALSE), g_undoSpot, ENTITY::GET_ENTITY_HEADING(p), g_wish.you.unharmed, g_wish.law.noStars && !hiddenByMod(&g_wish.law.noStars), g_allowLibrarySpawn, g_undoValid, false, cstudio::g_live, g_panelStyle, p, ENTITY::GET_ENTITY_COORDS(p, FALSE), ENTITY::GET_ENTITY_HEADING(p), false};
+    g_home.health = ENTITY::GET_ENTITY_HEALTH(p);
+    {
+        size_t rows = 0;
+        g_rowsAtStart = settingsText(rows);
+        std::string why;
+        g_filesKept = keptFiles().take(&why);
+        if (!g_filesKept) line("files: not copied for the case that the game closes in this run: " + why);
+    }
+    g_home.everyone = g_peopleSelectAll;  // takePerson() switches it off, in six parts; only the rows gave it back, and with the second person not yours
     g_wish.you.unharmed = true;                // the slow tick keeps it up
     g_allowLibrarySpawn = true;  // the inspector's live view puts one model into the world and takes it away
     if (all) g_all = true, g_own = {g_doGun, g_doArrest, g_doCity, g_doRescue}, g_doGun = g_doArrest = g_doCity = g_doRescue = true;
     g_rows = 0;
     for (int i = 0; i < 6; ++i) g_rows |= (all || g_rowsOn[i] ? 1 : 0) << i;
     const bool studios = all || g_doStudios, pictures = all || g_doPictures, tour = all || g_doTour, probe = all || g_doProbe, island = all || g_doIsland, newest = all || g_doNew || g_onlyMirror, clothes = g_doClothes, cars = g_doCars, brief = !all && !g_doNew && (clothes || cars);
+    if (roundOn()) {  // its questions, one after the other; it adds them itself
+        addRound();
+        setMenuOpen(false);
+        g_total = g_steps.size(), g_began = clockNow(), g_fresh = true, g_on = true;
+        vhgs::keepForTest();
+        recBegin();
+        line("pictures go to VINCO/logs/" + g_folder.filename().u8string());
+        return roundBegan();
+    }
     shot("before");
     addGameLists();
-    if (g_rows || g_doFalls || newest || brief || studios || all || g_doMods || g_doPickup || g_doOwnArrest) addGround();
+    if (g_rows || g_doFalls || newest || brief || studios || all || g_doMods || g_doPickup || g_doOwnArrest || g_doCompare || g_doSteady || g_doCalls || g_doReview || g_doStanding || g_doNearest || g_doBorrowed || g_doWhole || g_doHorn || g_doHazards || g_doFaults || g_doSunset || g_doCarPictures || g_doCarMirror || g_doFire || g_doHead || g_doHair || g_doStreet || g_doDrive || g_doStickers || g_doHeard || g_doPixels || g_doBuilder || g_doCrashSearch || g_doDualSense) addGround();
     // the quiet rows first, the loud ones at the end: what goes wrong late costs the least
     if (!all && g_doFalls) g_rows |= 64;
     const int quiet = g_rows & (31 | 64), loud = g_rows & 32;
     if (quiet) g_rows = quiet, addRows(), addReturn();
     if (newest) addNewest(false), addReturn();
     if (brief) addShort(), addReturn();
+    if (std::exchange(g_doCompare, false)) addCompare(), addReturn();
+    if (std::exchange(g_doSteady, false)) addSteady(), addReturn();
+    if (std::exchange(g_doCalls, false)) addCallCount(), addReturn();
+    if (std::exchange(g_doReview, false)) addReview();
+    if (std::exchange(g_doStanding, false) || all) addStanding(), addReturn();
+    if (std::exchange(g_doNearest, false) || all) addNearest(), addReturn();
+    if (std::exchange(g_doBorrowed, false)) addBorrowed(), addReturn();
+    if (std::exchange(g_doHorn, false) || all) addHorn(), addReturn();
+    if (std::exchange(g_doHazards, false) || all) addHazards(), addReturn();
+    if (std::exchange(g_doFaults, false) || all) addFaults(), addReturn();
+    if (std::exchange(g_doSunset, false) || all) addSunset(), addReturn();
+    if (std::exchange(g_doCarPictures, false) || all) addCarPictures(), addReturn();
+    if (std::exchange(g_doCarMirror, false)) addCarMirror(), addReturn();
+    if (std::exchange(g_doFire, false) || all) addFire(), addReturn();
+    if (std::exchange(g_doHead, false) || all) addHead(), addReturn();
+    if (std::exchange(g_doHair, false)) addHair(), addReturn();  // not in "all": it changes your hair, and nobody has seen it yet
+    if (std::exchange(g_doStreet, false)) addStreet(), addReturn();  // nor this one: it changes your clothes
+    if (std::exchange(g_doWhole, false)) addWhole(), addReturn();
+    if (std::exchange(g_doDrive, false) || all) addDrive(), addReturn();
+    if (std::exchange(g_doStickers, false) || all) addStickers(), addReturn();
+    if (std::exchange(g_doHeard, false) || all) addRadioHeard(), addReturn();
+    if (std::exchange(g_doBuilder, false) || all) addBuilder(), addReturn();
+    if (std::exchange(g_doCrashSearch, false) || all) addCrashSearch();
+    if (std::exchange(g_doDualSense, false)) addDualSense(), addReturn();  // not in "all": it needs somebody with the pad in the hand
     g_doClothes = g_doCars = false;  // for the run they were asked for
     if (studios) addCharacter(), addWeapon(), addVehicle();
     if (all || g_doPanels) addPanels();
@@ -1444,6 +1825,7 @@ void start(bool all = false) {
     if (all || g_doMap) addMap();
     if (all || g_doBridge) addBridge();
     if (all || g_doEsc) addEsc();
+    if (all || g_doScreens) addScreens();
     if (all || g_doLaunch) addLaunchLook();
     if (all || g_doSetup) addSetup();
     if (all || g_doBackroom) addBackroom();
@@ -1453,7 +1835,7 @@ void start(bool all = false) {
     if (g_doRescue) addRescue(), addReturn();
     if (all || g_doPickup) addPickup(), addReturn();
     if (all || g_doOwnArrest) quietPlace(), addOwnArrest(), addReturn();
-    if (all || g_doMoney) addMoney();
+    if (all || g_doMoney) addMoney(), addSaves();
     if (all || g_doWidgets) addMoreWidgets(), addReturn();
     if (all || g_doRadio) addRadio();
     if (all || g_doHomes) addEstate(), addReturn();
@@ -1486,6 +1868,7 @@ void start(bool all = false) {
     });
     addList("game lists: at the end", listClothes, "the uniforms read meanwhile are in it, too");
     shot("after");
+    if (std::exchange(g_doPixels, false)) addOwnPixels(), addReturn();  // last of all, behind every other part: it may close the game
     if (g_steps.empty()) { finish("has nothing to do"); return; }
     setMenuOpen(false);
     g_total = g_steps.size();
@@ -1504,7 +1887,10 @@ void stop(const char* why) {
     const Vector3 home = g_home.start;
     const float heading = g_home.startHeading;
     const Ped who = g_home.who;
-    const bool away = me().valid() && me() == who && distanceBetween(ENTITY::GET_ENTITY_COORDS(me(), FALSE), home) > 30.f;
+    // No way back after the game loaded: you are where the save put you, perhaps in another save, and a teleport would be the test's
+    // last act in a game it does not know.
+    const bool loaded = g_outside.loadSeen && clockNow() - g_outside.loadSeen < 20000;
+    const bool away = !loaded && me().valid() && me() == who && distanceBetween(ENTITY::GET_ENTITY_COORDS(me(), FALSE), home) > 30.f;
     finish(why);
     if (away) {
         beginTeleport(home, "where you were");
@@ -1514,7 +1900,7 @@ void stop(const char* why) {
 void banner() {
     drawMarkerSheet();
     if (g_quiet || g_steps.empty()) return;
-    const std::string s = fmt("RELEASE TEST  %zu / %zu   ", g_total - g_steps.size() + 1, g_total) + g_steps.front().say;
+    const std::string s = roundOn() ? roundSays() : fmt("RELEASE TEST  %zu / %zu   ", g_total - g_steps.size() + 1, g_total) + g_steps.front().say;
     // Asked on 2026-12-22 during the talks: "again no feedback at all to be seen". So the last answer stands below, with the count.
     const bool any = !g_results.empty();
     vhtheme::rect(0.28f, 0.006f, 0.44f, any ? 0.072f : 0.050f, 0x0E1118E0);
@@ -1531,7 +1917,7 @@ void banner() {
     vhtheme::rect(0.28f, 0.006f, 0.44f * static_cast<float>(g_total - g_steps.size()) / static_cast<float>(std::max<size_t>(1, g_total)), 0.003f, vhui::kAmber);
     vhtheme::text(s.c_str(), 0.50f, 0.013f, 0.017f, kText, 1);
     // Asked on 2026-12-22 during the check of Prison: "it should be the prison, but he stands at a petrol station".
-    const bool inside = g_steps.front().say.compare(0, 5, "mod: ") == 0;
+    const bool inside = !roundOn() && g_steps.front().say.compare(0, 5, "mod: ") == 0;
     vhtheme::text(inside ? "This only checks the mod's rules with made-up places and people. You stay where you are, and its questions are not shown. Hold Backspace to stop."
                          : "Hands off, it runs by itself. Hold Backspace for one second to stop.", 0.50f, 0.034f, 0.012f, 0xAAB4C0FF, 1);
 }
@@ -1539,6 +1925,7 @@ void banner() {
 // ---------------------------------------------------------------------------------------------------- the tab
 void buildPage() {
     std::vector<MenuRow> items;
+    roundRows(items);
     items.push_back(headline("One command"));
     const char* const how = "Stand outside on foot with free room round you, a weapon in your hands, save the game first, then press and take your "
         "hands off. You cannot be hurt meanwhile and end where you began. At every station a picture is taken. It takes about 150 minutes. Hold Backspace for one second to "
@@ -1562,9 +1949,9 @@ void buildPage() {
         {"Rows: menu and settings", "A settings profile, undo, languages, looks and skins. About 1 minute."},
         {"Rows: police, shockwave, explosions", "Wanted levels, dispatch, shockwave, an explosion, two fights of your bodyguards. Runs at the end; people near you can get hurt. About 6 minutes."}};
     for (int i = 0; i < 6; ++i) items.push_back(onOff(kRows[i][0], &g_rowsOn[i]).explain(kRows[i][1]));
-    items.push_back(onOff("Newest features", &g_doNew).explain("Single body values, clothes, rain with and without a jacket, cold nights in light and warm clothes, another person's height and body, police sight near, far and behind a wall, a police uniform, the real mirror and the reversing camera's picture, and every other row still marked in testing: cars pushed and blown at, a home's rooms, half a minute of civil war. About 25 minutes. Whatever is running, recording.tsv and mods.txt are written beside it."));
-    items.push_back(onOff("Studios", &g_doStudios).explain("Character, wardrobe, weapon, inspector and vehicle: camera, framing, one change and back. About 3 minutes."));
-    items.push_back(onOff("Studios: weapon parts too", &g_doGun).explain("Fits one part on the gun in your hands and takes it off again. This goes through your save, so it is off at first."));
+    items.push_back(onOff("Newest features", &g_doNew).explain("Single body values, clothes, rain with and without a jacket, cold nights in light and warm clothes, another person's height and body, police sight near, far and behind a wall, a police uniform, the real mirror and the reversing camera's picture, and every other row still marked in testing: cars pushed and blown at, a home's rooms, half a minute of civil war. For the row Weapon damage you get a Klose pistol if you have none of that kind: it stays yours. About 25 minutes. Whatever is running, recording.tsv and mods.txt are written beside it."));
+    items.push_back(onOff("Studios", &g_doStudios).explain("Character, wardrobe, weapon, inspector and vehicle: camera, framing, one change and back. For the weapon you get a Klose pistol if you have none of that kind: it stays yours. About 3 minutes."));
+    items.push_back(onOff("Studios: weapon parts too", &g_doGun).explain("Fits one part on the gun in your hands and takes it off again. You get a Klose pistol for it if you have none of that kind: it stays yours. This goes through your save, so it is off at first."));
     items.push_back(onOff("Notifications and questions", &g_doPanels).explain("Every kind of panel once, beside a test person: a picture each, the answer keys, Esc, time running out, and whether the game has its keys back. About 1 minute."));
     items.push_back(onOff("Apps on the phone", &g_doPhone).explain("Takes the phone out with the game's key, looks for the handset in the hand, opens our apps, tries the keys, goes to every page of every app of the mods with a picture of each app, refuses the questions that come, and puts the phone away again. It calls nobody and buys nothing. About 5 minutes."));
     items.push_back(onOff("Street names", &g_doStreets).explain("Asks the game for the road at about 900 places without going there, lists codes we have no name for, and takes two pictures of the line at the top. About 1 minute."));
@@ -1575,6 +1962,7 @@ void buildPage() {
     items.push_back(onOff("World map names", &g_doMap).explain("Opens the map of the pause menu with the game's own key, or asks you to, reads how it is seen, zooms and moves it with the names on it, takes pictures with crosses at known places and closes it. Three markers with a street's name are put there and removed. Set a waypoint first if you can. About 1 minute."));
     items.push_back(onOff("Pause menu and loading page", &g_doEsc).explain("Opens the page over the pause menu with the game's own key, takes a picture of every page, changes one setting of ours and one of the game and puts them back, opens and closes the map through it, and checks that the world, the keys and the display are as before. It never saves or loads. The loading page can only be seen at a start: its times are taken from there. Hands off meanwhile. About 1 minute."));
     items.push_back(onOff("Setup: your interface", &g_doSetup).explain("Draws the setup's two pages about the interface over the game and plays them by itself: a set, one display more, one dragged to a free place and one to the middle, each with a picture. Then the menu takes that over, and each display is compared with its copy on the page. Also: do the pages begin with what you have now? Everything goes back afterwards. About 40 seconds."));
+    items.push_back(onOff("Screens of the mods, tried out", &g_doScreens).explain("Opens a made-up shop in each of the five looks, uses it with its keys and takes pictures of it as a card, a strip and a full page; then tries what closes them: Esc, stars, the menu, their rows. While one is up W must not reach the game, afterwards it must. Stand in a shop of the game with its menu open to see as well whether leaving ours closes it. Nothing is bought. About 2 minutes."));
     items.push_back(onOff("Launch screen pages", &g_doLaunch).explain("Draws every page of the launch screen over the game, with your mods and in your language, and takes a picture of each; says what the window and the drawing layer are like, lets a page glide in and counts its frames. Nothing is clicked or saved. About 30 seconds."));
     items.push_back(buttonFor("Leave all map icons standing", leaveIcons).explain("Puts 35 icons in a wide circle round you for five minutes, to look at on the big map; the log lists them clockwise from north. The second is named Contacts, the third has a name the game does not know: what does the map say? Press again to take them away."));
     items.push_back(onOff("Backroom: parcel and car", &g_doBackroom).explain("Puts a case and a car beside the nearest road, reads how they stand, whether the car counts as stolen and locked, takes a picture and takes both away. It buys nothing. Start it within 90 m of a road. About 5 seconds."));
@@ -1591,14 +1979,14 @@ void buildPage() {
     items.push_back(onOff("Money and goods", &g_doMoney).explain("A dollar into the wallet and out again, a hundred dollars out of the account and in again, an apple into the bag and out again. After each the number of the game itself is compared, and at the end all is as before, also when you stop the test. The saves are copied first. About half a minute."));
     items.push_back(onOff("Clock, finds, weapons, water, flight, cabin", &g_doWidgets).explain("The six later widgets, each where it has something to show: an apple into the bag and out again, a car, a fall, 45 seconds under water, a boat and a helicopter off Ocean Beach. A picture of each, and what each of them read in the log. About 4 minutes."));
     items.push_back(onOff("Your own radio", &g_doRadio).explain("Two tones that are too soft to be heard are played from a folder of the test: how far the song is, next, pause and the end are read back, every row of the radio goes through its texts, and the widget is photographed in its six skins. It looks whether Windows says what plays on this PC, without pressing or changing anything there. Everything goes back afterwards."));
-    items.push_back(onOff("Homes and real doors", &g_doHomes).explain("Goes to a cheap home with a lock on its door: the door is unlocked, walked into and locked again, then the home is viewed, bought and sold through Better Life > Home and sleep. That part runs with a copy of your settings meanwhile, and wallet and account are brought back to the same dollar. About 3 minutes, 6 at most."));
+    items.push_back(onOff("Homes and real doors", &g_doHomes).explain("Goes to a house with a lock on its door: the door is unlocked, walked into and locked again, and the house is viewed. Then a cheap home is bought and sold through Better Life > Home and sleep. That part runs with a copy of your settings meanwhile, and wallet and account are brought back to the same dollar. About 3 minutes, 6 at most."));
     items.push_back(onOff("Documents and City services", &g_doCity).explain("Reads every document on the phone, takes the metro one stop from Downtown and calls an ambulance. Costs about $225 and the clock goes on, so it is off at first. The parts of Better Life it needs are switched on for it and off again. About 2 minutes."));
     items.push_back(onOff("Lua mods: every switch and what it does", &g_doMods).explain("Every built-in mod and every part of Better Life alone: each switch, choice and slider both ways and back, then its values step by step (hunger, thirst, alcohol, wounds, money) and what the mod does then. Uses money and a store of its own, yours stay as they are. All values: mod-values.tsv beside the report. About 40 minutes."));
     items.push_back(onOff("Pictures for the gallery", &g_doShow).explain("Without the test's banner. In a car park in Vice City: the five studios with a car, a gun, your character, clothes and models, then widgets, menu, mod library, evening, questions. Then the topics: clothing, police, companions, phone, chaos, driving, the world map and the prison. The gun is given for the pictures and taken away again. Everything is put back. About 20 minutes."));
     items.push_back(onOff("Pictures of widgets and menu", &g_doPictures).explain("Every widget design and every tab, one picture each. About 2 minutes."));
     items.push_back(onOff("Tour of the prisons and the island", &g_doTour).explain("The prisons of Hamlet and Leonida (11 places and the spots in their rooms) and Crude Islands: ground, interiors, people, police, vehicles, props, free room. About 5 minutes."));
     items.push_back(onOff("Prison: yard, guards and night", &g_doProbe).explain("A minute in each prison yard, guards, prisoners and a dog that walk there, a floodlight, a red light and a car alarm at night, the police station and a warehouse of Hamlet. About 5 minutes."));
-    items.push_back(onOff("Prison: station and yard", &g_doCustody).explain("The part Prison of Better Life: 30 seconds in the police station, each thing to do, a minute in the prison yard and a second time, Stop it, bail answered with no and with yes, a sentence of one minute, the part switched off inside, and a death in custody with the infirmary. No arrest. It costs the bail of two minutes out of your account and what the game takes for a death, and the game may save by itself; your save points are not touched. About 8 minutes."));
+    items.push_back(onOff("Prison: station and yard", &g_doCustody).explain("The part Prison of Better Life: 30 seconds in the police station, each thing to do, a minute in the prison yard and a second time, Stop it, bail answered with no and with yes, a sentence of one minute, the part switched off inside, and a death in custody with the infirmary. No arrest. The bail of two minutes is paid out of your account and given back right away. It costs what the game takes for a death, and the game may save by itself; your save points are not touched. About 9 minutes."));
     items.push_back(onOff("Island: heights of the ground", &g_doIsland).explain("A 20 m grid over Crude Islands, and the flattest place for a building. About 1 minute."));
     items.push_back(onOff("Island: how many props", &g_doProps).explain("Puts up to 300 small props on the flat place, counts them and removes them. Only with the heights."));
     items.push_back(onOff("Let the police arrest me", &g_doArrest).explain("At the very end, one real arrest: unarmed and hands up among the officers of Hamlet, which answer of the game tells it, then the question of the part Prison, a yes, the police station and out again. It costs what an arrest costs, about $15,000 in Hamlet, and the game saves by itself afterwards; your save points are not touched. Off at first. Up to 5 minutes."));
@@ -1626,7 +2014,23 @@ void showTab() {  // the tab is there while Labs is on, and as long as a test ru
     if (want) tabs.push_back(RELEASE_TEST_P);
     else tabs.erase(at), g_groups.lastPage[9] = 0;
 }
+// What the run costs a frame beyond its steps (the banner, the recording, the looks at mission and keys): summed while a run is on, said
+// in the summary. Two readings of the fine clock a frame, and none while no run is on.
+struct FrameCost { long long all = 0, steps = 0; int frames = 0; } g_frameCost;
+long long fineClock() { LARGE_INTEGER n; QueryPerformanceCounter(&n); return n.QuadPart; }
+double fineMicros(long long ticks) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return static_cast<double>(ticks) * 1e6 / static_cast<double>(f.QuadPart); }
+void frameCostSay() {
+    const FrameCost c = std::exchange(g_frameCost, {});
+    if (c.frames) line(fmt("TIME the test's own frame: %d frames, %.0f microseconds a frame beyond its steps, %.0f in the steps", c.frames, fineMicros(c.all - c.steps) / c.frames, fineMicros(c.steps) / c.frames));
+}
+void tickInner();
 void tick() {
+    if (!g_on) return tickInner();  // without a run: measured 2026-12-26 in a rehearsal at 3 to 10 microseconds a frame
+    const long long from = fineClock();
+    tickInner();
+    g_frameCost.all += fineClock() - from, ++g_frameCost.frames;
+}
+void tickInner() {
     showTab();
     const ULONGLONG now = clockNow();
     reapShot();
@@ -1636,19 +2040,34 @@ void tick() {
     wasOpen = open;
     vhtour::tick();
     markerTick();
-    if (!g_on) vhauto::tick(), modsRecover(), lifeRecover();
+    vhkeep::tick();  // before the word file is looked at
+    if (!g_on) vhauto::tick(), modsRecover(), lifeRecover(), launchRecover(), radioRecover(), owesTick(), closedTell();
     carsBackTick();  // also after the run: the last car may come back when it is over
     moneyTick();
     estateTick();
+    owesWatch();
     ownTick();
     if (g_watch && !vhtour::g_watch.on) g_watch = false, g_rebuild = true;  // it has seen its arrest
     if (!g_on) return;
     const Ped p = me();
-    if (custodyLoose() && g_on) {  // the game takes the player away and brings them back, perhaps with a new body
+    if ((custodyLoose() || borrowedLoose()) && g_on) {  // the player goes away and comes back, perhaps with a new body
         if (!p.valid()) return;
         g_home.who = p;
     }
     const bool arrested = vhtour::g_watch.began != 0 || custodyLoose();
+    // A mission that begins in the middle is left alone, and so is a game that loads: everything is put back and you stay where you are
+    // (no way back, that would be the next disturbance). Looked at twice a second; a mission has to be read twice, a loading screen has
+    // to stay four seconds: one odd reading ends nothing. A death in custody and an arrest go through dark screens of their own.
+    Outside& out = g_outside;
+    if (now >= out.at || now + 1000 < out.at) {
+        out.at = now + 500;
+        const bool loads = !rehearsal() && DLC::GET_IS_LOADING_SCREEN_ACTIVE() != FALSE;
+        if (loads) out.loadSeen = now;
+        out.loading = loads && !arrested ? out.loading + 1 : 0;
+        out.mission = p.valid() && !arrested && vhrules::missionStops(vinco::weather::missionNow(), vinco::weather::activityNow(), rehearsal() != 0) ? out.mission + 1 : 0;
+        if (out.loading >= 8) return finish("ended: the game loads");
+        if (out.mission >= 2) return finish("ended: a mission began");
+    }
     if (!p.valid() || (!arrested && ENTITY::IS_ENTITY_DEAD(p))) return stop("ended: you died or the game took your character away");
     if (!(p == g_home.who) && !arrested) return stop("ended: another character");
     if (keyDownRaw(VK_BACK) && gameInFront()) {
@@ -1656,23 +2075,52 @@ void tick() {
         if (now - g_stopHeld > 1000) { g_stopHeld = 0; return stop("stopped with Backspace"); }
     } else g_stopHeld = 0;
     recTick();
+    roundTick();
+    pixelsTick();
     keepAwake(now);
     if (g_steps.empty()) return finish("done");
+    if (const std::string& at = rehearsalAsks().stopAt; g_fresh && !at.empty() && g_steps.front().say.find(at) != std::string::npos) return stop("stopped by the rehearsal");
     banner();
     const bool first = g_fresh;
     if (first) g_since = now, g_fresh = false, g_phase = 0;
     const ULONGLONG t = first ? 0 : std::max<ULONGLONG>(1, now - g_since);  // 0 once only: the clock stands still for 16 ms
     Step& s = g_steps.front();
-    if (first) line("STEP " + s.say);  // the last one in the log is where a crash happened
+    if (first) g_partNow = vhrules::partOf(s.say, g_partNow), line("STEP " + s.say);  // the last one in the log is where a crash happened
     const bool late = t > s.most;
-    if (late) line("step \"" + s.say + "\" took too long: going on");
-    if (late || s.run(t)) g_steps.pop_front(), g_quiet = false, g_fresh = true;
+    bool over = late;
+    if (late) {  // cut off: what it wanted to see is open, and the summary says so (until 2026-12-26 only a line in the log did)
+        line("step \"" + s.say + "\" took too long: going on");
+        result(SKIP, "Not run to its end: " + s.say, fmt("it took longer than the %.0f s it has and was cut off", static_cast<double>(s.most) / 1000.0));
+    } else {
+        std::string threw;
+        bool thrown = false;
+        try {
+            if (const std::string& in = rehearsalAsks().throwIn; !in.empty() && s.say.find(in) != std::string::npos) throw std::runtime_error("the rehearsal asked for it");
+            const long long from = fineClock();
+            over = s.run(t);
+            g_frameCost.steps += fineClock() - from;
+        } catch (const std::exception& e) {
+            thrown = true, threw = e.what();
+        } catch (...) {
+            thrown = true, threw = "something that is no std::exception";
+        }
+        if (!g_on) return;  // the step ended the run itself: nothing of it is left
+        if (thrown) {  // one step may not take the run's way back with it: god mode, the camera and what is held are given back
+            result(FAIL, "The test itself: " + s.say, "the step threw: " + threw);
+            return stop("ended: a step of the test threw");
+        }
+    }
+    if (!over) return;
+    PartTime& part = partTime(g_partNow);
+    part.ms += now - g_since, ++part.steps, part.cut += late;
+    g_steps.pop_front(), g_quiet = false, g_fresh = true;
 }
 bool running() { return g_on; }
 void shutdown() {  // the plugin goes: what holds you is let go
     vhtour::shutdown();
     mapWorkerStop();
     bridgeEnd();
+    tipsEnd();
     escWorkerStop();
     radioEnd();
     if (g_shotThread.joinable()) g_shotThread.join();
@@ -1686,26 +2134,71 @@ void shutdown() {  // the plugin goes: what holds you is let go
 #include "ownarrest_probe.inc"
 #include "release_radio.inc"
 #include "release_money.inc"
+#include "release_saves.inc"
 #include "release_more_widgets.inc"
 #include "release_minimap.inc"
 #include "release_interface.inc"
 #include "estate_probe.inc"
+#include "release_owes.inc"
 #include "peds_probe.inc"
 #include "release_scene.inc"
 #include "talk_probe.inc"
 #include "esc_probe.inc"
 #include "release_launch.inc"
 #include "release_setup.inc"
+#include "release_screens.inc"
 #include "release_mods.inc"
+#include "release_rounds.inc"
+#include "release_mirror_compare.inc"
+#include "release_mirror_hold.inc"
+#include "release_callcount.inc"
+#include "release_maplist.inc"
+#include "release_blipkinds.inc"
+#include "release_review.inc"
+#include "release_nearest.inc"
+#include "release_borrowed.inc"
+#include "release_wholescene.inc"
+#include "release_carparts.inc"
+#include "release_scenes.inc"
 #include "release_showcase.inc"
+#include "release_standing.inc"
+#include "snow_probe.inc"
+#include "air_probe.inc"
+#include "snow_map_probe.inc"
+#include "snow_rows_probe.inc"
+#include "snow_roof_probe.inc"
+#include "release_horn.inc"
+#include "release_onsite.inc"
+#include "release_gametalk.inc"
+#include "release_talkreach.inc"
+#include "release_hazards.inc"
+#include "release_faults.inc"
+#include "release_sunset.inc"
+#include "release_fire.inc"
+#include "release_head.inc"
+#include "release_hair.inc"
+#include "release_street_clothes.inc"
+#include "release_drive.inc"
+#include "release_autodrive.inc"
+#include "release_softdrive.inc"
+#include "release_stickers.inc"
+#include "release_radioheard.inc"
+#include "release_pixels.inc"
+#include "release_builder.inc"
+#include "release_menu_look.inc"
+#include "release_crash_search.inc"
+#include "release_dualsense.inc"
+#include "release_car_pictures.inc"
 namespace vhrt {
 bool carOfOurs(const Entity& e) {  // a car the test has out now
-    for (const Entity& own : {Entity(g_car), Entity(g_proof), Entity(g_probeCar), Entity(g_backroomRun.car), Entity(g_topic.car), Entity(istudio::g_ent)}) if (own.valid() && own == e) return true;
+    for (const Entity& own : {Entity(g_car), Entity(g_proof), Entity(g_probeCar), Entity(g_nearest.cars[0]), Entity(g_nearest.cars[1]), Entity(g_backroomRun.car), Entity(g_topic.car), Entity(istudio::g_ent)}) if (own.valid() && own == e) return true;
+    if (carPicCar(e) || carMirrorThing(e)) return true;
     for (const Entity& own : g_topic.made) if (own == e) return true;
     return std::any_of(g_spawned.begin(), g_spawned.end(), [&](const SpawnedEntity& s) { return s.e == e; });
 }
 }  // namespace vhrt
 #include "release_auto.inc"
+#include "release_keep.inc"
 bool luaRests() { return vhrt::g_modsRest; }
 namespace vhgs { bool releaseTestRuns() { return vhrt::running(); } }  // hud_scene.inc
 namespace vhrt {
@@ -1722,6 +2215,7 @@ void heldBy(std::vector<vinco::Left>& all, const Ped& you) {
     std::vector<Entity> own = {g_car, g_proof, g_probeCar, g_probeLight, g_officer, g_person, g_block, g_backroomRun.car};
     own.insert(own.end(), g_topic.made.begin(), g_topic.made.end());
     own.insert(own.end(), g_props.begin(), g_props.end());
+    own.insert(own.end(), {Entity(g_carPic.cars[0]), Entity(g_carPic.cars[1]), Entity(g_carMir.car), Entity(g_carMir.glass)});
     for (const Entity& e : own) {
         vinco::Left helper;
         helper.who = e, helper.away = true;
@@ -1730,6 +2224,7 @@ void heldBy(std::vector<vinco::Left>& all, const Ped& you) {
 }
 }  // namespace vhrt
 #else
+#include "lua_tests.inc"  // the normal version: the tests of the mods alone, behind a switch
 bool luaRests() { return false; }
-namespace vhgs { bool releaseTestRuns() { return false; } }
+namespace vhgs { bool releaseTestRuns() { return vhrt::running(); } }
 #endif

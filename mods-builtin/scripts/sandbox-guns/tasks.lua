@@ -59,8 +59,9 @@ return function(vh, H)                             -- H: holds() -> thing, perso
   function K.count() return #moved end
   function K.back()                                -- everything to where it stood; who is dead or far away stays
     local here, k = me() and pos(me()), 0
+    local mine = me() and n("PED::GET_VEHICLE_PED_IS_USING", me(), false) or nil      -- a car you have got into since is yours: it stays
     for _, m in ipairs(moved) do
-      if here and there(m.e) and not n("ENTITY::IS_ENTITY_DEAD", m.e) and far(pos(m.e), here) < 400 then
+      if here and there(m.e) and (mine == nil or m.e ~= mine) and not n("ENTITY::IS_ENTITY_DEAD", m.e) and far(pos(m.e), here) < 400 then
         n("ENTITY::SET_ENTITY_COORDS", m.e, {x = m.x, y = m.y, z = m.z}, false, false, false, false, -1.0)
         n("ENTITY::SET_ENTITY_HEADING", m.e, m.h)
         k = k + 1

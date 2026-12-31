@@ -71,6 +71,20 @@ void topicCam(const Vector3& eye, Vector3 look, float fov) {
     if (!vhgs::g_testCamera) CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
     vhgs::g_testCamera = true;
 }
+// A vehicle other than the one at C stands at that spot: the camera would be in it. A ray that begins in a car does not meet it, and one that has
+// drawn up since is not known to the first look (2026-12-28: the rear picture in the rain looked as if taken from inside a car behind).
+bool eyeInCar(const Vector3& eye, const Vector3& c) {
+    std::vector<Entity> cars;
+    g_luaGame.nearbyVehicles(40.f, 48, &cars);
+    for (const Entity& e : cars) {
+        if (!e.valid() || !ENTITY::DOES_ENTITY_EXIST(e) || e == g_topic.car || distanceBetween(ENTITY::GET_ENTITY_COORDS(e, FALSE), c) < 1.f) continue;
+        const Vector3 in = ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(e, eye);
+        const vhdown::Model m = vhdown::modelSize(ENTITY::GET_ENTITY_MODEL(e));
+        const float wide = (m.wide > 0.3f ? m.wide : 1.2f) + 0.4f, far_ = (m.longer > 0.5f ? m.longer : 3.f) + 0.4f;
+        if (std::fabs(in.x) < wide && std::fabs(in.y) < far_ && in.z > -2.f && in.z < 4.f) return true;
+    }
+    return false;
+}
 // Looks at a point LIFT over C from the direction H, D metres away and UP over C. A wall in between: a little to the side, else
 // closer. CLEAR: how far the subject itself reaches, where the ray begins.
 void lookFrom(const Vector3& c, float h, float d, float up, float lift, float fov, float clear = 0.7f) {
@@ -81,9 +95,12 @@ void lookFrom(const Vector3& c, float h, float d, float up, float lift, float fo
         const Vector3 end = along(c, h + turn, d + 0.4f, 0.f, up);
         const Vector3 from = vec(look.x + (end.x - look.x) * k, look.y + (end.y - look.y) * k, look.z + (end.z - look.z) * k);
         const Hit w = ray(from, end);
-        const float room = w.any ? clear + w.dist - 0.4f : d;
+        float room = w.any ? clear + w.dist - 0.4f : d;
+        const auto taken = [&] { return eyeInCar(along(c, h + turn, room, 0.f, up * room / d + lift * (1.f - room / d)), c); };
+        const bool full = room >= d && !taken();
+        while (!full && room > 1.6f && taken()) room -= 0.5f;
         if (room > best + 0.2f) best = room, way = h + turn;
-        if (!w.any) break;
+        if (full) break;
     }
     const float use = std::clamp(best, 1.2f, d);
     Vector3 eye = along(c, way, use, 0.f, up * use / d + lift * (1.f - use / d));
@@ -190,9 +207,10 @@ std::string unseen(const char* what, const Entity& e) {
 void scenePicture(const std::string& name, std::function<void()> aim, std::function<bool()> check = nullptr, ULONGLONG settle = 1300, std::function<void()> tick = nullptr) {
     sceneStep("picture " + name, 16000, [=](ULONGLONG t) {
         static ULONGLONG from = 0;
-        static int step = 1, shots = 0;
+        static int step = 1, shots = 0, looks = 0;
+        static ULONGLONG again = 0;
         if (t == 0) {
-            from = 0, step = 1;
+            from = 0, step = 1, looks = 0, again = 0;
             if (aim) aim();
         }
         if (tick) tick();
@@ -203,6 +221,12 @@ void scenePicture(const std::string& name, std::function<void()> aim, std::funct
                 result(SKIP, "Topics: " + name, "the scene did not stand, no picture");
                 return true;
             }
+            if (aim && g_topic.cam >= 0 && looks < 6 && there(g_topic.car) && eyeInCar(g_topic.eye, whereIs(g_topic.car))) {  // somebody has drawn up to where the camera stands
+                if (t < again) return false;
+                ++looks, again = t + 700, aim();
+                return line("topics: another car stands where the camera is, it looks for another place"), false;
+            }
+            if (t < again) return false;
             if (const std::string why = inTheAir(); !why.empty()) {
                 if (t < settle + 4500) return false;
                 result(SKIP, "Topics: " + name, why + ", no picture");
@@ -307,8 +331,8 @@ void modScene(const std::string& topic, const std::string& folder, std::vector<s
             std::string store = "{";
             if (folder == kLife) {
                 std::error_code ec;
-                for (const auto& e : std::filesystem::directory_iterator(storeOf(kLife).parent_path() / L"parts", ec)) {
-                    const std::string id = e.path().filename().u8string();
+                for (std::filesystem::directory_iterator it(storeOf(kLife).parent_path() / L"parts", ec), end; !ec && it != end; it.increment(ec)) {
+                    const std::string id = it->path().filename().u8string();
                     store += (store.size() > 1 ? "," : "") + ("\"on." + id + "\":") + (std::find(parts.begin(), parts.end(), id) != parts.end() ? "true" : "false");
                 }
             }
@@ -1007,7 +1031,7 @@ void topicPhone() {
         backToSpot(g_topic.free);
         PhoneRun& r = g_phoneRun;
         r = PhoneRun{};
-        r.set = true, r.on = vhphoneui::g_on, vhphoneui::g_on = true;
+        r.set = true, r.on = vhphoneui::g_on, r.look = vhphoneui::g_look, vhphoneui::g_on = true;
         if (g_phoneKeys.empty()) readPhoneKeys();
         r.before = vhphoneui::state(me());
     });
@@ -1330,18 +1354,6 @@ void topicMapPicture(const std::string& name) {  // as mapPicture, in the row of
     std::lock_guard<std::mutex> lock(g_mapLock);
     g_mapPictures.push_back({"topics: " + name, file});
 }
-void topicMapZoom(MapLook& look, float want) {  // metres to a pixel; 0: the whole state
-    if (want <= 0.f) return mapWheel(-34), void(mapWait(900));
-    for (int i = 0; i < 40 && !g_mapStop; ++i) {
-        const float now = look.scale();
-        if (now <= 0.f) return;
-        const bool in = now > want * 1.2f, out = now < want * 0.8f;
-        if (!in && !out) break;
-        mapWheel(in ? 1 : -1);
-        mapWait(90);
-    }
-    mapWait(800);
-}
 std::atomic<int> g_topicTongue{0};       // for the step below: scripts that do run under the map would tell the names their own idea
 std::atomic<bool> g_topicPlain{false};   // no names any more
 void topicMapSession(const MapPlan& plan) {
@@ -1355,7 +1367,7 @@ void topicMapSession(const MapPlan& plan) {
     static constexpr struct { const char* name; float scale; } kViews[] = {{"state", 0.f}, {"city", 3.f}, {"streets", 1.3f}};
     const auto take = [&](const char* set, int view) {
         if (g_mapStop || !look.now().open) return;
-        topicMapZoom(look, kViews[view].scale);
+        mapZoomTo(look, kViews[view].scale);
         topicMapPicture(std::string("map-") + set + "-" + kViews[view].name);
     };
     for (const int v : {0, 1, 2}) take("en", v);
@@ -1377,7 +1389,7 @@ void topicMap() {
     sceneGo("the city", kTown);  // the map opens round you
     sceneOnce("the names are read", [] {
         mapEnd();
-        g_mapRun.set = true, vhmap::g_probe = true;
+        g_mapRun.set = true, vhmap::g_probe = true, vhmap::g_placesForce = 0;  // the names by themselves
         bareHands();
         g_topicTongue = 0, g_topicPlain = false;
         vhlang::current() = 0;  // the menu's own tick tells the names which language: English first

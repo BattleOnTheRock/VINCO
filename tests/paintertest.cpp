@@ -112,10 +112,95 @@ size_t wrongPixels(const Image& seen, const Image& before, const Image& now, con
     return wrong;
 }
 
-void exactAreas(int target, const char* name) {
+// Twelve steps of the scene: what the comparing part finds is painted on top of what is there, and a painter that knows nothing gives the
+// measure. That measure only holds while Direct2D itself paints the same list the same way at any time. So at the first difference every list
+// of the walk is given to new painters once more: does one of them come out otherwise than before, then Direct2D has `moved` meanwhile, what was
+// painted earlier may stand there in its old way, and the walk says nothing about our painter. A place that the comparing part forgot is never
+// taken for that: the old lists then come out as before. No difference is let pass here, whoever it belongs to.
+struct Walk {
+    size_t pixels = 0;
+    int parts = 0, wholes = 0;
+    bool moved = false;
+    std::string where;
+};
+uint64_t sumOf(const Image& p) {
+    uint64_t h = 14695981039346656037ull;
+    for (const uint32_t v : p.px) h = (h ^ v) * 1099511628211ull;
+    return h;
+}
+Walk walkAreas(Stage& s, const PainterOptions& o, const Pics& pics, int W, int H, bool forget) {
+    Walk walk;
+    Damage damage;
+    const List none;
+    Layer last{0, &none, {}};
+    List lists[2];
+    Image seen, now, first;
+    std::vector<uint64_t> sums;  // of the pictures of the new painters, step by step
+    const auto listOf = [&](List& l, int step) { scene(l, step < 9 ? step : step * 5, pics, step < 10 ? 14 : 15); };
+    const auto byNew = [&](const List& l, Image& out) {
+        Stage fresh;
+        fresh.open(o), fresh.size(W, H);
+        scenePictures(fresh);
+        return fresh.paint(l, out);
+    };
+    s.painter.startAgain();
+    for (int step = 0; step < 12; ++step) {
+        List& l = lists[step & 1];
+        listOf(l, step);
+        s.plan(l);
+        const Change what = damage.find(&last, 1, &s.layer, 1, W, H, s.painter);
+        const bool part = what == Change::areas && step;
+        ++(part ? walk.parts : walk.wholes);
+        std::vector<Area> areas;
+        if (part) areas = damage.areas();
+        if (forget && areas.size() > 1) areas.pop_back();
+        s.painter.paint(&s.layer, 1, areas.empty() ? nullptr : areas.data(), areas.size());
+        s.read(seen);
+        last = s.layer;
+        byNew(l, now);
+        sums.push_back(sumOf(now));
+        if (!step) first = now;
+        const vtest::Difference off = vtest::compare(seen, now);
+        if (!off.pixels) continue;
+        walk.pixels = off.pixels;
+        // Who is the odd one out? Two more new painters, this one again with everything, and the lists of all steps so far
+        Image other, another, again, then;
+        byNew(l, other), byNew(l, another), s.paint(l, again);
+        char text[400];
+        std::snprintf(text, sizeof text, "\n      %d x %d, step %d, %s: %s; against the first new painter the second differs by %zu px, the third by %zu, this one as a whole by %zu; items:",
+                      W, H, step, part ? "in parts" : "whole", off.text().c_str(), vtest::compare(now, other).pixels, vtest::compare(now, another).pixels, vtest::compare(now, again).pixels);
+        walk.where = text;
+        for (const auto& [kind, difference] : s.explain(seen, now)) walk.where += std::string(" ") + vtest::nameOf(kind) + " " + difference.text() + ";";
+        for (const Area& box : areas) walk.where += " (" + std::to_string(box.left) + "," + std::to_string(box.top) + "," + std::to_string(box.right) + "," + std::to_string(box.bottom) + ")";
+        walk.where += "\n      the same lists by new painters now, against then:";
+        List earlier;
+        for (int k = 0; k <= step; ++k) {
+            listOf(earlier, k);
+            const bool same = byNew(earlier, then) && sumOf(then) == sums[static_cast<size_t>(k)];
+            if (!same) walk.moved = true;
+            walk.where += " " + std::to_string(k) + (same ? " as then" : " OTHERWISE");
+            if (!same && !k) walk.where += " (" + vtest::compare(then, first).text() + ")";
+        }
+        break;  // what was painted since is no longer what the comparing part knows
+    }
+    return walk;
+}
+// A walk during which Direct2D moved is walked again, three times at most. The log names each.
+Walk settledWalk(Stage& s, const PainterOptions& o, const Pics& pics, int W, int H, bool forget) {
+    Walk walk;
+    for (int attempt = 1; attempt <= 3; ++attempt) {
+        walk = walkAreas(s, o, pics, W, H, forget);
+        if (!walk.pixels || !walk.moved) break;
+        std::printf("      note: Direct2D itself painted one list in two ways during walk %d, %zu px of ours differ:%s\n", attempt, walk.pixels, walk.where.c_str());
+    }
+    return walk;
+}
+
+bool exactAreas(int target, const char* name) {
     std::mt19937 random(11);
     size_t wrong = 0, wrongFound = 0;
     int parts = 0, wholes = 0;
+    std::string where;
     for (const auto& size : kSizes) {
         const int W = size[0], H = size[1];
         Stage s;
@@ -139,32 +224,18 @@ void exactAreas(int target, const char* name) {
                 s.paint(a, seen, areas), wrong += vtest::compare(seen, before).pixels;  // and back again
             }
         }
-        // what the comparing part finds, painted on top of what is there
-        Damage damage;
-        const List none;
-        Layer last{0, &none, {}};
-        List lists[2];
-        s.painter.startAgain();
-        for (int step = 0; step < 12; ++step) {
-            List& l = lists[step & 1];
-            scene(l, step < 9 ? step : step * 5, pics, step < 10 ? 14 : 15);
-            s.plan(l);
-            const Change what = damage.find(&last, 1, &s.layer, 1, W, H, s.painter);
-            const bool part = what == Change::areas && step;
-            ++(part ? parts : wholes);
-            s.painter.paint(&s.layer, 1, part ? damage.areas().data() : nullptr, part ? damage.areas().size() : 0);
-            s.read(seen);
-            last = s.layer;
-            Stage fresh;
-            fresh.open(o), fresh.size(W, H);
-            scenePictures(fresh);
-            fresh.paint(l, now);
-            wrongFound += vtest::compare(seen, now).pixels;
+        const Walk walk = settledWalk(s, o, pics, W, H, false);
+        wrongFound += walk.pixels, parts += walk.parts, wholes += walk.wholes, where += walk.where;
+        // and it would find a fault of ours: one of the areas is left out on purpose
+        if (W == 1283) {
+            const Walk forgot = settledWalk(s, o, pics, W, H, true);
+            check(std::string(name) + ": an area that is left out is found, and not put down to Direct2D", forgot.pixels > 0 && !forgot.moved, std::to_string(forgot.pixels) + " px" + forgot.where);
         }
     }
     const std::string which = std::string(name) + ": ";
     check(which + "400 random areas at five sizes: every pixel as after painting everything, none changed outside", wrong == 0, std::to_string(wrong));
-    check(which + "the areas of the comparing part give the picture a new painter gives", wrongFound == 0 && parts >= 40, std::to_string(wrongFound) + " px, " + std::to_string(parts) + " in parts, " + std::to_string(wholes) + " whole");
+    check(which + "the areas of the comparing part give the picture a new painter gives", wrongFound == 0 && parts >= 40, std::to_string(wrongFound) + " px, " + std::to_string(parts) + " in parts, " + std::to_string(wholes) + " whole" + where);
+    return wrong == 0 && wrongFound == 0;
 }
 
 // What Direct2D by itself paints a little differently in each area: blends in plain rectangles, the curves of letters it paints as outlines
@@ -534,6 +605,49 @@ void boxes() {
 }
 
 // ---- failures -------------------------------------------------------------------------------------------------------------
+// The plain painter against Direct2D: the same page has to stand there, letter by letter in the same place.
+void plainLooks() {
+    Stage a, b;
+    PainterOptions o;
+    a.open(o), o.target = 3, b.open(o);
+    a.size(1920, 1080), b.size(1920, 1080);
+    const Pics pa = scenePictures(a), pb = scenePictures(b);
+    Image x, y;
+    for (int step = 0; step < 3; ++step) {
+        scene(a.list, step, pa, 20), scene(b.list, step, pb, 20);
+        const bool both = a.paint(x) && b.paint(y);
+        // averaged over fields of 8 x 8 pixels: letters may be a little softer or sharper, not elsewhere
+        size_t fields = 0, off = 0;
+        int largest = 0;
+        for (int fy = 0; fy + 8 <= 1080; fy += 8)
+            for (int fx = 0; fx + 8 <= 1920; fx += 8) {
+                int sum[4] = {};
+                bool any = false;
+                for (int py = 0; py < 8; ++py)
+                    for (int px = 0; px < 8; ++px) {
+                        const uint32_t v = x.at(fx + px, fy + py), w = y.at(fx + px, fy + py);
+                        any |= v || w;
+                        for (int c = 0; c < 4; ++c) sum[c] += static_cast<int>(v >> c * 8 & 0xFF) - static_cast<int>(w >> c * 8 & 0xFF);
+                    }
+                int most = 0;
+                for (const int s : sum) most = std::max(most, std::abs(s) / 64);
+                fields += any, off += most > 40, largest = std::max(largest, most);
+            }
+        if (const char* folder = std::getenv("VINCO_PLAIN_PICTURES")) {
+            vtest::savePng(std::filesystem::path(folder) / ("d2d-" + std::to_string(step) + ".png"), x);
+            vtest::savePng(std::filesystem::path(folder) / ("plain-" + std::to_string(step) + ".png"), y);
+        }
+        check("plain painter: page " + std::to_string(step) + " looks like Direct2D's", both && b.painter.target() == 3 && fields > 1000 && off * 50 < fields,
+              std::to_string(off) + " of " + std::to_string(fields) + " fields apart, largest " + std::to_string(largest));
+    }
+    double t = ms();
+    for (int k = 0; k < 10; ++k) a.paint(x);
+    const double d2d = ms() - t;
+    t = ms();
+    for (int k = 0; k < 10; ++k) b.paint(y);
+    std::printf("      a whole page: Direct2D %.1f ms, plain painter %.1f ms\n", d2d / 10, (ms() - t) / 10);
+}
+
 int g_fail = 0;
 uint64_t g_now = 1000;
 void failures() {
@@ -580,6 +694,13 @@ void failures() {
     for (int k = 0; k < 8; ++k) u.paint(b, seen), g_now += 1000;
     g_fail = 0;
     check("neither works: drawing is off, told once", u.painter.dead() && !u.paint(b, seen) && toldOnce("nothing will be drawn"));
+    g_told.clear();
+    Stage v;  // Direct2D never finishes a pass: the plain painter is the last way
+    o.target = 0;
+    v.open(o), v.size(300, 200);
+    g_fail = 4;
+    for (int k = 0; k < 5 && !v.paint(b, seen); ++k) g_now += 1000;
+    check("Direct2D fails in both ways: the plain painter takes over, one line says so", v.painter.target() == 3 && !v.painter.dead() && toldOnce("the plain painter takes over"));
     check("sizes that are none are refused", !s.painter.size(0, 100) && !s.painter.size(100, 16385) && s.painter.size(1283, 721));
 }
 
@@ -1166,12 +1287,19 @@ int wmain(int argc, wchar_t** argv) {
     };
     for (const int target : {1, 2}) {
         const char* const name = target == 1 ? "picture of WIC" : "device context";
-        part("areas", [&] { exactAreas(target, name); });
+        bool same = true;
+        part("areas", [&] { same = exactAreas(target, name); });
+        if (!same) part("once more, to see whether it belongs to the start", [&] { exactAreas(target, (std::string(name) + ", again").c_str()); });
         part("hard areas", [&] { hardAreas(target, name); });
         part("edges", [&] { edges(target, name); });
         part("alpha", [&] { alphas(target, name); });
         part("texts", [&] { textsDirect(target, name); });
     }
+    part("plain areas", [] { exactAreas(3, "plain painter"); });
+    part("plain hard areas", [] { hardAreas(3, "plain painter"); });
+    part("plain edges", [] { edges(3, "plain painter"); });
+    part("plain alpha", [] { alphas(3, "plain painter"); });
+    part("plain looks", plainLooks);
     part("edited lists", editedLists);
     part("untouched", untouched);
     part("looks", looks);

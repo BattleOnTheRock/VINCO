@@ -8,6 +8,7 @@ in the menu (rdCheckLayout) repeats this against the built pages and lists stora
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -47,7 +48,7 @@ missing = [r for r in refs if r[1] not in literals and not any(l.startswith(r[1]
 assert not missing, f"rows point at labels that are not in the menu sources: {missing[:12]}"
 
 tabs = re.findall(r"RD_TAB\(([A-Z_]+_P), ", layout)
-assert len(tabs) == len(set(tabs)) == 30, f"30 generated tabs, each once: {tabs}"
+assert len(tabs) == len(set(tabs)) == 31, f"31 generated tabs, each once: {tabs}"
 groups = re.search(r"vhhub::Groups g_groups\{(.*?)\};", menu, re.S).group(1)
 for tab in tabs + ["MODS_BUILTIN_P"]:
     assert re.search(rf"\b{tab}\b", groups), f"{tab} is not in a sidebar group"
@@ -74,4 +75,7 @@ for name, text in texts:
         assert old_path not in text, f"{name} still names the old place '{old_path}'"
 assert "rebuildBuiltinModsPage();  // a note until the Lua host has loaded the mods" in view, "MODS > Built-in is never blank"
 assert '"The mods start once you are in the game"' in (menu_dir / "platform_pages.inc").read_text(encoding="utf-8")
+# The list of rows for the setup's keys page is made from this layout: a changed row has to change it, too.
+made = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "tools" / "make_row_list.py"), "--check"], capture_output=True, text=True, encoding="utf-8")
+assert made.returncode == 0, "menu/row_list.h is old, run python tools/make_row_list.py: " + made.stdout + made.stderr
 print(f"redesign_layout_test: PASS ({len(tabs)} tabs, {len(refs)} references, {len(mixes)} merged rows)")

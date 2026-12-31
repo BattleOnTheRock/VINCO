@@ -7,6 +7,8 @@ known rain | You again, and in this weather! Now I know you're serious
 known night | Same place, same hour. We should put up a sign
 known dislikes | You. I know you now. That doesn't help you | do=arms
 known date_now !dislikes | You came! People say tomorrow and mean never | mood+1
+known mourning !dislikes | Did you hear about {lost}? I still can't believe it
+known mourning old | {lost} is gone. I'm the one who's supposed to go first
 known date_now missed | Yesterday I waited an hour. With two coffees. I drank both
 
 @ask_more

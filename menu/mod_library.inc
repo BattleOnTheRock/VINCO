@@ -2,7 +2,7 @@
 // MODS > Library (2026-12-22): every Lua mod in one list, drawn in the menu's content area like the catalogues.
 //
 //   left     what to show: all mods, switched on, favourites, problems; the categories; bundles as one row or every
-//            part by itself; sets; the check
+//            part by itself; profiles; the check
 //   middle   one row a mod: letters, name, one line about it, a mark only where it differs, favourite, switch
 //   right    the chosen mod: what it is, what it needs, how it works, its first settings
 //
@@ -21,24 +21,38 @@ using vhhub::softR;
 using vhhub::T;
 using vhhub::TC;
 
-constexpr float kX = vhui::kContentX, kY = vhui::kPanelY, kW = vhui::kContentW, kH = vhui::kPanelH;
-constexpr float kNavW = 236.f, kGap = 16.f, kMidW = 716.f;
-constexpr float kMidX = kX + kNavW + kGap, kRightX = kMidX + kMidW + kGap, kRightW = kX + kW - kRightX;
+// Where the three columns lie: beside the menu's own column (classic), or over the whole width as the mod manager (mod_shelf.h).
+float kX = vhui::kContentX, kY = vhui::kPanelY, kH = vhui::kPanelH, kNavW = 236.f, kMidW = 716.f;
+constexpr float kGap = 16.f;
+float kMidX = kX + kNavW + kGap, kRightX = kMidX + kMidW + kGap, kRightW = vhui::kContentX + vhui::kContentW - kRightX;
+void setPlaces(bool shelf) {
+    if (shelf) {
+        kX = vhshelf::kLeftX, kY = vhshelf::kTop, kH = vhshelf::kH, kNavW = vhshelf::kLeftW, kMidW = vhshelf::kMidW;
+        kMidX = vhshelf::kMidX, kRightX = vhshelf::kRightX, kRightW = vhshelf::kRightW;
+    } else {
+        kX = vhui::kContentX, kY = vhui::kPanelY, kH = vhui::kPanelH, kNavW = 236.f, kMidW = 716.f;
+        kMidX = kX + kNavW + kGap, kRightX = kMidX + kMidW + kGap, kRightW = vhui::kContentX + vhui::kContentW - kRightX;
+    }
+}
 constexpr float kStripH = 56.f, kFootH = 30.f, kRowH = 70.f, kRowPitch = 78.f;
 constexpr int kRowsShown = 9;
 constexpr float kCtlH = 46.f, kCtlPitch = 52.f, kHeadH = 38.f;
 
 // ---- hit codes: HIT_MODLIB, arg = code * 4096 + index
 enum Code {
-    C_NONE, C_VIEW, C_CATEGORY, C_ORIGIN, C_SINGLE, C_SCREEN, C_SEARCH, C_SEARCH_CLEAR, C_ROW, C_ROW_SWITCH, C_ROW_STAR,
+    C_NONE, C_HOME_MOD, C_VIEW, C_CATEGORY, C_ORIGIN, C_SINGLE, C_SCREEN, C_SEARCH, C_SEARCH_CLEAR, C_ROW, C_ROW_SWITCH, C_ROW_STAR,
     C_SWITCH, C_OPEN, C_GUIDE, C_STAR, C_LABS, C_BACK, C_NAV, C_ITEM, C_ITEM_LEFT, C_ITEM_RIGHT, C_SLIDER, C_FOLD,
     C_PART, C_PART_SWITCH, C_SET, C_SET_APPLY, C_SET_SAVE, C_SET_DELETE, C_FINDING, C_TOOL, C_RESET, C_PAGE_BACK,
-    C_MID_ROW, C_RIGHT_ROW, C_HOST
+    C_MID_ROW, C_RIGHT_ROW, C_HOST, C_PROFILE_OVER, C_PROFILE_NAME, C_PROFILE_UNDO, C_MAY, C_NEEDED, C_SAFE_END,
+    C_ORDER_ROW, C_ORDER_NUMBER, C_ORDER_UP, C_ORDER_DOWN, C_ORDER_LOAD, C_ORDER_NORMAL, C_PROFILE_ORDER,
+    C_FOREIGN, C_FOREIGN_SWITCH, C_FOREIGN_LOOK, C_FOREIGN_ROW,  // lua/foreign_page.inc
+    C_LINKS,  // lua/mod_links_page.inc
+    C_SHELF  // the last one: C_SHELF + vhshelf::What, the mod manager (mod_shelf_page.inc)
 };
 void hit(const Rect& r, int code, int index = 0) { hitRect(r, HIT_MODLIB, code * 4096 + (index & 4095)); }
 
 // ---------------------------------------------------------------------------------------------------- state
-enum Screen { S_LIST, S_MOD, S_SETS, S_CHECK };
+enum Screen { S_LIST, S_MOD, S_SETS, S_CHECK, S_ORDER, S_FOREIGN };
 int g_screen = S_LIST;
 int g_applied = -1;            // the tabs as they were last set (g_mode)
 int g_view = vhmods::V_ALL, g_origin = vhmods::O_ANY;
@@ -50,6 +64,7 @@ std::vector<int> g_rows;       // the rows of the list: index into g_ix.entries
 std::mutex g_searchLock;
 std::string g_searchText;      // typed in onKey
 std::atomic<bool> g_searchOn{false};
+std::atomic<bool> g_orderTyping{false};  // a number is typed on the page of the order
 std::string searchText() {
     std::lock_guard<std::mutex> lock(g_searchLock);
     return g_searchText;
@@ -69,6 +84,12 @@ int g_setSel = 0, g_findSel = 0;
 vhmods::Library g_lib;
 KeptFile g_libFile;
 extern bool g_ixDirty;
+extern std::string g_orderTyped;
+// The mod manager or the page as it was: kept in the library's own file.
+bool shelfOn() { return !g_lib.classic; }
+int gridCols() { return shelfOn() && g_lib.grid ? vhshelf::kCols : 1; }
+int rowsShown() { return !shelfOn() ? kRowsShown : g_lib.grid ? vhshelf::kCols * vhshelf::kGridRows : vhshelf::kRows; }
+extern std::atomic<bool> g_orderDone;
 std::string readSmall(const std::filesystem::path& path, size_t most = 512 * 1024) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return {};
@@ -128,9 +149,28 @@ std::vector<vhmods::Row> rowsOf(const lh::ModPage& page) {
         r.kind = static_cast<int>(it.kind);
         r.label = it.label, r.help = it.help, r.link = it.page;
         r.on = it.kind == lh::Item::TOGGLE && it.on && *it.on;
+        r.part = !it.part.empty();
         rows.push_back(std::move(r));
     }
     return rows;
+}
+// The sections of a mod's page and which of its rows open the settings of a part. The page of a mod asks for them up to five times in
+// every frame, and each time every row was copied with its help text. Kept until the mods are loaded again (the host's generation) or
+// the page's rows change in kind, label or number: a mod may build its page anew at any time, and the generation stays as it is then.
+struct Shape { uint64_t sum = 0; bool made = false; std::vector<vhmods::Group> groups; std::vector<uint8_t> settings; };
+std::map<const lh::ModPage*, Shape> g_shapes;
+uint32_t g_shapesGen = ~0u;
+const Shape& shapeOf(const lh::ModPage& page) {
+    if (g_shapesGen != g_lua.generation()) g_shapesGen = g_lua.generation(), g_shapes.clear();
+    vhmods::ShapeSum sum;
+    for (const lh::Item& it : page.rows) sum.row(static_cast<int>(it.kind), it.label);
+    Shape& s = g_shapes[&page];
+    if (s.made && s.sum == sum.value) return s;
+    const std::vector<vhmods::Row> rows = rowsOf(page);
+    s.sum = sum.value, s.made = true, s.groups = vhmods::groupsOf(rows);
+    s.settings.assign(rows.size(), 0);
+    for (size_t i = 0; i < rows.size(); ++i) s.settings[i] = vhmods::settingsLink(rows[i]);
+    return s;
 }
 struct Index {
     std::vector<vhmods::Entry> entries;             // every mod, then (every part by itself) the parts of the bundles
@@ -141,8 +181,12 @@ struct Index {
 bool g_ixDirty = true;
 ULONGLONG g_ixAt = 0;
 uint32_t g_ixGen = 0;
+uint32_t g_ixBuilt = 0;  // counts the builds of the index: what is made from it is made once for each (findings)
 size_t g_ixMods = ~size_t{0};
 
+void readLinks();                                                      // lua/mod_links_page.inc
+std::vector<std::pair<std::string, std::string>> linksLacking();       // (what runs, what it lacks), in names
+bool searchHolds(const std::string& folder, const std::string& part);  // below: the search of crash_search.inc keeps this part off
 void rebuildIndex() {
     loadLibrary();
     g_ix = {};
@@ -154,7 +198,8 @@ void rebuildIndex() {
         s.folder = m.folder, s.name = m.name, s.version = m.version, s.author = m.author, s.error = m.error;
         s.manifest = f.manifest, s.guide = f.guide;
         s.on = m.on, s.switchedOff = m.switchedOff, s.offByDefault = m.offByDefault;
-        s.permsDeclared = m.permsDeclared, s.perms = m.perms;
+        s.permsDeclared = m.permsDeclared, s.perms = m.outside ? m.wants : m.perms;
+        s.outside = m.outside, s.waits = m.waits != lh::Mod::FOR_NOTHING, s.asks = m.outside && (m.waits == lh::Mod::FOR_ANSWER || m.fresh);
         vhmods::Entry e = vhmods::makeEntry(s, g_allowLibrarySpawn);
         vhmods::Bundle b;
         bool live = false;
@@ -173,6 +218,7 @@ void rebuildIndex() {
         g_ix.entries.push_back(std::move(e));
         g_ix.mod.push_back(i);
     }
+    readLinks();
     const size_t hosts = g_ix.entries.size();
     for (size_t k = 0; k < hosts; ++k) {  // the parts are always indexed: the export and the check name them
         const auto it = g_ix.bundles.find(g_ix.entries[k].folder);
@@ -180,11 +226,13 @@ void rebuildIndex() {
         const vhmods::Entry host = g_ix.entries[k];
         for (vhmods::Entry& p : vhmods::partEntries(host, it->second)) {
             p.favourite = g_lib.favourites.count(p.key) > 0;
+            if (searchHolds(host.folder, p.name)) p.waits = true, p.error = "is switched off by the search for the mod that makes the game crash";
             g_ix.entries.push_back(std::move(p));
             g_ix.mod.push_back(g_ix.mod[k]);
         }
     }
     g_ixDirty = false;
+    ++g_ixBuilt;
     g_ixAt = GetTickCount64();
     g_ixGen = g_lua.generation();
     g_ixMods = mods.size();
@@ -215,6 +263,7 @@ void rebuildRows() {
     g_rows.clear();
     for (int i : vhmods::filter(g_ix.entries, g_view, g_origin, g_category, searchText()))
         if (listed(g_ix.entries[static_cast<size_t>(i)])) g_rows.push_back(i);
+    vhmods::sorted(g_ix.entries, g_lib.sort, g_rows);
 }
 int selectedRow() {
     for (size_t i = 0; i < g_rows.size(); ++i)
@@ -242,6 +291,7 @@ void switchMod(size_t i, bool want) {
 // The rows drawn in this frame that can be used: a hit names one by its place in this table.
 struct Target { size_t mod = 0, page = 0, item = 0; };
 std::vector<Target> g_targets;
+#include "lua/mod_own_rows.inc"
 uint32_t g_targetGen = 0;
 int target(size_t mod, size_t page, size_t item) {
     g_targets.push_back({mod, page, item});
@@ -249,6 +299,7 @@ int target(size_t mod, size_t page, size_t item) {
 }
 lh::Item* itemOf(const Target& t) {
     auto& mods = g_lua.mods();
+    if (t.mod == kOwnRows) return g_own.shell.pages.empty() || t.item >= g_own.shell.pages[0].rows.size() ? nullptr : &g_own.shell.pages[0].rows[t.item];
     if (g_targetGen != g_lua.generation() || t.mod >= mods.size() || !mods[t.mod]->on) return nullptr;
     auto& pages = mods[t.mod]->pages;
     if (t.page >= pages.size() || t.item >= pages[t.page].rows.size()) return nullptr;
@@ -276,6 +327,7 @@ void useItem(const Target& t, int direction, float frac = -1.f) {
             const bool want = direction == 0 ? !*it->on : direction > 0;
             if (want == *it->on) return;
             *it->on = want;
+            if (t.mod == kOwnRows) return useOwnRow(t.item);
             g_lua.select(gen, t.mod, t.page, t.item);
             break;
         }
@@ -293,6 +345,7 @@ void useItem(const Target& t, int direction, float frac = -1.f) {
             break;
         }
         case lh::Item::ACTION: {
+            if (t.mod == kOwnRows) return useOwnRow(t.item);
             const auto before = t.page == 0 ? partStates(t.mod) : std::vector<std::pair<std::string, bool>>();
             g_lua.select(gen, t.mod, t.page, t.item);
             if (!before.empty()) noteBundleChange(t.mod, before);  // a bundle's quick start: say what it switched
@@ -328,12 +381,13 @@ void noteBundleChange(size_t mod, const std::vector<std::pair<std::string, bool>
     if (nOff > 4) off += " and " + std::to_string(nOff - 4) + " more";
     notify((nOn ? "Switched on: " + on + ". " : std::string()) + (nOff ? "Switched off: " + off + "." : std::string()));
 }
+bool partAsksFirst(size_t mod, const std::string& name, bool on);
 // A part of a bundle, by its name: WANT -1 flips it. A bundle that is off is switched on first.
-void setPart(size_t mod, const std::string& name, int want) {
+void setPart(size_t mod, const std::string name, int want) {  // its own copy: a question builds the index anew, and the name may be from there
     auto& mods = g_lua.mods();
     if (mod >= mods.size()) return;
     if (!mods[mod]->on) {
-        if (want == 0) return;
+        if (want == 0 || partAsksFirst(mod, name, true)) return;
         switchMod(mod, true);
         if (!mods[mod]->on) return;
         want = 1;
@@ -342,7 +396,7 @@ void setPart(size_t mod, const std::string& name, int want) {
     const vhmods::Bundle b = vhmods::bundleOf(rowsOf(mods[mod]->pages[0]));
     for (const vhmods::Part& p : b.parts) {
         if (p.name != name) continue;
-        if (want >= 0 && (want == 1) == p.on) return;
+        if (want >= 0 && (want == 1) == p.on || partAsksFirst(mod, name, !p.on)) return;
         g_targetGen = g_lua.generation();
         useItem({mod, 0, static_cast<size_t>(p.item)}, 0);
         return;
@@ -378,19 +432,10 @@ void openInPlace(int page) {
     else g_cur = 0, g_midScroll = 0;
 }
 
-// ---- sets
-std::vector<vhmods::ModSet> allSets() {
-    std::vector<vhmods::ModSet> sets = vhmods::readyMadeSets(g_ix.entries);
-    loadLibrary();
-    for (const vhmods::SavedSet& s : g_lib.sets) {
-        vhmods::ModSet set;
-        set.name = s.name, set.mods = s.mods;
-        set.about = "Your own set: the mods that were switched on when you saved it.";
-        sets.push_back(std::move(set));
-    }
-    return sets;
-}
-#include "lua/mod_set.inc"  // g_pendingSet, g_pendingName, applyPendingSet
+// ---- sets and profiles
+#include "lua/mod_set.inc"            // g_pendingSet, applyPendingSet, applyPendingProfile, undoProfile
+#include "lua/mod_profile_shelf.inc"  // the profiles there are
+#include "lua/mod_links_page.inc"     // what needs what: the card, the question before a switch
 void saveCurrentAsSet() {
     if (!mayChangeLibrary()) return;
     if (g_lib.sets.size() >= vhmods::kMaxSets) return notify("Six sets are kept: delete one first");
@@ -408,18 +453,19 @@ void saveCurrentAsSet() {
     set.name = "My set " + std::to_string(number) + " (" + std::to_string(on) + (on == 1 ? " mod on)" : " mods on)");
     g_lib.sets.push_back(std::move(set));
     const bool saved = saveLibrary();
-    g_setSel = static_cast<int>(vhmods::readyMadeSets(g_ix.entries).size() + g_lib.sets.size()) - 1;
+    shelfAnew();
     if (saved) notify("Saved as \"" + g_lib.sets.back().name + "\"");
 }
 int g_pendingDelete = -1;
 void deletePendingSet() {
     const int i = std::exchange(g_pendingDelete, -1);
     if (!mayChangeLibrary()) return;
-    if (i < 0 || static_cast<size_t>(i) >= g_lib.sets.size()) return notify("Choose one of your own sets on MODS > Library > Sets first");
+    if (i < 0 || static_cast<size_t>(i) >= g_lib.sets.size()) return notify("Choose one of your own sets on MODS > Library > Profiles first");
     const std::string name = g_lib.sets[static_cast<size_t>(i)].name;
     g_lib.sets.erase(g_lib.sets.begin() + i);
     const bool saved = saveLibrary();
     g_setSel = 0;
+    shelfAnew();
     if (saved) notify("Set \"" + name + "\" deleted");
 }
 
@@ -442,14 +488,21 @@ void resetPendingMod() {
         std::filesystem::remove(kept, ec);
         ec.clear();
         std::filesystem::rename(store, kept, ec);
-        moved = !ec;
-        if (moved) filecore::forget(store);  // one that could not be written until now must not bring the values back
+        moved = moved || !ec;
+        if (!ec) filecore::forget(store);  // one that could not be written until now must not bring the values back
         if (ec) {
             if (was) g_lua.setOn(i, true);
             writeLuaChoices();
             g_ixDirty = true;
             return notify(name + ": its saved file could not be put aside - nothing was reset");
         }
+    }
+    ec.clear();
+    if (std::filesystem::exists(dir / L"settings.json", ec)) {  // vh.settings: beside the store, and after it: "nothing was reset" has to be true
+        std::filesystem::remove(dir / L"settings.before-reset.json", ec);
+        ec.clear();
+        std::filesystem::rename(dir / L"settings.json", dir / L"settings.before-reset.json", ec);
+        moved = moved || !ec;
     }
     if (was) g_lua.setOn(i, true);
     writeLuaChoices();
@@ -470,6 +523,14 @@ std::vector<vhmods::KeyUse> keyUses() {
     }
     return keys;
 }
+std::string modsOnKey(int vk) { return vhmods::usesOn(keyUses(), vk); }  // for row_keys.inc, which stands before this file
+// The same with the keys the player gave to rows of the menu (row_keys.inc): pressed with the menu closed they run beside a mod's key.
+std::vector<vhmods::KeyUse> keyUsesWithRows() {
+    std::vector<vhmods::KeyUse> keys = keyUses();
+    for (const vhkeys::RowKey& k : vhkeys::g_keys)
+        if (k.vk && k.when != 3) keys.push_back({"A key for a menu row", vhkeys::rowText(k) + (k.mods ? " (" + vhkeys::keyText(k.vk, k.mods) + ")" : ""), k.vk, k.mods});
+    return keys;
+}
 struct Finding {
     int level = 0;       // 2 error, 1 warning, 0 note
     std::string title;   // the mod (or the key)
@@ -478,11 +539,20 @@ struct Finding {
     std::string folder;
     std::vector<std::string> lines;  // what the mod itself said
 };
-std::vector<Finding> findings() {
+std::vector<Finding> findingsNow() {
     std::vector<Finding> out;
+    if (g_modStart.safe != ModStart::NOT)
+        out.push_back({1, "Safe start", g_modStart.safe == ModStart::CHOSEN ? "All mods stay off this time" : "Mods from others stay off this time",
+                       g_modStart.safe == ModStart::CHOSEN ? "You chose a start without mods. At the next start they run again, or now with the button below." :
+                       g_modStart.safe == ModStart::HELD ? "You held Backspace while the mods were loaded. At the next start they run again, or now with the button below."
+                                                         : "The game ended twice within a minute after they had started. Switch off the one you suspect, then start the others with the button below.", {}, {}});
+    if (vhfind::on())
+        out.push_back({1, "Which mod crashes the game?", "A search is on: some mods stay off for now", "SETTINGS > About > Which mod crashes the game? says which step it is, and brings all of them back.", {}, {}});
     for (size_t i = 0; i < g_ix.entries.size(); ++i) {
         const vhmods::Entry& e = g_ix.entries[i];
         if (e.part) continue;
+        if (e.asks) out.push_back({1, e.name, e.waits ? "It asks what it may do" : "It says something new about what it may do", "Its page \"What it may do\" lists what it wants and why. You decide about each point, and can change it later.", e.folder, {}});
+        else if (e.waits && g_modStart.safe == ModStart::NOT && !g_lua.heldBack().count(e.folder)) out.push_back({1, e.name, "It has not started yet", "It is switched on and starts by itself as soon as this is over:", e.folder, {vhmods::scrubPaths(e.error)}});
         if (e.failed) {
             Finding f{2, e.name, "It is off because of an error", "It did not start. What it said:", e.folder, {}};
             f.lines.push_back(vhmods::scrubPaths(e.error));
@@ -503,7 +573,9 @@ std::vector<Finding> findings() {
                            "It runs, but experimental spawning is off, so what it wants to bring is refused. Switch it on at "
                            "SETTINGS > Labs > Enable experimental library spawning, or leave the mod off.", e.folder, {}});
     }
-    for (const auto& clash : vhmods::keyClashes(keyUses())) {
+    for (const auto& [who, lacks] : linksLacking())
+        out.push_back({1, who, "What it cannot work without is off", "Its card in the library lists it and switches it on. Missing:", {}, {lacks}});
+    for (const auto& clash : vhmods::keyClashes(keyUsesWithRows())) {
         Finding f{1, keyLabel(clash.first.vk), "This key is used twice",
                   "Both run when you press it. Give one of them another key on its Keys page.", {}, {}};
         f.lines.push_back(clash.first.mod + " > " + clash.first.label);
@@ -513,16 +585,26 @@ std::vector<Finding> findings() {
         out.push_back(std::move(f));
     }
     for (const vhmods::Entry& e : g_ix.entries)
-        if (!e.part && !e.builtIn && !e.permsDeclared)
+        if (!e.part && e.outside && !e.permsDeclared && !e.perms.empty())
             out.push_back({0, e.name, "It does not say what it uses",
-                           "Its manifest has no \"permissions\" line, so it may use everything a mod can: game functions, spawning, "
-                           "money and its own files. That is how older mods work; nothing is wrong with it by itself.", e.folder, {}});
+                           "Its manifest has no \"permissions\" line, as older mods. The menu has read in its files what it wants, and it gets "
+                           "only what you allow; nothing is wrong with it by itself.", e.folder, {}});
     return out;
+}
+// The list above is asked for by every list of the library, several times a frame (the number beside "Check", the check itself, keys
+// and clicks). It is made from the index, so it is made once for each build of the index: four times a second, not with every frame.
+std::vector<Finding> findings() {
+    static std::vector<Finding> kept;
+    static uint32_t of = ~0u;
+    static int safe = -1;
+    if (of != g_ixBuilt || safe != static_cast<int>(g_modStart.safe)) kept = findingsNow(), of = g_ixBuilt, safe = static_cast<int>(g_modStart.safe);
+    return kept;
 }
 void exportList() {
     const bool ok = filecore::writeSoon(menuFile(L"VINCO_Mods.json"), vhmods::exportJson(g_ix.entries, vhcompat::kVersion));
     notify(ok ? "The list of mods was written to VINCO_Mods.json beside the menu" : "Could not write VINCO_Mods.json");
 }
+std::string orderReport();  // lua/mod_order_page.inc
 void writeReport() {
     std::string text = "VINCO mod report\n";
     int on = 0, all = 0;
@@ -536,12 +618,18 @@ void writeReport() {
         text += std::string(f.level == 2 ? "[error] " : f.level == 1 ? "[warning] " : "[note] ") + f.title + ": " + f.what + "\n  " + f.detail + "\n";
         for (const std::string& line : f.lines) text += "    " + line + "\n";
     }
+    text += orderReport();
     text += "\nMods\n";
     for (size_t i = 0; i < g_ix.entries.size(); ++i) {
         const vhmods::Entry& e = g_ix.entries[i];
         if (e.part) continue;
-        text += "  " + e.name + " " + e.version + "  [" + (e.failed ? "error" : e.on ? "on" : "off") + "]  " + e.folder +
+        text += "  " + e.name + " " + e.version + "  [" + (e.failed ? "error" : e.waits ? "waits" : e.on ? "on" : "off") + "]  " + e.folder +
                 (e.bundle ? "  parts on: " + std::to_string(e.partsOn) + " of " + std::to_string(e.parts) : "") + "\n";
+        if (e.outside) {
+            const lh::Mod& m = *g_lua.mods()[g_ix.mod[i]];
+            text += "      wants: " + vhmods::joined(m.wants) + "; not allowed: " + vhmods::joined(deniedNow(m)) + "\n";
+        }
+        if (e.waits) text += "      " + vhmods::scrubPaths(e.error) + "\n";
         if (e.on || e.failed)
             for (const std::string& line : g_lua.mods()[g_ix.mod[i]]->logTail) text += "      " + vhmods::scrubPaths(line) + "\n";
     }
@@ -552,15 +640,23 @@ void writeReport() {
 // ---------------------------------------------------------------------------------------------------- the tab
 // The rows of the page itself are the questions the library asks before it changes much at once: the menu's own
 // dialog asks them (and the search finds them).
-enum { ROW_APPLY_SET, ROW_DELETE_SET, ROW_RESET_MOD, ROW_RELOAD, ROW_EXPORT, ROW_REPORT, ROW_SAVE_SET };
+enum { ROW_APPLY_SET, ROW_DELETE_SET, ROW_RESET_MOD, ROW_RELOAD, ROW_EXPORT, ROW_REPORT, ROW_SAVE_SET, ROW_APPLY_PROFILE, ROW_UNDO_PROFILE, ROW_SAVE_PROFILE,
+       ROW_OVER_PROFILE, ROW_RENAME_PROFILE, ROW_DELETE_PROFILE, ROW_SAFE_END, ROW_ORDER_LOAD, ROW_ORDER_NORMAL, ROW_FOREIGN_ON };
+void loadInOrder();
+void normalOrder();
+std::string g_foreignAsk;  // the plugin the question is about (lua/foreign_page.inc)
+bool searchOn() {  // crash_search.inc: the mods are not as the player has them just now
+    if (vhfind::on()) notify("First end the search for the mod that crashes the game: SETTINGS > About");
+    return vhfind::on();
+}
 void buildPage() {
     std::vector<MenuRow> rows;
-    MenuRow apply = buttonFor("Apply a set of mods", [] { applyPendingSet(); }).explain(
-                           "MODS > Library > Sets: switches the mods on and off as the chosen set says. Asks first and says what changes.");
+    MenuRow apply = buttonFor("Apply a set of mods", [] { if (!searchOn()) applyPendingSet(); }).explain(
+                           "MODS > Library > Profiles: switches the mods on and off as the chosen set says. Asks first and says what changes.");
     apply.held.question = "Apply this set?";
     rows.push_back(std::move(apply));
     MenuRow del = buttonFor("Delete a saved set of mods", [] { deletePendingSet(); }).explain(
-                         "MODS > Library > Sets: deletes one of your own sets. No mod is switched by it.");
+                         "MODS > Library > Profiles: deletes one of your own sets. No mod is switched by it.");
     del.held.question = "Delete this set?";
     del.held.red = true;
     rows.push_back(std::move(del));
@@ -578,8 +674,45 @@ void buildPage() {
     rows.push_back(buttonFor("Write a mod report", [] { ensureIndex(); writeReport(); }).explain(
                              "Writes VINCO_ModReport.txt beside the menu: what is on, what failed and why, and each mod's last log "
                              "lines. No path of this computer is in it, so it can go into a bug report as it is."));
-    rows.push_back(buttonFor("Save the switched-on mods as a set", [] { ensureIndex(); saveCurrentAsSet(); }).explain(
-                             "Keeps which mods are on now as one of up to six sets of your own (VINCO_ModLibrary.ini)."));
+    rows.push_back(buttonFor("Save the switched-on mods as a set", [] { if (!searchOn()) ensureIndex(), saveCurrentAsSet(); }).explain(
+                             "Keeps which mods are on now as one of up to six sets of your own (VINCO_ModLibrary.ini). A profile keeps their settings as well."));
+    MenuRow use = buttonFor("Use a mod profile", [] { if (!searchOn()) applyPendingProfile(); }).explain(
+                         "MODS > Library > Profiles: mods, parts and settings in one step, without a restart. Asks first and says what changes.");
+    use.held.question = "Use this profile?";
+    rows.push_back(std::move(use));
+    rows.push_back(buttonFor("Undo the last mod profile", [] { if (!searchOn()) undoProfile(); }).explain(
+                             "Your mods, their parts and settings as they were before the last profile or set. Pressed again it goes forward again."));
+    rows.push_back(buttonFor("Save my mods as a profile", [] { if (!searchOn()) ensureIndex(), shelf(), saveProfileOfNow(); }).explain(
+                             "Keeps which mods and parts are on, and their settings, as a file in VINCO_ModProfiles beside the menu. Keys and what you reached in a mod are not in it."));
+    MenuRow over = buttonFor("Save my mods over a profile", [] { if (!searchOn()) replacePendingProfile(); }).explain(
+                          "MODS > Library > Profiles: one of your own profiles gets your mods as they are now.");
+    over.held.question = "Save over this profile?";
+    rows.push_back(std::move(over));
+    rows.push_back(buttonFor("Rename a mod profile", [] { renamePendingProfile(); }).explain("MODS > Library > Profiles: type a new name for one of your own."));
+    MenuRow gone = buttonFor("Delete a mod profile", [] { deletePendingProfile(); }).explain(
+                          "MODS > Library > Profiles: deletes the file of one of your own profiles. No mod is switched by it.");
+    gone.held.question = "Delete this profile?";
+    gone.held.red = true;
+    rows.push_back(std::move(gone));
+    rows.push_back(buttonFor("Start mods from others after a safe start", [] {
+        if (g_modStart.safe == ModStart::NOT) return notify("This was no safe start: they run already");
+        endSafeStart(), vhforeign::endSafe();
+    }).explain("After two starts that ended in a crash, or with Backspace held while the game loads, mods from others stay off once. This starts them now."));
+    rows.push_back(buttonFor("Load the mods again in their order", [] { loadInOrder(); }).explain(
+                             "MODS > Library > Order of loading: loads every mod again, number 1 first, without a restart. What the mods saved is kept."));
+    MenuRow normal = buttonFor("Back to the normal order of loading", [] { normalOrder(); }).explain(
+                            "MODS > Library > Order of loading: your mods are loaded by the names of their folders again, from the next loading on.");
+    normal.held.question = "Back to the normal order? The numbers you gave your mods are gone then.";
+    rows.push_back(std::move(normal));
+    MenuRow foreign = buttonFor("Switch on a plugin made for another loader", [] {
+        if (const std::string id = std::exchange(g_foreignAsk, {}); !id.empty()) {
+            if (!vhforeign::switchOn(id)) notify("The mods folder is being looked through. Try again in a moment");
+        }
+        else notify("Choose one in MODS > Library > Made for other loaders first");
+    }).explain("MODS > Library > Made for other loaders: the plugins among them. Each stays off until you switch that file on, and asks again when the file has changed.");
+    foreign.held.question = "Switch on this plugin?";
+    foreign.held.red = true;
+    rows.push_back(std::move(foreign));
     replacePageItems(MODS_LIBRARY_P, std::move(rows));
 }
 void ask(int row, const std::string& question) {
@@ -620,7 +753,24 @@ void everyFrame(int page) {
         openMod(folder);
         if (to > 0) g_nav = -1, g_trail.push_back(to);  // the page it asked for, in place
     }
-    if (g_book.way.empty() || g_book.way.back() != MODS_LIBRARY_P) g_searchOn = false;
+    if (g_book.way.empty() || g_book.way.back() != MODS_LIBRARY_P || g_screen != S_ORDER) g_orderTyping = false;
+    if (g_book.way.empty() || g_book.way.back() != MODS_LIBRARY_P) {
+        g_searchOn = false;
+        if (g_screen == S_CHECK) g_screen = S_LIST;  // next time the library opens with its list
+    }
+}
+// In onKey: typing a number on the page of the order. A key that is still held from before (NUM 5 opens the field) types nothing.
+bool orderKey(DWORD vk, bool again) {
+    if (!g_orderTyping.load() || vk == VK_F4) return false;
+    std::lock_guard<std::mutex> lock(g_searchLock);
+    const bool pad = vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9;
+    if (pad || (vk >= '0' && vk <= '9')) {
+        if (!again && g_orderTyped.size() < 4) g_orderTyped.push_back(static_cast<char>('0' + vk - (pad ? VK_NUMPAD0 : '0')));
+        return true;
+    }
+    if (vk == VK_BACK && !g_orderTyped.empty()) g_orderTyped.pop_back();
+    if (vk == VK_RETURN || vk == VK_ESCAPE) g_orderDone = vk == VK_RETURN, g_orderTyping = false;
+    return vk == VK_BACK || vk == VK_RETURN || vk == VK_ESCAPE;
 }
 // In onKey: typing into the list's search field.
 bool searchKey(DWORD vk, BYTE scanCode) {
@@ -705,7 +855,7 @@ bool mouseIn(const Rect& r) {
     float x = 0, y = 0;
     return mouseRef(x, y) && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
-void column(const Rect& r) { softR(r, vhui::kCard, vhui::kRadCard); }
+void column(const Rect& r) { shelfOn() ? vhshelf::panel(r) : softR(r, vhui::kCard, vhui::kRadCard); }
 void scrollBar(const Rect& area, float offset, float total) {
     if (total <= area.h + 1) return;
     const float knob = std::max(28.f, area.h * area.h / total);
@@ -786,7 +936,11 @@ void drawItem(const lh::Item& it, const Rect& r, int ti, bool focused, int click
             softR(c, vhui::kTrack, vhui::kRadControl);
             TC("\xE2\x80\xB9", c.x + 12, c.y, c.h, 18, vhui::kMuted);
             TC("\xE2\x80\xBA", c.x + c.w - 12, c.y, c.h, 18, vhui::kMuted, 2);
-            vhui::TCin(valueText(it), c.x + c.w / 2, c.y, c.h, 13, c.w - 60, vhui::kText);  // a little smaller before it is cut
+            if (it.value && static_cast<size_t>(*it.value) < it.colours.size()) {  // a colour of vh.settings: seen, not only named
+                softR({c.x + 34, c.y + c.h / 2 - 9, 18, 18}, it.colours[static_cast<size_t>(*it.value)], vhui::kRadSmall);
+                vhui::TCin(valueText(it), c.x + c.w / 2 + 12, c.y, c.h, 13, c.w - 110, vhui::kText);
+            } else
+                vhui::TCin(valueText(it), c.x + c.w / 2, c.y, c.h, 13, c.w - 60, vhui::kText);  // a little smaller before it is cut
             hit({c.x, c.y, c.w * 0.45f, c.h}, C_ITEM_LEFT, ti);
             hit({c.x + c.w * 0.45f, c.y, c.w * 0.55f, c.h}, C_ITEM_RIGHT, ti);
             labelW = row.w - 290;
@@ -864,8 +1018,7 @@ bool foldClosed(const std::string& folder, const std::string& title, bool quiet)
 // The rows of one page of a mod, under their headings; a quiet heading (for testers, advanced) starts closed.
 void pageLines(const lh::Mod& m, size_t page, std::vector<Line>& out, const std::vector<int>* only = nullptr) {
     if (page >= m.pages.size()) return;
-    const auto rows = rowsOf(m.pages[page]);
-    for (const vhmods::Group& g : vhmods::groupsOf(rows)) {
+    for (const vhmods::Group& g : shapeOf(m.pages[page]).groups) {
         if (only && g.header >= 0 && std::find(only->begin(), only->end(), g.header) == only->end()) continue;
         if (only && g.header < 0) continue;
         bool closed = false;
@@ -990,11 +1143,43 @@ int clampLine(const std::vector<Line>& lines, const lh::Mod& m, int cur) {
     return down != cur ? down : stepLine(lines, m, cur, -1);
 }
 
+// "waits for ...", "needs ...": in the log and in messages the name of the mod stands in front, here it is a sentence of its own.
+std::string whyInWords(const vhmods::Entry& e) {
+    std::string text = vhmods::scrubPaths(e.error);
+    if (!text.empty() && text[0] >= 'a' && text[0] <= 'z' && e.waits) text = "It " + text;
+    return text;
+}
+// What the player can do about a mod that waits: say what it may do, switch on what it needs. Returns the height it took.
+std::vector<size_t> neededOff(const lh::Mod& m) {  // mods that are there, switched off, and wanted by this one
+    std::vector<size_t> out;
+    for (const vhmods::Need& need : m.links.needs)
+        for (size_t i = 0; i < g_lua.mods().size(); ++i)
+            if (const lh::Mod& other = *g_lua.mods()[i]; other.links.id == need.id && other.switchedOff) out.push_back(i);
+    return out;
+}
+float waitButtons(const vhmods::Entry& e, float x, float y) {
+    const size_t mi = modOfFolder(e.folder);
+    if (mi >= g_lua.mods().size() || e.part) return 0;
+    if (e.asks) {
+        const Rect b{x, y, 300, 38};
+        vhui::button(b, "WHAT IT MAY DO  \xE2\x80\xBA", vhui::kPrimary, 12);
+        hit(b, C_MAY);
+        return 52;
+    }
+    if (!e.waits || neededOff(*g_lua.mods()[mi]).empty()) return 0;
+    const Rect b{x, y, 300, 38};
+    vhui::button(b, "SWITCH ON WHAT IT NEEDS", vhui::kPrimary, 12);
+    hit(b, C_NEEDED);
+    return 52;
+}
+
 // ---------------------------------------------------------------------------------------------------- the list
 std::vector<NavItem> listNav() {
     std::vector<NavItem> nav;
+    // Its own line at the top, whatever list is open (2026-12-29: it was only found under "Check and tools", where two of its keys were noted).
+    if (entryOfFolder("better-life") >= 0) nav.push_back({"Better Life", "", C_HOME_MOD, 0, false});
     nav.push_back({"Library"});
-    static const char* const kViews[] = {"All mods", "Switched on", "Favourites", "Problems"};
+    static const char* const kViews[] = {"All mods", "Switched on", "Favourites", "Problems", "Off"};
     for (int v = 0; v < vhmods::kViewCount; ++v) {
         const int n = countView(v);
         if (v == vhmods::V_PROBLEMS && n == 0 && g_view != v) continue;
@@ -1009,11 +1194,15 @@ std::vector<NavItem> listNav() {
         nav.push_back({vhmods::kCategories[c].name, std::to_string(n), C_CATEGORY, c + 1,
                        g_screen == S_LIST && g_category == vhmods::kCategories[c].name});
     }
+    if (g_lib.classic) nav.push_back({"New look", "", C_SHELF + vhshelf::W_LOOK, 0, false});
     nav.push_back({"Bundles"});
     nav.push_back({"As one mod", "", C_SINGLE, 0, !g_lib.single});
     nav.push_back({"Every part by itself", "", C_SINGLE, 1, g_lib.single});
     nav.push_back({"More"});
-    nav.push_back({"Sets", "", C_SCREEN, S_SETS, g_screen == S_SETS});
+    nav.push_back({"Order of loading", "", C_SCREEN, S_ORDER, g_screen == S_ORDER});
+    nav.push_back({"Profiles", "", C_SCREEN, S_SETS, g_screen == S_SETS});
+    const size_t foreign = vhforeign::list().size();
+    nav.push_back({"Made for other loaders", foreign ? std::to_string(foreign) : std::string(), C_SCREEN, S_FOREIGN, g_screen == S_FOREIGN});
     int worst = 0;
     const auto found = findings();
     for (const Finding& f : found) worst = std::max(worst, f.level);
@@ -1022,19 +1211,19 @@ std::vector<NavItem> listNav() {
     return nav;
 }
 void drawStateChips(const vhmods::Entry& e, float x, float y) {
-    const std::string state = e.failed ? "Error" : e.on ? "Running" : "Off";
-    const uint32_t c = e.failed ? vhui::kRed : e.on ? vhui::kGreen : vhui::kMuted;
+    const std::string state = e.failed ? "Error" : e.waits ? "Waits" : e.on ? "Running" : "Off";
+    const uint32_t c = e.failed ? vhui::kRed : e.waits ? vhui::kAmber : e.on ? vhui::kGreen : vhui::kMuted;
     vhui::chipAt(x, y, 24, c, caps(state));
     x += chipW(caps(state)) + 8;
     const vhmods::Mark mark = vhmods::markOf(e);
-    if (mark != vhmods::M_NONE && mark != vhmods::M_ERROR) {
+    if (mark != vhmods::M_NONE && mark != vhmods::M_ERROR && mark != vhmods::M_WAITS) {
         vhui::chipAt(x, y, 24, markColour(mark), caps(vhmods::markText(mark)));
         x += chipW(caps(vhmods::markText(mark))) + 8;
     }
     if (e.maturity == "testing") vhui::chipAt(x, y, 24, vhui::kDimText, caps("In testing"));
 }
 void drawListStrip() {
-    const Rect s{kMidX, kY, 300, 40};
+    const Rect s{kMidX, kY, 216, 40};
     const bool on = g_searchOn.load();
     const std::string text = searchText();
     softR(s, on ? vhui::kSelected : vhui::kCard, vhui::kRadControl);
@@ -1061,7 +1250,12 @@ void drawListStrip() {
         cx += w + 8;
     }
     const std::string count = std::to_string(g_rows.size()) + (g_lib.single ? (g_rows.size() == 1 ? " mod or part" : " mods and parts") : (g_rows.size() == 1 ? " mod" : " mods"));
-    TC(count, kMidX + kMidW - 4, kY, 40, 12.5f, vhui::kMuted, 2);
+    const std::string label = caps("Order");
+    const float bw = vhui::textW(label, 11.5f, true) + 30;
+    const Rect order{kMidX + kMidW - 12 - bw, kY + 2, bw, 36};
+    vhui::button(order, "ORDER", vhui::kOutline, 11.5f);
+    hit(order, C_SCREEN, S_ORDER);
+    TC(fit(count, order.x - 10 - cx, 12.5f), order.x - 10, kY, 40, 12.5f, vhui::kMuted, 2);
 }
 void drawListRows() {
     const int n = static_cast<int>(g_rows.size());
@@ -1096,7 +1290,7 @@ void drawListRows() {
         const float textW = right - (r.x + 72) - 8;
         T(fit(e.name, textW, 15.5f), r.x + 72, r.y + 13, 15.5f, vhui::kText);
         T(fit(e.failed ? "Off: " + vhmods::scrubPaths(e.error) : e.summary, textW, 12.5f), r.x + 72, r.y + 40, 12.5f, e.failed ? vhui::kRed : vhui::kMuted);
-        vhhub::switchGraphic(xr, r.y + r.h / 2, e.on);
+        vhhub::switchGraphic(xr, r.y + r.h / 2, e.on || e.waits);
         hit(r, C_ROW, row);
         hit(star, C_ROW_STAR, row);
         hit({xr - 60, r.y, 76, r.h}, C_ROW_SWITCH, row);
@@ -1117,54 +1311,15 @@ void drawListRows() {
     }
     TC("IN TESTING: no mod is confirmed in the game yet. A row only carries a mark where it differs.", kMidX + 4, kY + kH - kFootH + 4, kFootH - 4, 12, vhui::kDimText);
 }
-// The right column of the list: the chosen mod.
-void drawDetail() {
-    const Rect c{kRightX, kY, kRightW, kH};
-    column(c);
-    const vhmods::Entry* ep = selectedEntry();
-    const float x = c.x + 22, w = c.w - 44;
-    if (!ep) {
-        T("Nothing chosen", x, c.y + 24, 20, vhui::kText);
-        T("Choose a mod in the list.", x, c.y + 56, 13, vhui::kMuted);
-        return;
-    }
-    const vhmods::Entry& e = *ep;
-    const size_t mi = modOfFolder(e.folder);
-    tile(x, c.y + 22, 60, e);
-    T(fit(e.name, w - 76, 21), x + 76, c.y + 22, 21, vhui::kText);
-    std::string facts = e.part ? say("Part of") + " " + e.hostName
-                               : (e.version.empty() ? std::string() : e.version + "  \xC2\xB7  ") + (e.author.empty() ? say("unknown author") : e.author);
-    facts += "  \xC2\xB7  " + say(e.category);
-    T(fit(vhlang::Shown{facts}, w - 76, 12.5f), x + 76, c.y + 56, 12.5f, vhui::kMuted);
-    float y = c.y + 100;
-    drawStateChips(e, x, y);
-    y += 40;
-    for (const auto& text : wrap(e.summary.empty() ? "This mod says nothing about itself." : e.summary, w, 14, 3)) {
-        T(text, x, y, 14, vhui::kSoft);
-        y += 22;
-    }
-    y += 12;
-    // the actions
-    const float bw = (w - 16) / 3;
-    const Rect b1{x, y, bw, 42}, b2{x + bw + 8, y, bw, 42}, b3{x + 2 * (bw + 8), y, bw, 42};
-    vhui::button(b1, e.on ? "SWITCH OFF" : "SWITCH ON", e.on ? vhui::kOutline : vhui::kPrimary, 12.5f);
-    hit(b1, C_SWITCH);
-    vhui::button(b2, e.part ? "OPEN BUNDLE  \xE2\x80\xBA" : "OPEN  \xE2\x80\xBA", e.on && !e.part ? vhui::kPrimary : vhui::kOutline, 12.5f);
-    hit(b2, C_OPEN);
-    if (e.hasGuide) {
-        vhui::button(b3, "GUIDE", vhui::kOutline, 12.5f);
-        hit(b3, C_GUIDE);
-    } else {
-        vhui::button(b3, e.favourite ? "FAVOURITE: YES" : "FAVOURITE", vhui::kQuiet, 12);
-        hit(b3, C_STAR);
-    }
-    y += 58;
-    const float bottom = c.y + c.h - 16;
-    if (e.failed) {
-        const auto lines = wrap(vhmods::scrubPaths(e.error), w - 28, 12.5f, 5);
+// What a chosen mod waits for, needs and can do, its parts and first settings, from Y down to BOTTOM.
+void drawDetailBody(const vhmods::Entry& e, size_t mi, float x, float y, float w, float bottom) {
+    y = drawLinkCard(linkId(e), x, y, w, y + (bottom - y) * 0.62f);
+    y += waitButtons(e, x, y);
+    if (e.failed || e.waits) {
+        const auto lines = wrap(whyInWords(e), w - 28, 12.5f, 5);
         const Rect box{x, y, w, 40 + static_cast<float>(lines.size()) * 18};
-        softR(box, vhhub::alpha(vhui::kRed, 0x22), vhui::kRadControl);
-        vhui::kicker("Why it is off", box.x + 14, box.y + 10, vhui::kRed);
+        softR(box, vhhub::alpha(e.waits ? vhui::kAmber : vhui::kRed, 0x22), vhui::kRadControl);
+        vhui::kicker(e.waits ? "What it waits for" : "Why it is off", box.x + 14, box.y + 10, e.waits ? vhui::kAmber : vhui::kRed);
         float ty = box.y + 30;
         for (const auto& text : lines) {
             T(text, box.x + 14, ty, 12.5f, vhui::kSoft);
@@ -1285,90 +1440,56 @@ void drawDetail() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------- sets, check
-void drawSets() {
-    const auto sets = allSets();
-    g_setSel = std::clamp(g_setSel, 0, static_cast<int>(sets.size()));
-    T("Sets", kMidX + 4, kY + 4, 20, vhui::kText);
-    T("A set switches several mods at once. It asks first and says what changes.", kMidX + 4, kY + 32, 12.5f, vhui::kMuted);
-    float y = kY + kStripH + 8;
-    const float w = kMidW - 12;
-    for (size_t i = 0; i <= sets.size(); ++i) {
-        const Rect r{kMidX, y, w, 60};
-        const bool chosen = static_cast<int>(i) == g_setSel;
-        softR(r, chosen ? vhui::kSelected : mouseIn(r) ? vhui::kCardAlt : vhui::kCard, vhui::kRadCard);
-        if (chosen) softFrame(r, vhhub::alpha(vhui::kMint, 0xB0), vhui::kRadCard);
-        if (i == sets.size()) {
-            T("Save what is on now as a set", r.x + 18, r.y + 10, 14.5f, vhui::kText);
-            T(std::to_string(g_lib.sets.size()) + " of " + std::to_string(vhmods::kMaxSets) + " of your own sets are used", r.x + 18, r.y + 33, 12, vhui::kMuted);
-        } else {
-            const vhmods::ModSet& s = sets[i];
-            int on = 0;
-            for (const auto& [folder, state] : s.mods) on += state;
-            T(fit(s.name, r.w - 200, 14.5f), r.x + 18, r.y + 10, 14.5f, vhui::kText);
-            T(fit(s.about, r.w - 200, 12), r.x + 18, r.y + 33, 12, vhui::kMuted);
-            chipLeft(r.x + r.w - 16, r.y + 18, 24, s.readyMade ? vhui::kBlue : vhui::kMint, s.readyMade ? "Ready-made" : "Yours");
-            TC(std::to_string(on) + (on == 1 ? " mod" : " mods"), r.x + r.w - 130, r.y, r.h, 12, vhui::kDimText, 2);
-        }
-        hit(r, C_SET, static_cast<int>(i));
-        y += 66;
-    }
+// The right column of the list: the chosen mod.
+void drawDetail() {
     const Rect c{kRightX, kY, kRightW, kH};
     column(c);
-    const float x = c.x + 22, cw = c.w - 44;
-    if (g_setSel >= static_cast<int>(sets.size())) {
-        T("A set of your own", x, c.y + 24, 20, vhui::kText);
-        float ty = c.y + 60;
-        for (const auto& text : wrap("Keeps which mods are switched on right now. Later one click brings exactly these back. The parts "
-                                            "of a bundle and every mod's settings are not in a set: they stay as they are.", cw, 13.5f, 6)) {
-            T(text, x, ty, 13.5f, vhui::kSoft);
-            ty += 21;
-        }
-        const Rect b{x, ty + 14, 260, 42};
-        vhui::button(b, "SAVE AS A SET", g_lib.sets.size() < vhmods::kMaxSets ? vhui::kPrimary : vhui::kLocked, 12.5f);
-        hit(b, C_SET_SAVE);
+    const vhmods::Entry* ep = selectedEntry();
+    const float x = c.x + 22, w = c.w - 44;
+    if (!ep) {
+        T("Nothing chosen", x, c.y + 24, 20, vhui::kText);
+        T("Choose a mod in the list.", x, c.y + 56, 13, vhui::kMuted);
         return;
     }
-    const vhmods::ModSet& s = sets[static_cast<size_t>(g_setSel)];
-    const auto changes = vhmods::changesOf(s.mods, g_ix.entries);
-    T(fit(s.name, cw, 20), x, c.y + 24, 20, vhui::kText);
-    float ty = c.y + 58;
-    for (const auto& text : wrap(s.about, cw, 13.5f, 3)) {
-        T(text, x, ty, 13.5f, vhui::kSoft);
-        ty += 21;
+    const vhmods::Entry& e = *ep;
+    const size_t mi = modOfFolder(e.folder);
+    tile(x, c.y + 22, 60, e);
+    T(fit(e.name, w - 76, 21), x + 76, c.y + 22, 21, vhui::kText);
+    std::string facts = e.part ? say("Part of") + " " + e.hostName
+                               : (e.version.empty() ? std::string() : e.version + "  \xC2\xB7  ") + (e.author.empty() ? say("unknown author") : e.author);
+    facts += "  \xC2\xB7  " + say(e.category);
+    T(fit(vhlang::Shown{facts}, w - 76, 12.5f), x + 76, c.y + 56, 12.5f, vhui::kMuted);
+    float y = c.y + 100;
+    drawStateChips(e, x, y);
+    y += 40;
+    for (const auto& text : wrap(e.summary.empty() ? "This mod says nothing about itself." : e.summary, w, 14, 3)) {
+        T(text, x, y, 14, vhui::kSoft);
+        y += 22;
     }
-    ty += 14;
-    vhui::kicker("What it would change now", x, ty);
-    ty += 24;
-    if (changes.empty()) {
-        T("Nothing: your mods are already set like this.", x, ty, 13.5f, vhui::kMuted);
-        ty += 26;
+    y += 12;
+    // the actions
+    const float bw = (w - 16) / 3;
+    const Rect b1{x, y, bw, 42}, b2{x + bw + 8, y, bw, 42}, b3{x + 2 * (bw + 8), y, bw, 42};
+    vhui::button(b1, e.on || e.waits ? "SWITCH OFF" : "SWITCH ON", e.on || e.waits ? vhui::kOutline : vhui::kPrimary, 12.5f);
+    hit(b1, C_SWITCH);
+    vhui::button(b2, e.part ? "OPEN BUNDLE  \xE2\x80\xBA" : "OPEN  \xE2\x80\xBA", e.on && !e.part ? vhui::kPrimary : vhui::kOutline, 12.5f);
+    hit(b2, C_OPEN);
+    if (e.hasGuide) {
+        vhui::button(b3, "GUIDE", vhui::kOutline, 12.5f);
+        hit(b3, C_GUIDE);
+    } else {
+        vhui::button(b3, e.favourite ? "FAVOURITE: YES" : "FAVOURITE", vhui::kQuiet, 12);
+        hit(b3, C_STAR);
     }
-    int shownRows = 0;
-    for (const vhmods::Change& ch : changes) {
-        if (ty + 30 > c.y + c.h - 130) {
-            T("and " + std::to_string(changes.size() - static_cast<size_t>(shownRows)) + " more", x, ty, 12.5f, vhui::kDimText);
-            ty += 24;
-            break;
-        }
-        softR({x, ty, cw, 26}, vhui::kCardAlt, vhui::kRadSmall);
-        TC(fit(ch.name, cw - 110, 13), x + 12, ty, 26, 13, vhui::kText);
-        TC(ch.on ? "SWITCHED ON" : "SWITCHED OFF", x + cw - 12, ty, 26, 11, ch.on ? vhui::kGreen : vhui::kAmber, 2);
-        ty += 30;
-        ++shownRows;
-    }
-    const float by = c.y + c.h - 110;
-    const Rect apply{x, by, 220, 42};
-    vhui::button(apply, "APPLY THIS SET", changes.empty() ? vhui::kQuiet : vhui::kPrimary, 12.5f);
-    if (!changes.empty()) hit(apply, C_SET_APPLY, g_setSel);
-    if (!s.readyMade) {
-        const Rect del{x + 232, by, 150, 42};
-        vhui::button(del, "DELETE", vhui::kQuiet, 12.5f);
-        hit(del, C_SET_DELETE, g_setSel);
-    }
-    T(s.readyMade ? "The kinds of game the setup assistant offers. Mods of others are left as they are." : "One of your own sets. Kept in VINCO_ModLibrary.ini.",
-      x, by + 56, 12, vhui::kDimText);
+    y += 58;
+    drawDetailBody(e, mi, x, y, w, c.y + c.h - 16);
 }
+#include "mod_shelf_page.inc"
+
+// ---------------------------------------------------------------------------------------------------- sets, check
+#include "lua/mod_profile_draw.inc"  // drawSets
+#include "lua/mod_order_page.inc"    // drawOrder
+#include "lua/foreign_page.inc"      // drawForeign, tickForeign
 void drawCheck() {
     const auto found = findings();
     g_findSel = std::clamp(g_findSel, 0, std::max(0, static_cast<int>(found.size()) - 1));
@@ -1420,6 +1541,10 @@ void drawCheck() {
             const Rect b{x, ty, 200, 38};
             vhui::button(b, "OPEN THE MOD  \xE2\x80\xBA", vhui::kPrimary, 12);
             hit(b, C_FINDING, 2048 + g_findSel);
+        } else if (f.folder.empty() && g_modStart.safe != ModStart::NOT && g_findSel == 0) {
+            const Rect b{x, ty, 260, 38};
+            vhui::button(b, "START THEM NOW", vhui::kPrimary, 12);
+            hit(b, C_SAFE_END);
         }
     } else {
         T("All good", x, ty, 20, vhui::kGreen);
@@ -1447,7 +1572,7 @@ void drawCheck() {
 }
 
 // ---------------------------------------------------------------------------------------------------- a mod
-enum NavKind { N_OVERVIEW, N_ALL_PARTS, N_AREA, N_GROUP, N_PAGE, N_KEYS, N_LOG };
+enum NavKind { N_OVERVIEW, N_ALL_PARTS, N_AREA, N_GROUP, N_PAGE, N_KEYS, N_MAY, N_LOG };
 struct ModNav { int kind = N_OVERVIEW, a = -1; std::string label, count; bool head = false; uint32_t tone = 0; };
 std::vector<ModNav> g_modNav;  // of this frame
 std::vector<Line> g_midLines, g_rightLines;
@@ -1472,7 +1597,7 @@ std::vector<ModNav> modNav(const lh::Mod& m, const vhmods::Entry& e, const vhmod
         }
     } else if (m.on && !m.pages.empty()) {
         nav.push_back({0, 0, "Settings", "", true});
-        const auto groups = vhmods::groupsOf(rowsOf(m.pages[0]));
+        const std::vector<vhmods::Group>& groups = shapeOf(m.pages[0]).groups;
         int headed = 0;
         for (const vhmods::Group& g : groups) headed += g.header >= 0;
         if (headed >= 3 && m.pages[0].rows.size() > 14) {  // a long first page: its sections one by one
@@ -1489,6 +1614,7 @@ std::vector<ModNav> modNav(const lh::Mod& m, const vhmods::Entry& e, const vhmod
     bool keysListed = false;  // a mod that has a section "Keys" needs no second entry
     for (const ModNav& n : nav) keysListed = keysListed || (!n.head && vhmods::lower(n.label) == "keys");
     if (m.on && keys && !keysListed) nav.push_back({N_KEYS, -1, "Keys", std::to_string(keys)});
+    if (m.outside) nav.push_back({N_MAY, -1, "What it may do", m.wants.empty() ? std::string() : std::to_string(m.wants.size()), false, e.asks ? vhui::kAmber : 0u});
     nav.push_back({N_LOG, -1, "Log", m.logTail.empty() ? std::string() : std::to_string(m.logTail.size()), false, e.failed ? vhui::kRed : 0u});
     return nav;
 }
@@ -1504,13 +1630,13 @@ void drawModHeader(const lh::Mod& m, const vhmods::Entry& e) {
     hit(back, C_BACK);
     tile(kMidX + 132, kY - 2, 44, e);
     T(fit(e.name, 420, 19), kMidX + 188, kY - 1, 19, vhui::kText);
-    T(fit(vhlang::Shown{(m.version.empty() ? std::string() : m.version + "  \xC2\xB7  ") + say(e.failed ? "off because of an error" : m.on ? "running" : "switched off") +
+    T(fit(vhlang::Shown{(m.version.empty() ? std::string() : m.version + "  \xC2\xB7  ") + say(e.failed ? "off because of an error" : e.waits ? "it waits" : m.on ? "running" : "switched off") +
               (e.maturity == "testing" ? "  \xC2\xB7  " + say("in testing") : std::string())}, 440, 12), kMidX + 188, kY + 26, 12, e.failed ? vhui::kRed : vhui::kMuted);
-    const float xr = kX + kW - 8;
-    vhhub::switchGraphic(xr, kY + 20, m.on);
+    const float xr = kRightX + kRightW - 8;
+    vhhub::switchGraphic(xr, kY + 20, m.on || e.waits);
     hit({xr - 64, kY, 72, 40}, C_SWITCH);
-    TC(m.on ? "ON" : "OFF", xr - 62, kY, 40, 12, m.on ? vhui::kMint : vhui::kMuted, 2);
-    float bx = xr - 110;
+    TC(m.on ? "ON" : e.waits ? "WAITS" : "OFF", xr - 62, kY, 40, 12, m.on ? vhui::kMint : e.waits ? vhui::kAmber : vhui::kMuted, 2);
+    float bx = xr - (e.waits && !m.on ? 126 : 110);
     const auto btn = [&](const char* label, int code, float w) {
         bx -= w;
         const Rect r{bx, kY + 2, w, 36};
@@ -1520,6 +1646,25 @@ void drawModHeader(const lh::Mod& m, const vhmods::Entry& e) {
     };
     if (e.hasGuide) btn("GUIDE", C_GUIDE, 96);
     btn(e.favourite ? "FAVOURITE: YES" : "FAVOURITE", C_STAR, 150);
+}
+// The guide of the mod that is open: read when the mod or one of its files changed (its stamp), not with every frame that draws the
+// overview. One that could not be read (another program holds it) is asked for again a second later.
+struct GuideShown {
+    std::string folder, title;
+    uint64_t stamp = ~0ull;
+    int mode = -1;  // its steps name places of the menu, in the words of the chosen look (pathNow)
+    ULONGLONG at = 0;
+    bool has = false;
+    std::vector<std::string> steps;
+};
+const GuideShown& guideShown(const lh::Mod& m) {
+    static GuideShown g;
+    const ULONGLONG now = GetTickCount64();
+    if (g.folder != m.folder || g.stamp != m.stamp || g.mode != g_mode || (!g.has && now - g.at >= 1000)) {
+        g.folder = m.folder, g.stamp = m.stamp, g.mode = g_mode, g.at = now;
+        g.has = vhguide::readFile(m.dir, m.name, &g.title, &g.steps);
+    }
+    return g;
 }
 void drawOverview(const lh::Mod& m, const vhmods::Entry& e, const vhmods::Bundle* b) {
     const float top = kY + kStripH;
@@ -1534,15 +1679,16 @@ void drawOverview(const lh::Mod& m, const vhmods::Entry& e, const vhmods::Bundle
         y += 24;
     }
     y += 10;
-    if (e.failed) {
-        vhui::kicker("Why it is off", x, y, vhui::kRed);
+    y += waitButtons(e, x, y);
+    if (e.failed || e.waits) {
+        vhui::kicker(e.waits ? "What it waits for" : "Why it is off", x, y, e.waits ? vhui::kAmber : vhui::kRed);
         y += 22;
-        for (const auto& text : wrap(vhmods::scrubPaths(e.error), w, 13, 4)) {
+        for (const auto& text : wrap(whyInWords(e), w, 13, 4)) {
             T(text, x, y, 13, vhui::kSoft);
             y += 20;
         }
-        T("The Log on the left has its last lines.", x, y + 2, 12.5f, vhui::kDimText);
-        y += 30;
+        if (e.failed) T("The Log on the left has its last lines.", x, y + 2, 12.5f, vhui::kDimText);
+        y += e.failed ? 30 : 8;
     }
     if (!e.needs.empty()) {
         vhui::kicker("Needs", x, y, vhui::kAmber);
@@ -1560,9 +1706,10 @@ void drawOverview(const lh::Mod& m, const vhmods::Entry& e, const vhmods::Bundle
         }
         y += 10;
     }
-    std::string title;
-    std::vector<std::string> steps;
-    const bool guide = vhguide::readFile(m.dir, m.name, &title, &steps);
+    y = drawLinkCard(linkId(e), x, y, w, y + (left.y + left.h - y) * 0.6f);
+    const GuideShown& shown = guideShown(m);
+    const std::vector<std::string>& steps = shown.steps;
+    const bool guide = shown.has;
     vhui::kicker("How it works", x, y);
     y += 24;
     const float stop = left.y + left.h - 70;
@@ -1732,7 +1879,7 @@ void drawLog(const lh::Mod& m, const vhmods::Entry& e) {
     if (e.failed) {
         vhui::kicker("Why it is off", x, y, vhui::kRed);
         y += 22;
-        for (const auto& text : wrap(vhmods::scrubPaths(e.error), w, 13.5f, 4)) {
+        for (const auto& text : wrap(whyInWords(e), w, 13.5f, 4)) {
             T(text, x, y, 13.5f, vhui::kSoft);
             y += 21;
         }
@@ -1751,7 +1898,10 @@ void drawLog(const lh::Mod& m, const vhmods::Entry& e) {
     }
     T("The whole log is the newest VINCOHook file in VINCO/logs. Check and tools writes a report that can go into a bug report.", x, left.y + left.h - 34, 12, vhui::kDimText);
 }
+bool g_openMay = false;   // show its page "What it may do" as soon as it is drawn
+bool g_ownShown = false;  // the middle column shows rows of the library itself (g_own)
 void drawMod() {
+    g_ownShown = false;
     const size_t mi = modOfFolder(g_modFolder);
     const int ei = entryOfFolder(g_modFolder);
     auto& mods = g_lua.mods();
@@ -1771,6 +1921,8 @@ void drawMod() {
     if (g_nav < 0) g_nav = 0;  // a page asked for by the mod: shown from the trail, the overview stays lit
     g_nav = std::clamp(g_nav, 0, static_cast<int>(g_modNav.size()) - 1);
     if (g_modNav[static_cast<size_t>(g_nav)].head) g_nav = navStep(g_nav, 1);
+    if (std::exchange(g_openMay, false))
+        for (size_t i = 0; i < g_modNav.size(); ++i) if (!g_modNav[i].head && g_modNav[i].kind == N_MAY) g_nav = static_cast<int>(i);
     std::vector<NavItem> nav;
     for (size_t i = 0; i < g_modNav.size(); ++i) {
         const ModNav& n = g_modNav[i];
@@ -1802,6 +1954,20 @@ void drawMod() {
     g_trail.clear();
     if (cur.kind == N_OVERVIEW) return drawOverview(m, e, b);
     if (cur.kind == N_LOG) return drawLog(m, e);
+    if (cur.kind == N_MAY) {
+        makeMayPage(m);
+        for (size_t i = 0; i < g_own.shell.pages[0].rows.size(); ++i) {
+            Line line;
+            line.item = i;
+            g_midLines.push_back(std::move(line));
+        }
+        g_ownShown = true;
+        g_cur = clampLine(g_midLines, g_own.shell, g_cur);
+        g_focusRight = false;
+        g_midLaid = drawLines(g_own.shell, kOwnRows, g_midLines, nullptr, mid, g_midScroll, g_cur, true, C_MID_ROW);
+        drawRowHelp(g_own.shell, right);
+        return;
+    }
     if ((cur.kind == N_ALL_PARTS || cur.kind == N_AREA) && b) {
         for (size_t a = 0; a < b->areas.size(); ++a) {
             if (cur.kind == N_AREA && static_cast<int>(a) != cur.a) continue;
@@ -1842,6 +2008,8 @@ void drawMod() {
             y += 20;
         }
         y += 10;
+        for (const vhmods::Entry& it : g_ix.entries)
+            if (it.part && it.folder == m.folder && it.name == part->name) { y = drawLinkCard(linkId(it), x, y, w, y + (right.y + right.h - y) * 0.55f); break; }
         if (!m.on) {
             T("Switch the bundle on to use its parts.", x, y, 13, vhui::kDimText);
             return;
@@ -1887,7 +2055,7 @@ void drawMod() {
     } else if (cur.kind == N_GROUP) {
         const std::vector<int> only{cur.a};
         if (cur.a < 0) {  // the rows before the first heading
-            for (const vhmods::Group& g : vhmods::groupsOf(rowsOf(m.pages[0])))
+            for (const vhmods::Group& g : shapeOf(m.pages[0]).groups)
                 if (g.header < 0)
                     for (int i : g.rows) {
                         Line line;
@@ -1899,11 +2067,11 @@ void drawMod() {
             pageLines(m, 0, lines, &only);
             for (Line& line : lines) {
                 if (line.kind == 1) continue;  // the heading is the entry on the left
-                if (b && line.page == 0 && line.item < m.pages[0].rows.size() && vhmods::settingsLink(rowsOf(m.pages[0])[line.item])) continue;
+                if (b && line.page == 0 && line.item < m.pages[0].rows.size() && shapeOf(m.pages[0]).settings[line.item]) continue;
                 g_midLines.push_back(std::move(line));
             }
             if (g_midLines.empty() && !lines.empty()) {  // folded by the user elsewhere: show it anyway
-                for (const vhmods::Group& g : vhmods::groupsOf(rowsOf(m.pages[0])))
+                for (const vhmods::Group& g : shapeOf(m.pages[0]).groups)
                     if (g.header == cur.a)
                         for (int i : g.rows) {
                             Line line;
@@ -1923,30 +2091,50 @@ void drawMod() {
 }
 
 // ---------------------------------------------------------------------------------------------------- draw
-void drawLibrary() {
+void drawLibraryPage() {
     ensureIndex();
+    if (g_shapes.size() > 64) g_shapes.clear();  // pages that are gone; here nobody holds one of them
     g_targets.clear();
     g_targetGen = g_lua.generation();
     g_foldKeys.clear();
     g_statusPages.clear();
+    setPlaces(shelfOn());
     if (g_screen == S_MOD) {
         drawMod();
         if (g_screen == S_MOD) return;
     }
     rebuildRows();
-    drawNav(listNav());
+    if (shelfOn()) {
+        vhshelf::drawOverview(g_manager, shelfHit);
+        if (g_screen == S_LIST) return drawShelf();
+    } else drawNav(listNav());
     if (g_screen == S_SETS) return drawSets();
     if (g_screen == S_CHECK) return drawCheck();
+    if (g_screen == S_ORDER) return drawOrder();
+    if (g_screen == S_FOREIGN) return drawForeign();
     drawListStrip();
     drawListRows();
     drawDetail();
 }
+void drawLibrary() {
+    drawLibraryPage();
+    drawLinkAsk();  // over everything
+}
 std::vector<std::pair<std::string, std::string>> footerHints() {
+    if (g_linkAsk.q.open) return {{"CLICK", "Select"}, {"NUM 4/6", "Left / right"}, {"NUM 5", "Choose"}, {"ESC", "Back"}};
     if (g_screen == S_MOD)
         return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Value"}, {"NUM 5", "Run"}, {"NUM .", "Other column"},
                 {"NUM 7/9", "Section"}, {"NUM +", "Favourite"}, {"ESC", "Back"}};
-    if (g_screen == S_SETS) return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 5", "Apply set"}, {"NUM 7/9", "View"}, {"ESC", "Back"}};
+    if (g_screen == S_SETS) return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 5", "Use profile"}, {"NUM 7/9", "View"}, {"ESC", "Back"}};
     if (g_screen == S_CHECK) return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 5", "Open the mod"}, {"NUM 7/9", "View"}, {"ESC", "Back"}};
+    if (g_screen == S_ORDER) {
+        if (g_orderTyping.load()) return {{"0-9", "Number"}, {"ENTER", "Keep"}, {"ESC", "Cancel"}};
+        return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Earlier / later"}, {"NUM 5", "Type a number"}, {"NUM +", "Load again"}, {"NUM -", "Normal order"}, {"NUM 7/9", "View"}, {"ESC", "Back"}};
+    }
+    if (g_screen == S_FOREIGN) return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Off / on"}, {"NUM .", "Other column"}, {"NUM 7/9", "View"}, {"ESC", "Back"}};
+    if (shelfOn() && g_lib.grid)
+        return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Left / right"}, {"NUM 5", "Open"}, {"NUM +", "Favourite"}, {"NUM 7/9", "View"},
+                {"NUM /", "Search mods"}, {"ESC", "Back"}};
     return {{"CLICK", "Select"}, {"NUM 8/2", "Move"}, {"NUM 4/6", "Off / on"}, {"NUM 5", "Open"}, {"NUM +", "Favourite"},
             {"NUM 7/9", "View"}, {"NUM /", "Search mods"}, {"PGUP/PGDN", "Group"}, {"ESC", "Back"}};
 }
@@ -1955,16 +2143,17 @@ std::vector<std::pair<std::string, std::string>> footerHints() {
 void selectRow(int row) {
     if (row < 0 || static_cast<size_t>(row) >= g_rows.size()) return;
     g_selKey = g_ix.entries[static_cast<size_t>(g_rows[static_cast<size_t>(row)])].key;
-    if (row < g_first) g_first = row;
-    if (row >= g_first + kRowsShown) g_first = row - kRowsShown + 1;
+    const int cols = gridCols(), fits = rowsShown();
+    if (row < g_first) g_first = row / cols * cols;
+    if (row >= g_first + fits) g_first = (row / cols + 1) * cols - fits;
 }
 void switchEntry(const vhmods::Entry& e, int want) {  // -1 flip
     const size_t mi = modOfFolder(e.folder);
     if (mi >= g_lua.mods().size()) return;
     if (e.part) return setPart(mi, e.name, want);
-    const bool on = g_lua.mods()[mi]->on;
+    const bool on = g_lua.mods()[mi]->on || g_lua.mods()[mi]->waits != lh::Mod::FOR_NOTHING;  // one that waits is switched on already
     const bool to = want < 0 ? !on : want == 1;
-    if (to != on) switchMod(mi, to);
+    if (to != on && !asksFirst(e.folder, to)) switchMod(mi, to);
 }
 void openEntry(const vhmods::Entry& e) {
     if (e.part) openMod(e.folder, e.name);
@@ -1988,6 +2177,7 @@ void stepListNav(int dir) {
     g_first = 0;
 }
 bool stepBack() {
+    if (linkBack()) return true;
     if (g_screen == S_MOD) {
         if (g_focusRight) { g_focusRight = false; return true; }
         if (!g_trail.empty()) { g_trail.pop_back(); g_cur = 0, g_midScroll = 0; return true; }
@@ -2042,8 +2232,9 @@ void libraryInput() {
     const int dy = take(actDown) ? 1 : take(actUp) ? -1 : 0;
     const int dx = takeSideways();
     const bool run = take(actChoose), alt = take(actNextPart), pin = take(actPin);
-    take(actRowKey);
+    const bool rowKey = take(actRowKey);
     const int wheel = -wheelSteps();  // here + is up (wheelSteps counts + down)
+    if (linkKeys(dx, run)) return;
     if (g_searchOn.load() && (dy || run)) g_searchOn = false;
     if (g_screen == S_MOD) {
         if (tab) {
@@ -2056,7 +2247,7 @@ void libraryInput() {
         if (pin) toggleFavourite(g_modFolder);
         auto& mods = g_lua.mods();
         if (g_modIndex >= mods.size()) return;
-        const lh::Mod& m = *mods[g_modIndex];
+        const lh::Mod& m = g_ownShown ? g_own.shell : *mods[g_modIndex];
         const bool parts = !g_midLines.empty() && g_midLines[std::min(g_midLines.size() - 1, static_cast<size_t>(std::max(0, g_cur)))].kind == 2;
         if (alt && !g_rightLines.empty()) g_focusRight = !g_focusRight;
         std::vector<Line>& lines = g_focusRight ? g_rightLines : g_midLines;
@@ -2086,23 +2277,13 @@ void libraryInput() {
         if (run) useLine(lines, g_focusRight ? g_rightLaid : g_midLaid, cur, 0);
         return;
     }
-    (void)alt;
     if (tab) return stepListNav(tab);
+    if (g_screen == S_ORDER) return orderInput(dy, dx, run, pin, rowKey, wheel);
+    if (g_screen == S_FOREIGN) return foreignInput(dy, dx, run, alt, wheel);
     if (g_screen == S_SETS) {
-        const int n = static_cast<int>(allSets().size()) + 1;
+        const int n = static_cast<int>(shelf().size()) + 1;
         if (dy || wheel) g_setSel = std::clamp(g_setSel + dy - wheel, 0, n - 1);
-        if (run) {
-            if (g_setSel == n - 1) saveCurrentAsSet();
-            else {
-                const auto sets = allSets();
-                const auto changes = vhmods::changesOf(sets[static_cast<size_t>(g_setSel)].mods, g_ix.entries);
-                if (changes.empty()) notify("Nothing changes: these mods are already set like this");
-                else {
-                    g_pendingSet = sets[static_cast<size_t>(g_setSel)].mods, g_pendingName = sets[static_cast<size_t>(g_setSel)].name;
-                    ask(ROW_APPLY_SET, "Apply \"" + g_pendingName + "\"? " + vhmods::changeSummary(changes));
-                }
-            }
-        }
+        if (run) useShelf(g_setSel);
         return;
     }
     if (g_screen == S_CHECK) {
@@ -2115,26 +2296,33 @@ void libraryInput() {
     const int n = static_cast<int>(g_rows.size());
     if (n == 0) return;
     int sel = std::max(0, selectedRow());
-    if (dy) sel = std::clamp(sel + dy, 0, n - 1);
+    const int cols = gridCols(), fits = rowsShown();
+    if (cols > 1) {  // cards: up and down a line of them, left and right one card
+        if (dy && sel + dy * cols >= 0 && (sel / cols + dy) * cols < n) sel = std::min(sel + dy * cols, n - 1);
+        if (dx) sel = std::clamp(sel + dx, 0, n - 1);
+    } else if (dy) sel = std::clamp(sel + dy, 0, n - 1);
     if (wheel) {
-        g_first = std::clamp(g_first - wheel, 0, std::max(0, n - kRowsShown));
-        sel = std::clamp(sel, g_first, std::min(n - 1, g_first + kRowsShown - 1));
+        const int most = std::max(0, (n + cols - 1) / cols * cols - fits);
+        g_first = std::clamp(g_first - wheel * cols, 0, most);
+        sel = std::clamp(sel, g_first, std::min(n - 1, g_first + fits - 1));
     }
-    if (dy || wheel) selectRow(sel);
+    if (dy || wheel || cols > 1 && dx) selectRow(sel);
     const vhmods::Entry e = g_ix.entries[static_cast<size_t>(g_rows[static_cast<size_t>(sel)])];
-    if (dx) switchEntry(e, dx > 0 ? 1 : 0);
+    if (dx && cols == 1) switchEntry(e, dx > 0 ? 1 : 0);
     if (pin) toggleFavourite(e.key);
     if (run) openEntry(e);
 }
 void libraryClick(int arg, float fx, float fy) {
     const int code = arg / 4096, index = arg % 4096;
     const float x = fx * vhhub::kRefW;
-    (void)fy;
     const vhmods::Entry* sel = selectedEntry();
     const auto entryAt = [&](int row) -> const vhmods::Entry* {
         return row >= 0 && static_cast<size_t>(row) < g_rows.size() ? &g_ix.entries[static_cast<size_t>(g_rows[static_cast<size_t>(row)])] : nullptr;
     };
     if (code != C_SEARCH) g_searchOn = false;
+    g_orderTyping = false;
+    if (code == C_LINKS || g_linkAsk.q.open) return code == C_LINKS ? linkClick(index) : void();
+    if (code >= C_SHELF) return shelfClick(code - C_SHELF, index);
     switch (code) {
         case C_VIEW: g_screen = S_LIST, g_view = index, g_first = 0; break;
         case C_CATEGORY: g_screen = S_LIST, g_category = index ? vhmods::kCategories[index - 1].name : "", g_first = 0; break;
@@ -2145,6 +2333,7 @@ void libraryClick(int arg, float fx, float fy) {
             saveLibrary();
             g_screen = S_LIST, g_first = 0, g_ixDirty = true;
             break;
+        case C_HOME_MOD: openMod("better-life"); break;
         case C_SCREEN: g_screen = index; break;
         case C_SEARCH: startSearch(); break;
         case C_SEARCH_CLEAR: {
@@ -2171,7 +2360,8 @@ void libraryClick(int arg, float fx, float fy) {
         case C_SWITCH:
             if (g_screen == S_MOD) {
                 const size_t mi = modOfFolder(g_modFolder);
-                if (mi < g_lua.mods().size()) switchMod(mi, !g_lua.mods()[mi]->on);
+                if (mi < g_lua.mods().size())
+                    if (const bool to = !g_lua.mods()[mi]->on && !g_lua.mods()[mi]->waits; !asksFirst(g_modFolder, to)) switchMod(mi, to);
             } else if (sel) {
                 const vhmods::Entry copy = *sel;
                 switchEntry(copy, -1);
@@ -2190,6 +2380,24 @@ void libraryClick(int arg, float fx, float fy) {
             else if (sel) toggleFavourite(sel->key);
             break;
         case C_LABS: selectMenuPage(SET_LABS_P); break;
+        case C_MAY: {
+            const std::string folder = g_screen == S_MOD ? g_modFolder : sel ? sel->folder : std::string();
+            if (folder.empty()) break;
+            openMod(folder);
+            g_openMay = true;
+            break;
+        }
+        case C_NEEDED: {
+            const size_t mi = modOfFolder(g_screen == S_MOD ? g_modFolder : sel ? sel->folder : std::string());
+            if (mi >= g_lua.mods().size()) break;
+            for (const size_t i : neededOff(*g_lua.mods()[mi])) switchMod(i, true);
+            break;
+        }
+        case C_SAFE_END: activateOption(MODS_LIBRARY_P, ROW_SAFE_END); break;
+        case C_FOREIGN:
+        case C_FOREIGN_SWITCH:
+        case C_FOREIGN_LOOK:
+        case C_FOREIGN_ROW: foreignClick(code, index); break;
         case C_BACK: g_screen = S_LIST; break;
         case C_PAGE_BACK:
             if (!g_trail.empty()) g_trail.pop_back();
@@ -2252,21 +2460,19 @@ void libraryClick(int arg, float fx, float fy) {
             break;
         }
         case C_SET: g_setSel = index; break;
-        case C_SET_SAVE: saveCurrentAsSet(); break;
-        case C_SET_APPLY: {
-            const auto sets = allSets();
-            if (index < 0 || static_cast<size_t>(index) >= sets.size()) break;
-            g_pendingSet = sets[static_cast<size_t>(index)].mods, g_pendingName = sets[static_cast<size_t>(index)].name;
-            ask(ROW_APPLY_SET, "Apply \"" + g_pendingName + "\"? " + vhmods::changeSummary(vhmods::changesOf(g_pendingSet, g_ix.entries)));
-            break;
-        }
-        case C_SET_DELETE: {
-            const int ready = static_cast<int>(vhmods::readyMadeSets(g_ix.entries).size());
-            if (index < ready || static_cast<size_t>(index - ready) >= g_lib.sets.size()) break;
-            g_pendingDelete = index - ready;
-            ask(ROW_DELETE_SET, "Delete \"" + g_lib.sets[static_cast<size_t>(g_pendingDelete)].name + "\"? No mod is switched by it.");
-            break;
-        }
+        case C_SET_SAVE: activateOption(MODS_LIBRARY_P, ROW_SAVE_PROFILE); break;
+        case C_SET_APPLY: useShelf(index); break;
+        case C_PROFILE_UNDO: activateOption(MODS_LIBRARY_P, ROW_UNDO_PROFILE); break;
+        case C_ORDER_ROW:
+        case C_ORDER_NUMBER:
+        case C_ORDER_UP:
+        case C_ORDER_DOWN:
+        case C_ORDER_LOAD:
+        case C_ORDER_NORMAL: orderClick(code, index, fy * vhhub::kRefH); break;
+        case C_PROFILE_ORDER:
+        case C_PROFILE_OVER:
+        case C_PROFILE_NAME:
+        case C_SET_DELETE: changeShelf(code, index); break;
         case C_FINDING:
             if (index >= 2048) {
                 const auto found = findings();

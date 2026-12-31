@@ -8,7 +8,7 @@
 #pragma warning(push, 0)
 #include "lstate.h"
 #pragma warning(pop)
-static_assert(LUA_VERSION_RELEASE_NUM == 50407, "another Lua: look at allowhook, hookcount, nCcalls and tmname in its lstate.h, and at _UBOX* in its lauxlib.c");
+static_assert(LUA_VERSION_RELEASE_NUM == 50409, "another Lua: look at allowhook, hookcount, nCcalls and tmname in its lstate.h, and at _UBOX* in its lauxlib.c");
 
 namespace lh {
 namespace {

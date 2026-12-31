@@ -1,0 +1,874 @@
+# What docs/lua-reference.md says about each function beside its arguments, its answer and its permission, which come out of the source,
+# and beside its description, which comes out of the tables of docs/lua-api.md. Read by tools/lua_docs.py; a test runs every example.
+#
+# = name [since]     a function; since which interface (vh.api), 1.0 when left out
+# ! ...              an error you can make here, or an answer that is easy to misread
+# four blanks        the example. "page" and "me" (the player) are there already
+
+= vh.allowed 1.1
+! A name that is no group is an error, so a spelling mistake does not look like a no.
+    if vh.allowed("cash") then vh.cash_add(50) else vh.notify("No pay: you have not allowed it") end
+
+= vh.api 1.1
+! Mods that shall run with VINCØ 1.0 as well ask vh.has("api") first: 1.0 does not have this function.
+    if vh.has("api") then vh.log("interface " .. vh.api()) else vh.log("interface 1.0") end
+
+= vh.has
+    if vh.has("settings") then vh.log("this VINCØ draws settings by itself") end
+
+= vh.log
+    vh.log("loaded", vh.mod.version, true, nil)
+
+= vh.notify
+    vh.notify("The shop is open")
+
+= vh.translate
+    vh.log(vh.translate("Settings"))
+
+= vh.version
+! It never grows. Use vh.api and vh.has for what your mod needs.
+    vh.log("first interface " .. vh.version())
+
+= vh.on_frame
+! What takes long here makes the game stutter. Look for things in vh.every and only draw here.
+    vh.on_frame(function() vh.draw_text("Hello", 0.5, 0.1, 0.03, 0xFFFFFFFF, 1) end)
+
+= vh.on_stop
+! vh.wait is an error in it: there is no later.
+! The function hears why the mod ends: "off", "reload", "load", "undo", "fresh", "needs" or "error".
+! After "load", "undo" and "fresh" the store of the other state comes: what is written in there is not kept.
+    vh.on_stop(function(why) vh.log("bye", why) end)
+
+= vh.on_talk
+! Only the answer true takes the person. A mod has one such function: the second takes the place of the first.
+    vh.on_talk(function(ped) return false end)
+    vh.on_talk(nil)
+
+= vh.emit
+! A function, an entity or a table with texts and numbers as keys is an error: send tostring(entity).
+    vh.emit("shop_open", {from = "my-shop", until_hour = 20})
+
+= vh.off
+    local id = vh.on("shop_open", function() end)
+    vh.log(vh.off(id))          -- true
+    vh.log(vh.off(id))          -- false: it is gone already
+
+= vh.on
+! What others send can be anything: look at the kind of each field before you use it.
+    vh.on("shop_open", function(event, v)
+      if type(v) == "table" and type(v.from) == "string" then vh.log(v.from .. " has opened") end
+    end)
+
+= vh.after
+    vh.after(500, function() vh.notify("Half a second later") end)
+
+= vh.cancel
+    local id = vh.after(500, function() vh.notify("never") end)
+    vh.cancel(id)
+
+= vh.cancel_all
+    vh.every(1000, function() end)
+    vh.log(vh.cancel_all() .. " timers ended")
+
+= vh.clock
+    local before = vh.clock()
+    for i = 1, 1000 do local _ = i * i end
+    vh.log(string.format("%.3f ms", vh.clock() - before))
+
+= vh.every
+! The first call comes after ms, not at once.
+    local left, id = 3, nil
+    id = vh.every(1000, function()
+      left = left - 1
+      if left == 0 then vh.cancel(id) end
+    end)
+
+= vh.game_time
+    vh.log(vh.game_time())
+
+= vh.paused
+    vh.every(1000, function() if not vh.paused() then vh.log("the world goes on") end end)
+
+= vh.ticks
+    local till = vh.ticks() + 60000
+    vh.log((till - vh.ticks()) // 1000 .. " s left")
+
+= vh.wait
+! In main.lua itself, in a row's function, in vh.on_frame and in vh.on it is an error: begin with vh.after(0, ...).
+    vh.after(0, function()
+      vh.notify("One")
+      vh.wait(1000)
+      vh.notify("Two")
+    end)
+
+= vh.joaat
+    vh.log(vh.joaat("weapon_pistol") == vh.joaat("WEAPON_PISTOL"))     -- true
+
+= vh.native
+! A wrong name, a wrong number of arguments or one of the wrong kind is an error that says which.
+! When the player did not allow what this native does (police, world, spawn), that is an error, too: ask vh.allowed first, or use pcall.
+    local player = vh.native("PLAYER::PLAYER_PED_ID")
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", player, true)
+    vh.log(at.x, at.y, at.z)
+
+= vh.find_model
+    local car = vh.nearby_vehicles()[1]
+    local name = car and vh.model_name(vh.model_key(car))
+    local key, kind = nil, nil
+    if name then key, kind = vh.find_model(name) end
+    vh.log(key and kind or "no such model")
+
+= vh.model_key
+! nil for something that is gone.
+    local car = vh.nearby_vehicles()[1]
+    if car then vh.log(vh.model_key(car)) end
+
+= vh.model_name
+    local car = vh.nearby_vehicles()[1]
+    local name = car and vh.model_name(vh.model_key(car))
+    vh.log(name or "no car here, or a model without a name")
+
+= vh.spawn_object
+! nil when experimental spawning is off or the game made none: always look.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local key = vh.find_model("the name of a thing in the library")
+    local thing = key and vh.spawn_object(key, at)
+    if thing then vh.release(thing) end
+
+= vh.ask_object 1.1
+! The game goes on meanwhile, and so does your mod. nil with a word: "off", "full", "busy" (eight are on their way) or "no". In testing: not seen in the game yet.
+    vh.after(0, function()
+      local ticket = vh.ask_object(vh.find_model("the name of a thing in the library"), {x = 100, y = 200, z = 11})
+      local thing, why = nil, "waiting"
+      while ticket and why == "waiting" do vh.wait(1) thing, why = vh.asked_object(ticket) end
+      if thing then vh.log("there it stands") end
+    end)
+
+= vh.asked_object 1.1
+! "waiting" until the game has the model, which can take seconds. The thing, or "no", is told once.
+    local ticket = vh.ask_object(vh.find_model("the name of a thing in the library"), {x = 100, y = 200, z = 11}) or 0
+    local thing, why = vh.asked_object(ticket)
+    if not thing and why ~= "waiting" then vh.log("the game has none") end
+
+= vh.spawn_ped
+! nil when experimental spawning is off or the game made nobody: always look.
+    local somebody = vh.nearby_people()[1]
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local twin = somebody and vh.spawn_ped(vh.model_key(somebody), {x = at.x + 2, y = at.y, z = at.z})
+    if twin then vh.release(twin) end
+
+= vh.spawn_vehicle
+! nil when experimental spawning is off or the game made none: always look.
+    local near = vh.nearby_vehicles()[1]
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local car = near and vh.spawn_vehicle(vh.model_key(near), {x = at.x + 4, y = at.y, z = at.z}, math.rad(90))
+    if car then vh.release(car) else vh.notify("No car could be made here") end
+
+= vh.add_part
+! The numbers of the parts come from vh.vehicle_parts of another car of the same model.
+    local cars = vh.nearby_vehicles()
+    local one, two = cars[1], cars[2]
+    if one and two and vh.model_key(one) == vh.model_key(two) then
+      for _, part in ipairs((vh.vehicle_parts(one))) do vh.add_part(two, part) end
+    end
+
+= vh.give_weapon
+    vh.give_weapon(me, "weapon_pistol")
+
+= vh.remove_part
+    local car = vh.nearby_vehicles()[1]
+    local parts = car and vh.vehicle_parts(car)
+    if parts and parts[1] then vh.remove_part(car, parts[1]) end
+
+= vh.hands_up
+    local ped = vh.nearby_people()[1]
+    if ped and not vh.story_person(ped) then vh.hands_up(ped, 5000) end
+
+= vh.go_limp 1.1
+! In testing. The second answer says why not, in a word: those of vh.throw, or that the game refused it. Yes means taken on, not fallen: look with IS_PED_RAGDOLL a moment later.
+! They get up by themselves when the time is over. "relax" sinks down, "script" fights for balance, "plain" is a simple fall.
+    local ped = vh.nearby_people()[1]
+    if ped then vh.log(vh.go_limp(ped, 1500, 3000)) end
+
+= vh.anim_play 1.1
+! In testing. Ask for the dictionary first (STREAMING::REQUEST_ANIM_DICT with vh.joaat of its name): until HAS_ANIM_DICT_LOADED says yes the answer is false, "not loaded".
+! End it with TASK::STOP_ANIM_TASK. In flags, 1 plays it again and again; ms is how long, -1 without an end of its own.
+    local dict = "gameplay@behaviors@tripping@unarmed@run"
+    local ped = vh.nearby_people()[1]
+    if ped then vh.log(vh.anim_play(ped, dict, "fwd_001", -1, 0)) end
+
+= vh.session
+! Keep it beside what holds only until the game is closed.
+    if vh.store.get("session") ~= vh.session() then vh.log("a new start of the game") end
+    vh.store.set("session", vh.session())
+
+= vh.vehicle_parts
+    local car = vh.nearby_vehicles()[1]
+    if car then
+      local parts, complete = vh.vehicle_parts(car)
+      vh.log(#parts .. (complete and " parts" or " parts at least"))
+    end
+
+= vh.page
+    local shop = vh.page("My shop")
+    shop:info("Nothing here yet")
+
+= page:action
+    page:action("Say hello", function() vh.notify("Hello") end)
+
+= page:toggle
+! It is not kept over a restart: use vh.settings for that, or the store.
+    page:toggle("Sound", true, function(on) vh.log(on) end)
+
+= page:choice
+    page:choice("Side", {"left", "right"}, 2, function(n) vh.log("option " .. n) end)
+
+= page:slider
+! low, high and step have to give at most 201 values, else it is an error.
+    page:slider("Pay", 50, 500, 50, 200, function(value) vh.log(value) end, "$")
+
+= page:section
+    page:section("Work")
+
+= page:info
+    page:info("Sit in a car first.")
+
+= page:status
+! Its function runs twice a second while the page is on the screen: keep it short.
+    page:status("Money", function() return "$" .. (vh.cash() or 0) end)
+
+= page:link
+    local more = vh.page("More")
+    page:link("More of it", more)
+
+= page:help
+    page:toggle("Sound", true)
+    page:help("A tone with each message.")
+
+= page:no_profile 1.1
+! For switches that start something now, such as "On duty". Rows of vh.settings are always part of a profile.
+    page:toggle("On duty", false, function(on) vh.log(on) end)
+    page:no_profile()
+
+= page:set
+    local row = page:toggle("Lights", false)
+    page:set(row, true)
+
+= page:key
+! A key somebody else needs is refused as the first one. nil: the player chooses.
+    page:key("wave", "Key for hello", nil, function() vh.notify("Hello") end)
+
+= page:settings
+! New mods better use vh.settings: it stays out of the store and is part of a profile.
+    local cfg = page:settings({{id = "sound", label = "Sound", default = true}}, function(id, value) vh.log(id, value) end)
+    vh.log(cfg.sound)
+
+= page:clear
+    page:info("old")
+    page:clear()
+    page:info("new")
+
+= page:title
+    page:title("Closed until tomorrow")
+
+= page:open
+    page:action("Show me", function() page:open() end)
+
+= vh.back
+    page:action("Done", function() vh.back() end)
+
+= vh.open_page
+! False when the menu cannot open now. A title none of your pages has is an error.
+    local list = vh.page("My list")
+    list:info("Empty")
+    if not vh.open_page("My list") then vh.notify("Not now") end
+
+= vh.open_wardrobe 1.1
+    page:action("Change clothes", function()
+      if not vh.open_wardrobe() then vh.notify("Not now") end
+    end)
+
+= vh.ask_text
+    page:action("Name it", function()
+      vh.ask_text("Name of the boat", "Marlin", function(text) vh.notify("Welcome aboard the " .. text) end)
+    end)
+
+= vh.row
+! It answers nil and a reason when there is no such row, when it is risky, or when it asks a question: nothing was done then.
+    local ok, state = vh.row("Wanted", "Never wanted")
+    if not ok then vh.log("not used: " .. tostring(state)) end
+
+= vh.row_state
+    local ok, state = vh.row_state("Wanted", "Never wanted")
+    vh.log(ok and tostring(state) or "no such row")
+
+= vh.widget_look
+! Ask the player before you change how their displays look, and keep what it was.
+    local was = vh.widget_look("all")
+    if was then vh.log(was.size, was.opacity, was.design) end
+
+= vh.shown
+    vh.on_frame(function()
+      if vh.shown("speed") then return end          -- the player has a speedometer already
+      vh.draw_text("52", 0.9, 0.9, 0.04, 0xFFFFFFFF, 2)
+    end)
+
+= vh.hotkey
+! A number in place of a name is an error. Better use page:key: the player can change that one.
+    vh.hotkey("F11", function() vh.notify("F11") end)
+    vh.hotkey("F11", nil)
+
+= vh.key_code
+    vh.log(vh.key_code("F11"))        -- 122
+    vh.log(vh.key_code("NO_KEY"))     -- nil
+
+= vh.key_down
+    vh.every(100, function() if vh.key_down("SPACE") then vh.log("held") end end)
+
+= vh.settings 1.1
+! What is wrong in the list is an error that names the entry. A kept value that no longer fits (another range, an option that is gone) becomes the default.
+    local cfg = vh.settings{
+      {label = "Work"},
+      {id = "pay", label = "Pay", min = 50, max = 500, step = 50, default = 200, unit = "$"},
+      {id = "who", label = "Who calls", options = {{"any", "Everybody"}, {"friends", "Only friends"}}},
+      {id = "loud", label = "Ring", default = true, help = "A tone with each call."},
+      {id = "tone", label = "Which tone", options = {"short", "long"}, when = "loud"},
+      changed = function(id, value) vh.log(id, value) end,
+    }
+    if cfg.loud then vh.log("rings " .. cfg.tone) end
+
+= vh.bundle 1.1
+! A part whose folder is missing is left out, and the log says so. A mod has one bundle.
+    vh.bundle{title = "Harbour",
+      {area = "Work"},
+      {id = "fishing", name = "Fishing", on = true, about = "Catch something and sell it."},
+      {id = "ferry", name = "Ferry", about = "Take people across."},
+    }
+
+= vh.read_file
+! nil and a reason: the file is there, but held by another program. Do not write over it then.
+    local text, why = vh.read_file("list.txt")
+    if text then vh.log(#text) elseif why then vh.log("later: " .. why) else vh.log("there is none yet") end
+
+= vh.write_file
+! A name that is not allowed, or a file that cannot be written, is an error.
+    vh.write_file("list.txt", "first line\n")
+
+= vh.json.encode
+    vh.log(vh.json.encode({name = "Marlin", seats = 4}))
+
+= vh.json.decode
+    local boat, why = vh.json.decode('{"name": "Marlin"}')
+    vh.log(boat and boat.name or "not readable: " .. why)
+
+= vh.save_state 1.1
+! nil means that it is not clear yet, not that there is no save. The event save_loaded brings the same table after each load.
+    local save = vh.save_state()
+    if save then vh.log("the stores belong to " .. save.from .. ", day " .. tostring(save.day)) end
+
+= vh.store.get
+    local times = vh.store.get("times", 0)
+    vh.log(times)
+
+= vh.store.set
+! Functions, entities and tables with mixed keys are an error.
+    vh.store.set("times", vh.store.get("times", 0) + 1)
+
+= vh.store.delete
+    vh.store.delete("times")
+
+= vh.store.keys
+    for _, key in ipairs(vh.store.keys()) do vh.log(key) end
+
+= vh.store.clear
+! It empties what the player has reached: ask first, with vh.decide.
+    vh.store.clear()
+
+= vh.note
+    vh.note{kind = "receipt", title = "Harbour", text = "Two hours of parking", amount = "$8"}
+
+= vh.task_line
+! It goes by itself after a second: tell it again from vh.every.
+    vh.every(500, function() vh.task_line("ferry", {left = "Take them across", mid = "3 min", right = "$80", progress = 0.4}) end)
+
+= vh.prompt
+! on_use runs each time. Close it yourself when it is used up.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local id
+    id = vh.prompt{text = "Buy a ticket", price = "$5", at = at, on_use = function()
+      vh.note_close(id)
+      vh.notify("One ticket")
+    end}
+
+= vh.talk
+! Only the id you wait for is a yes. nil comes with a reason: closed, timeout, gone, scene, unseen, read.
+    vh.talk{name = "Seller", text = "Fresh oranges!", options = {{id = "buy", text = "Two, please", right = "$4"}, {id = "no", text = "No, thanks"}},
+      on_answer = function(id) if id == "buy" then vh.notify("Two oranges") end end}
+
+= vh.call
+    vh.call{name = "Harbour", text = "Your boat is ready. Will you come?", yes = "On my way", no = "Tomorrow",
+      on_answer = function(id) if id == "yes" then vh.notify("They wait at pier four") end end}
+
+= vh.decide
+    vh.decide{title = "Sell the boat", text = "You cannot get it back.", confirm = "Sell", cancel = "Keep it",
+      options = {{id = "fast", text = "Now", right = "$900"}, {id = "slow", text = "Within a week", right = "$1,400"}},
+      on_answer = function(id) if id then vh.log("sold: " .. id) end end}
+
+= vh.note_close
+    local id = vh.call{name = "Harbour", text = "Hello?", on_answer = function() end}
+    if id then vh.note_close(id) end
+
+= vh.note_keys
+    local yes, no, use = vh.note_keys()
+    vh.log(yes, no, use)
+
+= vh.guide
+    vh.guide({"Go to the *harbour*.", "Talk to somebody there."}, "Fishing")
+
+= vh.hud.hint
+! A text of more than 255 bytes is an error here, it is not cut.
+    vh.hud.hint("Press the key again to stop.", "Fishing", 5)
+
+= vh.hud.tip
+    vh.hud.tip("Fish bite better at dawn")
+
+= vh.hud.toast
+    vh.hud.toast("Caught one")
+
+= vh.hud.clear
+    local id = vh.hud.hint("Hold still")
+    if id then vh.hud.clear(id) end
+
+= vh.game_screens 1.1
+! nil means that the game cannot be asked right now, not that no screen is open.
+    local open = vh.game_screens()
+    if open then vh.log("open: " .. table.concat(open, ", ")) end
+
+= vh.screen 1.1
+! Nothing opens yet: keep the key and call vh.screen_open. nil when there is no room left.
+    local stall = vh.screen{id = "stall", name = "Fruit stall", look = "shelf", icon = "bag", view = function()
+      return {title = "Fruit", {kind = "button", text = "Mango", price = 3, on = function() vh.notify("One mango") end}}
+    end}
+    vh.log("the key of the screen: " .. tostring(stall))
+
+= vh.screen_open 1.1
+! It may be refused, in a mission or with the police behind you: then the answer is false and the reason in words.
+    local board = vh.screen{id = "board", name = "Board", look = "counter", view = function() return {title = "Today", "Nothing new"} end}
+    local ok, why = vh.screen_open(board)
+    if not ok then vh.log("the board stays closed: " .. tostring(why)) end
+
+= vh.screen_refresh 1.1
+    local count = 0
+    local counter = vh.screen{id = "counter", name = "Counter", look = "machine", view = function() return {title = "Counted: " .. count} end}
+    count = count + 1
+    vh.screen_refresh(counter)
+
+= vh.screen_close 1.1
+! It closes the game's own screen underneath as well, as if the player had left. Your on_close is called.
+    local till = vh.screen{id = "till", name = "Till", look = "machine", view = function() return {title = "Till"} end, on_close = function(why) vh.log("closed: " .. why) end}
+    vh.screen_close(till)
+
+= vh.meter
+! A value outside 0 to 1 or a longer name is an error.
+    if not vh.meter("bait", "Bait", 0.6) then vh.log("no room for another bar") end
+    vh.meter("bait")
+
+= vh.dim
+    vh.dim(1, 400, "Two hours later")
+    vh.after(2000, function() vh.dim(0, 400) end)
+
+= vh.phone_app
+! False when the phone has no room left.
+    vh.phone_app{id = "harbour", name = "Harbour", icon = "globe", colour = 0x2D7DD2, view = function(path)
+      return {title = "Harbour", {text = "Boats", right = "3"}, {kind = "button", text = "Call them", on = function() vh.notify("It rings") end}}
+    end}
+
+= vh.phone_remove
+    vh.phone_remove("harbour")
+
+= vh.phone_badge
+    vh.phone_app{id = "harbour", name = "Harbour", view = function() return {title = "Harbour"} end}
+    vh.phone_badge("harbour", 2)
+
+= vh.phone_open
+! False while the apps on the phone are not open.
+    vh.phone_app{id = "harbour", name = "Harbour", view = function() return {title = "Harbour"} end}
+    if not vh.phone_open("harbour") then vh.log("the phone is away") end
+
+= vh.phone_call 1.1
+! nil while the phone is away. An id does not mean that somebody answers: on_answer hears it.
+    local spec = {name = "Harbour", icon = "call", text = "Your boat is ready. Shall we bring it?", options = {{id = "yes", text = "Yes, please"}, {id = "no", text = "Not today"}}, seconds = 30,
+      on_answer = function(id, why) vh.log(id or why) end}
+    if not vh.phone_call(spec) then vh.log("the phone is away: ask with vh.call") end
+
+= vh.delete
+! Only what this mod made. False when it is gone already.
+    local near = vh.nearby_vehicles()[1]
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local car = near and vh.spawn_vehicle(vh.model_key(near), {x = at.x + 4, y = at.y, z = at.z})
+    if car then vh.delete(car) end
+
+= vh.release
+! From interface 1.1 on a no comes with a second answer that says why. 1.0 gives only false.
+    local near = vh.nearby_vehicles()[1]
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local car = near and vh.spawn_vehicle(vh.model_key(near), {x = at.x + 4, y = at.y, z = at.z})
+    vh.on_stop(function() if car then vh.release(car) end end)
+
+= vh.take_back 1.1
+! Only what this mod released itself, and only while it still waits: false, "gone" once the menu has removed it.
+    local near = vh.nearby_vehicles()[1]
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local boat = near and vh.spawn_vehicle(vh.model_key(near), {x = at.x + 4, y = at.y, z = at.z})
+    if boat and vh.release(boat) then vh.log(vh.take_back(boat)) end
+
+= vh.adopt 1.1
+! The second answer says why not: "story" and "mission" mean leave them alone, "taken" that another mod holds them.
+! What you adopted cannot be deleted with vh.delete. vh.release gives it back to the game.
+    local ped = vh.nearby_people()[1]
+    local ok, why = vh.adopt(ped)
+    if ok then vh.after(5000, function() vh.release(ped) end) else vh.log("not adopted: " .. tostring(why)) end
+
+= vh.throw
+! The second answer says why not, in a word.
+    local car = vh.nearby_vehicles()[1]
+    if car then vh.throw(car, 0, 0, 5) end
+
+= vh.aimed_entity
+    local target = vh.aimed_entity(500)
+    vh.log(target and tostring(target) or "aims at nobody")
+
+= vh.nearby_people
+    for _, ped in ipairs(vh.nearby_people(20, 5)) do
+      if not vh.story_person(ped) then vh.log(tostring(ped)) end
+    end
+
+= vh.nearby_vehicles
+    vh.log(#vh.nearby_vehicles(30) .. " cars near you")
+
+= vh.ray 1.1
+! It costs more than most calls: one or two a picture. Nil also means that the place is not loaded yet. In testing: not seen in the game yet.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local floor = vh.ray(at, {x = at.x, y = at.y, z = at.z - 3}, {ignore = me, what = "world+things"})
+    if floor and floor.nz > 0.7 then vh.log("the floor is " .. floor.far .. " m below") end
+
+= vh.water_at 1.1
+! Several questions to the game in one call: ask it now and then, not in every picture. In testing: not seen in the game yet.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    if vh.has("water_at") and vh.water_at({x = at.x + 10, y = at.y, z = at.z}) then vh.log("there is water ten metres east of you") end
+
+= vh.model_size 1.1
+! Measured from the middle of the thing. Ask once for each model and keep the answer. In testing: not seen in the game yet.
+    local low, high
+    if car then low, high = vh.model_size(vh.model_key(car)) end
+    if low then vh.log("It is " .. high.y - low.y .. " m long") end
+
+= vh.road_near
+! The direction is in degrees: math.rad(heading) for vh.spawn_vehicle.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local road, heading = vh.road_near(at)
+    if road then vh.log(road.x, road.y, heading) end
+
+= vh.street
+    local road, _, area = vh.street(vh.native("ENTITY::GET_ENTITY_COORDS", me, true))
+    vh.log(road or "no street", area or "")
+
+= vh.gps_route
+    local route = vh.gps_route(200)
+    if route and route[1] then vh.log(#route .. " points") end
+
+= vh.doors_near
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    for _, door in ipairs(vh.doors_near(at.x, at.y, at.z, 20) or {}) do vh.log(door.id, door.locked) end
+
+= vh.door_lock
+! Give the door back in vh.on_stop.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local door = (vh.doors_near(at.x, at.y, at.z, 10) or {})[1]
+    if door then
+      vh.door_lock(door.id, true)
+      vh.on_stop(function() vh.door_lock(door.id, door.locked) end)
+    end
+
+= vh.places_near 1.1
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    for _, place in ipairs(vh.places_near(at.x, at.y, at.z, 40) or {}) do vh.log(place.id, place.shut) end
+
+= vh.place_open 1.1
+! Shut the place again in vh.on_stop.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local place = (vh.places_near(at.x, at.y, at.z, 30) or {})[1]
+    if place and place.shut then
+      vh.place_open(place.id, true)
+      vh.on_stop(function() vh.place_open(place.id, false) end)
+    end
+
+= vh.hazard_lights 1.1
+! The second answer is "light" (the car's own hazard light) or "turns" (left and right one after the other), and only then the reason of a no.
+    local car = vh.native("PED::GET_VEHICLE_PED_IS_USING", me, false)
+    if car then vh.hazard_lights(car, true) end
+
+= vh.horn 1.1
+! The answer says that the horn was asked for. The game does not tell whether it sounds, and may keep the horn of an empty car silent.
+    local car = vh.native("PED::GET_VEHICLE_PED_IS_USING", me, false)
+    if car then vh.horn(car, "twice") end
+
+= vh.car_mine 1.1
+! Say it each time you have made or found the vehicle again. The word is the same for this one car for ever, also in another save: keep a random one with it.
+    local car = vh.native("PED::GET_VEHICLE_PED_IS_USING", me, false)
+    if car then vh.car_mine(car, "7f3a-1") end
+
+= vh.car_picture 1.1
+! nil until the player has walked away from the car once, and while the player has the pictures switched off: show the picture of the model then.
+    local picture = vh.car_picture("7f3a-1") or "sfb1000"
+    vh.log(picture)
+
+= vh.face_picture 1.1
+! Only after the player pressed something. Set the scene first (camera, light, a plain wall behind them), then "take", then ask again now and then until it is no longer "busy". The picture stays on this PC and the mod never gets it: write the same name into `face` of a card. In testing: not seen in the game yet.
+    local is, why = vh.face_picture("lucia")
+    vh.log(is, why)
+
+= vh.paint_colour 1.1
+! The colour of the paint alone. A wrap, rust and dirt are not in it, and under some kinds of paint the car may look silver all the same.
+    local car = vh.nearby_vehicles()[1]
+    local paint = car and vh.native("_UNNAMED::_GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY", car, vh.joaat("paint1_colour"))
+    local colour = paint and paint > 0 and vh.paint_colour(paint)
+    vh.log(colour and string.format("#%06X", colour) or "not known")
+
+= vh.weapon
+    vh.log(vh.weapon(me) == vh.joaat("weapon_unarmed") and "bare hands" or "armed")
+
+= vh.hit_bone
+    vh.log(vh.hit_bone(me) or "never hit")
+
+= vh.wears
+    vh.log(#(vh.wears(me) or {}) .. " pieces")
+
+= vh.outfit
+    local outfit = vh.outfit(me)
+    if outfit and outfit.uniform == "police" then vh.log("dressed as an officer") end
+
+= vh.wear_uniform 1.1
+! Take it off again in vh.on_stop.
+    local ok, why = vh.wear_uniform("fire")
+    if not ok then vh.notify("No uniform: " .. why) end
+    vh.on_stop(function() vh.wear_own() end)
+
+= vh.wear_own 1.1
+    vh.wear_own()
+
+= vh.story_person
+    local ped = vh.nearby_people()[1]
+    if ped and vh.story_person(ped) then vh.log("leave them alone") end
+
+= vh.say
+! True says that the game took the line, not that this voice has it.
+    local ped = vh.nearby_people()[1]
+    if ped then vh.say(ped, "greet") end
+
+= vh.speaking
+    local ped = vh.nearby_people()[1]
+    if ped and not vh.speaking(ped) then vh.say(ped, "greet") end
+
+= vh.last_line
+    local ped = vh.nearby_people()[1]
+    local number, name = nil, nil
+    if ped then number, name = vh.last_line(ped) end
+    vh.log(name or number or "nothing yet")
+
+= vh.hush
+    local ped = vh.nearby_people()[1]
+    if ped then vh.hush(ped) end
+
+= vh.lines
+    for i, line in ipairs(vh.lines()) do if i <= 3 then vh.log(line.say, line.heard) end end
+
+= vh.cash
+! nil while the game does not tell, for example during a load. That is not 0.
+    local money = vh.cash()
+    if money and money >= 50 then vh.log("enough") end
+
+= vh.bank
+    vh.log(vh.bank() or "not known now")
+
+= vh.cash_add
+! An amount outside the limits is an error; a booking that did not work is an answer: look at it.
+    local ok, why = vh.cash_add(150, "Courier job")
+    if not ok then vh.notify("Not paid: " .. why) end
+
+= vh.cash_take
+    local paid, why = vh.cash_take(5, "Bus ticket")
+    if paid then vh.notify("One ticket") else vh.notify("Not paid: " .. why) end
+
+= vh.bank_add
+    local ok, why = vh.bank_add(2500)
+    if not ok then vh.log(why) end
+
+= vh.bank_take
+! True says that the booking was accepted. It is on the account a moment later.
+    local ok, why = vh.bank_take(100)
+    if not ok then vh.log(why) end
+
+= vh.ledger 1.1
+! The list holds the newest entries, at most as many as you ask for. The second answer adds up all that fit.
+    local list, sums = vh.ledger{pot = "cash", max = 5}
+    for _, e in ipairs(list) do vh.log(e.mod, e.sum, e.why) end
+    vh.log("all mods together: " .. sums.cash)
+
+= vh.ledger_note 1.1
+! It is a note and moves no money. For a booking the menu writes the entry itself.
+    vh.ledger_note("tied", 500, "Bail")
+    vh.ledger_note("tied", -500, "Bail")
+
+= vh.give_item
+    local food = vh.goods("food")
+    if food and food[1] then vh.give_item(food[1].hash, 1) end
+
+= vh.take_item
+    local food = vh.goods("food")
+    if food and food[1] and vh.take_item(food[1].hash) then vh.log("eaten: " .. food[1].name) end
+
+= vh.mission
+! nil: it cannot tell. Treat that like a yes when you would disturb.
+    if vh.mission() == false then vh.log("free") end
+
+= vh.units
+    local metres = 1500
+    vh.log(vh.units() == "metric" and metres / 1000 .. " km" or string.format("%.1f mi", metres / 1609.34))
+
+= vh.scene
+    local now, way = vh.scene()
+    vh.log(now or "nothing special", way or "")
+
+= vh.speedometer_cruise
+    if vh.speedometer_cruise() then vh.log("the menu holds the speed") end
+
+= vh.goods
+! nil, "reading" in the first moments after the start: wait for the event goods_changed. A word that is no group is an error.
+    local cards, why = vh.goods("cards")
+    vh.log(cards and #cards or why)
+
+= vh.carried 1.1
+! nil, "reading" in the first moments after the start. Ask now and then, not in every frame.
+    for _, c in ipairs(vh.carried() or {}) do vh.log(c.n .. " x " .. c.name) end
+
+= vh.weather 1.1
+    local sky = vh.weather()
+    if sky and sky.next_name then vh.log(sky.next_name .. " is coming") end
+
+= vh.weather_name
+    vh.log(vh.weather_name(vh.joaat("RAIN")) or "no words for it")
+
+= vh.marker_add
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    local id = vh.marker_add(at, "objective")
+    if id then vh.after(5000, function() vh.marker_remove(id) end) end
+
+= vh.marker_add_for
+    local car = vh.nearby_vehicles()[1]
+    local id = car and vh.marker_add_for(car, "friendly")
+    if id then vh.log("marked") end
+
+= vh.marker_remove
+    local id = vh.marker_add({x = 0, y = 0, z = 0})
+    if id then vh.log(vh.marker_remove(id)) end
+
+= vh.marker_colour
+    local id = vh.marker_add({x = 0, y = 0, z = 0})
+    if id then vh.marker_colour(id, "gold") end
+
+= vh.marker_move
+    local id = vh.marker_add({x = 0, y = 0, z = 0})
+    if id then vh.marker_move(id, {x = 100, y = 0, z = 0}) end
+
+= vh.marker_name
+! A text of your own is not possible: the game shows only names it has. Take the key of one from its text table.
+    local id = vh.marker_add({x = 0, y = 0, z = 0})
+    if id then vh.marker_name(id, "KEY_OF_A_NAME") end
+
+= vh.marker_scale
+    local id = vh.marker_add({x = 0, y = 0, z = 0})
+    if id then vh.marker_scale(id, 1.5) end
+
+= vh.marker_sprite
+    local id = vh.marker_add({x = 0, y = 0, z = 0})
+    if id then vh.marker_sprite(id, "BLIP_EMOJI_FIRE") end
+
+= vh.world_to_screen
+    vh.on_frame(function()
+      local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+      local x, y = vh.world_to_screen(at.x, at.y, at.z + 1)
+      if x then vh.draw_text("You", x, y, 0.02, 0xFFFFFFFF, 1) end
+    end)
+
+= vh.draw_over
+    vh.on_frame(function()
+      local shop = {x = -2654.6, y = -3530.5, z = 14}
+      local x, y = vh.world_to_screen(shop.x, shop.y, shop.z)
+      if x and vh.draw_over(shop.x, shop.y, shop.z) then
+        vh.draw_icon("bag", x, y, 0.03, 0xFFFFFFFF, 0x2EA66FFF)
+        vh.draw_over()                                 -- the rest stands still on the screen
+      end
+    end)
+
+= vh.draw_as
+    vh.on_frame(function()
+      vh.draw_as("warning")
+      vh.draw_text("The brakes are gone", 0.5, 0.2, 0.03, 0xEB5757FF, 1)
+    end)
+
+= vh.draw_rect
+    vh.on_frame(function() vh.draw_rect(0.4, 0.05, 0.2, 0.01, 0x4FD1B5FF) end)
+
+= vh.draw_text
+    vh.on_frame(function() vh.draw_text("12 of 20", 0.5, 0.07, 0.022, 0xFFFFFFFF, 1) end)
+
+= vh.draw_icon
+    vh.on_frame(function() vh.draw_icon("anchor", 0.5, 0.5, 0.04, 0xFFFFFFFF, 0x101418C0) end)
+
+= vh.draw_mark
+    vh.on_frame(function() vh.draw_mark(0.5, 0.5, 0.03, 45, 0xF2C94CFF) end)
+
+= vh.draw_arrow
+    vh.on_frame(function() vh.draw_arrow(0.5, 0.2, 0.05, 90, 0.8) end)
+
+= vh.draw_arrow3d
+    vh.on_frame(function()
+      local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+      vh.draw_arrow3d(at.x, at.y + 3, at.z, 0, {size = 1, color = "mint"})
+    end)
+
+= vh.map_places 1.1
+! Each call takes the place of the last list with this key. Give a list when it changes, not in every frame. False: more than 12,000 places of all mods together, or a version of the game whose map cannot be drawn on.
+    vh.map_places("stands", {{name = "Sal's Ice", x = 120, y = -340, icon = "cup", colour = "orange", group = "Ice cream", note = "usually open until 20:00", inside = false}})
+    vh.on_stop(function() vh.map_places("stands", nil) end)
+
+= vh.hold_camera 1.1
+! It ends by itself when you do not ask again in time, and the player stands still while it runs. Angles are radians. Nil with a reason: another camera is on, or the game gives none. In testing: not seen in the game yet.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    vh.on_frame(function()
+      if not looking then return end
+      local c = vh.hold_camera({x = at.x, y = at.y, z = at.z + 0.7, reach = 15}, 500)
+      if not c or vh.key_down("ESCAPE") then looking = false vh.hold_camera(nil) end
+    end)
+
+= vh.play_camera 1.1
+! Call it with true before the time is over, or it ends by itself. The menu moves the camera, so draw nothing that has to follow it. Nil with a reason: too far away, a mission, another camera. In testing: not seen in the game yet.
+    local at = vh.native("ENTITY::GET_ENTITY_COORDS", me, true)
+    rides = vh.play_camera({points = {{x = at.x - 6, y = at.y - 6, z = at.z + 1, yaw = -0.8, ms = 4000}, {x = at.x + 6, y = at.y - 6, z = at.z + 2, yaw = 0.8, lens = 35}}, bars = 2.39}) ~= nil
+    vh.on_frame(function()
+      if not rides then return end
+      local c = vh.play_camera(true, 500)
+      if not c or c.done or vh.key_down("ESCAPE") then rides = false vh.play_camera(nil) end
+    end)
+
+= vh.camera_path 1.1
+! Arithmetic only, but not little of it: once after a change, not in every picture. In testing.
+    local way = vh.camera_path({points = {{x = 0, y = 0, z = 5, ms = 3000}, {x = 10, y = 0, z = 5}, {x = 10, y = 10, z = 8}}}, 40)
+    for _, p in ipairs(way.places) do vh.log(p.ms .. " ms: " .. p.x .. ", " .. p.y) end
+
+= vh.hold_lights 1.1
+! Each call replaces the lights of your last one: always give all of them. Each part of a bundle has lights of its own. A place that is missing is an error; a number outside of its bounds or more than 16 lights of all mods together only give false.
+    local fire = {{x = 100, y = 200, z = 11, r = 255, g = 140, b = 50, range = 7, intensity = 3}}
+    local timer = vh.every(300, function() vh.hold_lights(fire, 600) end)
+    vh.after(60000, function() vh.cancel(timer) vh.hold_lights({}) end)

@@ -16,6 +16,7 @@ struct BridgeRun {
     double was = 0;
     std::string opened;
     ULONGLONG openedAt = 0;
+    bool mapOurs = false;  // the test asked the game for its map and has not closed it yet
     std::thread guard;                      // closes the map when the script stands still under it
 } g_bridgeRun;
 std::atomic<bool> g_bridgeGuard{false};
@@ -25,6 +26,10 @@ void bridgeEnd() {
     g_bridgeGuard = false;
     if (r.guard.joinable()) r.guard.join();
     if (!r.on) return;
+    if (std::exchange(r.mapOurs, false) && vhgame::pageOpen()) {  // a stop while the map the test opened is up: it left it open until 2026-12-26
+        std::string why;
+        if (!vhgame::close(&why)) line("bridge: closing after the end of the run: " + why);
+    }
     if (r.key) {
         std::string why;
         if (!vhgame::set(r.key, r.was, &why)) line("bridge: a setting could not be put back: " + why);
@@ -166,6 +171,7 @@ void addBridgeFlip(uint32_t key, const char* name, BOOL (*says)()) {
         const std::string title = std::string("Game settings: ") + name;
         if (t == 0) {
             why.clear(), changed = back = -1;
+            vhgame::holdTips(false);  // our own row lets go first; while the test holds the teller it takes nothing
             if (!vhgame::get(key, &r.was)) return result(rehearsal() ? SKIP : FAIL, title, "not readable"), true;
             r.on = true, vhgame::g_teller.hold = true;  // nothing of it is handed to the game
             natives[0] = says() ? 1 : 0;
@@ -222,7 +228,7 @@ void addBridge() {
             const int pause = vhgame::keyOf(vhgame::PAGE_PAUSE);
             asked = vhgame::open(vhgame::PAGE_MAP, &why);
             if (!asked) return result(gameInFront() ? FAIL : SKIP, "Game map: opens", why), true;
-            g_bridgeGuard = true;
+            g_bridgeGuard = true, r.mapOurs = true;
             if (r.guard.joinable()) r.guard.join();
             r.guard = std::thread([pause] {
                 for (int i = 0; i < 1600 && g_bridgeGuard; ++i) Sleep(20);  // 32 s
@@ -246,7 +252,7 @@ void addBridge() {
         BridgeRun& r = g_bridgeRun;
         if (!r.openedAt) return true;
         static std::string why;
-        if (t == 0) { why.clear(); if (!vhgame::close(&why)) line("bridge: closing: " + why); g_bridgeGuard = false; return false; }
+        if (t == 0) { why.clear(); r.mapOurs = false; if (!vhgame::close(&why)) line("bridge: closing: " + why); g_bridgeGuard = false; return false; }
         if (vhgame::pageOpen() && t < 8000) return false;
         result(!vhgame::pageOpen() ? PASS : FAIL, "Game map: closes", !vhgame::pageOpen() ? fmt("back in the game after %.1f s", static_cast<double>(t) / 1000.0) : "still open after 8 s" + (why.empty() ? "" : ": " + why));
         return true;

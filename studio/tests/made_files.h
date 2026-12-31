@@ -10,8 +10,10 @@
 #include <string>
 #include <vector>
 
+#include "game_files.h"
 #include "model.h"
 #include "model_index.h"
+#include "pieces.h"
 #include "space.h"
 #include "support/temp_folder.h"
 
@@ -30,6 +32,7 @@ struct Geometry {
     std::vector<Vec3> at, normal;  // normal empty: the slot is absent
     std::vector<uint8_t> part;     // empty: all 0
     std::vector<uint32_t> bone;    // empty: all 0
+    std::vector<uint8_t> zone;     // of a finish; empty: all 0
     std::vector<uint32_t> index;
     uint32_t shader = 0x4AA38282;
     Places places = Places::packed2;
@@ -123,7 +126,7 @@ inline uint64_t putGeometry(Parts& p, const Geometry& g) {
             }
         });
     }
-    slot(24, 4, 0x1C, [&](size_t v, size_t at) { set(d, at, 0x00112233u | static_cast<uint32_t>(g.part.empty() ? 0 : g.part[v]) << 24); });
+    slot(24, 4, 0x1C, [&](size_t v, size_t at) { set(d, at, 0x00112233u | static_cast<uint32_t>(g.part.empty() ? 0 : g.part[v]) << 24 | static_cast<uint32_t>(g.zone.empty() ? 0 : g.zone[v]) << 10); });
 
     // triangles: groups of 42, each with references of its own
     const size_t triangles = g.index.size() / 3, groups = (triangles + 41) / 42;
@@ -303,6 +306,13 @@ private:
     std::vector<studio::ItemRow> items_;
     std::vector<studio::PartRow> parts_;
 };
+
+// The way the menu names a model: by its place and the key of its name.
+inline VsPiece piece(const studio::FileRow& row, uint8_t kind, uint32_t bone = 0) {
+    VsPiece p{};
+    p.key = studio::keyOf(row.name), p.page = row.page, p.packed = row.packed, p.system = row.system, p.graphics = row.graphics, p.archive = row.archive, p.kind = kind, p.bone = bone;
+    return p;
+}
 
 // ---------------------------------------------------------------- shapes
 // A box with four vertices and one normal per side. Added to the geometry.

@@ -29,12 +29,14 @@ struct Fake {
         return takes.count(name) != 0;
     }
     void heldButtons(const Press&) { asked.push_back("held buttons"); }
+    bool keysOnPicture(const Press&) { return part("keys on a picture"); }
     bool rowKeyChosen(const Press&) { return part("key for a row"); }
     bool modKeyChosen(const Press&) { return part("key for a mod"); }
     bool secondKeyChosen(const Press&) { return part("second key"); }
     bool typedIntoRow(const Press&) { return part("name in a row"); }
     bool pausePage(const Press&) { return part("pause menu page"); }
     bool panels(const Press&) { return part("panels"); }
+    bool screens(const Press&) { return part("screens"); }
     bool phone(const Press&) { return part("phone"); }
     bool toldToMods(const Press&) { return part("mods"); }
     bool rowKeys(const Press&) { return part("row keys"); }
@@ -64,9 +66,9 @@ struct Fake {
     }
 };
 
-const std::vector<std::string> kOpen = {"key for a row", "key for a mod", "second key", "name in a row", "trace pattern", "name of a model", "question",
+const std::vector<std::string> kOpen = {"keys on a picture", "key for a row", "key for a mod", "second key", "name in a row", "trace pattern", "name of a model", "question",
                                         "mod library", "vehicle studio", "wardrobe", "inspector", "search", "search of a catalogue"};
-const std::vector<std::string> kClosed = {"pause menu page", "panels", "phone", "mods", "row keys"};
+const std::vector<std::string> kClosed = {"pause menu page", "panels", "screens", "phone", "mods", "row keys"};
 
 std::vector<std::string> with(const char* first, std::vector<std::string> rest) {
     rest.insert(rest.begin(), first);
@@ -151,7 +153,12 @@ int main() {
         used.insert(builtIn(code));
     }
     check("the built-in keys, and no others", same && std::size(kBuiltIn) == keys.size());
-    check("every action has a key", used.size() == static_cast<size_t>(actCount));
+    check("every action has a key, and F4 stands for both that open the menu", used.size() == static_cast<size_t>(actCount) - 1);
+    int first = 0;
+    keepOneOpen(first, 'B');
+    check("the first key may go while there is a second", first == 0);
+    keepOneOpen(first, 0);
+    check("nobody is locked out", first == VK_F4);
 
     // The order. Nobody takes: everybody is asked once, in this order, then the menu's own keys.
     Fake f;
@@ -216,6 +223,33 @@ int main() {
     check("let go after the pad was switched off: nothing is held", !p.held[actRight] && p.give(VK_GAMEPAD_DPAD_RIGHT, true).empty());
     check("other keys are no buttons", Pad().change('A', false, true, true) == actNone && Pad().change(0, false, true, true) == actNone &&
                                            Pad().change(255, false, true, true) == actNone);
+
+    // The pad in a question and in the phone, which keep its buttons from the game.
+    same = true;
+    for (int code = 1; code < 256; ++code) {
+        const bool button = code >= VK_GAMEPAD_A && code <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT;
+        const int want = code == VK_GAMEPAD_DPAD_UP ? VK_UP : code == VK_GAMEPAD_DPAD_DOWN ? VK_DOWN : code == VK_GAMEPAD_DPAD_LEFT ? VK_LEFT : code == VK_GAMEPAD_DPAD_RIGHT ? VK_RIGHT :
+                         code == VK_GAMEPAD_A ? VK_RETURN : code == VK_GAMEPAD_B ? VK_ESCAPE : button ? 0 : code;
+        same = same && padAsKey(code) == want && padAsKey(code, VK_BACK) == (code == VK_GAMEPAD_B ? VK_BACK : want);
+    }
+    check("D-pad, A and B are arrows, Enter and the key that goes back; a key stays a key", same);
+
+    // The key that opened a window of a mod.
+    OpeningKey o;
+    using O = OpeningKey;
+    o.opened('I');
+    check("held down since it opened: nothing", o.press('I', true, true, false, false) == O::NOTHING);
+    check("another key", o.press('K', false, true, false, false) == O::NOTHING);
+    check("a text is typed: it is a letter", o.press('I', false, true, true, false) == O::NOTHING);
+    check("it closes the window", o.press('I', false, true, false, false) == O::CLOSES);
+    check("still held: the mod does not hear it, or the window opened anew", o.press('I', true, false, false, false) == O::HELD);
+    check("pressed again with the window shut: the mod's", o.press('I', false, false, false, false) == O::NOTHING && o.press('I', true, false, false, false) == O::NOTHING);
+    o.opened('E');
+    check("a key that means something in the window keeps its meaning", o.press('E', false, true, false, true) == O::NOTHING);
+    o.opened(VK_TAB);
+    check("Tab closes all the same", o.press(VK_TAB, false, true, false, true) == O::CLOSES);
+    o.opened(0);
+    check("opened by no key: none closes it", o.press('I', false, true, false, false) == O::NOTHING && o.press(0, false, true, false, false) == O::NOTHING);
 
     // A held direction.
     Repeat r;

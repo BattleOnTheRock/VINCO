@@ -1,0 +1,7 @@
+title: Hits and falls
+People around you react to *where* they are hit and from which side.
+A light hit makes them flinch or hold the wound, a bad one in the leg takes the leg away, one in the belly bends them over. Who runs and is hit in the leg trips. Several hits in a row make the knees give way.
+On the ground they hold the place and crawl a little, then the game stands them up again. They are slow for a while. Falls from a height, cars, explosions, fire and the stun gun have their own ways.
+*How strongly*: from held back to strong. *How often* and *How long* can be set as well, and every reaction has its own switch.
+You, Jason and Lucia, people of the story, your bodyguards and people another mod is busy with are left alone. In a mission nothing happens. Nobody gets more health than the game gives them. Who dies, dies.
+In testing: which movement belongs to which hit is a first choice.

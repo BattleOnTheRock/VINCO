@@ -1,0 +1,36 @@
+# A riddle of Strange Leonida (VINCO, PolyForm Noncommercial 1.0.0). Our own invention: nothing in here is a secret of the game.
+# It gives everything away. Play first, read later. howto.txt says how to write one.
+story: Tape 8: The patient guest
+about: It moved in slowly, room by room, and it is still hungry.
+author: VINCO
+minutes: 20
+call: dora, The last place, dear listeners. After it I will tell you who has been listening all the time, and what he paid for the... Abel, why is the light off?
+
+person dora: Dora Quill, old_woman
+
+place house: map Kudzu House
+
+clue word: The eighth card says: LIGHT
+
+[riddle]
+find house, 40 m, stay 8 s
+  The guest has no mouth and eats the house. It came through the window in one summer and through the roof in the next. It grows a foot a day and never says thank you. Get out of the car, and do not stand still for too long.
+  hint: The guest is green.
+  hint: A house that a climbing plant has swallowed, in the wet country west of Vice City, by the Emerald River.
+  only: foot
+  finds: word
+  next: door
+
+[door]
+choose
+  The card hangs on a nail inside the door. Beside it hangs a photograph: a young woman at a microphone. On the back: I am still here. D.
+  - Take the photograph along -> photo
+  - Let it hang -> hang
+
+[photo]
+end
+  The photograph is newer than it looks. On the card stands one word: LIGHT. That makes eight words. Put them side by side, in the order of the tapes.
+
+[hang]
+end
+  When you turn round once more, the leaves have moved a little. On the card stands one word: LIGHT. That makes eight words. Put them side by side, in the order of the tapes.

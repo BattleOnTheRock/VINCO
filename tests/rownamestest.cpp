@@ -18,7 +18,7 @@ namespace {
 // The specification counts 59 pairs (menu 19.2). kFirstPages: the rows of the first pages, which got their words for 1.0.0. kWeaponPage: seven
 // weapons and six rows "Give all ..." that came with the headings of the weapon page. kSince: pairs made after that count. kOpen: pairs known to
 // be missing. Whoever adds a pair adds it to the official list too (umbau-1.0/spec/menu/renamed_rows.tsv): official() compares every line.
-constexpr std::size_t kFirstPages = 40, kWeaponPage = 13, kWanted = 59 + kFirstPages + kWeaponPage, kOpen = 0, kSince = 1;
+constexpr std::size_t kFirstPages = 40, kWeaponPage = 13, kWanted = 59 + kFirstPages + kWeaponPage, kOpen = 0, kSince = 2;
 
 void count() {
     check("as many pairs as the specification counts, without the open ones", std::size(kRenamed) + kOpen == kWanted + kSince,

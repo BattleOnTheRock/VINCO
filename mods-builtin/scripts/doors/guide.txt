@@ -1,0 +1,8 @@
+title: Doors
+Stand before a door and you can *unlock* or *lock* it.
+The key for it stands at the door. A door with two wings goes as one.
+A door that stands open is locked as soon as it has fallen shut.
+Behind you each door gets back the lock it had. You can switch that off.
+*Places the story keeps shut*: with this switch the shop or flat behind the door opens as well, before its time. It is shut again behind you. In testing.
+Painted doors cannot be opened: many houses are only a front, with nothing behind it.
+In a mission the doors belong to the story, and nothing is shown. Locked up in a cell, no key works either.

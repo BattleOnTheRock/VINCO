@@ -46,8 +46,10 @@ inline void step(const char* log) {  // every line of the log: which step begins
     s += 19;
     bool on = false;
     for (const char* p : {"map icons", "picture: map-icons", "streets", "picture: streets", "minimap", "world map", "backroom", "picture: backroom", "rides", "picture: rides", "voices", "documents", "city", "picture: city",
-                          "the names are read", "mod: Better Life", "mod: Backroom", "mod: Small businesses"})
+                          "the names are read", "mod: Better Life", "mod: Game probe", "to the place of the test", "mod: My plane", "mod: Backroom", "mod: Small businesses"})
         on = on || !std::strncmp(s, p, std::strlen(p));
+    static const bool mirror = GetEnvironmentVariableW(L"VINCO_RT_MIRROR", nullptr, 0) != 0;  // release_mirror_compare.inc with made-up pictures
+    if (mirror) for (const char* p : {"mirror", "Mirror comparison", "out of the car"}) on = on || !std::strncmp(s, p, std::strlen(p));
     g_on = on;
     if (on && !g_things.count(kMe)) g_things[kMe] = Thing{};
     g_last = GetTickCount64();

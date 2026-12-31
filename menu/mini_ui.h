@@ -49,8 +49,12 @@ inline void draw(const View& v, const Kinds& k, vhhub::HitFn onHit) {
     using namespace vhui;
     const std::string kArrow = "\xE2\x80\xBA";
     const Rect p = panel();
-    softR(p, 0x0B111BFF, kRadWindow);  // opaque: the layered overlay must not shimmer over the game
-    softFrame(p, kLine, kRadWindow);
+    const bool modern = vhtheme::modern();
+    if (modern) vhdeck::panel(p);
+    else {
+        softR(p, 0x0B111BFF, kRadWindow);  // opaque: the layered overlay must not shimmer over the game
+        softFrame(p, kLine, kRadWindow);
+    }
     hit(onHit, p, k.backdrop, -1);  // a click beside a row does nothing
     T(kBrandName, p.x + kPad + 2, p.y + 9, 18, kMint);
     button(fullButton(), "FULL SCREEN", kOutline, 10.5f);
@@ -60,23 +64,27 @@ inline void draw(const View& v, const Kinds& k, vhhub::HitFn onHit) {
     for (int i = 0; i < static_cast<int>(v.tabs.size()) && i < kTabs; ++i) {
         const Rect r = tabRect(i);
         const bool active = i == v.tab;
-        if (active) softR(r, kSelected, kRadSmall);
+        if (active && modern) {
+            vhdeck::blend({r.x, r.y, r.x + r.w, r.y, r.x + r.w, r.y + r.h, r.x, r.y + r.h}, alpha(vhdeck::kGlow, 0x10), alpha(vhdeck::kGlow, 0x58), r.y, r.y + r.h);
+            R(r.x, r.y + r.h - 2, r.w, 2, vhdeck::kGlow);
+        } else if (active) softR(r, kSelected, kRadSmall);
         TC(v.tabs[static_cast<size_t>(i)], r.x + r.w / 2, r.y, r.h, 11.5f, active ? kMint : kMuted, 1);
         hit(onHit, r, k.tab, i);
     }
-    R(p.x + kPad, p.y + kHeadH + kTabH + 4, kW - 2 * kPad, 1, kLine);
+    vhhub::hairline(p.x + kPad, p.y + kHeadH + kTabH + 4, kW - 2 * kPad, 1, kLine);
     for (int i = 0; i < static_cast<int>(v.rows.size()) && i < kRows; ++i) {
         const Row& row = v.rows[static_cast<size_t>(i)];
         const Rect r = rowRect(i);
         const bool active = i == v.row, locked = row.kind == 5;
-        softR(r, active ? kSelected : 0x121B27FF, kRadControl);
-        if (active) softR({r.x, r.y + 7, 3, r.h - 14}, kMint, 2);
+        if (modern) vhdeck::field(r, active, vhdeck::over(r), kRadControl);
+        else softR(r, active ? kSelected : 0x121B27FF, kRadControl);
+        if (active && !modern) softR({r.x, r.y + 7, 3, r.h - 14}, kMint, 2);
         const float right = r.x + r.w - 10;
         const float control = row.kind == 1 ? right - 34 : row.kind == 2 ? valueRect(r).x + 5 : right - (locked ? textW("LOCKED", 10.5f) : textW(kArrow, 17));
         TC(cutTo(row.label, 13.5f, control - 8 - (r.x + 12)), r.x + 12, r.y, r.h, 13.5f, locked ? kDimText : kText);
         if (row.kind == 1) {
-            softR({right - 34, r.y + 9, 34, 16}, row.on ? kMint : kTrack, 7);
-            softR({row.on ? right - 14 : right - 32, r.y + 11, 12, 12}, row.on ? kInk : kMuted, 5);
+            softR({right - 34, r.y + 9, 34, 16}, row.on ? (modern ? kGreen : kMint) : modern ? vhhub::trackOff() : kTrack, 7);
+            softR({row.on ? right - 14 : right - 32, r.y + 11, 12, 12}, modern ? vhhub::knobColour() : row.on ? kInk : kMuted, 5);
         } else if (row.kind == 2) {
             const Rect b = valueRect(r);
             TC("\xE2\x80\xB9", b.x + 8, b.y, b.h, 17, active ? kMint : kMuted, 1);

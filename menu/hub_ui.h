@@ -96,6 +96,12 @@ struct Groups {
 // lose a word that has room, goes through wrapTo() below: that one measures.
 // An English text is put into the chosen language first (lang.h): the wrapped lines are what is drawn (2026-12-21).
 // When not everything has room in maxLines, the last line ends with "...".
+// How long a text is for that guess: its bytes, but a letter of Greek or Cyrillic is one and not two.
+inline size_t guessed(const std::string& s) {
+    size_t n = s.size();
+    for (const char c : s) n -= static_cast<unsigned char>(c) >= 0xC4 && static_cast<unsigned char>(c) <= 0xDF;
+    return n;
+}
 inline std::vector<vhlang::Shown> wrapText(const vhlang::Shown& shown, size_t maxChars, size_t maxLines) {
     const std::string& text = shown.text;
     std::vector<vhlang::Shown> lines;
@@ -105,14 +111,14 @@ inline std::vector<vhlang::Shown> wrapText(const vhlang::Shown& shown, size_t ma
         size_t end = text.find(' ', i);
         if (end == std::string::npos) end = text.size();
         std::string word = text.substr(i, end - i);
-        while (word.size() > maxChars && lines.size() <= maxLines) {  // hard-split very long words (hex keys, paths), between two letters
+        while (guessed(word) > maxChars && lines.size() <= maxLines) {  // hard-split very long words (hex keys, paths), between two letters
             if (!line.empty()) { lines.push_back({line}); line.clear(); }
             const size_t whole = textcore::cutLetters(word, maxChars).size();
             const size_t part = std::min(word.size(), whole ? whole : textcore::letterSize(word[0]));  // at least one letter
             lines.push_back({word.substr(0, part)});
             word.erase(0, part);
         }
-        if (!line.empty() && line.size() + 1 + word.size() > maxChars) {
+        if (!line.empty() && guessed(line) + 1 + guessed(word) > maxChars) {
             lines.push_back({line});
             line.clear();
         }
@@ -131,6 +137,17 @@ inline std::vector<vhlang::Shown> wrapText(const std::string& english, size_t ma
 using HitFn = void (*)(float x, float y, float w, float h, int kind, int arg);  // window fractions
 
 inline void R(float x, float y, float w, float h, uint32_t c) { vhtheme::rect(fx(x), fy(y), fx(w), fy(h), c); }
+// How many reference px one pixel of the window is, at least 1. In a window under 1920 x 1080 a line of 1 px would now and then lie between
+// two pixels and be gone; menu.cpp sets it before it draws a page.
+struct Pixel { float x = 1.f, y = 1.f; };
+inline Pixel& pixel() {
+    static Pixel p;
+    return p;
+}
+inline void hairline(float x, float y, float w, float h, uint32_t c) {
+    if (vhtheme::pagesDrawn() == 0) return R(x, y, w, h, c);  // the displays over the game stay as they are
+    R(x, y, std::max(w, pixel().x), std::max(h, pixel().y), c);
+}
 inline void R(const Rect& r, uint32_t c) { R(r.x, r.y, r.w, r.h, c); }
 template <class Text>
 inline void drawLine(const Text& s, float x, float y, float px, uint32_t c, int align) {
@@ -153,15 +170,15 @@ inline void TC(const vhlang::Shown& s, float x, float y, float h, float px, uint
 // CAPS: it is measured in capitals, for the callers that put it into capitals themselves.
 inline float textWidth(const vhlang::Shown& shown, float px, bool caps = false) {
     if (vhtheme::studio()) px = std::max(px, 12.f);
-    return vhfont::width(caps ? vhlang::detail::capitals(shown.text) : shown.text, px);
+    return vhfont::width(caps ? vhlang::detail::capitalsHere(shown.text) : shown.text, px);
 }
 inline float textWidth(const std::string& english, float px, bool caps = false) { return textWidth(vhlang::shown(english), px, caps); }
 // The text in the chosen language, cut with "..." when it is wider than MOST. CAPS as above: it is measured in capitals.
 inline vhlang::Shown cutTo(const vhlang::Shown& shown, float px, float most, bool caps = false) {
     if (vhtheme::studio()) px = std::max(px, 12.f);
     if (!caps) return {vhfont::cut(shown.text, px, most)};
-    const std::string large = vhlang::detail::capitals(shown.text), held = vhfont::cut(large, px, most);  // a capital has as many bytes
-    return held == large ? shown : vhlang::Shown{shown.text.substr(0, held.size() - std::strlen(vhfit::kMore)) + vhfit::kMore};
+    const std::string large = vhlang::detail::capitalsHere(shown.text), held = vhfont::cut(large, px, most);  // a capital is one letter, too
+    return held == large ? shown : vhlang::Shown{vhletters::first(shown.text, vhletters::count(held) - 1) + vhfit::kMore};
 }
 inline vhlang::Shown cutTo(const std::string& english, float px, float most, bool caps = false) { return cutTo(vhlang::shown(english), px, most, caps); }
 // The text in the chosen language in lines of at most MOST px. A word that is wider goes on in the next line; when not everything has
@@ -184,10 +201,10 @@ inline void TCin(const std::string& english, float x, float y, float h, float px
     TCin(vhlang::shown(english), x, y, h, px, most, c, align);
 }
 inline void frame(const Rect& r, uint32_t c, float t = 1.f) {
-    R(r.x, r.y, r.w, t, c);
-    R(r.x, r.y + r.h - t, r.w, t, c);
-    R(r.x, r.y + t, t, r.h - 2 * t, c);
-    R(r.x + r.w - t, r.y + t, t, r.h - 2 * t, c);
+    hairline(r.x, r.y, r.w, t, c);
+    hairline(r.x, r.y + r.h - t, r.w, t, c);
+    hairline(r.x, r.y + t, t, r.h - 2 * t, c);
+    hairline(r.x + r.w - t, r.y + t, t, r.h - 2 * t, c);
 }
 inline void focusFrame(const Rect& r) { frame({r.x - 3, r.y - 3, r.w + 6, r.h + 6}, kMint, 3.f); }
 
@@ -227,20 +244,20 @@ inline void softFrame(const Rect& r, uint32_t c, float radius = 4.f) {
     const int k = cornerInsets(r, radius, in);
     if (k == 0) return frame(r, c);
     const float top = static_cast<float>(in[0]);
-    R(r.x + top, r.y, r.w - 2 * top, 1, c);
-    R(r.x + top, r.y + r.h - 1, r.w - 2 * top, 1, c);
+    hairline(r.x + top, r.y, r.w - 2 * top, 1, c);
+    hairline(r.x + top, r.y + r.h - 1, r.w - 2 * top, 1, c);
     for (int i = 1; i <= k; ++i) {
         const int now = i < k ? in[i] : 0, before = in[i - 1];
         float x = static_cast<float>(now), len = static_cast<float>(std::max(1, before - now));
         if (i == k) { x += 1; len = static_cast<float>(before - now - 1); }  // row k: the side line has its pixel
         if (len <= 0) continue;
-        R(r.x + x, r.y + i, len, 1, c);
-        R(r.x + r.w - x - len, r.y + i, len, 1, c);
-        R(r.x + x, r.y + r.h - 1 - i, len, 1, c);
-        R(r.x + r.w - x - len, r.y + r.h - 1 - i, len, 1, c);
+        hairline(r.x + x, r.y + i, len, 1, c);
+        hairline(r.x + r.w - x - len, r.y + i, len, 1, c);
+        hairline(r.x + x, r.y + r.h - 1 - i, len, 1, c);
+        hairline(r.x + r.w - x - len, r.y + r.h - 1 - i, len, 1, c);
     }
-    R(r.x, r.y + k, 1, r.h - 2.f * k, c);
-    R(r.x + r.w - 1, r.y + k, 1, r.h - 2.f * k, c);
+    hairline(r.x, r.y + k, 1, r.h - 2.f * k, c);
+    hairline(r.x + r.w - 1, r.y + k, 1, r.h - 2.f * k, c);
 }
 // Two-pixel rounded focus ring 2..3 px outside r (pixel r.x - 2 is on the ring, as the flat ring had it).
 inline void softRing(const Rect& r, uint32_t c, float radius = 6.f) {
@@ -250,8 +267,15 @@ inline void softRing(const Rect& r, uint32_t c, float radius = 6.f) {
 inline void hit(HitFn fn, const Rect& r, int kind, int arg) {
     if (fn) fn(fx(r.x), fy(r.y), fx(r.w), fy(r.h), kind, arg);
 }
+// The switch of the mod manager: a light knob in every colour mode, and a track that is off stays apart from it.
+inline uint32_t knobColour() { return vhtheme::mode() == vhtheme::LIGHT ? 0x06090CFFu : 0xF7FAFCFFu; }
+inline uint32_t trackOff() { return vhtheme::mode() == vhtheme::HIGH_CONTRAST ? 0x293646FFu : 0x46566AFFu; }
 // Toggle switch: track + knob; right-aligned at xr, centred on cy.
 inline void switchGraphic(float xr, float cy, bool on, bool enabled = true) {
+    if (vhtheme::modern()) {  // the switch of the mod manager without its word
+        softR({xr - 40, cy - 11, 40, 22}, on && enabled ? kGreen : trackOff(), 11);
+        return softR({on ? xr - 21 : xr - 38, cy - 9, 18, 18}, enabled ? knobColour() : kMuted, 9);
+    }
     const float w = vhtheme::studio() ? 44.f : 52.f, h = vhtheme::studio() ? 22.f : 24.f, x = xr - w, y = cy - h / 2;
     softR({x, y, w, h}, !enabled ? 0x2A2F38FF : on ? kMint : vhtheme::studio() ? 0x3A4055FF : 0x2A3443FF, vhtheme::studio() ? 11.f : 9.f);
     if (vhtheme::studio()) softR({on ? x + w - 19 : x + 3, y + 3, 16, 16}, !enabled ? 0x454B55FF : on ? 0x06231CFF : 0x9AA2B5FF, 8);
@@ -286,8 +310,12 @@ inline void drawNameDialog(const NameDialogView& v, HitFn onHit, int hitKind) {
     hit(onHit, {0, 0, kRefW, kRefH}, hitKind, -1);
     R(0, 0, kRefW, kRefH, 0x05070CB0);
     const Rect card = kNameDialogCard;
-    R(card, 0x141C29FA);
-    R(card.x, card.y, card.w, 3, kMint);
+    const bool modern = vhtheme::modern();
+    const auto fill = [modern](const Rect& r, uint32_t c, float radius = 8.f) { modern ? softR(r, c, radius) : R(r, c); };  // Modern: round corners
+    const auto around = [modern](const Rect& r) { modern ? softRing(r, kMint, 8.f) : focusFrame(r); };
+    fill(card, 0x141C29FA, 14);
+    if (modern) softFrame(card, 0x2A3948FF, 14);
+    else R(card.x, card.y, card.w, 3, kMint);
     std::string type = v.entityType;
     for (char& ch : type) ch = (ch >= 'a' && ch <= 'z') ? static_cast<char>(ch - 32) : ch;
     T("IDENTIFY MODEL  \xC2\xB7  " + type, card.x + 32, card.y + 26, 12.5f, kDimText);
@@ -299,8 +327,8 @@ inline void drawNameDialog(const NameDialogView& v, HitFn onHit, int hitKind) {
 
     T("NAME", card.x + 32, card.y + 158, 12, kDimText);
     const Rect nameBox = nameDialogNameBox();
-    R(nameBox, v.field == 0 ? 0x1E2A3AFF : 0x182230FF);
-    if (v.field == 0) focusFrame(nameBox);
+    fill(nameBox, v.field == 0 ? 0x1E2A3AFF : 0x182230FF);
+    if (v.field == 0) around(nameBox);
     if (v.text.empty() && v.field != 0)
         TC("e.g. Coupe white, rear spoiler", nameBox.x + 18, nameBox.y, nameBox.h, 17, kDimText);
     else
@@ -311,8 +339,8 @@ inline void drawNameDialog(const NameDialogView& v, HitFn onHit, int hitKind) {
 
     T("CLASS", card.x + 32, card.y + 262, 12, kDimText);
     const Rect classBox = nameDialogClassBox();
-    R(classBox, v.field == 1 ? 0x1E2A3AFF : 0x182230FF);
-    if (v.field == 1) focusFrame(classBox);
+    fill(classBox, v.field == 1 ? 0x1E2A3AFF : 0x182230FF);
+    if (v.field == 1) around(classBox);
     TC("\xE2\x80\xB9", classBox.x + 18, classBox.y, classBox.h, 22, v.field == 1 ? kMint : kDimText);
     TC(v.modelClass.empty() ? std::string("no class") : v.modelClass, classBox.x + classBox.w / 2, classBox.y, classBox.h,
        16, v.modelClass.empty() ? kMuted : kText, 1);
@@ -327,8 +355,8 @@ inline void drawNameDialog(const NameDialogView& v, HitFn onHit, int hitKind) {
     const uint32_t inks[] = {kGreen, kAmber, kText};
     for (int i = 0; i < 3; ++i) {
         const Rect b = nameDialogButton(i);
-        R(b, fills[i]);
-        if (v.field == 2 + i) focusFrame(b);
+        fill(b, fills[i]);
+        if (v.field == 2 + i) around(b);
         TC(labels[i], b.x + b.w / 2, b.y, b.h, 14, inks[i], 1);
         hit(onHit, b, hitKind, 2 + i);
     }

@@ -16,7 +16,7 @@ namespace vhlaunchui {
 // has it in the game. While one is in your hand the others stay where they were; they close up when you let it go.
 // Without "The game's own displays away" the game's minimap stays in its corner, and ours stand beside it.
 inline vhlayout::Ground hudAround(const State& s) {
-    return {!s.hud.choice[static_cast<size_t>(vhlayout::partOf("gamehud"))], vhlayout::BY_ITSELF, s.hudNow.dial};
+    return {!s.hud.choice[static_cast<size_t>(vhlayout::partOf("gamehud"))], vhlayout::BY_ITSELF, s.hudNow.dial, false, false, s.hudNow.nav};
 }
 inline vhlayout::On hudBeside(const State& s) { return vhiface::beside(s.hudNow, s.hud.choice); }  // on the screen, but nothing to choose or to move here
 inline vhlayout::On hudOn(const State& s) {
@@ -49,7 +49,9 @@ inline vhlayout::Spots hudSpots(const State& s) {
     HudPut p = hudPut(s);
     const size_t hand = s.hudGrab >= 0 && s.hudGrab < vhlayout::kCount ? static_cast<size_t>(s.hudGrab) : vhlayout::kCount;
     if (hand < vhlayout::kCount) p.own[hand] = s.hudBeforeMoved, p.at[hand] = hudInside(s.hudBefore, size[hand]);
-    vhlayout::Spots at = vhlayout::settle(hudOn(s), size, hudAround(s), p.own, p.at);
+    const vhlayout::Ground around = hudAround(s);
+    for (size_t k = 0; k < vhlayout::kCount; ++k) p.own[k] = p.own[k] && !vhlayout::makesRoom(p.at[k], size[k], around);  // as in the game: beside its map
+    vhlayout::Spots at = vhlayout::settle(hudOn(s), size, around, p.own, p.at);
     if (hand < vhlayout::kCount && s.hud.moved[hand]) at[hand] = hudInside(s.hud.spots[hand], size[hand]);
     return at;
 }
@@ -165,17 +167,21 @@ inline void triangle(const Canvas& c, float x1, float y1, float x2, float y2, fl
     c.poly(p, 3, rgba);
 }
 // One display as it looks in the game, in the box x, y, w, h of the layout. FADE: 0..1, how present it is (one that is off is
-// faint). WORDS: with its sample texts; without them (the small drawing of a part) only its shapes.
-inline void miniWidget(const Canvas& c, const State& s, int widget, float x, float y, float w, float h, float fade, bool words) {
+// faint). WORDS: with its sample texts; without them (the small drawing of a part) only its shapes. AS: in the colours of this design (widget_looks.h).
+inline void miniWidget(const Canvas& c, const State& s, int widget, float x, float y, float w, float h, float fade, bool words, const vhwlook::Look* as = nullptr) {
     using namespace vhlayout;
     const auto a = [&](uint32_t rgba) { return fade >= 1.f ? rgba : seen(rgba, static_cast<uint32_t>(static_cast<float>(rgba & 0xFFu) * fade)); };
     const auto X = [&](float u) { return x + u * w; };
     const auto Y = [&](float v) { return y + v * h; };
-    const uint32_t ground = col(0x12171B, 0xE6), ink = a(kText), soft = a(kText2), mint = a(kMint), amber = a(kAmber), red = a(kRed),
-                   track = a(col(0x3A444B)), blue = a(col(0x6FA8DC)), green = a(col(0x7FD08A));
+    const bool pale = as && (as->text1 >> 24) < 0x80;  // dark words on a light card
+    const uint32_t ground = as ? as->card : col(0x12171B, 0xE6), ink = a(as ? as->text1 : kText), soft = a(as ? as->text2 : kText2), mint = a(as ? as->mark : kMint),
+                   amber = a(pale ? col(0x9A6414) : kAmber), red = a(pale ? col(0xB04038) : kRed), track = a(as ? (pale ? 0x2B283850u : 0xFFFFFF40u) : col(0x3A444B)), blue = a(col(0x6FA8DC)), green = a(col(0x7FD08A));
     const auto text = [&](const char* t, float u, float v, float part, uint32_t rgba, int align = 0) {
         const float size = part * h;
-        if (words && size >= 0.0070f) label(c, t, X(u), Y(v), size, rgba, align);
+        if (!words || size < 0.0070f) return;
+        if (as && as->edge)
+            for (const float d : {-0.0009f, 0.0009f}) label(c, t, X(u) + d * kAspect, Y(v) + d, size, 0x000000B0, align);
+        label(c, t, X(u), Y(v), size, rgba, align);
     };
     const auto bar = [&](float u, float v, float wide, float fill, uint32_t rgba, float thick = 0.045f) {
         const float t = std::max(0.0016f, thick * h);
@@ -183,7 +189,9 @@ inline void miniWidget(const Canvas& c, const State& s, int widget, float x, flo
         if (fill > 0.f) rounded(c, X(u), Y(v) - t / 2, wide * w * fill, t, t / 2, rgba);
     };
     const float sq = h / w * kAspect;  // one height of the box in parts of its width: for round things
-    if (widget != SPEEDO) rounded(c, x, y, w, h, std::min(0.011f, h * 0.20f), a(ground));
+    if (widget != SPEEDO && as && as->card != as->low) roundedBlend(c, x, y, w, h, std::min(0.011f, h * 0.20f), a(as->card), a(as->low));
+    else if (widget != SPEEDO && (ground & 0xFFu)) rounded(c, x, y, w, h, std::min(0.011f, h * 0.20f), a(ground));
+    if (widget != SPEEDO && as && as->rim) ring(c, x, y, w, h, std::min(0.011f, h * 0.20f), vhslate::kHair, a(as->rim));
     switch (widget) {
         case STATUS: {
             constexpr int kBars = 7;  // as full as it gets: with the bar of a wound
@@ -283,7 +291,7 @@ inline void miniWidget(const Canvas& c, const State& s, int widget, float x, flo
         }
         case SPEEDO: {  // a round dial
             const float r = std::min(h, w / kAspect) / 2, cx = X(0.5f), cy = Y(0.5f);
-            disc(c, cx, cy, r, a(ground));
+            if (ground & 0xFFu) disc(c, cx, cy, r, a(ground));
             for (int i = 0; i <= 8; ++i) {
                 const float an = (135.f + i * 33.75f) * kRad, r1 = r * 0.90f, r0 = r * (i % 2 ? 0.82f : 0.76f);
                 line(c, cx + std::cos(an) * r0 * kAspect, cy + std::sin(an) * r0, cx + std::cos(an) * r1 * kAspect, cy + std::sin(an) * r1,
@@ -315,6 +323,9 @@ inline void miniWidget(const Canvas& c, const State& s, int widget, float x, flo
             if (!words || 0.17f * h < 0.0070f) bar(0.52f, 0.34f, 0.40f, 0.f, ink, 0.09f), bar(0.52f, 0.66f, 0.40f, 0.f, soft, 0.07f);
             break;
         }
+        case TRIP:  // its four values, a word and a number each
+            for (int i = 0; i < 4; ++i) bar(0.04f, 0.29f + i * 0.20f, 0.42f, 0.f, soft, 0.06f), bar(0.68f, 0.29f + i * 0.20f, 0.28f, 0.f, ink, 0.07f);
+            break;
         case CABIN:
             for (int i = 0; i < 4; ++i)
                 rounded(c, X(0.09f) + (i % 2) * 0.30f * h * kAspect, Y(0.20f + (i / 2) * 0.34f), 0.24f * h * kAspect, 0.26f * h, 0.06f * h,
@@ -472,7 +483,7 @@ inline HudBox hudLineOf(int part) {
 }
 inline void pageSee(const Canvas& c, State& s, const Input& in) {
     using namespace vhlayout;
-    head(c, T(s, "What do you want to see?"), T(s, "Pick a set, then switch single displays on or off. In the next step you put them where you want."));
+    head(c, T(s, "What do you want to see?"), T(s, "Pick a set, then switch single displays on or off. You choose their design next, and after that where they stand."));
     std::vector<int> group[3];
     for (int g = 0; g < 3; ++g) group[g] = hudGroupParts(g);
     // the focus: 0..3 a set; then 100 * (group + 1) + row; kHudBackSel the button for the step back
@@ -567,9 +578,9 @@ inline void pageSee(const Canvas& c, State& s, const Input& in) {
     footer(c, {{"\xE2\x86\x90 \xE2\x86\x91 \xE2\x86\x93 \xE2\x86\x92", T(s, "Navigate")}, {T(s, "Space"), T(s, "Toggle")}, {"Enter", T(s, "Continue")}, {"Esc", T(s, "Back")}});
     if (go > 0) {
         hudMods(s);
-        turnTo(s, PLACE);
+        turnTo(s, DESIGNS);
     } else if (go < 0) {
-        turnTo(s, WELCOME);
+        turnTo(s, HOW);
     }
 }
 
@@ -716,7 +727,7 @@ inline void pagePlace(const Canvas& c, State& s, const Input& in) {
             const Size z = size[static_cast<size_t>(k)];
             const float x = GX(p.x), y = GY(p.y), w = z.w * g.w, h = z.h * g.h;
             if (k == s.hudGrab) shadow(c, x, y, w, h, std::min(0.011f, h * 0.20f), 0.014f);
-            miniWidget(c, s, k, x, y, w, h, 1.f, true);
+            miniWidget(c, s, k, x, y, w, h, 1.f, true, &vhwlook::kAll[vhdesigns::lookOf(s.designNow, s.design, k)]);
             const float pad = 0.004f;
             if (k == shown) ring(c, x - pad * kAspect, y - pad, w + 2 * pad * kAspect, h + 2 * pad, std::min(0.011f, h * 0.20f) + pad, vhslate::kFocus, covers ? kRed : kMint);
             else if (k == hot) ring(c, x - pad * kAspect, y - pad, w + 2 * pad * kAspect, h + 2 * pad, std::min(0.011f, h * 0.20f) + pad, vhslate::kHair * 1.3f, seen(kText, 0x90));
@@ -774,6 +785,6 @@ inline void pagePlace(const Canvas& c, State& s, const Input& in) {
     else label(c, T(s, "Drag a display to its place. It catches on edges, on its neighbours and on the middle."), 0.5f, 0.150f, look::kCaption, kText2, 1, 0.84f);
     footer(c, {{T(s, "Space"), T(s, "Next display")}, {"\xE2\x86\x90 \xE2\x86\x91 \xE2\x86\x93 \xE2\x86\x92", T(s, "Move it")}, {"Enter", T(s, "Continue")}, {"Esc", T(s, "Back")}});
     if (go > 0) s.hudGrab = -1, turnTo(s, PROFILE);
-    else if (go < 0) s.hudGrab = -1, turnTo(s, SEE);
+    else if (go < 0) s.hudGrab = -1, turnTo(s, DESIGNS);
 }
 }  // namespace vhlaunchui

@@ -118,6 +118,16 @@ int main(int argc, char** argv) {
     says("Speed  \xC2\xB7  Garage  \xC2\xB7  Speed  \xC2\xB7  Garage  \xC2\xB7  Speed  \xC2\xB7  Zzz",
          "Tempo  \xC2\xB7  Garage  \xC2\xB7  Tempo  \xC2\xB7  Garage  \xC2\xB7  Tempo  \xC2\xB7  Zzz");  // a list of any length
     says("Garage: Speed  \xC2\xB7  Speed", "Garage: Tempo  \xC2\xB7  Tempo");
+    {
+        // The answers are remembered, and after 20,000 of them the memory starts again (texts with running numbers). What was handed out
+        // before has to stay good all the same: "needs: " + tr(a) + tr(b) holds two answers at once, and so does every const char*.
+        const std::string& kept = vhlang::tr(std::string("Garage: car: Which car to copy."));
+        const char* const word = vhlang::tr("Next station");
+        const std::string keptBefore = kept, wordBefore = word;
+        for (int i = 0; i < 20100; ++i) (void)vhlang::tr(std::to_string(1000000 + i) + std::string(9 + i % 40, '0'));
+        check(keptBefore == "Garage: Auto: Welches Auto kopiert wird." && kept == keptBefore && wordBefore == word, "a text that was handed out stays good when the memory of the answers starts again");
+        says("Garage: car: Which car to copy.", "Garage: Auto: Welches Auto kopiert wird.");
+    }
     says("Garage: Speed, Garage, $40", "Garage: Tempo, Garage, $40");  // entries with commas, all known
     says("Speed, or something else", "Speed, or something else");
     // sentences one after the other
@@ -203,6 +213,14 @@ int main(int argc, char** argv) {
     check(list.find("Welches Auto") == std::string::npos && list.find("Gesperrt") == std::string::npos && list.find("HALLE") == std::string::npos, "a piece of a translation is not listed");
     check(list.find("The guards and the dogs look for you => ") != std::string::npos, "the list has what was shown in English");
     check(list.find("\nGarage => ") == std::string::npos, "a text that is the same in both languages is not listed");
+    {  // the list says which language it is for and how many lines follow: it can be sent as it is
+        const size_t at = list.find("\n# language: de (");
+        size_t gaps = 0;
+        for (size_t from = 0; (from = list.find(" => \n", from)) != std::string::npos; ++from) ++gaps;
+        check(at != std::string::npos && list.find("), " + std::to_string(gaps) + (gaps == 1 ? " text of this session\n" : " texts of this session\n"), at) != std::string::npos && gaps > 0,
+              "the list names its language and counts its lines");
+        check(list.find("\n", at + 1) < list.find(" => \n"), "... before the first of them");
+    }
     vhlang::current() = vhlang::EN;
     says("Speed", "Speed");
     std::error_code ec;
@@ -296,7 +314,7 @@ int main(int argc, char** argv) {
             {"Friends: Alma: \"That was good. See you\"", "Freunde: Alma: \"Das war gut. Bis bald\"", "Amigos: Alma: \"Ha estado bien. Nos vemos\""},
             {"Friends: Alma calls: \"Do you have time?\" Press the key for yes", "Freunde: Alma ruft an: \"Hast du Zeit?\" Drück die Taste für ja", "Amigos: Alma llama: \"¿Tienes tiempo?\" Pulsa la tecla para sí"},
             {"Buddy: heel", "Buddy: Bei Fuß!", "Buddy: ¡junto!"},
-            {"Buddy: stay", "Buddy: Bleib!", "Buddy: ¡quieto!"},
+            {"Buddy", "Buddy", "Buddy"},
             {"Route arrows: the whole way", "Routenpfeile: der ganze Weg", "Flechas de ruta: todo el camino"},
             {"Route arrows: only near turns", "Routenpfeile: nur vor Abzweigungen", "Flechas de ruta: solo cerca de los giros"},
             {"Sleeping in your own good bed ...", "Du schläfst in deinem eigenen guten Bett ...", "Duermes en tu propia buena cama ..."},

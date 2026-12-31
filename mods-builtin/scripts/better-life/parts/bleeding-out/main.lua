@@ -5,13 +5,15 @@
 --                   below FLOOR is no health any more: you go down. A hit of more than ten times what is left still kills: that is the game's death.
 --   down            on the ground, held there, no damage at all, minutes on the line at the top, the picture turns dark red. In a car: in the seat
 --   help            an officer who sees you, or somebody who walks by and phones. Then an ambulance: the one of Hospital, the one of City services,
---                   or without them, or when none gets through, the short way in the dark to the nearest of the thirteen hospitals
+--                   (or whoever is with you: Friends, Partner, Crew, Night out; the event "with")
+--                   or without them, or when none gets through, the short way in the dark to the nearest of the twelve hospitals
+--                   an officer gives first aid until then (aid.lua): the time may stand still, or run slower
 --   the end         time over, or you hold the key: the guard goes, SET_ENTITY_HEALTH(you, 0), and the game does the rest
 --   never           in a mission, in custody, under arrest, with God mode or Zero damage of the menu on; water and fire: the game's own death
 --
 -- Events: sends "bleeding_out" {guard, floor, down, left} once a second (floor: other parts take no health below it), "hospital_ask" with lying = true,
--- "service_ask", "clinic_take", "bill", "uninvited"; hears "health_taken" {by} (another part took health itself: that is no hit), "hospital_state",
--- "service_state", "clinic_done", "ambulance", "custody", "own_arrest_state", "economy".
+-- "service_ask", "clinic_take", "bill", "uninvited"; hears "health_taken" {by} (another part took health itself: that is no hit), "go_down" {why} (hunger or thirst took the rest: Needs), "hospital_state",
+-- "service_state", "clinic_done", "ambulance", "custody", "own_arrest_state", "economy", "with", "wounds", "aid_handover" (an ambulance that is on its way already); sends "first_aid_state", "with_ask", "known_add" and "diary_line" once you are saved.
 -- Measured in the game on 2026-12-24: the factor holds for shots, blasts and falls alike (a fall of 9 m: 101 without it, 10 with it; a blast: 75 and 8;
 -- shots of 60 and 400: 6 and 40). Alive at 4 of 200. A fall of 16 m kills all the same. Not known: whether body armour takes a tenth, too.
 local ID = "bleeding-out"
@@ -53,11 +55,15 @@ vh.on("own_arrest_state", function(_, v)
 end)
 local quietTill = 0                              -- after a death or a load the guard waits for a moment
 local zeroed = false                             -- the menu's Zero damage has these factors now: hands off
+local modeAt = -99999                            -- a mode with rules of its own runs (Outbreak): it takes you back itself before you die
+vh.on("mode_on", function(_, v) if type(v) == "table" then modeAt = v.on == true and vh.ticks() or -99999 end end)
+local function inMode() return vh.ticks() - modeAt < 10000 end      -- said every three seconds; a mod that ended in the middle says no end
 local function keepOut(ped, now)                 -- why nothing is done now, or nil
   zeroed = false
   if not cfg or not cfg.on then return "switched off" end
   if not ped or not S.alive(ped) or now < quietTill then return "not now" end
   if not vh.has("mission") or vh.mission() ~= false then return "a mission runs" end      -- nil: it cannot be told
+  if inMode() then return "a mode of its own runs" end
   if now - custodyAt < 6000 then return "in custody" end
   if now - arrestAt < 6000 or n("PLAYER::IS_PLAYER_BEING_ARRESTED", ped, true) then return "under arrest" end
   if rowOn("Vitals", "Zero damage (all 19 damage types)", "Zero damage") then zeroed = true return "Zero damage is on" end
@@ -104,28 +110,33 @@ local function guard(ped, now)                   -- every picture, while you are
   last = h
   if lost > 0 and h <= floor then fall(ped, now, floor) end
 end
+local lies                                       -- "lies_down" was said: only while you do, because every mod with stage.lua listens
 local function tell()
   local ped = S.me()
   local _, max = 0, 1
   if ped then _, max = health(ped) end
   vh.emit("bleeding_out", {guard = armed ~= nil, floor = armed and floorOf(max) or 0, down = down ~= nil, left = down and math.ceil(down.left / 1000) or nil})
+  if down or lies then lies = down ~= nil or nil vh.emit("lies_down", {down = lies == true}) end
 end
 
+vh.on("go_down", function(_, v)                  -- starved, or dead with thirst: no hit, but the end of it is the same
+  local ped = S.me()
+  if down or not armed or armed ~= ped or not S.alive(ped) then return end
+  local _, max = health(ped)
+  log("down from %s", type(v) == "table" and tostring(v.why) or "another part")
+  setHealth(ped, floorOf(max))
+  fall(ped, vh.ticks(), floorOf(max))
+  if down and type(v) == "table" and v.from == "needs" then down.dry = true end      -- no blood: first aid holds nothing
+end)
+
 -- ---------------------------------------------------------------------------------------------------- who is around
-local kinds = {}                                 -- model key -> a police model
-local function isCop(p)
-  local key = vh.model_key(p)
-  if not key then return false end
-  if kinds[key] == nil then
-    local name = string.lower(vh.model_name(key) or "")
-    kinds[key] = not name:find("dispatch") and (name:find("police") or name:find("copsc") or name:find("mmcops") or name:find("tactical") or name:find("swat")) ~= nil
-  end
-  return kinds[key]
-end
-local function usable(p)                         -- anybody of the street: not from the story, not from another mod
+local isCop = load(vh.read_file("police.lua"), "=police")()(vh, function(...) return n(...) end)      -- by the model and by the group COP
+local function usable(p)                         -- anybody of the street: not from the story, not from another mod, not held by one just now
   return S.alive(p) and n("PED::IS_PED_HUMAN", p) and not (vh.has("story_person") and vh.story_person(p)) and not n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", p)
+    and not S.taken(p)
 end
 local function giveBack(q)                       -- they go on with their own life
+  S.claim(q.ped, false)                          -- the other mods may have them again
   if not S.alive(q.ped) then return end
   n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", q.ped, false)
   S.still(q.ped)
@@ -138,17 +149,20 @@ end
 local function come(d, p, now, cop)              -- they walk to you
   local q = {ped = p, key = tostring(p), cop = cop, at = now, near = 2.2 + #d.people * 0.7}
   d.people[#d.people + 1] = q
+  S.claim(p)                                     -- said to the stage: no other mod takes the same passer-by meanwhile ("person_held")
   n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", p, true)
   n("TASK::TASK_GO_TO_ENTITY", p, d.ped, -1, q.near, cop and 2.0 or 1.6)
   return q
 end
+local care = load(vh.read_file("aid.lua"), "=aid")()(vh, {S = S, n = n, log = log, F = load(vh.read_file("firstaid.lua"), "=firstaid")()(vh), come = come, giveBack = giveBack, isCop = isCop, usable = usable, on = function() return cfg and cfg.police end, passers = function() return cfg and cfg.passers and cfg.press end})
 
 -- ---------------------------------------------------------------------------------------------------- down
 local function ignored(p, on)                    -- the shooting ends; the menu's own switches stay as they are
   if on or not rowOn("Crowd", "Everyone ignores you") then n("PLAYER::SET_EVERYONE_IGNORE_PLAYER", p, on) end
   if on or not rowOn("Wanted", "Police ignore you") then n("PLAYER::SET_POLICE_IGNORE_PLAYER", p, on) end
 end
-local function loosen(d)                         -- free to be moved, out of the posture
+local function loosen(d, up)                     -- free to be moved, out of the posture; up: at once, somebody carries you
+  if d.limpAt then d.limpAt = nil if up and S.alive(d.ped) and not S.car(d.ped) then n("TASK::CLEAR_PED_TASKS_IMMEDIATELY", d.ped, true, false) end end
   if d.held then d.held = nil if S.there(d.ped) then n("ENTITY::FREEZE_ENTITY_POSITION", d.ped, false) end end
   if d.pose then d.pose = nil S.still(d.ped) end
 end
@@ -166,6 +180,7 @@ local function burning(ped)                      -- a car on fire with you in it
   return car ~= nil and (n("FIRE::IS_ENTITY_ON_FIRE", car) == true or n("ENTITY::IS_ENTITY_DEAD", car) == true)
 end
 local function wet(ped) return n("ENTITY::IS_ENTITY_IN_WATER", ped) == true and (n("ENTITY::GET_ENTITY_SUBMERGED_LEVEL", ped) or 1) > 0.45 end
+local stopThem                                   -- the pursuit ends where you lie
 function fall(ped, now, hold)
   if down then return end
   down = {ped = ped, since = now, total = MINUTES[cfg.minutes] * 60000, hold = hold, people = {}, tries = 0, given = 0, nextSay = 0, nextKeep = 0, nextLook = now + 1500}
@@ -177,22 +192,39 @@ function fall(ped, now, hold)
   if n("FIRE::IS_ENTITY_ON_FIRE", ped) then n("FIRE::STOP_ENTITY_FIRE", ped, false, false) end
   ignored(ped, true)
   n("WEAPON::SET_CURRENT_PED_WEAPON", ped, 0x5595784F, true, 0, false, false, 0)
+  if cfg.police and stars(ped) > 0 then stopThem(d, now) end      -- they went on shooting, and each hit made you get up and fall again (2026-12-29)
   local at = S.pos(ped)
   log("down at %.1f, %.1f, %.1f with %d stars, %s, %.0f s", at.x, at.y, at.z, stars(ped), S.car(ped) and "in a vehicle" or "on foot", d.total / 1000)
   vh.note{kind = "alarm", title = "You are down", text = "You are bleeding out. Somebody has to find you"}
   S.called()
   tell()
+  vh.emit("with_ask", {})
 end
+vh.on("with", function(_, v)                     -- whoever goes with you does not stand there and watch
+  if down and type(v) == "table" and v.kind ~= "pet" and v.kind ~= "fare" and (tonumber(v.n) or 0) > 0 then
+    down.mate = type(v.names) == "table" and type(v.names[1]) == "string" and v.names[1]:sub(1, 24) or "Your company"
+  end
+end)
 local function callOff(a)                        -- the ambulance that was asked for turns back
   if a.way == "hospital" then vh.emit("hospital_stop", {id = a.id}) elseif a.way == "city" then vh.emit("service_done", {id = a.id}) end
 end
 -- The one end of lying there, whatever the reason. o.load: nothing is touched; o.heal: a share of your health to go on with; o.calls: the ambulance turns back.
+-- o.dead (with o.load): the game's own death. The body is left to the game, but that nobody sees you and that you are held was ours: given back.
 function finish(text, o)
   local d = down
   if not d then return end
   o = o or {}
   down = nil
+  care.over(d)
   vh.task_line(ID)
+  if d.talk then vh.note_close(d.talk) end
+  if o.saved then                                -- who found you is somebody you know from now on
+    vh.emit("diary_line", {from = ID, text = d.called == "friend" and d.mate .. " stayed with you when you bled" or d.called == "officer" and "An officer found you in time" or "A stranger found you in time"})
+    -- the paper: a life saved. Not when Hospital carried you, it tells of its own patients
+    if not (d.aid and d.aid.way == "hospital") then S.news("Somebody who lay bleeding in " .. S.area() .. " was found in time", {kind = "people"}) end
+    local f = d.found
+    if f and f.name and d.called == "passer-by" then vh.emit("known_add", {from = ID, who = f.key, name = f.name, model = f.model, note = "called the ambulance for you"}) end
+  end
   if d.dark then vh.dim(0, 600) end
   if o.calls and d.aid then callOff(d.aid) end
   if not o.load then
@@ -207,6 +239,13 @@ function finish(text, o)
         if h < max * o.heal then setHealth(d.ped, max * o.heal) end
       end
     end
+  elseif o.dead then                             -- the same world goes on: whoever came to help is still there
+    sendHome(d)
+    if S.there(d.ped) then
+      ignored(d.ped, false)
+      if d.held then n("ENTITY::FREEZE_ENTITY_POSITION", d.ped, false) end
+    end
+  else for _, q in ipairs(d.people) do S.claim(q.ped, false) end      -- another world: nobody is touched, but nobody stays held by us either
   end
   last, pending, credit = nil, 0, 0
   log("no longer down after %.0f s: %s", (vh.ticks() - d.since) / 1000, text)
@@ -222,7 +261,28 @@ function die(text)                               -- the real one: everything of 
   vh.after(1500, function() if S.alive(d.ped) and S.me() == d.ped then log("the game did not let you die: health %d", (health(d.ped))) end end)
 end
 
--- Where you lie: held, in the posture, or in the seat with the engine off. Twice a second.
+-- You lie as after a fall in a fight: the game lets go of your body, and is told so again before it would get up. The posture that was used until
+-- 2026-12-29 ended by itself after two seconds, and you stood there bleeding until it began anew. It is what is left when the game says no.
+local LIMP, AGAIN, BEGINS = 6000, 4000, 900      -- ms: for so long; told again; until it has to be seen
+local function limp(d, now)                      -- true: your body lies there, or is about to
+  if d.limp == false or not vh.has("go_limp") then return false end
+  local lies = n("PED::IS_PED_RAGDOLL", d.ped) == true
+  if d.limpAt then
+    if lies then d.missed = 0 elseif now - d.limpAt < BEGINS then return true
+    else
+      d.missed = (d.missed or 0) + 1
+      if d.missed > 4 then d.limp = false log("the body does not stay down: the posture instead") return false end
+    end
+    if lies and now - d.limpAt < AGAIN then return true end
+  end
+  if d.held then d.held = nil n("ENTITY::FREEZE_ENTITY_POSITION", d.ped, false) end
+  local ok, why = vh.go_limp(d.ped, LIMP, LIMP + 1000)
+  if ok ~= true then d.limp = false log("the game keeps you on your feet (%s): the posture instead", tostring(why)) return false end
+  if not d.limpAt then log("your body lies loose") end
+  d.limpAt = now
+  return true
+end
+-- Where you lie: loose, held in the posture, or in the seat with the engine off. Twice a second.
 local function keep(d, now)
   local ped = d.ped
   if d.away then return end                      -- somebody carries you
@@ -245,6 +305,7 @@ local function keep(d, now)
     return
   end
   if d.car then engine(d, true) end
+  if limp(d, now) then return end
   if not d.held then                             -- wait until the fall is over
     d.fell = d.fell or now
     if n("ENTITY::IS_ENTITY_IN_AIR", ped) then d.landed = nil if now - d.fell < 25000 then return end end
@@ -253,12 +314,13 @@ local function keep(d, now)
     d.held, d.fell = true, nil
     n("ENTITY::FREEZE_ENTITY_POSITION", ped, true)
   end
-  if (not d.pose or not S.runs(ped, d.pose)) and now >= (d.poseAt or 0) and d.tries < 12 then
+  if d.pose and d.lay and not S.runs(ped, d.pose) then d.lay, d.pose, d.poseAt = nil, nil, 0 end      -- got up: down again at once
+  if not d.pose and now >= (d.poseAt or 0) and d.tries < 40 then
     d.tries, d.poseAt = d.tries + 1, now + 6000
     d.pose = S.pose(ped, "out_cold", function(name, ok)
       if down ~= d then return end
       log("lying down, %s: %s", tostring(name), ok and "it holds" or "the game did not start it")
-      if ok then d.pose = name end
+      if ok then d.pose, d.lay = name, true else d.pose = nil end
     end)
   end
   if not n("PED::IS_PED_USING_ANY_SCENARIO", ped, false) then return end
@@ -267,32 +329,47 @@ local function keep(d, now)
 end
 
 -- ---------------------------------------------------------------------------------------------------- somebody finds you
+local NAMES = {"Alex", "Sam", "Robin", "Casey", "Morgan", "Riley", "Jamie", "Taylor", "Drew", "Quinn"}
 local function clearStars(d)
   if stars(d.ped) > 0 then
-    log("%d stars gone, the police call an ambulance", stars(d.ped))
+    if not d.cleared then log("%d stars gone, the police call an ambulance", stars(d.ped)) end
+    d.cleared = (d.cleared or 0) + 1
+    vh.emit("wanted_hurt", {from = ID, level = stars(d.ped)})      -- Police Supremacy: they wait until you are looked after
     n("PLAYER::CLEAR_PLAYER_WANTED_LEVEL", d.ped)
   end
 end
+function stopThem(d, now)                         -- those who are near; when none is, the stars stay until somebody finds you
+  for _, p in ipairs(vh.nearby_people(40, 48)) do
+    if isCop(p) and S.alive(p) then
+      if not d.hunted then d.hunted, d.nextLook = now, now end
+      if usable(p) then n("TASK::CLEAR_PED_TASKS", p, false, false) end
+    end
+  end
+end
 local function called(d, who, now)
-  d.called, d.askAt = who, now + 800
+  d.called, d.askAt, d.found = who, now + 800, d.caller      -- they go home before you are safe
   clearStars(d)                                  -- no ambulance drives into a shooting
   log("an ambulance is called by %s, %.0f s after you went down", who, (now - d.since) / 1000)
-  vh.note{kind = "info", title = "Ambulance", text = who == "officer" and "The police call an ambulance for you" or "Somebody calls an ambulance for you"}
+  vh.note{kind = "info", title = "Ambulance", text = who == "friend" and d.mate .. " calls an ambulance for you" or who == "officer" and "The police call an ambulance for you" or "Somebody calls an ambulance for you"}
 end
 local function look(d, now)
   local at, cop, copFar, others = S.pos(d.ped), nil, nil, {}
   local mine = {}
   for i = #d.people, 1, -1 do
     local q = d.people[i]
-    if S.alive(q.ped) then mine[q.key] = q else table.remove(d.people, i) if d.caller == q then d.caller = nil end end
+    if S.alive(q.ped) then mine[q.key] = q else S.claim(q.ped, false) table.remove(d.people, i) if d.caller == q then d.caller = nil end if d.officer == q then d.officer = nil end end
   end
-  for _, p in ipairs(vh.nearby_people(SEES_COP, 48)) do
-    local far = S.far(S.pos(p), at)
-    if not mine[tostring(p)] and usable(p) and sees(p, d.ped) then
-      if isCop(p) then if not cop or far < copFar then cop, copFar = p, far end
-      elseif far <= SEES_ANY and not S.car(p) and not n("PED::IS_PED_IN_COMBAT", p, d.ped) then others[#others + 1] = {p, far} end
+  -- Whether somebody sees you is a ray through the world: asked last, and only of those who could still come. Once an officer is with you,
+  -- or three people are, nobody is looked for.
+  local wantCop, wantOthers = cfg.police and not d.officer, cfg.passers and not d.officer and #d.people < 3
+  for _, p in ipairs((wantCop or wantOthers) and vh.nearby_people(SEES_COP, 48) or {}) do
+    if not mine[tostring(p)] and usable(p) then
+      local far = S.far(S.pos(p), at)
+      if isCop(p) then if wantCop and (not cop or far < copFar) and (d.hunted or sees(p, d.ped)) then cop, copFar = p, far end
+      elseif wantOthers and far <= SEES_ANY and not S.car(p) and not n("PED::IS_PED_IN_COMBAT", p, d.ped) and sees(p, d.ped) then others[#others + 1] = {p, far} end
     end
   end
+  if d.hunted and not cop and not d.officer then clearStars(d) end
   if cop and cfg.police and not d.officer then
     d.officer = come(d, cop, now, true)
     if S.car(cop) then n("TASK::TASK_LEAVE_ANY_VEHICLE", cop, 0, 0) d.officer.out = now + 3500 end
@@ -308,23 +385,72 @@ local function look(d, now)
       log("somebody comes closer, %.0f m away", o[2])
       if not d.caller then d.caller = q end
     end
-    if not d.caller then d.caller = d.people[1] end
+    if not d.caller and d.people[1] and not d.people[1].wont then d.caller = d.people[1] end
+    if d.caller and d.caller.wont then           -- the next one, who may be braver; when nobody is left, the first one does it after all
+      d.caller = nil
+      for _, q in ipairs(d.people) do if not q.wont then d.caller = q break end end
+      if not d.caller and #d.people >= 3 and now - (d.people[1].wont or now) > 25000 then d.caller = d.people[1] d.caller.wont, d.caller.sure = nil, true end
+    end
+    local c = d.caller
+    if c and not c.name then c.name, c.model = NAMES[(now // 1000) % #NAMES + 1], S.keep(c.ped) end
   end
 end
+-- They talk to you, twice at the most: whoever answers stays awake a little longer.
+local WORDS = {{"Can you hear me? Stay with me!", "I hear you.", "It hurts."}, {"Do not close your eyes. Help is coming. What is your name?", "Tell them your name.", "Is it bad?"}}
+local AWAKE = 20000                              -- ms an answer is worth
+local function speak(d, q, now)
+  local w = WORDS[(d.spoke or 0) + 1]
+  if not cfg.talk or not w or d.talk or d.still or now < (d.speakAt or 0) then return end
+  d.spoke, d.speakAt = (d.spoke or 0) + 1, now + 25000
+  d.talk = vh.talk{urgent = true, name = q.cop and "Officer" or q.name or "Passer-by", ped = q.ped, text = w[1], seconds = 10, level = 4, options = {{id = "a", text = w[2]}, {id = "b", text = w[3]}}, on_answer = function(id)
+    if down ~= d then return end
+    d.talk = nil
+    if id then
+      d.left = math.min(d.total, d.left + AWAKE)
+      log("answered: %.0f s left", d.left / 1000)
+    end
+  end}
+end
+local ONLINE = 10000                             -- the voice on the emergency line: less than somebody who holds your hand, three times at the most
+vh.on("aid_line", function(_, v)
+  local d = down
+  if not d or type(v) ~= "table" or not d.aid or v.id ~= d.aid.id or (d.online or 0) >= 3 then return end
+  d.online = (d.online or 0) + 1
+  d.left = math.min(d.total, d.left + ONLINE)
+  log("on the emergency line (%s): %.0f s left", tostring(v.what), d.left / 1000)
+end)
+local WONT = 0.4                                 -- the share of those who only watch
 local function helpers(d, now)                   -- what those who came do; the officer or one of the others phones
   for i, q in ipairs(d.people) do
     if S.alive(q.ped) then
       if q.out and now >= q.out then q.out = nil n("TASK::TASK_GO_TO_ENTITY", q.ped, d.ped, -1, q.near, 2.0) end
+      if now - (q.keptAt or 0) > 1500 then       -- the blood and the shots before sent some of them running again (2026-12-30)
+        q.keptAt = now
+        S.claim(q.ped)
+        if n("PED::IS_PED_FLEEING", q.ped) == true and (q.calmed or 0) < 4 then
+          q.calmed, q.there, q.pose, q.at = (q.calmed or 0) + 1, nil, nil, now
+          n("TASK::CLEAR_PED_TASKS_IMMEDIATELY", q.ped, true, false)
+          n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", q.ped, true)
+          n("TASK::TASK_GO_TO_ENTITY", q.ped, d.ped, -1, q.near, q.cop and 2.0 or 1.6)
+        end
+      end
       local calls = not d.called and (q == d.officer or not d.officer and q == d.caller)
-      if not q.there and not q.out and (S.far(S.pos(q.ped), S.pos(d.ped)) < q.near + 1.5 or now - q.at > 15000) then
+      if not q.role and not q.there and not q.out and (S.far(S.pos(q.ped), S.pos(d.ped)) < q.near + 1.5 or now - q.at > 15000) then
         q.there = now
         n("TASK::TASK_TURN_PED_TO_FACE_ENTITY", q.ped, d.ped, 1200, 0.0, 0.0, 0.0)
       end
-      if q.there and not q.pose and now - q.there > 1200 then
+      if calls and q.there and not q.cop and not q.sure then      -- not everybody who stands there phones
+        if math.random() < WONT then
+          q.wont, calls = now, false
+          log("somebody only watches")
+        else q.sure = true end
+      end
+      if not q.role and q.there and not q.pose and now - q.there > 1200 then      -- a role: aid.lua has them
         q.pose = calls and "phone" or q.cop and "guard" or i == 2 and "inspect" or "wait"
         S.pose(q.ped, q.pose)
         q.till = now + (q.cop and COP_TIME or math.random(PHONE_TIME[1], PHONE_TIME[2]))
       end
+      if q.there and q.pose and i == (#d.people > 1 and 2 or 1) and now - q.there > 3000 then speak(d, q, now) end
       if calls and q.pose and q.pose ~= "phone" then q.pose = nil q.there = now end      -- the one before them is gone
       if calls and q.pose == "phone" and now >= q.till then called(d, q.cop and "officer" or "passer-by", now) end
     end
@@ -344,15 +470,10 @@ local function nearest(p)
 end
 local economyAt = -99999
 vh.on("economy", function() economyAt = vh.ticks() end)
-local function charge(what, sum)
-  if vh.ticks() - economyAt < 10000 then
-    vh.emit("bill", {from = "Ambulance", what = what, amount = sum, kind = "medical"})
-    return "The bill goes to Economy."
-  end
-  local part = math.floor(math.min(sum, vh.cash() or 0))
-  if part < 1 or not vh.cash_take(part) then return "Your wallet is empty: the bill is written off." end
-  return part < sum and "Paid with $" .. part .. ", the rest is written off." or "Paid from your wallet."
-end
+-- bills.lua: to Economy when it runs; else from the wallet, else from the account; only when neither holds it the rest is written off.
+-- A payment the game refuses waits and is tried again.
+local bills = load(vh.read_file("bills.lua"), "=bills")()(vh, ID, {economy = function() return vh.ticks() - economyAt < 10000 end, kind = "medical", minute = S.minute, account = function() return cfg ~= nil and cfg.account == true end})
+local function charge(what, sum) return bills.say(bills.charge("Ambulance", what, sum)) end
 -- The short way: dark, and you are at the nearest hospital. With Injuries it does all of that, wounds and bill included.
 local function shortWay(d)
   local h, far = nearest(S.pos(d.ped))
@@ -366,7 +487,7 @@ local function shortWay(d)
     local function on(ms) vh.wait(ms) return down == d and S.me() == ped and S.alive(ped) end
     vh.dim(1, 700, "The ambulance takes you to a hospital")
     if not on(900) then return end
-    loosen(d)
+    loosen(d, true)
     if S.car(ped) then n("PED::_WARP_PED_OUT_OF_VEHICLE", ped) if not on(200) then return end end
     if d.car then engine(d, true) end
     if runs("injuries") then
@@ -376,7 +497,7 @@ local function shortWay(d)
         if a.clinic ~= nil then break end
         if not on(200) then return end
       end
-      if a.clinic then return finish("brought to " .. tostring(a.name) .. ", Injuries looks after you", {heal = 1.0}) end
+      if a.clinic then return finish("brought to " .. tostring(a.name) .. ", Injuries looks after you", {heal = 1.0, saved = true}) end
       log("Injuries takes nobody now")
     end
     if not h then return finish("no hospital is known, the medics treated you here", {heal = 1.0}) end
@@ -389,23 +510,23 @@ local function shortWay(d)
     local function ground() for i = 1, 40 do if not on(200) then return false end if i > 2 and n("ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY", ped) then break end end return true end
     put{x = h.x, y = h.y, z = h.z + 1.0}
     if not ground() then return end
-    local road
-    for _ = 1, 8 do                              -- far away the game does not know the roads there
-      road = vh.road_near(S.pos(ped), 150)
+    local road, way
+    for _ = 1, 24 do                             -- far away the game does not know the roads there, and after a jump not at once (2026-12-25)
+      road, way = vh.road_near(S.pos(ped), 150)
+      if road and S.far(road, h) > 150 then road = nil end      -- one from where you were
       if road then break end
       if not on(500) then return end
     end
     if road then                                 -- beside the road, on the side of the building
-      local gap = math.max(1, S.far(road, h))
-      local off = math.min(7, gap / 2)
-      put{x = road.x + (h.x - road.x) / gap * off, y = road.y + (h.y - road.y) / gap * off, z = road.z + 1.0}
+      local at = S.beside(road, h, way, 7)
+      put{x = at.x, y = at.y, z = road.z + 2.4}      -- the ground beside a road may be higher than the road
       if not ground() then return end
     end
     vh.emit("ambulance", {})
     if not on(300) then return end
     if n("CLOCK::GET_CLOCK_HOURS") then n("CLOCK::ADD_TO_CLOCK_TIME", 1, 30, 0) end
     local sum = S.cost(BILL)
-    finish("brought to " .. h.name, {heal = 1.0})
+    finish("brought to " .. h.name, {heal = 1.0, saved = true})
     vh.note{kind = "receipt", title = h.name, text = "You have been treated. " .. charge("ambulance and treatment", sum), amount = "$" .. sum}
   end)
 end
@@ -433,9 +554,15 @@ local function refused(d, now, text)             -- again in a moment, then the 
   log("%s: %s", a.way, text)
   a.tries, a.state, d.askAt = a.tries + 1, "again", now + 3000
 end
+local CARRIED = 120000                            -- ms in the hands of the Hospital part without a word of it
 local function aid(d, now)
-  if not d.called or d.away or now < d.askAt then return end
   local a = d.aid
+  if d.away and a and a.state == "carried" and (not runs("hospital") or now - (a.heardAt or now) > CARRIED) then      -- switched off or broken while it carried you: nobody would ever say "over"
+    log("carried, and the Hospital part %s: the short way", runs("hospital") and "has said nothing for two minutes" or "is off")
+    d.away = nil
+    return shortWay(d)
+  end
+  if not d.called or d.away or now < d.askAt then return end
   if not a or a.state == "again" then return ask(d, now) end
   if a.state == "waiting" then if now >= a.due then shortWay(d) end return end
   if a.state == "asked" and now - a.at > 2500 then return refused(d, now, "no answer") end
@@ -462,6 +589,7 @@ vh.on("hospital_state", function(_, v)
   local a = d and d.aid
   if type(v) ~= "table" or not a or v.id ~= a.id or a.way ~= "hospital" then return end
   local now, s = vh.ticks(), v.state
+  a.heardAt = now
   if s == "none" then return refused(d, now, "nobody can come") end
   if s == "coming" then a.state = "coming"
   elseif s == "loading" then                     -- they kneel beside you: the clock stands
@@ -470,8 +598,8 @@ vh.on("hospital_state", function(_, v)
   elseif s == "lifting" or s == "dark" then
     a.state, d.still, d.away = "carried", true, true
     sendHome(d)
-    loosen(d)
-  elseif s == "driving" or s == "arrived" or s == "treated" then finish("in the hands of the ambulance", {heal = 0.4})
+    loosen(d, true)
+  elseif s == "driving" or s == "arrived" or s == "treated" then finish("in the hands of the ambulance", {heal = 0.4, saved = true})
   elseif s == "over" and not d.dark then
     d.away = nil
     log("the ambulance is gone without you")
@@ -488,6 +616,15 @@ vh.on("service_state", function(_, v)
   elseif s == "here" or s == "working" then
     if a.state ~= "working" then a.state, a.workAt, d.still = "working", now, true outOfCar(d) end
   elseif s == "gone" and a.state ~= "treated" then log("the ambulance is gone without you") shortWay(d) end
+end)
+vh.on("aid_handover", function(_, v)             -- you went down while officers were with you: the ambulance they called is yours (City services, wounded.lua)
+  local d = down
+  if not d or d.aid or type(v) ~= "table" or type(v.id) ~= "string" or v.way ~= "hospital" and v.way ~= "city" then return end
+  local now = vh.ticks()
+  if not d.called then d.called, d.askAt = "officer", now clearStars(d) end
+  d.aid = {tries = 0, id = v.id, way = v.way, at = now, heardAt = now, state = v.state == "coming" and "coming" or v.state == "here" and "working" or "asked", workAt = now}
+  if v.state == "here" then d.still = true end
+  log("the ambulance that is on its way already comes for you: %s", v.way)
 end)
 vh.on("clinic_done", function(_, v)
   local a = down and down.aid
@@ -506,7 +643,7 @@ local function line(d)
   local mid = a and STEP[a.state] or d.called and "An ambulance has been called" or d.officer and "An officer has found you" or d.caller and "Somebody has seen you"
     or giveKey() == SPACE and "Hold Space to give up" or giveKey() ~= 0 and "Hold your key to give up" or "Nobody has seen you yet"
   local s = math.ceil(d.left / 1000)
-  vh.task_line(ID, {left = "You are bleeding out", mid = d.given > 0 and "You let go" or mid, right = string.format("%d:%02d", s // 60, s % 60), warn = true,
+  vh.task_line(ID, {left = care.word(d) or "You are bleeding out", mid = d.given > 0 and "You let go" or mid, right = string.format("%d:%02d", s // 60, s % 60), warn = true,
     progress = d.given > 0 and math.min(1, d.given / HOLD_KEY) or d.left / d.total})
 end
 local before = vh.ticks()
@@ -517,22 +654,31 @@ vh.every(250, function()
   local d = down
   if not d or vh.paused() then return end
   if S.me() ~= d.ped then return finish("another character", {calls = true}) end
-  if not S.alive(d.ped) then return finish("the game's own death", {load = true}) end
+  if not S.alive(d.ped) then return finish("the game's own death", {load = true, dead = true}) end
   if not d.away then
     if burning(d.ped) then return die("in a burning car") end
     if wet(d.ped) and not S.car(d.ped) then return die("in the water") end
   end
   if now >= d.nextKeep then d.nextKeep = now + 500 keep(d, now) end
+  -- The stars come back while they stand over you, and they shot on for 40 s (2026-12-29): looked at every second until somebody has you.
+  if cfg.police and not d.away and now >= (d.nextStop or 0) and stars(d.ped) > 0 then
+    d.nextStop = now + 1000
+    stopThem(d, now)
+    if d.hunted or d.called then clearStars(d) end
+  end
+  if d.hunted and not d.called and now - d.hunted > 6000 then called(d, "officer", now) end      -- they shot you: they call, whether one of them comes close or not
   if not d.called and now >= d.nextLook then d.nextLook = now + 1000 look(d, now) end
+  if d.mate and cfg.friends and not d.called and now - d.since > 4000 then called(d, "friend", now) end
   if not d.away then helpers(d, now) end
   aid(d, now)
   if down ~= d or d.away then vh.task_line(ID) return end
-  if not d.still then d.left = d.left - dt end
+  local pace = care.tick(d, now)
+  if not d.still then d.left = d.left - dt * pace end
   if d.left <= 0 then return die("nobody came in time") end
   line(d)
   if now >= d.nextSay then d.nextSay = now + 60000 S.called() end
 end)
-vh.every(500, function()                         -- the factors are said again, as the menu does it: a new ped or a load forgets them
+local function arm()                             -- the factors are said again, as the menu does it: a new ped or a load forgets them
   local now, ped = vh.ticks(), S.me()
   if vh.paused() then return end
   if armed and armed ~= ped then disarm(ped) end
@@ -546,11 +692,12 @@ vh.every(500, function()                         -- the factors are said again, 
     if not down then factors(ped, FACTOR) end
   end
   why = no
-end)
+end
+vh.every(500, function() arm() end)               -- by its name, so that the test can run it
 vh.every(1000, tell)
 
 local MOVES = {}
-for _, name in ipairs({"INPUT_MOVE_LR", "INPUT_MOVE_UD", "INPUT_SPRINT", "INPUT_AIM"}) do MOVES[#MOVES + 1] = vh.joaat(name) end
+for _, name in ipairs({"INPUT_MOVE_LR", "INPUT_MOVE_UD", "INPUT_SPRINT", "INPUT_AIM", "INPUT_JUMP", "INPUT_ENTER", "INPUT_ATTACK", "INPUT_CONTEXT", "INPUT_PICKUP", "INPUT_LOOT"}) do MOVES[#MOVES + 1] = vh.joaat(name) end
 local frameAt = vh.ticks()
 vh.on_frame(function()
   local now = vh.ticks()
@@ -584,22 +731,31 @@ vh.on_frame(function()
 end)
 
 vh.on("player_died", function()
-  if down then finish("the game's own death", {load = true}) end
+  if down then finish("the game's own death", {load = true, dead = true}) end
   armed, last, pending, credit, quietTill = nil, nil, 0, 0, vh.ticks() + 4000
 end)
-vh.on("player_spawned", function()
-  if down then
-    local ped = S.me()
-    finish("a load", {load = true})
-    if ped then ignored(ped, false) n("ENTITY::FREEZE_ENTITY_POSITION", ped, false) end
+local function loaded()                           -- another save: how healthy you are there is its own matter
+  if not down then return end
+  local ped = S.me()
+  finish("a load", {load = true})
+  if ped then ignored(ped, false) n("ENTITY::FREEZE_ENTITY_POSITION", ped, false) end
+end
+vh.on("player_spawned", function(_, v)
+  if type(v) == "table" and v.why == "switch" then      -- the body you leave gets the game's own damage back, or it would hardly ever die
+    if down then finish("another character", {calls = true}) end
+    disarm()
   end
+  loaded()
   armed, last, pending, credit, quietTill = nil, nil, 0, 0, vh.ticks() + 2000
 end)
-vh.on_stop(function()
+local function ended(why)                         -- by its name, so that the test can run it
+  if why == "load" or why == "undo" or why == "fresh" then loaded() end
   if down then finish("switched off", {calls = true, heal = 0.3}) end
   disarm()
   vh.emit("bleeding_out", {guard = false, floor = 0, down = false})
-end)
+  if lies then lies = nil vh.emit("lies_down", {down = false}) end
+end
+vh.on_stop(function(why) ended(why) end)
 
 -- ---------------------------------------------------------------------------------------------------- page
 local function giveUp() if down and not down.away then die("you gave up") else say("you are not down") end end
@@ -619,6 +775,7 @@ page:status("Help", function()
   if not d then return "-" end
   return d.away and "you are carried" or d.aid and STEP[d.aid.state] or d.called and "An ambulance has been called" or d.officer and "An officer has found you" or d.caller and "Somebody has seen you" or "Nobody has seen you yet"
 end)
+page:status("Bills that wait (in testing)", function() return bills.word() end)      -- in testing: a payment the game refused is kept and tried again
 page:status("Ready", function() return armed and "yes" or why and why ~= "not now" and "not now: " .. why or "not now" end)
 page:action("Give up", giveUp)
 page:help("Only while you are down: the game's own death at once, and you wake up in hospital.")
@@ -628,6 +785,10 @@ cfg = page:settings({
   {id = "grey", label = "The picture turns dark red", default = true},
   {id = "police", label = "The police help", section = "Who helps", default = true, help = "An officer who sees you lying there stops the shooting, the stars go, and they call an ambulance."},
   {id = "passers", label = "Passers-by help", default = true, help = "Up to three people who see you come closer, and one of them phones."},
+  {id = "press", label = "Passers-by give first aid", default = true, help = "In testing. Now and then one of them kneels down and presses on your wound, once: less good than an officer, and never at head and neck."},
+  {id = "friends", label = "Whoever is with you helps", default = true, help = "In testing. A friend, your partner or your crew: they call the ambulance after a few seconds."},
+  {id = "talk", label = "They talk to you", default = true, help = "In testing. Whoever stands beside you asks whether you hear them. Each answer gives you 20 seconds more, twice at the most."},
+  {id = "account", label = "Bills may be paid from the account", section = "Money", default = false, help = "In testing. On: a bill your wallet does not hold is booked from your account. Off: you pay what the wallet has and the rest is written off, as it was. With Economy on the bill goes there either way."},
 })
 page:section("Keys")
 page:key("giveup", "Hold to give up", "SPACE", function() end)

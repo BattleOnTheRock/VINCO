@@ -20,6 +20,7 @@ struct Wish {                      // what is to be played; may be said anew at 
     std::string ownName;           // of the station of the songs that lie in the folder itself
     std::string station;           // its name; unknown: the first one
     std::string song;              // to begin with, as Now::song had it
+    double from = 0.0;             // and the second of it, as Now::at had it
     bool shuffle = true;
     float blend = 4.f;             // seconds
     int announce = 0;              // after so many songs, 0 never

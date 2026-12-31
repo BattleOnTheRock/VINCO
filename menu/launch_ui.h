@@ -26,6 +26,13 @@
 
 #include "font_widths.h"
 #include "interface_file.h"
+#include "designs.h"
+#include "files_check_view.h"
+#include "keyboard_shape.h"
+#include "lang.h"
+#include "last_run.h"
+#include "launch_keys.h"
+#include "panel_skin.h"
 #include "shape_core.h"
 #include "slate_tokens.h"
 #include "text_core.h"
@@ -44,36 +51,111 @@ struct Canvas {
 struct Input {
     float mx = 0, my = 0;
     bool mouse = false;  // the position is known
+    bool arrow = false;  // Windows shows its own pointer there: ours would be a second one
     bool click = false;  // the left button went down in this frame
     bool held = false;   // ... and is down: what the pointer is on looks pressed
     bool enter = false, esc = false, left = false, right = false, up = false, down = false, space = false;  // went down
+    int key = 0;         // any key of the keyboard or button of the mouse but the left one that went down, as Windows numbers it (the page about the keys)
+    float wheel = 0;     // notches it was turned since the last frame, up is positive
+    int mods = 0;        // Ctrl, Alt and Shift as they are held now, as vhkeyset::Held
+    bool pad = false;    // enter, esc and the four ways come from a pad
+    bool next = false;   // the pad's button for what Tab does
+    bool busy = false;   // a key, button or pad button that chooses or closes is down, new or not
 };
 struct ModInfo {
     std::string id, name;
     bool on = false;
     std::string summary;  // the manifest's own one-line description, if it has one (mods the assistant has no text for)
+    bool was = false;     // as the player had it when the screen came
 };
-// SEE and PLACE: the two pages about the interface (launch_interface.h). The numbers are the order of the assistant.
-enum Page { LANG, HOME, WELCOME, SEE, PLACE, PROFILE, MODS, TOUR, SETTINGS, SUMMARY, COVER };
+// HOW: the first question, with two short ways to the last page. SEE and PLACE: the two pages about the interface (launch_interface.h). The numbers are the order of the assistant.
+enum Page { LANG, HOME, WELCOME, HOW, SEE, PLACE, PROFILE, LIFE, MODS, TOUR, KEYS_ASK, KEYS_BOARD, KEYS, SETTINGS, SAVES, SUMMARY, COVER, REPORTS, REPORT_SAMPLE, REPORT_DETAILS, CHEATS, TROUBLE, DESIGNS, FILES };  // KEYS_...: launch_keys_page.h. REPORTS: the question about the test reports (launch_reports.h). TROUBLE: launch_trouble.h. DESIGNS: launch_designs.h, between SEE and PLACE. FILES: launch_files_check.h
 // START: hand over to the game. CLOSE: leave without it. SAVE: write everything (the assistant finished).
 // PREFS: write the screen's own switches only. LANG_CHANGED: load the other language's table (and write it).
 // SKIP: "just the menu" was chosen on the home page: save that (no mods) and hand over.
-enum Action { NONE, START, CLOSE, SAVE, PREFS, LANG_CHANGED, SKIP };
+// REPORTS_...: the answer to the question about the test reports.
+// FILES_...: the page about our own files (launch_files_check.h): compare them, No, Skip, show the folder, go on.
+// CHEATS_...: the answer to "Keep these cheats?". WITHOUT_MODS: every mod stays off for this one start. NEWS_READ: the window of what is new came by itself and has been closed.
+enum Action { NONE, START, CLOSE, SAVE, PREFS, LANG_CHANGED, SKIP, REPORTS_YES, REPORTS_NO, REPORTS_NEVER, BACKUP, CHEATS_KEEP, CHEATS_OFF, WITHOUT_MODS, NEWS_READ, FILES_YES, FILES_NO, FILES_SKIP, FILES_FOLDER, FILES_ON };
 enum { EN, DE, ES, kLangs };
+// The languages the screen offers. Whoever runs it hands over the ones from files as well (choicesNow in launch_screen.inc).
+struct Tongue {
+    int lang = EN;                 // its number (lang_list.h)
+    std::string name, tag, go;     // "Deutsch", "DE", "Weiter auf Deutsch"
+};
+inline std::vector<Tongue> builtInTongues() { return {{EN, "English", "EN", "Continue in English"}, {DE, "Deutsch", "DE", "Weiter auf Deutsch"}, {ES, "Espa\xC3\xB1ol", "ES", "Continuar en espa\xC3\xB1ol"}}; }
+// The pages about the keys: what is changed on them, and where the player is on the big one.
+struct KeyPage {
+    vhkeyset::Model model;       // read by the caller before the first of these pages is shown (launch_key_files.h)
+    vhboard::Codes codes;        // what Windows means by each place
+    int board = vhboard::US, windows = vhboard::US;  // the one that is drawn, and the one that fits what is set in Windows
+    bool numLockOff = false;
+    enum Phase { LOOKING, WAITING, ASKING, SURE, TYPING };  // WAITING: the next key is for the function; ASKING: somebody has it; SURE: really all of them?
+                                                            // TYPING: into the search field. A key belongs to one of these, never to two
+    int phase = LOOKING;
+    enum Tab { OF_GAME, OF_MENU, OF_MODS };
+    int tab = OF_GAME, func = -1, slot = 0, top = 0;  // the list: its tab, the function that is chosen, which of its keys, the first line that is seen
+    std::string head;            // the heading the focus is on, in place of a function
+    std::set<std::string> open{"menu"};  // the groups that are open
+    std::string query;           // what is searched for, in all tabs at once
+    bool given = false;          // only what has a key
+    int held = 0;                // Ctrl, Alt and Shift chosen in the picture, for the key that is waited for
+    int zone = 0, button = 0;    // where the keyboard's focus is: the list, the function's buttons, the page's, the search
+    int cap = -1;                // the pad's cursor on the picture
+    vhkeyset::Change change;     // what is asked about
+    int answer = 2;
+    std::string note;            // what became of the last change
+    int noteKind = 0;            // 0 quiet, 1 good, 2 a refusal
+    // The lines of the list, made anew only when one of the things above changes: there are thousands of functions.
+    struct Line { enum Kind { FUNC, GROUP, SECTION } kind; int func; std::string id; int count, keyed; bool open; };  // func: of a heading its first one
+    std::vector<Line> lines;
+    std::string linesOf;         // what they were made from
+    std::vector<std::string> hay;  // what the search looks into, one text for each function
+    int hayLang = -1;
+};
+struct NewsWindow {  // "What's new" over the home page (launch_news.h)
+    bool open = false, byItself = false;
+    bool waits = false;  // nothing that is pressed counts until everything was let go once
+    float since = 0;     // State::t when it opened or closed
+    int tab = 0, sel = 0, top = 0, unfolded = -1;
+};
 struct State {
     int page = HOME, lang = EN;
     bool setupDone = false, newVersion = false, show = true, calm = false, firstLang = false, saved = false;
     bool saveFailed = false;  // the last save could not write a file; set by whoever does the saving
+    bool news = false;        // the window of what is new comes by itself, once
+    NewsWindow win;
+    std::string seen;         // the version that was seen last (VINCO_Launch.ini)
+    bool locked = false;      // nothing can be written beside the menu
+    bool askReports = false;  // the question about the test reports comes before the home page
+    std::vector<std::string> cheats;  // the cheats that are on in the settings of last time (cheats.h), for the page that asks about them
+    struct Last {             // how the last start went (last_run.h)
+        int how = vhlastrun::FINE;
+        bool asks = false;       // the page about it comes before the others
+        std::string action, file;  // out of the crash report: what was chosen last in the menu, and the report's own file
+    } last;
+    vhfilecheck::View files;            // the check of our own files: is it asked for, how far is it, what came of it
+    vhdesigns::Now designNow;           // how the displays and the rest look (designs.h), and what was chosen on the page of the designs
+    vhdesigns::Pick design;
+    bool withoutMods = false;           // every mod stays off for this one start
+    const char* reportsNote = nullptr;  // what became of the answer, on the home page
+    bool reportsBad = false;            // ... and it is a fault
+    int backup = 0;           // the copy of the game's saves: 0 not made yet, 1 made, 2 it failed; set by whoever makes it
+    std::string backupName;   // the folder it lies in
     bool modsLate = false;    // the mods' switches could not be written any more: the menu already runs
     int profile = -1;
+    bool quick = false;       // the short way was taken on the page HOW: the last page leads back to it
     std::vector<ModInfo> mods;
+    bool loadersPart = false;  // the engine for plugins made for other loaders is there (VINCO\foreign). It is a download of its own
     int tour = 0, modPage = 0;
     int sel = 0;                         // where the keyboard's focus is on the page
-    int look = 1, theme = 0, style = 0;  // Classic / Studio, Dark / Light / High contrast, full screen / mini bar
+    int look = 2, theme = 0, style = 0;  // Classic / Studio / Modern (vhtheme::Look), Dark / Light / High contrast, full screen / mini bar
+    int start = 0, guard = 0;            // after a load: where you saved, where the game puts you, ask me (start_place_core.h); the save protection: off, ask, locked
     float t = 0;
     const char *coverTitle = nullptr, *coverLine = nullptr, *coverKey = nullptr;  // the loading page: what it waits for, and the key that takes it away
     bool coverWaits = false;                                                      // ... for you: nothing moves then
     std::string version;
+    std::vector<Tongue> tongues = builtInTongues();
     const std::map<std::string, std::string>* dict = nullptr;  // the chosen language's table, or null
     // the look (launch_look.h)
     bool motion = false;        // the caller's clock runs (t): pages glide in. Off: every page stands at once
@@ -91,8 +173,26 @@ struct State {
     vhiface::Present hudNow;             // the interface there is already: the pages begin with it
     vhiface::Interface hudOwn, hudPut;   // for taking a step back: your own choice before a set replaced it, the places before "Put in order"
     bool hudOwnThere = false, hudPutThere = false;
+    KeyPage keys;
+    struct Life {             // how it begins, for the kinds of game that are a life in the city (launch_life.h)
+        bool start = false;      // from the beginning
+        bool displays = true;    // with every display on the screen
+        bool replace = false;    // also over the switches the player set in Better Life himself
+        int own = 0;             // how many those are
+        std::string was;         // what was handed over last
+        bool startWas = false;
+        int told = 0;            // the number of the last choice Better Life has taken
+        bool waits = false;      // that one was not told to Better Life yet
+    } life;
+    bool alone = false;       // the pages about the keys by themselves, over the running game (keys_screen.inc): no steps, and "Save" at their end
 };
 
+inline int tongueAt(const State& s) {  // the place of the chosen language among them
+    for (size_t i = 0; i < s.tongues.size(); ++i) if (s.tongues[i].lang == s.lang) return static_cast<int>(i);
+    return 0;
+}
+// Where there is room for ROOM languages only: the first of those that are shown, so that the one at AT is among them.
+inline int tonguesFrom(const State& s, int at, int room) { return std::clamp(at - room / 2, 0, std::max(0, static_cast<int>(s.tongues.size()) - room)); }
 inline const char* T(const State& s, const char* english) {
     if (s.lang == EN || !s.dict) return english;
     const auto it = s.dict->find(english);
@@ -130,21 +230,49 @@ inline const ModText kModTexts[] = {
     {"city-jobs", "Work for the city as firefighter, paramedic or bus driver.",
      {"Choose the job on the mod's panel and start work.", "Fires and patients are marked on the map: get there in time.",
       "As a bus driver you stop at the marked stops."}},
+    {"city-careers", "Five careers to live on: post, court papers, security, refuse, lorries.",
+     {"Choose a career on the mod's panel or on the Job board of your phone.", "A shift takes about twenty minutes and can be interrupted.",
+      "Evening school and helping for nothing are on the same panel."}},
+    {"outbreak", "One night with the undead, or a campaign day after day.",
+     {"Save by hand, stand outside on foot and press Start tonight.", "They are slow, but your noise brings them.",
+      "Stop ends it at once and gives everything back."}},
+    {"doors", "Lock or unlock every real door you stand before.",
+     {"Walk up to a door and press the key it shows.", "The mod's panel does it for all doors within 30 m.", "Behind you each door gets back the lock it had."}},
+    {"my-plane", "Planes and helicopters of your own on a rented stand, with a pass for the airfield.",
+     {"Get the pilot licence, then buy in the app Hangar on your phone.", "Your plane stands on the airfield you chose, and stays where you leave it.", "Show your pass at the gate, and the grounds are open to you."}},
     {"collector", "Shows which cards, treasures, books and valuables are in your bag and which are missing.",
      {"The mod's panel lists what you still need, group by group.", "It can pick one item as your next goal.",
       "Your finds can be shown on the map."}},
-    {"come-back", "After a load it takes you back to the place where you stopped playing.",
-     {"While you play it notes your place, car, weapon, time and weather.", "After a load it asks first. Do nothing and nothing changes.",
+    {"come-back", "Weapon, weather, waypoint and company come back after a load. Your last ten places are kept.",
+     {"While you play it notes your place, car, weapon, time and weather.", "It asks after a load only if you choose \"Ask me\". Else the menu takes you back by itself.",
       "What comes back is chosen on the mod's panel."}},
+    {"city-hack", "Your phone against the city: stall the car in front, upset cash machines.",
+     {"Choose the key on the mod's panel, then stand before a car or a cash machine.", "Remember the signal and pick the right one.",
+      "Each hack leaves a trace. Too much of it, and the police find you."}},
     {"courier", "Bring parcels to people before the time runs out.",
      {"Choose the kind of parcel on the mod's panel: express, fragile or hot goods.", "Drive to the yellow marker and walk up to the customer.",
       "Punctual deliveries in a row raise your pay."}},
     {"crew", "Your own group of up to four people who keep their names, looks and guns.",
      {"Aim at someone in the street and let them join on the mod's panel.", "One key calls everyone, the same key sends them home.",
       "They walk with you and ride in your car."}},
+    {"firefights", "Gun fights your way: how well they aim, how much they take and what they do when it gets tight.",
+     {"Choose one of three profiles on the mod's panel, or set each thing yourself.", "It only touches people who are in a fight with you.",
+      "Switched off, everything goes back as far as the game allows."}},
+    {"film", "Smooth camera rides for your own clips, set point by point.",
+     {"Choose \"Set the points\" on the mod's panel and close the menu.", "Fly the camera, set two points or more and look at the ride.",
+      "Your recording program does the recording. Escape ends everything."}},
     {"harbour", "Work on the water: deliver, tow, search and rescue.",
      {"Sit in a boat and choose a job on the mod's panel.", "Buoys and boats are marked on your map.",
       "Passengers are in testing and have their own switch."}},
+    {"match-day", "An invented football league in the four stadiums of the map.",
+     {"Matches are on Wednesday evening and Saturday afternoon.", "Buy a ticket at the gate and take your seat.",
+      "Go often enough and you become a member of your club."}},
+    {"hit-reactions", "People react to where they are hit and from which side.",
+     {"Switch the mod on: it works by itself from then on.", "Set how strongly, how often and how long on the mod's panel.",
+      "In a mission nothing happens, and people of the story are left alone."}},
+    {"my-boat", "A boat of your own that lies where you left it.",
+     {"Stand at a marina and buy one on the mod's panel.", "Rent a berth there, and nothing happens to it.",
+      "Repairs are done at any marina."}},
     {"partner", "A companion who stays with you, fights for you and even drives you.",
      {"One key calls your partner, the same key sends them home.", "Keys for follow, wait, attack and hold at gunpoint.",
       "Aim at someone to make them your partner's target."}},
@@ -156,12 +284,18 @@ inline const ModText kModTexts[] = {
     {"police-duty", "Be the police: the radio sends you after suspects.",
      {"Go on duty on the mod's panel. The suspect is marked red on your map.",
       "Aim at the suspect or catch them on foot, then walk up close to cuff them.", "Armed suspects fight back."}},
+    {"riddles", "Strange Leonida: riddles at real places on the map, without arrows.",
+     {"Read the first page on the mod's panel, then look around.", "Nothing shows the way: the answer is in the text and in the place.",
+      "You can write riddles of your own in plain text files."}},
     {"sandbox-guns", "Three toys for your weapon: ragdoll, freeze and gravity.",
      {"Pick one on the mod's panel.", "Aim at a person or a car and press the mod's key.",
       "Gravity grabs what you aim at and throws it where you look."}},
     {"speed-records", "Keeps your best speed, sprint, quarter mile, braking distance and longest jump for every car.",
      {"Just drive: records are kept by themselves.", "The quarter mile starts from lights on the mod's panel.",
       "Your reaction counts; moving early is a jump start."}},
+    {"street-race", "Your own race tracks, against the clock or against others.",
+     {"Drive a track once to record it, or let the mod make one.", "Race against the clock or up to five rivals.",
+      "The best time of every track is kept."}},
     {"taxi", "Drive people around the city and get paid.",
      {"Get into any car and ask for a fare on the mod's panel.", "Stop next to the passenger with the yellow marker.",
       "The meter shows the fare, the time and how comfortable they are."}},
@@ -184,22 +318,30 @@ struct Profile {
 };
 inline const Profile kProfiles[] = {
     {"More to do", "Jobs, goals and records all over the city.", I_STAR,
-     " taxi courier city-jobs police-duty bounty collector speed-records train-driver come-back cases air-service harbour big-jobs "},
+     " taxi courier city-jobs city-careers police-duty bounty collector speed-records train-driver come-back cases air-service harbour big-jobs "},
     {"Chaos", "Disasters, toy guns and a gang at your side.", I_BOLT, " chaos sandbox-guns bounty crew partner photo-mode arena big-jobs "},
     {"Depth and role-play", "Needs, a partner, a dog and honest work.", I_GEM,
-     " better-life partner pet crew city-jobs taxi courier come-back police-duty cases "},
+     " better-life partner pet crew city-jobs city-careers taxi courier come-back police-duty cases "},
     {"Just the menu", "No mods. Only the menu with its cheats and tools.", I_LIST, " "},
+    // the same mods as the style of that name in better-life/main.lua (tests/links_test.py)
+    {"Creator's Choice", "An ordinary life with depth: needs, home, work, papers, traffic, police, hospital and court.", I_CUBE,
+     " better-life city-jobs city-careers taxi courier train-driver harbour air-service police-duty partner pet come-back hit-reactions doors my-boat my-plane cases "},
 };
+constexpr int kProfileCount = static_cast<int>(sizeof(kProfiles) / sizeof(kProfiles[0]));
 inline bool inProfile(int profile, const std::string& id) {
-    return profile >= 0 && profile < 4 && std::strstr(kProfiles[profile].ids, (" " + id + " ").c_str());
+    return profile >= 0 && profile < kProfileCount && std::strstr(kProfiles[profile].ids, (" " + id + " ").c_str());
 }
 inline int modsOn(const State& s) {
     int n = 0;
     for (const auto& m : s.mods) n += m.on;
     return n;
 }
+// A kind of game proposes only among the mods that come with VINCO. One the player put there, the recorder among them, stays as it was
+// (2026-12-31: choosing anew had switched it off). "Just the menu" is the exception, it says itself that no mod is started.
+inline const ModText* modText(const std::string& id);
+constexpr int kJustTheMenu = 3;
 inline void applyProfile(State& s) {
-    for (auto& m : s.mods) m.on = inProfile(s.profile, m.id);
+    for (auto& m : s.mods) m.on = modText(m.id) || s.profile == kJustTheMenu ? inProfile(s.profile, m.id) : m.was;
 }
 // The tour has a page for every switched-on mod there is something to say about: the assistant's own text for a
 // built-in mod, else the summary from the mod's manifest. The order is the list's order and does not change.
@@ -219,8 +361,13 @@ inline void tourPlace(const State& s, int& at, int& count) {  // "2 of 5"
 }
 inline void turnTo(State& s, int page) {  // to another page, with the focus where that page starts
     s.page = page;
-    s.sel = page == PROFILE ? std::clamp(s.profile, 0, 3) : page == SEE ? std::min(3, vhlayout::setOf(s.hud.choice)) : 0;
+    if (page == HOME) s.keys = {};  // a setup that is begun again reads the keys anew: nothing of one that was left stays
+    s.sel = page == PROFILE ? (s.profile < 0 ? kProfileCount - 1 : std::min(s.profile, kProfileCount - 1)) : page == LIFE ? s.life.start : page == HOW ? (s.quick ? (s.profile == 3 ? 0 : 1) : s.setupDone ? 2 : 1) : page == SEE ? std::min(3, vhlayout::setOf(s.hud.choice)) : page == SAVES ? s.start : page == KEYS_ASK ? vhkeyset::changes(s.keys.model) > 0 : page == KEYS_BOARD ? s.keys.board : page == REPORTS || page == CHEATS || page == TROUBLE || page == FILES ? -1 : 0;
 }
+inline bool newsSince(const std::string& seen);  // the window "What's new": launch_news.h
+inline void openNews(State& s, bool byItself);
+// What has to be asked before the home page: one page after the other, each only when there is a reason for it.
+inline int nextQuestion(const State& s) { return s.last.asks ? TROUBLE : s.files.asks ? FILES : s.askReports ? REPORTS : HOME; }
 
 // ---- colours, measures, the font -------------------------------------------------------------------------------
 constexpr uint32_t col(uint32_t rgb, uint32_t alpha = 0xFF) { return (rgb << 8) | alpha; }
@@ -493,7 +640,7 @@ inline void wordmark(const Canvas& c, float x, float yMid, float size, uint32_t 
     }
 }
 inline void pointer(const Canvas& c, const Input& in) {  // our own: the game may hide the system's
-    if (!in.mouse || !c.poly) return;
+    if (!in.mouse || in.arrow || !c.poly) return;
     const float o[6] = {in.mx - 0.0012f, in.my - 0.003f, in.mx + 0.0135f, in.my + 0.0165f, in.mx - 0.0012f, in.my + 0.027f};
     const float p[6] = {in.mx, in.my, in.mx + 0.011f, in.my + 0.0145f, in.mx, in.my + 0.022f};
     c.poly(o, 3, 0x000000B0);
@@ -514,13 +661,11 @@ inline void background(const Canvas& c, const State& s) {
         coast(c, s.wide);
     }
 }
-inline const char* const kLangName[kLangs] = {"English", "Deutsch", "Espa\xC3\xB1ol"};
-inline const char* const kLangShort[kLangs] = {"EN", "DE", "ES"};
 
-// The assistant's steps as the top bar counts them: the tour belongs to the mods' step.
-constexpr int kSteps = 7;
+// The assistant's steps as the top bar counts them: the tour belongs to the mods' step, the designs to the displays'.
+constexpr int kSteps = 10;
 inline int stepOf(int page) {
-    return page == WELCOME ? 0 : page == SEE ? 1 : page == PLACE ? 2 : page == PROFILE ? 3 : page == MODS || page == TOUR ? 4 : page == SETTINGS ? 5 : page == SUMMARY ? 6 : -1;
+    return page == WELCOME ? 0 : page == HOW ? 1 : page == SEE || page == DESIGNS ? 2 : page == PLACE ? 3 : page == PROFILE || page == LIFE ? 4 : page == MODS || page == TOUR ? 5 : page == KEYS_ASK || page == KEYS_BOARD || page == KEYS ? 6 : page == SETTINGS ? 7 : page == SAVES ? 8 : page == SUMMARY ? 9 : -1;
 }
 // The top bar, the same on every page: the name at the left, where the assistant is in the middle, the languages
 // and the beta mark at the right. No line under it: it melts into the ground (a plain band on the calm screen).
@@ -530,7 +675,7 @@ inline Action topBar(const Canvas& c, State& s, const Input& in) {
     barGround(c, true, s.calm);
     const float mid = kTop / 2;
     wordmark(c, 0.028f, mid, 0.027f, kText, 0.32f, 0);
-    const int step = stepOf(s.page);
+    const int step = s.alone ? -1 : stepOf(s.page);
     if (step >= 0) {
         std::string where;
         if (s.page == TOUR) {
@@ -551,21 +696,23 @@ inline Action topBar(const Canvas& c, State& s, const Input& in) {
         }
         label(c, where.c_str(), x - gap + space, mid, look::kCaption, kText2, 0, most);
     }
-    const std::string beta = s.version + " PREVIEW ALPHA";
+    const std::string beta = s.version + " " + T(s, "PARTLY STABLE");
     const float bw = textWidth(beta.c_str(), 0.0155f) + 0.024f, bh = 0.032f, bx = 0.972f - bw;
     rounded(c, bx, mid - bh / 2, bw, bh, bh / 2, seen(kAmber, 0x22));
     label(c, beta.c_str(), bx + bw / 2, mid, 0.0155f, kAmber, 1);
-    if (s.page != LANG) {  // the languages: one track, the chosen one raised in it (not the colour alone)
+    if (s.page != LANG && !s.alone) {  // the languages: one track, the chosen one raised in it (not the colour alone)
         const float w = 0.034f, h = 0.036f, pad = 0.0035f;
         float x = bx - 0.016f - pad * kAspect;
-        well(c, x - kLangs * w - pad * kAspect, mid - h / 2 - pad, kLangs * w + 2 * pad * kAspect, h + 2 * pad, h / 2 + pad);
-        for (int l = kLangs - 1; l >= 0; --l) {
+        const int n = std::min(5, static_cast<int>(s.tongues.size())), from = tonguesFrom(s, tongueAt(s), n);
+        well(c, x - n * w - pad * kAspect, mid - h / 2 - pad, n * w + 2 * pad * kAspect, h + 2 * pad, h / 2 + pad);
+        for (int i = n - 1; i >= 0; --i) {
+            const Tongue& l = s.tongues[static_cast<size_t>(from + i)];
             x -= w;
-            const bool hot = inside(in, x, mid - 0.022f, w, 0.044f), on = l == s.lang;
+            const bool hot = inside(in, x, mid - 0.022f, w, 0.044f), on = l.lang == s.lang;
             if (on) surface(c, x, mid - h / 2, w, h, h / 2, kLift, 0.f);
             else if (hot) rounded(c, x, mid - h / 2, w, h, h / 2, seen(kText, 0x14));
-            label(c, kLangShort[l], x + w / 2, mid, 0.0160f, on ? kMint : hot ? kText : kText2, 1);
-            if (hot && in.click && !on) s.lang = l, act = LANG_CHANGED;
+            label(c, l.tag.c_str(), x + w / 2, mid, 0.0160f, on ? kMint : hot ? kText : kText2, 1, w - 0.004f);
+            if (hot && in.click && !on) { s.lang = l.lang, act = LANG_CHANGED; break; }
         }
     }
     return act;
@@ -607,51 +754,72 @@ inline int actions(const Canvas& c, const Input& in, const State& s, const char*
 inline Action pageLang(const Canvas& c, State& s, const Input& in) {
     label(c, "Choose your language", 0.5f, 0.212f, look::kH1, kText, 1);
     label(c, "W\xC3\xA4hle deine Sprache   \xC2\xB7   Elige tu idioma", 0.5f, 0.272f, look::kBody, kText2, 1);
-    static const char* const go[kLangs] = {"Continue in English", "Weiter auf Deutsch", "Continuar en espa\xC3\xB1ol"};
-    if (in.left || in.up) s.sel = (s.sel + kLangs - 1) % kLangs;
-    if (in.right || in.down) s.sel = (s.sel + 1) % kLangs;
-    s.sel = std::clamp(s.sel, 0, kLangs - 1);
+    // three in a row; more than that in rows of four, two of them at a time
+    const int all = static_cast<int>(s.tongues.size()), across = all <= 3 ? all : 4;
+    if (in.left || (all <= 3 && in.up)) s.sel = (s.sel + all - 1) % all;
+    if (in.right || (all <= 3 && in.down)) s.sel = (s.sel + 1) % all;
+    if (all > 3 && in.up && s.sel >= across) s.sel -= across;
+    if (all > 3 && in.down && s.sel / across < (all - 1) / across) s.sel = std::min(s.sel + across, all - 1);
+    s.sel = std::clamp(s.sel, 0, all - 1);
     int chosen = in.enter ? s.sel : -1;
-    const float w = 0.196f, h = 0.232f, gap = look::kGap, x0 = 0.5f - (3 * w + 2 * gap) / 2, y = 0.362f;
-    for (int l = 0; l < kLangs; ++l) {
-        const float x = x0 + l * (w + gap);
-        const bool on = s.sel == l;  // here the arrows move the choice itself
+    const int rows = (all - 1) / across + 1, shownRows = std::min(rows, 2), top = std::clamp(s.sel / across - 1, 0, rows - shownRows);
+    const float w = 0.196f, h = 0.232f, gap = look::kGap, y0 = shownRows > 1 ? 0.340f : 0.362f, down = h + gap * kAspect;
+    for (int i = top * across; i < std::min(all, (top + shownRows) * across); ++i) {
+        const Tongue& l = s.tongues[static_cast<size_t>(i)];
+        const int row = i / across, inRow = std::min(across, all - row * across);
+        const float x = 0.5f - (inRow * w + (inRow - 1) * gap) / 2 + (i % across) * (w + gap), y = y0 + (row - top) * down;
+        const bool on = s.sel == i;  // here the arrows move the choice itself
         const bool hot = card(c, in, x, y, w, h, on, on);
         const float bw = 0.104f * kAspect, bh = 0.040f;  // the language's mark, a pill
         if (on) rounded(c, x + w / 2 - bw / 2, y + 0.040f, bw, bh, bh / 2, seen(kMint, 0x2E));
         else well(c, x + w / 2 - bw / 2, y + 0.040f, bw, bh, bh / 2);
-        label(c, kLangShort[l], x + w / 2, y + 0.060f, look::kSmall, on ? kText : kText2, 1);
-        label(c, kLangName[l], x + w / 2, y + 0.134f, look::kLead, kText, 1);
-        label(c, go[l], x + w / 2, y + 0.184f, look::kCaption, on ? kMint : kQuiet, 1, w - 0.02f);
-        if (hot && in.click) chosen = l;
+        label(c, l.tag.c_str(), x + w / 2, y + 0.060f, look::kSmall, on ? kText : kText2, 1, bw - 0.01f);
+        label(c, l.name.c_str(), x + w / 2, y + 0.134f, look::kLead, kText, 1, w - 0.02f);
+        label(c, l.go.c_str(), x + w / 2, y + 0.184f, look::kCaption, on ? kMint : kQuiet, 1, w - 0.02f);
+        if (hot && in.click) chosen = i;
     }
+    if (rows > shownRows) label(c, (std::to_string(s.sel + 1) + " / " + std::to_string(all)).c_str(), 0.5f, y0 + 2 * down + 0.006f, look::kCaption, kText2, 1);
     footer(c, {{"\xE2\x86\x90 \xE2\x86\x92", T(s, "Navigate")}, {"Enter", T(s, "Select")}});
     if (chosen < 0) return NONE;
-    s.lang = chosen, s.firstLang = false;
-    turnTo(s, HOME);
+    s.lang = s.tongues[static_cast<size_t>(chosen)].lang, s.firstLang = false;
+    turnTo(s, nextQuestion(s));
     return LANG_CHANGED;
 }
 
+inline constexpr const char* kWithoutMods = "This one start is without mods. Your switches stay as they are.";
 inline Action pageHome(const Canvas& c, State& s, const Input& in) {
     const bool first = !s.setupDone;
-    if (in.down) ++s.sel;
-    if (in.up) --s.sel;
-    s.sel = std::clamp(s.sel, 0, 2);
-    int fire = in.enter || (in.space && s.sel == 2) ? s.sel : -1;  // 0 the main action, 1 the second one, 2 the tick
+    if (s.news && !s.win.open) {
+        if (newsSince(s.seen)) openNews(s, true);
+        else s.news = false;
+    }
+    const bool hint = !first && s.newVersion;  // the setup was not gone through in this version
+    enum { MAIN, SECOND, TICK, HINT, NEWS };
+    const int order[] = {MAIN, SECOND, hint ? HINT : NEWS, hint ? NEWS : TICK, TICK};  // from the top down
+    const int last = hint ? 4 : 3;
+    int at = static_cast<int>(std::find(order, order + last, s.sel) - order);
+    if (in.down) ++at;
+    if (in.up) --at;
+    s.sel = order[std::clamp(at, 0, last)];
+    int fire = in.enter || (in.space && s.sel == TICK) ? s.sel : -1;
     wordmark(c, 0.5f, first ? 0.285f : 0.268f, 0.105f, kText, 0.46f, 1);
     label(c, T(s, "Your Vice City, your rules"), 0.5f, first ? 0.398f : 0.378f, 0.032f, kText, 1, 0.80f);
     const char* hero = first ? T(s, "Set up your experience") : T(s, "Start");
     const float hh = 0.086f, hw = buttonWidth(hero, hh, first ? 0.31f : 0.24f), hy = first ? 0.488f : 0.458f;
     if (button(c, in, 0.5f - hw / 2, hy, hw, hh, hero, PRIMARY, s.sel == 0)) fire = 0;
-    const char* trouble = s.saveFailed  ? T(s, "Saving failed: a file beside the menu could not be written. See the log for details.")
+    const char* trouble = s.locked       ? T(s, "VINC\xC3\x98 cannot write into its folder, so nothing you set is kept. Take the write protection off your mods folder.")
+                          : s.saveFailed ? T(s, "Saving failed: a file beside the menu could not be written. See the log for details.")
                           : s.modsLate ? T(s, "The menu is already running: switch the mods there (F4 > MODS).")
+                          : s.saved && s.backup == 2 ? T(s, "The backup did not work. Copy the save folder by hand before you play.")
                                        : nullptr;
     if (first) {
         const char* skip = T(s, "Skip: just the menu");
         const float sw = buttonWidth(skip, 0.054f, 0.20f);
         if (button(c, in, 0.5f - sw / 2, 0.604f, sw, 0.054f, skip, GHOST, s.sel == 1)) fire = 1;
         para(c, T(s, "For everyone who only wants the pure menu with its cheats: no mod is started."), 0.25f, 0.672f, 0.50f, look::kCaption, kText2, 1, 2);
-        if (trouble) note(c, trouble, 0.5f, 0.775f, s.saveFailed ? kRed : kAmber, 0.80f);
+        if (trouble) note(c, trouble, 0.5f, 0.775f, s.saveFailed || s.locked ? kRed : kAmber, 0.80f);
+        else if (s.withoutMods) note(c, T(s, kWithoutMods), 0.5f, 0.775f, kAmber, 0.80f);
+        else if (s.reportsNote) note(c, T(s, s.reportsNote), 0.5f, 0.775f, s.reportsBad ? kRed : kText2, 0.80f);
     } else {
         const std::string line = std::string(T(s, "Saved setup")) + ":  " + (s.profile >= 0 ? T(s, kProfiles[s.profile].name) : T(s, "Your own choice")) +
                                  "   \xC2\xB7   " + std::to_string(modsOn(s)) + " " + T(s, "mods on");
@@ -659,23 +827,42 @@ inline Action pageHome(const Canvas& c, State& s, const Input& in) {
         const char* again = T(s, "Set up your experience again");
         const float aw = buttonWidth(again, 0.056f, 0.26f);
         if (button(c, in, 0.5f - aw / 2, 0.630f, aw, 0.056f, again, SECONDARY, s.sel == 1)) fire = 1;
-        if (trouble) note(c, trouble, 0.5f, 0.728f, s.saveFailed ? kRed : kAmber, 0.80f);
+        if (trouble) note(c, trouble, 0.5f, 0.728f, s.saveFailed || s.locked ? kRed : kAmber, 0.80f);
+        else if (s.withoutMods) note(c, T(s, kWithoutMods), 0.5f, 0.728f, kAmber, 0.80f);
         else if (s.saved) note(c, T(s, "Saved. Start loads your game with these settings."), 0.5f, 0.728f, kMint, 0.80f);
-        else if (s.newVersion) note(c, T(s, "New version: have a look at the setup again."), 0.5f, 0.728f, kAmber, 0.80f);
+        else if (s.reportsNote) note(c, T(s, s.reportsNote), 0.5f, 0.728f, s.reportsBad ? kRed : kText2, 0.80f);
+        else if (s.last.how == vhlastrun::CRASHED_LATER) note(c, T(s, "The game crashed last time. SETTINGS > About in the menu (F4) helps to find out why."), 0.5f, 0.728f, kAmber, 0.80f);
+    }
+    if (hint) {
+        const char* const text = T(s, "New version: please go through the setup once, there is new content.");
+        const float w = textWidth(text, look::kSmall) + 0.074f, h = 0.050f, x = 0.5f - w / 2, y = 0.754f, r = h / 2;
+        const bool hot = inside(in, x, y, w, h);
+        if (s.sel == HINT) focusRing(c, x, y, w, h, r);
+        rounded(c, x, y, w, h, r, seen(kAmber, hot ? 0x38 : 0x22));
+        icon(c, I_INFO, x + 0.024f, y + r, 0.021f, kAmber, 0.0018f);
+        label(c, text, x + 0.040f, y + r, look::kSmall, kAmber, 0, w - 0.050f);
+        if (hot && in.click) fire = HINT;
+    }
+    {
+        const char* const text = T(s, "What's new");
+        const float h = 0.046f, w = buttonWidth(text, h, 0.110f);
+        if (button(c, in, 0.5f - w / 2, 0.832f, w, h, text, first || hint ? GHOST : SECONDARY, s.sel == NEWS)) fire = NEWS;
     }
     // the footer holds the switch for this screen
     footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {"Enter", T(s, "Select")}, {"Esc", T(s, "Close")}});
     const char* every = T(s, "Show this screen at every start");
     const float bx = 0.028f, bm = (kFoot + 1.f) / 2, bs = 0.026f, tx = bx + bs * kAspect + 0.010f;
     const bool hot = inside(in, bx - 0.006f, bm - 0.026f, tx - bx + textWidth(every, 0.0185f) + 0.014f, 0.052f);
-    checkbox(c, bx, bm, bs, s.show, hot, s.sel == 2, kBar);
+    checkbox(c, bx, bm, bs, s.show, hot, s.sel == TICK, kBar);
     label(c, every, tx, bm, look::kSmall, hot ? kText : kText2, 0, 0.40f);
-    if (hot && in.click) fire = 2;
+    if (hot && in.click) fire = TICK;
     Action act = NONE;
-    if (fire == 0) {
+    if (fire == NEWS) {
+        s.sel = NEWS, openNews(s, false);
+    } else if (fire == MAIN) {
         if (first) turnTo(s, WELCOME);
         else act = START;
-    } else if (fire == 1) {
+    } else if (fire == SECOND || fire == HINT) {
         if (first) {
             s.profile = 3, applyProfile(s);
             s.setupDone = true, s.newVersion = false;
@@ -684,8 +871,8 @@ inline Action pageHome(const Canvas& c, State& s, const Input& in) {
             s.saved = false, s.saveFailed = false, s.modsLate = false;
             turnTo(s, WELCOME);
         }
-    } else if (fire == 2) {
-        s.show = !s.show, s.sel = 2;
+    } else if (fire == TICK) {
+        s.show = !s.show, s.sel = TICK;
         act = PREFS;
     } else if (in.esc) {
         act = CLOSE;
@@ -693,14 +880,31 @@ inline Action pageHome(const Canvas& c, State& s, const Input& in) {
     return act;
 }
 
-inline void pageWelcome(const Canvas& c, State& s, const Input& in) {
+// The copy of the saves, on the first page: a button that makes it at once. Who goes on without it gets it at the end of the setup.
+inline bool backupBar(const Canvas& c, const State& s, const Input& in, float y, float h, bool focus) {
+    const float mid = y + h / 2, tx = kL + look::kPad;
+    panel(c, kL, y, kR - kL, h);
+    disc(c, tx + 0.026f * kAspect, mid, 0.026f, shapecore::blend(kSurface, kMint, 0.13f));
+    icon(c, I_DISK, tx + 0.026f * kAspect, mid, 0.028f, kMint, 0.0020f);
+    const char* const text = T(s, "Back up now");
+    const float bw = buttonWidth(text, 0.052f, 0.150f), bx = kR - look::kPad - bw, left = tx + 0.074f * kAspect, wide = bx - 0.024f - left;
+    label(c, T(s, "Your saves"), left, mid - 0.018f, look::kBody, kText, 0, wide);
+    const std::string line = s.backup == 1 ? std::string(T(s, "Backed up:")) + " " + s.backupName
+                           : s.backup == 2 ? std::string(T(s, "The backup did not work. Copy the save folder by hand before you play."))
+                           : s.backup == 3 ? std::string(T(s, "The game has no saves yet, so there is nothing to back up."))
+                                           : std::string(T(s, "Nothing has been changed yet. If you go on without it, the setup makes the backup at its end."));
+    label(c, line.c_str(), left, mid + 0.018f, look::kSmall, s.backup == 1 ? kMint : s.backup == 2 ? kAmber : kText2, 0, wide);
+    if (s.backup == 1) return false;  // one copy a session is enough: nothing changes in between
+    return button(c, in, bx, mid - 0.026f, bw, 0.052f, text, SECONDARY, focus) || (focus && (in.enter || in.space));
+}
+inline Action pageWelcome(const Canvas& c, State& s, const Input& in) {
     head(c, T(s, "Welcome to VINC\xC3\x98"), T(s, "A mod menu and a set of built-in mods for your game."));
-    const char* const names[3] = {"PREVIEW ALPHA", "SAVE", "F4"};
+    const char* const names[3] = {T(s, "PARTLY STABLE"), T(s, "STORY FIRST"), "F4"};
     const char* const texts[3] = {T(s, "The built-in mods are still in testing. Not every one has been played through in the game yet."),
-                                  T(s, "Back up your save before you play. Some mods write money, garages or the bank into it."),
+                                  T(s, "Best play the story to 100 % first. Mods use places of the story, a home or an office for example, and that can get in the way of a mission."),
                                   T(s, "In the game, F4 opens the menu. This screen gives the game its input back when you start.")};
-    const int icons[3] = {I_FLASK, I_DISK, I_KEYCAP};
-    const float gap = look::kGap, w = (kR - kL - 2 * gap) / 3, y = 0.262f, h = 0.372f;
+    const int icons[3] = {I_FLASK, I_STAR, I_KEYCAP};
+    const float gap = look::kGap, w = (kR - kL - 2 * gap) / 3, y = 0.246f, h = 0.352f;
     for (int k = 0; k < 3; ++k) {
         const float x = kL + k * (w + gap);
         panel(c, x, y, w, h);
@@ -710,45 +914,108 @@ inline void pageWelcome(const Canvas& c, State& s, const Input& in) {
         label(c, names[k], x + w / 2, y + 0.182f, look::kTitle, kText, 1);
         para(c, texts[k], x + look::kPad, y + 0.214f, w - 2 * look::kPad, look::kSmall, kText2, 1, 5);
     }
-    para(c, T(s, "Nothing is final: every mod and every setting can be changed in the menu at any time, without a restart."), 0.17f, 0.672f,
+    para(c, T(s, "Nothing is final: every mod and every setting can be changed in the menu at any time, without a restart."), 0.17f, 0.716f,
          0.66f, look::kSmall, kText2, 1, 3);
-    const int go = actions(c, in, s, T(s, "Continue"), true);
-    footer(c, {{"Enter", T(s, "Continue")}, {"Esc", T(s, "Back")}});
-    if (go > 0) turnTo(s, SEE);
+    const bool can = s.backup != 1;
+    if (can && (in.up || in.down)) s.sel = !s.sel;
+    if (!can) s.sel = 0;
+    const bool focus = s.sel == 1, asked = backupBar(c, s, in, 0.614f, 0.084f, focus);
+    const int go = actions(c, in, s, T(s, "Continue"), !focus, !focus);
+    footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {"Enter", focus ? T(s, "Back up now") : T(s, "Continue")}, {"Esc", T(s, "Back")}});
+    if (go > 0) turnTo(s, HOW);
     if (go < 0) turnTo(s, HOME);
+    return asked && !go ? BACKUP : NONE;
 }
 }  // namespace vhlaunchui
 #include "launch_interface.h"
+#include "launch_designs.h"
+#include "launch_life.h"  // how a life in the city begins
 namespace vhlaunchui {
+
+// ---- page "How do you want to play?" ---------------------------------------------------------------------------
+// The one question for whoever does not want to go through every page: like the game, a proposal, or all of it yourself. The first
+// two lead to the last page, which shows what that means before anything is saved; Esc there leads back to this one.
+inline void pageHow(const Canvas& c, State& s, const Input& in) {
+    head(c, T(s, "How do you want to play?"), T(s, "You can change it at any time."));
+    const Profile& life = kProfiles[kCreators];
+    int proposed = 0;
+    for (const auto& m : s.mods) proposed += inProfile(kCreators, m.id);
+    const std::string mods = std::to_string(proposed) + " " + T(s, proposed == 1 ? "mod" : "mods");
+    struct Way { const char *name, *text; int icon; std::string side; };
+    const Way ways[3] = {{T(s, "Like the game"), T(s, "Only the menu: no mods and no displays on the screen."), I_LIST, ""},
+                         {T(s, "A life in the city"), T(s, life.desc), life.icon, mods},
+                         {T(s, "Choose everything yourself"), T(s, "Displays, mods and settings, page by page."), I_SLIDERS, ""}};
+    s.sel = std::clamp(s.sel, 0, 2);
+    if (in.up && s.sel > 0) --s.sel;
+    if (in.down && s.sel < 2) ++s.sel;
+    const float w = 0.52f, h = 0.144f, x = 0.5f - w / 2, y0 = 0.262f, step = h + look::kGap;
+    for (int k = 0; k < 3; ++k) {
+        const float y = y0 + static_cast<float>(k) * step;
+        const bool on = s.sel == k;  // the arrows move the choice itself; it counts when the page is left
+        const bool hot = card(c, in, x, y, w, h, on, on);
+        if (hot && in.click) s.sel = k;
+        const float tile = 0.076f, tx = x + look::kPad, ty = y + (h - tile) / 2, left = tx + tile * kAspect + 0.020f;
+        const float side = ways[k].side.empty() ? 0.f : textWidth(ways[k].side.c_str(), look::kCaption) + 0.022f, wide = x + w - 0.044f - left - (side > 0.f ? side + 0.012f : 0.f);
+        if (on) rounded(c, tx, ty, tile * kAspect, tile, look::kRoundTile, shapecore::blend(kTint, kMint, 0.20f));
+        else well(c, tx, ty, tile * kAspect, tile, look::kRoundTile);
+        icon(c, ways[k].icon, tx + tile * kAspect / 2, ty + tile / 2, 0.040f, on ? kMint : kText2);
+        label(c, ways[k].name, left, y + 0.047f, look::kTitle, kText, 0, wide);
+        para(c, ways[k].text, left, y + 0.074f, wide, look::kSmall, kText2, 0, 2);
+        if (side > 0.f) {  // how many mods it proposes
+            const float sx = x + w - 0.044f - side, sh = 0.030f, sy = y + h / 2;
+            if (on) rounded(c, sx, sy - sh / 2, side, sh, sh / 2, shapecore::blend(kTint, kMint, 0.20f));
+            else well(c, sx, sy - sh / 2, side, sh, sh / 2);
+            label(c, ways[k].side.c_str(), sx + side / 2, sy, look::kCaption, on ? kText : kQuiet, 1, side - 0.012f);
+        }
+    }
+    const int go = actions(c, in, s, T(s, "Continue"), false);
+    footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {"Enter", T(s, "Continue")}, {"Esc", T(s, "Back")}});
+    if (go < 0) return turnTo(s, WELCOME);
+    if (go == 0) return;
+    s.quick = s.sel != 2;
+    if (!s.quick) return turnTo(s, SEE);
+    if (s.sel == 0) hudChoose(s, vhlayout::choiceOf(vhlayout::GAME));
+    else if (vhlayout::setOf(s.hud.choice) == vhlayout::GAME && !s.hudNow.there) hudChoose(s, vhlayout::choiceOf(vhlayout::STANDARD));  // back from "Like the game"
+    s.profile = s.sel == 0 ? 3 : kCreators, applyProfile(s), hudMods(s);
+    turnTo(s, s.sel == 0 ? SUMMARY : LIFE);
+}
 
 inline void pageProfile(const Canvas& c, State& s, const Input& in) {
     head(c, T(s, "What kind of game do you want?"), T(s, "Your choice proposes mods. You can change the list in the next step."));
-    s.sel = std::clamp(s.sel, 0, 3);
-    if (in.left && s.sel % 2 == 1) --s.sel;
-    if (in.right && s.sel % 2 == 0) ++s.sel;
-    if (in.up && s.sel >= 2) s.sel -= 2;
-    if (in.down && s.sel < 2) s.sel += 2;
-    const float gap = look::kGap, w = (kR - kL - gap) / 2, h = 0.232f, y0 = 0.258f;
-    for (int p = 0; p < 4; ++p) {
+    s.sel = std::clamp(s.sel, 0, kProfileCount - 1);
+    // Creator's Choice lies over the four others
+    if (s.sel == kCreators) {
+        if (in.down) s.sel = 0;
+    } else {
+        if (in.left && s.sel % 2 == 1) --s.sel;
+        if (in.right && s.sel % 2 == 0) ++s.sel;
+        if (in.up) s.sel = s.sel >= 2 ? s.sel - 2 : kCreators;
+        else if (in.down && s.sel < 2) s.sel += 2;
+    }
+    const float gap = look::kGap, half = (kR - kL - gap) / 2, y0 = 0.258f, high = 0.150f, lower = 0.146f;
+    for (int p = 0; p < kProfileCount; ++p) {
         const Profile& pr = kProfiles[p];
-        const float x = kL + (p % 2) * (w + gap), y = y0 + (p / 2) * (h + gap);
+        const bool top = p == kCreators;
+        const float x = top ? kL : kL + (p % 2) * (half + gap), y = top ? y0 : y0 + high + gap + (p / 2) * (lower + gap), w = top ? kR - kL : half, h = top ? high : lower;
         const bool on = s.sel == p;  // the arrows move the choice itself; it becomes the profile when the page is left
         const bool hot = card(c, in, x, y, w, h, on, on);
         if (hot && in.click) s.sel = p;
-        const float tile = 0.076f, tx = x + look::kPad, ty = y + 0.040f, left = tx + tile * kAspect + 0.020f, wide = x + w - 0.034f - left;
+        const float tile = top ? 0.076f : 0.062f, tx = x + look::kPad, ty = y + (h - tile) / 2, left = tx + tile * kAspect + 0.020f, wide = x + w - 0.040f - left;
         if (on) rounded(c, tx, ty, tile * kAspect, tile, look::kRoundTile, shapecore::blend(kTint, kMint, 0.20f));
         else well(c, tx, ty, tile * kAspect, tile, look::kRoundTile);
-        icon(c, pr.icon, tx + tile * kAspect / 2, ty + tile / 2, 0.040f, on ? kMint : kText2);
-        label(c, T(s, pr.name), left, y + 0.062f, look::kTitle, kText, 0, wide);
-        para(c, T(s, pr.desc), left, y + 0.094f, wide, look::kSmall, kText2, 0, 3);
+        icon(c, pr.icon, tx + tile * kAspect / 2, ty + tile / 2, top ? 0.040f : 0.034f, on ? kMint : kText2);
         int n = 0;
         for (const auto& m : s.mods) n += inProfile(p, m.id);
-        if (n > 0) {  // how many mods it proposes: a small pill
-            const std::string count = std::to_string(n) + " " + T(s, n == 1 ? "mod" : "mods");
-            const float cw = std::min(wide, textWidth(count.c_str(), look::kCaption) + 0.022f), ch = 0.030f, cy = y + h - 0.048f;
-            if (on) rounded(c, left, cy - ch / 2, cw, ch, ch / 2, shapecore::blend(kTint, kMint, 0.20f));
-            else well(c, left, cy - ch / 2, cw, ch, ch / 2);
-            label(c, count.c_str(), left + cw / 2, cy, look::kCaption, on ? kText : kQuiet, 1, cw - 0.012f);
+        const std::string count = n > 0 ? std::to_string(n) + " " + T(s, n == 1 ? "mod" : "mods") : "";
+        const float cw = n > 0 ? textWidth(count.c_str(), look::kCaption) + 0.022f : 0.f, line = y + (top ? 0.044f : 0.042f);
+        const char* const name = T(s, pr.name);
+        label(c, name, left, line, look::kTitle, kText, 0, wide - (n > 0 ? cw + 0.012f : 0.f));
+        para(c, T(s, pr.desc), left, y + 0.070f, wide, look::kSmall, kText2, 0, 2);
+        if (n > 0) {  // how many mods it proposes: a small pill behind the name
+            const float cx = std::min(left + textWidth(name, look::kTitle) + 0.012f, left + wide - cw), ch = 0.028f;
+            if (on) rounded(c, cx, line - ch / 2, cw, ch, ch / 2, shapecore::blend(kTint, kMint, 0.20f));
+            else well(c, cx, line - ch / 2, cw, ch, ch / 2);
+            label(c, count.c_str(), cx + cw / 2, line, look::kCaption, on ? kText : kQuiet, 1, cw - 0.012f);
         }
     }
     const int go = actions(c, in, s, T(s, "Continue"), false);
@@ -756,7 +1023,7 @@ inline void pageProfile(const Canvas& c, State& s, const Input& in) {
     if (go > 0) {
         if (s.profile != s.sel) s.profile = s.sel, applyProfile(s), hudMods(s);  // only a changed profile proposes anew: own ticks stay
         s.modPage = 0;
-        turnTo(s, MODS);
+        turnTo(s, livesInCity(s.profile) ? LIFE : MODS);
     } else if (go < 0) {
         turnTo(s, PLACE);
     }
@@ -838,6 +1105,9 @@ inline void pageMods(const Canvas& c, State& s, const Input& in) {
         const std::string count = std::to_string(modsOn(s)) + " " + T(s, "of") + " " + std::to_string(total) + " " + T(s, "on");
         label(c, count.c_str(), kL + 0.145f, kActY + vhslate::kButton / 2, look::kSmall, kText2, 0, 0.14f);
     }
+    if (!s.loadersPart)
+        label(c, T(s, "Mods made for other loaders: their plugins (.asi, .dll) need one more file, VINCO-...-other-loaders.zip, an extra download on the release page."),
+              0.5f, kActY + vhslate::kButton + 0.030f, look::kCaption, kText, 1, pw - 0.02f);
     const int go = actions(c, in, s, T(s, "Continue"), false);
     if (pages > 1)
         footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {T(s, "Space"), T(s, "Toggle")}, {"\xE2\x86\x90 \xE2\x86\x92", T(s, "Page")},
@@ -846,9 +1116,9 @@ inline void pageMods(const Canvas& c, State& s, const Input& in) {
         footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {T(s, "Space"), T(s, "Toggle")}, {"Enter", T(s, "Continue")}, {"Esc", T(s, "Back")}});
     if (go > 0) {
         s.tour = nextTour(s, 0, 1);  // the tour's list is made now, from the final ticks
-        turnTo(s, s.tour >= 0 ? TOUR : SETTINGS);
+        turnTo(s, s.tour >= 0 ? TOUR : KEYS_ASK);
     } else if (go < 0) {
-        turnTo(s, PROFILE);
+        turnTo(s, livesInCity(s.profile) ? LIFE : PROFILE);
     }
 }
 
@@ -915,11 +1185,11 @@ inline void pageTour(const Canvas& c, State& s, const Input& in) {
     int go = actions(c, in, s, T(s, "Continue"), s.sel == 0, false);
     if (in.enter && s.sel == 0) go = 1;
     footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {"Enter", T(s, "Select")}, {"Esc", T(s, "Back")}});
-    if (skipped) return turnTo(s, SETTINGS);  // all of the tour, not only this mod
+    if (skipped) return turnTo(s, KEYS_ASK);  // all of the tour, not only this mod
     if (go > 0 || in.right) {
         const int next = nextTour(s, s.tour + 1, 1);
         if (next >= 0) s.tour = next;
-        else if (go > 0) turnTo(s, SETTINGS);
+        else if (go > 0) turnTo(s, KEYS_ASK);
     } else if (go < 0 || in.left) {
         const int prev = nextTour(s, s.tour - 1, -1);
         if (prev >= 0) s.tour = prev;
@@ -927,6 +1197,9 @@ inline void pageTour(const Canvas& c, State& s, const Input& in) {
     }
 }
 
+}  // namespace vhlaunchui
+#include "launch_keys_page.h"
+namespace vhlaunchui {
 // The ground of a settings line: raised under the pointer, the focus ring around it.
 inline void settingsRow(const Canvas& c, float x, float y, float w, float h, bool hot, bool focus) {
     const float ix = x + 0.008f * kAspect, iy = y + 0.004f, iw = w - 0.016f * kAspect, ih = h - 0.008f, r = look::kRoundTile + 0.002f;
@@ -962,11 +1235,11 @@ inline Action pageSettings(const Canvas& c, State& s, const Input& in) {
     s.sel = std::clamp(s.sel, 0, 4);
     const int step = in.right ? 1 : in.left ? -1 : 0;
     Action act = NONE;
-    const char* const look[2] = {T(s, "Classic"), T(s, "Studio")};
-    const char* const theme[3] = {T(s, "Dark"), T(s, "Light"), T(s, "High contrast")};
+    const char* const look[3] = {T(s, "Classic"), T(s, "Studio"), T(s, "Modern")};
+    const char* const theme[3] = {T(s, "Dark"), T(s, "Light colours"), T(s, "High contrast")};
     const char* const style[2] = {T(s, "Full screen"), T(s, "Mini bar")};
     const char* const hints[5] = {T(s, "Texts without a translation yet stay English."),
-                                  T(s, "Studio is the new, calmer design. Classic is the look so far."),
+                                  T(s, "Modern looks like the mod manager. Studio is calmer, Classic is the first look."),
                                   T(s, "Dark fits most scenes. High contrast is easier to read."),
                                   T(s, "Full screen shows everything. The mini bar sits at the edge while you play."),
                                   T(s, "Plain background and no motion on this screen.")};
@@ -974,10 +1247,16 @@ inline Action pageSettings(const Canvas& c, State& s, const Input& in) {
     panel(c, x, y0, w, 5 * rh + 0.012f);
     bool touched[5] = {};
     float y = y0 + 0.006f;
-    const int lang = segments(c, in, x, y, w, rh, T(s, "Language"), kLangName, kLangs, s.lang, s.sel == 0, step, touched[0]);
-    if (lang != s.lang) s.lang = lang, act = LANG_CHANGED;
+    const int all = static_cast<int>(s.tongues.size()), room = std::min(3, all);
+    int tongue = tongueAt(s);
+    const int from = tonguesFrom(s, tongue, room);
+    const char* names[3] = {};
+    for (int i = 0; i < room; ++i) names[i] = s.tongues[static_cast<size_t>(from + i)].name.c_str();
+    const int picked = from + segments(c, in, x, y, w, rh, T(s, "Language"), names, room, tongue - from, s.sel == 0, 0, touched[0]);
+    tongue = s.sel == 0 && step && picked == tongue ? (tongue + all + step) % all : picked;  // the arrows go through all of them
+    if (const int lang = s.tongues[static_cast<size_t>(tongue)].lang; lang != s.lang) s.lang = lang, act = LANG_CHANGED;
     y += rh;
-    s.look = segments(c, in, x, y, w, rh, T(s, "Menu look"), look, 2, s.look, s.sel == 1, step, touched[1]);
+    s.look = segments(c, in, x, y, w, rh, T(s, "Menu look"), look, 3, s.look, s.sel == 1, step, touched[1]);
     y += rh;
     s.theme = segments(c, in, x, y, w, rh, T(s, "Panel colours"), theme, 3, s.theme, s.sel == 2, step, touched[2]);
     y += rh;
@@ -997,12 +1276,62 @@ inline Action pageSettings(const Canvas& c, State& s, const Input& in) {
     const int go = actions(c, in, s, T(s, "Continue"), false);
     footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {"\xE2\x86\x90 \xE2\x86\x92", T(s, "Change")}, {"Enter", T(s, "Continue")}, {"Esc", T(s, "Back")}});
     if (go > 0) {
-        turnTo(s, SUMMARY);
+        turnTo(s, SAVES);
     } else if (go < 0) {
-        s.tour = nextTour(s, static_cast<int>(s.mods.size()) - 1, -1);
-        turnTo(s, s.tour >= 0 ? TOUR : MODS);
+        turnTo(s, KEYS_ASK);
     }
     return act;
+}
+
+// Loading and saving: where you start after a load, and what may be changed in a save. A fourth way, the whole scene, is only announced.
+struct Start { const char *name, *desc; int icon; };
+inline const Start kStarts[] = {
+    {"Where you saved, at once", "Your place, your direction and your car are kept each time the game saves. After a load you stand there again, without a key.", I_DISK},
+    {"Where the game puts you", "The game's own way: after a load it chooses the place. Nothing is changed.", I_LIST},
+    {"Ask me", "The mod Come back here asks after each load, and a key takes you back. It is switched on for this.", I_KEYCAP},
+};
+inline void startNeeds(State& s) {  // "Ask me" is a mod: it has to run
+    if (s.start == 2) for (auto& m : s.mods) if (m.id == "come-back") m.on = true;
+}
+inline void pageSaves(const Canvas& c, State& s, const Input& in) {
+    head(c, T(s, "Loading and saving"), T(s, "Where do you want to be after a load? VINC\xC3\x98 never writes into the game's save files."));
+    s.sel = std::clamp(s.sel + (in.down ? 1 : 0) - (in.up ? 1 : 0), 0, 3);
+    if (s.sel < 3) s.start = s.sel;  // the arrows move the choice itself
+    const float gap = 0.010f, w = kR - kL, h = 0.104f, y0 = 0.256f, later = 0.058f;
+    for (int p = 0; p < 3; ++p) {
+        const float y = y0 + p * (h + gap);
+        const bool on = s.start == p, hot = card(c, in, kL, y, w, h, on, s.sel == p);
+        if (hot && in.click) s.sel = s.start = p;
+        const float tile = 0.066f, tx = kL + look::kPad, ty = y + (h - tile) / 2, left = tx + tile * kAspect + 0.020f, wide = kR - 0.034f - left;
+        if (on) rounded(c, tx, ty, tile * kAspect, tile, look::kRoundTile, shapecore::blend(kTint, kMint, 0.20f));
+        else well(c, tx, ty, tile * kAspect, tile, look::kRoundTile);
+        icon(c, kStarts[p].icon, tx + tile * kAspect / 2, ty + tile / 2, 0.034f, on ? kMint : kText2);
+        label(c, T(s, kStarts[p].name), left, y + 0.029f, look::kBody, kText, 0, wide);
+        para(c, T(s, kStarts[p].desc), left, y + 0.045f, wide, look::kSmall, kText2, 0, 2);
+    }
+    {  // what is not there yet: to be seen, but neither the keys nor the pointer reach it
+        const float y = y0 + 3 * (h + gap), mid = y + later / 2, left = kL + look::kPad + 0.066f * kAspect + 0.020f;
+        well(c, kL, y, w, later, look::kRoundTile);
+        icon(c, I_FLASK, kL + look::kPad + 0.033f * kAspect, mid, 0.026f, kText3);
+        const char* const mark = T(s, "In development");
+        const float mw = textWidth(mark, 0.0155f) + 0.026f, mx = kR - 0.022f - mw;
+        chip(c, mx + mw / 2, mid, mark, kAmber);
+        label(c, T(s, "The whole scene: also the cars and people around you"), left, mid, look::kBody, kQuiet, 0, mx - left - 0.016f);
+    }
+    const float ry = y0 + 3 * (h + gap) + later + gap, rh = 0.074f;
+    const char* const guard[3] = {T(s, "Off"), T(s, "Ask"), T(s, "Locked")};
+    const char* const hints[3] = {T(s, "Off: money, things and clothes from the menu go into your save without a question."),
+                                  T(s, "Ask: one question after a load, before the menu or a mod changes something that stays in your save."),
+                                  T(s, "Locked: nothing that stays in your save is changed.")};
+    bool touched = false;
+    panel(c, kL, ry, w, rh);
+    s.guard = segments(c, in, kL, ry, w, rh, T(s, "Save protection"), guard, 3, s.guard, s.sel == 3, in.right ? 1 : in.left ? -1 : 0, touched);
+    if (touched) s.sel = 3;
+    startNeeds(s);
+    note(c, s.sel == 3 ? hints[std::clamp(s.guard, 0, 2)] : T(s, "Change it later: F4 > Settings > System"), 0.5f, ry + rh + 0.030f, kText2, 0.76f);
+    const int go = actions(c, in, s, T(s, "Continue"), false);
+    footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {"\xE2\x86\x90 \xE2\x86\x92", T(s, "Change")}, {"Enter", T(s, "Continue")}, {"Esc", T(s, "Back")}});
+    if (go) turnTo(s, go > 0 ? SUMMARY : SETTINGS);
 }
 
 inline Action pageSummary(const Canvas& c, State& s, const Input& in) {
@@ -1020,13 +1349,13 @@ inline Action pageSummary(const Canvas& c, State& s, const Input& in) {
         if (k == 0) {
             const bool own = s.profile < 0;
             ty = para(c, own ? T(s, "Your own choice") : T(s, kProfiles[s.profile].name), tx, ty, wide, 0.027f, kText, 0, 2) + 0.010f;
-            if (!own) para(c, T(s, kProfiles[s.profile].desc), tx, ty, wide, look::kSmall, kText2, 0, 4);
+            if (!own) para(c, T(s, s.life.start && livesInCity(s.profile) ? "From the beginning: no home, no car, no licence, no account. First an ID card." : kProfiles[s.profile].desc), tx, ty, wide, look::kSmall, kText2, 0, 5);
             // the interface, in the same card: its set, how many displays, how many put by hand
             const int moved = hudMovedCount(s);
             const float iy = y + 0.286f;
             label(c, T(s, "Interface"), tx, iy, look::kCaption, kQuiet, 0, wide);
             label(c, hudName(s), tx, iy + 0.030f, look::kBody, kText, 0, wide);
-            const std::string count = std::to_string(hudCount(s.hud.choice)) + " " + T(s, "displays");
+            const std::string count = std::to_string(hudCount(s.hud.choice)) + " " + T(s, "displays") + "  \xC2\xB7  " + designName(s);
             label(c, count.c_str(), tx, iy + 0.062f, look::kSmall, kText2, 0, wide);
             const std::string places = moved ? std::string(T(s, "Placed by hand:")) + " " + std::to_string(moved) : std::string(T(s, "Arranged by itself"));
             label(c, places.c_str(), tx, iy + 0.088f, look::kSmall, kText2, 0, wide);
@@ -1044,25 +1373,28 @@ inline Action pageSummary(const Canvas& c, State& s, const Input& in) {
                     ++listed;
                 }
             if (n > listed) c.text(("+ " + std::to_string(n - listed)).c_str(), tx, ty, look::kSmall, kQuiet, 0);
+            if (const int keys = vhkeyset::changes(s.keys.model)) label(c, (std::string(T(s, "Keys changed:")) + " " + std::to_string(keys)).c_str(), tx, y + 0.430f, look::kSmall, kMint, 0, wide);
         } else {
-            const char* const lines[5][2] = {
-                {T(s, "Language"), kLangName[s.lang]},
-                {T(s, "Menu look"), s.look ? T(s, "Studio") : T(s, "Classic")},
-                {T(s, "Panel colours"), s.theme == 1 ? T(s, "Light") : s.theme == 2 ? T(s, "High contrast") : T(s, "Dark")},
+            const char* const lines[6][2] = {
+                {T(s, "Language"), s.tongues[static_cast<size_t>(tongueAt(s))].name.c_str()},
+                {T(s, "Menu look"), s.look == 2 ? T(s, "Modern") : s.look ? T(s, "Studio") : T(s, "Classic")},
+                {T(s, "Panel colours"), s.theme == 1 ? T(s, "Light colours") : s.theme == 2 ? T(s, "High contrast") : T(s, "Dark")},
                 {T(s, "Menu size"), s.style ? T(s, "Mini bar") : T(s, "Full screen")},
-                {T(s, "Calm start screen"), s.calm ? T(s, "On") : T(s, "Off")}};
+                {T(s, "Calm start screen"), s.calm ? T(s, "On") : T(s, "Off")},
+                {T(s, "After a load"), T(s, kStarts[std::clamp(s.start, 0, 2)].name)}};
             for (const auto& l : lines) {
-                label(c, l[0], tx, ty + 0.012f, look::kCaption, kQuiet, 0, wide);
-                label(c, l[1], tx, ty + 0.040f, look::kBody, kText, 0, wide);
-                ty += 0.068f;
+                label(c, l[0], tx, ty + 0.008f, look::kCaption, kQuiet, 0, wide);
+                label(c, l[1], tx, ty + 0.033f, look::kBody, kText, 0, wide);
+                ty += 0.059f;
             }
         }
     }
-    note(c, T(s, "Preview Alpha: the mods are in testing. Back up your save before you play."), 0.5f, y + h + 0.038f, kText2, 0.76f);
+    note(c, s.backup == 1 ? T(s, "Your saves are backed up. Some mods are still in testing.") : T(s, "Before anything is saved, the setup backs up your saves. Some mods are still in testing."), 0.5f, y + h + 0.038f, kText2, 0.76f);
     const int go = actions(c, in, s, T(s, "Save and finish"), true);
     footer(c, {{"Enter", T(s, "Save and finish")}, {"Esc", T(s, "Back")}});
-    if (go < 0) turnTo(s, SETTINGS);
+    if (go < 0) turnTo(s, !s.quick ? SAVES : livesInCity(s.profile) ? LIFE : HOW);
     if (go > 0) {
+        startNeeds(s);
         s.setupDone = true, s.newVersion = false, s.saved = true, s.saveFailed = false, s.modsLate = false;
         turnTo(s, HOME);
         return SAVE;
@@ -1072,6 +1404,14 @@ inline Action pageSummary(const Canvas& c, State& s, const Input& in) {
 
 // The cover while the game takes over: no number and no promise of how long it takes, but a line that says what it waits
 // for (2026-12-22, menu/esc_logic.h) and the key that takes it away.
+}  // namespace vhlaunchui
+#include "launch_reports.h"  // the question about the test reports
+#include "launch_cheats.h"  // the question about cheats that are still on
+#include "launch_files_check.h"  // are our own files as we made them?
+#include "launch_trouble.h"  // the last start did not end well
+#include "launch_news.h"  // the window "What's new"
+namespace vhlaunchui {
+
 inline void pageCover(const Canvas& c, const State& s) {
     g_plainBars = s.calm;
     wordmark(c, 0.5f, 0.400f, 0.105f, kText, 0.46f, 1);
@@ -1090,7 +1430,11 @@ inline void pageCover(const Canvas& c, const State& s) {
 }
 
 // One frame on a canvas that is ready for it (see frame): the bar, the page on its way in, the pointer.
-inline Action frameOn(const Canvas& c, State& s, const Input& in, float came) {
+// WHOLE: the real canvas, for what covers all of the screen.
+inline Action frameOn(const Canvas& c, const Canvas& whole, State& s, const Input& given, float came) {
+    const Shares share = shareInput(s, given);
+    const Input& in = share.page;  // while the window "What's new" is open: nothing
+    const bool window = s.win.open && s.page == HOME;
     if (s.page == COVER) {
         pageCover(c, s);
         return NONE;
@@ -1105,28 +1449,42 @@ inline Action frameOn(const Canvas& c, State& s, const Input& in, float came) {
     switch (s.page) {
         case LANG: act = pageLang(c, s, in); break;
         case HOME: act = pageHome(c, s, in); break;
-        case WELCOME: pageWelcome(c, s, in); break;
+        case WELCOME: act = pageWelcome(c, s, in); break;
+        case HOW: pageHow(c, s, in); break;
         case SEE: pageSee(c, s, in); break;
+        case DESIGNS: pageDesigns(c, s, in); break;
         case PLACE: pagePlace(c, s, in); break;
         case PROFILE: pageProfile(c, s, in); break;
+        case LIFE: pageLife(c, s, in); break;
         case MODS: pageMods(c, s, in); break;
         case TOUR: pageTour(c, s, in); break;
+        case KEYS_ASK: pageKeysAsk(c, s, in); break;
+        case KEYS_BOARD: act = pageKeysBoard(c, s, in); break;
+        case KEYS: act = pageKeys(c, s, in); break;
         case SETTINGS: act = pageSettings(c, s, in); break;
+        case SAVES: pageSaves(c, s, in); break;
+        case REPORTS: act = pageReports(c, s, in); break;
+        case REPORT_SAMPLE: pageReportSample(c, s, in); break;
+        case REPORT_DETAILS: pageReportDetails(c, s, in); break;
+        case CHEATS: act = pageCheats(c, s, in); break;
+        case TROUBLE: act = pageTrouble(c, s, in); break;
+        case FILES: act = pageFiles(c, s, in); break;
         default: act = pageSummary(c, s, in); break;
     }
     if (came < 1.f) g_fit.dx = g_fit.dy = 0.f, g_fit.alpha = 1.f;
-    pointer(c, in);
+    if (s.win.open && s.page == HOME) act = newsWindow(c, whole, s, window ? share.window : Input{});  // it opened just now: nothing of this round is for it
+    pointer(c, given);
     return act != NONE ? act : bar;
 }
 // One frame: draws the page and changes the state. What the caller has to do comes back.
 // CANVAS is the real one. On a 16:9 window with nothing on its way it is drawn on as it is; else through the fit
 // (launch_look.h), which keeps the layout's proportions and carries a page that is arriving.
 inline Action frame(const Canvas& canvas, State& s, const Input& in) {
-    if (s.page == TOUR && !tourValid(s)) turnTo(s, SETTINGS);
+    if (s.page == TOUR && !tourValid(s)) turnTo(s, KEYS_ASK);
     const float came = arrival(s);
     background(canvas, s);
-    if (came >= 1.f && fitsAsIs(s.wide)) return frameOn(canvas, s, in, 1.f);
+    if (came >= 1.f && fitsAsIs(s.wide)) return frameOn(canvas, canvas, s, in, 1.f);
     const Fitting fitting(canvas, fitFor(s.wide));
-    return frameOn(fitting.fitted, s, fitInput(in, g_fit), came);
+    return frameOn(fitting.fitted, canvas, s, fitInput(in, g_fit), came);
 }
 }  // namespace vhlaunchui

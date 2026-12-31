@@ -14,14 +14,29 @@
 //
 // The shelf design, the camera views, undo and "As before" are of 2026-12-22 and untested in game too.
 //
+// At a place of the game (2026-12-27): the same screen, opened beside a repair shop's own menu, and the wardrobe beside a clothes shop's
+// (studio_place.inc). g_site is the one switch for it: no chips to the other studios, LIVE from the start, and here a bill
+// (workshop_bill.inc). While it is NOWHERE nothing of that shows and the studios are what they are from the menu.
+//
 // No row, page or setting is replaced: the Vehicle Workshop list stays as it is. Untested in game on the day it was
 // written; the live view is a Lab switch and falls back to the picture when the camera cannot be made.
 namespace vhgs { vinco::ScreenPlace screenPlace(const Vector3& at); }
-namespace vhgs { extern int g_moneyWidget, g_compassWidget, g_mirrorWidget, g_designMore[11], g_flightWidget, g_actionWidget, g_cabinWidget, g_carriedWidget, g_clockWidget, g_findsWidget, g_statusStory, g_mirrorLook; extern bool g_talkSheet; }
+namespace vhgs { extern int g_moneyWidget, g_compassWidget, g_mirrorWidget, g_designMore[12], g_flightWidget, g_actionWidget, g_cabinWidget, g_carriedWidget, g_clockWidget, g_findsWidget, g_statusStory, g_mirrorLook; extern bool g_talkSheet; }
 namespace vhgs { extern int g_minimap; }  // minimap_widget.inc
+namespace vhsaves { bool may(const char* what, std::string* why); bool payLater(int64_t amount, bool account, uint32_t ticket, std::string* why); }  // save_pages.inc
 namespace vstudio { void studioTabs(int on); std::wstring id3d(const std::string& shown); }  // the strip that leads from one studio to the others
+namespace vstudio {
+int g_site = onsite::NOWHERE;  // the place of the game a studio stands at
+bool atPlace() { return g_site != onsite::NOWHERE; }
+// LIVE is a Lab from the menu, where it can be opened anywhere. At a place it needs none: its camera calls are Freecam's and were seen in the
+// game (release test 2026-12-24, both studios), you stand or sit still there, and without a camera the pictures come back by themselves.
+bool liveMay() { return g_labsEnabled || atPlace(); }
+template <class Text> void chipButton(const vhhub::Rect& r, const Text& s, bool on, uint32_t tone, int arg);
+}
 #include "studio3d.inc"         // the optional 3D preview (VincoStudio.dll)
 #include "wardrobe_studio.inc"  // the second studio screen; it shares this file's hooks into the menu
+#include "wardrobe_salon.inc"   // its pages "Hair" and "Tattoos", closed until they were seen in the game
+#include "wardrobe_street.inc"  // and "Street clothes", closed as well
 #include "inspect_studio.inc"   // the third: people, animals and props to look at and name
 #include "launch_screen.inc"     // the start menu's measuring screen: runs from tick() below
 
@@ -61,7 +76,10 @@ bool g_open = false, g_live = false, g_camOn = false, g_3d = false;
 vs3d::Orbit g_orbit;             // 3D and LIVE: where you look from, turned with the mouse
 int g_view = V_SIDE;
 bool g_viewPicked = false;       // you chose a view: the group no longer moves the camera
-int g_paint3d = 0;
+int g_paint3d = -1;              // vs3d::kPaints; -1: the paint of the car you sit in
+unsigned g_ownPaint = 0;         // 0x01RRGGBB, 0: the game names no colour for what is on it
+unsigned g_ownRims = 0;          // the rims', the same way
+vs3d::Preview g_tryOn;           // 3D: the tile that is shown on the model before it is fitted
 int g_group = 0, g_catSel = 0, g_partSel = 0, g_cam = -1;
 int g_catFirst = 0, g_partFirst = 0;    // where the two rows of the shelf start
 std::vector<int> g_groupOf;             // per category of g_wsCategories
@@ -90,7 +108,12 @@ struct Side { int slot = 0; uint32_t was = 0, now = 0; };
 struct Fit { std::string name; uint32_t item = 0; int slot = 0; uint32_t before = 0; bool forced = false; std::vector<Side> also; };
 std::vector<Fit> g_visit;
 Vehicle g_visitOn;
+uint32_t g_hider = 0, g_shower = 0;  // the kind of paint that may hide a new colour, and one this car offers that shows it; 0: none (lookAtColour)
 std::unordered_set<std::string> g_refused;  // "list/name" the game did not put on this vehicle
+// At a place (workshop_bill.inc).
+void siteBegin(int place), siteEnd(), tickBill(bool here), pay(), orderRepair(), leaveOrAsk();
+bool undoRuns(), forSaleHere(const WsCategory& c, const WsVehiclePart& p);
+void placeTaken(int slot, uint32_t item);
 bool g_toggleBefore = false, g_peek = false, g_isBefore = false;  // the switch, NUM 0 held, what the car shows
 ULONGLONG g_nextSwitch = 0, g_backCheck = 0;
 
@@ -147,12 +170,12 @@ void buildGroup() {
         for (const auto& c : g_wsCategories) {
             g_groupOf.push_back(static_cast<int>(vinco::carparts::tileOf(c.place)));
             std::unordered_set<std::string> names;
-            for (size_t i = c.first; i < c.first + c.count; ++i) names.insert(g_wsVehicleParts[i].name);
+            for (size_t i = c.first; i < c.first + c.count; ++i) if (forSaleHere(c, g_wsVehicleParts[i])) names.insert(g_wsVehicleParts[i].name);
             g_uniques.push_back(static_cast<int>(names.size()));
         }
     }
     g_cats.clear();
-    for (size_t i = 0; i < g_groupOf.size(); ++i) if (g_groupOf[i] == g_group) g_cats.push_back(static_cast<int>(i));
+    for (size_t i = 0; i < g_groupOf.size(); ++i) if (g_groupOf[i] == g_group && g_uniques[i]) g_cats.push_back(static_cast<int>(i));
     g_catSel = std::clamp(g_catSel, 0, std::max(0, static_cast<int>(g_cats.size()) - 1));
     g_builtCat = -1;
 }
@@ -194,7 +217,7 @@ void buildNames() {
                 const std::string where = label + textcore::searchable(g_wsVehicleParts[i].name);
                 bool all = true;
                 for (const auto& w : words) all = all && where.find(w) != std::string::npos;
-                if (!all) continue;
+                if (!all || !forSaleHere(c, g_wsVehicleParts[i])) continue;
                 if (g_names.size() >= kFindMost) { g_findCut = true; break; }
                 addPart(g_names, at, g_wsVehicleParts[i], static_cast<int>(ci));
             }
@@ -209,7 +232,7 @@ void buildNames() {
     if (cat < 0) return;
     const WsCategory& c = g_wsCategories[static_cast<size_t>(cat)];
     std::unordered_map<std::string, size_t> at;
-    for (size_t i = c.first; i < c.first + c.count; ++i) addPart(g_names, at, g_wsVehicleParts[i], cat);
+    for (size_t i = c.first; i < c.first + c.count; ++i) if (forSaleHere(c, g_wsVehicleParts[i])) addPart(g_names, at, g_wsVehicleParts[i], cat);
     for (size_t i = 0; i < g_names.size(); ++i) if (isFitted(g_names[i])) { g_partSel = static_cast<int>(i); break; }  // start at the part on the car
 }
 void findClear() {
@@ -261,6 +284,10 @@ bool openPlace(uint32_t place) {
         if (g_wsCategories[static_cast<size_t>(g_cats[i])].place == place) return setList(static_cast<int>(i)), buildNames(), true;
     return false;
 }
+uint32_t g_openAt = 0;  // the place whose list is to be open as soon as the lists of this vehicle are there (openAt)
+void openWanted() {
+    if (g_openAt && g_wsListsFor == wsModelId(myVehicle())) openPlace(std::exchange(g_openAt, 0));
+}
 // The vehicle's part list. False when it cannot be read.
 bool partsOn(const Vehicle& v, std::unordered_set<uint32_t>& out) {
     out.clear();
@@ -270,15 +297,50 @@ bool partsOn(const Vehicle& v, std::unordered_set<uint32_t>& out) {
     out.insert(parts, parts + std::min(n, 512));
     return true;
 }
+constexpr uint32_t kRimColours = 0xE3BFB1AC;  // the place "Rim colours" of game/carparts.cpp
+// The first paint of the car, as the game names its colour: a paint of its own before a ready mix.
+void readPaint() {
+    g_ownPaint = g_ownRims = 0;
+    for (const uint32_t item : g_fitted) if (!g_ownRims && vinco::carcare::placeOf(item) == kRimColours) g_ownRims = wsPaintOf(item);
+    for (const uint32_t place : {joaat("paint1_colour"), joaat("paint1_premix")})
+        for (const uint32_t item : g_fitted)
+            if (!g_ownPaint && vinco::carcare::placeOf(item) == place) g_ownPaint = wsPaintOf(item);
+}
+unsigned paint3d() { return g_paint3d >= 0 ? vs3d::kPaints[g_paint3d] : g_ownPaint ? g_ownPaint & 0xFFFFFFu : vs3d::kPaints[0]; }
+// What the 3D model shows: the car with its parts, and the tile that is meant tried on.
+struct OnModel { std::vector<uint32_t> items; unsigned paint = 0, rims = 0; vhlang::Shown say; };
+OnModel onModel() {
+    OnModel m{{g_fitted.begin(), g_fitted.end()}, paint3d(), g_ownRims, {}};
+    std::sort(m.items.begin(), m.items.end());
+    m.say = vhlang::shown(!g_partsReadable ? "The model as sold: the parts of your car cannot be read." : g_paint3d < 0 && !g_ownPaint ? "Your car with its parts. The game does not name its colour." : "Your car with the parts it carries.");
+    const int tile = g_tryOn.shown(g_partSel, static_cast<uint64_t>(g_builtCat + 2), joaat(wsModelId(myVehicle()).c_str()), m.items);
+    if (!g_partsReadable || g_isBefore || g_try.active || g_check.active || tile < 0 || tile >= static_cast<int>(g_names.size()) || isFitted(g_names[static_cast<size_t>(tile)])) return m;
+    const Name& n = g_names[static_cast<size_t>(tile)];
+    uint32_t item = n.items.front();
+    for (const uint32_t i : n.items) if (vinco::studioparts::changesVehicle(i)) { item = i; break; }
+    const uint32_t place = vinco::carcare::placeOf(item);
+    const bool paint = place == joaat("paint1_colour") || place == joaat("paint1_premix"), rims = place == kRimColours;
+    const unsigned colour = paint || rims ? wsPaintOf(item) : 0;
+    if (!colour && !vinco::studioparts::changesVehicle(item)) return m.say = vhlang::shown(n.name + ": the model cannot show it. Fit it and look at LIVE."), m;
+    if (paint) m.paint = colour & 0xFFFFFFu;
+    if (rims) m.rims = colour;
+    if (place) m.items.erase(std::remove_if(m.items.begin(), m.items.end(), [place](uint32_t on) { return vinco::carcare::placeOf(on) == place; }), m.items.end());
+    m.items.insert(std::lower_bound(m.items.begin(), m.items.end(), item), item);
+    m.say = vhlang::shown(n.name + ": tried on, not fitted yet.");
+    return m;
+}
+void lookAtColour(const std::unordered_set<uint32_t>& parts);
 void readFitted() {
     g_fitted.clear();
     g_partsReadable = false;
     g_trackers = 0;
     const Vehicle v = myVehicle();
-    if (!v.valid()) return;
+    if (!v.valid()) return void(g_hider = g_shower = 0);
     g_stolen = VEHICLE::IS_VEHICLE_STOLEN(v) != FALSE;
     g_partsReadable = partsOn(v, g_fitted);
+    if (!g_isBefore) lookAtColour(g_fitted);
     for (uint32_t item : g_fitted) g_trackers += svc::isTracker(item);
+    readPaint();
 }
 std::unordered_set<uint32_t> g_snap;  // the part list right before the fit under way
 bool g_snapped = false;
@@ -330,6 +392,7 @@ bool visitCar() { return g_visitOn.valid() && ENTITY::DOES_ENTITY_EXIST(g_visitO
 void noteFit(const Vehicle& v, const std::string& name, uint32_t item, int slot, uint32_t before, bool forced) {
     if (g_visitOn != v) return;  // another vehicle by now
     remember(v, item);
+    if (atPlace()) placeTaken(slot, item);
     std::vector<Side> also = sidesOf(v, slot, item);
     for (size_t i = 0; i < g_visit.size(); ++i) {
         Fit& f = g_visit[i];
@@ -392,7 +455,7 @@ void undoAll() {
     g_toggleBefore = g_peek = g_isBefore = false;
     g_nextRead = GetTickCount64() + 500;
     const Vehicle v = myVehicle();
-    if (v.valid() && v == g_wsFittedOn && !g_wsFittedVehicle.empty()) {  // fitted from the Workshop page's list: its own undo
+    if (!atPlace() && v.valid() && v == g_wsFittedOn && !g_wsFittedVehicle.empty()) {  // fitted from the Workshop page's list: its own undo
         wsRemoveVehicleParts();
         return say("All parts you fitted on this vehicle are off again.", 2);
     }
@@ -442,6 +505,31 @@ void tickVehicle() {
     g_nextRead = 0;
     g_builtCat = -1;
 }
+// A new colour of this visit that perhaps nobody sees: some kinds of paint hid one at times (paint_kinds.h). Read with the parts of the car.
+bool newColour() {
+    return std::any_of(g_visit.begin(), g_visit.end(), [](const Fit& f) {
+        const auto is = [](int slot) { return static_cast<uint32_t>(slot) == paintkinds::kColourPlace; };
+        return is(f.slot) || std::any_of(f.also.begin(), f.also.end(), [&](const Side& s) { return is(s.slot) && s.now; });
+    });
+}
+void lookAtColour(const std::unordered_set<uint32_t>& parts) {
+    g_hider = newColour() ? paintkinds::hiderAmong(parts) : 0;
+    g_shower = !g_hider ? 0 : paintkinds::toSuggest([](uint32_t kind) {
+        return std::any_of(g_wsCategories.begin(), g_wsCategories.end(), [&](const WsCategory& c) {
+            const auto from = g_wsVehicleParts.begin() + static_cast<std::ptrdiff_t>(c.first);
+            return c.place == paintkinds::kKindPlace && std::any_of(from, from + static_cast<std::ptrdiff_t>(c.count), [&](const WsVehiclePart& p) { return p.item == kind; });
+        });
+    });
+}
+void sayOn(const Vehicle& v, const std::string& name, uint32_t fitted) {  // a part is on the car
+    std::unordered_set<uint32_t> now;
+    const uint32_t before = g_hider;
+    if (partsOn(v, now)) lookAtColour(now);
+    if (!g_hider && paintkinds::of(fitted) == paintkinds::Colour::falls) return say(name + ": on the car. This kind of paint takes the colour off.", 1);
+    if (!g_hider) return say(name + ": on the car.", 2);
+    if (g_hider != before) logLine(("VINCO: workshop studio: the kind of paint " + wsHex(g_hider) + " may hide the new colour; suggested: " + (g_shower ? wsHex(g_shower) : std::string("none"))).c_str());
+    say(name + ": on the car, but it may not show with this kind of paint. Look at the car in LIVE.", 1);
+}
 bool boostName(const std::string& n) {
     return n.find("Nitrous") != std::string::npos || n.find("KERS") != std::string::npos || n.find("Boost") != std::string::npos;
 }
@@ -451,6 +539,7 @@ void fitName(int index) {
     const Vehicle v = myVehicle();
     if (!v.valid()) { say("Get into a vehicle first: parts go on the one you sit in.", 3); return notify("Workshop studio: get into a vehicle first"); }
     if (g_try.active || g_check.active) return say((g_try.active ? g_try.name : g_check.name) + ": still being fitted ...", 1);
+    if (undoRuns()) return say("One moment: the unpaid parts are still coming off.", 1);
     if (g_visitOn != v) tickVehicle();
     if (g_isBefore || g_toggleBefore) {
         g_toggleBefore = g_peek = false;
@@ -482,6 +571,19 @@ void fitName(int index) {
     g_try.due = 0;
     say(n.name + ": looking for the one made for this vehicle ...", 1);
 }
+void fitShower() {  // only on your click: the kind that shows the new colour, out of its list
+    if (!g_shower || !openPlace(paintkinds::kKindPlace)) return say("This car offers no kind of paint that is known to show the colour.", 3);
+    for (size_t i = 0; i < g_names.size(); ++i)
+        if (std::find(g_names[i].items.begin(), g_names[i].items.end(), g_shower) != g_names[i].items.end()) {
+            g_partSel = static_cast<int>(i);
+            Name one = g_names[i];
+            one.items = {g_shower};  // other kinds may have the same name
+            std::swap(g_names[i], one);
+            fitName(static_cast<int>(i));
+            return std::swap(g_names[i], one);
+        }
+    say("This car offers no kind of paint that is known to show the colour.", 3);
+}
 std::vector<uint32_t> snapList() {  // the list from before this fit, sorted; empty when it could not be read
     std::vector<uint32_t> before;
     if (g_snapped) before.assign(g_snap.begin(), g_snap.end()), std::sort(before.begin(), before.end());
@@ -509,7 +611,7 @@ void tickCheck() {
     }
     if (on) {
         noteFit(g_check.v, g_check.name, g_check.item, g_check.slot, g_check.before, g_wsForce && g_labsEnabled);
-        return say(g_check.name + ": on the car.", 2);
+        return sayOn(g_check.v, g_check.name, g_check.item);
     }
     forget(g_check.item);
     g_refused.insert(g_check.key);
@@ -528,7 +630,7 @@ void tickTry() {
                 if (g_try.back++ < 4) return;
                 logLine(("VINCO: workshop studio: " + g_try.name + ": NOT all of the old parts came back").c_str());
                 g_refused.insert(g_try.key);
-                g_try.active = false, g_nextRead = 0;
+                g_try.active = false, g_nextRead = 0, ::vhfault::guard(::vhfault::Guard::carParts);
                 return say(g_try.name + ": does not fit, and some parts did not come back. Repair the car.", 3);
             }
         } else if (const std::string fell = wsWhatFell(g_try.v, item, snapList()); !fell.empty()) {
@@ -539,7 +641,8 @@ void tickTry() {
         }
         const int on = g_try.back ? 0 : wentOn(g_try.v, item, g_try.slot);
         g_try.back = 0;
-        if (!on && g_wsRefused.insert(item).second) g_wsDirty = true;  // the page's row of this version says so, too
+        if (!on && g_wsRefused.insert(item).second) g_wsDirtyCars = true;  // the page's row of this version says so, too
+        if (on >= 0) wsNoteRefused(ENTITY::GET_ENTITY_MODEL(g_try.v), item, !on);
         const bool taken = on > 0;
         if (on) {
             char b[260];
@@ -549,7 +652,7 @@ void tickTry() {
             noteFit(g_try.v, g_try.name, item, g_try.slot, g_try.before, false);
             g_try.active = false;
             g_nextRead = 0;
-            return taken ? say(g_try.name + ": on the car.", 2) : say(g_try.name + ": sent. The game names no slot for it, so look at the car.", 1);
+            return taken ? sayOn(g_try.v, g_try.name, item) : say(g_try.name + ": sent. The game names no slot for it, so look at the car.", 1);
         }
         if (++g_try.i >= g_try.items.size()) {
             logLine(("VINCO: workshop studio: " + g_try.name + ": none of " + std::to_string(g_try.items.size()) +
@@ -583,6 +686,40 @@ Pose wantedPose() {
     // The 3D model turns, the camera walks round the car: the same view is 180 - yaw for it.
     return {180.f - g_orbit.yaw, std::clamp(g_orbit.elevation, -4.f, 60.f), d.dist * kBaseZoom / g_orbit.zoom, d.ox, d.oy, d.oz, d.fov};
 }
+// The wanted view, but never with something between the camera and the car. Rays ten times a second, the camera glides in between.
+Pose clearPose(const Vehicle& v, bool atOnce) {
+    static studioclear::View s_view;
+    static Pose s_wish;  // what the answer was made for
+    static ULONGLONG s_next = 0, s_other = 0;
+    Pose w = wantedPose();
+    if (g_view == V_INTERIOR) return w;  // it stands in the car
+    const bool wish = atOnce || s_wish.dist != w.dist || s_wish.yaw != w.yaw || s_wish.pitch != w.pitch;
+    if (const ULONGLONG now = GetTickCount64(); now >= s_next || wish) {
+        s_next = now + 200, s_wish = w;
+        const Vector3 c = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(v, vec(w.ox, w.oy, w.oz));
+        const auto got = studioclear::clearView(w.pitch, w.dist, g_view != V_FREE, [&](float turn, float pitch) {
+            const float yaw = (w.yaw + turn + headingDeg(v)) * 0.0174533f, a = pitch * 0.0174533f, far_ = w.dist + studioclear::kBefore;
+            // Three ways, the outer two 0.8 m beside the middle of the car, and glass counts: on 2026-12-28 the side view stood behind the window
+            // of the shop next door, between its chairs.
+            const float sx = std::cos(yaw), sy = std::sin(yaw);
+            float room = far_;
+            for (const float aside : {0.f, 0.8f, -0.8f}) {
+                const Vector3 from = vec(c.x + sx * aside, c.y + sy * aside, c.z);
+                const Vector3 to = vec(c.x - std::sin(yaw) * std::cos(a) * far_ + sx * aside * 0.4f, c.y + std::cos(yaw) * std::cos(a) * far_ + sy * aside * 0.4f, c.z + std::sin(a) * far_);
+                const auto hit = vinco::viewing::ray(from, to, v, vinco::viewing::kWorld | vinco::viewing::kVehicles | vinco::viewing::kThings | vinco::viewing::kGlass, 4);  // 4: not past glass and what one sees through
+                if (hit.any) room = std::min(room, hit.distance);
+            }
+            return room;
+        });
+        // Who only drives past does not send the camera round the car: another place has to stay the better one for a moment.
+        const bool same = got.turn == s_view.turn && got.pitch == s_view.pitch;
+        if (same || wish) s_other = 0;
+        else if (!s_other) s_other = now;
+        if (same || wish || now - s_other >= 800) s_view = got, s_other = 0;
+    }
+    w.yaw += s_view.turn, w.pitch = s_view.pitch, w.dist = s_view.dist;
+    return w;
+}
 bool camStart() {
     if (g_camOn) return true;
     if (g_camMode != CAM_OFF) { say("Live view: switch Freecam off first.", 3); return false; }
@@ -591,7 +728,7 @@ bool camStart() {
     g_cam = CAM::CREATE_CAMERA(joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
     if (g_cam < 0) { say("Live view: the game gave no camera. Pictures stay.", 3); return false; }
     CAM::SET_CAM_ACTIVE(g_cam, TRUE);
-    g_pose = wantedPose();
+    g_pose = clearPose(myVehicle(), true);
     g_fovSet = 0.f;
     CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
     g_camOn = true;
@@ -602,7 +739,7 @@ void camAim() {
     const Vehicle v = myVehicle();
     if (!v.valid()) { g_live = false; return camStop(); }
     // Glide towards the view, measured from the vehicle: a moving car keeps its place in the picture.
-    const Pose w = wantedPose();
+    const Pose w = clearPose(v, false);
     const float k = g_orbit.held ? 0.6f : 0.18f;
     g_pose.yaw += std::remainder(w.yaw - g_pose.yaw, 360.f) * k;
     g_pose.pitch += (w.pitch - g_pose.pitch) * k, g_pose.dist += (w.dist - g_pose.dist) * k, g_pose.fov += (w.fov - g_pose.fov) * k;
@@ -676,17 +813,42 @@ void tickDown() {
     g_down.left = g_down.at ? left : 0;  // it stands: done
 }
 // Every tick of the menu's loop: the camera lives only while the studio shows the live view.
+// A loading screen or your death (studioview::TakenOver): an open studio closes, so its camera is not over the hospital or the next save
+// and nothing is tried on with the lists of the save before. Asked by the three screens that hold a studio, in their ticks, while they are
+// open. Not seen in the game yet.
+bool gameTakesOver() {
+    static studioview::TakenOver taken;
+    static ULONGLONG at = 0;
+    static bool last = false;
+    const ULONGLONG now = GetTickCount64();
+    if (at && now - at < 100) return last;  // the screens ask one after the other
+    at = now;
+    const Ped p = me();
+    const bool dead = p.valid() && ENTITY::DOES_ENTITY_EXIST(p) && ENTITY::IS_ENTITY_DEAD(p);
+    return last = taken.look(DLC::GET_IS_LOADING_SCREEN_ACTIVE() != FALSE, dead, now);
+}
+void tellTakenOver() {
+    static ULONGLONG told = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (told && now - told < 5000) return;  // one notice, also when two screens close
+    told = now;
+    logLine("VINCO: studio: closed, the game has taken over (a loading screen or the player's death)");
+    notify("The studio was closed: the game has taken over (a load or your death).");
+}
+void close();
 void tick() {
     vhlaunch::tick();
+    if (g_open && gameTakesOver()) close(), tellTakenOver();
     wstudio::tick();
     istudio::tick();
     vs3d::tick();
     const bool left = g_open && !::g_open;  // the menu was closed over it
     if (!::g_open) g_open = false;
     if (left) putDown(myVehicle());
+    if (atPlace() && !g_open) siteEnd();
     tickDown();
     const bool here = g_open && ::g_open && !otherOpen();
-    if (!g_labsEnabled) g_live = false;
+    if (!liveMay()) g_live = false;
     const bool want = here && g_live;
     if (!want) {
         if (g_camOn) camStop();
@@ -701,11 +863,12 @@ void tick() {
         g_nextRead = GetTickCount64() + 1000;
         readFitted();
     }
+    tickBill(here);
 }
 void open() {
     putDown(myVehicle());
     g_wsWant = true;
-    g_wsListsChanged = [] { ++g_listsBuilt, g_partSel = g_partFirst = 0, buildGroup(); };
+    g_wsListsChanged = [] { ++g_listsBuilt, g_partSel = g_partFirst = 0, buildGroup(), openWanted(); };
     g_last = 0;
     g_open = true;
     g_hubOpen = false;
@@ -719,16 +882,18 @@ void open() {
     sig(vhsignals::kMenu, "workshop studio");
     // For the page renderer (tests): VINCO_STUDIO_START=wardrobe opens the wardrobe screen at once.
     wchar_t start[16] = {};
+    // ... atwardrobe, atworkshop: as at a place of the game.
+    if (GetEnvironmentVariableW(L"VINCO_STUDIO_START", start, 16) && !wcsncmp(start, L"at", 2)) return siteBegin(!wcscmp(start, L"atwardrobe") ? onsite::WARDROBE : onsite::WORKSHOP);
     // ... and VINCO_STUDIO_START=status<layout><design> shows the Arrange screen with the status widget that way.
     if (GetEnvironmentVariableW(L"VINCO_STUDIO_START", start, 16) && !wcsncmp(start, L"status", 6)) {
         g_open = false;
         vhgs::g_status = true, vhgs::g_wantedWidget = 1, vhgs::g_weaponWidget = 1;
         vhgs::g_statusLayout = std::clamp(start[6] - L'0', 0, 4);
-        vhgs::g_design[5] = std::clamp(start[7] ? start[7] - L'0' : 0, 0, 5);
-        for (int i = 0; i < 8; ++i) vhgs::g_design[i] = vhgs::g_design[5];
+        const int look = std::clamp(start[7] ? start[7] - L'0' : 0, 0, vhwlook::kLooks - 1);  // 6 is Slate, which seven of them do not have
+        for (int i = 0; i < 8; ++i) vhgs::g_design[i] = vhwlook::drawnAs(i, look);
         vhgs::g_moneyWidget = 2, vhgs::g_compassWidget = 1, vhgs::g_mirrorWidget = 1;  // hud_widgets.inc
         g_wish.screen.dial = true, vhgs::g_widget = 1, vhgs::g_navWidget = 1, vhgs::g_meters = 2;
-        for (int& design : vhgs::g_designMore) design = vhgs::g_design[5];
+        for (int i = 0; i < 12; ++i) vhgs::g_designMore[i] = vhwlook::drawnAs(8 + i, look);
         vhgs::g_flightWidget = vhgs::g_actionWidget = vhgs::g_cabinWidget = vhgs::g_carriedWidget = vhgs::g_clockWidget = vhgs::g_findsWidget = 1;  // more_widgets.inc
         vhgs::g_minimap = 1;
         if (start[7] && start[8]) {  // status<layout><design><story values><mirror picture>, and t: the talk menu
@@ -745,16 +910,25 @@ void open() {
 }
 void close() {
     const bool was = g_open;
-    g_open = false;  // tick() puts the fitted parts back on
+    g_open = false, g_openAt = 0;  // tick() puts the fitted parts back on
     if (g_camOn) camStop();  // here, not in the next tick: the next screen may start a camera of its own
     if (was) putDown(myVehicle());
     g_findActive = false;
     wstudio::close();
     istudio::close();
+    if (atPlace()) siteEnd(), setMenuOpen(false);  // there is no menu behind it: the game goes on, with its input
+}
+
+void toggleLive();
+void openAt(uint32_t place) {  // from the row "Stickers": this list, and the car itself when the Labs allow it
+    open();
+    g_openAt = place;
+    openWanted();
+    if (g_labsEnabled && !g_live) toggleLive();
 }
 
 // ---------------------------------------------------------------------------------------------------- drawing
-enum { H_CLOSE = 1, H_LIVE, H_PICTURES, H_UNDO, H_3D, H_BEFORE, H_PREVIEW, H_FIND, H_FIND_CLEAR, H_LIST_PREV, H_LIST_NEXT, H_FIT, H_ENTER,
+enum { H_CLOSE = 1, H_LIVE, H_PICTURES, H_UNDO, H_3D, H_BEFORE, H_PREVIEW, H_FIND, H_FIND_CLEAR, H_LIST_PREV, H_LIST_NEXT, H_FIT, H_ENTER, H_PHOTO, H_PAY, H_REPAIR, H_SHOWER,
        H_VIEW = 40, H_TAB = 60, H_GROUP = 100, H_VISIT = 120, H_CAT = 200, H_JUMP = 500, H_PART = 1000 };
 constexpr float kBar = 64.f, kShelfX = 16.f, kShelfY = 632.f, kShelfR = 1904.f, kShelfB = 1010.f, kFootY = 1024.f;
 constexpr float kRowX = 35.f, kRowR = 1885.f, kTileW = 150.f, kTileSelW = 196.f, kTileGap = 10.f, kTileB = 952.f;
@@ -931,7 +1105,7 @@ std::string fittedText(size_t n) { return std::to_string(n) + " FITTED"; }
 
 void drawBackdrop() {
     using namespace vhhub;
-    R(0, 0, vhui::kRefW, vhui::kRefH, vhui::kBack);
+    vhui::ground();
     constexpr float kHorizon = 520.f;
     for (int i = 0; i < 5; ++i) R(0, kHorizon - 60.f + i * 12.f, vhui::kRefW, 12, alpha(vhui::kMint, 0x02 + i * 2));
     for (int i = -9; i <= 9; ++i) line(960.f + i * 46.f, kHorizon, 960.f + i * 330.f, kFootY, 1.4f, alpha(vhui::kMint, 0x1C));
@@ -942,7 +1116,8 @@ void drawTop(bool inCar, const std::string& model) {
     using namespace vhhub;
     R(0, 0, vhui::kRefW, kBar, vhui::kTop);
     constexpr float kStep = vhui::kRefW / 48.f;
-    for (int i = 0; i < 48; ++i) {  // the brand line: pink, violet, blue, mint
+    if (vhtheme::modern()) vhui::brandStripe(kBar + 2);
+    else for (int i = 0; i < 48; ++i) {  // the brand line: pink, violet, blue, mint
         static constexpr float kC[4][3] = {{255, 79, 154}, {124, 92, 246}, {79, 141, 246}, {79, 240, 192}};
         const float t = i / 47.f * 3.f;
         const int a = std::min(2, static_cast<int>(t));
@@ -956,9 +1131,11 @@ void drawTop(bool inCar, const std::string& model) {
     if (const int logo = brandLogoTexture(); logo >= 0) vinco::draw::image(logo, {fx(68), fy(16), fx(56), fy(32)});
     else softR({78, 17, 30, 30}, vhui::kMint, 6), TC("V", 93, 17, 30, 20, vhui::kInk, 1);
     R(137, 18, 1, 28, vhui::kLine);
-    TC("Vehicle workshop", 154, 0, kBar, 22, vhui::kText);
-    studioTabs(0);
-    float x = 154 + tw("Vehicle workshop", 22) + 14.f;
+    const char* const title = atPlace() ? "Workshop" : "Vehicle workshop";
+    TC(title, 154, 0, kBar, 22, vhui::kText);
+    if (atPlace()) g_tabsX = 1200.f;
+    else studioTabs(0);
+    float x = 154 + tw(title, 22) + 14.f;
     const float end = g_tabsX - 14.f;
     const auto piece = [&](const vhlang::Shown& s, uint32_t c) {
         const float room = end - x;
@@ -979,7 +1156,7 @@ void drawTop(bool inCar, const std::string& model) {
     float w = std::round(tw("UNDO ALL", 12.5f, true) + 26.f);
     x -= w;
     quiet({x, 15, w, 34}, "UNDO ALL", !g_visit.empty(), H_UNDO);
-    const bool labs = g_labsEnabled;
+    const bool labs = liveMay();
     const std::string liveOff = std::string("LIVE") + kDot + "LAB";
     const float wp = std::round(tw("PICTURES", 12.5f, true) + 24.f), w3 = 46.f, wl = labs ? 58.f : 96.f;
     x -= 12.f + wp + w3 + wl + 8.f;
@@ -988,7 +1165,7 @@ void drawTop(bool inCar, const std::string& model) {
     segment({x + 3, 18, wp, 28}, "PICTURES", !g_live && !g_3d, true, H_PICTURES);
     segment({x + 4 + wp, 18, w3, 28}, "3D", g_3d && !g_live, inCar, H_3D);
     const Rect lr{x + 5 + wp + w3, 18, wl, 28};
-    if (g_labsEnabled) segment(lr, "LIVE", g_live, inCar, H_LIVE);
+    if (labs) segment(lr, "LIVE", g_live, inCar, H_LIVE);
     else segment(lr, liveOff, false, false, H_LIVE);
     if (!g_visit.empty()) {
         const std::string n = fittedText(g_visit.size());
@@ -1001,6 +1178,7 @@ void card(const vhhub::Rect& r) {  // opaque: the game's picture may be right be
     vhhub::softR(r, vhhub::alpha(vhui::kCard, 0xFF), 10);
     vhhub::softFrame(r, vhui::kLine, 10);
 }
+#include "workshop_bill.inc"
 void drawCards(const std::string& model) {
     using namespace vhhub;
     // Left: the car, and what was fitted on it here.
@@ -1027,7 +1205,8 @@ void drawCards(const std::string& model) {
             const float y = v.y + 36.f + i * 34.f;
             const Fit& f = g_visit[static_cast<size_t>(at)];
             softR({v.x + 17, y + 13, 6, 6}, f.slot ? vhui::kMint : vhui::kAmber, 3);
-            TC(vhui::cutTo(f.name, 13, v.w - bw - 64), v.x + 31, y, 32, 13, vhui::kSoft);
+            const float pw = atPlace() ? drawPriceOf(f, v.x + v.w - 22 - bw, y, 32) + 8.f : 0.f;
+            TC(vhui::cutTo(f.name, 13, v.w - bw - 64 - pw), v.x + 31, y, 32, 13, vhui::kSoft);
             quiet({v.x + v.w - 14 - bw, y + 4, bw, 25}, "UNDO", true, H_VISIT + i);
         }
         if (more) T("and " + std::to_string(more) + " more", v.x + 31, v.y + 38.f + rows * 34.f, 12, vhui::kMuted);
@@ -1048,6 +1227,23 @@ void drawCards(const std::string& model) {
     for (size_t i = 0; i < lines.size(); ++i) T(lines[i], c.x + 17, c.y + 86 + i * 17.f, 12.5f, vhui::kMuted);
     if (const int stay = static_cast<int>(g_visit.size()) - comparables(); stay && lines.size() < 3)  // no slot known, or fitted by force
         T(std::to_string(stay) + (stay == 1 ? " part stays on: it cannot be compared." : " parts stay on: they cannot be compared."), c.x + 17, c.y + 124, 12.5f, vhui::kAmber);
+    if (atPlace()) return drawBill({1596, 288, 300, kBillH});
+    if (!vhcarpics::g_want) return;  // the row "Pictures of your cars"
+    const Rect p{1596, 326, 300, 78};
+    card(p);
+    vhui::kicker("Its picture", p.x + 17, p.y + 14, vhui::kMuted);
+    quiet({p.x + 15, p.y + 36, p.w - 30, 30}, "TAKE ITS PICTURE", !vhcarpics::studioWorks(), H_PHOTO);
+}
+// The notes under the cards on the right. At a place the card of the hidden colour stands there instead: then they are left out, below the picture.
+float noteY() { return !atPlace() ? 290.f : g_hider ? vhui::kRefH + 40.f : 288.f + kBillH + 10.f; }
+void drawHidden() {  // the kind of paint may hide the new colour, and what shows it
+    using namespace vhhub;
+    if (!g_hider) return;
+    const Rect h{1596, atPlace() ? 288.f + kBillH + 8.f : 414.f, 300, 78};
+    card(h);
+    const auto lines = wrapTo("The new colour may not show with this kind of paint.", 12.5f, h.w - 30, 2);
+    for (size_t i = 0; i < lines.size(); ++i) T(lines[i], h.x + 15, h.y + 7 + i * 16.f, 12.5f, vhui::kAmber);
+    quiet({h.x + 15, h.y + 43, h.w - 30, 28}, "FIT ONE THAT SHOWS IT", g_shower != 0, H_SHOWER);
 }
 bool viewWorks(int v) { return g_live || (g_3d && (v < V_WHEEL || v == V_FREE)); }
 void drawViews() {
@@ -1087,7 +1283,9 @@ void drawStage(bool inCar, bool live, const std::string& model, uint64_t key) {
     bool unreadable = false;
     if (g_3d) {
         const Rect r{513, 126, 894, 492};
-        if (!vs3d::drawFree(id3d(model), g_orbit, vs3d::kPaints[g_paint3d], r)) {  // no module, no archives, unknown model or too slow: pictures
+        OnModel on = onModel();
+        const auto* const pieces = g_partsReadable ? vs3d::withParts(true, joaat(wsModelId(myVehicle()).c_str()), std::move(on.items), on.rims) : nullptr;
+        if (!vs3d::drawFree(id3d(model), g_orbit, on.paint, r, pieces)) {  // no module, no archives, unknown model or too slow: pictures
             g_3d = false;
             logLine(("VINCO: 3D preview: no model of " + model + ": " + vs3d::whyNot(id3d(model))).c_str());
             say(!vs3d::canTurn() ? vs3d::noModule() : vs3d::has(id3d(model)) ? vs3d::kRefused : "No 3D model of this vehicle here (see the log). Pictures stay.", 3);
@@ -1096,8 +1294,14 @@ void drawStage(bool inCar, bool live, const std::string& model, uint64_t key) {
         } else {
             modeTag(std::string("3D") + kDot + "FROM YOUR GAME FILES", vhui::kBlue);
             if (vs3d::reading()) TC("Reading the model from your game files ...", 960, r.y, r.h, 16, vhui::kMuted, 1);
-            T("The model in a stock colour, not your own car.", 1890, 290, 12.5f, vhui::kDimText, 2);
-            T(std::string("C: ") + vs3d::kPaintNames[g_paint3d], 1890, 308, 12.5f, vhui::kDimText, 2);
+            if (pieces) {
+                T(vhui::cutTo(on.say, 12.5f, 420.f), 1890, noteY(), 12.5f, vhui::kDimText, 2);
+                T(std::string("C: ") + (g_paint3d < 0 && g_ownPaint ? "Your paint" : vs3d::kPaintNames[std::max(g_paint3d, 0)]), 1890, noteY() + 18.f, 12.5f, vhui::kDimText, 2);
+                return;
+            }
+            const bool own = g_paint3d < 0 && g_ownPaint;
+            T(own ? "The model in the paint of your car, without your parts." : g_paint3d < 0 ? "The game does not name your car's colour: a stock colour." : "The model in a stock colour, not your own car.", 1890, noteY(), 12.5f, vhui::kDimText, 2);
+            T(std::string("C: ") + (own ? "Your paint" : vs3d::kPaintNames[std::max(g_paint3d, 0)]), 1890, noteY() + 18.f, 12.5f, vhui::kDimText, 2);
             return;
         }
     }
@@ -1118,7 +1322,7 @@ void drawStage(bool inCar, bool live, const std::string& model, uint64_t key) {
         TC(vs3d::kUnreadable, 960, 142, 30, 13, vhui::kAmber, 1);
     }
     const auto note = wrapTo(pic ? "A picture of the model, not of your own car: what you fit shows in LIVE." : "What you fit shows in LIVE.", 12.5f, 294.f, 3);
-    for (size_t i = 0; i < note.size(); ++i) T(note[i], 1890, 290 + i * 17.f, 12.5f, vhui::kDimText, 2);
+    for (size_t i = 0; i < note.size(); ++i) T(note[i], 1890, noteY() + i * 17.f, 12.5f, vhui::kDimText, 2);
 }
 void drawStatus(bool inCar) {
     using namespace vhhub;
@@ -1158,7 +1362,7 @@ void drawTile(int i, float x, bool inCar) {
     for (const auto& l : lines) T(l, r.x + 9, y, 13.5f, sel ? vhui::kText : vhui::kSoft), y += 17.f;
     const std::string& list = g_wsCategories[static_cast<size_t>(std::max(0, n.cat))].label;
     const bool refused = g_refused.count(keyOf(n)) != 0;
-    const std::string sub = mine ? "fitted just now" : fitted ? "on the car" : refused ? "not for this car" : !g_find.empty() ? list
+    const std::string sub = mine ? "fitted just now" : fitted ? "on the car" : refused ? "not for this car" : atPlace() ? onsite::dollars(onsite::partPrice(group)) : !g_find.empty() ? list
                             : n.items.size() > 1 ? std::to_string(n.items.size()) + " versions" : list;
     const bool act = sel && (inCar ? !fitted || mine : true);
     const char* const what = mine ? "UNDO" : "FIT";
@@ -1187,7 +1391,7 @@ void drawShelf(bool inCar) {
         TC(std::to_string(g + 1), r.x + 30, r.y + 19, 24, 12.5f, on ? vhui::kInk : vhui::kSoft, 1);
         // "Body" is a person's body in the language tables; a car's has a word of its own in German and Spanish.
         T(g == 2 && vhlang::current() != vhlang::EN ? "Car body" : kGroupName[g], r.x + 54, r.y + 12, 15, on ? vhui::kText : vhui::kSoft);
-        T(vhui::cutTo(kGroupHint[g], 12, r.w - 54 - 8), r.x + 54, r.y + 34, 12, vhui::kMuted);
+        T(vhui::cutTo(g == 5 && atPlace() ? "Engine, brakes" : kGroupHint[g], 12, r.w - 54 - 8), r.x + 54, r.y + 34, 12, vhui::kMuted);
         hitRect(r, HIT_STUDIO, H_GROUP + g);
     }
     R(s.x, s.y + kTabH, s.w, 1, vhui::kLine);
@@ -1271,6 +1475,7 @@ void drawShelf(bool inCar) {
     float x = kRowX;
     for (int i = g_partFirst; i < std::min(names, g_partFirst + kTiles); ++i) {
         drawTile(i, x, inCar);
+        g_tryOn.tile({x, i == g_partSel ? 757.f : 786.f, i == g_partSel ? kTileSelW : kTileW, kTileB - (i == g_partSel ? 757.f : 786.f)}, i);
         x += (i == g_partSel ? kTileSelW : kTileW) + kTileGap;
     }
     // Where you are in the list; a click on the line jumps there.
@@ -1298,25 +1503,28 @@ void drawFooter(bool inCar, bool live) {
         TC(label, x + w + 8, cy - 13, 26, 13, vhui::kMuted);
         x += need + 18;
     };
-    constexpr float kLimit = 1780.f;
+    const float kLimit = atPlace() ? 1896.f : 1780.f;  // the menu's own key stands behind it, not at a place
     if (g_findActive) {
         hint("A-Z", "Type a part or a list", kLimit), hint("NUM 4/6", "Part", kLimit), hint("NUM 5", "Fit", kLimit), hint("ENTER", "Keep the hits", kLimit), hint("ESC", "Clear", kLimit);
     } else {
         hint("NUM 7/9", "Group", kLimit), hint("NUM 8/2", "List", kLimit), hint("NUM 4/6", "Part", kLimit), hint("NUM 5", inCar ? "Fit / undo" : "Get into the closest vehicle", kLimit);
+        if (atPlace() && billSum()) hint("NUM -", "Pay", kLimit);
+        if (atPlace() && g_bill.damaged) hint("R", "Repair", kLimit);
         if (comparables()) hint("NUM 0", "Hold: as before", kLimit);
-        if (inCar && (live || g_3d || g_labsEnabled)) hint("NUM .", live || g_3d ? "Camera" : "LIVE", kLimit);
+        if (inCar && (live || g_3d || liveMay())) hint("NUM .", live || g_3d ? "Camera" : "LIVE", kLimit);
         if (inCar) hint("NUM +", "Pictures / 3D / LIVE", kLimit);
         hint("NUM /", "Find", kLimit);
         if (inCar && (live || g_3d)) hint("MOUSE  WASD", "Turn", kLimit), hint("WHEEL  Z/X", "Zoom", kLimit);
-        hint("ESC", "Back", kLimit);
+        hint("ESC", atPlace() ? "Leave" : "Back", kLimit);
     }
     x = 1810;
-    hint("F4", "MENU", vhui::kRefW + 40);
+    if (!atPlace()) hint("F4", "MENU", vhui::kRefW + 40);
 }
 void draw() {
     using namespace vhhub;
     if (istudio::g_open) return istudio::draw();
     if (wstudio::g_open) return wstudio::draw();
+    if (vhcarpics::studioClear() && g_camOn) return;  // the moment of the picture
     buildNames();
     const Vehicle v = myVehicle();
     const bool inCar = v.valid();
@@ -1327,7 +1535,7 @@ void draw() {
     else drawBackdrop();
     hitRect({0, 0, vhui::kRefW, vhui::kRefH}, HIT_STUDIO, 0);  // nothing under the studio takes a click
     drawStage(inCar, live, model, key);
-    if (inCar) drawCards(model), drawViews();
+    if (inCar) drawCards(model), drawHidden(), drawViews();
     drawStatus(inCar);
     drawShelf(inCar);
     drawTop(inCar, model);
@@ -1337,6 +1545,7 @@ void draw() {
 // ---------------------------------------------------------------------------------------------------- input
 int g_characterTab = 1;  // where the CHARACTER chip opens the character editor: Body; openWardrobe() asks for Wardrobe
 void goTo(int studio) {
+    if (atPlace()) return;  // its place has one studio
     if (studio == 3 && !g_openWeapon) return notify("The weapon studio is coming");
     if (studio == 4 && !g_openCharacter) return notify("The character editor is coming");
     if (const int own = g_ownScreen()) {  // a chip of the weapon workshop or the character editor
@@ -1386,8 +1595,8 @@ void set3d() {
     if (g_3d && !viewWorks(g_view)) setView(V_FREE, false);
 }
 void toggleLive() {
-    if (!g_labsEnabled) return say("LIVE is a Lab: switch Labs on in Settings first.", 3);
-    g_live = g_labsEnabled && !g_live;
+    if (!liveMay()) return say("LIVE is a Lab: switch Labs on in Settings first.", 3);
+    g_live = !g_live;
     if (g_live) g_3d = false, say(kIdle);
 }
 void pickView(int v) {
@@ -1419,7 +1628,10 @@ void click(int arg) {
     if (arg != H_FIND) g_findActive = false;  // a click elsewhere ends the typing, the hits stay
     const int names = static_cast<int>(g_names.size());
     switch (arg) {
-        case H_CLOSE: return close();
+        case H_CLOSE: return leaveOrAsk();
+        case H_PAY: return pay();
+        case H_REPAIR: return orderRepair();
+        case H_SHOWER: return fitShower();
         case H_LIVE: return toggleLive();
         case H_PICTURES: g_live = g_3d = false; return;
         case H_3D: return myVehicle().valid() ? set3d() : say("Get into a vehicle first.", 3);
@@ -1435,6 +1647,7 @@ void click(int arg) {
         case H_LIST_NEXT: return setList(std::min(static_cast<int>(g_cats.size()) - 1, g_catSel + 1));
         case H_FIT: return fitName(g_partSel);
         case H_ENTER: return enterNearest();
+        case H_PHOTO: return vhcarpics::studioPress();
         default: break;
     }
     if (arg >= H_PART) {
@@ -1452,7 +1665,7 @@ void click(int arg) {
 void stepBack() {  // one thing a press: the typing, the hits, the studio
     if (g_findActive) g_findActive = false;
     else if (searching()) findClear();
-    else close();
+    else leaveOrAsk();
 }
 // NUM 0 is Back; held down it shows the car as it was. So it only goes back when it was a short press, and only waits for
 // that while there is something to compare. ESC and Backspace stay a plain Back.
@@ -1483,6 +1696,14 @@ void input() {
     take(actLauncher);
     if (peekKey()) return;
     if ((g_findActive || searching()) && take(actBack)) return stepBack();  // with nothing left of it the menu closes the studio
+    if (atPlace()) {
+        if (take(actBack)) return stepBack();
+        if (take(actRowKey)) pay();
+        static bool rWas = false;
+        const bool r = !g_findActive && keyDownRaw('R');
+        if (r && !rWas) orderRepair();
+        rWas = r;
+    }
     const int wheel = overlayTakeMouseWheel();
     if (take(actSearch)) g_findActive = true;
     if (take(actPageAfter)) setGroup(g_group + 1);
@@ -1508,7 +1729,7 @@ void input() {
             }
             static bool cWas = false;
             const bool c = key('C') > 0.f;
-            if (c && !cWas && g_3d) g_paint3d = (g_paint3d + 1) % 8;
+            if (c && !cWas && g_3d) g_paint3d = g_paint3d >= 7 ? -1 : g_paint3d + 1;
             cWas = c;
         }
         if (g_live) g_orbit.elevation = std::clamp(g_orbit.elevation, -4.f, 60.f);

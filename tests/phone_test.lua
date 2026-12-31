@@ -97,8 +97,8 @@ end
 local h = host(saved)
 expect(h.bad() == nil, "the parts start" .. (h.bad() and ": " .. h.bad() or ""))
 for _, id in ipairs({"phone.mail", "phone.contacts", "phone.web", "economy.bank", "economy.invest", "economy.taxes", "economy.papers", "backroom.market", "phone.docs", "city-services.city"}) do expect(h.apps[id] ~= nil, "app " .. id) end
-local function walk(when)                         -- every page that can be reached
-  for id in pairs(h.apps) do
+local function walk(when, only)                   -- every page that can be reached; only: of this app
+  for id in pairs(only and {[only] = true} or h.apps) do
     local seen, list, count = {[""] = true}, {""}, 0
     while #list > 0 do
       local path = table.remove(list)
@@ -111,6 +111,17 @@ local function walk(when)                         -- every page that can be reac
   end
 end
 walk("on foot")
+do                                                -- land, docks and airfields of yours: their pages are others than those of a home
+  local first, own, state = h, {}, {}
+  for _, id in ipairs({"sundown", "padcrystal", "leonardfield", "lummoxfield", "baysideberth", "overkeelhouse", "unitnewquay", "creekland"}) do own[id] = true end
+  state.sundown = {ask = {i = 4, sum = 2500, days = 1, till = 1e9, limit = 1.3, told = true}, ext = {second = true}, wear = 44, police = 1}
+  state.baysideberth = {guest = {i = 3, sum = 1750, days = 2, left = 2}, up = 1, walked = 1} state.creekland = {ext = {jetty = true, gate = true}, build = {what = "up", firm = 1, till = 1e9, days = 3}}
+  h = host({["home.owned"] = own, ["home.empty"] = {padcrystal = true, sundown = true, creekland = true}, ["home.state"] = state})
+  h.vh.emit("estate_guests", {from = "my-plane", list = {{place = "sundown", name = "Second Wind", x = 1, y = 1}}}) h.tick(2)
+  walk("with land of your own", "home.estate")
+  expect(h.bad() == nil and h.item("home.estate", "my:sundown", "Second Wind") ~= nil and h.item("home.estate", "ask:sundown", "Flowers") ~= nil, "land of your own has its pages" .. (h.bad() and ": " .. h.bad() or ""))
+  h = first
+end
 h.car = 50; h.tick(3); walk("in a car"); h.car = 0
 expect(h.bad() == nil, "nothing broke" .. (h.bad() and ": " .. h.bad() or ""))
 -- mail

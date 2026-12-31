@@ -3,6 +3,10 @@
 Rows marked **[Lab]** are experiments. They stay locked until *SETTINGS › Labs › Experimental features* is ON. Many of
 them have not been confirmed in game yet; the description says what each row calls and what is known.
 
+**Play the story first.** Best to 100 %: some mods use places of the story, a home or an office for example, and that can get in the way of a
+mission. The first page of the setup has a button that backs up your saves, and the setup makes that backup by itself before it changes
+anything if you did not press it. The copies lie in VINCØ's own folder, with a note that says where they belong; the first one is never deleted.
+
 Rows that can change the rest of your playthrough are marked **risky**: money (wallet and bank), topping up food and drinks, story status and
 relationships, mission timers and mission fail, map reveal, interior sets, becoming somebody else, the hulk form and the character
 replacer, unlocking the uniform pieces in your wardrobe, registering a personal vehicle, the three police car rows (*Police look on this car*,

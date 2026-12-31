@@ -27,11 +27,134 @@
 ---@field step? number
 ---@field unit? string|number
 
+---One entry of vh.settings. Without an id it is a heading; options makes a choice, min a number, neither of them a switch.
+---@class vinco.SettingsEntry
+---@field id? string
+---@field label string|number
+---@field type? "switch"|"number"|"choice"|"text"|"key"|"colour"|"section"
+---@field help? string|number
+---@field default? any
+---@field when? string|{[1]: string, [2]: any}|fun(cfg: table<string, any>): boolean?
+---@field min? number
+---@field max? number
+---@field step? number
+---@field unit? string|number
+---@field options? (string|number|{[1]: string|number, [2]: string|number})[]
+---@field most? integer
+---@field press? fun()
+
+---@class vinco.Settings
+---@field title? string
+---@field rows? fun(page: vinco.Page, cfg: table<string, any>)
+---@field changed? fun(id: string, value: any, cfg: table<string, any>)
+---@field [integer] vinco.SettingsEntry
+
+---A heading {area = "..."} or a part, whose code stands in parts/<id>/main.lua.
+---@class vinco.BundlePart
+---@field area? string
+---@field id? string
+---@field name? string
+---@field on? boolean
+---@field about? string
+
+---@class vinco.Bundle
+---@field title? string
+---@field top? fun(page: vinco.Page)
+---@field changed? fun(id: string, on: boolean)
+---@field [integer] vinco.BundlePart
+
+---@class vinco.LedgerQuestion
+---@field since? number
+---@field to? number
+---@field from? string
+---@field pot? "cash"|"bank"|"tied"|"unexplained"
+---@field who? "jason"|"lucia"
+---@field max? integer
+
+---A place of vh.map_places. icon: a symbol as in vh.draw_icon; group: the word in the legend; note: a short line on the card; inside: you can walk in.
+---@class vinco.Place
+---@field name string
+---@field x number
+---@field y number
+---@field icon? string
+---@field colour? "red"|"green"|"light_blue"|"yellow"|"gold"|"orange"|"purple"|"pink"|"white"|"grey"
+---@field group? string
+---@field note? string
+---@field inside? boolean
+
+---A light of vh.hold_lights: colours 0 to 255, range 0 to 60 m, intensity 0 to 100,000.
+---@class vinco.Light
+---@field x number
+---@field y number
+---@field z number
+---@field r? number
+---@field g? number
+---@field b? number
+---@field range? number
+---@field intensity? number
+
+---The camera of vh.hold_camera. pitch and yaw in radians, lens in degrees, reach in metres round middle, speed in metres a second.
+---@class vinco.Camera
+---@field x number
+---@field y number
+---@field z number
+---@field pitch? number
+---@field yaw? number
+---@field lens? number
+---@field middle? vinco.Vector
+---@field reach? number
+---@field speed? number
+---@field move? boolean
+---@field turn? boolean
+---@field jump? boolean
+
+---A point of a camera ride: lens in degrees, world the pace of the world (0.1 to 1), ms the time to the next point.
+---@class vinco.RidePoint
+---@field x number
+---@field y number
+---@field z number
+---@field pitch? number
+---@field yaw? number
+---@field lens? number
+---@field world? number
+---@field ms? number
+
+---Where the camera of a ride is after ms.
+---@class vinco.PathPlace
+---@field x number
+---@field y number
+---@field z number
+---@field ms integer
+
+---What vh.play_camera and vh.camera_path take.
+---@class vinco.Ride
+---@field points vinco.RidePoint[]
+---@field soft? boolean
+---@field even? boolean
+---@field hand? number
+---@field bars? number
+---@field quiet? boolean
+---@field from? integer
+---@field wait? integer
+
+---@class vinco.RayOptions
+---@field ignore? vinco.Entity
+---@field what? string "all", or "world", "things" and "vehicles" with a + between
+
+---@class vinco.Sums
+---@field cash integer
+---@field bank integer
+---@field tied integer
+---@field unexplained integer
+---@field count integer
+---@field waits integer
+
 ---@class vinco.Page
 local page = {}
 
 ---@class vinco.Api
 ---@field mod {folder: string, name: string, version: string, author: string}
+---@field part? {id: string, bundle: string, running: function, switch: function}
 vh = {}
 ---The same table under its long name.
 vinco = vh
@@ -42,132 +165,295 @@ vh.hud = {}
 
 -- The mod, time and events
 
+---vh.allowed(group) -> bool
+---
+---may this mod use the functions of this group? Changes when the player changes their mind
+---
+---A name that is no group is an error, so a spelling mistake does not look like a no.  
+---Since interface 1.1.
+---@param group "look"|"police"|"world"|"natives"|"spawn"|"bag"|"cash"|"files"|"menu"
+---@return boolean # bool
+function vh.allowed(group) end
+
+---vh.api() -> text a.b
+---
+---the version of the interface, `"1.1"`
+---
+---Mods that shall run with VINCØ 1.0 as well ask vh.has("api") first: 1.0 does not have this function.  
+---Since interface 1.1.
+---@return string # text a.b
+function vh.api() end
+
 ---vh.has(path) -> bool
+---
+---is there such a function? `vh.has("draw_icon")`, `vh.has("store.keys")`. True also when your manifest does not name its permission
+---
+---Since interface 1.0.
 ---@param path string
 ---@return boolean # bool
 function vh.has(path) end
 
 ---vh.log(...) -> nothing
+---
+---one line in the log, any values. The last 20 stand beside the mod on the page *Lua scripts*
+---
+---Since interface 1.0.
 ---@param ... any
 function vh.log(...) end
 
 ---vh.notify(text) -> nothing
+---
+---a short message on the screen
+---
+---Since interface 1.0.
 ---@param text string|number
 function vh.notify(text) end
 
 ---vh.translate(text) -> text
+---
+---the text in the language of the menu when it knows it, else the same text
+---
+---Since interface 1.0.
 ---@param text string|number
 ---@return string # text
 function vh.translate(text) end
 
 ---vh.version() -> text a.b.c
+---
+---always `"0.12.0"`, the first interface, which old mods ask for. It does not grow: use `vh.api`, or `vh.has` for one function
+---
+---It never grows. Use vh.api and vh.has for what your mod needs.  
+---Since interface 1.0.
 ---@return string # text a.b.c
 function vh.version() end
 
 ---vh.on_frame(fn) -> nothing
+---
+---every tick, for as long as the mod runs
+---
+---What takes long here makes the game stutter. Look for things in vh.every and only draw here.  
+---Since interface 1.0.
 ---@param fn function
 function vh.on_frame(fn) end
 
 ---vh.on_stop(fn) -> nothing
+---
+---runs when the mod ends: switched off, loaded again, or stopped by an error. `fn(why)` hears which one it is (in testing): `"off"`, `"reload"`, `"load"`, `"undo"`, `"fresh"`, `"needs"`, `"error"`. See Giving back
+---
+---vh.wait is an error in it: there is no later.  
+---The function hears why the mod ends: "off", "reload", "load", "undo", "fresh", "needs" or "error".  
+---After "load", "undo" and "fresh" the store of the other state comes: what is written in there is not kept.  
+---Since interface 1.0.
 ---@param fn function
 function vh.on_stop(fn) end
 
 ---vh.on_talk(fn or nil) -> nothing
+---
+---`fn(ped)` when the player wants to talk to somebody (the short right click). Answer `true` and this person is yours; else the next mod is asked, then the menu. One for each mod, `nil` takes it back
+---
+---Only the answer true takes the person. A mod has one such function: the second takes the place of the first.  
+---Since interface 1.0.
 ---@param fn? function
 function vh.on_talk(fn) end
 
 ---vh.emit(event, [value]) -> true
+---
+---tells an event to all mods, yours too, in the next tick. The value: anything JSON can hold, at most 32 KiB
+---
+---A function, an entity or a table with texts and numbers as keys is an error: send tostring(entity).  
+---Since interface 1.0.
 ---@param event string
 ---@param value? any
 ---@return boolean # true
 function vh.emit(event, value) end
 
 ---vh.off(id) -> bool
+---
+---stops listening
+---
+---Since interface 1.0.
 ---@param id integer
 ---@return boolean # bool
 function vh.off(id) end
 
 ---vh.on(event or "*", fn) -> id
+---
+---calls `fn(event, value)` when this event is told. `"*"` in place of its name hears all of them
+---
+---What others send can be anything: look at the kind of each field before you use it.  
+---Since interface 1.0.
 ---@param event string
 ---@param fn function
 ---@return integer # id
 function vh.on(event, fn) end
 
 ---vh.after(ms, fn) -> id
+---
+---once, after that time. 0: the next tick
+---
+---Since interface 1.0.
 ---@param ms integer
 ---@param fn function
 ---@return integer # id
 function vh.after(ms, fn) end
 
 ---vh.cancel(id) -> bool
+---
+---ends a timer of `vh.after` or `vh.every`; false when it is over already
+---
+---Since interface 1.0.
 ---@param id integer
 ---@return boolean # bool
 function vh.cancel(id) end
 
 ---vh.cancel_all() -> count
+---
+---ends all timers of the mod
+---
+---Since interface 1.0.
 ---@return integer # count
 function vh.cancel_all() end
 
----vh.clock() -> ms with fractions, natives called
+---vh.clock() -> ms with fractions, natives called, ms waited
+---
+---a fine clock for measuring, how many natives this mod has called so far, and how long the menu has waited for the game inside of calls (a vehicle being made)
+---
+---Since interface 1.0.
 ---@return number # ms with fractions
 ---@return integer # natives called
+---@return number # ms waited
 function vh.clock() end
 
 ---vh.every(ms, fn) -> id
+---
+---again and again. What was missed is not made up for
+---
+---The first call comes after ms, not at once.  
+---Since interface 1.0.
 ---@param ms integer
 ---@param fn function
 ---@return integer # id
 function vh.every(ms, fn) end
 
 ---vh.game_time() -> integer ms
+---
+---the game's own timer
+---
+---Since interface 1.0.
 ---@return integer # integer ms
 function vh.game_time() end
 
 ---vh.paused() -> bool
+---
+---does the world stand still?
+---
+---Since interface 1.0.
 ---@return boolean # bool
 function vh.paused() end
 
 ---vh.ticks() -> integer ms
+---
+---the clock of the mods. It stands in a pause
+---
+---Since interface 1.0.
 ---@return integer # integer ms
 function vh.ticks() end
 
 ---vh.wait([ms = 0]) -> nothing
+---
+---waits without holding the game, in functions of `vh.after` and `vh.every` only
+---
+---In main.lua itself, in a row's function, in vh.on_frame and in vh.on it is an error: begin with vh.after(0, ...).  
+---Since interface 1.0.
 ---@param ms? integer
 function vh.wait(ms) end
 
 -- Natives, models, spawning
 
 ---vh.joaat(text) -> integer
+---
+---the hash the game makes of a name, whatever the capitals
+---
+---Since interface 1.0.
 ---@param text string|number
 ---@return integer # integer
 function vh.joaat(text) end
 
 ---vh.native(name, ...) -> what the native gives  
 ---needs `permissions = natives`
+---
+---calls a function of the game, see above
+---
+---A wrong name, a wrong number of arguments or one of the wrong kind is an error that says which.  
+---When the player did not allow what this native does (police, world, spawn), that is an error, too: ask vh.allowed first, or use pcall.  
+---Since interface 1.0.
 ---@param name vinco.Native|string
 ---@param ... any
 ---@return any # what the native gives
 function vh.native(name, ...) end
 
 ---vh.find_model(name) -> key, kind; or nil
+---
+---the key of the model with this name, which has to be exactly as the library shows it; kind is `vehicle`, `ped` or `object`
+---
+---Since interface 1.0.
 ---@param name string
 ---@return integer? # key or nil
 ---@return string? # kind or nil
 function vh.find_model(name) end
 
 ---vh.model_key(entity) -> integer or nil
+---
+---the key of the model of somebody or something
+---
+---nil for something that is gone.  
+---Since interface 1.0.
 ---@param entity vinco.Entity?
 ---@return integer? # integer or nil
 function vh.model_key(entity) end
 
 ---vh.model_name(key) -> name, kind; or nil
+---
+---the name that belongs to such a key, in the lists of the menu
+---
+---Since interface 1.0.
 ---@param key integer?
 ---@return string? # name or nil
 ---@return string? # kind or nil
 function vh.model_name(key) end
 
+---vh.ask_object(model, vector) -> ticket; or nil, why  
+---needs `permissions = spawn`
+---
+---asks for a thing without holding the game up. A no says why: `"off"` (experimental spawning), `"full"`, `"busy"` (eight of yours are on their way) or `"no"` (in testing)
+---
+---The game goes on meanwhile, and so does your mod. nil with a word: "off", "full", "busy" (eight are on their way) or "no". In testing: not seen in the game yet.  
+---Since interface 1.1.
+---@param model integer
+---@param vector vinco.Vector
+---@return integer? # ticket or nil
+---@return string? # nil or why
+function vh.ask_object(model, vector) end
+
+---vh.asked_object(ticket) -> entity; or nil, why  
+---needs `permissions = spawn`
+---
+---what came of it: `"waiting"` until the game has the model, then once the thing or `"no"`. It is yours like one of `vh.spawn_object`. Look again every picture with `vh.wait(1)`. When your mod ends first, the thing goes as soon as it comes (in testing)
+---
+---"waiting" until the game has the model, which can take seconds. The thing, or "no", is told once.  
+---Since interface 1.1.
+---@param ticket integer
+---@return vinco.Entity? # entity or nil
+---@return string? # nil or why
+function vh.asked_object(ticket) end
+
 ---vh.spawn_object(model, vector, [heading = 0]) -> entity or nil  
 ---needs `permissions = spawn`
+---
+---makes a thing; its heading is not used
+---
+---nil when experimental spawning is off or the game made none: always look.  
+---Since interface 1.0.
 ---@param model integer
 ---@param vector vinco.Vector
 ---@param heading? number
@@ -176,6 +462,11 @@ function vh.spawn_object(model, vector, heading) end
 
 ---vh.spawn_ped(model, vector, [heading = 0]) -> entity or nil  
 ---needs `permissions = spawn`
+---
+---makes a person or an animal
+---
+---nil when experimental spawning is off or the game made nobody: always look.  
+---Since interface 1.0.
 ---@param model integer
 ---@param vector vinco.Vector
 ---@param heading? number
@@ -184,6 +475,11 @@ function vh.spawn_ped(model, vector, heading) end
 
 ---vh.spawn_vehicle(model, vector, [heading = 0]) -> entity or nil  
 ---needs `permissions = spawn`
+---
+---makes a vehicle. `model` is the key from `vh.find_model` or `vh.model_key`, the heading in radians. `nil` when *SETTINGS › Labs › experimental spawning* is off or the game made none. The game may stand for a moment until the model is there What your mod made stays its own until it deletes or releases it, and the menu lets go of the rest when the mod ends. A mod can have 1,024 such things in the world at once: with all of them still there the answer is `nil, "full"`, and the log says so once (in testing)
+---
+---nil when experimental spawning is off or the game made none: always look.  
+---Since interface 1.0.
 ---@param model integer
 ---@param vector vinco.Vector
 ---@param heading? number
@@ -192,6 +488,11 @@ function vh.spawn_vehicle(model, vector, heading) end
 
 ---vh.add_part(entity, part id) -> bool  
 ---needs `permissions = spawn`
+---
+---puts a part on
+---
+---The numbers of the parts come from vh.vehicle_parts of another car of the same model.  
+---Since interface 1.0.
 ---@param entity vinco.Entity?
 ---@param part_id integer
 ---@return boolean # bool
@@ -199,6 +500,10 @@ function vh.add_part(entity, part_id) end
 
 ---vh.give_weapon(ped, hash or name) -> bool  
 ---needs `permissions = spawn`
+---
+---the hash or the name of a weapon
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@param hash integer|string
 ---@return boolean # bool
@@ -206,6 +511,10 @@ function vh.give_weapon(ped, hash) end
 
 ---vh.remove_part(entity, part id) -> bool  
 ---needs `permissions = spawn`
+---
+---takes one off
+---
+---Since interface 1.0.
 ---@param entity vinco.Entity?
 ---@param part_id integer
 ---@return boolean # bool
@@ -213,17 +522,64 @@ function vh.remove_part(entity, part_id) end
 
 ---vh.hands_up(ped, [ms = 10000], [towards]) -> bool  
 ---needs `permissions = natives`
+---
+---somebody raises the hands: 1 to 20,000 ms, 10,000 when left out, -1 for good
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@param ms? integer
 ---@param towards? vinco.Entity?
 ---@return boolean # bool
 function vh.hands_up(ped, ms, towards) end
 
+---vh.go_limp(ped, ms, [most = ms], [kind = "relax"]) -> true; or false, why  
+---needs `permissions = natives`
+---
+---in testing: the game lets go of somebody's body for `ms` to `most` milliseconds (1 to 20,000), then they get up by themselves. `kind`: `relax` (left out: they sink down), `script` (they fight for balance) or `plain`. Never anybody of the story or of a mission, a guard, an animal, the dead or somebody in a vehicle; the player's own figure may be let go of on foot. A no says why in a word, as `vh.throw` does
+---
+---In testing. The second answer says why not, in a word: those of vh.throw, or that the game refused it. Yes means taken on, not fallen: look with IS_PED_RAGDOLL a moment later.  
+---They get up by themselves when the time is over. "relax" sinks down, "script" fights for balance, "plain" is a simple fall.  
+---Since interface 1.1.
+---@param ped vinco.Entity?
+---@param ms integer
+---@param most? integer
+---@param kind? string
+---@return boolean # true or false
+---@return string? # nil or why
+function vh.go_limp(ped, ms, most, kind) end
+
+---vh.anim_play(ped, dictionary, clip, [ms = -1], [flags = 1], [blend = 0.25]) -> true; or false, why  
+---needs `permissions = natives`
+---
+---in testing: somebody plays one clip of the game, by the names of its dictionary and its own. The dictionary has to be loaded (`"not loaded"`). `ms`: how long, -1 when left out; `flags`: 1 (left out) again and again, 0 once; `blend`: how many seconds it fades in and out, 0.25 when left out. For the same people as `vh.go_limp`
+---
+---In testing. Ask for the dictionary first (STREAMING::REQUEST_ANIM_DICT with vh.joaat of its name): until HAS_ANIM_DICT_LOADED says yes the answer is false, "not loaded".  
+---End it with TASK::STOP_ANIM_TASK. In flags, 1 plays it again and again; ms is how long, -1 without an end of its own.  
+---Since interface 1.1.
+---@param ped vinco.Entity?
+---@param dictionary string
+---@param clip string
+---@param ms? integer
+---@param flags? integer
+---@param blend? number
+---@return boolean # true or false
+---@return string? # nil or why
+function vh.anim_play(ped, dictionary, clip, ms, flags, blend) end
+
 ---vh.session() -> integer
+---
+---the same number as long as the game runs, another one after its next start
+---
+---Keep it beside what holds only until the game is closed.  
+---Since interface 1.0.
 ---@return integer # integer
 function vh.session() end
 
 ---vh.vehicle_parts(entity) -> list of part ids, bool
+---
+---the numbers of the parts on a vehicle. The second value says whether the list is complete
+---
+---Since interface 1.0.
 ---@param entity vinco.Entity?
 ---@return integer[] # list of part ids
 ---@return boolean # bool
@@ -232,17 +588,30 @@ function vh.vehicle_parts(entity) end
 -- Pages of the menu, keys
 
 ---vh.page(title) -> page
+---
+---a new page
+---
+---Since interface 1.0.
 ---@param title string|number
 ---@return vinco.Page # page
 function vh.page(title) end
 
 ---page:action(label, fn) -> row number
+---
+---a button
+---
+---Since interface 1.0.
 ---@param label string|number
 ---@param fn function
 ---@return integer # row number
 function page:action(label, fn) end
 
 ---page:toggle(label, on, [fn]) -> row number
+---
+---a switch; `fn(on)` after each change
+---
+---It is not kept over a restart: use vh.settings for that, or the store.  
+---Since interface 1.0.
 ---@param label string|number
 ---@param on boolean?
 ---@param fn? function
@@ -250,6 +619,10 @@ function page:action(label, fn) end
 function page:toggle(label, on, fn) end
 
 ---page:choice(label, options, [at = 1], [fn]) -> row number
+---
+---one of a list of texts; `at` and `fn(number)` count from 1
+---
+---Since interface 1.0.
 ---@param label string|number
 ---@param options table
 ---@param at? integer
@@ -258,6 +631,11 @@ function page:toggle(label, on, fn) end
 function page:choice(label, options, at, fn) end
 
 ---page:slider(label, low, high, step, [value = low], [fn], [unit]) -> row number
+---
+---a number, at most 201 steps; `fn(value)` after each change. The unit stands behind the number, `"$"` in front
+---
+---low, high and step have to give at most 201 values, else it is an error.  
+---Since interface 1.0.
 ---@param label string|number
 ---@param low number
 ---@param high number
@@ -269,34 +647,72 @@ function page:choice(label, options, at, fn) end
 function page:slider(label, low, high, step, value, fn, unit) end
 
 ---page:section(title) -> nothing
+---
+---a heading
+---
+---Since interface 1.0.
 ---@param title string|number
 function page:section(title) end
 
 ---page:info(text) -> nothing
+---
+---a note over the whole width
+---
+---Since interface 1.0.
 ---@param text string|number
 function page:info(text) end
 
 ---page:status(label, fn) -> row number
+---
+---shows what `fn()` answers, asked twice a second while the page is on the screen
+---
+---Its function runs twice a second while the page is on the screen: keep it short.  
+---Since interface 1.0.
 ---@param label string|number
 ---@param fn function
 ---@return integer # row number
 function page:status(label, fn) end
 
 ---page:link(label, page) -> nothing
+---
+---goes to another page of the mod
+---
+---Since interface 1.0.
 ---@param label string|number
 ---@param page vinco.Page
 function page:link(label, page) end
 
 ---page:help(text) -> nothing
+---
+---the text beside the row you added last
+---
+---Since interface 1.0.
 ---@param text string|number
 function page:help(text) end
 
+---page:no_profile() -> nothing
+---
+---keeps the switch, choice or slider you added last out of the player's profiles, for one that starts something now
+---
+---For switches that start something now, such as "On duty". Rows of vh.settings are always part of a profile.  
+---Since interface 1.1.
+function page:no_profile() end
+
 ---page:set(row, value) -> nothing
+---
+---what a switch, a choice or a slider shows; its function is not called
+---
+---Since interface 1.0.
 ---@param row integer
 ---@param value boolean|number|nil
 function page:set(row, value) end
 
 ---page:key(id, label, key or nil, fn) -> row number
+---
+---a key the player can change here. `key` is the name of the first one, a text, or `nil` for none. `fn()` when it is pressed while the menu is closed. The choice is kept in the store as `key.<id>`
+---
+---A key somebody else needs is refused as the first one. nil: the player chooses.  
+---Since interface 1.0.
 ---@param id string|number
 ---@param label string|number
 ---@param key? string
@@ -305,30 +721,68 @@ function page:set(row, value) end
 function page:key(id, label, key, fn) end
 
 ---page:settings(list, [changed]) -> table id -> value
+---
+---a whole block of settings, see below
+---
+---New mods better use vh.settings: it stays out of the store and is part of a profile.  
+---Since interface 1.0.
 ---@param list vinco.Setting[]
 ---@param changed? fun(id: string, value: any)
 ---@return table<string, any> # table id -> value
 function page:settings(list, changed) end
 
 ---page:clear() -> nothing
+---
+---takes all rows away, also from inside the function of one of them
+---
+---Since interface 1.0.
 function page:clear() end
 
 ---page:title(text) -> nothing
+---
+---another title
+---
+---Since interface 1.0.
 ---@param text string|number
 function page:title(text) end
 
 ---page:open() -> nothing
+---
+---shows this page
+---
+---Since interface 1.0.
 function page:open() end
 
 ---vh.back() -> nothing
+---
+---one page back
+---
+---Since interface 1.0.
 function vh.back() end
 
 ---vh.open_page([title]) -> bool
+---
+---opens the menu on the page of **your mod** with this title, without one on the first; false when the menu cannot open now. A title none of your pages has is an error
+---
+---False when the menu cannot open now. A title none of your pages has is an error.  
+---Since interface 1.0.
 ---@param title? string|number
 ---@return boolean # bool
 function vh.open_page(title) end
 
+---vh.open_wardrobe() -> bool
+---
+---opens the wardrobe of the menu: the player changes clothes where they stand, with their own clothes and the whole catalogue. False when the menu cannot open now
+---
+---Since interface 1.1.
+---@return boolean # bool
+function vh.open_wardrobe() end
+
 ---vh.ask_text(title, [start], fn) -> nothing
+---
+---the player types a line; `fn(text)` after Enter. After Esc nothing is called. One question at a time for all mods. While the apps on the phone are open it is written there
+---
+---Since interface 1.0.
 ---@param title string|number
 ---@param start? string|number
 ---@param fn function
@@ -336,6 +790,11 @@ function vh.ask_text(title, start, fn) end
 
 ---vh.row(tab, row, [value]) -> true, state; or nil, why  
 ---needs `permissions = menu`
+---
+---uses a row of the menu by the names on the screen: `vh.row("Wanted", "Never wanted", true)`. Without a value a switch flips, a button runs, a choice moves on. Risky rows and those with a question are refused. A mod you switch on or off this way starts or stops when the call into your mod is over
+---
+---It answers nil and a reason when there is no such row, when it is risky, or when it asks a question: nothing was done then.  
+---Since interface 1.0.
 ---@param tab string
 ---@param row string
 ---@param value? boolean|integer
@@ -344,6 +803,10 @@ function vh.ask_text(title, start, fn) end
 function vh.row(tab, row, value) end
 
 ---vh.row_state(tab, row) -> true, state; or nil, why
+---
+---reads such a row
+---
+---Since interface 1.0.
 ---@param tab string
 ---@param row string
 ---@return boolean? # true or nil
@@ -352,12 +815,21 @@ function vh.row_state(tab, row) end
 
 ---vh.widget_look(name, [{size, opacity, design}]) -> {size, opacity, design} or nil  
 ---needs `permissions = menu`
+---
+---how a widget looks, `"all"` for all of them: `{size = 60 to 160, opacity = 20 to 100, design = 1 to 8}` (7 is Slate; weather, speedometer, status, wanted, weapon, compass and minimap do not have it and stay as they are; 8 is Modern, the look of new players). What you leave out stays
+---
+---Ask the player before you change how their displays look, and keep what it was.  
+---Since interface 1.0.
 ---@param name string
 ---@param options? table
 ---@return {size: integer, opacity: integer, design: integer}? # {size, opacity, design} or nil
 function vh.widget_look(name, options) end
 
 ---vh.shown(value, [tell]) -> true, {x, y, w, h}; false; or nil
+---
+---has the menu a display for this value? Then leave yours away, so that nothing stands on the screen twice. `place` is where it stands: `{x, y, w, h}`, so that yours can go beside it. `nil`: a value the menu does not know. See below
+---
+---Since interface 1.0.
 ---@param value "speed"|"fuel"|"belt"|"speed_limit"|"money"|"stars"|"ammunition"|"weather"|"time"|"street"|"turn"|"health"|"stamina"|"values"
 ---@param tell? boolean
 ---@return boolean? # true or false or nil
@@ -365,24 +837,65 @@ function vh.widget_look(name, options) end
 function vh.shown(value, tell) end
 
 ---vh.hotkey(key name, fn or nil) -> nothing
+---
+---`fn()` when the key with this name is pressed while the menu is closed; `nil` in place of the function takes it off. Better use `page:key`, so that the player can change it
+---
+---A number in place of a name is an error. Better use page:key: the player can change that one.  
+---Since interface 1.0.
 ---@param key_name string
 ---@param fn? function
 function vh.hotkey(key_name, fn) end
 
 ---vh.key_code(key name) -> integer or nil
+---
+---the Windows number of the key with this name, `nil` when there is none of this name
+---
+---Since interface 1.0.
 ---@param key_name string
 ---@return integer? # integer or nil
 function vh.key_code(key_name) end
 
 ---vh.key_down(key name or code) -> bool
+---
+---is it held down right now? The name, or the number `vh.key_code` gave
+---
+---Since interface 1.0.
 ---@param key_name string|integer
 ---@return boolean # bool
 function vh.key_down(key_name) end
+
+-- Settings and bundles
+
+---vh.settings({settings, [title], [changed]}) -> table id -> value, page
+---
+---a page of settings, drawn by the menu and kept for you. The table always has what the player chose
+---
+---What is wrong in the list is an error that names the entry. A kept value that no longer fits (another range, an option that is gone) becomes the default.  
+---Since interface 1.1.
+---@param options vinco.Settings
+---@return table<string, any> # table id -> value
+---@return vinco.Page # page
+function vh.settings(options) end
+
+---vh.bundle({parts, [title], [top], [changed]}) -> {running, switch, page}
+---
+---a mod in parts, each with its own switch
+---
+---A part whose folder is missing is left out, and the log says so. A mod has one bundle.  
+---Since interface 1.1.
+---@param options vinco.Bundle
+---@return {running: fun(id: string): boolean, switch: fun(id: string, on: boolean), page: vinco.Page} # {running, switch, page}
+function vh.bundle(options) end
 
 -- Files, JSON, storage
 
 ---vh.read_file(path) -> text; or nil, why or nil  
 ---needs `permissions = files`
+---
+---a file in the mod's folder, also `"data/list.txt"`, up to three folders deep. `nil` when it is not there or larger than 4 MiB; `nil` and the reason when another program holds it: then do not write over it
+---
+---nil and a reason: the file is there, but held by another program. Do not write over it then.  
+---Since interface 1.0.
 ---@param path string
 ---@return string? # text or nil
 ---@return string? # nil or why
@@ -390,92 +903,180 @@ function vh.read_file(path) end
 
 ---vh.write_file(name, text) -> nothing  
 ---needs `permissions = files`
+---
+---writes a file directly into the mod's folder, never into a folder in it: whole or not at all, at most 4 MiB. When it cannot be written, that is an error. So is a new file when 256 files lie in the folder already, and a text while 16 MiB of the mod still wait for the disk
+---
+---A name that is not allowed, or a file that cannot be written, is an error.  
+---Since interface 1.0.
 ---@param name string
 ---@param text string|number
 function vh.write_file(name, text) end
 
 ---vh.json.encode(value) -> text
+---
+---a value as JSON
+---
+---Since interface 1.0.
 ---@param value any
 ---@return string # text
 function vh.json.encode(value) end
 
 ---vh.json.decode(text) -> value; or nil, why
+---
+---and back
+---
+---Since interface 1.0.
 ---@param text string|number
 ---@return any # value or nil
 ---@return string? # nil or why
 function vh.json.decode(text) end
 
 ---vh.store.get(key, [default]) -> value or default
+---
+---what is stored, else the default. A table is **the stored one itself**, not a copy: when you change it, call `vh.store.set` to have it written
+---
+---Since interface 1.0.
 ---@param key string|number
 ---@param default? any
 ---@return any # value or default
 function vh.store.get(key, default) end
 
 ---vh.store.set(key, value) -> nothing
+---
+---keeps numbers, texts, true and false, and tables of them, at most 2 MiB. `nil` deletes
+---
+---Functions, entities and tables with mixed keys are an error.  
+---Since interface 1.0.
 ---@param key string|number
 ---@param value any
 function vh.store.set(key, value) end
 
 ---vh.store.delete(key) -> nothing
+---
+---takes a key out
+---
+---Since interface 1.0.
 ---@param key string|number
 function vh.store.delete(key) end
 
 ---vh.store.keys() -> list of texts
+---
+---all keys, sorted
+---
+---Since interface 1.0.
 ---@return string[] # list of texts
 function vh.store.keys() end
 
 ---vh.store.clear() -> nothing
+---
+---empties it
+---
+---It empties what the player has reached: ask first, with vh.decide.  
+---Since interface 1.0.
 function vh.store.clear() end
+
+---vh.save_state() -> {matched, older, asked, day, from, on} or nil
+---
+---which save of the game the stores belong to now, see below. `nil`: it is not clear yet
+---
+---nil means that it is not clear yet, not that there is no save. The event save_loaded brings the same table after each load.  
+---Since interface 1.1.
+---@return {matched: boolean, older: boolean, asked: boolean, day: integer, from: string, on: boolean}? # {matched, older, asked, day, from, on} or nil
+function vh.save_state() end
 
 -- Notes, questions, the phone
 
 ---vh.note(text or {kind, title, text, amount, seconds}) -> bool
+---
+---a note in the corner. `kind`: `info`, `alarm`, `error` or `receipt`; `amount` stands on the right (`"$150"`); `seconds` 0 or left out: by the length of the text; more than 10 (a warning: 12) counts as that. `background = true` in the table: nothing the player has to see now, so with *Amount of messages* on Normal or Little it is only kept in the list of past notes
+---
+---Since interface 1.0.
 ---@param text string|number|table
 ---@return boolean # bool
 function vh.note(text) end
 
 ---vh.task_line(id, [{left, mid, right, progress, warn}]) -> nothing
+---
+---a line at the top of the screen for a job that runs. `progress` 0 to 1 draws a bar, `warn` turns the middle amber. **Tell it again at least twice a second** (from `vh.every(500, ...)` or each frame): a second after the last time it goes by itself, so a 1000 ms timer makes it blink. `vh.task_line(id)` takes it away
+---
+---It goes by itself after a second: tell it again from vh.every.  
+---Since interface 1.0.
 ---@param id string|number
 ---@param options? table
 function vh.task_line(id, options) end
 
 ---vh.prompt({text, price, at or entity, radius, on_use}) -> id or nil
+---
+---one key for something in the world: shown while the player is within `radius` metres (2.5) of the place `at` or of the entity. `on_use()` each time; the prompt stays until `vh.note_close`
+---
+---on_use runs each time. Close it yourself when it is used up.  
+---Since interface 1.0.
 ---@param options table
 ---@return integer? # id or nil
 function vh.prompt(options) end
 
----vh.talk({text, name, side, level, options, ped, seconds, on_answer}) -> id or nil
+---vh.talk({text, name, side, level, options, ped, seconds, game, on_answer}) -> id or nil
+---
+---somebody asks, up to nine answers. The panel stands beside `ped`; `level` 1 to 5 shows how they feel about you. `game = true` (in testing): below your answers stand the game's own two, for a talk with anybody of the street; never beside somebody a mod made or took over
+---
+---Only the id you wait for is a yes. nil comes with a reason: closed, timeout, gone, scene, unseen, read.  
+---Since interface 1.0.
 ---@param options table
 ---@return integer? # id or nil
 function vh.talk(options) end
 
 ---vh.call({text, name, yes, no, ped, seconds, on_answer}) -> id or nil
+---
+---yes or no while the game goes on. The answers are `"yes"` and `"no"`; without `seconds` it waits for 20 s
+---
+---Since interface 1.0.
 ---@param options table
 ---@return integer? # id or nil
 function vh.call(options) end
 
 ---vh.decide({title, text, note, options, confirm, cancel, seconds, on_answer}) -> id or nil
+---
+---choose, then confirm. Up to six options; without any it is a yes or nothing. `facts = {{"Price", "$420"}, ...}`: up to six lines of a name and a value between the text and the choice
+---
+---Since interface 1.0.
 ---@param options table
 ---@return integer? # id or nil
 function vh.decide(options) end
 
 ---vh.note_close(id or nil) -> nothing
+---
+---takes a prompt or question of yours away. Its function is not called
+---
+---Since interface 1.0.
 ---@param id? integer
 function vh.note_close(id) end
 
 ---vh.note_keys() -> three texts
+---
+---the keys the player has for them right now, as texts
+---
+---Since interface 1.0.
 ---@return string # text
 ---@return string # text
 ---@return string # text
 function vh.note_keys() end
 
 ---vh.guide([steps], [title]) -> bool
+---
+---plays texts one after the other on a card; without steps those of `guide.txt`
+---
+---Since interface 1.0.
 ---@param steps? string[]
 ---@param title? string|number
 ---@return boolean # bool
 function vh.guide(steps, title) end
 
 ---vh.hud.hint(body, [title], [seconds = 8]) -> id or nil
+---
+---a hint with a headline: a note of the menu, or the game's own hint box when the player has chosen that (ME > View > *Hints of VINCO and its mods*). This one and the next two take texts of 1 to 255 bytes and up to 60 s; more is an error
+---
+---A text of more than 255 bytes is an error here, it is not cut.  
+---Since interface 1.0.
 ---@param body string|number
 ---@param title? string|number
 ---@param seconds? number
@@ -483,22 +1084,39 @@ function vh.guide(steps, title) end
 function vh.hud.hint(body, title, seconds) end
 
 ---vh.hud.tip(text, [seconds = 7.5]) -> id or nil
+---
+---a tip, shown the same way
+---
+---Since interface 1.0.
 ---@param text string|number
 ---@param seconds? number
 ---@return integer? # id or nil
 function vh.hud.tip(text, seconds) end
 
 ---vh.hud.toast(text, [seconds = 5]) -> id or nil
+---
+---a short message, shown the same way
+---
+---Since interface 1.0.
 ---@param text string|number
 ---@param seconds? number
 ---@return integer? # id or nil
 function vh.hud.toast(text, seconds) end
 
 ---vh.hud.clear(id) -> nothing
+---
+---takes a hint down early
+---
+---Since interface 1.0.
 ---@param id integer
 function vh.hud.clear(id) end
 
 ---vh.meter(id, [label, value, [icon = "none"]]) -> bool
+---
+---a bar in the widget *Mod meters*. `id` and `label` have 1 to 23 bytes, `value` is 0 to 1; anything else **is an error, it is not cut**. The icon: `none`, `food`, `drink` or `sleep`. Six bars for all mods together; false when there is no room. `vh.meter(id)` takes it away
+---
+---A value outside 0 to 1 or a longer name is an error.  
+---Since interface 1.0.
 ---@param id string|number
 ---@param label? string|number
 ---@param value? number
@@ -507,79 +1125,261 @@ function vh.hud.clear(id) end
 function vh.meter(id, label, value, icon) end
 
 ---vh.dim(alpha, [ms = 500], [caption]) -> nothing
+---
+---darkens the game, 0 to 1, within `ms`, with a caption of up to 120 bytes. It lifts by itself 30 s after the last call and when the mod ends
+---
+---Since interface 1.0.
 ---@param alpha number
 ---@param ms? integer
 ---@param caption? string|number
 function vh.dim(alpha, ms, caption) end
 
 ---vh.phone_app({id, name, icon, colour, view}) -> bool
+---
+---an app on the player's phone, beside the game's. `id` up to 40 bytes, `name` up to 24, both are cut. False when the phone has no room left. The same `id` again takes the place of the old one
+---
+---False when the phone has no room left.  
+---Since interface 1.0.
 ---@param options table
 ---@return boolean # bool
 function vh.phone_app(options) end
 
 ---vh.phone_remove(id) -> nothing
+---
+---takes it away
+---
+---Since interface 1.0.
 ---@param id string|number
 function vh.phone_remove(id) end
 
 ---vh.phone_badge(id, n) -> nothing
+---
+---the number on its tile, 0 to 99
+---
+---Since interface 1.0.
 ---@param id string|number
 ---@param n integer
 function vh.phone_badge(id, n) end
 
 ---vh.phone_open(id, [path]) -> bool
+---
+---goes to a page of your app, only while the apps are open
+---
+---False while the apps on the phone are not open.  
+---Since interface 1.0.
 ---@param id string|number
 ---@param path? string
 ---@return boolean # bool
 function vh.phone_open(id, path) end
 
+---vh.phone_call({name, icon, text, options, seconds, on_answer}) -> id or nil
+---
+---somebody rings on the glass of the open phone: one to four `options` as in `vh.talk`, and a button to hang up. `on_answer(id, why)`, without an id when it was hung up (`"closed"`) or nobody answered (`"timeout"`). nil while the phone is away: then ask with `vh.call` or `vh.decide`. `vh.note_close(id)` ends it
+---
+---nil while the phone is away. An id does not mean that somebody answers: on_answer hears it.  
+---Since interface 1.1.
+---@param options table
+---@return integer? # id or nil
+function vh.phone_call(options) end
+
+-- Screens
+
+---vh.game_screens() -> list of texts or nil
+---
+---the full screens of the game that are open now, by name; `nil` while it cannot tell
+---
+---nil means that the game cannot be asked right now, not that no screen is open.  
+---Since interface 1.1.
+---@return string[]? # list of texts or nil
+function vh.game_screens() end
+
+---vh.screen({id, name, look, window, question, place, over, icon, colour, view, on_close, act, hidden}) -> text or nil
+---
+---makes a screen and gives its key; nothing opens yet. The same `id` again takes the place of the old one. Nil when there is no room left
+---
+---Nothing opens yet: keep the key and call vh.screen_open. nil when there is no room left.  
+---Since interface 1.1.
+---@param options table
+---@return string? # text or nil
+function vh.screen(options) end
+
+---vh.screen_open(key, [path]) -> bool, why
+---
+---opens it on this page. When it is open already, it turns to that page; closed and opened in the same moment, it stays and `on_close` is not called. False with the reason in words when it may not
+---
+---It may be refused, in a mission or with the police behind you: then the answer is false and the reason in words.  
+---Since interface 1.1.
+---@param key string|number
+---@param path? string
+---@return boolean # bool
+---@return string # why
+function vh.screen_open(key, path) end
+
+---vh.screen_close(key) -> nothing
+---
+---closes it, as if the player had left it
+---
+---It closes the game's own screen underneath as well, as if the player had left. Your on_close is called.  
+---Since interface 1.1.
+---@param key string|number
+function vh.screen_close(key) end
+
+---vh.screen_refresh(key) -> nothing
+---
+---asks `view` again now instead of at the next second
+---
+---Since interface 1.1.
+---@param key string|number
+function vh.screen_refresh(key) end
+
 -- The world, people, money
 
 ---vh.delete(entity) -> bool  
 ---needs `permissions = spawn`
+---
+---deletes something **this mod** made, at once
+---
+---Only what this mod made. False when it is gone already.  
+---Since interface 1.0.
 ---@param entity vinco.Entity?
 ---@return boolean # bool
 function vh.delete(entity) end
 
----vh.release(entity) -> bool  
+---vh.release(entity) -> true; or false, why  
 ---needs `permissions = spawn`
+---
+---you are done with something you made: the menu deletes it when nobody looks. Better than `vh.delete` for everything the player sees. Somebody you adopted (`vh.adopt`) is the game's own again instead, and never deleted. A no says why: `"not yours"`, `"gone"`
+---
+---From interface 1.1 on a no comes with a second answer that says why. 1.0 gives only false.  
+---Since interface 1.0.
 ---@param entity vinco.Entity?
----@return boolean # bool
+---@return boolean # true or false
+---@return string? # nil or why
 function vh.release(entity) end
 
----vh.throw(entity, vx, vy, vz) -> bool  
+---vh.take_back(entity) -> true; or false, why  
+---needs `permissions = spawn`
+---
+---something **this mod** released and that still waits is yours again: `vh.delete` and `vh.release` take it once more (in testing: not seen in the game). A no says why: `"not yours"`, `"gone"`
+---
+---Only what this mod released itself, and only while it still waits: false, "gone" once the menu has removed it.  
+---Since interface 1.1.
+---@param entity vinco.Entity?
+---@return boolean # true or false
+---@return string? # nil or why
+function vh.take_back(entity) end
+
+---vh.adopt(entity) -> true; or false, why  
 ---needs `permissions = natives`
+---
+---somebody or something of the street is yours for a while: the game does not tidy it away (in testing: not seen in the game). Never you, anybody of the story or held by a mission, or what another mod holds; at most 64 at a time. `vh.release` gives it back to the game, and the menu does when your mod ends, however it ends. It answers at once. A no says why: `"gone"`, `"you"`, `"story"`, `"mission"`, `"taken"`, `"full"`, `"refused"`. `vh.native("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", entity, true, true)` on something you did not make goes the same way, without an answer
+---
+---The second answer says why not: "story" and "mission" mean leave them alone, "taken" that another mod holds them.  
+---What you adopted cannot be deleted with vh.delete. vh.release gives it back to the game.  
+---Since interface 1.1.
+---@param entity vinco.Entity?
+---@return boolean # true or false
+---@return string? # nil or why
+function vh.adopt(entity) end
+
+---vh.throw(entity, vx, vy, vz) -> true; or false, why  
+---needs `permissions = natives`
+---
+---pushes it with this speed in m/s, at most 80. Never the player, their car, people in vehicles, anybody of the story or of a mission, or a car one of them sits in (the story: in testing). A no says why in a word: `"gone"`, `"yours"`, `"story"`, `"guard"`, `"seated"`, `"animal"`, `"dead"`, `"object"`, `"far"` (they only run away), `"busy"`
+---
+---The second answer says why not, in a word.  
+---Since interface 1.0.
 ---@param entity vinco.Entity?
 ---@param vx number
 ---@param vy number
 ---@param vz number
----@return boolean # bool
+---@return boolean # true or false
+---@return string? # nil or why
 function vh.throw(entity, vx, vy, vz) end
 
 ---vh.aimed_entity([within = 0]) -> entity or nil
+---
+---what the player aims at, or did within that many ms
+---
+---Since interface 1.0.
 ---@param within? integer
 ---@return vinco.Entity? # entity or nil
 function vh.aimed_entity(within) end
 
 ---vh.nearby_people([radius = 60], [max = 24]) -> list of entities
+---
+---living people around the player, the nearest first: 60 m and 24 when left out, at most 120 m and 48. Never the player or the other main character
+---
+---Since interface 1.0.
 ---@param radius? number
 ---@param max? integer
 ---@return vinco.Entity[] # list of entities
 function vh.nearby_people(radius, max) end
 
 ---vh.nearby_vehicles([radius = 60], [max = 16]) -> list of entities
+---
+---the same for vehicles, 60 m and 16 when left out, at most 120 m and 32. In dense traffic it is not complete: the game names only the cars nearest to you, and a few further ones come from the people around. So cars can be missing in the middle of a long list, and a place without one in it need not be free: `examples/parking` trusts the first 16
+---
+---Since interface 1.0.
 ---@param radius? number
 ---@param max? integer
 ---@return vinco.Entity[] # list of entities
 function vh.nearby_vehicles(radius, max) end
 
----vh.road_near(vector) -> vector, heading; or nil  
----needs `permissions = natives`
+---vh.ray(from, to, [{ignore, what = "all"}]) -> {x, y, z, nx, ny, nz, far, entity} or nil  
+---needs `permissions = look`
+---
+---the first thing on the straight line between two places: `{x, y, z, nx, ny, nz, far, entity}`. `nx`, `ny`, `nz` say which way the surface looks, so `nz` near 1 is a floor; `far` is in metres from the start; `entity` is missing for houses and the ground. Options: `ignore`, one entity it passes through, and `what`: `"all"`, or `"world"`, `"things"` and `"vehicles"` with a `+` between. `nil`: nothing in the way, or that place is not loaded. It costs more than most calls: one or two a picture, and only while you need it (in testing)
+---
+---It costs more than most calls: one or two a picture. Nil also means that the place is not loaded yet. In testing: not seen in the game yet.  
+---Since interface 1.1.
+---@param from vinco.Vector
+---@param to vinco.Vector
+---@param options? vinco.RayOptions
+---@return {x: number, y: number, z: number, nx: number, ny: number, nz: number, far: number, entity?: vinco.Entity}? # {x, y, z, nx, ny, nz, far, entity} or nil
+function vh.ray(from, to, options) end
+
+---vh.model_size(key) -> vector, vector; or nil  
+---needs `permissions = look`
+---
+---the lowest and the highest corner of a model, measured from its own middle: `high.z - low.z` is its height, and a thing stands on a floor when its middle is `-low.z` above it. `nil` for a model the game does not know. Ask once for each model and keep the answer (in testing)
+---
+---Measured from the middle of the thing. Ask once for each model and keep the answer. In testing: not seen in the game yet.  
+---Since interface 1.1.
+---@param key integer
+---@return vinco.Vector? # vector or nil
+---@return vinco.Vector? # vector or nil
+function vh.model_size(key) end
+
+---vh.water_at(vector) -> height or nil  
+---needs `permissions = look`
+---
+---how high the water lies at this place, when the ground there is under it by more than 0.3 m. The height you give is about your own: the ground is looked for from 10 m over it to 60 m below. `nil`: no water, or only a puddle (in testing)
+---
+---Several questions to the game in one call: ask it now and then, not in every picture. In testing: not seen in the game yet.  
+---Since interface 1.1.
 ---@param vector vinco.Vector
+---@return number? # height or nil
+function vh.water_at(vector) end
+
+---vh.road_near(vector, [reach]) -> vector, heading; or nil  
+---needs `permissions = look`
+---
+---the nearest point of a road and its direction, **in degrees**. The game looks about 50 m far; with a reach in metres (200 at most) the menu looks round the point as well, for the middle of a big building. Leave it out when "no road here" is an answer you need
+---
+---The direction is in degrees: math.rad(heading) for vh.spawn_vehicle.  
+---Since interface 1.0.
+---@param vector vinco.Vector
+---@param reach? number
 ---@return vinco.Vector? # vector or nil
 ---@return number? # heading or nil
-function vh.road_near(vector) end
+function vh.road_near(vector, reach) end
 
 ---vh.street(vector) -> road, crossing, area, region
+---
+---names, `nil` for each one there is none of
+---
+---Since interface 1.0.
 ---@param vector vinco.Vector
 ---@return string? # road
 ---@return string? # crossing
@@ -588,12 +1388,20 @@ function vh.road_near(vector) end
 function vh.street(vector) end
 
 ---vh.gps_route([ahead = 120], [step = 8]) -> list or nil
+---
+---points of the route to the player's waypoint, every `step` metres (8) up to `ahead` (120, at most 500): `{x, y, z, h, d, turn, lx, ly, pitch, to, id, goal}`; `h` in degrees, `d` metres along the way, `turn` the number of the turn symbol. For drawing on the road: `lx`, `ly` the same place on the side of the road you drive on (`z` is the ground there), `pitch` how steep it is in degrees, `to` metres to the next turn after it, `id` a number that stays with a place while the goal is the same, `goal` true at the end of the route
+---
+---Since interface 1.0.
 ---@param ahead? number
 ---@param step? number
 ---@return table[]? # list or nil
 function vh.gps_route(ahead, step) end
 
 ---vh.doors_near(x, y, z, [radius = 45]) -> list or nil
+---
+---real doors, the nearest first: `{id, x, y, z, far, open, locked, lockable, fixed}`; 45 m when left out, at most 100
+---
+---Since interface 1.0.
 ---@param x number
 ---@param y number
 ---@param z number
@@ -601,44 +1409,194 @@ function vh.gps_route(ahead, step) end
 ---@return table[]? # list or nil
 function vh.doors_near(x, y, z, radius) end
 
----vh.door_lock(id, bool) -> ok, message  
+---vh.door_lock(id, bool, [any]) -> ok, message  
 ---needs `permissions = natives`
+---
+---locks or opens a door you know from `vh.doors_near`. `any`: also one the game never opens by itself (`fixed`) or one without a lock. The answer says that the order was given
+---
+---Give the door back in vh.on_stop.  
+---Since interface 1.0.
+---@param id integer
+---@param bool boolean?
+---@param any? boolean
+---@return boolean # ok
+---@return string # message
+function vh.door_lock(id, bool, any) end
+
+---vh.places_near(x, y, z, [radius = 60]) -> list or nil
+---
+---the places of the game (shops, flats, motels, halls), the nearest first: `{id, x, y, z, far, shut, hidden, known}`; 60 m when left out, at most 300. `shut`: the story keeps this place closed, whatever lock its doors have
+---
+---Since interface 1.1.
+---@param x number
+---@param y number
+---@param z number
+---@param radius? number
+---@return table[]? # list or nil
+function vh.places_near(x, y, z, radius) end
+
+---vh.place_open(id, bool) -> ok, message  
+---needs `permissions = natives`
+---
+---opens or shuts a place you know from `vh.places_near`. The answer says that the order was given. The game may keep it in the save: give it back in `vh.on_stop`
+---
+---Shut the place again in vh.on_stop.  
+---Since interface 1.1.
 ---@param id integer
 ---@param bool boolean?
 ---@return boolean # ok
 ---@return string # message
-function vh.door_lock(id, bool) end
+function vh.place_open(id, bool) end
+
+---vh.hazard_lights(entity, [on = true]) -> ok, message  
+---needs `permissions = natives`
+---
+---the hazard lights of a vehicle, on when left out. The message is `light` (the car's own hazard light), `turns` (it has none, so left and right take turns) or `off`. They stay on when you get out, and go off with your mod; eight vehicles at most. Switch them off before you set an indicator
+---
+---The second answer is "light" (the car's own hazard light) or "turns" (left and right one after the other), and only then the reason of a no.  
+---Since interface 1.1.
+---@param entity vinco.Entity?
+---@param on? boolean?
+---@return boolean # ok
+---@return string # message
+function vh.hazard_lights(entity, on) end
+
+---vh.horn(entity, [how = "short"]) -> ok, message  
+---needs `permissions = natives`
+---
+---sounds the horn of a vehicle: `short` (when left out), `twice` or `long` (a second and a half). It ends by itself, also when the vehicle goes, the player gets out of it or your mod is switched off. A police siren is not touched
+---
+---The answer says that the horn was asked for. The game does not tell whether it sounds, and may keep the horn of an empty car silent.  
+---Since interface 1.1.
+---@param entity vinco.Entity?
+---@param how? "short"|"twice"|"long"
+---@return boolean # ok
+---@return string # message
+function vh.horn(entity, how) end
+
+---vh.car_mine(entity, text) -> ok, message
+---
+---this vehicle is the car `id` of your mod. When the player has *Pictures of your cars* on, the menu then takes a picture of it as the player walks away from it. `id`: 1 to 60 characters that stay the same for this one car
+---
+---Say it each time you have made or found the vehicle again. The word is the same for this one car for ever, also in another save: keep a random one with it.  
+---Since interface 1.1.
+---@param entity vinco.Entity?
+---@param text string|number
+---@return boolean # ok
+---@return string # message
+function vh.car_mine(entity, text) end
+
+---vh.car_picture(text) -> text or nil
+---
+---what to put into `picture` of a page for that car: its own picture. `nil` while there is none
+---
+---nil until the player has walked away from the car once, and while the player has the pictures switched off: show the picture of the model then.  
+---Since interface 1.1.
+---@param text string|number
+---@return string? # text or nil
+function vh.car_picture(text) end
+
+---vh.face_picture(who, [what]) -> text, why  
+---needs `permissions = natives`
+---
+---the picture of `"lucia"` or `"jason"` for the `face` of a card: `"there"`, `"none"` or `"busy"`, and why the last try gave none. `what`: `"take"` or `"delete"`. For `"take"` your mod sets the scene: a camera in front of the face, so near that the head fills half the height, soft light and a plain wall behind it. The menu puts itself and the phone away, waits up to 15 s until nothing lies over the head, copies that piece and looks at it: a ground that is not plain, a dark or a moved picture is thrown away and the old one stays. Take one only after the player pressed something. It stays on this PC, and no mod gets the picture (in testing)
+---
+---Only after the player pressed something. Set the scene first (camera, light, a plain wall behind them), then "take", then ask again now and then until it is no longer "busy". The picture stays on this PC and the mod never gets it: write the same name into `face` of a card. In testing: not seen in the game yet.  
+---Since interface 1.1.
+---@param who string
+---@param what? string
+---@return string # text
+---@return string # why
+function vh.face_picture(who, what) end
+
+---vh.paint_colour(part id) -> integer or nil  
+---needs `permissions = look`
+---
+---the colour behind the number of a paint, as `0xRRGGBB` (in testing). The number is the part in the place `paint1_colour` of a vehicle, also of one from the traffic. `nil`: no paint, or the game names no colour for it. Ask once for each number and keep the answer
+---
+---The colour of the paint alone. A wrap, rust and dirt are not in it, and under some kinds of paint the car may look silver all the same.  
+---Since interface 1.1.
+---@param part_id integer
+---@return integer? # integer or nil
+function vh.paint_colour(part_id) end
 
 ---vh.weapon(ped) -> hash or nil  
----needs `permissions = natives`
+---needs `permissions = look`
+---
+---the weapon in the hand
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@return integer? # hash or nil
 function vh.weapon(ped) end
 
 ---vh.hit_bone(ped) -> hash or nil
+---
+---where somebody was hit last: the hash of the bone's name
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@return integer? # hash or nil
 function vh.hit_bone(ped) end
 
 ---vh.wears(ped) -> list of hashes or nil  
----needs `permissions = natives`
+---needs `permissions = look`
+---
+---the pieces of clothing
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@return integer[]? # list of hashes or nil
 function vh.wears(ped) end
 
 ---vh.outfit(ped) -> {pieces, known, warm, jacket, mask, uniform} or nil  
----needs `permissions = natives`
+---needs `permissions = look`
+---
+---what they add up to: `pieces`, `known`, `warm` (0 to about 1), `jacket`, `mask`, `uniform` (`police`, `tactical`, `military`, `fire`, `ranger`, `guard` or missing)
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@return {pieces: integer, known: integer, warm: number, jacket: boolean, mask: boolean, uniform?: string}? # {pieces, known, warm, jacket, mask, uniform} or nil
 function vh.outfit(ped) end
 
+---vh.wear_uniform([job = "police"]) -> ok, message  
+---needs `permissions = natives`
+---
+---the player puts on a uniform, only the clothes: `police` (when left out), `tactical`, `military`, `fire`, `ranger` or `guard`. It takes a few seconds. No, when one is on already. A message that begins with `busy` means: ask again in a moment. Nothing of it gets into the save, and after a load the player wears their own clothes
+---
+---Take it off again in vh.on_stop.  
+---Since interface 1.1.
+---@param job? "police"|"tactical"|"military"|"fire"|"ranger"|"guard"
+---@return boolean # ok
+---@return string # message
+function vh.wear_uniform(job) end
+
+---vh.wear_own() -> ok, message  
+---needs `permissions = natives`
+---
+---takes that uniform off again. Never one the player chose in the menu. Do it in `vh.on_stop` as well. Should the answer there be `busy`, the menu takes the uniform off for you once your mod is off (in testing)
+---
+---Since interface 1.1.
+---@return boolean # ok
+---@return string # message
+function vh.wear_own() end
+
 ---vh.story_person(ped) -> bool
+---
+---somebody of the story, a mission or an event: leave them alone. The game holds a mod's people the same way, so they count too; `who` is then `"mod"`. `"now"`: a script of the game holds them, or an event of the game wants something of them at this moment (in testing): if they were yours, let go without ending what they do
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@return boolean # bool
 function vh.story_person(ped) end
 
 ---vh.say(ped, line, [take = -1]) -> true; or false, why  
 ---needs `permissions = natives`
+---
+---a line of the game's own voice. `line`: a short name from `vh.lines`, a name of the game's, or its number. True means that the game took it; a voice that does not have the line says the nearest one in meaning, or nothing
+---
+---True says that the game took the line, not that this voice has it.  
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@param line string|integer
 ---@param take? integer
@@ -647,7 +1605,11 @@ function vh.story_person(ped) end
 function vh.say(ped, line, take) end
 
 ---vh.speaking(ped) -> false; or true, number, name or nil  
----needs `permissions = natives`
+---needs `permissions = look`
+---
+---does somebody speak now, and which line
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@return boolean # false or true
 ---@return integer? # nil or number
@@ -655,7 +1617,11 @@ function vh.say(ped, line, take) end
 function vh.speaking(ped) end
 
 ---vh.last_line(ped) -> number, name or nil; or nil  
----needs `permissions = natives`
+---needs `permissions = look`
+---
+---what they said last
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@return integer? # number or nil
 ---@return string? # name or nil
@@ -663,52 +1629,120 @@ function vh.last_line(ped) end
 
 ---vh.hush(ped) -> bool  
 ---needs `permissions = natives`
+---
+---ends such a line, never one of the story
+---
+---Since interface 1.0.
 ---@param ped vinco.Entity?
 ---@return boolean # bool
 function vh.hush(ped) end
 
 ---vh.lines() -> list of {say, name, number, heard}
+---
+---all short names: `{say, name, number, heard}`; `heard`: somebody has heard it in this game
+---
+---Since interface 1.0.
 ---@return {say: string, name: string, number: integer, heard: boolean}[] # list of {say, name, number, heard}
 function vh.lines() end
 
 ---vh.cash() -> dollars or nil
+---
+---the wallet
+---
+---nil while the game does not tell, for example during a load. That is not 0.  
+---Since interface 1.0.
 ---@return integer? # dollars or nil
 function vh.cash() end
 
 ---vh.bank() -> dollars or nil
+---
+---the account
+---
+---Since interface 1.0.
 ---@return integer? # dollars or nil
 function vh.bank() end
 
----vh.cash_add(amount) -> ok, message  
+---vh.cash_add(amount, [why]) -> ok, message  
 ---needs `permissions = cash`
+---
+---1 to 5,000 in, 1 to 20,000 out. `why`: what it is for, in a few words, for the account book below. What no longer fits into the wallet ($20,000) goes into the account, as a second entry in the account book; `vh.cash_add` refuses when the wallet is full already. When the account does not take the rest, nothing is booked and the answer is `false` with the reason: what the wallet had taken is taken out again (in testing)
+---
+---An amount outside the limits is an error; a booking that did not work is an answer: look at it.  
+---Since interface 1.0.
 ---@param amount integer
+---@param why? string|table
 ---@return boolean # ok
 ---@return string # message
-function vh.cash_add(amount) end
+function vh.cash_add(amount, why) end
 
----vh.cash_take(amount) -> ok, message  
+---vh.cash_take(amount, [why]) -> ok, message  
 ---needs `permissions = cash`
+---
+---1 to 5,000 in, 1 to 20,000 out. `why`: what it is for, in a few words, for the account book below. What no longer fits into the wallet ($20,000) goes into the account, as a second entry in the account book; `vh.cash_add` refuses when the wallet is full already. When the account does not take the rest, nothing is booked and the answer is `false` with the reason: what the wallet had taken is taken out again (in testing)
+---
+---Since interface 1.0.
 ---@param amount integer
+---@param why? string|table
 ---@return boolean # ok
 ---@return string # message
-function vh.cash_take(amount) end
+function vh.cash_take(amount, why) end
 
----vh.bank_add(amount) -> ok, message  
+---vh.bank_add(amount, [why]) -> ok, message  
 ---needs `permissions = cash`
+---
+---1 to 2,000,000, booked a moment later
+---
+---Since interface 1.0.
 ---@param amount integer
+---@param why? string|table
 ---@return boolean # ok
 ---@return string # message
-function vh.bank_add(amount) end
+function vh.bank_add(amount, why) end
 
----vh.bank_take(amount) -> ok, message  
+---vh.bank_take(amount, [why]) -> ok, message  
 ---needs `permissions = cash`
+---
+---1 to 2,000,000, booked a moment later
+---
+---True says that the booking was accepted. It is on the account a moment later.  
+---Since interface 1.0.
 ---@param amount integer
+---@param why? string|table
 ---@return boolean # ok
 ---@return string # message
-function vh.bank_take(amount) end
+function vh.bank_take(amount, why) end
+
+---vh.ledger([{since, to, from, pot, who, max}]) -> list, sums  
+---needs `permissions = cash`
+---
+---what all mods have booked, the newest first, and the sums of it (the account book)
+---
+---The list holds the newest entries, at most as many as you ask for. The second answer adds up all that fit.  
+---Since interface 1.1.
+---@param options? vinco.LedgerQuestion
+---@return table[] # list
+---@return vinco.Sums # sums
+function vh.ledger(options) end
+
+---vh.ledger_note("tied" or "unexplained", sum, [why]) -> id or nil  
+---needs `permissions = cash`
+---
+---a note in the account book in the pot `"tied"` or `"unexplained"`. No money moves
+---
+---It is a note and moves no money. For a booking the menu writes the entry itself.  
+---Since interface 1.1.
+---@param name "tied"|"unexplained"
+---@param sum integer
+---@param why? string|table
+---@return integer? # id or nil
+function vh.ledger_note(name, sum, why) end
 
 ---vh.give_item(hash, [count = 1]) -> ok, message  
----needs `permissions = cash`
+---needs `permissions = bag`
+---
+---1 to 10 things into the bag or out of it
+---
+---Since interface 1.0.
 ---@param hash integer
 ---@param count? integer
 ---@return boolean # ok
@@ -716,7 +1750,11 @@ function vh.bank_take(amount) end
 function vh.give_item(hash, count) end
 
 ---vh.take_item(hash, [count = 1]) -> ok, message  
----needs `permissions = cash`
+---needs `permissions = bag`
+---
+---1 to 10 things into the bag or out of it
+---
+---Since interface 1.0.
 ---@param hash integer
 ---@param count? integer
 ---@return boolean # ok
@@ -724,79 +1762,169 @@ function vh.give_item(hash, count) end
 function vh.take_item(hash, count) end
 
 ---vh.mission() -> bool or nil
+---
+---does a mission or an activity run? Leave the player alone then
+---
+---nil: it cannot tell. Treat that like a yes when you would disturb.  
+---Since interface 1.0.
 ---@return boolean? # bool or nil
 function vh.mission() end
 
 ---vh.units() -> "imperial" or "metric"
+---
+---`"imperial"` or `"metric"`, as the menu shows them
+---
+---Since interface 1.0.
 ---@return "imperial"|"metric" # "imperial" or "metric"
 function vh.units() end
 
 ---vh.scene() -> text, text; or nil
+---
+---the situation in one word, and how the player moves (see the event `scene`)
+---
+---Since interface 1.0.
 ---@return string? # text or nil
 ---@return string? # text or nil
 function vh.scene() end
 
 ---vh.speedometer_cruise() -> bool
+---
+---is the speedometer's own cruise control on?
+---
+---Since interface 1.0.
 ---@return boolean # bool
 function vh.speedometer_cruise() end
 
 -- Goods and weather
 
 ---vh.goods(group) -> list of {hash, name, kind}; or nil, why
+---
+---the game's own goods of one group: `{hash, name, kind}`. `name` is in the language of the game; `kind` is the heading a card, a film or an animal stands under, often empty
+---
+---nil, "reading" in the first moments after the start: wait for the event goods_changed. A word that is no group is an error.  
+---Since interface 1.0.
 ---@param group string
 ---@return {hash: integer, name: string, kind: string}[]? # list of {hash, name, kind} or nil
 ---@return string? # nil or why
 function vh.goods(group) end
 
+---vh.weather() -> {hash, name, next, next_name, part}; or nil
+---
+---the weather one sees: `{hash, name, next, next_name, part}`. The game blends from one kind to another and can stay at the end of that for long, so its own "previous weather" is often the old one. `next`, `next_name` and `part` (0 to 0.5, how far it is) are only there while another weather is coming. nil while it cannot be read
+---
+---Since interface 1.1.
+---@return {hash: integer, name: string, next?: integer, next_name?: string, part?: number}? # {hash, name, next, next_name, part} or nil
+function vh.weather() end
+
 ---vh.weather_name(hash) -> text or nil
+---
+---our English words for a kind of weather, `"Scattered clouds"`; `vh.translate` turns them into the player's language
+---
+---Since interface 1.0.
 ---@param hash integer
 ---@return string? # text or nil
 function vh.weather_name(hash) end
 
+-- What you carry
+
+---vh.carried() -> list of {hash, name, n, group, kind, about, weapon}; or nil, why
+---
+---what the player has on them, by the game's own count: `{hash, name, n, group, kind, about, weapon}`. `group` as in `vh.goods`. Of a gun `weapon` is `{class, calibre, mode, word, size, rounds, magazine, hand}`: `size` the magazine, `rounds` all it has, `magazine` what is in it now, `hand` whether it is in their hand. Money, clothes and parts of guns are not in it
+---
+---nil, "reading" in the first moments after the start. Ask now and then, not in every frame.  
+---Since interface 1.1.
+---@return {hash: integer, name: string, n: integer, group?: string, kind: string, about?: string, weapon?: table}[]? # list of {hash, name, n, group, kind, about, weapon} or nil
+---@return string? # nil or why
+function vh.carried() end
+
 -- Markers on the map
 
+---vh.map_places(key, places or nil) -> bool
+---
+---your places, a list for each `key`; a new list takes the place of the old one, `nil` or `{}` takes it away. Each entry: `{name, x, y, icon, colour, group, note, inside}`
+---
+---Each call takes the place of the last list with this key. Give a list when it changes, not in every frame. False: more than 12,000 places of all mods together, or a version of the game whose map cannot be drawn on.  
+---Since interface 1.1.
+---@param key string|number
+---@param places? vinco.Place[]
+---@return boolean # bool
+function vh.map_places(key, places) end
+
 ---vh.marker_add(vector, [style = "waypoint"]) -> id or nil
+---
+---styles: `waypoint` (when left out), `friendly`, `objective`, `safehouse`, `own` for a place the player marked (it looks like `objective`, and the nearest of them wait at the edge of the menu's own minimap), or the hash of one
+---
+---Since interface 1.0.
 ---@param vector vinco.Vector
 ---@param style? string|integer
 ---@return integer? # id or nil
 function vh.marker_add(vector, style) end
 
 ---vh.marker_add_for(entity, [style = "waypoint"]) -> id or nil
+---
+---follows somebody or something, and stays where it was when they are gone
+---
+---Since interface 1.0.
 ---@param entity vinco.Entity?
 ---@param style? string|integer
 ---@return integer? # id or nil
 function vh.marker_add_for(entity, style) end
 
 ---vh.marker_remove(id) -> bool
+---
+---takes it off the map; false when it is not one of yours
+---
+---Since interface 1.0.
 ---@param id integer
 ---@return boolean # bool
 function vh.marker_remove(id) end
 
 ---vh.marker_colour(id, name or hash or nil) -> bool
+---
+---`red`, `green`, `light_blue`, `yellow`, `gold`, `orange`, `purple`, `pink`, `white`, `grey`, or the hash of a blip modifier; `nil` for the colour of the style. `false`: the colour is not on the marker
+---
+---Since interface 1.0.
 ---@param id integer
 ---@param name? string|integer
 ---@return boolean # bool
 function vh.marker_colour(id, name) end
 
 ---vh.marker_move(id, vector) -> bool
+---
+---puts it elsewhere; it follows nobody any more
+---
+---Since interface 1.0.
 ---@param id integer
 ---@param vector vinco.Vector
 ---@return boolean # bool
 function vh.marker_move(id, vector) end
 
 ---vh.marker_name(id, text or hash) -> bool
+---
+---its name: a key of the game's own text table, or the hash of one. Free text is not possible
+---
+---A text of your own is not possible: the game shows only names it has. Take the key of one from its text table.  
+---Since interface 1.0.
 ---@param id integer
 ---@param text string|number
 ---@return boolean # bool
 function vh.marker_name(id, text) end
 
 ---vh.marker_scale(id, size) -> bool
+---
+---above 0, at most 10
+---
+---Since interface 1.0.
 ---@param id integer
 ---@param size number
 ---@return boolean # bool
 function vh.marker_scale(id, size) end
 
 ---vh.marker_sprite(id, name or hash) -> bool
+---
+---its symbol, by the game's name, for example `"BLIP_EMOJI_FIRE"`, or the hash of one
+---
+---Since interface 1.0.
 ---@param id integer
 ---@param name string|integer
 ---@return boolean # bool
@@ -805,6 +1933,10 @@ function vh.marker_sprite(id, name) end
 -- Drawing
 
 ---vh.world_to_screen(x, y, z) -> sx, sy; or nil
+---
+---where a place of the world is on the screen; `nil` behind you
+---
+---Since interface 1.0.
 ---@param x number
 ---@param y number
 ---@param z number
@@ -812,11 +1944,30 @@ function vh.marker_sprite(id, name) end
 ---@return number? # sy or nil
 function vh.world_to_screen(x, y, z) end
 
+---vh.draw_over([x, y, z]) -> bool
+---
+---what this mod draws from here until the picture is done hangs over that place of the world: rectangles, texts, symbols and darts move with it sixty times a second, however fast the camera turns. Draw them where `vh.world_to_screen` says that place is. Without a place: from here on no longer. False: it is not on the screen
+---
+---Since interface 1.0.
+---@param x? number
+---@param y? number
+---@param z? number
+---@return boolean # bool
+function vh.draw_over(x, y, z) end
+
 ---vh.draw_as(kind) -> nothing
+---
+---what this mod draws from here until the picture is done: `"display"`, `"marker"`, `"guide"`, `"threat"`, `"effect"` or `"warning"`
+---
+---Since interface 1.0.
 ---@param kind string
 function vh.draw_as(kind) end
 
 ---vh.draw_rect(x, y, w, h, rgba) -> nothing
+---
+---a box, from its top left corner
+---
+---Since interface 1.0.
 ---@param x number
 ---@param y number
 ---@param w number
@@ -825,6 +1976,10 @@ function vh.draw_as(kind) end
 function vh.draw_rect(x, y, w, h, rgba) end
 
 ---vh.draw_text(text, x, y, size, rgba, [align = 0]) -> nothing
+---
+---`align` 0 left, 1 middle, 2 right; 120 bytes
+---
+---Since interface 1.0.
 ---@param text string|number
 ---@param x number
 ---@param y number
@@ -834,6 +1989,10 @@ function vh.draw_rect(x, y, w, h, rgba) end
 function vh.draw_text(text, x, y, size, rgba, align) end
 
 ---vh.draw_icon(name, x, y, size, rgba, [plate = 0]) -> bool
+---
+---a symbol around this point, on a round plate if you give its colour; false for a name there is none of
+---
+---Since interface 1.0.
 ---@param name string
 ---@param x number
 ---@param y number
@@ -844,6 +2003,10 @@ function vh.draw_text(text, x, y, size, rgba, align) end
 function vh.draw_icon(name, x, y, size, rgba, plate) end
 
 ---vh.draw_mark(x, y, size, angle, rgba) -> nothing
+---
+---a slim dart, turned clockwise from straight up, in degrees
+---
+---Since interface 1.0.
 ---@param x number
 ---@param y number
 ---@param size number
@@ -852,6 +2015,10 @@ function vh.draw_icon(name, x, y, size, rgba, plate) end
 function vh.draw_mark(x, y, size, angle, rgba) end
 
 ---vh.draw_arrow(x, y, size, angle, [opacity = 1]) -> nothing
+---
+---the arrow of the navigation, the same way
+---
+---Since interface 1.0.
 ---@param x number
 ---@param y number
 ---@param size number
@@ -860,12 +2027,68 @@ function vh.draw_mark(x, y, size, angle, rgba) end
 function vh.draw_arrow(x, y, size, angle, opacity) end
 
 ---vh.draw_arrow3d(x, y, z, heading, [{size, opacity, pitch, height, lead, color, turn, hover, light, style}]) -> nothing
+---
+---a solid arrow lying in the world, `heading` in degrees. Options: `size`, `opacity`, `height`, `pitch` (degrees), `lead` (0 to 2 frames), `color` (`mint`, `blue`, `amber`, `pink`, `white`), `style` (`"chevron"`, `"arrow"` or `"goal"`, a ring with a pin above it), `turn` (true, or 0 to 1 for how much it glows), `hover`, `light`. At most 40 a frame
+---
+---Since interface 1.0.
 ---@param x number
 ---@param y number
 ---@param z number
 ---@param heading number
 ---@param options? table
 function vh.draw_arrow3d(x, y, z, heading, options) end
+
+---vh.hold_lights(lights, [ms = 500]) -> bool, frames, missed  
+---needs `permissions = natives`
+---
+---your lights for the next `ms` (1 to 1,000, 500 when left out); give them again before that time is over. The list takes the place of your last one, an empty list ends them. Each: `{x, y, z, r, g, b, range, intensity}`, colours 0 to 255 (255 when left out), `range` 0 to 60 m (7), `intensity` 0 to 100,000 (3). At most 16 for all mods together. `false`: none of these shine, your last ones go on until their time is over. `frames` and `missed`: in how many pictures the lights of all mods were drawn, and how many were left out
+---
+---Each call replaces the lights of your last one: always give all of them. Each part of a bundle has lights of its own. A place that is missing is an error; a number outside of its bounds or more than 16 lights of all mods together only give false.  
+---Since interface 1.1.
+---@param lights vinco.Light[]
+---@param ms? integer
+---@return boolean # bool
+---@return integer # frames
+---@return integer # missed
+function vh.hold_lights(lights, ms) end
+
+---vh.hold_camera(camera or nil, [ms = 500]) -> {x, y, z, pitch, yaw, lens, turned_pitch, turned_yaw, shown}; or nil, why  
+---needs `permissions = natives`
+---
+---starts it, or goes on with it for the next `ms` (1 to 1,000, 500 when left out). Call it again before that time is over, every picture if you like: when you stop, the picture and the player go back by themselves. `vh.hold_camera(nil)` gives them back at once
+---
+---It ends by itself when you do not ask again in time, and the player stands still while it runs. Angles are radians. Nil with a reason: another camera is on, or the game gives none. In testing: not seen in the game yet.  
+---Since interface 1.1.
+---@param camera? vinco.Camera?
+---@param ms? integer
+---@return {x: number, y: number, z: number, pitch: number, yaw: number, lens: number, turned_pitch: number, turned_yaw: number, shown: boolean}? # {x, y, z, pitch, yaw, lens, turned_pitch, turned_yaw, shown} or nil
+---@return string? # nil or why
+function vh.hold_camera(camera, ms) end
+
+---vh.play_camera(ride or true or nil, [ms = 500]) -> {at, total, x, y, z, pitch, yaw, lens, shown, done}; or nil, why  
+---needs `permissions = natives`
+---
+---starts a ride, also in the middle of another or over the camera you hold. `vh.play_camera(true, ms)` goes on with it for the next `ms` (1 to 1,000, 500 when left out): call it again before that time is over. `vh.play_camera(nil)` gives picture and player back
+---
+---Call it with true before the time is over, or it ends by itself. The menu moves the camera, so draw nothing that has to follow it. Nil with a reason: too far away, a mission, another camera. In testing: not seen in the game yet.  
+---Since interface 1.1.
+---@param ride? vinco.Ride|true
+---@param ms? integer
+---@return {at: integer, total: integer, x: number, y: number, z: number, pitch: number, yaw: number, lens: number, shown: boolean, done: boolean}? # {at, total, x, y, z, pitch, yaw, lens, shown, done} or nil
+---@return string? # nil or why
+function vh.play_camera(ride, ms) end
+
+---vh.camera_path(ride, [steps = 60]) -> {total, times, places}; or nil, why
+---
+---the way of a ride without riding it, for a line on the screen: `{total, times, places}`. `times`: when it is at which point, in ms; `places`: `{x, y, z, ms}` for the start and each of the steps (1 to 200, 60 when left out). Work it out once after a change, not in every picture
+---
+---Arithmetic only, but not little of it: once after a change, not in every picture. In testing.  
+---Since interface 1.1.
+---@param ride vinco.Ride
+---@param steps? integer
+---@return {total: integer, times: integer[], places: vinco.PathPlace[]}? # {total, times, places} or nil
+---@return string? # nil or why
+function vh.camera_path(ride, steps) end
 
 ---What vh.native takes first. Behind the name: the kinds of its arguments and its answer, or the function of vh to take instead.
 ---any: nobody has written down what belongs there. Often it is an address, and a native that wants one cannot be called from Lua.
@@ -996,7 +2219,6 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"CAM::IS_CINEMATIC_CAM_RENDERING"' # () -> bool
 ---| '"CAM::IS_CINEMATIC_CAM_SHAKING"' # () -> bool
 ---| '"CAM::IS_CINEMATIC_FIRST_PERSON_VEHICLE_INTERIOR_CAM_RENDERING"' # () -> bool
----| '"CAM::IS_CINEMATIC_IDLE_CAM_RENDERING"' # () -> bool
 ---| '"CAM::IS_FIRST_PERSON_AIM_CAM_ACTIVE"' # () -> bool
 ---| '"CAM::IS_FIRST_PERSON_CAMERA_ACTIVE"' # (bool, bool, bool) -> bool
 ---| '"CAM::IS_GAMEPLAY_CAM_LOOKING_BEHIND"' # () -> bool
@@ -1033,6 +2255,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"CAM::STOP_CAM_SHAKING"' # (integer, bool) -> nothing
 ---| '"CAM::STOP_GAMEPLAY_CAM_SHAKING"' # (bool) -> nothing
 ---| '"CAM::STOP_RENDERING_SCRIPT_CAMS_USING_CATCH_UP"' # (bool, number, integer, bool) -> nothing
+---| '"CAM::VINCO_IS_CLOCK_STOPPED"' # () -> bool
 ---| '"CAM::_APPLY_CONTROL_FLAG_UPDATE"' # (any, bool, integer, integer, integer) -> nothing
 ---| '"CAM::_CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH"' # (number, number) -> nothing
 ---| '"CAM::_INITIATE_SCREEN_FADE_OUT"' # (integer, integer, integer, integer, integer, bool, integer, integer) -> nothing
@@ -1103,11 +2326,11 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"ENTITY::APPLY_FORCE_TO_ENTITY"' # (entity, integer, vector, vector, integer, bool, bool, bool, bool, bool) -> nothing
 ---| '"ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS"' # (entity, integer, vector, bool, bool, bool, bool) -> nothing
 ---| '"ENTITY::ATTACH_ENTITY_TO_ENTITY"' # (entity, entity, integer, vector, vector, bool, bool, bool, bool, integer) -> nothing
----| '"ENTITY::ATTACH_ENTITY_TO_ENTITY_PHYSICALLY"' # (entity, integer) -> nothing
+---| '"ENTITY::ATTACH_ENTITY_TO_ENTITY_PHYSICALLY"' # (entity, any) -> nothing
 ---| '"ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY"' # (entity) -> nothing
----| '"ENTITY::CREATE_MODEL_HIDE"' # (vector, number, hash, bool, bool) -> nothing
----| '"ENTITY::CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS"' # (vector, number, hash, bool) -> nothing
----| '"ENTITY::CREATE_MODEL_SWAP"' # (vector, number, hash, hash, bool) -> nothing
+---| '"ENTITY::CREATE_MODEL_HIDE"' # (vector, number, any, bool, bool) -> nothing
+---| '"ENTITY::CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS"' # (vector, number, any, bool) -> nothing
+---| '"ENTITY::CREATE_MODEL_SWAP"' # (vector, number, any, any, bool) -> nothing
 ---| '"ENTITY::DELETE_ENTITY"' # not from Lua, take vh.delete(entity)
 ---| '"ENTITY::DETACH_ENTITY"' # (entity, bool, bool) -> nothing
 ---| '"ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT"' # (entity) -> bool
@@ -1144,7 +2367,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"ENTITY::GET_ENTITY_TYPE"' # (entity) -> hash
 ---| '"ENTITY::GET_ENTITY_UPRIGHT_VALUE"' # (entity) -> number
 ---| '"ENTITY::GET_IS_ANIMAL"' # (entity) -> bool
----| '"ENTITY::GET_MATCHING_ENTITIES"' # (integer, integer, integer, integer, hash, any) -> integer
+---| '"ENTITY::GET_MATCHING_ENTITIES"' # (integer, integer, integer, integer, any, any) -> integer
 ---| '"ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS"' # (entity, vector) -> vector
 ---| '"ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"' # (entity, vector) -> vector
 ---| '"ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE"' # (entity, integer) -> vector
@@ -1178,17 +2401,17 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"ENTITY::IS_ENTITY_PLAYING_ANIM"' # (entity, integer, integer, integer) -> bool
 ---| '"ENTITY::IS_ENTITY_STATIC"' # (entity) -> bool
 ---| '"ENTITY::IS_ENTITY_TOUCHING_ENTITY"' # (entity, entity) -> bool
----| '"ENTITY::IS_ENTITY_TOUCHING_MODEL"' # (entity, hash) -> bool
+---| '"ENTITY::IS_ENTITY_TOUCHING_MODEL"' # (entity, any) -> bool
 ---| '"ENTITY::IS_ENTITY_UPRIGHT"' # (entity, number) -> bool
 ---| '"ENTITY::IS_ENTITY_UPSIDEDOWN"' # (entity) -> bool
 ---| '"ENTITY::IS_ENTITY_VISIBLE"' # (entity) -> bool
 ---| '"ENTITY::IS_ENTITY_VISIBLE_TO_SCRIPT"' # (entity) -> bool
 ---| '"ENTITY::IS_ENTITY_WAITING_FOR_WORLD_COLLISION"' # (entity) -> bool
 ---| '"ENTITY::IS_MAP_ENTITY_PINNED"' # (integer) -> bool
----| '"ENTITY::PIN_CLOSEST_MAP_ENTITY"' # (hash, vector, integer) -> integer
+---| '"ENTITY::PIN_CLOSEST_MAP_ENTITY"' # (any, vector, integer) -> integer
 ---| '"ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY"' # (entity, bool) -> bool
----| '"ENTITY::REMOVE_MODEL_HIDE"' # (vector, number, hash, bool) -> nothing
----| '"ENTITY::REMOVE_MODEL_SWAP"' # (vector, number, hash, hash, bool) -> nothing
+---| '"ENTITY::REMOVE_MODEL_HIDE"' # (vector, number, any, bool) -> nothing
+---| '"ENTITY::REMOVE_MODEL_SWAP"' # (vector, number, any, any, bool) -> nothing
 ---| '"ENTITY::RESET_ENTITY_ALPHA"' # (entity) -> nothing
 ---| '"ENTITY::SCRIPT_OVERRIDE_ENTITY_LOOT_TABLE_PERMANENT"' # (entity, hash) -> bool
 ---| '"ENTITY::SET_CAN_AUTO_VAULT_ON_ENTITY"' # (entity, bool) -> nothing
@@ -1233,7 +2456,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"ENTITY::STOP_ENTITY_ANIM"' # (entity, integer, integer, number) -> nothing
 ---| '"ENTITY::VI_GET_ENTITY_BONE_POSITION_PACKED"' # (entity, integer) -> vector
 ---| '"ENTITY::VI_PIN_MAP_ENTITY"' # (entity, vector, integer) -> integer
----| '"ENTITY::WOULD_ENTITY_BE_OCCLUDED"' # (hash, vector, bool) -> bool
+---| '"ENTITY::WOULD_ENTITY_BE_OCCLUDED"' # (any, vector, bool) -> bool
 ---| '"ENTITY::_ADD_ENTITY_TRACKING_TRAILS"' # (entity) -> nothing
 ---| '"ENTITY::_CREATE_FOOTPATH_TRAIL"' # (entity, integer, bool, number, number, bool, number, number, number, number, bool, bool) -> bool
 ---| '"ENTITY::_DELETE_CARRIABLE"' # (any) -> nothing
@@ -1244,7 +2467,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"ENTITY::_GET_COLLISION_INTENSITY"' # (entity) -> number
 ---| '"ENTITY::_GET_ENTITIES_IN_VOLUME"' # (integer, integer, integer) -> integer
 ---| '"ENTITY::_GET_ENTITIES_NEAR_POINT"' # (vector, number, integer, integer) -> integer
----| '"ENTITY::_GET_ENTITY_CARRYING_FLAG"' # (entity, integer) -> bool
+---| '"ENTITY::_GET_ENTITY_CARRYING_FLAG"' # (entity, any) -> bool
 ---| '"ENTITY::_GET_ENTITY_COMPONENT_46_BYTE_134"' # (entity) -> bool
 ---| '"ENTITY::_GET_ENTITY_FORWARD_VECTOR_YX"' # (entity) -> vector
 ---| '"ENTITY::_GET_ENTITY_WORLD_POSITION_OF_DIMENSIONS"' # (entity, any, any) -> nothing
@@ -1262,7 +2485,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"ENTITY::_PIN_MAP_ENTITY"' # (entity) -> integer
 ---| '"ENTITY::_REQUEST_ENTITY_VISIBILITY_TRACKING"' # (entity) -> nothing
 ---| '"ENTITY::_SET_CARRIABLE_PICKUP_LIGHT"' # (entity, bool) -> nothing
----| '"ENTITY::_SET_ENTITY_CARRYING_FLAG"' # (entity, integer, bool) -> nothing
+---| '"ENTITY::_SET_ENTITY_CARRYING_FLAG"' # (entity, any, bool) -> nothing
 ---| '"ENTITY::_SET_ENTITY_COMPONENT_22_FLAG"' # (entity, integer, bool, bool) -> nothing
 ---| '"ENTITY::_SET_ENTITY_COORDS_AND_HEADING"' # (entity, vector, number, bool, bool, number) -> nothing
 ---| '"ENTITY::_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET"' # (entity, vector, number, bool, bool, number) -> nothing
@@ -1284,7 +2507,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"EVENT::SET_DECISION_MAKER"' # (entity, hash) -> nothing
 ---| '"EVENT::SET_DECISION_MAKER_TO_DEFAULT"' # (entity) -> nothing
 ---| '"EVENT::SUPPRESS_SHOCKING_EVENTS_NEXT_FRAME"' # () -> nothing
----| '"EVENT::_ADD_MODEL_TO_EVENT_MONITOR"' # (hash, bool, bool) -> nothing
+---| '"EVENT::_ADD_MODEL_TO_EVENT_MONITOR"' # (any, bool, bool) -> nothing
 ---| '"EVENT::_CREATE_SHOCKING_EVENT"' # (any) -> integer
 ---| '"EVENT::_EVENT_FLUSH_ALL_EVENT_TRACKERS"' # (entity) -> nothing
 ---| '"EVENT::_EVENT_GET_SOURCE_ENTITY_FROM_EVENT"' # (entity, hash, integer, integer) -> entity
@@ -1338,7 +2561,6 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"GRAPHICS::GET_STATUS_OF_SORTED_LIST_OPERATION"' # () -> integer
 ---| '"GRAPHICS::GET_STATUS_OF_TAKE_HIGH_QUALITY_PHOTO"' # () -> integer
 ---| '"GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX"' # () -> integer
----| '"GRAPHICS::GET_TV_VOLUME"' # () -> number
 ---| '"GRAPHICS::GET_USINGNIGHTVISION"' # () -> bool
 ---| '"GRAPHICS::GET_USINGSEETHROUGH"' # () -> bool
 ---| '"GRAPHICS::IS_TRACKED_POINT_VISIBLE"' # (integer) -> bool
@@ -1352,7 +2574,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"GRAPHICS::REMOVE_DECALS_IN_RANGE"' # (vector, number) -> nothing
 ---| '"GRAPHICS::REMOVE_PARTICLE_FX"' # (integer, bool) -> nothing
 ---| '"GRAPHICS::REMOVE_PARTICLE_FX_IN_RANGE"' # (vector, number) -> nothing
----| '"GRAPHICS::REMOVE_VEG_MODIFIER_SPHERE"' # (integer, bool) -> nothing
+---| '"GRAPHICS::REMOVE_VEG_MODIFIER_SPHERE"' # (any, bool) -> nothing
 ---| '"GRAPHICS::REMOVE_VEHICLE_CREW_EMBLEM"' # (entity, integer) -> nothing
 ---| '"GRAPHICS::REQUEST_STREAMED_TEXTURE_DICT"' # (any, bool) -> nothing
 ---| '"GRAPHICS::RESET_PARTICLE_FX_OVERRIDE"' # (integer) -> nothing
@@ -1380,6 +2602,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"GRAPHICS::STOP_PARTICLE_FX_LOOPED"' # (integer, bool) -> nothing
 ---| '"GRAPHICS::UI3DSCENE_CLEAR_PATCHED_DATA"' # () -> nothing
 ---| '"GRAPHICS::USE_PARTICLE_FX_ASSET"' # (integer) -> nothing
+---| '"GRAPHICS::VINCO_GET_SUNSET_HOUR"' # () -> number
 ---| '"GRAPHICS::VI_ATTACH_BINK_MOVIE_TO_ENTITY"' # (integer, entity) -> nothing
 ---| '"GRAPHICS::VI_DRAW_SPRITE_BY_KEY"' # (any, integer, number, number, number, number, number, integer, integer, integer, integer, number, number, number, number) -> nothing
 ---| '"GRAPHICS::VI_DRAW_SPRITE_WITH_UV"' # (any, any, number, number, number, number, number, integer, integer, integer, integer, number, number, number, number) -> nothing
@@ -1506,7 +2729,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"INVENTORY::_GET_ITEM_SLOT_MAX_COUNT"' # (integer, hash, hash) -> integer
 ---| '"INVENTORY::_INVENTORY_CREATE_ITEM_COLLECTION_WITH_FILTER"' # (integer, any, any) -> integer
 ---| '"INVENTORY::_INVENTORY_EQUIP_ITEM_WITH_GUID"' # (integer, any, bool, hash) -> integer
----| '"INVENTORY::_INVENTORY_GET_FULL_INVENTORY_ITEM_DATA"' # (integer, integer) -> integer
+---| '"INVENTORY::_INVENTORY_GET_FULL_INVENTORY_ITEM_DATA"' # (integer, any) -> integer
 ---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED"' # (entity) -> integer
 ---| '"INVENTORY::_INVENTORY_GET_INVENTORY_IS_VALID"' # (integer) -> bool
 ---| '"INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_CHILD"' # (integer, any, integer, any) -> bool
@@ -1518,7 +2741,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"INVENTORY::_INVENTORY_GET_ITEM_FROM_COLLECTION_INDEX"' # (integer, integer, any) -> bool
 ---| '"INVENTORY::_INVENTORY_RELEASE_ITEM_COLLECTION"' # (integer) -> bool
 ---| '"INVENTORY::_INVENTORY_SWAP_INVENTORY_ITEM"' # (integer, any) -> integer
----| '"INVENTORY::_INVENTORY_USE_MISSION_INVENTORY"' # (bool, any, bool) -> bool
+---| '"INVENTORY::_INVENTORY_USE_MISSION_INVENTORY"' # (bool, any, any) -> bool
 ---| '"INVENTORY::_SET_ITEM_PROMPT_INFO_REQUEST"' # (entity, any) -> nothing
 ---| '"ITEMDATABASE::ITEMDATABASE_FILLOUT_ITEM_BY_NAME"' # (hash, any, integer) -> bool
 ---| '"ITEMDATABASE::ITEMDATABASE_FILLOUT_ITEM_EFFECT_ID_INFO"' # (hash, any, integer) -> bool
@@ -1543,7 +2766,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ACQUIRE_COSTS_COUNT"' # (integer, hash) -> hash
 ---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ID"' # (integer, hash) -> integer
 ---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ITEM_COUNT"' # (integer, any, integer) -> integer
----| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ITEM_INFO"' # (integer, any, integer, integer) -> bool
+---| '"ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ITEM_INFO"' # (integer, any, any, integer) -> bool
 ---| '"ITEMDATABASE::_ITEMDATABASE_GET_COMPONENT_ITEM"' # (integer, integer, any) -> bool
 ---| '"ITEMDATABASE::_ITEMDATABASE_GET_FITS_SLOT_COUNT"' # (integer, hash) -> hash
 ---| '"ITEMDATABASE::_ITEMDATABASE_GET_FITS_SLOT_INFO"' # (hash, integer, any, integer) -> bool
@@ -1590,7 +2813,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"MAP::BLIP_ADD_MODIFIER"' # (integer, hash) -> bool
 ---| '"MAP::BLIP_REMOVE_MODIFIER"' # (integer, hash) -> bool
 ---| '"MAP::RESET_MINIMAP_FOW"' # (hash) -> nothing
----| '"MAP::_ADD_PROP_TO_MINIMAP"' # (hash, number, number, integer, integer) -> nothing
+---| '"MAP::_ADD_PROP_TO_MINIMAP"' # (any, number, number, integer, integer) -> nothing
 ---| '"MAP::_BLIP_ADD_FOR_STYLE"' # (hash) -> integer
 ---| '"MAP::_BLIP_ADD_FOR_VOLUME"' # (hash, integer, bool) -> integer
 ---| '"MAP::_BLIP_ADD_STYLE"' # (integer, hash) -> bool
@@ -1599,12 +2822,12 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"MAP::_CLEAR_PAUSEMAP_COORDS"' # () -> nothing
 ---| '"MAP::_GET_WAYPOINT_COORDS"' # () -> vector
 ---| '"MAP::_IS_BLIP_ATTACHED_TO_ANY_ENTITY"' # (integer) -> bool
----| '"MAP::_REMOVE_PROP_FROM_MINIMAP"' # (hash) -> nothing
+---| '"MAP::_REMOVE_PROP_FROM_MINIMAP"' # (any) -> nothing
 ---| '"MAP::_SET_MINIMAP_FOW_SHOULD_UPDATE"' # (bool, hash) -> nothing
 ---| '"MAP::_SET_MINIMAP_ZONE"' # (hash) -> nothing
 ---| '"MAP::_SET_PAUSEMAP_COORDS_WITH_RADIUS"' # (vector, number, bool) -> nothing
 ---| '"MAP::_TRIGGER_SONAR_BLIP_ON_ENTITY"' # (hash, entity, number) -> nothing
----| '"MISC::CLEAR_AREA"' # (vector, number, integer) -> nothing
+---| '"MISC::CLEAR_AREA"' # (vector, number, any) -> nothing
 ---| '"MISC::CLEAR_OVERRIDE_WEATHER"' # () -> nothing
 ---| '"MISC::CLEAR_SCENARIO_SPAWN_HISTORY"' # () -> nothing
 ---| '"MISC::CLEAR_WEATHER_TYPE_PERSIST"' # () -> nothing
@@ -1612,7 +2835,6 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"MISC::FIRE_SINGLE_BULLET"' # (any) -> nothing
 ---| '"MISC::FORCE_LIGHTNING_FLASH"' # () -> nothing
 ---| '"MISC::GET_ANGLE_BETWEEN_2D_VECTORS"' # (number, number, number, number) -> number
----| '"MISC::GET_CITY_DENSITY"' # () -> number
 ---| '"MISC::GET_CLOSEST_POINT_ON_LINE"' # (vector, vector, vector, bool) -> vector
 ---| '"MISC::GET_COORDS_OF_PROJECTILE_TYPE_WITHIN_DISTANCE"' # (entity, hash, number, any, bool, bool) -> bool
 ---| '"MISC::GET_CURR_WEATHER_STATE"' # (any, any, any) -> nothing
@@ -1623,7 +2845,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"MISC::GET_HASH_KEY"' # (any) -> hash
 ---| '"MISC::GET_HEADING_FROM_VECTOR_2D"' # (number, number) -> number
 ---| '"MISC::GET_LINE_PLANE_INTERSECTION"' # (vector, vector, vector, vector, any) -> bool
----| '"MISC::GET_MODEL_DIMENSIONS"' # (hash, any, any) -> nothing
+---| '"MISC::GET_MODEL_DIMENSIONS"' # (any, any, any) -> nothing
 ---| '"MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME"' # () -> hash
 ---| '"MISC::GET_PREV_WEATHER_TYPE_HASH_NAME"' # () -> hash
 ---| '"MISC::GET_PROJECTILE_OF_PROJECTILE_TYPE_WITHIN_DISTANCE"' # (entity, hash, number, any, any, bool, bool) -> bool
@@ -1653,16 +2875,17 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"MISC::SET_THIS_SCRIPT_CAN_BE_PAUSED"' # (bool) -> nothing
 ---| '"MISC::SET_TIME_SCALE"' # (number) -> nothing
 ---| '"MISC::SET_WEATHER_TYPE"' # (hash, bool, bool, bool, number, bool, bool) -> nothing
----| '"MISC::SET_WIND_DIRECTION"' # (number) -> nothing
 ---| '"MISC::SET_WIND_SPEED"' # (number) -> nothing
 ---| '"MISC::SHOOT_SINGLE_BULLET_BETWEEN_COORDS"' # (vector, vector, integer, bool, hash, entity, bool, number, bool) -> nothing
 ---| '"MISC::SHOOT_SINGLE_BULLET_BETWEEN_COORDS_IGNORE_ENTITY"' # (vector, vector, integer, bool, hash, entity, bool, number, bool, entity, entity) -> nothing
 ---| '"MISC::SHOOT_SINGLE_BULLET_BETWEEN_COORDS_IGNORE_ENTITY_NEW"' # (vector, vector, integer, bool, hash, entity, bool, number, entity, bool, bool, bool, entity) -> nothing
 ---| '"MISC::SHOULD_USE_METRIC_MEASUREMENTS"' # () -> bool
+---| '"MISC::VINCO_GET_VIEW_ZOOM"' # () -> number
+---| '"MISC::VINCO_SET_GROUND_WETNESS"' # (number) -> nothing
 ---| '"MISC::VI_TEXT_LABEL_TO_STRING"' # (any, any) -> integer
 ---| '"MISC::WATER_OVERRIDE_SET_STRENGTH"' # (number) -> nothing
 ---| '"MISC::_ADD_DISPATCH_SPAWN_BLOCKING_AREA"' # (integer) -> integer
----| '"MISC::_CLEAR_VOLUME_AREA"' # (integer, integer) -> nothing
+---| '"MISC::_CLEAR_VOLUME_AREA"' # (integer, any) -> nothing
 ---| '"MISC::_DOES_ITEM_HAVE_VALID_BASE"' # (integer) -> bool
 ---| '"MISC::_FORCE_LIGHTNING_FLASH_AT_COORDS"' # (vector) -> nothing
 ---| '"MISC::_GET_ENTITY_FROM_ITEM"' # (integer) -> entity
@@ -1695,9 +2918,9 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"NETWORK::NETWORK_GET_PLAYER_INDEX_FROM_PED"' # (entity) -> bool
 ---| '"NETWORK::NETWORK_GET_THIS_SCRIPT_IS_NETWORK_SCRIPT"' # () -> integer
 ---| '"NETWORK::NETWORK_HANDLE_FROM_FRIEND"' # (integer, any) -> nothing
----| '"NETWORK::NETWORK_HANDLE_FROM_MEMBER_ID"' # (any, integer) -> nothing
+---| '"NETWORK::NETWORK_HANDLE_FROM_MEMBER_ID"' # (any, any) -> nothing
 ---| '"NETWORK::NETWORK_HANDLE_FROM_PLAYER"' # (any, any) -> nothing
----| '"NETWORK::NETWORK_HANDLE_FROM_USER_ID"' # (any, integer) -> nothing
+---| '"NETWORK::NETWORK_HANDLE_FROM_USER_ID"' # (any, any) -> nothing
 ---| '"NETWORK::NETWORK_HASH_FROM_GAMER_HANDLE"' # (any) -> hash
 ---| '"NETWORK::NETWORK_HAS_AGE_RESTRICTIONS"' # () -> bool
 ---| '"NETWORK::NETWORK_HAS_CONTROL_OF_NETWORK_ID"' # (entity) -> integer
@@ -1723,21 +2946,21 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"NETWORK::_NETWORK_RESURRECT_LOCAL_PLAYER_2"' # (any, any, any, any, any, any, any, any, any, any, any, any) -> nothing
 ---| '"NETWORK::_NETWORK_SPAWN_CONFIG_SET_LEVEL_WATER_DEPTH"' # (integer) -> nothing
 ---| '"OBJECT::BLOCK_PICKUP_FROM_PLAYER_COLLECTION"' # (entity, bool) -> nothing
----| '"OBJECT::CREATE_PICKUP"' # (hash, vector, hash, integer, bool, hash, integer, number, entity, integer) -> entity
+---| '"OBJECT::CREATE_PICKUP"' # (hash, vector, hash, integer, bool, any, integer, number, entity, integer) -> entity
 ---| '"OBJECT::DELETE_OBJECT"' # not from Lua, take vh.delete(entity)
----| '"OBJECT::DOES_OBJECT_OF_TYPE_EXIST_AT_COORDS"' # (vector, number, hash, bool) -> bool
+---| '"OBJECT::DOES_OBJECT_OF_TYPE_EXIST_AT_COORDS"' # (vector, number, any, bool) -> bool
 ---| '"OBJECT::DOES_PICKUP_EXIST"' # (entity) -> bool
 ---| '"OBJECT::DOES_PICKUP_OBJECT_EXIST"' # (entity) -> bool
 ---| '"OBJECT::DOOR_SYSTEM_GET_IS_PHYSICS_LOADED"' # (any) -> bool
 ---| '"OBJECT::FIX_OBJECT_FRAGMENT"' # (entity) -> nothing
----| '"OBJECT::GET_CLOSEST_OBJECT_OF_TYPE"' # (entity, number, hash, bool, bool, bool) -> entity
+---| '"OBJECT::GET_CLOSEST_OBJECT_OF_TYPE"' # (vector, number, any, bool, bool, bool) -> entity
 ---| '"OBJECT::GET_OBJECT_FRAGMENT_DAMAGE_HEALTH"' # (entity, bool, bool) -> number
 ---| '"OBJECT::GET_OBJECT_TINT_INDEX"' # (entity) -> integer
 ---| '"OBJECT::GET_OFFSET_FROM_COORD_AND_HEADING_IN_WORLD_COORDS"' # (vector, number, vector) -> vector
 ---| '"OBJECT::GET_PICKUP_OBJECT"' # (entity) -> entity
 ---| '"OBJECT::HAS_OBJECT_BEEN_BROKEN"' # (entity, bool) -> bool
 ---| '"OBJECT::HIDE_PORTABLE_PICKUP_WHEN_DETACHED"' # (entity, bool) -> nothing
----| '"OBJECT::IS_DOOR_CLOSED"' # (hash) -> bool
+---| '"OBJECT::IS_DOOR_CLOSED"' # (any) -> bool
 ---| '"OBJECT::IS_POINT_IN_ANGLED_AREA"' # (entity, vector, vector, number, bool, bool) -> bool
 ---| '"OBJECT::ONLY_CLEAN_UP_OBJECT_WHEN_OUT_OF_RANGE"' # (entity) -> nothing
 ---| '"OBJECT::PLACE_OBJECT_ON_GROUND_PROPERLY"' # (entity, bool, bool) -> bool
@@ -1760,7 +2983,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"OBJECT::VI_CREATE_OBJECT_ASYNC_V2"' # (any, vector, bool, bool, any, bool, integer, any, integer) -> integer
 ---| '"OBJECT::VI_CREATE_PROP_ASYNC"' # (integer, vector, vector, bool, any, integer) -> integer
 ---| '"OBJECT::_DAMAGE_OBJECT_FRAGMENT_BY_INDEX"' # (entity, integer) -> nothing
----| '"OBJECT::_DOOR_SYSTEM_CHECK_ACTION_FLAG"' # (hash, integer) -> bool
+---| '"OBJECT::_DOOR_SYSTEM_CHECK_ACTION_FLAG"' # (any, integer) -> bool
 ---| '"OBJECT::_DOOR_SYSTEM_CLEAR_FORCED_OPEN_PLAYER"' # (any) -> nothing
 ---| '"OBJECT::_SET_ENTITY_COMPONENT_33_KEY"' # (entity, integer) -> nothing
 ---| '"OBJECT::_SET_OBJECT_BREAK_SCALE"' # (entity, number) -> nothing
@@ -1794,7 +3017,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"PATHFIND::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING"' # not from Lua, take vh.road_near(vector)
 ---| '"PATHFIND::GET_GPS_BLIP_ROUTE_FOUND"' # () -> bool
 ---| '"PATHFIND::GET_GPS_BLIP_ROUTE_LENGTH"' # () -> integer
----| '"PATHFIND::GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION"' # (vector, vector, integer, integer, entity, integer) -> bool
+---| '"PATHFIND::GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION"' # (vector, vector, integer, any, entity, integer) -> bool
 ---| '"PATHFIND::GET_NTH_CLOSEST_VEHICLE_NODE_ID_WITH_HEADING"' # (vector, integer, any, any, integer, number, bool) -> integer
 ---| '"PATHFIND::GET_POSITION_BY_SIDE_OF_ROAD"' # (vector, integer, any) -> bool
 ---| '"PATHFIND::GET_RANDOM_VEHICLE_NODE"' # (vector, number, bool, bool, bool, any, any) -> bool
@@ -1944,7 +3167,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"PED::IS_PED_JUMPING"' # (entity) -> bool
 ---| '"PED::IS_PED_JUMPING_OUT_OF_VEHICLE"' # (entity) -> bool
 ---| '"PED::IS_PED_MALE"' # (entity) -> bool
----| '"PED::IS_PED_MODEL"' # (entity, hash) -> bool
+---| '"PED::IS_PED_MODEL"' # (entity, any) -> bool
 ---| '"PED::IS_PED_ON_ANY_BIKE"' # (entity) -> bool
 ---| '"PED::IS_PED_ON_FOOT"' # (entity) -> bool
 ---| '"PED::IS_PED_ON_SPECIFIC_VEHICLE"' # (entity, entity) -> bool
@@ -2269,7 +3492,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"PLAYER::GET_PLAYER_TARGET_ENTITY"' # (integer, any) -> bool
 ---| '"PLAYER::GET_PLAYER_WANTED_LEVEL"' # (entity) -> integer
 ---| '"PLAYER::GET_WANTED_LEVEL_THRESHOLD"' # (integer) -> integer
----| '"PLAYER::GIVE_PLAYER_RAGDOLL_CONTROL"' # (entity, bool) -> nothing
+---| '"PLAYER::GIVE_PLAYER_RAGDOLL_CONTROL"' # (entity, any) -> nothing
 ---| '"PLAYER::IS_PLAYER_BEING_ARRESTED"' # (entity, bool) -> bool
 ---| '"PLAYER::IS_PLAYER_BEING_ARRESTED_C7F3"' # () -> bool
 ---| '"PLAYER::IS_PLAYER_DEAD"' # (integer) -> bool
@@ -2285,7 +3508,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"PLAYER::IS_SPECIAL_ABILITY_ENABLED"' # (entity, integer) -> bool
 ---| '"PLAYER::PLAYER_PED_ID"' # () -> entity
 ---| '"PLAYER::REMOVE_SCRIPT_FIRE_POSITION"' # () -> nothing
----| '"PLAYER::REPORT_CRIME"' # (integer) -> nothing
+---| '"PLAYER::REPORT_CRIME"' # (any) -> nothing
 ---| '"PLAYER::REPORT_POLICE_SPOTTED_PLAYER"' # (entity, integer) -> nothing
 ---| '"PLAYER::RESET_PLAYER_ARREST_STATE"' # (entity) -> nothing
 ---| '"PLAYER::RESET_PLAYER_INPUT_GAIT"' # (integer) -> nothing
@@ -2298,7 +3521,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"PLAYER::SET_MAX_WANTED_LEVEL"' # (integer) -> nothing
 ---| '"PLAYER::SET_PLAYER_FORCED_AIM"' # (integer, bool, entity, integer, bool, bool) -> nothing
 ---| '"PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER"' # (integer, number) -> nothing
----| '"PLAYER::SET_PLAYER_MODEL"' # (integer, hash, bool) -> nothing
+---| '"PLAYER::SET_PLAYER_MODEL"' # (integer, any, bool) -> nothing
 ---| '"PLAYER::SET_PLAYER_SIMULATE_AIMING"' # (integer, bool) -> nothing
 ---| '"PLAYER::SET_PLAYER_TARGETING_MODE"' # (integer, bool) -> nothing
 ---| '"PLAYER::SET_POLICE_IGNORE_PLAYER"' # (entity, bool) -> nothing
@@ -2327,7 +3550,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"PLAYER::_CLEAR_INTERACTION_PROMPT_FLAG_BIT_1"' # (integer) -> nothing
 ---| '"PLAYER::_CREATE_INTERACTION_PROMPT_WITH_PARAMS"' # (any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any) -> integer
 ---| '"PLAYER::_DISABLE_PLAYER_INTERACTIVE_FOCUS_PRESET"' # (integer, integer) -> nothing
----| '"PLAYER::_GET_CONSTRUCTED_DISCOVERED_CHARACTER_NAME"' # (hash, integer, hash) -> hash
+---| '"PLAYER::_GET_CONSTRUCTED_DISCOVERED_CHARACTER_NAME"' # (any, integer, hash) -> hash
 ---| '"PLAYER::_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP"' # (integer, integer, hash) -> bool
 ---| '"PLAYER::_GET_PLAYER_FREE_AIM_CLOSEST_ENTITY"' # (integer, any) -> bool
 ---| '"PLAYER::_IS_INTERACTION_ACTION_IN_STATE_1"' # (integer) -> bool
@@ -2367,7 +3590,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"POPULATION::_SET_PED_SHOULD_IGNORE_AVOIDANCE_VOLUMES"' # (entity, integer) -> nothing
 ---| '"PROPSET::_ADD_PROP_SET_FOR_VEHICLE"' # (entity, hash) -> nothing
 ---| '"PROPSET::_DELETE_PROP_SET"' # (entity, bool, bool) -> nothing
----| '"PROPSET::_GET_ENTITIES_FROM_PROP_SET"' # (entity, integer, hash, bool, bool) -> integer
+---| '"PROPSET::_GET_ENTITIES_FROM_PROP_SET"' # (entity, integer, any, bool, bool) -> integer
 ---| '"PROPSET::_GET_VEHICLE_PROP_SET"' # (entity, integer) -> entity
 ---| '"PROPSET::_HAS_PROP_SET_LOADED_2"' # (hash) -> bool
 ---| '"PROPSET::_REQUEST_PROP_SET_2"' # (hash) -> bool
@@ -2412,7 +3635,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"STATS::STAT_ID_GET_FLOAT"' # (any, any) -> bool
 ---| '"STATS::STAT_ID_GET_INT"' # (any, any) -> bool
 ---| '"STATS::STAT_ID_IS_VALID"' # (any) -> bool
----| '"STATS::STAT_ID_SET_BOOL"' # (bool, bool) -> bool
+---| '"STATS::STAT_ID_SET_BOOL"' # (any, bool) -> bool
 ---| '"STATS::STAT_ID_SET_FLOAT"' # (any, number) -> bool
 ---| '"STATS::STAT_ID_SET_INT"' # (any, integer) -> bool
 ---| '"STATS::STAT_IS_PLAYER_VEHICLE_ABOVE_OCEAN"' # () -> bool
@@ -2426,16 +3649,16 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"STREAMING::HAS_ANIM_SET_LOADED"' # (integer) -> bool
 ---| '"STREAMING::HAS_CLIP_SET_LOADED"' # (integer) -> bool
 ---| '"STREAMING::HAS_COLLISION_FOR_MODEL_LOADED"' # (hash, entity) -> bool
----| '"STREAMING::HAS_MODEL_LOADED"' # (hash) -> bool
+---| '"STREAMING::HAS_MODEL_LOADED"' # (any) -> bool
 ---| '"STREAMING::HAS_NAMED_PTFX_ASSET_LOADED"' # (hash) -> bool
 ---| '"STREAMING::IPL_GROUP_SWAP_IS_ACTIVE"' # () -> bool
 ---| '"STREAMING::IS_IPL_ACTIVE_HASH"' # (any) -> bool
 ---| '"STREAMING::IS_LOAD_SCENE_ACTIVE"' # () -> bool
 ---| '"STREAMING::IS_LOAD_SCENE_LOADED"' # () -> bool
----| '"STREAMING::IS_MODEL_A_PED"' # (hash) -> bool
----| '"STREAMING::IS_MODEL_A_VEHICLE"' # (hash) -> bool
----| '"STREAMING::IS_MODEL_IN_CDIMAGE"' # (hash) -> bool
----| '"STREAMING::IS_MODEL_VALID"' # (hash) -> bool
+---| '"STREAMING::IS_MODEL_A_PED"' # (any) -> bool
+---| '"STREAMING::IS_MODEL_A_VEHICLE"' # (any) -> bool
+---| '"STREAMING::IS_MODEL_IN_CDIMAGE"' # (any) -> bool
+---| '"STREAMING::IS_MODEL_VALID"' # (any) -> bool
 ---| '"STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS"' # () -> bool
 ---| '"STREAMING::NEW_LOAD_SCENE_START"' # (vector, vector, number, integer) -> bool
 ---| '"STREAMING::NEW_LOAD_SCENE_START_SPHERE"' # (vector, number, integer) -> bool
@@ -2450,18 +3673,18 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"STREAMING::REQUEST_CLIP_SET"' # (integer) -> nothing
 ---| '"STREAMING::REQUEST_COLLISION_AT_COORD"' # (vector) -> nothing
 ---| '"STREAMING::REQUEST_COLLISION_FOR_MODEL"' # (hash) -> nothing
----| '"STREAMING::REQUEST_IPL_HASH"' # (hash) -> nothing
----| '"STREAMING::REQUEST_MODEL"' # (hash, bool) -> nothing
+---| '"STREAMING::REQUEST_IPL_HASH"' # (any) -> nothing
+---| '"STREAMING::REQUEST_MODEL"' # (any, bool) -> nothing
 ---| '"STREAMING::REQUEST_NAMED_PTFX_ASSET"' # (hash) -> nothing
 ---| '"STREAMING::SET_FOCUS_ENTITY"' # (entity) -> nothing
 ---| '"STREAMING::SET_FOCUS_POS_AND_VEL"' # (vector, vector) -> nothing
 ---| '"STREAMING::SET_HD_AREA"' # (vector, number) -> nothing
----| '"STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED"' # (hash) -> nothing
+---| '"STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED"' # (any) -> nothing
 ---| '"STREAMING::SET_PLAYER_SWITCH_OUTRO"' # (vector, vector, number, number, integer) -> nothing
 ---| '"STREAMING::VI_REQUEST_MODEL_ASYNC"' # (any, any, integer) -> integer
 ---| '"STREAMING::VI_REQUEST_PTFX_ASSET_ASYNC"' # (integer, any, integer) -> integer
 ---| '"STREAMING::_HAS_SCENARIO_TYPE_LOADED"' # (hash, bool) -> bool
----| '"STREAMING::_IS_MODEL_AN_OBJECT"' # (hash) -> bool
+---| '"STREAMING::_IS_MODEL_AN_OBJECT"' # (any) -> bool
 ---| '"STREAMING::_REMOVE_SCENARIO_ASSET"' # (hash) -> bool
 ---| '"SYSTEM::SET_THIS_THREAD_PRIORITY"' # (integer) -> nothing
 ---| '"SYSTEM::START_NEW_SCRIPT_WITH_NAME_HASH"' # (hash, any, integer, any) -> hash
@@ -2545,17 +3768,17 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"TASK::TASK_COMBAT_ANIMAL_WARN"' # (entity, entity, integer) -> nothing
 ---| '"TASK::TASK_COMBAT_HATED_TARGETS"' # (entity, vector, number, integer, integer, integer, integer, number) -> nothing
 ---| '"TASK::TASK_COMBAT_PED"' # (entity, entity, hash, integer, integer, integer) -> nothing
----| '"TASK::TASK_CONFRONT"' # (entity, integer) -> bool
+---| '"TASK::TASK_CONFRONT"' # (entity, any) -> bool
 ---| '"TASK::TASK_COWER"' # (entity, integer, entity, integer) -> nothing
 ---| '"TASK::TASK_DRIVE_BY"' # (entity, entity, entity, vector, number, integer, bool, hash) -> nothing
 ---| '"TASK::TASK_DUCK"' # (entity, integer) -> nothing
----| '"TASK::TASK_ENTER_ANIM_SCENE"' # (entity, integer) -> integer
+---| '"TASK::TASK_ENTER_ANIM_SCENE"' # (entity, any) -> integer
 ---| '"TASK::TASK_ENTER_VEHICLE"' # (entity, entity, integer, integer, number, integer) -> nothing
 ---| '"TASK::TASK_EVASIVE_ANIM"' # (entity, entity, integer) -> nothing
 ---| '"TASK::TASK_EVERYONE_LEAVE_VEHICLE"' # (entity, bool) -> nothing
----| '"TASK::TASK_FLEE_COORD"' # (entity, vector, integer, integer) -> nothing
+---| '"TASK::TASK_FLEE_COORD"' # (entity, vector, integer, any) -> nothing
 ---| '"TASK::TASK_FLEE_COORD_VIA"' # (entity, vector, vector, integer, any) -> nothing
----| '"TASK::TASK_FLEE_PED"' # (entity, entity, integer, integer) -> nothing
+---| '"TASK::TASK_FLEE_PED"' # (entity, entity, integer, any) -> nothing
 ---| '"TASK::TASK_FLEE_PED_VIA"' # (entity, entity, vector, integer, any) -> nothing
 ---| '"TASK::TASK_FLYING_CIRCLE"' # (entity, number, vector, number, number) -> nothing
 ---| '"TASK::TASK_FLY_AWAY"' # (entity, entity) -> nothing
@@ -2576,7 +3799,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"TASK::TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD"' # (entity, vector, vector, number, number, integer, integer, hash, entity) -> nothing
 ---| '"TASK::TASK_GO_TO_ENTITY"' # (entity, entity, integer, number, number) -> nothing
 ---| '"TASK::TASK_GO_TO_ENTITY_WHILE_AIMING_AT_COORD"' # (entity, entity, vector, number, number, integer, integer, hash) -> nothing
----| '"TASK::TASK_GRAPPLE"' # (integer) -> integer
+---| '"TASK::TASK_GRAPPLE"' # (any) -> integer
 ---| '"TASK::TASK_GUARD_ASSIGNED_DEFENSIVE_AREA"' # (entity, vector, number, number, integer) -> nothing
 ---| '"TASK::TASK_GUARD_CURRENT_POSITION"' # (entity, number, number, bool) -> nothing
 ---| '"TASK::TASK_HANDS_UP"' # (entity, integer, entity, integer, integer) -> nothing
@@ -2599,8 +3822,8 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"TASK::TASK_PLANT_BOMB"' # (entity, vector, integer) -> nothing
 ---| '"TASK::TASK_POLICE"' # (entity, bool) -> bool
 ---| '"TASK::TASK_PUT_PED_DIRECTLY_INTO_COVER"' # (entity, vector, integer, bool, number, bool, bool, integer, bool, bool, bool) -> nothing
----| '"TASK::TASK_PUT_PED_DIRECTLY_INTO_GRAPPLE"' # (integer) -> nothing
----| '"TASK::TASK_PUT_PED_DIRECTLY_INTO_MELEE"' # (integer) -> nothing
+---| '"TASK::TASK_PUT_PED_DIRECTLY_INTO_GRAPPLE"' # (any) -> nothing
+---| '"TASK::TASK_PUT_PED_DIRECTLY_INTO_MELEE"' # (any) -> nothing
 ---| '"TASK::TASK_RAPPEL_FROM_HELI"' # (entity, number) -> nothing
 ---| '"TASK::TASK_REACT"' # (entity, entity, vector, hash, number, number, integer) -> nothing
 ---| '"TASK::TASK_RELOAD_WEAPON"' # (entity, bool) -> nothing
@@ -2693,7 +3916,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"TASK::_IS_SCENARIO_POINT_FLAG_SET"' # (any, integer, integer) -> bool
 ---| '"TASK::_PED_IS_IN_SCENARIO_BASE"' # (entity) -> bool
 ---| '"TASK::_REQUEST_CARRIABLE_CONFIG"' # (hash, entity) -> nothing
----| '"TASK::_SET_FISHING_BAIT"' # (entity, integer, bool) -> bool
+---| '"TASK::_SET_FISHING_BAIT"' # (entity, integer, any) -> bool
 ---| '"TASK::_SET_ITEM_INTERACTION_STATE"' # (entity, hash, number) -> nothing
 ---| '"TASK::_SET_SCENARIO_GROUP_ENABLED_HASH"' # (hash, bool) -> nothing
 ---| '"TASK::_SET_SCENARIO_POINT_ACTIVE"' # (entity, bool) -> nothing
@@ -2715,9 +3938,9 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"TASK::_TASK_VEHICLE_DRIVE_TO_COORD_2"' # (entity, vector, number, integer, integer, number, number) -> nothing
 ---| '"TASK::_TASK_VEHICLE_DRIVE_TO_DESTINATION_2"' # (entity, vector, number, hash, integer, number, number) -> nothing
 ---| '"TASK::_TASK_VEHICLE_DRIVE_TO_POINT_2"' # (entity, vector, number, number, hash) -> nothing
----| '"TXD::DOES_STREAMED_TXD_EXIST"' # (hash) -> bool
----| '"TXD::HAS_STREAMED_TXD_LOADED"' # (hash) -> bool
----| '"TXD::REQUEST_STREAMED_TXD"' # (hash, bool) -> nothing
+---| '"TXD::DOES_STREAMED_TXD_EXIST"' # (any) -> bool
+---| '"TXD::HAS_STREAMED_TXD_LOADED"' # (any) -> bool
+---| '"TXD::REQUEST_STREAMED_TXD"' # (any, bool) -> nothing
 ---| '"TXD::SET_STREAMED_TXD_AS_NO_LONGER_NEEDED"' # (any) -> nothing
 ---| '"UIAPPS::_CLOSE_ALL_UIAPPS"' # () -> bool
 ---| '"UIEVENTS::EVENTS_UI_IS_PENDING"' # (hash) -> bool
@@ -2739,7 +3962,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"VEHICLE::DELETE_MISSION_TRAIN"' # (any) -> nothing
 ---| '"VEHICLE::DELETE_VEHICLE"' # not from Lua, take vh.delete(entity)
 ---| '"VEHICLE::EXPLODE_VEHICLE"' # (entity, bool, bool, entity) -> nothing
----| '"VEHICLE::GET_CLOSEST_VEHICLE"' # (vector, number, hash, integer) -> entity
+---| '"VEHICLE::GET_CLOSEST_VEHICLE"' # (vector, number, any, integer) -> entity
 ---| '"VEHICLE::GET_DRIVER_OF_VEHICLE"' # (entity) -> entity
 ---| '"VEHICLE::GET_ENTITY_ATTACHED_TO_CARGOBOB"' # (entity) -> entity
 ---| '"VEHICLE::GET_ENTITY_ATTACHED_TO_TOW_TRUCK"' # (entity) -> entity
@@ -2762,7 +3985,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"VEHICLE::GET_VEHICLE_IS_DUMMY"' # (any) -> bool
 ---| '"VEHICLE::GET_VEHICLE_LAYOUT_HASH"' # (entity) -> hash
 ---| '"VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS"' # (entity) -> integer
----| '"VEHICLE::GET_VEHICLE_MODEL_NUMBER_OF_SEATS"' # (hash) -> integer
+---| '"VEHICLE::GET_VEHICLE_MODEL_NUMBER_OF_SEATS"' # (any) -> integer
 ---| '"VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS"' # (entity) -> integer
 ---| '"VEHICLE::GET_VEHICLE_NUM_OF_BROKEN_LOOSEN_PARTS"' # (entity) -> number
 ---| '"VEHICLE::GET_VEHICLE_NUM_OF_BROKEN_OFF_PARTS"' # (entity) -> integer
@@ -2771,20 +3994,20 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"VEHICLE::GET_VEHICLE_TRAILER_VEHICLE"' # (entity, any) -> bool
 ---| '"VEHICLE::GET_VEHICLE_TYRES_CAN_BURST"' # (entity) -> bool
 ---| '"VEHICLE::HAS_INSTANT_FILL_VEHICLE_POPULATION_FINISHED"' # () -> bool
----| '"VEHICLE::HAS_VEHICLE_ASSET_LOADED"' # (integer) -> bool
+---| '"VEHICLE::HAS_VEHICLE_ASSET_LOADED"' # (any) -> bool
 ---| '"VEHICLE::INSTANTLY_FILL_VEHICLE_POPULATION"' # () -> nothing
 ---| '"VEHICLE::IS_ENTITY_ATTACHED_TO_HANDLER_FRAME"' # (entity, entity) -> bool
 ---| '"VEHICLE::IS_ENTRY_POINT_FOR_SEAT_CLEAR"' # (entity, entity, integer, bool, bool) -> bool
 ---| '"VEHICLE::IS_HELI_PART_BROKEN"' # (entity, bool, bool, bool) -> bool
----| '"VEHICLE::IS_THIS_MODEL_A_BOAT"' # (hash) -> bool
----| '"VEHICLE::IS_THIS_MODEL_A_TRAIN"' # (hash) -> bool
+---| '"VEHICLE::IS_THIS_MODEL_A_BOAT"' # (any) -> bool
+---| '"VEHICLE::IS_THIS_MODEL_A_TRAIN"' # (any) -> bool
 ---| '"VEHICLE::IS_VEHICLE_ALARM_ACTIVATED"' # (entity) -> bool
 ---| '"VEHICLE::IS_VEHICLE_A_CONVERTIBLE"' # (entity, bool) -> bool
 ---| '"VEHICLE::IS_VEHICLE_DOOR_FULLY_OPEN"' # (entity, integer) -> bool
 ---| '"VEHICLE::IS_VEHICLE_DRIVEABLE"' # (entity, bool, bool) -> bool
 ---| '"VEHICLE::IS_VEHICLE_EXTRA_TURNED_ON"' # (entity, integer) -> bool
 ---| '"VEHICLE::IS_VEHICLE_IN_BURNOUT"' # (entity) -> bool
----| '"VEHICLE::IS_VEHICLE_MODEL"' # (entity, hash) -> bool
+---| '"VEHICLE::IS_VEHICLE_MODEL"' # (entity, any) -> bool
 ---| '"VEHICLE::IS_VEHICLE_ON_ALL_WHEELS"' # (entity) -> bool
 ---| '"VEHICLE::IS_VEHICLE_SEAT_FREE"' # (entity, integer) -> bool
 ---| '"VEHICLE::IS_VEHICLE_SIREN_AUDIO_ON"' # (entity) -> bool
@@ -2801,10 +4024,10 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"VEHICLE::IS_VEHICLE_WRECKED"' # (entity) -> bool
 ---| '"VEHICLE::LOWER_FORKLIFT_FORKS"' # (entity) -> nothing
 ---| '"VEHICLE::MODIFY_VEHICLE_TOP_SPEED"' # (entity, number) -> nothing
----| '"VEHICLE::REMOVE_VEHICLE_ASSET"' # (integer) -> nothing
+---| '"VEHICLE::REMOVE_VEHICLE_ASSET"' # (any) -> nothing
 ---| '"VEHICLE::REMOVE_VEHICLE_COMBAT_AVOIDANCE_AREA"' # (integer) -> nothing
 ---| '"VEHICLE::REMOVE_VEHICLE_WINDOW"' # (entity, integer) -> nothing
----| '"VEHICLE::REQUEST_VEHICLE_ASSET"' # (hash, integer) -> nothing
+---| '"VEHICLE::REQUEST_VEHICLE_ASSET"' # (any, integer) -> nothing
 ---| '"VEHICLE::REQUEST_VEHICLE_HIGH_DETAIL_MODEL"' # (entity) -> nothing
 ---| '"VEHICLE::RESET_VEHICLE_STUCK_TIMER"' # (entity, integer) -> nothing
 ---| '"VEHICLE::RESET_VEHICLE_WHEELS"' # (entity, bool) -> nothing
@@ -2838,7 +4061,6 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"VEHICLE::SET_RANDOM_BOATS"' # (bool) -> nothing
 ---| '"VEHICLE::SET_RANDOM_TRAINS"' # (bool) -> nothing
 ---| '"VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME"' # (number) -> nothing
----| '"VEHICLE::SET_SPECIAL_FLIGHT_MODE_RATIO"' # (entity, number) -> nothing
 ---| '"VEHICLE::SET_TRAIN_CRUISE_SPEED"' # (entity, number) -> nothing
 ---| '"VEHICLE::SET_TRAIN_SPEED"' # (entity, number) -> nothing
 ---| '"VEHICLE::SET_TRAIN_STOPS_FOR_STATIONS"' # (entity, bool) -> nothing
@@ -2850,7 +4072,6 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"VEHICLE::SET_VEHICLE_AI_CAN_USE_EXCLUSIVE_SEATS"' # (entity, bool) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_ALARM"' # (entity, bool) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_ALLOW_HOMING_MISSLE_LOCKON"' # (entity, bool) -> nothing
----| '"VEHICLE::SET_VEHICLE_ALLOW_HOMING_MISSLE_LOCKON_SYNCED"' # (entity, bool) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_AUTOMATICALLY_ATTACHES"' # (entity, bool, bool) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_BODY_HEALTH"' # (entity, number) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_BURNOUT"' # (entity, bool) -> nothing
@@ -2898,7 +4119,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"VEHICLE::SET_VEHICLE_LIMIT_SPEED_WHEN_PLAYER_INACTIVE"' # (entity, bool) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_LOD_MULTIPLIER"' # (entity, number) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_MAX_SPEED"' # (entity, number) -> nothing
----| '"VEHICLE::SET_VEHICLE_MODEL_IS_SUPPRESSED"' # (hash, bool) -> nothing
+---| '"VEHICLE::SET_VEHICLE_MODEL_IS_SUPPRESSED"' # (any, bool) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_MOD_KIT"' # (entity, integer) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_NOT_STEALABLE_AMBIENTLY"' # (entity, bool) -> nothing
 ---| '"VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY"' # (entity, bool, integer, bool) -> bool
@@ -2922,6 +4143,8 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"VEHICLE::STOP_PLAYBACK_RECORDED_VEHICLE"' # (entity) -> nothing
 ---| '"VEHICLE::SUPPRESS_NEONS_ON_VEHICLE"' # (entity, bool) -> nothing
 ---| '"VEHICLE::TRACK_VEHICLE_VISIBILITY"' # (entity) -> nothing
+---| '"VEHICLE::VINCO_SET_DRIVER_TOP_SPEED"' # (entity, number) -> nothing
+---| '"VEHICLE::VINCO_SET_LEFT_THEN_RIGHT_INDICATOR"' # (entity, bool) -> nothing
 ---| '"VEHICLE::VI_CREATE_VEHICLE_ASYNC"' # (any, any, any, any, any, any, any, any, any, any, any, any, any, integer) -> integer
 ---| '"VEHICLE::_GET_NUM_CARS_FROM_TRAIN_CONFIG"' # (hash) -> hash
 ---| '"VEHICLE::_GET_TRAIN_CAR"' # (entity) -> entity
@@ -2974,7 +4197,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"WEAPON::GET_MAX_AMMO_IN_CLIP"' # (entity, hash) -> integer
 ---| '"WEAPON::GET_PED_AMMO_BY_TYPE"' # (entity, hash) -> integer
 ---| '"WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON"' # (entity, hash) -> hash
----| '"WEAPON::GET_PED_WEAPON_GUID_AT_ATTACH_POINT"' # (entity, integer, integer, bool) -> bool
+---| '"WEAPON::GET_PED_WEAPON_GUID_AT_ATTACH_POINT"' # (entity, any, integer, bool) -> bool
 ---| '"WEAPON::GET_WEAPONTYPE_GROUP"' # (hash) -> hash
 ---| '"WEAPON::GET_WEAPON_OBJECT_FROM_PED"' # (entity) -> entity
 ---| '"WEAPON::GET_WEAPON_OBJECT_TINT_INDEX"' # (entity) -> integer
@@ -2995,7 +4218,7 @@ function vh.draw_arrow3d(x, y, z, heading, options) end
 ---| '"WEAPON::MAKE_PED_DROP_WEAPON"' # (entity, bool, integer, bool, bool) -> entity
 ---| '"WEAPON::MAKE_PED_RELOAD"' # (entity) -> bool
 ---| '"WEAPON::SET_ALLOW_ANY_WEAPON_DROP"' # (entity, bool) -> nothing
----| '"WEAPON::SET_AMMO_IN_CLIP"' # (entity, hash, integer) -> bool
+---| '"WEAPON::SET_AMMO_IN_CLIP"' # (entity, any, integer) -> bool
 ---| '"WEAPON::SET_CURRENT_PED_VEHICLE_WEAPON"' # (entity, hash) -> bool
 ---| '"WEAPON::SET_CURRENT_PED_WEAPON"' # (entity, hash, bool, integer, bool, bool, integer) -> nothing
 ---| '"WEAPON::SET_CURRENT_PED_WEAPON_BY_GUID"' # (entity, any, bool, integer, bool, bool, integer) -> nothing

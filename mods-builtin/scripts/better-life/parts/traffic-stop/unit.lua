@@ -10,8 +10,11 @@
 return function(vh, H)
   local n, S = H.n, H.S
   local function log(...) H.log(string.format(...)) end
-  local CARS = {{"stanierg2", 0x8BDE041C}, {"buffalo6", 0x845C4327}}      -- the plain car and its police look
-  local PEOPLE = {"s_m_x_ca_policeambient_00", "s_f_x_ca_policeambient_00", "s_m_x_vb_policeambient_00", "s_f_x_vb_policeambient_00"}
+  -- The look 0x8BDE041C is the county's: "SHERIFF, LUMMOX COUNTY" stands on the doors (seen on 2026-12-26 and 27). Its officers are the lx ones;
+  -- until then those of two cities sat in it, in one car even. What is on the other look nobody has seen yet.
+  local COUNTY = {"s_m_x_lx_policeambient_00", "s_f_x_lx_policeambient_00"}
+  local CARS = {{"stanierg2", 0x8BDE041C, COUNTY}, {"buffalo6", 0x845C4327}}      -- the plain car and its police look
+  local PEOPLE = {"s_m_x_ca_policeambient_00", "s_f_x_ca_policeambient_00"}
   local FAST, CALM = 1074528293, 786603          -- the ways of driving of City services: overtakes; the traffic rules
   local GAP = 9.0                                -- metres from the middle of your car to the middle of theirs
   local ESCORT, DRIVE, ENTER = "TASK::TASK_VEHICLE_ESCORT", "TASK::TASK_VEHICLE_DRIVE_TO_COORD", "TASK::TASK_ENTER_VEHICLE"
@@ -90,7 +93,7 @@ return function(vh, H)
     for _, p in ipairs({u.officer or false, u.partner or false}) do
       if p then
         if not there(p) then return "an officer is gone" end
-        if not alive(p) then return "an officer is dead" end
+        if n("ENTITY::IS_ENTITY_DEAD", p) then return "an officer is dead" end      -- that they are there was asked in the line above
       end
     end
     if n("PED::IS_PED_RAGDOLL", u.officer) then
@@ -115,32 +118,45 @@ return function(vh, H)
     if not lane and same < -0.3 then return way + math.pi end
   end
   local TRIES = {{60, 110}, {40, 75}, {90, 150}}      -- metres. A patrol car has one right way only, so another try takes another distance
-  local function behind(car, try)                -- a place on your half behind you which you do not see: it, its way, how far, how it was found
+  -- S.approach looks behind the CAMERA, what counts here is behind your CAR: after a bend those are two streets. Its one proposal was then
+  -- refused and no other asked for: four of five times on 2026-12-27, 11:54, while the car fell back to 253 m. So the road straight behind
+  -- your car is asked as well, and for a car that was left behind first, the nearest place before the others.
+  local function behind(car, try)                -- a place on your half behind you which you do not see: it, its way, how far, how it was found; or nil and why
     local p, h = pos(car), heading(car)
     local lane = half(p, h)
+    local why = "no road there"
     local function good(r, way)
       local away = flat(r, p)
       local back = (math.sin(h) * (r.x - p.x) - math.cos(h) * (r.y - p.y)) / math.max(1, away)      -- 1: straight behind you
       way = along(way, h, lane)
       if way and back > 0.5 and away >= 38 and away <= 150 and math.abs(r.z - p.z) < 15 and not S.seen(r) then return r, way, away, lane and "on your half" or "one direction for both" end
+      why = string.format("%.0f m away, %s", away, not way and "its lane does not lead your way" or back <= 0.5 and "not behind your car" or (away < 38 or away > 150) and "too near or too far" or math.abs(r.z - p.z) >= 15 and "another level" or "you would see it")
     end
     local near, far = table.unpack(TRIES[try])
-    if lane then
-      local r, way = S.approach({x = lane.x, y = lane.y, z = p.z}, near, far)
-      if r then return good(r, way) end
-      return nil
-    end
-    for _, d in ipairs({(near + far) / 2, near, far}) do      -- S.approach would begin ahead of you here, where the only direction leads to you
-      local r, way = road({x = p.x + math.sin(h) * d, y = p.y - math.cos(h) * d, z = p.z}, 30)
-      if r then
-        local a, b, c, how = good(r, way)
-        if a then return a, b, c, how end
+    local function straight()
+      for _, d in ipairs(try > 1 and {near, (near + far) / 2, far} or {(near + far) / 2, near, far}) do
+        local r, way = road({x = p.x + math.sin(h) * d, y = p.y - math.cos(h) * d, z = p.z}, 30)
+        if r then
+          local a, b, c, how = good(r, way)
+          if a then return a, b, c, how end
+        end
       end
     end
+    local function round()                       -- only with a lane of yours: where the only direction leads to you it would begin ahead of you
+      if not lane then return end
+      local r, way = S.approach({x = lane.x, y = lane.y, z = p.z}, near, far)
+      if r then return good(r, way) end
+    end
+    for _, look in ipairs(try > 1 and {straight, round} or {round, straight}) do
+      local a, b, c, how = look()
+      if a then return a, b, c, how end
+    end
+    return nil, why
   end
   local function person(u, i, place, way)        -- one of them; nil when the game makes none
-    for k = 0, #PEOPLE - 1 do
-      local key = vh.find_model(PEOPLE[(u.first + i + k) % #PEOPLE + 1])
+    local list = u.people or PEOPLE
+    for k = 0, #list - 1 do
+      local key = vh.find_model(list[(u.first + i + k) % #list + 1])
       local p = key and some(vh.spawn_ped(key, {x = place.x, y = place.y, z = place.z + 0.6}, way))
       if p then
         n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", p, true, true)
@@ -157,11 +173,12 @@ return function(vh, H)
       if e then
         n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", e, true, true)
         try("_UNNAMED::_APPLY_VEHICLE_PRESET_BY_HASH", e, m[2])
-        u.model = m[1]
+        u.make, u.model, u.people = m, m[1], m[3] and vh.find_model(m[3][1]) and m[3] or nil
         return e
       end
     end
   end
+  local wheels = load(vh.read_file("wheels.lua"), "=wheels")()(vh, function(...) return n(...) end)      -- does it stand, and does it roll
   local function fail(u, why)
     u.why = why
     M.over(u, why)
@@ -177,7 +194,11 @@ return function(vh, H)
         if u.state == "gone" then return end
         if not there(target) then return fail(u, "your car is gone") end
         place, way, away, how = behind(target, 1)
-        if place then break end
+        if place then
+          -- You came along there a moment ago. Where the ground is not loaded all the same, the next two looks may find another place.
+          u.bare = (u.bare or 0) + 1
+          if u.bare > 2 or wheels.loaded(place) then break end
+        end
         vh.wait(1500)
       end
       if u.state == "gone" then return end
@@ -200,13 +221,14 @@ return function(vh, H)
       if not u.driver then return fail(u, "no officer could be placed") end
       n("PED::SET_DRIVER_ABILITY", u.driver, 1.0)
       n("PED::SET_DRIVER_AGGRESSIVENESS", u.driver, 0.5)
-      n("VEHICLE::SET_VEHICLE_ENGINE_ON", e, true, true, false)
-      n("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", e, true, 0, false)
+      local stands = wheels.down(e, place, way)
+      if u.state == "gone" then return end
+      if not there(e) then return fail(u, "the patrol car is gone") end
       local fast = math.min(25.0, speed(target))
       if fast > 3 then n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", e, fast + 0.0, false) end
       u.state = "driving"
       u.begin = {away = away, off = math.deg(math.acos(math.max(-1, math.min(1, math.cos(way - heading(target)))))), how = how}
-      log("patrol car: %s with %d officer(s) placed %.0f m behind you, %s, its lane %.0f degrees off your way, you drive %.0f m/s", u.model, u.partner and 2 or 1, away, how, u.begin.off, speed(target))
+      log("patrol car: %s with %d officer(s) placed %.0f m behind you, %s, its lane %.0f degrees off your way, you drive %.0f m/s, %s", u.model, u.partner and 2 or 1, away, how, u.begin.off, speed(target), stands and "on its wheels" or "NOT on its wheels")
     end)
     return u
   end
@@ -215,12 +237,13 @@ return function(vh, H)
   local function closer(u, target)               -- stuck or left behind: once more onto the road behind you, never before your eyes
     if u.moved >= 2 or S.seen(pos(u.car)) and flat(pos(u.car), pos(target)) < 150 then return false end
     local place, way, away, how = behind(target, u.moved + 2)
-    if not place then return false end
+    if not place then log("patrol car: not put nearer: %s", way) return false end
     u.moved = u.moved + 1
     loose(u)
     n("ENTITY::SET_ENTITY_COORDS", u.car, {x = place.x, y = place.y, z = place.z + 0.5}, false, false, false, false, -1.0)
     n("ENTITY::SET_ENTITY_HEADING", u.car, way)
     n("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", u.car, true, 0, false)
+    wheels.wake(u.car)
     local fast = math.min(25.0, speed(target))
     if fast > 3 then n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", u.car, fast + 0.0, false) end
     u.told, u.best = nil, nil
@@ -234,18 +257,53 @@ return function(vh, H)
     try("TASK::SET_DRIVE_TASK_DRIVING_STYLE", u.driver, style)
     try("TASK::SET_DRIVE_TASK_CRUISE_SPEED", u.driver, fast + 0.0)
   end
+  -- It has not rolled since it was put there: woken, then another one behind you, with the same two in it. True: it is being changed.
+  local function rolls(u, now, target)
+    local still = wheels.stands(u, now, function(text) log("patrol car: %s", text) end)
+    if still == "wake" then
+      log("patrol car: has not moved: woken, and told to drive once more: %s", wheels.state(u.car, u.driver))
+      wheels.wake(u.car)
+      u.told = nil
+    elseif still == "other" and (u.changed or 0) < 2 and not (S.seen(pos(u.car)) and flat(pos(u.car), pos(target)) < 150) then
+      u.changing, u.changed = true, (u.changed or 0) + 1
+      vh.after(0, function()
+        local function gone() return u.state ~= "driving" or not there(target) end
+        local place, way, away
+        if not gone() then place, way, away = behind(target, 2) end
+        local who = {{u.driver, -1}}
+        if u.officer ~= u.driver then who[2] = {u.officer, 0} end
+        local e, make
+        if place then e, make = wheels.other(u.make, u.changed >= 2 and CARS or nil, place, way, who, gone) end
+        if e then
+          local old = u.car
+          u.car, u.fixed, u.held, u.make, u.model = e, false, false, make, make[1]
+          if there(old) then vh.delete(old) end
+          local stands = wheels.down(e, place, way)
+          local fast = math.min(25.0, there(target) and speed(target) or 0)
+          if fast > 3 and there(e) then n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", e, fast + 0.0, false) end
+          u.told, u.best = nil, nil
+          log("patrol car: does not roll: another one put %.0f m behind you, %s", away, stands and "on its wheels" or "NOT on its wheels")
+        else log("patrol car: does not roll, and there is no place for another one") end
+        u.changing = false
+      end)
+      return true
+    end
+  end
   function M.tail(u, now, target)                -- answers how far it is behind you
+    local d = flat(pos(u.car), pos(target))
+    if u.changing or d > 35 and rolls(u, now, target) then return d end
     loose(u)
     u.held = false
-    local d, mine = flat(pos(u.car), pos(target)), speed(target)
+    local mine = speed(target)
     local fast = math.max(9, math.min(50, mine + (d > 60 and 14 or d > 25 and 7 or 1.5)))
     u.way = u.way or "escort"
-    if not u.best or d < u.best - 6 or d < 35 then u.best, u.bestAt = d, now end
+    if not u.best or d < u.best - 6 or d < 35 then u.best, u.bestAt, u.from = d, now, pos(u.car) end
     if now - u.bestAt > 8000 then                -- no nearer for eight seconds: the other way to drive, then another place
-      u.bestAt = now
+      local here = pos(u.car)
       u.way = u.way == "escort" and "drive" or "escort"
-      u.told = nil
-      log("patrol car: %.0f m and no nearer, it tries %s", d, u.way)
+      log("patrol car: %.0f m and no nearer, it tries %s; it drives %.1f m/s (told %.0f), you %.1f; %.0f m from where it was %.0f s ago, %s", d, u.way, speed(u.car), u.fast or 0, mine,
+        u.from and flat(here, u.from) or 0, (now - u.bestAt) / 1000, carOf(u.driver) == u.car and "its driver is in it" or "NOBODY DRIVES IT")
+      u.bestAt, u.from, u.told = now, here, nil
       if d > 110 then closer(u, target) end
     end
     if u.way == "escort" then
@@ -255,8 +313,11 @@ return function(vh, H)
   end
   function M.park(u, now, target)                -- you stand: up to you and halt. true, nil (on the way) or "no"
     if u.fixed then return true end
-    local c, spot = pos(u.car), at(target, 0, -GAP)
-    local d, away = flat(c, spot), flat(c, pos(target))
+    local c = pos(u.car)
+    local away = flat(c, pos(target))
+    if u.changing or away > 35 and rolls(u, now, target) then return nil end
+    local spot = at(target, 0, -GAP)
+    local d = flat(c, spot)
     if u.told ~= "park" then u.parkAt, u.best, u.bestAt = u.parkAt or now, nil, now end
     if d < 3.5 or away < GAP + 2.5 or away < (u.near or 0) then
       hold(u)
@@ -280,7 +341,7 @@ return function(vh, H)
 
   -- ---------------------------------------------------------------- on foot
   local function face(p, to) n("TASK::TASK_TURN_PED_TO_FACE_ENTITY", p, to, 1800, 0.0, 0.0, 0.0) end
-  local function walk(p, to) n("TASK::TASK_GO_TO_COORD_ANY_MEANS", p, {x = to.x, y = to.y, z = to.z}, 1.2, nil, false, 0, -1.0) end
+  local function walk(p, to) n("TASK::TASK_GO_TO_COORD_ANY_MEANS_EXTRA_PARAMS", p, {x = to.x, y = to.y, z = to.z}, 1.2, nil, false, 0, -1.0, 9999.0, 20.0, 0, -1.0) end
   local function off(p, to)                      -- by how many degrees somebody looks past a place
     local a, h = pos(p), heading(p)
     local want = math.atan(-(to.x - a.x), to.y - a.y)

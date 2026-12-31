@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "../hook/inner.h"
+#include "../hook/layers_known.h"
 #include "../hook/overlay.h"
 #include "../hook/pointer.h"
 #include "../menu/features/small.h"
@@ -53,6 +54,8 @@ void say(const char* format, ...) {
 const std::wstring& homeFolder() { return g_home; }
 uint8_t* gameBase() { return nullptr; }
 uint64_t gameSize() { return 0; }
+uint64_t sinceLastTick() { return 1; }
+bool startScreenWished() { return false; }
 }  // namespace vinco
 
 static int said(const std::string& part) {
@@ -195,6 +198,12 @@ static void scheduleRules() {
     away.inFront = false;
     p = s.round(away, t += 40'000);
     check("another program in front: hidden in the same round", !p.show && p.paint == Paint::nothing && s.wait(t) == 250'000);
+    away.stays = true;
+    check("another program in front, but a page that stays: shown", s.round(away, t += 1000).show);
+    away.items = false;
+    check("nothing to show: hidden all the same", !s.round(away, t += 1000).show);
+    away.items = true, away.stays = false;
+    s.round(away, t += 1000);
     p = s.round(sized, t += 1000);
     check("back, nothing changed: shown without painting", p.show && p.paint == Paint::nothing && !s.owes());
     s.round(away, t += 1000);
@@ -303,6 +312,20 @@ static std::string colours(overlay::DirectLists& d) {
     return all;
 }
 
+static void staysRules() {
+    overlay::Stays s;
+    check("stays: a tick that says nothing hands its list over", !s.end(1000));
+    s.ask();
+    check("stays: one that waits leaves the picture", s.end(1010));
+    check("stays: only for the tick it was said in", !s.end(1020));
+    uint64_t now = 2000;
+    int kept = 0;
+    for (; now < 9000; now += 100) s.ask(), kept += s.end(now);
+    check("stays: three seconds in a row, then no longer", kept == 30, std::to_string(kept));
+    check("stays: a whole one in between", !s.end(now));
+    s.ask(), s.ask();
+    check("stays: and it may wait again", s.end(now + 10));
+}
 static void directRules() {
     {
         overlay::DirectLists d;
@@ -730,7 +753,9 @@ static void windowCases() {
     const int picture = overlay::textureBitmap();
     const Image blue = chequer(0xFF2040C0, 0xFFE0E0E0), red = chequer(0xFFC04020, 0xFF000000);
     check("a picture from memory", picture >= 0 && overlay::textureUpdate(picture, blue.px.data(), blue.w, blue.h) && !overlay::textureUpdate(picture + 1, blue.px.data(), blue.w, blue.h));
-    g_stage.open();
+    vinco::PainterOptions how;
+    how.target = g_missing ? 3 : 0;  // without DXGID3D10CreateDevice the plain painter draws, so it makes the picture to compare with, too
+    g_stage.open(how);
     g_stagePicture = g_stage.memory();
     g_stage.fill(g_stagePicture, blue);
 
@@ -747,11 +772,7 @@ static void windowCases() {
     check("whoever waits for the first picture before a plugin is loaded goes on when it is painted, or when there will never be one", msNow() - waits < 10'000, number(msNow() - waits));
     if (g_missing) {
         waitFor([] { return said("DXGID3D10CreateDevice") > 0; });
-        check("a Wine whose dxgi.dll ends the process: no drawing, and one line says so", said("DXGID3D10CreateDevice") == 1 && waitFor([] { return !overlay::threadId(); }) >= 0);
-        tick([&] { page(ToHook{}, 1, picture); });
-        overlay::mouseMode(1), overlay::sharp(1), overlay::notify("hello"), overlay::textureFree(picture), overlay::directBegin(), overlay::directEnd(), overlay::resetAfterPlugin();
-        check("all functions stay callable", !overlay::ourWindow() && !overlay::mousePosition(&x, &y));
-        return;
+        check("a Wine whose dxgi.dll ends the process: the plain painter draws, and one line says so", said("DXGID3D10CreateDevice") == 1);
     }
     check("the thread runs", waitFor([] { return overlay::threadId() != 0; }) >= 0 && overlay::threadId() != GetCurrentThreadId());
     check("it finds the game's window", waitFor([&] { return overlay::gameWindow() == first && said("windowtest game") > 0; }) >= 0 && said("windowtest game") == 1);
@@ -901,6 +922,23 @@ static void windowCases() {
         const auto direct = [](auto to) { to.rect(0.2f, 0.3f, 0.4f, 0.1f, 0x40C0FFFF); };
         so = so && matches("a list of a thread shows meanwhile, without any tick", direct, {}, [&] { overlay::directBegin(), direct(ToHook{}), overlay::directEnd(); }) &&
              check("on a window that is there", waitFor([&] { return overlay::directBegin(), direct(ToHook{}), overlay::directEnd(), visible(); }) >= 0);
+        // a page of the start or a load: it stays over the game's window, under that of the program in front (2026-12-30)
+        const auto page = [&](bool stays) {
+            overlay::directBegin(), direct(ToHook{});
+            if (stays) overlay::directStays();
+            overlay::directEnd();
+        };
+        const auto topmost = [] { return (GetWindowLongPtrW(overlay::ourWindow(), GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
+        const auto behind = [&] { return visible() && !topmost() && GetWindow(first, GW_HWNDPREV) == overlay::ourWindow(); };
+        g_front = GetDesktopWindow();
+        so = so && check("another program in front: a page that says nothing goes away", waitFor([&] { return page(false), !visible(); }) >= 0) &&
+             (g_wine ? check("under Wine one that stays goes, too: windows cannot be put there in order", waitFor([&] { return page(true), !visible(); }) >= 0)
+                     : check("one that stays lies right over the game's window, no longer on top of all", waitFor([&] { return page(true), behind(); }) >= 0));
+        int lost = 0;
+        for (int i = 0; i < 20; ++i) page(true), Sleep(20), lost += g_wine ? visible() : !behind();
+        so = so && check("and stays there", lost == 0, std::to_string(lost));
+        g_front = first, overlay::gameInFront();
+        so = so && check("the game in front again: on top of all", waitFor([&] { return page(true), visible() && topmost(); }) >= 0);
         overlay::directBegin(), overlay::directEnd();
     }
     draw(6);
@@ -1215,6 +1253,34 @@ static bool runThere(const wchar_t* desktop, const std::wstring& arguments, DWOR
     return true;
 }
 
+// Issue 16: a layer that gives its picture to the first visible window of the process finds ours, for ours lies on top. So ours is hidden there.
+static HWND firstVisible() {
+    HWND found = nullptr;
+    EnumWindows([](HWND w, LPARAM to) -> BOOL {
+        DWORD process = 0;
+        GetWindowThreadProcessId(w, &process);
+        if (process != GetCurrentProcessId() || !IsWindowVisible(w)) return TRUE;
+        *reinterpret_cast<HWND*>(to) = w;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&found));
+    return found;
+}
+static void firstWindowRules() {
+    const auto waits = [](const wchar_t* program) { return vhlayers::windowWaits(vhlayers::byProgram(program)); };
+    check("first window: VIctory, Bogdy, in any letters", waits(L"victory-amd.exe") && waits(L"VICTORY.EXE") && waits(L"bogdy.exe") && waits(L"yotikz.exe"));
+    check("first window: not VODKA, Tequila or the NVIDIA one", !waits(L"vodka.exe") && !waits(L"tequila.exe") && !waits(L"bogdy-engine.exe"));
+    check("first window: careful where nobody knows", waits(L"larp.exe") && waits(L"darner.exe") && waits(L"new.exe") && waits(L""));
+    // Far off the screen and never active: nobody sees them.
+    const HWND game = CreateWindowExW(WS_EX_NOACTIVATE, L"Static", L"game", WS_POPUP, -31000, -31000, 640, 360, nullptr, nullptr, nullptr, nullptr);
+    const HWND mine = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_TRANSPARENT, L"Static", L"ours", WS_POPUP, -31000, -31000, 640, 360, game, nullptr, nullptr, nullptr);
+    constexpr UINT kShow = SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+    SetWindowPos(game, nullptr, 0, 0, 0, 0, kShow | SWP_NOZORDER);
+    check("first window: the game's, while ours is hidden", game && firstVisible() == game);
+    SetWindowPos(mine, HWND_TOPMOST, 0, 0, 0, 0, kShow | SWP_NOOWNERZORDER);
+    check("first window: ours, once it is shown: the reason for the rule", mine && firstVisible() == mine);
+    DestroyWindow(mine), DestroyWindow(game);
+}
+
 int wmain(int argc, wchar_t** argv) {
     bool here = false;
     for (int i = 1; i < argc; ++i) {
@@ -1236,7 +1302,9 @@ int wmain(int argc, wchar_t** argv) {
     scheduleRules();
     ownerRules();
     statisticsRules();
+    staysRules();
     directRules();
+    firstWindowRules();
     const std::wstring name = L"vinco-windowtest-" + std::to_wstring(GetCurrentProcessId());
     const HDESK desktop = CreateDesktopW(name.c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
     if (check("a desktop of its own", desktop != nullptr, number(GetLastError()))) {

@@ -1,8 +1,11 @@
--- What becomes of somebody who was arrested. The same file in Police Supremacy, Street life, City traffic, Conversations, Police duty and
--- Partner (tests/arrest_copies_test.py compares them): change it in one place, copy it to the others.
+-- What becomes of somebody who was arrested. The same file in Police Supremacy, Street life, City traffic, Conversations, Police duty,
+-- Partner and Crime scene (tests/arrest_copies_test.py compares them): change it in one place, copy it to the others.
 -- The patrol car of City services is asked first (events "suspect_ready", "suspect_state", "suspect_drop"). When it cannot come, the
 -- officer who is there leads them off on foot; without one they walk off. Nobody is left standing, and nobody of a mission is touched.
 --   (out of their car >) asked > waiting / coming > near > here > taken          or  > foot > done
+-- You cuffed them yourself and no officer is there: they stay where they are, in their cuffs, and the car is asked three times more (state
+-- "again"). Until 2026-12-25 they strolled off before your eyes when it did not get through.
+-- A passer-by who cannot leave their posture is not taken: seen twice before the arrest, or for four seconds after it began.
 -- Whoever the game calls cuffed also wears handcuffs that are seen (cuffs.lua beside this file), until they come off, in the patrol car too;
 -- in Police Supremacy so do you when City services takes you to the station. In testing.
 
@@ -10,7 +13,10 @@ return function(vh, H)                           -- H: n = the mod's native call
   local n = H.n
   local ANSWER, HOLD, MOST, FOOT_MOST = 1500, 8000, 300000, 90000
   local ARREST_MOST, OUT_MOST = 20000, 15000     -- the officer has this long for the arrest itself; they have this long to get out of a car
+  local AGAIN, ALONE_MOST = 20000, 240000        -- until the car is asked again; as long as they stand there without an officer
   local RAN, RAN_LOOSE, AWAY, LOST = 40, 120, 45, 250      -- metres
+  local STIFF = 4000                             -- ms somebody may seem to be stuck in a posture before they are let go
+  local stiff = {}                               -- tostring(ped) -> when they were first seen stuck
   local list, timer = {}, nil
   local M = {last = "none yet"}
   local cuffs                                    -- without the file, or without the permission "spawn", none are seen and all else is the same
@@ -33,6 +39,10 @@ return function(vh, H)                           -- H: n = the mod's native call
   local function carOf(p) local c = n("PED::GET_VEHICLE_PED_IS_USING", p, false) return c ~= 0 and c or nil end
   local function me() local p = n("PLAYER::PLAYER_PED_ID") return p ~= 0 and p or nil end
   local function note(c, text) M.last = text; H.log("arrest: " .. text .. string.format(" (%.0f s)", (vh.ticks() - c.start) / 1000)) end
+
+  -- Some people of the street cannot leave the posture they are in: they never lift their hands and slide along sitting. The game says of
+  -- them that they use a posture and are not active in it. On the way out of a posture that may hold for a moment, too, so one look is not enough.
+  local function rigid(p) return n("PED::IS_PED_USING_ANY_SCENARIO", p, false) == true and n("TASK::IS_PED_ACTIVE_IN_SCENARIO", p, false) == false end
 
   local function wander(p)
     if not alive(p) then return end
@@ -84,6 +94,7 @@ return function(vh, H)                           -- H: n = the mod's native call
     local o, p = officer(c), c.ped
     if carOf(p) then return n("TASK::TASK_LEAVE_ANY_VEHICLE", p, 0, 0) end
     if not o then
+      if n("TASK::IS_PED_CUFFED", p) then n("TASK::TASK_STAND_STILL", p, 13000) return end      -- in cuffs nobody strolls off: they stand there until you go
       if not c.alone then c.alone = true; n("TASK::CLEAR_PED_TASKS", p, false, false); wander(p) end
       return
     end
@@ -96,15 +107,23 @@ return function(vh, H)                           -- H: n = the mod's native call
     end
     n("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY", p, o, {x = 0.7, y = 0.4, z = 0.0}, 1.4, -1, 1.0, true, false, false, false, false)
   end
-  local function onFoot(c, why)
+  local function onFoot(c, why, last)            -- last: asking again does not help
     if c.state == "foot" then return end
     if c.asking then c.asking = false; vh.emit("suspect_drop", {who = c.who}) end
     if c.refused and c.refused(why) then         -- the mod has a way of its own
       note(c, "no patrol car: " .. why)
       return done(c, c.held and "walks" or "ran")
     end
+    local stays = not officer(c) and n("TASK::IS_PED_CUFFED", c.ped) == true
+    if stays and not last and (c.again or 0) < 3 then
+      c.again = (c.again or 0) + 1
+      c.state, c.since, c.holdAt = "again", vh.ticks(), nil
+      if c.again == 1 then vh.notify("Police: no car gets through to them. They wait here in cuffs, and one is asked again") end
+      return note(c, "waits in cuffs, the car is asked again: " .. why)
+    end
     c.state, c.since, c.leadAt = "foot", vh.ticks(), nil
-    note(c, (officer(c) and "led away on foot: " or "walked off: ") .. why)
+    if stays then vh.notify("Police: nobody can fetch them. When you go, they are let go") end
+    note(c, (officer(c) and "led away on foot: " or stays and "stands there in cuffs: " or "walked off: ") .. why)
     n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", c.ped, true)
     c.held = true
   end
@@ -118,12 +137,23 @@ return function(vh, H)                           -- H: n = the mod's native call
     if not there(p) then note(c, "they are gone") return done(c, "ran") end
     if n("ENTITY::IS_ENTITY_DEAD", p) then note(c, "they died") return done(c, "ran") end
     if vh.has("mission") and vh.mission() == true then note(c, "let go: a mission runs") return done(c, "walks") end
-    cuffed(p)
+    local bound = cuffed(p)
+    if c.stiff and (bound or not rigid(p)) then c.stiff, stiff[c.who] = nil, nil end
+    if c.stiff and now - c.stiff >= STIFF then   -- no order reaches them: nobody is led off sitting
+      note(c, "they cannot leave their posture, let go")
+      local own = c.refused and c.refused("they cannot leave their posture")
+      return done(c, own and not c.held and "ran" or "walks")
+    end
     local d = my and flat(pos(my), pos(p)) or LOST
     if d > LOST and c.state ~= "here" then note(c, "you left them behind") return done(c, "walks") end
     if c.state == "foot" then
-      if now - c.since > FOOT_MOST or d > AWAY and not n("ENTITY::IS_ENTITY_ON_SCREEN", p) then return done(c, "walks") end
+      if now - c.since > (officer(c) and FOOT_MOST or ALONE_MOST) or d > AWAY and not n("ENTITY::IS_ENTITY_ON_SCREEN", p) then return done(c, "walks") end
       return lead(c, now)
+    end
+    if c.state == "again" then
+      if now - c.start > MOST then return onFoot(c, "it took too long", true) end
+      if now - c.since > AGAIN then return ask(c) end
+      return hold(c, now)
     end
     if c.state == "out" then
       if not carOf(p) then return ask(c) end
@@ -131,8 +161,8 @@ return function(vh, H)                           -- H: n = the mod's native call
       if now - (c.leadAt or -99999) > 5000 then c.leadAt = now; n("TASK::TASK_LEAVE_ANY_VEHICLE", p, 0, 0) end
       return
     end
-    if c.state == "asked" and now - c.askedAt > ANSWER then return onFoot(c, "City services is off") end
-    if now - c.start > MOST then return onFoot(c, "it took too long") end
+    if c.state == "asked" and now - c.askedAt > ANSWER then return onFoot(c, "City services is off", true) end
+    if now - c.start > MOST then return onFoot(c, "it took too long", true) end
     if c.state == "here" then return end         -- the officer of the patrol car has them
     if flat(pos(p), c.at) > (c.loose and not c.held and RAN_LOOSE or RAN) then note(c, "they ran") return done(c, "ran") end
     if c.loose and c.state ~= "near" then return end
@@ -180,7 +210,14 @@ return function(vh, H)                           -- H: n = the mod's native call
     return c
   end
   function M.take(ped, o)
+    local key, now, bad = tostring(ped), vh.ticks(), false
+    if not (o and o.mine) and alive(ped) and not n("TASK::IS_PED_CUFFED", ped) and rigid(ped) then      -- somebody in cuffs is never refused
+      for k, at in pairs(stiff) do if now - at > 120000 then stiff[k] = nil end end
+      bad, stiff[key] = true, stiff[key] or now
+      if now - stiff[key] >= 1000 then H.log("arrest: they cannot leave their posture, not taken") return false end
+    end
     local c = add(ped, o or {})
+    if c and bad then c.stiff = now end
     if c and not carOf(ped) then ask(c) end
     return c ~= false
   end
@@ -188,8 +225,21 @@ return function(vh, H)                           -- H: n = the mod's native call
     local c = add(ped, o or {})
     if not c then return false end
     c.refused = nil
-    onFoot(c, why)
+    onFoot(c, why, true)
     return true
+  end
+  -- The mod looks after them itself again: the car is called off, and nobody is let go. -> the officers who were with them, or nil
+  function M.give(ped)
+    for i, c in ipairs(list) do
+      if c.ped == ped then
+        table.remove(list, i)
+        if #list == 0 and timer then vh.cancel(timer); timer = nil end
+        if c.asking then c.asking = false; vh.emit("suspect_drop", {who = c.who}) end
+        c.over = true
+        note(c, "taken over by you")
+        return c.cops
+      end
+    end
   end
   function M.cuffed(ped) if cuffs and alive(ped) then cuffs.on(ped) end end    -- the mod cuffed somebody itself and hands them over later
   if H.from == "police-supremacy" then           -- your own arrest: City services cuffs you and says how it goes, every three seconds
@@ -207,7 +257,7 @@ return function(vh, H)                           -- H: n = the mod's native call
     return false
   end
   function M.state(ped) for _, c in ipairs(list) do if c.ped == ped then return c.state end end end
-  local WORDS = {out = "gets out of the car", asked = "the patrol car is asked", waiting = "waits for the patrol car", coming = "the patrol car is coming", near = "the officer gets out", here = "is put into the car"}
+  local WORDS = {again = "waits in cuffs, the car is asked again", out = "gets out of the car", asked = "the patrol car is asked", waiting = "waits for the patrol car", coming = "the patrol car is coming", near = "the officer gets out", here = "is put into the car"}
   function M.text()                              -- one line for the mod's page
     local c = list[#list]
     if not c then return M.last end

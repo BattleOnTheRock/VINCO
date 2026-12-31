@@ -90,6 +90,12 @@ int main() {
         check("now: the weather in its corner is a place like any other", p.is.moved[WEATHER] && p.is.spots[WEATHER].x > .8f && p.is.spots[WEATHER].y > .5f);
         check("now: the story values stand beside what there is to choose", p.dial == DIAL_MIDDLE && p.put[STORY] && vhiface::beside(p, p.is.choice)[STORY] && !vhiface::beside(p, choiceOf(GAME))[STORY]);
 
+        check("now: files from before the trip computer and the looks of the navigation: off, and the banner", !p.trip && p.nav == NAV_BANNER && !vhiface::beside(p, p.is.choice)[TRIP] && p.size[NAV].w == kFull[NAV].w);
+        const vhiface::Present newer = vhiface::present(Lines::of(rows + "choice\tDisplay\tTrip computer widget\t1\nchoice\tDisplay\tNavigation look\t2\n"), Lines::of(places), true, "", none);
+        check("now: the trip computer stands beside what there is to choose, the navigation has the size of its look",
+              newer.trip && vhiface::beside(newer, newer.is.choice)[TRIP] && !vhiface::beside(newer, choiceOf(GAME))[TRIP] && newer.nav == NAV_CARD &&
+                  std::fabs(newer.size[NAV].w - kNavSizes[NAV_CARD].w) < 1e-6f && std::fabs(newer.size[TRIP].h - kTripSizes[0].h) < 1e-6f);
+
         vhiface::Interface waits;
         waits.known = true, waits.choice = choiceOf(HELP), waits.apply = 2, waits.applied = 1;
         const vhiface::Present next = vhiface::present(Lines::of(rows), Lines::of(places), true, "", waits);
@@ -114,9 +120,9 @@ int main() {
         bool each = true;
         for (int k = 0; k < kCount; ++k) {
             const int part = vhiface::partOfWidget(k);
-            each = each && (part < 0 ? (k == STORY || k == MOD_METERS) : kParts[part].widget == k);
+            each = each && (part < 0 ? (k == STORY || k == MOD_METERS || k == TRIP) : kParts[part].widget == k);
         }
-        check("every display but the story values and the mod meters is a part to choose", each);
+        check("every display but the story values, the mod meters and the trip computer is a part to choose", each);
     }
     return vtest::finish("interfacefiletest");
 }

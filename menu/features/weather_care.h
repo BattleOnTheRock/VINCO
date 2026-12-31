@@ -13,8 +13,15 @@ namespace vinco::weather {
 // ---- Setting a weather ------------------------------------------------------------------------------------------------
 bool set(uint32_t hash, uint64_t now);   // at once, and it stays
 void keep(uint32_t hash, uint64_t now);  // each tick while it is to be kept: set again when the game holds something else
+bool once(uint32_t hash, uint64_t now);  // at once, and from there the game goes on as it likes
+void letGoOn();                          // one that was kept is kept no longer: it is there still, and the game goes on from it
 void back(uint64_t now);                 // everything as the game has it: weather, rain, wind
 bool owned();                            // set here and not given back
+// A weather that belongs to something else and goes with it (the dense sky of the snow). The player comes first: a weather that is held already, one that is set
+// meanwhile, and "let the game choose" while it is here all take its place, until lendBack(). Each tick; false: the player's own has it.
+bool lend(uint32_t hash, uint64_t now, bool playerHolds);
+void lendBack();                         // the weather that was there before goes on from here. Only when ours is still there; again does no harm
+bool lent();
 uint32_t held();                         // what the game made of the last one (it maps some kinds to others); 0 none, or not named yet
 
 constexpr int kRainKinds = 6;
@@ -27,6 +34,9 @@ void tickRain(int nightVisionLook, uint64_t now);  // each tick; the number of t
 Rows changed(Rows rows, uint64_t now);  // the row "Fix game weather" was pressed
 Rows tick(Rows rows, uint64_t now);     // each tick
 std::string status(const Rows& rows, uint64_t now);
+// Its first part alone, for where the rest has no room: the season and the story's, or why they are not known. Asks the game for far less
+// than status(), which looks at the mission, the layer and the counts for words nobody reads there.
+std::string seasonText(uint64_t now);
 constexpr const char* kStatusDot = "  \xC2\xB7  ";  // between its parts; the first one is the season
 bool ready();                           // the game's weather is where we know it; reads only
 

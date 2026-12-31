@@ -12,7 +12,7 @@
 //   clickin <x0> <y0> <x1> <y1> <text>  the same inside a rectangle (pixels of 1920 x 1080)
 //   right <text>                      a click just right of that text (the switch or button of a row): <text> <pixels>
 //   at <x> <y>                        a click (pixels of 1920 x 1080)
-//   drag <x0> <y0> <x1> <y1>          the mouse held from one point to the other
+//   drag <x0> <y0> <x1> <y1> [name.png]  the mouse held from one point to the other; the picture is taken before it lets go
 //   wheel <turned>                    the mouse wheel, 120 a notch, up is positive; counts only while the menu has the mouse
 //   front <0 or 1>                    another window is in front / the game's again
 //   slow <frames> <ms>                frames that far apart, a script that hardly gets a turn
@@ -21,12 +21,19 @@
 //                                     that time (five minutes when none is given), so that nobody runs on for ever
 //   weapon <hash>                     the stand-in inventory of VH_RENDER_WEAPON holds this weapon
 //   fault                             the next native the menu calls faults, as a wrong address in the game does: its script dies
+//   natives <frames> <label>          so many frames, and into render.log how many natives the menu called in them and which ones most often
+//                                     ("script: natives <label>: <calls> calls in <frames> frames, ..."): what a frame costs the game.
+//                                     The same line says in how many of the frames something else was drawn than in the frame before:
+//                                     the overlay paints only then, so with nothing moving it should be none
+//   seen <text>, unseen <text>        a text of the frame reads so / none does (not done otherwise)
 //   shot <name.png>
 // Included by pagerender_hook.cpp. Nothing here says how the game behaves: natives that no line names answer zero.
 namespace renderscript {
 std::vector<std::vector<std::string>> g_steps;
 std::map<uint64_t, std::vector<uint64_t>> g_answers;
 bool g_fault = false;
+std::map<uint64_t, uint32_t> g_asked;  // while a step "natives" counts: each native the menu called, and how often
+bool g_counts = false;
 
 std::vector<std::vector<std::string>> read(const wchar_t* file) {
     std::vector<std::vector<std::string>> out;
@@ -158,6 +165,7 @@ int run(const Shot& shot) {  // how many steps did not find their text or pictur
                 settle(1);
             }
             settle(3);
+            if (s.size() > 5) ok = shot(wide(s[5].c_str()).c_str());
             g_leftDown = false;
             settle(5);
         } else if (what == "wheel") {
@@ -178,6 +186,51 @@ int run(const Shot& shot) {  // how many steps did not find their text or pictur
             g_fault = true;
             settle(2);
             ok = !g_fault;
+        } else if (what == "natives") {
+            const int frames = std::max(1, static_cast<int>(num(1, 120.f)));
+            const std::string label = s.size() > 2 ? s[2] : "";
+            g_asked.clear(), g_counts = true;
+            vinco::List before;
+            int changed = 0;
+            const ULONGLONG began = GetTickCount64();
+            for (int f = 0; f < frames; ++f) {  // as settle() does it, and each frame compared with the one before, as the overlay does
+                runFrame();
+                Sleep(16);
+                if (f && g_drawn != before && ++changed <= 4) {
+                    const auto& now = g_drawn.items();
+                    const auto& was = before.items();
+                    int told = 0;
+                    if (now.size() != was.size()) logf("script: natives %s: frame %d has %zu things, the one before had %zu", label.c_str(), f, now.size(), was.size());
+                    for (size_t i = 0; i < now.size() && i < was.size() && told < 5; ++i) {
+                        if (vinco::sameItem(g_drawn, now[i], before, was[i])) continue;
+                        const bool text = now[i].kind == vinco::Kind::text, shape = now[i].kind == vinco::Kind::shape && was[i].kind == vinco::Kind::shape;
+                        const float* const a = shape ? g_drawn.corners(now[i]) : now[i].n;
+                        const float* const b = shape ? before.corners(was[i]) : was[i].n;
+                        std::string near_;  // the text drawn before it says whose it is
+                        for (size_t t = i; t-- > 0 && near_.empty();)
+                            if (now[t].kind == vinco::Kind::text) near_ = narrow(std::wstring(g_drawn.letters(now[t]), now[t].count));
+                        logf("script: natives %s: frame %d, thing %zu is another one: kind %d, %.6f %.6f %.6f %.6f colour %08X, before %.6f %.6f %.6f %.6f colour %08X, %s%s", label.c_str(), f, i,
+                             static_cast<int>(now[i].kind), a[0], a[1], a[2], a[3], now[i].colour, b[0], b[1], b[2], b[3], was[i].colour,
+                             text ? "text " : "after the text ", text ? narrow(std::wstring(g_drawn.letters(now[i]), now[i].count)).c_str() : near_.c_str());
+                        ++told;
+                    }
+                }
+                before = g_drawn;
+            }
+            g_counts = false;
+            uint64_t all = 0;
+            std::vector<std::pair<uint32_t, uint64_t>> most;
+            for (const auto& [id, times] : g_asked) all += times, most.push_back({times, id});
+            std::sort(most.begin(), most.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+            logf("script: natives %s: %llu calls in %d frames, %zu different, %zu things drawn in the last frame, %d frames drawn other than the one before, took %llu ms", label.c_str(),
+                 static_cast<unsigned long long>(all), frames, most.size(), g_frame.size(), changed, static_cast<unsigned long long>(GetTickCount64() - began));
+            for (size_t i = 0; i < most.size() && i < 60; ++i)
+                logf("script: natives %s: 0x%016llX %u", label.c_str(), static_cast<unsigned long long>(most[i].second), most[i].first);
+        } else if (what == "seen" || what == "unseen") {
+            const std::wstring text = wide(one.c_str());
+            bool there = false;
+            for (const auto& it : g_frame) there = there || (it.kind == TEXT_ && it.str == text);
+            ok = there == (what == "seen");
         } else if (what == "shot") {
             ok = shot(wide(one.c_str()).c_str());
         } else {

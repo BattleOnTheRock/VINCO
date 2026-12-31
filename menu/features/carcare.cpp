@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <iterator>
 #include "../../sdk/vinco/invoke.h"
+#include "../fault_guard.h"
 #include "../game/image.h"
 #include "../host.h"
 
@@ -137,7 +138,6 @@ struct Want {
     uint32_t place, part;  // part 0: the place is to be empty. A part without a known place stands under its own number
 };
 struct Own {  // what the places of a vehicle held before the first change
-    Vehicle car;
     std::vector<Want> held;
 };
 enum class Ask { step, set, kind, back };
@@ -159,11 +159,12 @@ struct Fit {
     std::vector<Press> presses;  // quick ones share one fit
     std::string title, said;
     uint64_t since = 0;
+    uint64_t looked = 0;  // when the parts were last read for it
 };
-constexpr uint64_t kLook = 100, kPatience = 700;
+constexpr uint64_t kLook = 100, kPatience = 700;  // ms: between two looks at the parts, and until a part counts as refused
 constexpr std::size_t kCars = 8;
 Fit g_fit;
-std::vector<Own> g_own;
+ByThing<Own> g_own(kCars);  // by the vehicle's number, with its model (small.h)
 // Quick presses whose common fit did not work are done again one after the other, so that all stays which the car takes.
 struct {
     Vehicle car;
@@ -186,16 +187,21 @@ void set(std::vector<Want>& list, Want want) {
         if (w.place == want.place) return void(w = want);
     list.push_back(want);
 }
+// After a load the number of a vehicle that is gone may belong to another one. What the old one held says nothing about that: it is
+// forgotten as soon as the number names another model.
+void saysForgotten(bool forgot) {
+    if (forgot) host::logLine("VINCO: stance and tyres: this vehicle is another model than the one remembered under its number - what it held before is forgotten");
+}
 Own* ownOf(const Vehicle& v) {
-    for (Own& o : g_own)
-        if (o.car == v) return &o;
-    return nullptr;
+    if (!g_own.has(v)) return nullptr;  // most vehicles: no question to the game
+    bool forgot = false;
+    Own* const own = g_own.find(v, modelOf(v), &forgot);
+    return saysForgotten(forgot), own;
 }
 Own& ownFor(const Vehicle& v) {
-    if (Own* const own = ownOf(v)) return *own;
-    if (g_own.size() >= kCars) g_own.erase(g_own.begin());
-    g_own.push_back({v, {}});
-    return g_own.back();
+    bool forgot = false;
+    Own& own = g_own.take(v, modelOf(v), &forgot);
+    return saysForgotten(forgot), own;
 }
 uint32_t original(const Vehicle& v, const Parts& parts, uint32_t place) {  // what the place held before we came
     if (const Own* const own = ownOf(v))
@@ -203,7 +209,7 @@ uint32_t original(const Vehicle& v, const Parts& parts, uint32_t place) {  // wh
     return inPlace(g_fit.on && g_fit.car == v ? g_fit.before : parts, place);
 }
 void say(const std::string& words) { host::notify(words); }
-void sayLost() { say("Stance and tyres: some parts did not come back. Repair the car or take another one"); }
+void sayLost() { ::vhfault::guard(::vhfault::Guard::carParts), say("Stance and tyres: some parts did not come back. Repair the car or take another one"); }
 
 void apply(const Vehicle& v, const Parts& parts, const Want& want) {
     if (want.part) {
@@ -318,7 +324,7 @@ void endBack(const Parts& parts, const Parts& missing) {
     for (const uint32_t part : missing)
         if (const uint32_t place = keyOf(part); !find(f.wants, place)) set(open, {place, part});
     if (open.empty() && missing.empty()) {
-        g_own.erase(std::remove_if(g_own.begin(), g_own.end(), [&](const Own& o) { return o.car == f.car; }), g_own.end());
+        g_own.forget(f.car);
         return say(f.said);
     }
     host::logLine(text("VINCO: %s: %d slot(s) not as before, %d part(s) of the car missing", f.title.c_str(), static_cast<int>(open.size()), static_cast<int>(missing.size())));
@@ -347,11 +353,8 @@ struct {
 } g_kind;
 int g_pressed = 0;
 bool g_pressing = false, g_forceOff = false, g_goodsOff = false;
-struct Asked {
-    Vehicle car;
-    uint64_t at = 0;
-};
-std::vector<Asked> g_asked;
+ByThing<uint64_t> g_asked(kCars);  // when each vehicle was last asked whether it needs a repair; 0: never
+TyresTried g_tried;
 
 }  // namespace
 
@@ -620,6 +623,9 @@ void fitKind(const Tyres& kind, uint64_t now) {
 }
 
 namespace {
+void tried(const Fit& f, bool refused) {
+    if (f.presses.size() == 1 && (f.presses.front().what == Ask::set || f.presses.front().what == Ask::kind)) g_tried = {modelOf(f.car), f.presses.front().tyres.part, refused};
+}
 void nextPress(uint64_t now) {
     if (g_single.list.empty()) return;
     if (host::myVehicle() != g_single.car) return g_single.list.clear();
@@ -637,12 +643,16 @@ void nextPress(uint64_t now) {
 }
 }  // namespace
 
+TyresTried tyresTried() { return std::exchange(g_tried, {}); }
 bool busy() { return g_fit.on || !g_single.list.empty(); }
 void tick(uint64_t now) {
     if (!g_fit.on) return nextPress(now);
     if (now - g_fit.since < kLook) return;
     Fit& f = g_fit;
     const bool last = now - f.since >= kPatience;
+    // The parts of a vehicle are a list of up to a thousand numbers. Until the fit shows they are read every kLook ms, not in every picture.
+    if (!last && f.looked > f.since && now - f.looked < kLook) return;
+    f.looked = now;
     if (!exists(f.car)) return g_single.list.clear(), void(f = {});
     Parts parts;
     if (!partsOf(f.car, parts)) {
@@ -675,6 +685,7 @@ void tick(uint64_t now) {
         for (const uint32_t part : pieces) set(f.wants, {placeOf(part), part});
         remember(f), keep(f.car, missing(f, parts));
         const std::string said = f.said;
+        tried(f, false);
         f = {};
         return say(said);
     }
@@ -697,6 +708,7 @@ void tick(uint64_t now) {
         g_single.car = f.car, g_single.list = f.presses;
     } else {
         say(f.title + (on ? ": does not fit this car" : has ? ": the game did not put it on this car." : ": this vehicle's kit has no such part"));
+        tried(f, true);
         dropLike(f.presses.front());  // it would only be refused again
     }
     f.mending = true, f.since = now;
@@ -704,7 +716,7 @@ void tick(uint64_t now) {
 
 // ---- Grip -------------------------------------------------------------------------------------------------------------
 float pressure(float level, float speed, int milliseconds) {
-    if (milliseconds < 1 || milliseconds > 250 || !std::isfinite(speed) || !(level > 1.f)) return 0.f;
+    if (milliseconds < 1 || milliseconds > 250 || !std::isfinite(speed) || !(level >= 0.5f) || level == 1.f) return 0.f;  // never less than half of its weight stays on the wheels
     const float k = std::min(1.f, speed / 20.f);
     if (k < 0.05f) return 0.f;
     return (level - 1.f) * 9.81f * k * k * static_cast<float>(std::min(milliseconds, 100)) / 1000.f;
@@ -715,7 +727,7 @@ void pressDown(int level) {
     const int now = gameClock(), step = g_pressing ? static_cast<int>(static_cast<uint32_t>(now) - static_cast<uint32_t>(g_pressed)) : 0;
     g_pressed = now, g_pressing = true;
     const float change = pressure(kGrip[level], speedOf(v), step);
-    if (change <= 0.f || kindOf(v) == Kind::other || inAir(v) || inWater(v) || !(uprightOf(v) >= 0.35f)) return;
+    if (change == 0.f || kindOf(v) == Kind::other || inAir(v) || inWater(v) || !(uprightOf(v) >= 0.35f)) return;
     pushDown(v, change);
 }
 void useKinds(Kind (*kinds)(uint64_t)) { g_kinds = kinds, g_kind = {}; }
@@ -741,14 +753,9 @@ bool worthRepair(const Health& h) {
 }
 bool needsRepair(const Vehicle& v, uint64_t now) {
     if (!v.valid()) return false;
-    const auto known = std::find_if(g_asked.begin(), g_asked.end(), [&](const Asked& a) { return a.car == v; });
-    if (known != g_asked.end()) {
-        if (now - known->at < 250) return false;
-        known->at = now;
-    } else {
-        if (g_asked.size() >= kCars) g_asked.erase(std::min_element(g_asked.begin(), g_asked.end(), [](const Asked& a, const Asked& b) { return a.at < b.at; }));
-        g_asked.push_back({v, now});
-    }
+    uint64_t& asked = g_asked.take(v, 0);  // a pause between two looks only: which model the number names does not matter for it
+    if (asked && now - asked < 250) return false;
+    asked = std::max<uint64_t>(now, 1);
     Health h;
     for (int tyre = 0; tyre < 8 && !h.burst; ++tyre) h.burst = burst(v, tyre);
     h.engine = vh::invoke<float>(0xBC4DDF7E6F240053ull, v);  // GET_VEHICLE_ENGINE_HEALTH
@@ -827,6 +834,16 @@ std::string FitWatch::text(int on) const {
     return on > 0 ? "fitted" : on < 0 ? "no slot known for this item; look at the vehicle" : "the game did not put it on this vehicle";
 }
 
+namespace {
+// After a load the vehicles of before are gone and their numbers may name others. What a vehicle held before our changes went with it; a fit
+// that was under way has nothing left to read back.
+void forgetVehicles() {
+    const std::size_t held = g_own.size();
+    g_fit = {}, g_single = {}, g_own.clear(), g_asked.clear();
+    if (held) host::logLine(text("VINCO: stance and tyres: a load - what %d vehicle(s) held before is forgotten", static_cast<int>(held)));
+}
+const bool g_forgetsAtLoad = forgetAtLoad(&forgetVehicles);
+}  // namespace
 void startAnew() { g_fit = {}, g_own.clear(), g_single = {}, g_asked.clear(), g_kind = {}, g_pressing = false, g_forceOff = false, g_goodsOff = false; }
 
 }  // namespace vinco::carcare

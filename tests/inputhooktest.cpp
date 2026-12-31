@@ -84,6 +84,7 @@ namespace overlay {
 HWND gameWindow() { return g_game; }
 HWND ourWindow() { return g_ours; }
 bool pointerFreed() { return g_freed; }
+bool gameInFront() { return true; }
 void addWheel(int turned) { g_wheel += turned; }
 DWORD threadId() { return g_overlayThread; }
 }
@@ -491,6 +492,39 @@ struct StandSdl {
         if (module) find(module, "SDL_GetGamepadButton", button), find(module, "SDL_GetGamepadAxis", axis), find(module, "standButton", setButton), find(module, "standAxis", setAxis);
     }
 };
+static void triggerOfShots(const StandPad& stand) {  // limitShots: who holds the trigger, and holding it on
+    free();
+    later(5000);
+    g_keys[VK_LBUTTON] = 0;
+    check("trigger: nobody", !input::triggerHeld());
+    input::holdTrigger(true), input::holdTrigger(false);
+    g_keys[VK_LBUTTON] = static_cast<SHORT>(0x8000);
+    check("trigger: the mouse", input::triggerHeld());
+    check("mouse: it cannot be held on", !input::canHoldTrigger());
+    g_keys[VK_LBUTTON] = 0;
+    input::holdTrigger(true);
+    check("mouse: and is not", !input::triggerHeld());
+
+    XINPUT_GAMEPAD pad{};
+    XINPUT_STATE s{};
+    pad.bRightTrigger = 200, stand.set(1, true, &pad);
+    check("trigger: a pad, read by the game", stand.state(1, &s) == ERROR_SUCCESS && s.Gamepad.bRightTrigger == 200 && input::triggerHeld());
+    pad.bRightTrigger = 0, stand.set(1, true, &pad), stand.state(1, &s);
+    check("trigger: let go", !input::triggerHeld() && s.Gamepad.bRightTrigger == 0);
+    input::holdTrigger(true), stand.state(1, &s);
+    check("pad: held on for the game, not for us", s.Gamepad.bRightTrigger == 255 && !input::triggerHeld() && input::canHoldTrigger());
+    input::holdTrigger(false), stand.state(1, &s);
+    check("pad: and let go", s.Gamepad.bRightTrigger == 0);
+    g_freed = true, input::holdTrigger(true), g_freed = false, stand.state(1, &s);
+    check("pad: not with the pointer in the menu", s.Gamepad.bRightTrigger == 0);
+    input::holdTrigger(true), stand.state(1, &s);
+    const bool held = s.Gamepad.bRightTrigger == 255;
+    for (int i = 0; i < 40 && s.Gamepad.bRightTrigger; ++i) Sleep(100), stand.state(1, &s);
+    check("pad: nobody lets go: Windows' clock does", held && s.Gamepad.bRightTrigger == 0);
+    stand.set(1, false, nullptr);
+    free();
+}
+
 static void sdl(const std::wstring& path, const std::wstring& folder) {
     int pad = 0;
     later(2000);
@@ -617,7 +651,7 @@ static void pretended(const std::wstring& sdlPath, const std::wstring& padPath, 
     check("a second start does nothing", detourSummary(detours().list()) == "13 of 13 on");
     tick();
     check("nothing is missing", said("has no detour") == 0);
-    keys(), messages(), raw(), pointer(), pads(stand), sdl(sdlPath, folder), costs(), letGo(stand);
+    keys(), messages(), raw(), pointer(), pads(stand), triggerOfShots(stand), sdl(sdlPath, folder), costs(), letGo(stand);
 }
 
 static void refused(const std::wstring& padPath) {

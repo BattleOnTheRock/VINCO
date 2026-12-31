@@ -5,3 +5,5 @@ do event train_on: Get on a train, or press *Take me to the nearest train* on th
 *Begin a run*: real stations by a timetable. The bar says the next one, how far it is and when you are due.
 Paid for each stop: on time, at the right place, braked softly, and slow when the signal says so.
 On the panel: stop at stations or not, leave the station now, top speed and an indestructible train.
+*Ride along*: choose how many stations, buy a ticket and let the game drive. Now and then somebody speaks to you.
+Ranks lift the wage, soft driving brings tips. In testing, off at first: *the control room* with slow stretches and signals.

@@ -5,13 +5,17 @@
 return function(H)
   local vh, S = H.vh, H.S
   local A = {}
-  local box = vh.store.get("areas", {})
-  if type(box) ~= "table" then box = {} end
-  box.list = type(box.list) == "table" and box.list or {}
-  box.base = tonumber(box.base) or H.name().value
+  local box
+  local function open()                          -- Jason's list or Lucia's (whose.lua)
+    box = (H.get or vh.store.get)("areas") or {}
+    if type(box) ~= "table" then box = {} end
+    box.list = type(box.list) == "table" and box.list or {}
+    box.base = tonumber(box.base) or H.name().value
+  end
+  open()
   local lastAt, lastTick                         -- where you were at the last look, to tell a way from a jump
   local function clamp(v) return math.max(0, math.min(100, v)) end
-  local function save() vh.store.set("areas", box) end
+  local function save() (H.set or vh.store.set)("areas", box) end
   local function entry(area)
     local e = box.list[area]
     if type(e) ~= "table" or not tonumber(e.v) then e = {v = box.base, p = 0, next = {}}; box.list[area] = e end
@@ -69,6 +73,12 @@ return function(H)
     lastAt, lastTick = at, vh.ticks()
   end
   function A.jump() lastAt = nil end             -- a load or a teleport is no way between neighbours
+  function A.turn()                              -- the other one of the two is played: their list, and their number for here
+    open()
+    lastAt = nil
+    if box.here then H.name().value = entry(box.here).v end
+    A.look()
+  end
   -- A deed counts: true when it changed the name you have here; false when it was somewhere else, or nobody saw it.
   function A.deed(points, area, seen)
     if seen == "nobody" then return false end

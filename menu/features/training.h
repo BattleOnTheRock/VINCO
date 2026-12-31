@@ -78,6 +78,24 @@ private:
     int tries_ = 0;
 };
 
+// What changed by itself: a level that came or went, a workout the game counted. Not told: points alone, which tick while you run, and what
+// a row, a freeze or a test has written.
+struct Gained {
+    int person, skill;
+    Value was, is;
+};
+struct Told { std::string title, text; float progress = 0.f, before = -1.f; };  // English; progress and before: 0 to 1 of the levels
+Told words(const Gained& gained);
+class Watch {
+public:
+    void look(int person, const Record* now, std::vector<Gained>& out);  // null: cannot be read, what was known counts no more
+    void forget();
+    void ours(int person, int skill, const Value& now);                  // written by us: nothing to tell
+
+private:
+    struct Known { bool there = false; Record last{}; } known_[kPersons];
+};
+
 // ---- The rows ---------------------------------------------------------------------------------------------------------
 struct Rows {
     int who = 0;           // starts on whoever you play; never saved with the other choices of the menu
@@ -97,6 +115,8 @@ std::string lowQuestion();         // what "Set low" asks: whose, which skills, 
 Answer setLevel(int level, uint64_t now, bool special = false);
 Answer freeze(bool on, uint64_t now);      // off also takes back a freeze that still waits for the values
 Answer whenFound(int person, std::function<void()> then, uint64_t now);  // runs it at once or as soon as the values are there
+void watch(bool on);                       // look once a second how the one you play has trained; costs a search after each load
+std::vector<Gained> gained();              // since the last question
 std::string text(int person);              // "Jason: strength 4 (frozen) . cardio 2 . focus 1", counted from 1
 
 // ---- For tests, in the game too ---------------------------------------------------------------------------------------
@@ -113,6 +133,8 @@ bool lent(int person, int skill);          // false after a load: what is there 
 // It goes back as soon as that can be done, by itself, also after the test has ended. Nothing lent (any more): nothing happens.
 // The person's clicks that still wait are the test's and are dropped. Another level there by now ends it: then it is not ours.
 void giveBack(int person, int skill);
+int statistic(int person, int skill);       // the level as the game's own statistics have it, only read; -1: not there
+bool off();                                // the game's code faulted: nothing is written any more in this session
 bool givingBack();                         // it was asked for, and something has not gone back yet
 Frozen frozenNow();
 void tick(uint64_t now);

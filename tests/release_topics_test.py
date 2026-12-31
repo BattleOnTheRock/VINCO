@@ -95,5 +95,7 @@ if exe:
 else:
     print("release_topics_test: modtest.exe is not built, the Lua scenes were not run")
 
-print("release_topics_test: " + ("FAIL\n  " + "\n  ".join(bad) if bad else f"PASS - {len(names)} own pictures, {ran} Lua scenes with {sum(len(s[3]) for s in SCENES)} pictures"))
+# The last line says what was run: until 2026-12-26 it named the pictures of the Lua scenes also when none of them had run.
+scenes = f"{ran} Lua scenes with {sum(len(s[3]) for s in SCENES)} pictures" if ran else "the Lua scenes NOT RUN (modtest.exe is not built)"
+print("release_topics_test: " + ("FAIL\n  " + "\n  ".join(bad) if bad else f"PASS - {len(names)} own pictures, {scenes}"))
 sys.exit(1 if bad else 0)

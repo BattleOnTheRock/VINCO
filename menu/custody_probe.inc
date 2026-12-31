@@ -2,8 +2,9 @@
 // works and what does not. Every point ends in a line of its own with what was measured, and all of them once more as a short table
 // at the end of the log ("prison summary:"). Four courses: a try (station, the things to do, the yard twice, "Stop it"), a sentence with
 // bail asked and paid, a sentence of one minute served to its end, a try with the part switched off inside, and a death in custody.
-// What it costs: the bail (paid out of the account, at most $5,000) and what the game takes after a death. The game saves by itself
-// after a death; the test never saves and never touches a save point.
+// What it costs: what the game takes after a death. The bail (paid out of the account, at most $5,000) is given back as soon as it was
+// paid, also after a stop in the middle (bailKeep, bailBack; until 2026-12-26 it was gone). The game saves by itself after a death and
+// after a booking; the test never saves and never touches a save point.
 // The part "arrest" (its own word, and last in "all") is one REAL arrest: which of the game's answers tells it, the question, the station.
 // Better Life runs with a copy of the player's settings meanwhile (lifeBegin); stopping the test takes the player home through the
 // part's own way out. Included by release_test.inc after release_new.inc.
@@ -16,8 +17,10 @@ struct CustodyRun {
     bool ready = false, on = false;       // the part is there; the course of the moment goes on
     bool loose = false, mortal = false;   // the player may die or be taken away without an end of the test; god mode is off
     bool yard = false, quiet = false, out = false;  // in the yard; the first minute there stayed quiet; something took you out of there
+    bool key = false;  // the arrest: W is down
     bool ignoring = false, police = false, everyone = false;  // the arrest: the player's own "ignore you" rows are off meanwhile
     bool never = false, ignore = false;
+    bool bailAsked = false;  // "yes" was answered to the bail: what it took goes back, however the run ends
     Vector3 home{}, died{};
     float heading = 0.f;
     uint32_t weapon = 0;
@@ -31,6 +34,15 @@ struct CustodyRun {
 struct CustodySaid { std::string what, value; int verdict = -1; bool arrest = false; };
 std::vector<CustodySaid> g_custodyTable;  // what is meant to be tested, in this order; verdict -1: not reached
 
+// The bail is the test's expense, not yours. estate_probe.inc gives it back, by the rules of menu/estate_core.h (never more than the
+// price, the account asked once) and with the bookings of the mods; estateTick() does it, also when no run is on any more.
+bool bailKeep(int64_t price);           // before "yes": the wallet and the account as they are now, written down (release_owes.inc); false: not written
+void bailBack(int64_t most, ULONGLONG afterMs);  // from now on they go back to that, with at most MOST dollars; the first look after AFTERMS
+int bailBackState(std::string* says);   // 0 on its way, 1 as before, -1 not all of it, 2 nothing was asked for; SAYS: in words
+bool arrestKeep(), arrestKept();        // the same for what the game's own arrest takes ($15,000)
+void arrestBack(ULONGLONG afterMs);
+int arrestBackState(std::string* says);
+bool moneyBackRuns();                   // the bail or the price of a home of an earlier run is still on its way back
 bool custodyLoose() { return g_custody.loose; }
 void custodySay(int verdict, const std::string& what, const std::string& value) {
     result(verdict, "Prison: " + what, value);
@@ -134,6 +146,13 @@ Vector3 along(const Vector3& from, float h, float ahead_, float right, float up)
 void topicCam(const Vector3& eye, Vector3 look, float fov);
 void topicCamOff();
 // A picture through a camera of its own: the game's camera keeps the direction it had, and that was a dark wall or a door.
+// What Prison asks: a window of its own since the questions of the mods became windows, a panel where that cannot come. On 2026-12-28 the window stood
+// there for 38 s and the tests, which knew only the panel, saw no question. "": it asks nothing.
+std::string custodyAsks() {
+    if (vhscreens::g_screens.phase() == vhscreen::Screens::UP && vhscreens::g_screens.key().find(":prison.window") != std::string::npos) return "a window of Prison";
+    const vhnote::Ask* q = vhpanels::g_notes.current();
+    return q && q->kind == vhnote::DECIDE ? q->name + ", " + q->text : std::string();
+}
 void custodyShot(const char* name, std::function<bool()> when, std::function<void()> aim) {
     add("custody: the camera", 4000, [when, aim](ULONGLONG t) {
         if (!when()) return true;
@@ -155,6 +174,10 @@ void custodyEnd() {  // the part itself ends with lifeEnd (newestEnd), and that 
     topicCamOff();
     custodyMortal(false);
     if (g_custody.ignoring) g_wish.law.blindPolice = g_custody.police, g_wish.law.blindPeople = g_custody.everyone;  // the slow tick sets them again
+    if (g_custody.ignoring && vhtour::g_watch.on && !g_watch) vhtour::setWatch(false);  // the arrest switched the watch on for itself
+    if (g_custody.bailAsked) bailBack(std::clamp<int64_t>(g_custody.price, 0, 5000), 8000);  // stopped after the "yes": the game books a moment later
+    if (g_custody.key) sendKey('W', false);
+    if (arrestKept()) arrestBack(20000);  // stopped in the middle: the game takes its money some seconds after the cuffs
     g_custody = CustodyRun{};
 }
 
@@ -256,7 +279,7 @@ void addCustody() {
     if (rehearsal()) { once("custody", [] { result(SKIP, "Prison: station and yard", "only in the game"); }); return; }
     g_custodyTable = {};
     for (const char* what : {"station: the right room", "station: quiet for 30 s", "task: Give your statement", "task: Mop the floor", "task: Fill in the forms", "yard: quiet for 60 s", "yard: brought back in time",
-                             "yard: a second time", "task: Pick up litter", "task: Work out", "task: Clean the benches", "Stop it: everything back", "bail: answered no", "bail: answered yes", "sentence: served to the end",
+                             "yard: a second time", "task: Pick up litter", "task: Work out", "task: Clean the benches", "Stop it: everything back", "bail: answered no", "bail: answered yes", "bail: the money is back", "sentence: served to the end",
                              "switched off inside: everything back", "death: the game's own way", "death: the infirmary", "death: how the infirmary looks", "death: the time in bed counts", "death: no second charge", "death: Stop it afterwards"})
         g_custodyTable.push_back({what, ""});
     once("custody: ready", [] {
@@ -374,6 +397,9 @@ void addCustody() {
         if (t == 0) {
             c.price = 0, c.money = moneyNow();
             sscanf_s(modSays("Prison", "Bail right now").c_str(), "$%d", &c.price);
+            if (moneyBackRuns()) return custodySay(SKIP, "bail: answered yes", "not run: the money of the last run is still on its way back"), true;
+            if (!bailKeep(std::clamp<int64_t>(c.price, 0, 5000))) return custodySay(SKIP, "bail: answered yes", fmt("not run: the price of $%d cannot be read or paid, or what the test would owe you could not be written down first", c.price)), true;
+            c.bailAsked = true;
             custodySend("\"bail\"");
             g_phase = 0;
         }
@@ -384,6 +410,17 @@ void addCustody() {
         custodySay(c.price > 0 && less == c.price && out && custodyOff(kGate) <= 10.f ? PASS : FAIL, "bail: answered yes",
                    fmt("price $%d, $%lld left the account, %s after %.0f s, %.1f m from the gate", c.price, static_cast<long long>(less), out ? "free" : "NOT free", static_cast<double>(t) / 1000.0, custodyOff(kGate)));
         if (!out) line("custody: the notices in the log say why bail did not work (too little in the account?)");
+        return true;
+    });
+    add("custody: the bail goes back", 75000, [](ULONGLONG t) {  // here and not at the end: the next courses compare your money again
+        CustodyRun& c = g_custody;
+        if (!c.bailAsked) return true;
+        if (t == 0) return bailBack(std::clamp<int64_t>(c.price, 0, 5000), 4500), false;
+        std::string says;
+        const int state = bailBackState(&says);
+        if (!state) return false;
+        c.bailAsked = false;
+        custodySay(state == 2 ? SKIP : state > 0 ? PASS : FAIL, "bail: the money is back", state == 2 ? std::string("not run: nothing was asked for") : says);
         return true;
     });
 
@@ -540,6 +577,7 @@ void addCustodyArrest() {
         const Ped p = me();
         const double s = static_cast<double>(t) / 1000.0;
         if (t == 0) {
+            if (moneyBackRuns() || !arrestKeep()) return custodySay(SKIP, "arrest: seen", "not run: what the game's arrest costs could not be written down first"), c.ready = false, true;
             c.money = moneyNow(), c.died = ENTITY::GET_ENTITY_COORDS(p, FALSE), c.look = 0, c.starAt = -1.0;
             vhtour::setWatch(true);
             WEAPON::SET_CURRENT_PED_WEAPON(p, 0x5595784Fu, TRUE, 0, FALSE, FALSE, 0);
@@ -578,13 +616,20 @@ void addCustodyArrest() {
         custodySay(c.seen[0] >= 0.0 || c.seen[1] >= 0.0 || c.seen[2] >= 0.0 || c.seen[3] >= 0.0 ? PASS : FAIL, "arrest: which answer of the game", told);
         return true;
     });
-    add("arrest: the question", 60000, [](ULONGLONG t) {  // twelve quiet seconds after the arrest
+    add("arrest: the question", 90000, [](ULONGLONG t) {  // twelve quiet seconds after the arrest, and the game's camera has to go first
         CustodyRun& c = g_custody;
         if (!c.ready) return true;
-        const vhnote::Ask* q = vhpanels::g_notes.current();
-        const bool asked = q && q->kind == vhnote::DECIDE;
-        if (!asked && t < 58000) return false;
-        custodySay(asked ? PASS : FAIL, "arrest: the question", asked ? fmt("asked %.0f s after the way out: ", static_cast<double>(t) / 1000.0 + 3.0) + q->name + ", " + q->text : "no question in a minute; the line \"prison: the arrest is over\" says why");
+        // The game films you until you move. That nothing is asked meanwhile is looked at for 25 s; then one way after the other is tried.
+        static bool filmed = false;
+        static const char* tried = "nothing";
+        if (t == 0) filmed = !CAM::IS_GAMEPLAY_CAM_RENDERING(), tried = "nothing";
+        if (filmed && CAM::IS_GAMEPLAY_CAM_RENDERING()) filmed = false, line(fmt("arrest: the game's camera is gone %.1f s after the way out, last tried: ", static_cast<double>(t) / 1000.0 + 3.0) + tried);
+        if (filmed && t > 25000 && t < 32000) tried = "a look by the game's own control", PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, joaat("INPUT_LOOK_LR"), (t / 250) % 2 ? 0.4f : -0.4f);
+        if (const bool down = filmed && t > 32000 && t % 3000 < 400 && gameInFront(); down != c.key) c.key = down, sendKey('W', down), tried = "a step (W)";
+        const std::string asks = custodyAsks();
+        const bool asked = !asks.empty();
+        if (!asked && t < 88000) return false;
+        custodySay(asked ? PASS : FAIL, "arrest: the question", asked ? fmt("asked %.0f s after the way out: ", static_cast<double>(t) / 1000.0 + 3.0) + asks : "no question in a minute and a half; the line \"prison: the arrest is over\" says why");
         c.on = asked;
         c.after = moneyNow();
         custodySay(LOOK, "arrest: what it costs", fmt("wallet and account together $%lld less", static_cast<long long>(c.money - c.after)));
@@ -593,11 +638,16 @@ void addCustodyArrest() {
     });
     const auto on = [] { return g_custody.on; };
     shot("custody-question", on);
-    add("arrest: yes", 25000, [](ULONGLONG t) {
+    add("arrest: yes", 62000, [](ULONGLONG t) {
         CustodyRun& c = g_custody;
+        static ULONGLONG next = 0;
+        static int talked = 0;
         if (!c.on) return true;
-        if (t == 0) custodySend("\"answer\",\"value\":\"go\"");
-        if (t < 3000 || (t < 24000 && (custodyOff(kStation) > 5.f || custodyLeft() < 0))) return false;
+        if (t == 0) custodySend("\"answer\",\"value\":\"go\""), next = 5000, talked = 0;
+        // First the officer upstairs writes you down, three questions; the time begins when they are answered (2026-12-28: nobody did, "3:00 left").
+        if (t >= next && vhscreens::g_screens.phase() == vhscreen::Screens::UP && vhscreens::g_screens.key().find(":prison.window") != std::string::npos)
+            next = t + 2500, ++talked, line(fmt("arrest: the officer asks, answer %d with Enter: %s", talked, vhscreens::onKey(VK_RETURN, false) ? "taken" : "NOT taken"));
+        if (t < 3000 || (t < 60000 && (custodyOff(kStation) > 5.f || custodyLeft() < 0))) return false;
         const bool in = custodyOff(kStation) <= 5.f && custodyLeft() >= 0;
         custodySay(in ? PASS : FAIL, "arrest: yes, the station", custodyAt() + fmt(" after %.1f s, ", static_cast<double>(t) / 1000.0) + modSays("Prison", "Sentence"));
         c.on = in;
@@ -607,6 +657,19 @@ void addCustodyArrest() {
     shot("custody-after-arrest", on);
     once("arrest: stop it", [] { if (g_custody.on) custodyPress("Stop it: back to where I was"); });
     custodyHome("arrest: back", "arrest: Stop it afterwards");
+    add("arrest: the money goes back", 130000, [](ULONGLONG t) {  // its own minute stands still while you are not playing
+        // On 2026-12-28 09:47 an officer who was still there arrested you again two seconds after the money was back: another $15,050.
+        if (PLAYER::GET_PLAYER_WANTED_LEVEL(me()) > 0) dropStars();
+        if (t == 0) {
+            if (!arrestKept()) return true;
+            return arrestBack(0), g_phase = 1, false;
+        }
+        std::string says;
+        const int state = arrestBackState(&says);
+        if (!state) return false;
+        result(state > 0 ? PASS : FAIL, "Prison: arrest: the money the game took is back", says);
+        return true;
+    });
     once("arrest: done", [] {
         custodyRest(true, "not reached, see the lines above");
         vhtour::setWatch(false);

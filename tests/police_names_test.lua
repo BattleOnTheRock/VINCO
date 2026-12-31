@@ -1,5 +1,5 @@
 -- police.lua of Better Life over all names of people the game has (VINCO_ModelNames.tsv): who counts as police and who does not. The file
--- lies in two parts, because a part reads only its own folder: the copies must be the same, be used, and be allowed to be read.
+-- lies in several mods (tests/stage_copies_test.py compares them all; two are looked at here), because a part reads only its own folder: the copies must be the same, be used, and be allowed to be read.
 -- Run: lua tests/police_names_test.lua <mods-builtin/scripts/better-life/parts> <VINCO_ModelNames.tsv>
 local PARTS = {"hardcore", "traffic-law"}
 local failed, checks = 0, 0
@@ -27,12 +27,11 @@ end
 -- A new name of a later game version that fits neither fails here, so that somebody decides.
 local LETTERS = {"polic", "cop", "swat", "deput", "sheriff", "tactical", "trooper", "marshal"}
 local OTHERS = {
-  "^s_[fm]_x_%l%l_policedispatch_%d+$",                        -- in the office, at the radio
   "^s_m_x_aa_coastguardtactical%l+_%d+$",                      -- the coast guard is not the police
   "^s_m_x_aa_securityguardgolfmarshal_%d+$", "^cs_fire_marshal$",
   "^ex_discopa_m_%d+$", "^m_air_scope_m_%d+$",                 -- the letters by chance
 }
-local WANTED = {"policeambient", "policebeach", "policebike", "policeboat", "policeairport", "policehelicopter", "policelighttactical", "policeairporttacticallight",
+local WANTED = {"policeambient", "policedispatch", "policebeach", "policebike", "policeboat", "policeairport", "policehelicopter", "policelighttactical", "policeairporttacticallight",
                 "tacticallight", "tacticalheavy", "armoredswat", "lightarmoredswat", "mmcops", "copsc", "deputy", "dirtycop", "dirtycops"}
 local isPolice, namedPolice = load(first, "=police")()({model_key = function(p) return p.key end, model_name = function(key) return key ~= 0 and "s_m_x_ca_policeambient_00" or nil end})
 local people, police, kinds, open, wrong = 0, 0, {}, {}, {}
@@ -51,11 +50,21 @@ for line in read(arg[2]):gmatch("[^\n]+") do
   end
 end
 expect(people > 2000, people .. " names of people read")
-expect(police >= 80 and police <= 120, police .. " of them are police")
+expect(police >= 110 and police <= 150, police .. " of them are police")
 expect(#wrong == 0, "nobody else is taken for police: " .. table.concat(wrong, " "))
 expect(#open == 0, "nobody is left out without a reason: " .. table.concat(open, " "))
 for _, word in ipairs(WANTED) do expect(kinds[word], "the game has them and they count: " .. word) end
 expect(isPolice({key = 5}) and isPolice({key = 5}), "a person by the model")
+-- The group of the game: officers without such a name count, those who guard a prison do not (2026-12-29).
+do
+  local names = {[1] = "a_m_y_someone_00", [2] = "s_m_m_guard_prison_00", [3] = "s_f_x_vc_policedispatch_00", [4] = "s_m_x_aa_securityguardprison_00"}
+  local cop = load(first, "=police")()({model_key = function(p) return p.key end, model_name = function(key) return names[key] end, native = function(name, p) return p.group end})
+  local COP = 0xA49E591C
+  expect(cop({key = 1, group = COP}) and cop({key = 1, group = COP - 0x100000000}), "of the group COP, signed or not: an officer")
+  expect(not cop({key = 1, group = 7}) and cop({key = 9, group = COP}) and not cop({key = 9, group = 7}), "the same model outside the group: no; a model without a name: the group decides")
+  expect(not cop({key = 2, group = COP}) and not cop({key = 4, group = COP}), "guards: no")
+  expect(cop({key = 3, group = COP}) and cop({key = 3, group = 7}), "those the game sends out: officers (2026-12-30)")
+end
 expect(isPolice({}) == false and isPolice({key = 0}) == false, "no model, or one without a name: no")
 
 print(string.format("police_names_test: %s (%d checks, %d failed)", failed == 0 and "PASS" or "FAIL", checks, failed))

@@ -96,6 +96,7 @@ The code was written with the help of an AI coding assistant (Claude Code), by t
 | [Cookie Trainer](https://github.com/sn7d/Cookie-Trainer) | sn7d | Commands for people and bodyguards, the riot, the numbers of the game's controls and a good layout for them |
 | [MangoMenu](https://github.com/Lorkydey/MangoMenu) | Lorkydey | How models can be read from the player's own copy of the game and shown in 3D |
 | [DeepPockets](https://github.com/tv7/DeepPockets) | tv7 and the Deep Pockets contributors | Where the camera should stand for each part of the body when you try on clothes; with vicerpf: how the parts of a model lie in its file |
+| [vicerpf](https://github.com/0x000NULL/vicerpf) and [vicerpf-modloader](https://github.com/0x000NULL/vicerpf-modloader) | their author | How a file of the game, a model and a store of textures are built, and that the game takes single files from the disk into its own list |
 | [gta6master](https://github.com/oakboat/gta6master) | oakboat | Wallet and bank, who owns a vehicle, story calls |
 | [gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | KillianG | Reading cash, bank and stash; where the map keeps the waypoint |
 | [LeonidaX](https://github.com/a0yark/LeonidaX) | a0yark | How a vehicle becomes the player's own; vehicle trackers |
@@ -164,6 +165,7 @@ These mods, games and talks gave an idea. Nothing else was taken from them.
 | Stress, looks, witnesses | Dark Future for Cyberpunk 2077; Kingdom Come: Deliverance II; GTA VI Realism, Crime and Police Rebalance |
 | The widget *Story meters* | HUD Meters |
 | Leaving the game from the menu | Vice Patch; VISE |
+| Mods made for other loaders: names, signatures and folders, so that their mods can run; no code taken | ViceHook 0.9, 0.16 and 0.18; VISE 0.8 and 0.9; Kerosene 0.13.5 and 0.14.0; Riptide 1.15 and 1.16 |
 | People say the line that fits the moment best | a talk by Valve at the Game Developers Conference 2012 |
 
 ### Pictures
@@ -172,7 +174,9 @@ The pictures in the libraries were made by others:
 
 - **clothes:** viced.gg (WAN Interactive Network) and gtafits.com (Akrew)
 - **vehicles, people, animals, props and weapons:** six.mics.dev and gta6.house
-- **188 of the props:** VicePreviews by afkarxyz
+- **62 pictures of food, drinks and small things:** our own, drawn by `tools/draw_goods.py`
+- **many props, people without a picture until now, single vehicles and animals:** [gta6.gg](https://gta6.gg/models/) with [LeonidaPedia](https://leonidapedia.wiki/)
+- **184 of the props:** VicePreviews by afkarxyz
 
 Thank you for letting everybody see what they are about to choose! What holds for these pictures: [NOTICE.md](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#pictures-in-the-libraries).
 
@@ -200,8 +204,8 @@ goes on to hold, and the limits of VINCØ's licence do not apply to these parts:
 
 | Part | By | Licence | Where |
 |---|---|---|---|
-| [MinHook](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#minhook) 1.3.3 | Tsuda Kageyu; Vyacheslav Patkov | BSD 2-Clause | inside `VINCOHook.dll` |
-| [Lua](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#lua) 5.4.7 | Lua.org, PUC-Rio | MIT | inside `VINCO.asi` |
+| [MinHook](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#minhook) 1.3.4 | Tsuda Kageyu; Vyacheslav Patkov | BSD 2-Clause | inside `VINCOHook.dll` |
+| [Lua](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#lua) 5.4.9 | Lua.org, PUC-Rio | MIT | inside `VINCO.asi` |
 | [miniz](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#miniz) 3.0.2 | RAD Game Tools and Valve Software; Rich Geldreich and Tenacious Software LLC | MIT | inside `VincoStudio.dll` |
 | [GTA VI NativeDB](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#gta-vi-nativedb) 0.6.0 | modpapi and the GTA VI NativeDB contributors | CC BY 4.0 | names of the game's functions |
 | [GTA 6 hash database](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#gta-6-hash-database) | NotHGM | MIT | names of models, clothes and parts |
@@ -210,21 +214,21 @@ goes on to hold, and the limits of VINCØ's licence do not apply to these parts:
 | [Colours of markers](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#colours-of-markers) | Ethan Aldrich | MIT | the numbers of ten colours for markers on the map |
 | [Street Names](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#street-names) 0.7.0 | the Street Names authors | MIT | names of roads |
 | [Map data](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#map-data) | gtadb.org and contributors; fbritoferreira and contributors | CC BY 4.0 | places, regions, positions |
-| [Pictures in the libraries](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#pictures-in-the-libraries) | viced.gg, gtafits.com, six.mics.dev, gta6.house, VicePreviews | not ours: ask the makers | `thumbs/`, and shown in the galleries |
+| [Pictures in the libraries](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#pictures-in-the-libraries) | viced.gg, gtafits.com, six.mics.dev, gta6.house, gta6.gg with LeonidaPedia, VicePreviews | not ours: ask the makers | `thumbs/`, and shown in the galleries |
 | [Tables without a stated licence](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#tables-without-a-stated-licence) | ragetools | not ours: ask the makers | two lists of the menu |
 
 ### Libraries
 
 #### MinHook
 
-[MinHook](https://github.com/TsudaKageyu/minhook) 1.3.3 by Tsuda Kageyu (commit `9fbd087432700d73fc571118d6a9697a36443d88`) lets the hook change where a
+[MinHook](https://github.com/TsudaKageyu/minhook) 1.3.4 by Tsuda Kageyu (commit `c3fcafdc10146beb5919319d0683e44e3c30d537`) lets the hook change where a
 function of the game leads. It holds the Hacker Disassembler Engine by Vyacheslav Patkov. Fetched when VINCØ is built, used unchanged.
 Text: [BSD 2-Clause](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#bsd-2-clause).
 
 #### Lua
 
-[Lua](https://www.lua.org) 5.4.7 by Lua.org, PUC-Rio, runs the Lua mods. Fetched when VINCØ is built and checked by its SHA-256
-(`9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30`), used unchanged.
+[Lua](https://www.lua.org) 5.4.9 by Lua.org, PUC-Rio, runs the Lua mods. Fetched when VINCØ is built and checked by its SHA-256
+(`2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6`), used unchanged.
 Text: [MIT](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#mit-licence).
 
 #### miniz
@@ -243,7 +247,7 @@ included unchanged (commit `013488cf5df54dd37fa4eea86fb6bb32750ad223`; the proje
 
 Made from it, and under the same licence:
 
-- `sdk/vinco/natives.h`, `hook/native_table.inc` and `menu/luanatives.h`, by `tools/native_lists.py`. Changed: put into other forms, sorted, some types corrected;
+- `sdk/vinco/natives.h`, `hook/native_table.inc` and `menu/luanatives.h`, by `tools/native_lists.py`. Changed: put into other forms, sorted, some types and names corrected;
 - `menu/used_natives.inc`, by `tools/used_natives.py`. Changed: only id and name of the functions the menu calls;
 - `data/natives-compat-1794606036.json`, a list of ours. Changed: only the 224 functions that got a name in 0.6.0, each with its older name;
 - `examples/vinco-api.lua`, which holds the names, too, together with VINCØ's own functions by BattleOnTheRock.
@@ -262,6 +266,13 @@ checksum is that of our copy. From the same collection come, changed:
 - `VINCO_Clothing.tsv`, its part one: names of clothes. Changed: only clothes, name and variant apart;
 - `menu/clothes_words.h`: which top is a tank top, a crop top or a corset follows the names of the goods there, which NotHGM found in saves and in the running game. Changed: only the kind is kept;
 - `data/names/weapons.tsv`, the weapons, and made from it most names in `menu/weaponlist.h`. Changed: only weapons chosen, a plain word for the class, some under a name of our own, sorted into groups of our own.
+- `mods-builtin/scripts/better-life/parts/gun-law/guns.txt`, 62 guns of that list. Changed: only key and name, and a class of our own.
+- `mods-builtin/scripts/better-life/parts/prison/guns.txt`, the same 62 guns. Changed: only key and name.
+- `mods-builtin/scripts/outbreak/guns.txt`, the same 62 guns. Changed: only key and name.
+- `mods-builtin/scripts/better-life/parts/inventory/signs.txt` and the list in `tools/bag_food.py`: 76 things to eat, drink, smoke and take. Changed: only key and name; the symbols are ours.
+- `mods-builtin/scripts/better-life/parts/shops/guns.txt`, what the gun shop sells, chosen from that list. Changed: only key and name, a plain word for the class, and prices of our own.
+- `mods-builtin/scripts/probe/arms.txt`, the same weapons for the test version. Changed: taken from `menu/weaponlist.h`, only hash, name and heading.
+- `mods-builtin/scripts/better-life/parts/home/pieces.txt`, the furniture: which key belongs to which thing was found with these names and with those of Kerosene's lists below. Changed: no name is kept, only the keys; choice, names, groups and prices are ours, the sizes were read from the game's files.
 
 Text: [MIT](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#mit-licence).
 
@@ -274,6 +285,9 @@ From the lists of [Kerosene](https://github.com/ACDevkit/Kerosene) 0.13.5 (commi
 - `VINCO_Workshop.tsv`, the rows that end with `Kerosene`: names of vehicle parts. Changed: only number and name of the parts are kept;
 - `tools/studio_models/vehicles.tsv`, and so `studio/data/model_index.inc`: the rims and tyres of 225 vehicles. Changed: only the first rim and the first tyre are kept;
 - `mods-builtin/scripts/better-life/parts/needs/main.lua`: which things of the game are food or drink. Changed: only their numbers are kept, sorted into groups of our own.
+- `mods-builtin/scripts/better-life/parts/home/pieces.txt`: some of the keys were found with these names, as said above.
+- `tools/goods_pictures.tsv`, the goods that have a picture. Changed: only key and name; which picture belongs to it, and why, is ours.
+- `mods-builtin/scripts/better-life/parts/inventory/signs.txt` and the list `THINGS` in `tools/bag_food.py`: tools, valuables, finds and papers. Changed: only the keys; the symbols are ours.
 
 Text: [MIT](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#mit-licence).
 
@@ -299,33 +313,49 @@ Text: [MIT](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#mit-lic
 
 Both collections are licensed under [CC BY 4.0](https://github.com/BattleOnTheRock/VINCO/blob/main/NOTICE.md#cc-by-40):
 
-- **GTA VI Landmarks Data**, (c) 2025-2026 gtadb.org and contributors: <https://map.gtadb.org>, <https://github.com/rolux/gtageolib>
-- **Open GTA 6 Map**, by fbritoferreira and contributors: <https://github.com/fbritoferreira/gta6>
+- **GTA VI Landmarks Data**, (c) 2025-2026 gtadb.org and contributors: <https://map.gtadb.org>, <https://github.com/rolux/gtageolib>, <https://github.com/rolux/gtadb.org> (commit `b7b52ed3a8ed2d937ec0df53d6672f280b7ad0dd`, 2026-12-29)
+- **Open GTA 6 Map**, (c) 2026 fbritoferreira and contributors: <https://github.com/fbritoferreira/gta6> (commit `79416f554b6412a4438cdbde24302a6b7cd28945`, 2026-12-27). Map data from Open GTA 6 Map (fbritoferreira), CC BY 4.0
 
 | File | From | What we changed |
 |---|---|---|
 | `data/maps/geocoding.json`, SHA-256 `180bef04ce01665dc3cc2774c646342b870ad25c2c3d793cb399dfda6363dc1d` | the first, gtageolib 0.4.1 | nothing |
-| `mods-builtin/scripts/better-life/parts/map-markers/places.txt` ("the list above") | both | only open places with a position; joined, sorted into 46 kinds, names shortened; no collectibles, texts or pictures |
+| `mods-builtin/scripts/better-life/parts/map-markers/places.txt` ("the list above") | both | only open places with a position; joined, sorted into 46 kinds, names shortened, the heights of the helicopter pads measured by us; no texts or pictures |
+| `mods-builtin/scripts/better-life/parts/map-markers/finds.txt` | the second | things to find and to do: only name, position and kind, sorted into 22 kinds of ours, names shortened; nothing of missions, events and requests, no texts or pictures |
 | `menu/travel_goals.h`, `menu/landmarks.h` | the list above | places chosen, some names shortened |
 | `mods-builtin/scripts/courier/goals.txt`, `mods-builtin/scripts/taxi/goals.txt` | the list above | places chosen, some names put into a sentence |
 | `mods-builtin/scripts/better-life/parts/city-rhythm/malls.txt` | the list above | shopping centres chosen, only name and position |
-| `mods-builtin/scripts/better-life/parts/injuries/clinics.txt` | the list above, one of them the first | thirteen clinics chosen, positions rounded to metres |
+| `mods-builtin/scripts/better-life/parts/injuries/clinics.txt` | the list above, one of them the first | twelve clinics chosen, positions rounded to metres |
+| `mods-builtin/scripts/probe/places.txt` | the list above | the kinds of shops and offices the test version looks at: chosen, only name, position and ground |
 | `mods-builtin/scripts/better-life/parts/court/places.txt` | the list above | courts, law firms and a bondsman: chosen, only name, position and ground |
-| `mods-builtin/scripts/better-life/parts/bleeding-out/hospitals.txt` | the list above, one of them the first | thirteen hospitals: chosen, only name, position and ground |
-| `mods-builtin/scripts/better-life/parts/hospital/hospitals.txt` | the list above, one of them the first | thirteen hospitals: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/court-office/places.txt` | the list above | two courthouses: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/gun-law/places.txt` | the list above | gun shops, shooting ranges and police stations: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/bleeding-out/hospitals.txt` | the list above, one of them the first | twelve hospitals: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/hospital/hospitals.txt` | the list above, one of them the first | twelve hospitals: chosen, only name, position and ground |
 | `mods-builtin/scripts/better-life/parts/prison/stations.txt` | the list above | police stations: chosen, only name, position and ground |
 | `mods-builtin/scripts/better-life/parts/traffic-law/cameras.txt` | the list above | places of the speed cameras: chosen, only name, position and ground |
 | `mods-builtin/scripts/better-life/parts/city-rhythm/venues.txt` | the list above | stadiums and race tracks: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/city-rhythm/volunteer.txt` | the list above | places to help for nothing: chosen, only name and position |
 | `mods-builtin/scripts/police-duty/stations.txt` | the list above | police stations: chosen, only name, position and ground |
 | `mods-builtin/scripts/train-driver/stations.txt` | the list above | stations: chosen, only name, position and ground |
 | `mods-builtin/scripts/city-jobs/hospitals.txt` | the list above | hospitals: chosen, only name, position and ground |
+| `mods-builtin/scripts/city-jobs/stations.txt` | the list above | fire stations: chosen, only name, position and ground |
 | `mods-builtin/scripts/city-jobs/lines.txt` | the list above | bus stops, put into lines: chosen, stops of a street put in order |
+| `mods-builtin/scripts/city-careers/depots.txt` | the list above | where the careers begin, the evening school and places to help: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/work/centres.txt` | the list above | six community centres as job centres: chosen, only name, position and ground |
 | `mods-builtin/scripts/courier/shops.txt` | the list above | shops to fetch from: chosen, only name, position and ground |
 | `mods-builtin/scripts/taxi/stops.txt` | the list above | goals of fares: chosen, only name, position and ground |
+| `mods-builtin/scripts/my-plane/fields.txt` | the list above | airfields and helipads where a plane of your own may stand: chosen, some names shortened, with a short name, a radius and a rent of our own |
 | `mods-builtin/scripts/air-service/fields.txt` | the list above | places to land and to show: chosen, only name, position and ground |
 | `mods-builtin/scripts/harbour/quays.txt` | the list above | quays: chosen, only name, position and ground |
+| `mods-builtin/scripts/my-boat/quays.txt` | the list above | marinas and boat ramps: chosen, only name, position and ground |
+| `mods-builtin/scripts/city-hack/machines.txt` | the list above | cash machines: chosen, only name, position and ground |
 | `mods-builtin/scripts/cases/places.txt` | the list above | places of the stories: chosen, only name, position and ground |
 | `mods-builtin/scripts/collector/places.txt` | the list above | pawn shops and jewellers: chosen, only name, position and ground |
+| `mods-builtin/scripts/collector/maps.txt` | the list above | the places of the treasure maps; the riddles are our own: chosen, only name, position and ground |
+| `mods-builtin/scripts/riddles/places.txt` | the list above | places a riddle may lead to: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/casino/places.txt` | the list above | three casinos: chosen, only name, position and ground |
+| `mods-builtin/scripts/match-day/grounds.txt` | the list above | four stadiums: chosen, only name, position and ground |
+| `mods-builtin/scripts/better-life/parts/passport/sights.txt` | the list above | the sights, put into round trips: chosen, only name, position and ground |
 | `mods-builtin/scripts/better-life/parts/home/homes.txt`, and four of its homes in `menu/estate_probe.inc` | both | places chosen, only the position kept; the names, prices and texts of the homes are ours |
 | `mapnames/10-leonida.tsv` | the first; labels of the streets: Street Names | positions, angles, size classes and free room of the words worked out from its shapes and roads |
 | `menu/region_data.h` | the first | the pieces of a place put together into one border, positions rounded to metres |
@@ -339,7 +369,11 @@ shown, the pictures of our menu in the galleries (`docs/gallery-1.0/`, `docs/gal
 |---|---|---|
 | clothes (`thumbs/clothing_*`) | viced.gg (WAN Interactive Network) and gtafits.com (Akrew) | free of charge with this credit (since 2026-12-12) |
 | vehicles, people, animals, props, weapons (all other pages) | six.mics.dev and gta6.house | no licence stated |
-| 188 of the props | VicePreviews by afkarxyz | no licence stated |
+| 9,711 of them: 9,408 props, 226 people, 71 vehicles, 6 animals | [gta6.gg](https://gta6.gg/models/) with [LeonidaPedia](https://leonidapedia.wiki/), rendered from the models of the game (taken 2026-12-28; trimmed and made smaller, two of them grey) | no licence stated |
+| 34 of the animals | made by us from the pictures of the same or a related animal above, 11 of them in other colours (2026-12-28) | the rights in the pictures they are made from stay with their makers |
+| 184 of the props | VicePreviews by afkarxyz | no licence stated |
+| goods (`thumbs/goods_*`): food, tools, valuables, cards, animals | copies of the pictures above. Which one is copied: `tools/goods_pictures.tsv` | as the picture that is copied |
+| 62 pictures on the same pages, `drawn/...` in that table: glasses, bottles, plates, kitchen goods, coins, jewellery | BattleOnTheRock, drawn by our own program `tools/draw_goods.py` | ours, under the licence of VINCØ; made without any picture of the game or of others |
 
 Thank you for letting everybody see what they are about to choose! `VINCO_Thumbs.tsv`, which says what picture is where, is ours.
 If one of the pictures is yours and you do not want it here, open an [issue](https://github.com/BattleOnTheRock/VINCO/issues) and it will be taken out.

@@ -152,10 +152,55 @@ void fog() {
     check("fog: and told once to show it again", g_calls == 2 && g_lastCell == 0);
 }
 
+// What is kept under the number of a thing, and a load.
+int g_forgotA = 0, g_forgotB = 0;
+void forgetA() { ++g_forgotA; }
+void forgetB() { g_forgotB += 10; }
+void forgetC() { g_forgotA += 100; }
+void things() {
+    const Entity car{2, 0x200}, other{2, 0x201};
+    ByThing<int> kept(3);
+    bool forgot = false;
+    check("by thing: nothing is kept at first, and asking keeps nothing", !kept.find(car, 0x11, &forgot) && kept.empty() && !forgot && !kept.has(car));
+    kept.take(car, 0x11) = 7;
+    check("by thing: kept under its number", kept.size() == 1 && kept.has(car) && kept.find(car, 0x11) && *kept.find(car, 0x11) == 7 && !kept.find(other, 0x11));
+    check("by thing: a model the game did not say proves nothing", kept.find(car, 0) && *kept.find(car, 0) == 7 && kept.take(car, 0) == 7);
+    check("by thing: another model under the number: forgotten, and said once", !kept.find(car, 0x22, &forgot) && forgot && kept.empty() && !kept.has(car));
+    forgot = false;
+    check("by thing: and not said again", !kept.find(car, 0x22, &forgot) && !forgot);
+    kept.take(car, 0x11) = 7;
+    check("by thing: taken for another model it begins empty", kept.take(car, 0x22, &forgot) == 0 && forgot && kept.size() == 1);
+    ByThing<int> late(3);
+    late.take(car, 0) = 5;  // kept before the model was known
+    check("by thing: a model that comes later is the one that counts from then on", late.find(car, 0x11) && *late.find(car, 0x11) == 5 && !late.find(car, 0x22) && late.empty());
+    ByThing<int> few(3);
+    for (uint64_t n = 1; n <= 3; ++n) few.take(Entity{2, n}, 0x11) = static_cast<int>(n);
+    few.take(Entity{2, 1}, 0x11);  // the first one is used again
+    few.take(Entity{2, 4}, 0x11) = 4;
+    check("by thing: at most so many, the one taken longest ago goes", few.size() == 3 && few.has(Entity{2, 1}) && !few.has(Entity{2, 2}) && few.has(Entity{2, 3}) && few.has(Entity{2, 4}));
+    check("by thing: looking does not keep one", few.find(Entity{2, 3}, 0x11) && (few.take(Entity{2, 5}, 0x11), !few.has(Entity{2, 3})));
+    check("by thing: forgotten by its number", few.forget(Entity{2, 4}) && !few.forget(Entity{2, 4}) && few.size() == 2);
+    check("by thing: forgotten by what is kept", few.forgetIf([](const ByThing<int>::One& o) { return o.kept == 1; }) == 1 && few.size() == 1 && few.all().front().thing == Entity{2, 5});
+    few.clear();
+    check("by thing: all of it", few.empty() && ByThing<int>(0).take(car, 1) == 0);
+    check("by thing: the rule", stillThatModel(0, 5) && stillThatModel(5, 0) && stillThatModel(5, 5) && !stillThatModel(5, 6));
+
+    const std::size_t before = forgetters().size();
+    check("load: a feature says once that it keeps such things", forgetAtLoad(&forgetA) && forgetAtLoad(&forgetB) && forgetters().size() == before + 2);
+    check("load: saying it twice counts once, and nothing is no function", forgetAtLoad(&forgetC) && forgetAtLoad(&forgetC) && forgetAtLoad(nullptr) && forgetters().size() == before + 3);
+    loadCame();
+    check("load: each of them hears of it, once", g_forgotA == 101 && g_forgotB == 10, std::to_string(g_forgotA) + " " + std::to_string(g_forgotB));
+    LoadWatch watch;
+    check("load: no loading screen, no load", !watch.over(false) && !watch.over(false));
+    check("load: while the screen is there it is not over", !watch.over(true) && !watch.over(true));
+    check("load: over once when the screen has gone", watch.over(false) && !watch.over(false));
+    check("load: and once for the next one", !watch.over(true) && watch.over(false));
+}
+
 // Nobody finds out in a run that a tick is missing, so the menu's source is asked: each has to be called there, and only once.
 void wiring(const char* menu) {
     if (!check("tick: the menu's source is there", menu && std::filesystem::is_directory(menu))) return;
-    int texts = 0, quit = 0;
+    int texts = 0, quit = 0, loads = 0;
     for (const auto& e : std::filesystem::recursive_directory_iterator(menu)) {
         const std::filesystem::path& p = e.path();
         const std::wstring kind = p.extension().wstring(), name = p.stem().wstring();
@@ -164,10 +209,12 @@ void wiring(const char* menu) {
         for (std::string line; std::getline(file, line);) {
             line.resize(std::min(line.size(), line.find("//")));
             texts += line.find("texts::tick(") != std::string::npos, quit += line.find("tickQuit(") != std::string::npos;
+            loads += line.find("vinco::loadCame()") != std::string::npos;
         }
     }
     check("tick: the names from the game are looked up once a tick", texts == 1, std::to_string(texts) + " calls");
     check("tick: a game that closes is watched", quit == 1, std::to_string(quit) + " calls");
+    check("tick: the features hear of a load (twice does no harm)", loads >= 1, std::to_string(loads) + " calls");
 }
 
 void windows() {
@@ -268,6 +315,7 @@ int main(int argc, char** argv) {
     cutting();
     spots();
     fog();
+    things();
     wiring(argc == 2 ? argv[1] : nullptr);
     windows();
     quitting();

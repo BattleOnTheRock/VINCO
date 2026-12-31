@@ -42,7 +42,7 @@ return function(vh, kit)
     -- what they were doing
     busy = 1, phoning = 2.5, filming = 3, smoking = 2.5, drinking = 2.5, eating = 2.5, sitting = 1.5, leaning = 1.5, fishing = 3, dancing = 3, sunbathing = 3, map = 3,
     -- what you did to them in the last ten minutes
-    bumped = 5, aimed = 5.5, held = 6, saved = 6, honked = 4.5, insulted = 5, threatened = 6, robbed = 6, paid = 3, helped = 5,
+    bumped = 5, aimed = 5.5, held = 6, saved = 6, honked = 4.5, insulted = 5, threatened = 6, robbed = 6, paid = 3, helped = 5, shaken = 4.2,
     -- you
     wanted = 4.5, stars = 4.5, bleeding = 4.5, hurt = 4, bloody = 4.5, dirty = 2.5, wet = 2, drunk = 3, badge = 3.5, masked = 3.5, famous = 3, feared = 3, cash = 0.5, lady = 0.5,
     -- the world
@@ -54,7 +54,7 @@ return function(vh, kit)
 
   -- ---------------------------------------------------------------------------------------------------- what they remember
   local minds, order = {}, {}
-  local MARK, DEEDS = 600000, {"bumped", "aimed", "held", "honked", "insulted", "threatened", "robbed"}      -- what can be forgiven
+  local MARK, DEEDS = 600000, {"bumped", "aimed", "held", "honked", "insulted", "threatened", "robbed", "saw_bad"}      -- what can be forgiven
   local function mind(p)
     local key = type(p) == "string" and p or tostring(p)
     local m = minds[key]
@@ -103,6 +103,7 @@ return function(vh, kit)
   local body, wounds, name, trouble = {at = -99999}, {at = -99999}, 50, -99999
   local facts_of = {}                              -- what other mods say is true: name -> value
   local world, worldAt, cloth, clothAt = {}, -99999, {}, -99999
+  local taken                                      -- under arrest: below
   local function around()
     local now = vh.ticks()
     if now - worldAt < 1000 then return world end
@@ -159,6 +160,8 @@ return function(vh, kit)
     for k in pairs(m.flags) do f[k] = true end
     for k, at in pairs(m.marks) do if now - at < MARK then f[k] = true end end
     if kit.known then kit.known.facts(m, f) end
+    if kit.city then kit.city.facts(m, f) end
+    f.shaken = (f.aimed or f.held or f.threatened or f.robbed or m.fear >= 3) and not taken(t.p) or false      -- frightened by you: no time for jokes
     return f
   end
   talk.facts = facts
@@ -200,6 +203,11 @@ return function(vh, kit)
     if vh.story_person then return vh.story_person(p) end
     return n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", p)
   end
+  local function wanted(p)                         -- the game wants something of them just now, or its script holds them: what they do is no longer ours to end
+    if kit.known and kit.known.mine(p) or not vh.story_person then return false end
+    local is, how = vh.story_person(p)
+    return is == true and how == "now"
+  end
   local CAR = "PED::IS_PED_GETTING_INTO_A_VEHICLE"
   local function hold(p)
     local key = tostring(p)
@@ -213,16 +221,19 @@ return function(vh, kit)
     end
     held[key] = held[key] or {p = p}
     held[key].till, held[key].after = nil, nil
+    if kit.stage then kit.stage.claim(p) end       -- the other mods leave them alone
     n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", p, true)
     n("PED::SET_PED_KEEP_TASK", p, true)
     return true
   end
   local function free(p, walk)                     -- their own life again
     held[tostring(p)] = nil
-    if not reach(p) then return end
-    n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", p, false)
+    if kit.stage then kit.stage.claim(p, false) end
+    if not alive(p) then return end
+    if wanted(p) and n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", p) then return end      -- a script of the game says by now what they do
+    n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", p, false)      -- however far they are: who was told to run is 45 m off long before this
     n("PED::SET_PED_KEEP_TASK", p, false)
-    if not walk then return end                    -- somebody who runs or fights: what comes next is theirs
+    if not walk or not reach(p) or wanted(p) then return end    -- somebody who runs or fights: what comes next is theirs. Tasks only for people near
     n("TASK::CLEAR_PED_TASKS", p, false, false)
     n("TASK::TASK_WANDER_STANDARD", p, 10.0, 0)
   end
@@ -231,8 +242,7 @@ return function(vh, kit)
     if h then h.till, h.after = vh.ticks() + ms, how or "walk" end
   end
   local function face(t)
-    if t.sits or not reach(t.p) then return end
-    hold(t.p)
+    if t.sits or not reach(t.p) or not hold(t.p) then return end
     t.pose = nil
     n("TASK::TASK_TURN_PED_TO_FACE_ENTITY", t.p, me(), 30000, 0.0, 0.0, 0.0)
   end
@@ -264,7 +274,7 @@ return function(vh, kit)
     insist(p, "runs", 1)
   end
   local function mission() return vh.mission ~= nil and vh.mission() == true end
-  local function taken(p) return kit.arrest ~= nil and kit.arrest.has(p) end      -- under arrest: arrest.lua says what they do
+  function taken(p) return kit.arrest ~= nil and p ~= nil and kit.arrest.has(p) end      -- under arrest: arrest.lua says what they do
   -- The game's IS_PED_ON_FOOT says no as soon as somebody means to get into a car, long before they are there (2026-12-22: at a petrol
   -- station it said so for two minutes of people who stood before you). They can be talked to like anybody else: hold() ends their way.
   local function afoot(p)
@@ -279,6 +289,7 @@ return function(vh, kit)
     if not afoot(p) then return "not on foot" end
     if n("PED::IS_PED_RAGDOLL", p) then return "falling" end
     if not held[tostring(p)] and story(p) then return "belongs to the game's story" end
+    if not held[tostring(p)] and kit.stage and kit.stage.taken(p) then return "busy with another mod" end
     if n("PED::IS_PED_IN_COMBAT", p, me()) then return "fighting you" end
     if n("PED::IS_PED_FLEEING", p) then return "running away" end
   end
@@ -337,6 +348,7 @@ return function(vh, kit)
     t.gone, t.gun, t.sits = true, true, true
     n("TASK::TASK_HANDS_UP", t.p, 12000, me(), -1, 0)
     held[t.m.key] = nil                            -- arrest.lua looks after them from here on
+    if kit.stage then kit.stage.claim(t.p, false) end
     local taken = kit.arrest.take(t.p, {refused = function(why)      -- no car can come: they are free to go, and you hear why
       vh.notify(tr("No patrol car can come, they are free to go") .. ": " .. tr(why))
       return true
@@ -378,6 +390,7 @@ return function(vh, kit)
     b = tonumber(b) or a
     t.price = math.random(a, math.max(a, b))
     local ok = vh.cash_add and vh.cash_add(t.price)
+    if not ok and vh.bank_add then ok = vh.bank_add(t.price, "from somebody in the street") end      -- a full wallet
     if ok then vh.emit("income", {from = "conversations", what = "from somebody in the street", sum = t.price, kind = "gift"}) end
     done(ok == true)
   end
@@ -526,7 +539,7 @@ return function(vh, kit)
       t.m.flags[w] = true
       if kit.known then kit.known.flag(t.m, w) end
     end
-    if fx.forgive then for _, w in ipairs(DEEDS) do t.m.marks[w] = nil end end
+    if fx.forgive then for _, w in ipairs(DEEDS) do t.m.marks[w] = nil end t.m.fear = math.min(t.m.fear, 1) end
   end
   local FEEL = {"Hates you", "Annoyed", "Neutral", "Friendly", "Likes you"}                          -- the words of the talk menu
   local function level(m) return m.mood <= -3 and 1 or m.mood < 0 and 2 or m.mood == 0 and 3 or m.mood < 3 and 4 or 5 end
@@ -545,6 +558,13 @@ return function(vh, kit)
     stats.last = title(t.m) .. ": " .. tr(FEEL[level(t.m)])
     log("over with " .. t.m.who.kind .. ", " .. how .. ", " .. t.turns .. " lines, mood " .. t.m.mood .. ", fear " .. t.m.fear)
     vh.emit("talk_over", {who = t.m.key, how = how, mood = t.m.mood, turns = t.turns})
+  end
+  local function given(t)                          -- to the game: the menu has let go of them, nothing of ours comes after it
+    t.gone, held[t.m.key] = true, nil
+    if along and along.key == t.m.key then along = nil end
+    if calling and calling.key == t.m.key then calling = nil end
+    if kit.stage then kit.stage.claim(t.p, false) end
+    over(t, "game")
   end
   local enter
   local function chosen(t, a)
@@ -568,6 +588,12 @@ return function(vh, kit)
     local own = t.line and #t.line.answers > 0 and t.line.answers or t.moment and #t.moment.answers > 0 and t.moment.answers or nil
     local menu = book.moments.menu and book.moments.menu.answers or {}
     local now, used = facts(t), function(a) return m.used[a.text] end
+    if now.shaken then                             -- whoever you frightened a minute ago is not asked about aliens: a sorry comes first
+      local few = {}
+      for _, a in ipairs(menu) do if not a.some then few[#few + 1] = a end end
+      if own == menu then own = nil end
+      menu = few
+    end
     local list = L.offer(own or menu, now, used, kit.dice)
     if #list == 0 and own then own = nil; list = L.offer(menu, now, used, kit.dice) end
     if #list == 0 then say(t, t.text); return over(t, "done", true) end
@@ -581,9 +607,11 @@ return function(vh, kit)
       options[i] = {id = tostring(i), text = fill(t, a.text), right = a.fx.right or to and #to.lines == 0 and a.fx.go ~= "menu" and a.text ~= "Back" and "\u{203A}" or nil, danger = a.fx.danger}
     end
     t.panel = vh.talk{ped = who, name = title(whose), side = whose == m and side or nil, level = level(whose), text = text, options = options, seconds = 25,
+      game = whose == m,                           -- below: the game's own two answers, so that its events stay possible
       on_answer = function(id, why)
         t.panel = nil
         if t.over then return end
+        if why == "game" then return given(t) end
         local a = id and list[tonumber(id)]
         if a then return chosen(t, a) end
         -- walked off, looked away, waited too long: leaving in the middle of their question is not nice
@@ -594,18 +622,18 @@ return function(vh, kit)
     if not t.panel then over(t, "too many questions wait") end
   end
   -- A gesture that goes with what they say (in testing: which posture a person takes while speaking has not been seen in the game).
-  -- Joy lifts the arms for a moment, anger crosses them; a second later it is looked at whether the game does it, for the log.
+  -- Joy lifts the arms for a moment, anger crosses them, fear makes them restless, and whoever explains a way looks at the map; a second later it is looked at whether the game does it, for the log.
   local gestures = 0
   local function gesture(t, fx)
     if not set("gestures") or t.sits or fx["do"] or fx["end"] or not reach(t.p) then return end
-    local what = (fx.mood or 0) >= 1 and "cheer" or (fx.mood or 0) <= -1 and "arms" or nil
+    local what = (fx.mood or 0) >= 1 and "cheer" or (fx.mood or 0) <= -1 and "arms" or (fx.fear or 0) >= 1 and "stress" or t.place and t.at and t.at:find("way", 1, true) and "map" or nil
     if not what or not pose(t.p, what) then return end
     t.pose = what
     local p = t.p
     vh.after(1200, function()
       if not alive(p) then return end
       if gestures < 20 then gestures = gestures + 1; log("gesture " .. what .. ": " .. (n("PED::IS_PED_USING_SCENARIO_HASH", p, POSE[what]) and "runs" or "does not run")) end
-      if what == "cheer" and not t.over and t.p == p and t.pose == what then face(t) end
+      if what ~= "arms" and not t.over and t.p == p and t.pose == what then face(t) end
     end)
   end
   -- Somebody who stands beside the two of you says something as well, once in a conversation. The answers stay the ones to T.
@@ -700,7 +728,7 @@ return function(vh, kit)
     end
     hush()
     local t = sit(p)
-    moment = moment or kit.known and kit.known.moment(t.m, kit.book) or nil
+    moment = moment or kit.known and kit.known.moment(t.m, kit.book) or kit.city and kit.city.moment(t.m, kit.book) or nil
     open = t
     stats.talks = stats.talks + 1
     local m, base = t.m, PATIENCE[t.m.who.kind] or 6
@@ -724,7 +752,7 @@ return function(vh, kit)
   -- One line without a conversation. T: their conversation, when it just ended.
   function talk.react(p, name, t)
     local moment = kit.book.moments[name]
-    if not moment or not alive(p) or open and open ~= t or menuOpen then return false end
+    if not moment or not alive(p) or open and open ~= t or menuOpen or wanted(p) then return false end
     t = t or sit(p)
     local line = L.pick(moment.lines, facts(t), ago(t.m), kit.dice)
     if not line then return false end
@@ -744,14 +772,17 @@ return function(vh, kit)
   end
   local function someone(now)
     local every, moment = OFTEN[set("first") or 1] or 0, kit.book.moments.first
-    if every == 0 or not moment or now < nextFirst or facts_of.do_not_disturb then return end      -- the last one: another mod asks for quiet
+    if every == 0 or not moment or now < nextFirst or facts_of.do_not_disturb or kit.stage and kit.stage.engaged() then return end      -- the last two: another mod asks for quiet; a shift, a cell, a hospital bed
     nextFirst = now + 6000                         -- looked again soon when nobody fits
+    if vh.mission and vh.mission() ~= false then return end      -- nil: it cannot be told
     local you = me()
     if not alive(you) or not n("PED::IS_PED_ON_FOOT", you) or n("PLAYER::GET_PLAYER_WANTED_LEVEL", you) > 0 or n("WEAPON::IS_PED_ARMED", you, 7) then return end
     if n("ENTITY::GET_ENTITY_SPEED", you) > 4 or now - trouble < 8000 then return end
+    local w = around()
+    if w.masked or w.bloody then return end        -- nobody begins a chat with that
     for _, p in ipairs(vh.nearby_people(7, 6)) do
       local key = tostring(p)
-      if not held[key] and fits(p) and ahead(p) and not n("PED::IS_PED_USING_ANY_SCENARIO", p, false) and mind(p).met == 0 and not mind(p).spoke then
+      if not held[key] and fits(p) and mind(p).fear < 2 and mind(p).mood >= 0 and not mind(p).marks.saw_bad and ahead(p) and not n("PED::IS_PED_USING_ANY_SCENARIO", p, false) and mind(p).met == 0 and not mind(p).spoke then
         local t = sit(p)
         local line = L.pick(moment.lines, facts(t), ago(t.m), kit.dice)
         if line then
@@ -772,6 +803,15 @@ return function(vh, kit)
   end
 
   -- ---------------------------------------------------------------------------------------------------- what goes on meanwhile
+  -- What happens beside somebody who is with you, X: their talk or whoever walks along. They hear nothing by themselves while we hold them.
+  -- "hit": by your hand; "shots": near them; "after_you": more stars than a moment ago; nil: nothing
+  local function startled(x, p)
+    local you, was, stars = me(), x.life, x.stars
+    x.life, x.stars = n("ENTITY::GET_ENTITY_HEALTH", p), n("PLAYER::GET_PLAYER_WANTED_LEVEL", you)
+    if was and type(x.life) == "number" and x.life < was then return n("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", p, you, true, false) == true and "hit" or "shots" end
+    if n("PED::IS_PED_SHOOTING", you) == true or n("MISC::HAS_BULLET_IMPACTED_IN_AREA", pos(p), 15.0, true, true) == true then return "shots" end
+    if stars and x.stars > stars then return "after_you" end
+  end
   local function walkWith(now)                     -- the one who comes along
     local a = along
     if not alive(a.p) or away(a.p) > 40 then
@@ -780,6 +820,22 @@ return function(vh, kit)
       return vh.notify("Whoever walked with you is gone")
     end
     if open and open.m.key == a.key then return end
+    if wanted(a.p) then
+      along = nil
+      free(a.p)
+      return vh.notify("Whoever walked with you goes their own way: the game wants something of them")
+    end
+    if now - (a.looked or 0) > 600 then
+      a.looked = now
+      local what = not menuOpen and startled(a, a.p)
+      if what then                                 -- they came along for a walk, not for this
+        log("whoever walks with you has seen enough: " .. what)
+        frighten(mind(a.p), what == "after_you" and 1 or 2)
+        along = nil
+        if not (kit.book.moments[what] and talk.react(a.p, what)) then flee(a.p) end
+        return
+      end
+    end
     if now - a.at > 1500 then
       a.at = now
       local d = away(a.p)
@@ -794,9 +850,18 @@ return function(vh, kit)
   end
   local function police(now)                       -- the call goes through, or it does not
     local c = calling
+    if vh.has("aimed_entity") and vh.aimed_entity() == c.p and n("WEAPON::IS_PED_ARMED", me(), 7) then      -- a gun says it without a word: they hang up
+      calling = nil
+      log("the call to the police broke off: a gun")
+      talk.mark(c.p, "threatened")
+      frighten(mind(c.p), 3)
+      if not (kit.book.moments.phone_threat and talk.react(c.p, "phone_threat")) then ACT.hands_up({p = c.p, m = mind(c.p)}, nil, function() end) end
+      return
+    end
     if not alive(c.p) or away(c.p) > 60 or n("PED::IS_PED_RAGDOLL", c.p) then calling = nil; return log("the call to the police broke off") end
     if now < c.till then return end
     calling = nil
+    log("the call went through")
     star()
     if kit.book.moments.called then talk.react(c.p, "called") end
   end
@@ -806,6 +871,16 @@ return function(vh, kit)
     if car and car ~= 0 and n("ENTITY::GET_ENTITY_SPEED", car) > 3 then return over(t, "drove on") end      -- at the wheel nobody reads answers
     if not alive(t.p) then return over(t, "gone") end
     if n("PED::IS_PED_IN_COMBAT", t.p, you) or n("PED::IS_PED_FLEEING", t.p) then t.gone = true; return over(t, "gone") end
+    if not t.panel and wanted(t.p) then hush(); free(t.p); return given(t) end      -- with a panel the menu itself closes it
+    local what = not taken(t.p) and startled(t, t.p)
+    if what and kit.book.moments[what] then
+      if t.panel then vh.note_close(t.panel) end
+      t.panel, t.gun = nil, true
+      if what == "hit" then talk.mark(t.p, "threatened") end
+      frighten(t.m, what == "after_you" and 1 or 2)
+      log("in the middle of it: " .. what)
+      return enter(t, what)
+    end
     if t.panel and not t.gun and n("WEAPON::IS_PED_ARMED", you, 7) and kit.book.moments.gun then
       t.gun = true
       talk.mark(t.p, "aimed")
@@ -833,19 +908,22 @@ return function(vh, kit)
     if along then walkWith(now) end
     for key, h in pairs(held) do
       if h.till and now >= h.till and not (open and open.m.key == key) then
-        if h.after == "flee" then flee(h.p) else free(h.p, h.after == "walk") end
+        if h.after == "flee" and not wanted(h.p) then flee(h.p) else free(h.p, h.after == "walk") end
         break                                      -- one at a time: the table changes under our hands
       end
     end
     if not open and not first and not bubble then someone(now) end
   end
-  function talk.stop()                             -- the mod goes: nobody stays frozen, nobody follows
-    if open then over(open, "stopped") end
+  function talk.stop(loaded)                       -- the mod goes: nobody stays frozen, nobody follows. loaded: a load, a death, the other one
+    if open then over(open, "stopped") end         -- of the two: the numbers may be other people's now, so nobody is given a task
     hush()
     along, first, calling = nil, nil, nil
-    for _, h in pairs(held) do if reach(h.p) then free(h.p, true) end end
+    local all = {}
+    for _, h in pairs(held) do all[#all + 1] = h.p end
+    for _, p in ipairs(all) do if not (loaded and story(p)) then free(p, not loaded) end end
     held = {}
   end
+  function talk.strangers() minds, order = {}, {} end      -- after a load the game gives the same numbers to other people
   function talk.forget() minds, order, said, count = {}, {}, {}, 0; if open then over(open, "stopped") end end
   function talk.status()
     if open then return title(open.m) .. ": " .. tr(FEEL[level(open.m)]) end
@@ -857,6 +935,7 @@ return function(vh, kit)
   function talk.fact(name, value) facts_of[name], worldAt = value, -99999 end
   function talk.near(key, range) return near(key, range) end
   function talk.fits(p) return fits(p) end
+  function talk.idle(p) return fits(p) and not held[tostring(p)] end      -- and nobody holds them, not even this mod
   function talk.story(p) return story(p) end       -- somebody of the game's own: left to its own talk options
   function talk.mind(p) return mind(p) end
   function talk.soon() nextFirst = 0 end           -- for the test: somebody speaks up as soon as one fits
@@ -880,6 +959,8 @@ return function(vh, kit)
   vh.on("person_said", function(_, v)
     if type(v) ~= "table" or type(v.who) ~= "string" or not MARKS[v.what] then return end
     local m = mind(v.who)
+    settle(m)
+    if v.what == "aimed" then frighten(m, 2) elseif v.what == "held" then frighten(m, 3) end      -- a gun is no reason to be annoyed: they are afraid
     m.marks[MARKS[v.what]], m.last = vh.ticks(), vh.ticks()
     m.mood = clamp(math.floor(tonumber(v.mood) or m.mood), -4, 4)
   end)

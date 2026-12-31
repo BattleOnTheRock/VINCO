@@ -10,12 +10,11 @@
 #include <cmath>
 
 namespace lh {
-namespace {
 
 // ---- the fields of a table ----------------------------------------------------------------------------------------------------
 // A text, cut to its length and never inside a character. A number counts as its text; what is something else, missing or empty
 // gives `otherwise`.
-std::string textField(lua_State* L, int t, const char* key, size_t most, const std::string& otherwise = "") {
+std::string textField(lua_State* L, int t, const char* key, size_t most, const std::string& otherwise) {
     lua_getfield(L, t, key);
     size_t length = 0;
     const char* text = lua_isstring(L, -1) ? lua_tolstring(L, -1, &length) : nullptr;
@@ -50,6 +49,12 @@ Kept functionField(lua_State* L, int t, const char* key) {  // empty when there 
     lua_pop(L, 1);
     return {};
 }
+void tableArg(lua_State* L, int i) {
+    if (!lua_istable(L, i)) badArg(L, i, "a table");
+}
+
+namespace {
+
 Entity entityField(lua_State* L, int t, const char* key) {
     lua_getfield(L, t, key);
     if (!lua_isnil(L, -1) && !lua_isuserdata(L, -1)) refuse(L, "%s is an entity or nil, not a %s", key, luaL_typename(L, -1));
@@ -64,9 +69,6 @@ bool vectorField(lua_State* L, int t, const char* key, Vector3* out) {  // false
     lua_pop(L, 1);
     return there;
 }
-void tableArg(lua_State* L, int i) {
-    if (!lua_istable(L, i)) badArg(L, i, "a table");
-}
 
 // ---- notes and jobs -----------------------------------------------------------------------------------------------------------
 int vhNote(lua_State* L) {
@@ -80,6 +82,7 @@ int vhNote(lua_State* L) {
         n.kind = kind->kind, n.error = kind->error;
         n.title = textField(L, 1, "title", 60), n.text = textField(L, 1, "text", 300), n.amount = textField(L, 1, "amount", 16);
         n.seconds = std::clamp(numberField(L, 1, "seconds", 0.f), 0.f, 30.f);
+        n.background = truthField(L, 1, "background");  // nothing the player has to see now: at "Normal" it is only read in the list of past notes
     } else {
         size_t length = 0;
         const char* text = lua_tolstring(L, 1, &length);
@@ -87,12 +90,13 @@ int vhNote(lua_State* L) {
         n.text = cutText(std::string(text, length), 300);
     }
     if (n.text.empty()) return refuse(L, "it needs a text");
+    n.from = modIn(L).folder;
     Game& game = gameFor(L);
-    if (Tap* tap = purse(L)) {
+    if (Tap* tap = purse(L)) {  // a test reads every note, whether the screen shows it or the list keeps it
         const std::string all = (n.title.empty() ? "" : n.title + ": ") + n.text + (n.amount.empty() ? "" : " " + n.amount);
         tap->told.push_back(all), tap->line("note", all);
     }
-    return lua_pushboolean(L, game.note(n)), 1;
+    return lua_pushboolean(L, game.phoneTold(n.from, n) || game.note(n)), 1;
 }
 
 // vh.task_line(id, {left, mid, right, progress, warn}): the job at the top of the screen. It is told again every frame or at least
@@ -143,6 +147,7 @@ int vhTaskLine(lua_State* L) {
 int tapPanel(Tap& t, Tap::Panel p) {  // a panel of the mod under test: written down, not shown
     p.id = 900000 + static_cast<int>(p.token % 90000);
     std::string all = (p.name.empty() ? "" : p.name + ": ") + p.text;
+    for (const auto& f : p.ask.facts) all += "; " + f.name + ": " + f.value;
     t.told.push_back(all);
     for (const auto& o : p.options) all += " [" + o.id + ": " + o.text + (o.right.empty() ? "" : " " + o.right) + (o.why.empty() ? "" : ", not now: " + o.why) + "]";
     t.line(p.kind, all);
@@ -170,7 +175,7 @@ int vhPrompt(lua_State* L) {
     if (static_cast<size_t>(open) >= kPromptsMost) return refuse(L, "at most %d at a time for one mod", static_cast<int>(kPromptsMost));
     Host* const host = &m.host;
     const uint32_t token = host->panelToken();
-    if (Tap* tap = purse(L)) return keepPanel(L, token, tapPanel(*tap, {"prompt", "", p.text, {{"use", p.text, p.right, "", false}}, token, 0}), std::move(use), true);
+    if (Tap* tap = purse(L)) return keepPanel(L, token, tapPanel(*tap, {"prompt", "", p.text, {{"use", p.text, p.right, "", false}}, token, 0, {}, p, {at, fixed, on, radius}}), std::move(use), true);
     p.use = [host, token] { host->panelDone(token, "use", ""); };
     return keepPanel(L, token, game.prompt(std::move(p), fixed ? &at : nullptr, on, radius), std::move(use), true);
 }
@@ -201,6 +206,31 @@ void optionsField(lua_State* L, std::vector<vhnote::Option>* out, int most) {
     }
     lua_pop(L, 1);
 }
+// What a decision is about: {{"Price", "$420"}, ...}, a name and a value in each line.
+void factsField(lua_State* L, std::vector<vhnote::Fact>* out) {
+    lua_getfield(L, 1, "facts");
+    if (lua_istable(L, -1)) {
+        const int list = lua_gettop(L);
+        const lua_Integer count = luaL_len(L, list);
+        if (count > static_cast<lua_Integer>(kFactsMost)) refuse(L, "at most %d facts", static_cast<int>(kFactsMost));
+        for (lua_Integer i = 1; i <= count; ++i) {
+            lua_geti(L, list, i);
+            const int one = lua_gettop(L);
+            if (!lua_istable(L, one)) refuse(L, "fact %d has to be a table {name, value}", static_cast<int>(i));
+            std::string part[2];
+            for (int side = 0; side < 2; ++side) {
+                size_t length = 0;
+                lua_geti(L, one, side + 1);
+                if (const char* text = lua_tolstring(L, -1, &length)) part[side] = cutText(std::string(text, length), 48);
+                lua_pop(L, 1);
+            }
+            if (part[0].empty()) refuse(L, "fact %d has no name", static_cast<int>(i));
+            out->push_back({std::move(part[0]), std::move(part[1])});
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+}
 int askPanel(lua_State* L, vhnote::AskKind kind) {
     tableArg(L, 1);
     ModState& m = stateOf(L);
@@ -216,18 +246,46 @@ int askPanel(lua_State* L, vhnote::AskKind kind) {
     const float level = numberField(L, 1, "level", 0.f);  // 1 to 5: how somebody feels about you
     if (level >= 1.f) a.level = static_cast<int>(std::min(level, 5.f)) - 1;
     if (!call) optionsField(L, &a.options, decide ? 6 : 9);
+    if (!call && !decide) a.game = truthField(L, 1, "game");  // the game's own two answers below
+    if (decide) factsField(L, &a.facts);
     const Entity ped = entityField(L, 1, "ped");
+    const bool urgent = truthField(L, 1, "urgent");
     Kept fn = functionField(L, 1, "on_answer");
     Game& game = gameFor(L);
     Host* const host = &m.host;
     const uint32_t token = host->panelToken();
     if (Tap* tap = purse(L)) {
+        const vhnote::Ask own = a;
         if (call) a.options = {{"yes", a.yes, "", "", false}, {"no", a.no, "", "", false}};
         else if (decide && a.options.empty()) a.options = {{"yes", a.yes, "", "", false}};
-        return keepPanel(L, token, tapPanel(*tap, {decide ? "decide" : call ? "call" : "talk", a.name, a.text, a.options, token, 0}), std::move(fn), false);
+        return keepPanel(L, token, tapPanel(*tap, {decide ? "decide" : call ? "call" : "talk", a.name, a.text, a.options, token, 0, own, {}, {{}, false, ped, 0.f}}), std::move(fn), false);
     }
     a.answer = [host, token](const std::string& id, const std::string& why) { host->panelDone(token, id, why); };
-    return keepPanel(L, token, game.ask(std::move(a), ped), std::move(fn), false);
+    return keepPanel(L, token, urgent ? game.askNow(std::move(a), ped) : game.ask(std::move(a), ped), std::move(fn), false);
+}
+// vh.phone_call{name, icon, text, options, seconds, on_answer}: somebody on the line, on the glass of the phone. Only while the apps are
+// open; else nil, and the mod asks as it did before there was this (2026-12-26).
+int vhPhoneCall(lua_State* L) {
+    tableArg(L, 1);
+    ModState& m = stateOf(L);
+    vhnote::Ask a;
+    a.kind = vhnote::CALL;
+    a.name = textField(L, 1, "name", 40), a.text = textField(L, 1, "text", 260);
+    if (a.name.empty()) return refuse(L, "it needs a name");
+    a.seconds = std::clamp(numberField(L, 1, "seconds", 0.f), 0.f, 120.f);
+    const int icon = vhphone::iconOf(textField(L, 1, "icon", 16, "call"));
+    optionsField(L, &a.options, 4);
+    if (a.options.empty()) return refuse(L, "it needs options");
+    Kept fn = functionField(L, 1, "on_answer");
+    Game& game = gameFor(L);
+    Host* const host = &m.host;
+    const uint32_t token = host->panelToken();
+    if (Tap* tap = purse(L)) {
+        if (!tap->inPhone) return giveNil(L);
+        return keepPanel(L, token, tapPanel(*tap, {"phone_call", a.name, a.text, a.options, token, 0, a, {}, {{}, false, {}, 0.f}}), std::move(fn), false);
+    }
+    a.answer = [host, token](const std::string& id, const std::string& why) { host->panelDone(token, id, why); };
+    return keepPanel(L, token, game.phoneCall(std::move(a), icon), std::move(fn), false);
 }
 int vhTalk(lua_State* L) { return askPanel(L, vhnote::TALK); }      // beside the person
 int vhCall(lua_State* L) { return askPanel(L, vhnote::CALL); }      // a yes or no while the game goes on
@@ -359,6 +417,7 @@ int vhPhoneApp(lua_State* L) {
     const std::string key = a.key;
     a.fill = [host, key](const std::string& path, vhphone::Page& out) { return host->phoneFill(key, path, out); };
     a.press = [host, key](int act, int dir) { host->phonePress(key, act, dir); };
+    a.type = [host, key](int act, const std::string& text) { host->phoneType(key, act, text); };
     if (!game.phoneApp(std::move(a))) return lua_pushboolean(L, 0), 1;  // the phone has no room; an old one of this id stays
     if (old) old->view = std::move(view), old->page = {};               // the page that shows belongs to the old one
     else m.phone.push_back({key, std::move(view), {}});
@@ -382,35 +441,52 @@ int vhPhoneOpen(lua_State* L) {
     return lua_pushboolean(L, appOf(stateOf(L), key) && game.phoneOpen(key, path)), 1;
 }
 
-// The rows of an item of a page: what stands in the table on top of the stack under a key, one after the other.
-template <typename Read> void listField(lua_State* L, int t, const char* key, size_t most, Read&& read) {
-    lua_getfield(L, t, key);
-    if (lua_istable(L, -1)) {
-        const int list = lua_gettop(L);
-        for (lua_Integer i = 1, count = std::min(luaL_len(L, list), static_cast<lua_Integer>(most)); i <= count; ++i) {
-            lua_geti(L, list, i);
-            read(lua_gettop(L));
-            lua_settop(L, list);
-        }
+}  // namespace
+std::string pictureField(lua_State* L, int t) {  // the key of a model or the hash of a thing as a number, or a name
+    lua_getfield(L, t, "picture");
+    std::string out;
+    if (lua_type(L, -1) == LUA_TNUMBER) {
+        int whole = 0;
+        const auto key = static_cast<unsigned long long>(lua_tointegerx(L, -1, &whole));
+        char b[24];
+        std::snprintf(b, sizeof b, key >> 32 ? "0x%016llX" : "0x%08llX", key);
+        if (whole && key) out = b;
+        lua_pop(L, 1);
+        return out;
     }
     lua_pop(L, 1);
+    return textField(L, t, "picture", 60);
 }
-vhphone::Item phoneItem(lua_State* L, int t, int number) {
-    static const char* const kinds[] = {"row", "head", "section", "text", "button", "step", "bar", "chart", "card"};  // as vhphone::Item::Kind
+vhphone::Item phoneItem(lua_State* L, int t, int number, const char* where) {
+    static const char* const kinds[] = {"row", "head", "section", "text", "button", "step", "bar", "chart", "card", "photo", "input", "switch", "choice", "notice"};  // as vhphone::Item::Kind
     static const std::pair<const char*, vhnote::Tone> tones[] = {{"good", vhnote::T_GOOD}, {"warn", vhnote::T_WARN}, {"bad", vhnote::T_BAD}, {"quiet", vhnote::T_QUIET}};
     vhphone::Item it;
     const std::string wanted = kindField(L, t, "row");
     const auto kind = std::find(std::begin(kinds), std::end(kinds), wanted);
-    if (kind == std::end(kinds)) refuse(L, "a page of the phone: item %d has the kind \"%s\", which there is not", number, wanted.c_str());
+    if (kind == std::end(kinds)) refuse(L, "%s: item %d has the kind \"%s\", which there is not", where, number, wanted.c_str());
     it.kind = static_cast<int>(kind - kinds);
     const std::string tone = textField(L, t, "tone", 8);
     for (const auto& one : tones)
         if (tone == one.first) it.tone = one.second;
-    it.text = textField(L, t, "text", it.kind == vhphone::Item::TEXT ? 600 : 70);
+    it.text = textField(L, t, "text", it.kind == vhphone::Item::TEXT ? 600 : it.kind == vhphone::Item::NOTICE ? 200 : 70);
     it.sub = textField(L, t, "sub", 90), it.right = textField(L, t, "right", 40), it.why = textField(L, t, "why", 80);
     it.open = textField(L, t, "open", 60), it.confirm = textField(L, t, "confirm", 200);
     it.danger = truthField(L, t, "danger");
-    it.value = std::clamp(numberField(L, t, "value", 0.f), 0.f, 1.f);
+    it.half = truthField(L, t, "half"), it.top = truthField(L, t, "top"), it.paper = truthField(L, t, "paper"), it.search = truthField(L, t, "search");
+    if (it.kind == vhphone::Item::CHOICE) it.chosen = static_cast<int>(std::clamp(numberField(L, t, "chosen", 0.f), 0.f, static_cast<float>(kCardFields)));
+    if (it.kind == vhphone::Item::SWITCH) it.value = truthField(L, t, "is") ? 1.f : 0.f;
+    it.picture = pictureField(L, t), it.face = truthField(L, t, "face");
+    if (it.face) {  // true: a sign; "lucia" or "jason": their picture when there is one (vh.face_picture)
+        lua_getfield(L, t, "face");
+        if (lua_type(L, -1) == LUA_TSTRING) it.whose = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        if (it.whose != "lucia" && it.whose != "jason") it.whose.clear();
+    }
+    if (it.kind == vhphone::Item::INPUT) {
+        it.typed = textField(L, t, "value", 240), it.number = truthField(L, t, "number");
+        it.letters = static_cast<int>(std::clamp(numberField(L, t, "max", 40.f), 1.f, 60.f));
+    }
+    if (it.kind != vhphone::Item::SWITCH) it.value = std::clamp(numberField(L, t, "value", 0.f), 0.f, 1.f);
     lua_pushliteral(L, "on");
     lua_rawget(L, t);  // raw, as a press reads it: else a button could be chosen that does nothing
     if (lua_isfunction(L, -1)) it.act = number;
@@ -431,15 +507,17 @@ vhphone::Item phoneItem(lua_State* L, int t, int number) {
     });
     return it;
 }
+namespace {
+
 // The table an app's view gave stands at 1. It may be anything, also one with code of the mod in it: this runs under the gate.
 void phoneParse(lua_State* L, vhphone::Page* out) {
     out->title = textField(L, 1, "title", 40);
-    const int count = static_cast<int>(std::min<lua_Integer>(luaL_len(L, 1), static_cast<lua_Integer>(kPageItems)));
+    const int count = static_cast<int>(std::clamp<lua_Integer>(luaL_len(L, 1), 0, static_cast<lua_Integer>(kPageItems)));  // a __len may say anything
     for (int i = 1; i <= count; ++i) {
         lua_geti(L, 1, i);
         const int at = lua_gettop(L);
         if (lua_istable(L, at)) {
-            out->items.push_back(phoneItem(L, at, i));
+            out->items.push_back(phoneItem(L, at, i, "a page of the phone"));
         } else {
             size_t length = 0;
             const char* text = lua_tolstring(L, at, &length);
@@ -472,6 +550,7 @@ void takePage(lua_State* L, void* with) {  // what is no table is an empty page,
 struct Press {
     Kept page, on;
     int act, dir;
+    const std::string* typed;  // what was written, else null
 };
 void findPress(lua_State* L, void* with) {  // the field "on" of the item, raw
     Press& press = *static_cast<Press*>(with);
@@ -483,19 +562,13 @@ void findPress(lua_State* L, void* with) {  // the field "on" of the item, raw
     if (lua_isfunction(L, -1)) press.on = Kept::take(L);
 }
 void pushDir(lua_State* L, void* with) { giveValue(L, static_cast<const Press*>(with)->dir); }
-struct PlayerActs {  // what the mod says meanwhile answers the player: it is shown at once. The closing call comes in every case
-    Game& game;
-    explicit PlayerActs(Game& g) : game(g) { game.playerActs(true); }
-    ~PlayerActs() { game.playerActs(false); }
-    PlayerActs(const PlayerActs&) = delete;
-    PlayerActs& operator=(const PlayerActs&) = delete;
-};
+void pushTyped(lua_State* L, void* with) { giveValue(L, *static_cast<const Press*>(with)->typed); }
 
 const ApiEntry entries[] = {
     {"note", vhNote, nullptr, "text or {kind, title, text, amount, seconds}", "bool"},
     {"task_line", vhTaskLine, nullptr, "id, [{left, mid, right, progress, warn}]", "nothing"},
     {"prompt", vhPrompt, nullptr, "{text, price, at or entity, radius, on_use}", "id or nil"},
-    {"talk", vhTalk, nullptr, "{text, name, side, level, options, ped, seconds, on_answer}", "id or nil"},
+    {"talk", vhTalk, nullptr, "{text, name, side, level, options, ped, seconds, game, on_answer}", "id or nil"},
     {"call", vhCall, nullptr, "{text, name, yes, no, ped, seconds, on_answer}", "id or nil"},
     {"decide", vhDecide, nullptr, "{title, text, note, options, confirm, cancel, seconds, on_answer}", "id or nil"},
     {"note_close", vhNoteClose, nullptr, "id or nil", "nothing"},
@@ -511,6 +584,7 @@ const ApiEntry entries[] = {
     {"phone_remove", vhPhoneRemove, nullptr, "id", "nothing"},
     {"phone_badge", vhPhoneBadge, nullptr, "id, n", "nothing"},
     {"phone_open", vhPhoneOpen, nullptr, "id, [path]", "bool"},
+    {"phone_call", vhPhoneCall, nullptr, "{name, icon, text, options, seconds, on_answer}", "id or nil"},
 };
 
 }  // namespace
@@ -539,19 +613,21 @@ bool Host::phoneFill(const std::string& ofApp, const std::string& path, vhphone:
     return good;
 }
 
-void Host::phonePress(const std::string& ofApp, int act, int dir) {
+static void pressed(Host& host, Host::Inside& in, const std::string& ofApp, int act, int dir, const std::string* typed) {
     const std::string key = ofApp;
-    hosted(*this, [&] {
-        ModState* const m = ownerOf(*in_, key);
+    hosted(host, [&] {
+        ModState* const m = ownerOf(in, key);
         if (!m) return;
-        Press press{appOf(*m, key)->page, {}, act, dir};
+        Press press{appOf(*m, key)->page, {}, act, dir, typed};
         if (!press.page) return;
         std::string why;
         if (!guarded(*m, findPress, &press, &why)) return turnOff(*m, why);
         if (!press.on) return;
-        const PlayerActs acts(in_->game);
-        enter(*m, press.on, 0, pushDir, nullptr, &press);
+        const PlayerActs acts(in.game);
+        enter(*m, press.on, 0, typed ? pushTyped : pushDir, nullptr, &press);
     });
 }
+void Host::phonePress(const std::string& ofApp, int act, int dir) { pressed(*this, *in_, ofApp, act, dir, nullptr); }
+void Host::phoneType(const std::string& ofApp, int act, const std::string& text) { pressed(*this, *in_, ofApp, act, 0, &text); }
 
 }  // namespace lh

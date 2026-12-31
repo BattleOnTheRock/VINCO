@@ -46,7 +46,9 @@ local function game(part, opts)
     ["MISC::GET_RAIN_LEVEL"] = function() return g.rain or 0 end, ["INTERIOR::GET_INTERIOR_FROM_ENTITY"] = function() return g.inside or 0 end,
     ["VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME"] = function(f) g.density = f end,
     ["PED::IS_PED_IN_COMBAT"] = function(a) return g.fights and g.fights[a] or false end, ["PED::IS_PED_SHOOTING"] = function() return g.shoots or false end,
-    ["PED::IS_PED_SWIMMING"] = function() return g.swims or false end, ["PLAYER::IS_PLAYER_FREE_AIMING"] = function() return g.aiming or false end, ["CAM::SHAKE_GAMEPLAY_CAM"] = function() g.shakes = (g.shakes or 0) + 1 end,
+    ["PED::IS_PED_SWIMMING"] = function() return g.swims or false end, ["PLAYER::IS_PLAYER_FREE_AIMING"] = function() return g.aiming or false end, ["CAM::IS_GAMEPLAY_CAM_RENDERING"] = function() return true end,
+    ["CAM::GET_GAMEPLAY_CAM_RELATIVE_HEADING"] = function() return (g.look or {0.3, 0.0})[1] end, ["CAM::GET_GAMEPLAY_CAM_RELATIVE_PITCH"] = function() return (g.look or {0.3, 0.0})[2] end,
+    ["CAM::_CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH"] = function(h, p) g.look = {h, p} g.sways = math.max(g.sways or 0, math.abs(h - 0.3)) end,
     ["TASK::IS_PED_SPRINTING"] = function() return g.sprint or false end,
     ["INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED"] = function() return 0 end,
     ["CAM::GET_GAMEPLAY_CAM_ROT"] = function() return {x = 0, y = 0, z = g.yaw or 0} end,
@@ -66,6 +68,16 @@ local function game(part, opts)
     return false
   end
   vh.ticks = function() return g.now end
+  -- vh.json as far as a part needs it here: a text that is the same for the same value (Needs compares what it saved last with it).
+  local function text(v)
+    if type(v) ~= "table" then return type(v) == "string" and string.format("%q", v) or tostring(v) end
+    local keys, out = {}, {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(x, y) return tostring(x) < tostring(y) end)
+    for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. ":" .. text(v[k]) end
+    return "{" .. table.concat(out, ",") .. "}"
+  end
+  vh.json = {encode = text, decode = function() return nil, "not in this test" end}
   vh.joaat = function() return 1 end
   vh.outfit = function() return g.outfit end
   vh.say = function(p, what) g.spoken = (g.spoken or "") .. raw(p) .. " " .. what .. ";"; g.talks[raw(p)] = g.voices == nil or g.voices[what] or nil; return g.refuse == nil end
@@ -74,7 +86,7 @@ local function game(part, opts)
   g.last, g.switch = {}, {}                        -- the last line of each; the switches of the page
   vh.last_line = function(p) local v = g.last[raw(p)]; if v then return v, "generic" end end
   vh.aimed_entity = function() return E(g.aims) end
-  vh.read_file = function(name) local f = io.open(root .. "/parts/" .. part .. "/" .. name, "rb"); if not f then return nil end local t = f:read("a"); f:close(); return t end
+  vh.read_file = function(name) local f = io.open((opts and opts.dir or root .. "/parts/" .. part) .. "/" .. name, "rb"); if not f then return nil end local t = f:read("a"); f:close(); return t end
   vh.mission = function() return g.mission or false end
   vh.release = function(e) g.released = raw(e); return true end
   vh.spawn_ped = function(_, at) if g.nospawn then return nil end g.pos[90] = at; g.dead[90] = nil; return E(90) end
@@ -84,21 +96,66 @@ local function game(part, opts)
   dofile((arg[0]:match("^(.*[/\\])") or "") .. "panels_stub.lua")(vh, g)
   vh.meter = function() end
   vh.better = opts and opts.better
-  vh.has = function() return true end
+  vh.has = function(name) return not (opts and opts.without == name) end
+  vh.map_places = function(key, list) if key == "finds" then g.finds = list else g.places = list end return true end  vh.translate = function(t) return t end
   vh.paused = function() return g.paused == true end
+  vh.story_person = function() return false end
+  vh.weapon = vh.weapon or function() return nil end
   vh.units = function() return "metric" end
   vh.dim = function() end
+  -- The account book of the menu, as menu/lua/account.cpp and menu/account_book.h keep it: each booking that went through is an entry
+  -- {id, day, minute, mod, pot, sum, why, who}, vh.ledger gives the newest first and the sums of all that fit, and "ledger_new" tells of
+  -- each entry at the next frame. Here the money is booked at once, as in the menu's own mod test: so no entry ever has waits = true.
+  g.book = {}
+  local queue = {}                                 -- events on their way: delivered after the frame
+  local POTS = {"cash", "bank", "tied", "unexplained"}
+  local function potOf(word) for _, p in ipairs(POTS) do if p == word then return p end end end
+  local function booker() local n = tostring(vh.model_name(7) or ""):lower(); return n:find("jason", 1, true) and "jason" or n:find("lucia", 1, true) and "lucia" or nil end
+  local function written(pot, sum, why)
+    if type(why) == "table" then why = why.why end
+    local e = {id = #g.book + 1, day = g.day, minute = g.minute, mod = part, pot = pot, sum = sum, why = type(why) == "string" and why:sub(1, 80) or "", who = booker()}
+    g.book[e.id] = e
+    queue[#queue + 1] = {"ledger_new", {id = e.id, mod = e.mod, pot = e.pot, sum = e.sum, why = e.why}}
+    return e.id
+  end
+  vh.ledger = function(q)
+    assert(q == nil or type(q) == "table", "vh.ledger takes a table or nothing")
+    q = q or {}
+    assert(q.pot == nil or potOf(q.pot), "pot is cash, bank, tied or unexplained"); assert(q.who == nil or q.who == "jason" or q.who == "lucia", "who is jason or lucia")
+    assert(q.from == nil or type(q.from) == "string", "from is a text")
+    local since, to = q.since and math.floor(q.since * 1440) or math.mininteger, q.to and math.floor(q.to * 1440 + 1439) or math.maxinteger
+    local most = math.max(0, math.min(2000, math.floor(q.max or 50)))
+    local list, sums = {}, {cash = 0, bank = 0, tied = 0, unexplained = 0, count = 0, waits = 0}
+    for i = #g.book, 1, -1 do
+      local e = g.book[i]; local at = e.day * 1440 + e.minute
+      if at >= since and at <= to and ((q.from or "") == "" or e.mod == q.from) and (not q.pot or e.pot == q.pot) and (not q.who or e.who == q.who) then
+        sums[e.pot], sums.count = sums[e.pot] + e.sum, sums.count + 1
+        if #list < most then list[#list + 1] = {id = e.id, day = e.day, minute = e.minute, mod = e.mod, pot = e.pot, sum = e.sum, why = e.why, who = e.who} end
+      end
+    end
+    return list, sums
+  end
+  g.ledger = function(q) return vh.ledger(q) end   -- for the checks: the book as a mod sees it
+  vh.ledger_note = function(pot, sum, why)          -- no money moves
+    assert(pot == "tied" or pot == "unexplained", "pot is tied or unexplained"); assert(math.type(sum) == "integer", "a note of " .. tostring(sum))
+    if sum == 0 then return nil end
+    return written(pot, sum, why)
+  end
   vh.cash = function() return g.cash end
-  vh.cash_take = function(a)
+  vh.cash_take = function(a, why)
     assert(math.type(a) == "integer" and a >= 1 and a <= 20000, "a pay-out of " .. tostring(a))
     if a > g.cash then return false, "not enough money" end
-    g.cash = g.cash - a; return true
+    g.cash = g.cash - a; written("cash", -a, why); return true
   end
-  vh.cash_add = function(a)
+  vh.cash_add = function(a, why)
     assert(math.type(a) == "integer" and a >= 1 and a <= 5000, "a pay-in of " .. tostring(a))
     if g.cash + a > 20000 then return false, "the wallet is full" end
-    g.cash = g.cash + a; return true
+    g.cash = g.cash + a; written("cash", a, why); return true
   end
+  g.bank = opts and opts.bank or 0                 -- the account: booked at once here
+  vh.bank = function() return g.bank end
+  vh.bank_add = function(a, why) assert(math.type(a) == "integer" and a >= 1 and a <= 2000000, "a pay-in of " .. tostring(a)); g.bank = g.bank + a; written("bank", a, why); return true end
+  vh.bank_take = function(a, why) assert(math.type(a) == "integer" and a >= 1 and a <= 2000000, "a pay-out of " .. tostring(a)); if a > g.bank then return false, "not enough money" end g.bank = g.bank - a; written("bank", -a, why); return true end
   vh.give_item = function(id, k) g.items[id] = (g.items[id] or 0) + k; return true end
   vh.model_key = raw
   vh.model_name = function(k) return g.cop[k] and "s_m_x_vc_policeambient_00" or g.model and g.model[k] or "a_m_y_someone" end
@@ -112,6 +169,7 @@ local function game(part, opts)
   vh.nearby_people = list(function() return g.people end)
   vh.nearby_vehicles = list(function() return g.cars end)
   vh.doors_near, vh.door_lock = function() return {} end, function() return true, "asked" end
+  vh.places_near = function() return nil end          -- no answer: homes with rooms are not offered
   vh.road_near = function(p) return {x = p.x, y = p.y, z = 0}, 0 end
   vh.street = function() return g.street, nil, "Ocean Beach", "Vice Beach" end
   local function thread(fn) local c = coroutine.create(fn); g.threads[#g.threads + 1] = {c = c, at = g.now} end
@@ -121,7 +179,6 @@ local function game(part, opts)
   vh.cancel = function(t) if t then t.fn, t.every = function() end, nil end end
   vh.on = function(name, fn) g.on[name] = g.on[name] or {}; table.insert(g.on[name], fn) end
   function g.event(name, v) for _, fn in ipairs(g.on[name] or {}) do fn(name, v) end end
-  local queue = {}
   vh.emit = function(name, v) g.sent[#g.sent + 1] = {name, v}; queue[#queue + 1] = {name, v} end
   vh.on_frame = function(fn) g.frame = fn end
   vh.on_stop = function(fn) g.stop = fn end
@@ -131,12 +188,13 @@ local function game(part, opts)
   vh.marker_sprite = function(id, s) g.map[id].sprite = s; return true end
   vh.marker_name = function(id, s) g.map[id].name = s; return true end
   vh.world_to_screen = function(x, y, z) if g.eye then return g.eye(x, y, z) end end
+  vh.draw_over = function() return true end
   vh.draw_icon = function(name, x, y, size, ink, plate) g.icons[#g.icons + 1] = {name = name, x = x, y = y, size = size, ink = ink, plate = plate}; return true end
   vh.marker_add_for = vh.marker_add
   for _, f in ipairs({"marker_colour", "draw_rect", "draw_text", "draw_mark", "marker_scale"}) do vh[f] = function() end end
   vh.draw_mark = function(_, _, _, a) g.arrow = a end
   vh.ask_text = function(_, _, fn) fn(g.text or "Test") end
-  vh.store = {get = function(k, d) if g.saved[k] == nil then return d end return g.saved[k] end, set = function(k, v) g.saved[k] = v end}
+  vh.store = {get = function(k, d) if g.saved[k] == nil then return d end return g.saved[k] end, set = function(k, v) g.saved[k] = v end, delete = function(k) g.saved[k] = nil end}
   vh.page = function(title)
     local p = {}
     for _, f in ipairs({"section", "help", "info", "clear", "slider", "link"}) do p[f] = function() end end
@@ -158,7 +216,7 @@ local function game(part, opts)
     end
     return p
   end
-  local f = assert(io.open(opts and opts.file or root .. "/parts/" .. part .. "/main.lua", "rb")); local src = f:read("a"); f:close()
+  local f = assert(io.open(opts and opts.file or (opts and opts.dir or root .. "/parts/" .. part) .. "/main.lua", "rb")); local src = f:read("a"); f:close()
   assert(load(src, part, "t", setmetatable({vh = vh}, {__index = _G})))()
   function g.run(seconds)
     for _ = 1, math.floor(seconds * 10) do
@@ -203,7 +261,7 @@ g = game("home"); g.wanted = 1; g.key.sleep(); g.run(6); expect(not g.out("slept
 g = game("home", {cfg = {woken = 100}}); g.key.sleep(); g.run(6); expect(g.said("Somebody woke you") and g.minute ~= 360, "sleep: woken in the street")
 g = game("home", {cfg = {robbed = 100, woken = 0}}); g.key.sleep(); g.run(6); expect(g.said("went through your pockets") and g.cash < 5000, "sleep: robbed in the street")
 g = game("home", {cfg = {hours = 5}}); g.minute = 6 * 60 + 40; g.key.sleep(); g.run(6); expect(g.minute == 420 and g.day == 4, "sleep: until 07:00 at 06:40 is the next day")
-g = game("home", {cfg = {burglars = 0}}); g.pos[7] = starlet(); g.action["Buy the home I am standing at"]()
+g = game("home", {cfg = {burglars = 0}}); g.pos[7] = starlet(); g.at(-5296.0, 3524.5); g.action["Buy the home I am standing at"]()
 expect(g.cash == 2500 and g.saved.owned.starlet, "home: bought for its price")
 g.action["Good bed ($800)"](); g.action["Good bed ($800)"](); expect(g.cash == 1700 and g.said("has that already"), "home: furniture is bought once")
 g.action["Rest at home"](); g.run(6); expect(g.out("slept").place == "bed" and g.out("slept").hours == 10, "home: a good bed counts a quarter more")
@@ -238,7 +296,8 @@ end
 g = accident(); expect(g.said("You hit a car"), "accident: noticed")
 g.run(2); expect(g.car[61] == nil, "accident: the driver gets out"); g.car[7] = nil; g.at(0, 2); g.run(3)
 expect(g.said("Settled") and g.cash == 4630 and g.out("deed").points == 2, "accident: settled in cash, " .. (5000 - g.cash))
-g = accident(); for _ = 1, 25 do g.event("economy", {papers = {insured = true}}); g.run(0.1) end; g.car[7] = nil; g.at(0, 2); for _ = 1, 30 do g.event("economy", {papers = {insured = true}}); g.run(0.1) end
+local POLICY = {papers = {insured = false}, insured = {car = true}}      -- what Economy sends while you stand on the road
+g = accident(); for _ = 1, 25 do g.event("economy", POLICY); g.run(0.1) end; g.car[7] = nil; g.at(0, 2); for _ = 1, 30 do g.event("economy", POLICY); g.run(0.1) end
 expect(g.said("insurance pays") and g.cash == 4950, "accident: the insurance leaves $50")
 g = accident(); g.run(2); g.cop[70] = true; g.person(70, 0, 180); g.at(0, 160); g.pos[50] = g.pos[7]; g.run(1)
 expect(g.said("Hit and run") and g.out("points").points == 2 and g.cash < 4700, "accident: an officer sees you drive off")
@@ -338,6 +397,7 @@ g.event("guide_to", {name = "Goal", x = 0, y = 900, from = "street-life"}); g.ru
 g.pos[50] = {x = 9, y = 9, z = 0}; g.event("left_vehicle", {}); expect(g.saved.car.x == 9, "markers: the car's place is kept"); g.event("entered_vehicle", {}); expect(g.saved.car == false, "markers: and forgotten when you drive")
 g.event("left_vehicle", {}); g.car[7], g.seat[77] = 77, 500; g.event("entered_vehicle", {}); g.pos[50] = {x = 500, y = 500, z = 0}; g.event("left_vehicle", {}); expect(g.saved.car and g.saved.car.x == 9, "markers: a cab somebody else drives is not your car"); g.car[7], g.seat[77] = nil, nil
 g = game("map-markers", {saved = {spots = {{x = 1, y = 2, z = 3}}}}); expect(#g.choice["Marker"][1] == 1, "markers: spots of the old version still work")
+g.run(1); expect(#g.places > 2000 and g.places[1].name and g.places[1].icon, "markers: every place goes to the world map (" .. #g.places .. ")")
 
 -- ---------------------------------------------------------------------------------------------------- needs: weather, cold, fitness
 local function pass(h, minutes)                    -- the game's clock goes on, ten minutes a step
@@ -396,7 +456,7 @@ g = game("street-life"); g.event("deed", {points = 8}); g.event("day_ask", {}); 
 -- ---------------------------------------------------------------------------------------------------- nerves and looks
 g = game("needs"); g.minute = 600; g.run(2); expect(g.out("body").stress == 0 and g.out("body").look == 100, "nerves: calm and clean at first")
 g.shoots = true; g.run(50); g.shoots = false; expect(g.out("body").stress >= 55 and g.said("nerves are fraying"), "nerves: a long fight frays them")
-g.aiming = true; g.run(3); expect((g.shakes or 0) >= 3, "nerves: the view trembles while you aim"); g.aiming = false
+g.aiming = true; g.run(3); expect((g.sways or 0) == 0, "nerves: the view stays yours while you aim")      -- since 2026-12-30: turning it froze the weapon
 local s0 = g.out("body").stress; g.event("calm", {by = 0.2}); g.run(3); expect(g.out("body").stress <= s0 - 19, "nerves: company calms")
 g.event("slept", {hours = 8, place = "home"}); g.run(3); expect(g.out("body").stress == 0, "nerves: a night settles them")
 g = game("needs", {saved = {who_7 = {stress = 0.9, rest = 0.2, food = 0.8, drink = 0.8}}}); g.minute = 600; g.run(1); g.event("slept", {hours = 4, place = "street"}); expect(g.said("slept badly"), "nerves: frayed, you sleep badly")
@@ -405,7 +465,7 @@ g = game("needs"); g.minute = 600; g.health = 200; g.run(2); g.health = 100; g.r
 g.action["Pay for a shower ($10)"](); g.run(3); expect(g.out("body").blood == 0 and g.cash == 4990, "looks: a shower washes it off")
 g = game("needs"); g.minute = 600; g.run(1); pass(g, 4320); local lk = g.out("body").look; expect(lk < 45, "looks: days without a wash show (" .. lk .. ")"); g.swims = true; pass(g, 30); expect(g.out("body").look > lk, "looks: a swim helps")
 g = game("effects"); g.event("body", {fit = 0, cold = 0, stress = 70, on = true}); g.run(2); expect(g.status.Active():find("Stressed"), "nerves: shown among the effects")
-g = game("home", {saved = {owned = {starlet = true}}}); g.pos[7] = starlet(); g.action["Take a shower"](); g.run(4); expect(g.out("washed"), "looks: the shower at home")
+g = game("home", {saved = {owned = {starlet = true}}}); g.pos[7] = starlet(); g.at(-5296.0, 3524.5); g.action["Take a shower"](); g.run(4); expect(g.out("washed"), "looks: the shower at home")
 
 -- ---------------------------------------------------------------------------------------------------- gangs
 local GANG = {[31] = "g_m_m_san4san_casual_00", [32] = "g_f_m_san4san_00", [33] = "g_m_m_fro_barbw_00"}
@@ -439,7 +499,11 @@ g = game("business", {cfg = {robbers = 2400}, saved = {shops = {{kind = "bar", n
 expect(g.said("Bar is being robbed"), "business: robbers"); g.at(290); g.run(2); expect(g.saved.stats.saved == 1 and g.saved.shops[1].till == 4000, "business: there in time, the till is safe")
 g.at(0); pass(g, 60); g.run(200); expect(g.saved.stats.robbed == 1 and g.saved.shops[1].till < 2100, "business: too late, most of it is gone")
 g.event("day_ask", {}); expect(g.out("day_line").from == "Business", "business: in the morning report")
-g = game("business", {saved = {shops = {{kind = "bar", name = "Bar", x = 0, y = 0, z = 0, stock = 1, till = 100}}}}); g.action["Sell it"](); expect(#g.saved.shops == 0 and g.cash == 10000, "business: sold for at most $5,000")
+g = game("business", {saved = {shops = {{kind = "bar", name = "Bar", x = 0, y = 0, z = 0, stock = 1, till = 100}}}}); g.action["Sell it"](); expect(#g.saved.shops == 1 and g.said("Press Sell it again"), "business: it asks before it sells"); g.action["Sell it"](); g.run(3); expect(#g.saved.shops == 0 and g.cash == 5000 and g.bank == 7100, "business: sold for more than a wallet takes at once: all of it into the account ($" .. g.bank .. ")")
+do local list, sums = g.ledger{from = "business", pot = "bank", max = 1}      -- the account book of the stand-in: what the menu would have written
+  expect(#list == 1 and list[1].sum == 7100 and list[1].why == "Sold: Bar" and list[1].waits == nil and sums.bank == 7100 and sums.count == 1 and sums.waits == 0, "business: the sale stands in the account book, once (" .. tostring(list[1] and list[1].why) .. ")")
+  local _, all = g.ledger{max = 0}; expect(all.cash == 0 and all.bank == 7100, "business: and nothing else was booked")
+end
 
 g = game("business", {saved = {shops = {{kind = "food", name = "Food stand", x = 0, y = 0, z = 0, stock = 0, till = 0}}}}); g.minute = 12 * 60; g.cash = 5000
 g.action["Fetch the goods myself, half price"](); local to = g.out("guide_to"); expect(to and math.sqrt(to.x ^ 2 + to.y ^ 2) > 200, "business: a dealer to drive to")
@@ -506,7 +570,7 @@ do
   local f = assert(io.open(root .. "/parts/map-markers/places.txt", "rb")); local text = f:read("a"); f:close()
   local kinds, lines, bad = {}, 0, 0
   for line in text:gmatch("[^\n]+") do if line:sub(1, 1) ~= "#" then
-    local k, x, y, z, name = line:match("^([a-z]+)|(%-?[%d%.]+)|(%-?[%d%.]+)|(%d+)|([^|\r]+)$"); lines = lines + 1
+    local k, x, y, z, name = line:match("^([a-z]+)|(%-?[%d%.]+)|(%-?[%d%.]+)|(%d+%.?%d*)|([^|\r]+)$"); lines = lines + 1
     if k and math.abs(tonumber(x)) < 12000 and math.abs(tonumber(y)) < 12000 and tonumber(z) < 600 and #name >= 3 then kinds[k] = (kinds[k] or 0) + 1 else bad = bad + 1 end
   end end
   expect(bad == 0 and lines > 2000, "places.txt: every line fits (" .. lines .. ")")
@@ -531,7 +595,7 @@ expect(math.abs(g.arrow) < 0.1, "markers: looking west (the camera's turn comes 
 
 -- whole kinds on the map
 local function onMap() local n, by = 0, {}; for _, m in pairs(g.map) do if m.sprite then n = n + 1; by[m.sprite] = (by[m.sprite] or 0) + 1 end end return n, by end
-g = game("map-markers"); g.at(-1090, 912); kind("Hospitals"); g.toggle["Show them on the map"][2](true); g.run(4)
+g = game("map-markers", {without = "map_places"}); g.at(-1090, 912); kind("Hospitals"); g.toggle["Show them on the map"][2](true); g.run(4)
 local n, by = onMap(); expect(n == 10 and by.BLIP_MISSION_AMBULANCE == 10, "map: the ten nearest hospitals"); local before = g.marks
 g.run(5); g.at(-1190, 912); g.run(3); expect(g.marks == before, "map: nothing is made again while you stay around")
 for _, k in ipairs({"Police", "Fuel stations", "Banks", "Bars", "Shops"}) do kind(k); g.toggle["Show them on the map"][2](true) end; g.run(12)
@@ -540,7 +604,7 @@ g.at(-6800, -100); g.run(12); n = onMap(); expect(n == 40, "map: the markers fol
 g.set.icons(false); g.run(12); n = onMap(); expect(n == 0 and next(g.map), "map: plain markers without the game's icons"); g.set.icons(true); g.run(12)
 g.action["Take all kinds off the map"](); g.run(2); expect(not next(g.map) and g.saved.kinds.police.map == false, "map: all off")
 kind("Police"); g.full = true; g.toggle["Show them on the map"][2](true); g.run(5); expect(g.said("takes no more markers") and not next(g.map), "map: a full map is said once, not tried for ever")
-g = game("map-markers", {saved = {kinds = {gas = {see = false, map = true, colour = 5}, nonsense = 4}}}); g.at(-1090, 912); g.run(3); n, by = onMap(); expect(by.BLIP_STORE_GAS_STATION == 10, "map: what you chose is there after a restart")
+g = game("map-markers", {without = "map_places", saved = {kinds = {gas = {see = false, map = true, colour = 5}, nonsense = 4}}}); g.at(-1090, 912); g.run(3); n, by = onMap(); expect(by.BLIP_STORE_GAS_STATION == 10, "map: what you chose is there after a restart")
 g.stop(); expect(not next(g.map), "map: stopping takes the markers away")
 g = game("home"); g.mission = true; g.key.sleep(); g.run(6); expect(not g.out("slept") and g.said("not in a mission"), "sleep: not in a mission")
 g = game("street-life", {cfg = {events = false}}); local was = g.saved.name and g.saved.name.value or 50; g.event("city_job_done", {}); g.run(1); expect(g.saved.name and g.saved.name.value == was + 3, "street: a job for the city is good for your name")
@@ -551,7 +615,7 @@ local all = #found.list > 12; for _, s in ipairs(found.list) do all = all and s.
 expect(all and #found.list <= 40, "real places: " .. #found.list .. " stations, no other word"); expect(math.abs(found.list[1].x + 626) < 5, "real places: the nearest first: " .. found.list[1].name)
 g.event("place_find", {["for"] = "c", kinds = {"transport"}, words = {5, {}}, from = 0, to = 100000, most = "x"}); expect(#g.out("place_found").list <= 12, "real places: nonsense breaks nothing")
 g = game("home", {cfg = {burglars = 0}}); g.event("docs_ask", {}); expect(#g.out("docs").list == 0, "deed: none without a home")
-g.pos[7] = starlet(); g.action["Buy the home I am standing at"](); g.event("docs_ask", {}); local deed = g.out("docs").list[1]
+g.pos[7] = starlet(); g.at(-5296.0, 3524.5); g.action["Buy the home I am standing at"](); g.event("docs_ask", {}); local deed = g.out("docs").list[1]
 expect(#g.out("docs").list == 1 and deed.name:find("Starlet") and g.out("mail").path == "d:home|" .. deed.id, "deed: with a letter that leads to it: " .. deed.name)
 g.action["Good bed ($800)"](); g.event("docs_ask", {}); deed = g.out("docs").list[1]; local bed; for _, i in ipairs(deed.items) do if i.text:lower():find("bed") and i.right == "$800" then bed = true end end
 expect(bed, "deed: the furniture is in it"); g.event("doc_do", {from = "home", id = deed.id, act = "way"}); expect(g.out("guide_to").name:find("Starlet"), "deed: leads the way")
@@ -592,7 +656,7 @@ g = rules(); g.native["PED::_GET_PED_DRUNKNESS"] = function() return 0.3 end; g.
 g = rules(nil, true); g.native[HIT_CAR] = function() return 60000 end; g.run(2); g.native[HIT_CAR] = function() return 10 end; g.run(2); expect(g.out("traffic_offence").what == "hitcar", "rules: Police Supremacy hears of a hit car too")
 
 -- ---------------------------------------------------------------------------------------------------- the others
-g = game("hardcore", {saved = {cfg = {level = 4, regen = 1, damage = 1, limp = true, breath = 1, bill = 1, belt = true}}}); local rates = 0; g.native["PED::SET_PED_MOVE_RATE_OVERRIDE"] = function(_, v) if v < 1 then rates = rates + 1 end end
+g = game("hardcore", {saved = {cfg = {level = 4, regen = 1, damage = 1, limp = true, breath = 1, bill = 1, belt = true}}}); local rates = 0; g.native["PED::SET_PED_MAX_MOVE_BLEND_RATIO"] = function(_, v) if v < 3 then rates = rates + 1 end end
 g.health = 30; g.run(2); expect(rates == 20, "hardcore: the limp is asked for every frame"); g.event("wounds", {leg = true}); g.run(2); expect(rates == 20, "hardcore: a hurt leg is Injuries' business")
 g.health = 200; g.drive(10); g.run(4); expect(g.out("belt") and g.out("belt").on == false, "hardcore: says that you wear no seatbelt"); g.key.belt(); g.run(4); expect(g.out("belt").on == true, "hardcore: and that you do")
 local function shopDay(rain) local q = game("business", {cfg = {robbers = 0}, saved = {shops = {{kind = "wash", name = "Car wash", x = 900, y = 0, z = 0, stock = 1, till = 0}}}}); q.minute = 10 * 60; q.rain = rain; q.run(2); pass(q, 180); return q.saved.shops[1].till end
@@ -626,7 +690,7 @@ g = street({often = 100}); local calls = 0; g.native = setmetatable({}, {__index
 g.run(60); expect(calls / 60 < 15, string.format("answers: about %.1f calls of the game a second in a quiet street", calls / 60))
 
 -- ---------------------------------------------------------------------------------------------------- probe: listening
-g = game("probe"); g.minute = 720; g.person(30, 3, 0); g.person(31, 5, 0); g.last = {[30] = 0x9C023ECA}; g.run(3); expect(#g.logs == 0, "listening: nothing before it is switched on")
+g = game("probe", {dir = root .. "/../probe"}); g.minute = 720; g.person(30, 3, 0); g.person(31, 5, 0); g.last = {[30] = 0x9C023ECA}; g.run(3); expect(#g.logs == 0, "listening: nothing before it is switched on")
 g.switch["Learn what people say"](true); g.run(3); expect(g.said("voice-learn: 0x9C023ECA generic | a_m_y_someone | earlier", true), "listening: said before we came")
 g.last[31] = 0x9C023ECA; g.wanted = 2; g.run(3); expect(g.said("0x9C023ECA generic | a_m_y_someone | 2 stars", true), "listening: the situation is added when it is heard fresh")
 local many = #g.logs; g.last[30] = 5; g.run(2); g.last[30] = 0x9C023ECA; g.run(2); expect(#g.logs == many + 1 and g.said("0x00000005", true), "listening: each line once")

@@ -1,9 +1,9 @@
 title: Economy & money balancer
-Money gets a use: *living costs*, *taxes*, *fees*, *insurance* and *bills*, by the game's own days.
+Money gets a use: *living costs*, *taxes*, *fees*, *insurance* and *bills*, by the game's own days. Prices are *without sales tax*, as in America: the tax comes on top after each purchase.
 *Money balance* decides what work pays and what a day costs: *as before*, *balanced* or *strict*. Balanced: an hour of any job brings about $4,000 at first and $11,000 in the highest rank, and the rent comes every day.
-Prices are *without sales tax*, as in America: after each purchase the tax comes on top, on its own.
-What you can't pay stays open and is collected as soon as there is cash in your *wallet*. After two days it is *late*, after four a *debt collector* may come.
-You need a *driving licence*, a registered car and insurance. With car insurance an expert looks at a damaged car and pays.
+What you can't pay stays open and is taken from your *wallet* as soon as there is cash. After two days it is *late*. Never paid, it is collected *in steps*: a letter, a third of each wage, the savings, at last a car. Never your home.
+You need a *driving licence*, a registered car and insurance. With car insurance an expert looks at a damaged car and pays. There is cover for *damage to others*, a *lawyer*, *loss of work* and your *business* too.
 Pay in $10,000 that nobody can explain, and the bank *investigates*: three days without your bank money. *Show your papers*, send a *lawyer* or wait, all of it comes back.
-On the *phone*: *Bank* with your household, *Invest*, *Taxes* with a return each week, *Licences*. *Documents* keeps your payslips.
-*Money at a glance* on the panel: what came from where, what an hour of each job brings, a *budget*, and how many hours of work your next goal is away. Below it your *lifestyle*, a *loan* and *investments*.
+On the *phone*: *Bank*, *Invest*, *Taxes*, *Licences*, and *Documents* with your payslips. Under *Loan and credit*: *why your score* is what it is, loans for a *car* or a *business*, *instalments* and a *plan with a trustee*.
+*Taxes*, in testing: in *bands* or at one rate, once a day, off each wage as an *employee*, or put aside by yourself. After a return that was rounded up they may ask for *three receipts*: payslip, *logbook*, and where money came from.
+*Money at a glance*: what came from where, what an hour of work brings, a *budget*, your next goal. *Account book*, in testing: every booking of every mod with a receipt, and after loading a save whether book and money *agree*.

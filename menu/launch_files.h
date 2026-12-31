@@ -93,6 +93,20 @@ inline Wrote changeIni(const std::filesystem::path& path, const Ini& changes) {
     return writeSoon(path, joined(lines)) ? WRITTEN : FAILED;
 }
 
+// Does the launch screen come at the start? show=0 never, 1 yes, 2 also on a layer that has a loading screen of its own (OWN).
+inline bool shows(const Ini& ini, bool own) {
+    const auto it = ini.find("show");
+    return own ? it != ini.end() && it->second == "2" : it == ini.end() || it->second != "0";
+}
+inline const char* showWord(bool on, bool own) { return !on ? "0" : own ? "2" : "1"; }
+// Starts in a row that showed the screen and never came as far as the game (unfinished=). After two of them it stays away: whatever
+// went wrong there, the next start has to be playable.
+constexpr int kUnfinishedMost = 2;
+inline int unfinished(const Ini& ini) {
+    const auto it = ini.find("unfinished");
+    return it != ini.end() && it->second.size() == 1 && it->second[0] >= '0' && it->second[0] <= '9' ? it->second[0] - '0' : 0;
+}
+
 inline std::string trimmed(std::string s) {
     while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.pop_back();
     size_t a = 0;
@@ -141,7 +155,7 @@ inline std::vector<vhlaunchui::ModInfo> findMods(const std::filesystem::path& sw
             if (key == "default" && value == "off") offByDefault = true;
         }
         const auto c = choice.find(m.id);
-        m.on = c != choice.end() ? c->second : !offByDefault;
+        m.on = m.was = c != choice.end() ? c->second : !offByDefault;
         if (mods.size() < 96) mods.push_back(std::move(m));
     }
     std::sort(mods.begin(), mods.end(), [](const vhlaunchui::ModInfo& a, const vhlaunchui::ModInfo& b) { return a.name < b.name; });
@@ -166,6 +180,12 @@ inline Wrote writeMods(const std::filesystem::path& path, const std::vector<vhla
     if (lines == before) return UNCHANGED;
     return writeSoon(path, joined(lines)) ? WRITTEN : FAILED;
 }
+// What Better Life keeps, as text: only looked into. Empty: not there, or held by another program.
+inline std::string betterLifeStore(const std::filesystem::path& scripts) {
+    std::string out;
+    if (scripts.empty() || filecore::readWhole(scripts / "better-life" / "store.json", out) != filecore::Read::done) out.clear();
+    return out;
+}
 // Where the two pages about the interface begin: whoever has an interface with that one, everybody else with "Standard". S has its mods and
 // what VINCO_Launch.ini says. DATA, SCRIPTS: the two folders. The answer: a file another program held for a whole second; without it the
 // pages do not know what is there.
@@ -179,10 +199,11 @@ inline std::string beginInterface(vhlaunchui::State& s, const std::filesystem::p
         return out;
     };
     const bool life = std::any_of(s.mods.begin(), s.mods.end(), [](const vhlaunchui::ModInfo& m) { return m.id == "better-life" && m.on; });
-    const std::string settings = text(data / "VINCO_Settings.ini"), widgets = text(data / "VINCO_Widgets.ini");
+    const std::string settings = text(data / "VINCO_Settings.ini"), widgets = text(data / "VINCO_Widgets.ini"), theme = text(data / "VINCO_Theme.ini");
     const std::string store = scripts.empty() ? std::string() : text(scripts / "better-life" / "store.json");
     s.hudNow = vhiface::present(textcore::Lines::of(settings), textcore::Lines::of(widgets), life, store, s.hud);
     if (!unread.empty()) s.hudNow.there = true, s.hudNow.is = s.hud;  // then only what is changed on the pages is written, never a proposal
+    s.designNow = vhdesigns::read(textcore::Lines::of(settings), textcore::Lines::of(widgets), textcore::Lines::of(theme)), s.design = {};
     if (s.hudNow.there) s.hud = s.hudNow.is;
     else s.hud.kept = false;
     return unread;

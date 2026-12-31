@@ -41,6 +41,9 @@ OWN_PAGES = ["README.md", "docs/README.de.md", "docs/README.es.md", "ROADMAP.md"
              "docs/TROUBLESHOOTING.md", "docs/KNOWN-ISSUES.md", "docs/WIDGETS.md", "docs/WEAPON-LIBRARY.md", "docs/UNIQUE-HASHES.md",
              "docs/BUILDING.md", "docs/DISCOVERY-LOGGER.md", "docs/GARAGE-RESEARCH.md", "docs/MOD-PLANS.md", "docs/map-names.md", "docs/radio.md",
              "docs/BETA.md", "docs/TESTING-WINDOWS.md"]
+# The pages for players that exist in three languages beside the main page: X.md, X.de.md, X.es.md. tests/page_languages_test.py compares them
+THREE = ["docs/INSTALL", "docs/DOWNLOAD", "docs/USING", "docs/TROUBLESHOOTING", "docs/KNOWN-ISSUES", "docs/COMPATIBILITY"]
+OWN_PAGES += [f"{name}.{lang}.md" for name in THREE for lang in ("de", "es")] + ["docs/DOWNLOAD.md", "docs/COMPATIBILITY.md", "docs/MOD-GUIDE.de.md", "docs/MOD-GUIDE.es.md"]
 # old names on purpose: the pages must not hold them
 OLD_WORDS = [
     (r"not made, maintained or\s+supported|not to ViceHook|\(not at ViceHook\)|nicht bei ViceHook|no en ViceHook", "VINCØ apart from ViceHook"),
@@ -59,7 +62,7 @@ OLD_WORDS = [
     (r"(?m)^\s*(?://|#|--) CUT ", "a line of the cutter"),
 ]
 # The name of a version whose number does not say everything
-NAME = {"1.0.0": "1.0 Preview Alpha"}
+NAME = {"1.0.0": "1.0 Preview Alpha", "1.1.0": "1.1"}
 OLDER = r"(?:VINCØ )?v?0\.\d+\.(?:\d+|x)"  # a version before 1.0
 # Advice to take an older version, in the words of the pages before 2026-12-24 and close to them. Read without links, stars and line ends
 OLD_ADVICE = [re.compile(p, re.I) for p in (
@@ -97,9 +100,9 @@ ORIGIN = {
     "de": "Seit 1.0.0 sind Hook, Loader und Menü eigener Code.",
     "es": "Desde la 1.0.0, el hook, el cargador y el menú son código propio.",
 }
-# The one paragraph that only the translations have: the pages behind the links are in English
-ONLY_TRANSLATED = {"de": "Die ausführlichen Seiten, die hier verlinkt sind, gibt es nur auf Englisch",
-                   "es": "Las páginas detalladas que se enlazan aquí solo existen en inglés"}
+# The one paragraph that only the translations have: some of the pages behind the links are in English
+ONLY_TRANSLATED = {"de": "Manche Seiten, die hier verlinkt sind, gibt es nur auf Englisch",
+                   "es": "Algunas páginas que se enlazan aquí solo existen en inglés"}
 # Small words that tell the languages apart; none of the English ones is a word of the other two
 SMALL = {
     "en": "the and of is are with you your this that for to not it its from have which what when".split(),
@@ -262,6 +265,7 @@ def build_of(text):
         else:
             path = re.sub(r"^(?:\.\./|docs/)+", "", path)
             path = re.sub(r"\.(?:de|es)\.md$", ".md", path)
+            path = path.replace("MOD-GUIDE.md", "MODS.md")  # the English page about the mods has more than the guides and is written by hand
             path = re.sub(r"(map-leonida)-(?:en|de|es)\.", r"\1.", path)
             links.append(path)
     return shape, links
@@ -299,10 +303,11 @@ def blocks_of(text):
 
 
 def facts_of(text):
-    """What a translation leaves as it is: numbers (1,234 is 1.234 in German), code without the words in <>, bold type."""
+    """What a translation leaves as it is: numbers (1,234.5 is 1.234,5 in German), code without the words in <>, bold type."""
     shown = re.sub(r"\]\([^)]*\)|https?://\S+|<[^>]*>", "", re.sub(r"`[^`]*`", "", text))
     numbers = [re.sub(r"[.,  ](?=\d{3}\b)", "", n) for n in re.findall(r"\d+(?:[.,  ]\d+)*", shown)]
-    code = [re.sub(r"<[^>]*>", "<>", c) for c in re.findall(r"`([^`]+)`", text)]
+    numbers = [n.replace(",", ".") for n in numbers]
+    code = [re.sub(r"\.(?:de|es)\.md", ".md", re.sub(r"<[^>]*>", "<>", c)) for c in re.findall(r"`([^`]+)`", text)]
     return {"numbers": sorted(numbers), "code": sorted(code), "bold type": [str(text.count("**") // 2)]}
 
 
@@ -311,32 +316,34 @@ def small_words(text, lang):
     return sum(w in SMALL[lang] for w in words)
 
 
-def compare_texts(english, there, lang):
+def compare_texts(english, there, lang, page="README.md"):
     """The same page in two languages: what one says and the other does not. A person reads what the words mean; this sees text that is
     missing, not translated or has other facts."""
     a, b, out = blocks_of(english), blocks_of(there), []
     own = [n for n, (_, text) in enumerate(b) if text.startswith(ONLY_TRANSLATED[lang])]
-    if len(own) != 1:
+    if len(own) != (page == "README.md"):
         out.append(f"the paragraph {ONLY_TRANSLATED[lang]!r} has to be there once")
     b = [block for n, block in enumerate(b) if n not in own]
     for (kind, text), (kind2, text2) in zip(a, b):
         where = f"{kind2} {text2[:60]!r}"
         if kind != kind2:
-            out.append(f"{where} stands where README.md has the {kind} {text[:60]!r}")
+            out.append(f"{where} stands where {page} has the {kind} {text[:60]!r}")
             break  # everything behind it would be named, too
         if kind == "code":
+            if page != "README.md":  # a list of files: the name, a gap, what it is
+                text, text2 = (re.sub(r"(?m)(\S) {2,}.*$", r"\1", t) for t in (text, text2))
             if text != text2:
-                out.append(f"{where}: other commands than README.md: {first_difference(text.splitlines(), text2.splitlines())}")
+                out.append(f"{where}: other commands than {page}: {first_difference(text.splitlines(), text2.splitlines())}")
             continue
         facts, facts2 = facts_of(text), facts_of(text2)
-        out += [f"{where}: other {what} than README.md, {facts2[what]} for {facts[what]}" for what in facts if facts[what] != facts2[what]]
+        out += [f"{where}: other {what} than {page}, {facts2[what]} for {facts[what]}" for what in facts if facts[what] != facts2[what]]
         size, size2 = (len(re.sub(r"\]\([^)]*\)|<[^>]*>", "", t)) for t in (text, text2))
         if size > 60 and not 0.6 < size2 / size < 1.9:
-            out.append(f"{where}: {size2} characters for {size} of README.md, something is missing")
+            out.append(f"{where}: {size2} characters for {size} of {page}, something is missing")
         if small_words(text2, "en") >= 2 and small_words(text2, "en") > small_words(text2, lang):
             out.append(f"{where}: is in English")
     if len(a) != len(b) and not any("stands where" in line for line in out):
-        out.append(f"{len(b)} blocks, README.md has {len(a)}")
+        out.append(f"{len(b)} blocks, {page} has {len(a)}")
     return out
 
 
@@ -412,11 +419,13 @@ def check_words(root, report):
         text = page.read_text(encoding="utf-8")
         for pattern, why in OLD_WORDS:
             # old names on purpose: the update from 0.10.0 or older has to name the old files
-            if pattern == "ViceMenu" and name == "docs/INSTALL.md":
+            if pattern == "ViceMenu" and re.fullmatch(r"docs/INSTALL(?:\.de|\.es)?\.md", name):
+                continue
+            if "km/" in pattern and name.endswith((".de.md", ".es.md")):  # kph is English
                 continue
             for m in re.finditer(pattern, text):
                 report.fault(f"{name}:{text.count(chr(10), 0, m.start()) + 1}: {' '.join(m.group(0).split())!r} ({why})")
-        if name not in (MAIN["de"], MAIN["es"]):
+        if not name.endswith((".de.md", ".es.md")):
             m = GERMAN.search(without_code(re.sub(r"^\s*(?:town|street).*$", "", text, flags=re.M)))
             if m:
                 report.fault(f"{name}: German in an English page: {m.group(0)!r}")

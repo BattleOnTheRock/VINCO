@@ -47,7 +47,7 @@ struct Shade { float r, g, b, gloss, metal, opacity, body; };
 
 struct Light {
     Vec3 forward, key;
-    std::array<Shade, kLookCount> shade;
+    std::array<Shade, 256> shade;
 
     // Colour of a surface with this normal (length 1), all in linear light. Only the normal decides: the key light moves with the camera.
     void operator()(Vec3 n, const Shade& s, float* rgb) const {
@@ -132,7 +132,7 @@ Camera Viewpoint::camera(float yaw, float elevation, float zoom, int width, int 
     return cameraAt(middle_, yaw, elevation, std::max(fit_ * 1.45f / zoom, 0.6f * radius_), 1 / std::tan(15 * kPi / 180));
 }
 
-Painter::Painter(const Assembled& model, const Stop& stop) {
+Painter::Painter(const Assembled& model, const Stop& stop) : own_(model.own) {
     Cut cut(stop);
     size_t vertices = 0, triangles = 0;
     for (const Placed& p : model.placed) vertices += model.geometries[p.geometry].at.size(), triangles += model.geometries[p.geometry].index.size() / 3;
@@ -143,9 +143,12 @@ Painter::Painter(const Assembled& model, const Stop& stop) {
         const uint32_t first = static_cast<uint32_t>(at_.size());
         for (const Vec3 v : g.at) at_.push_back(apply(p.frame, v));
         for (const Vec3 n : g.normal) normal_.push_back(unit(turnedNormal(p.frame, n)));
-        for (const uint32_t i : g.index) index_.push_back(first + i);
         const std::vector<uint8_t>& look = model.look[p.geometry];
-        look_.insert(look_.end(), look.begin(), look.end());
+        for (size_t t = 0; t < look.size(); ++t) {
+            if (look[t] == kGone) continue;
+            for (size_t k = 0; k < 3; ++k) index_.push_back(first + g.index[3 * t + k]);
+            look_.push_back(look[t]);
+        }
     }
     whole_ = !cut();
 }
@@ -334,8 +337,8 @@ bool Painter::draw(const Camera& camera, const Canvas& canvas, uint32_t paint, H
     job.scale = camera.focal * static_cast<float>(job.rows) / 2 * kGrid;
     job.light.forward = camera.forward;
     job.light.key = unit(camera.right * -0.45f + camera.up * 0.62f - camera.forward * 0.64f);
-    for (int i = 0; i < kLookCount; ++i) {
-        const Surface& s = surface(i);
+    for (int i = 0; i < kLookCount + static_cast<int>(own_.size()); ++i) {
+        const Surface& s = i < kLookCount ? surface(i) : own_[static_cast<size_t>(i) - kLookCount];
         const uint32_t c = i == kPaint ? paint : s.colour;
         job.light.shade[i] = {toLinear(c >> 16), toLinear(c >> 8), toLinear(c), s.gloss, s.metal, s.opacity, 1 - 0.7f * s.metal};
     }

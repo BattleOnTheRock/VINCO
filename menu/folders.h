@@ -11,6 +11,8 @@
 // Tested by tests/folderstest.cpp, the whole menu in such folders by tests/startfoldertest.cpp.
 #pragma once
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 
 #include <filesystem>
 #include <initializer_list>
@@ -86,6 +88,24 @@ inline std::filesystem::path firstWith(std::initializer_list<std::filesystem::pa
         if (first.empty()) first = file;
     }
     return first;
+}
+
+// What the Windows Explorer is handed to show FOLDER, with a '\' at its end; empty when it is no folder. Without that '\' Windows first looks for a
+// program of the name: beside the folder "logs" a file "logs.cmd" ran in its place (tried on Windows 11, 2026-12-26; ".bat", ".exe" and ".com"
+// go the same way). Such a file comes with any archive that is unpacked into the mods folder.
+inline std::wstring folderToShow(const std::filesystem::path& folder) {
+    std::error_code ec;
+    if (folder.empty() || !std::filesystem::is_directory(folder, ec) || ec) return {};
+    std::wstring text = plain(folder).native();
+    for (wchar_t& c : text) if (c == L'/') c = L'\\';
+    if (text.back() != L'\\') text += L'\\';
+    return text;
+}
+// Shows a folder to the player, in a window of the Explorer. The one place in the menu that hands something to the shell: it starts no program
+// and opens no file, whatever lies there. False: it is no folder, or Windows refused.
+inline bool showFolder(const std::filesystem::path& folder) {
+    const std::wstring text = folderToShow(folder);
+    return !text.empty() && reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"explore", text.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }
 
 // This run's log file with this name ("VINCO_Signals"), beside the hook's own; empty when the hook cannot say.

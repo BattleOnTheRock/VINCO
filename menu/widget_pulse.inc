@@ -91,6 +91,8 @@ void pRing(float cx, float cy, float outer, float inner, float frac, float trail
 void valueBar(uint32_t slot, float x, float y, float w, float h, float value, uint32_t tone, uint32_t track) {
     const float v = glideBar(slot, value), t = trailOf(slot, v);
     if (pulse()) return pBar(x, y, w, h, v, t, tone, lighter(tone));
+    if (slate()) return slateBar(x, y, w, h, v, t, tone);
+    if (modern()) return md::barOf(x, y, w, h, v, t, vhwlook::modern::named(tone));
     if (g_style.design == D_CLEAR) wRect(x - 0.0005f, y - 0.0009f, w + 0.0010f, h + 0.0018f, 0x00000070);  // no card: an edge of its own
     wRect(x, y, w, h, track);
     if (t > v + 0.004f) wRect(x + w * v, y, w * (t - v), h, g_style.design == D_GAME_LIGHT ? 0x7A3B3BA0 : 0xFFFFFF98);
@@ -99,6 +101,7 @@ void valueBar(uint32_t slot, float x, float y, float w, float h, float value, ui
 void valueRing(uint32_t slot, float cx, float cy, float outer, float inner, float value, uint32_t tone, uint32_t track) {
     const float v = glideBar(slot, value), t = trailOf(slot, v);
     if (pulse()) return pRing(cx, cy, outer, inner, v, t, tone, lighter(tone));
+    if (modern()) track = vhwlook::modern::kTrack, tone = vhwlook::modern::named(tone);
     wArc(cx, cy, outer, inner, 90.f, 360.f, track);
     if (t > v + 0.004f) wArc(cx, cy, outer, inner, 90.f - 360.f * v, 360.f * (t - v), g_style.design == D_GAME_LIGHT ? 0x7A3B3BA0 : 0xFFFFFF98);
     if (v > 0.01f) wArc(cx, cy, outer, inner, 90.f, 360.f * v, tone);

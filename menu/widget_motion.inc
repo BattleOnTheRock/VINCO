@@ -66,8 +66,16 @@ float after(ULONGLONG at, float ms) {
     return t >= 1.f ? 0.f : (1.f - t) * (1.f - t);
 }
 
+// What breathes while a value is low, and the lights of the police, in one place: with "Widget motion: Off" the first stays at full strength and the
+// second at its first colour. SWING: between 1 - 2 * SWING and 1, once in PERIOD milliseconds.
+float breathing(ULONGLONG period, float swing) {
+    if (!g_motion) return 1.f;
+    return (1.f - swing) + swing * std::sin(static_cast<float>(GetTickCount64() % period) / static_cast<float>(period) * 6.2831853f);
+}
+bool blinking(ULONGLONG ms) { return g_motion && (GetTickCount64() / ms) % 2 != 0; }
+
 // ---- Coming and going, stepping back ------------------------------------------------------------------------------
-constexpr int kMotionWidgets = 19;
+constexpr int kMotionWidgets = 20;
 struct Presence { float v = 0.f, rest = 1.f; ULONGLONG at = 0, stirAt = 0; } g_here[kMotionWidgets];
 // Called once a frame by the widget: WANT = it has something to show. True while it has to be drawn (also on its way
 // out). A widget that was away for a while (menu, pause screen, a shop) comes in again.
@@ -87,6 +95,27 @@ bool appear(int i, bool want) {
     p.rest += ((quiet ? 0.42f : 1.f) - p.rest) * (1.f - std::exp(-dt * (quiet ? 2.5f : 10.f)));
     if (std::fabs((quiet ? 0.42f : 1.f) - p.rest) < 0.01f) p.rest = quiet ? 0.42f : 1.f;
     return want || p.v > 0.f;
+}
+// It is on the screen at this moment, or was in the frame before.
+bool drawnNow(int i) { return g_here[i].v > 0.f && GetTickCount64() - g_here[i].at <= 400; }
+// The room of a widget, for the hints and the windows with a question: they must neither lie on it nor jump when it comes. So its room is kept
+// also while it is away, as long as it may come where you are now: the money after a purchase, the weapon when you draw it. What belongs into a
+// vehicle cannot come on foot: until 2026-12-28 every hint made way there for a speedometer nobody saw. And what has just gone keeps its room while
+// a hint is up (HINTS), so that this one stays where it is; half a minute at most.
+bool belongsHere(int i, bool inCar, bool mapInCarOnly) {
+    switch (i) {
+        case vhlayout::SPEEDO: case vhlayout::MIRROR: case vhlayout::FLIGHT: case vhlayout::CABIN: case vhlayout::TRIP: return inCar;
+        case vhlayout::MINIMAP: return inCar || !mapInCarOnly;
+        case vhlayout::CARRIED: return !inCar;
+        default: return true;
+    }
+}
+ULONGLONG g_roomAt[kMotionWidgets] = {};  // when its room was last wanted, 0: not since
+bool keepsRoom(int i, bool inCar, bool mapInCarOnly, bool hints) {
+    const ULONGLONG now = GetTickCount64();
+    if (drawnNow(i) || belongsHere(i, inCar, mapInCarOnly)) return g_roomAt[i] = now, true;
+    if (hints && g_roomAt[i] && now - g_roomAt[i] < 30'000) return true;
+    return g_roomAt[i] = 0, false;
 }
 void stir(int i) { g_here[i].stirAt = GetTickCount64(); }  // something about this widget changed: full strength again
 void stirOn(int i, uint32_t key, double value, double least) {  // when VALUE moved by LEAST since it was last noted

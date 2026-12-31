@@ -8,6 +8,7 @@
 
 return function(vh, S, E)
   local M = {}
+  local V = E.vouch                                -- bookings of the account (vouch.lua)
   local n = vh.native
   local say, log, money, clamp = E.say, E.log, E.money, E.clamp
   local KINDS = {
@@ -21,24 +22,28 @@ return function(vh, S, E)
   local BY = {}
   for _, k in ipairs(KINDS) do BY[k.id] = k end
   local stand = load(vh.read_file("stand.lua"), "=stand")()(vh, S, function(text) log("%s", text) end)
+  local free = load(vh.read_file("free.lua"), "=free")()(vh, S)
+  local desk = E.desk
   local BOXES = {"prop_am_box_cardboard_01a", "prop_am_box_cardboard_02a", "prop_am_box_cardboard_03a", "prop_am_box_cardboard_05a", "prop_am_box_cardboard_07a", "prop_am_box_cardboard_09a"}
   local CARS = {"stanier", "primo", "emperor", "asterope2", "granger", "blista2"}
   local ANY_LOOK = {"a_f_x_aa_genpop_casual_mixed_mid_00", "a_m_y_aa_genpop_casual_mixed_mid_00"}
   local job
   local function large() return E.cfg().large and E.rank() >= 4 end
-  local function payOf(k) return S.wage(k.pay * (large() and k.id ~= "escort" and 1.6 or 1)) end
+  local function payOf(k) return S.wage(k.pay * (large() and k.id ~= "escort" and 1.6 or 1) * (desk.makesGood(k.id) and 0.5 or 1)) end      -- half: to make good
 
   function M.running() return job and BY[job.id].title or nil end
   function M.why(k)                               -- what speaks against it now
     if E.rank() < k.rank then return "From rank " .. k.rank end
-    if job then return "You are working already" end
-    if not S.free() then return "Not now" end
+    if job or M.round and M.round() then return "You are working already" end
+    if M.elsewhere and M.elsewhere() then return "First finish the job you are doing" end      -- a job of another mod runs ("job_on"): the same words everywhere
+    if not S.free() then return E.notNow(true) end
     if k.id == "escort" and not S.car(S.me()) then return "Get into a car first" end
   end
   function M.offers()                             -- three of what you may do; a different three each day
     local open = {}
     for _, k in ipairs(KINDS) do if E.rank() >= k.rank then open[#open + 1] = k end end
     local out, from = {}, S.day() % #open
+    for i, k in ipairs(open) do if desk.makesGood(k.id) then from = i - 1 end end      -- what has to be made good stands there today
     for i = 1, math.min(3, #open) do
       local k = open[(from + i - 1) % #open + 1]
       local why = M.why(k)
@@ -79,6 +84,7 @@ return function(vh, S, E)
     if not j then return end
     unprompt()
     job = nil
+    vh.emit("job_on", {from = E.ID, id = j.id, on = false})
     if j.mark then vh.marker_remove(j.mark) end
     if j.busy or j.posed then S.still(S.me()) end
     vh.task_line("job")
@@ -86,28 +92,39 @@ return function(vh, S, E)
     if j.set then S.strike(j.set) end
     if j.car and S.there(j.car) then vh.release(j.car) end
     if j.q then S.leave(j.q, "over") end
+    if j.fore then S.leave(j.fore, "over") end
     return j
   end
   local function finish(share, stars, text)       -- share: how much of it was done
     local j = clear()
     if not j then return end
     local k = BY[j.id]
-    local sum = math.floor(j.pay * share + (j.tip or 0) + 0.5)
+    local sum, paid = math.floor(j.pay * share + (j.tip or 0) + 0.5), true
     if sum > 0 then
-      local ok, why = vh.cash_add(math.min(5000, sum))
-      if ok then vh.emit("income", {from = E.ID, what = k.title, sum = sum, kind = "wage"}) else say("not paid: " .. tostring(why)); sum = 0 end
+      local ok, why = E.pay(sum, k.title)
+      if not ok then paid = false; say(string.format("%s are kept for you: %s", money(sum), tostring(why))) end
     end
     log("%s: %.2f done, %d stars, $%d, %d s", j.id, share, stars, sum, (vh.ticks() - j.since) // 1000)
-    vh.note{kind = "receipt", title = k.title, text = text or stars .. " of 5 stars", amount = sum > 0 and "+ " .. money(sum) or nil}
+    vh.note{kind = "receipt", title = k.title, text = text or stars .. " of 5 stars", amount = sum > 0 and paid and "+ " .. money(sum) or nil}
     vh.emit("job_over", {from = E.ID, id = j.id, title = k.title, pay = sum, good = share >= 0.8, stars = stars, minutes = math.floor((vh.ticks() - j.since) / 60000 + 0.5)})
   end
+  local function off(text) clear() E.off() say(text) end      -- it could not take place: nobody blames you
+  function M.again() if job then vh.emit("job_on", {from = E.ID, id = job.id, on = true}) end end      -- still at it, for those who would forget it after an hour
   function M.stop(why)                            -- broken off by you, or by the game
     local j = clear()
     if not j then return end
     log("%s: %s", j.id, why)
-    if why ~= "broken off" then return end        -- a load, a death, a mission: not your fault, nobody holds it against you
-    say("broken off. Nothing is paid")
-    vh.emit("job_over", {from = E.ID, id = j.id, title = BY[j.id].title, pay = 0, good = false, stars = 0, minutes = math.floor((vh.ticks() - j.since) / 60000 + 0.5)})
+    if why == "arrested" and E.my() then          -- no points, but the work was left lying
+      desk.change(0, BY[j.id].title .. ": you were arrested")
+      desk.miss(j.id, BY[j.id].title)
+      say("you were arrested, and somebody else had to finish it. You can make it good")
+    end
+    if why ~= "broken off" and why ~= "never came" and why ~= "drunk" then      -- a load, a death, a mission: not your fault, nobody holds it against you
+      if why == "you are down" or why == "a mission begins" then say("the job is off. Nobody blames you") end
+      return E.off()
+    end
+    say(why == "drunk" and "sent home. You can make it good for half the pay, sober" or why == "never came" and "you never came, and they waited. You can make it good for half the pay" or "broken off. Nothing is paid")
+    vh.emit("job_over", {from = E.ID, id = j.id, title = BY[j.id].title, why = why, pay = 0, good = false, stars = 0, minutes = math.floor((vh.ticks() - j.since) / 60000 + 0.5)})
   end
 
   -- ---------------------------------------------------------------- something you do for some seconds
@@ -232,22 +249,37 @@ return function(vh, S, E)
       j.asked, j.done, j.most = true, 0, #WASH
       vh.after(0, function()
         if job ~= j then return end
+        local at, way, road, why = free.near(along(j.at, j.r, 0, -5), j.r, 5, 40)
+        if not at then                             -- all taken: looked at again four times, eight seconds apart
+          j.looks = (j.looks or 0) + 1
+          log("wash: %s", tostring(why))
+          if j.looks > 4 then return off("there is no room for a car here. Nobody blames you. Try it on an open road") end
+          if j.looks == 1 then say("no room for the car yet. Wait a moment") end
+          j.lookAt = vh.ticks() + 8000
+          return
+        end
+        j.at, j.r = at, way
+        mark(at, "The car")
         local key = S.model(CARS[math.random(#CARS)]) or S.model(CARS)
         local e = key and vh.spawn_vehicle(key, {x = j.at.x, y = j.at.y, z = j.at.z + 0.5}, j.r)
         if job ~= j then if e then vh.release(e) end return end
-        if not e or e == 0 then clear(); return say("the car never came. Is SETTINGS > Labs > experimental spawning ON?") end
+        if not e or e == 0 then return off("the car never came. Is SETTINGS > Labs > experimental spawning ON?") end
         n("VEHICLE::SET_VEHICLE_DOORS_LOCKED", e, 2)
-        stand(e, along(j.at, j.r, 0, -5), j.r, function(ok)      -- the work begins once it stands
+        stand(e, road, j.r, function(ok, crowded)      -- the work begins once it stands
           if job ~= j then if S.there(e) then vh.release(e) end return end
-          if not ok then clear() return say("the car is gone. Nobody blames you") end
+          if not ok or crowded then
+            if crowded and S.there(e) then vh.release(e) end
+            return off(ok and "there is no room for a car here. Nobody blames you. Try it on an open road" or "the car is gone. Nobody blames you")
+          end
           j.car = e
-        end)
+        end, free)
         n("VEHICLE::SET_VEHICLE_DIRT_LEVEL", e, 1.0)
         log("wash: the car stands there")
       end)
     end
+    if j.lookAt and vh.ticks() >= j.lookAt then j.lookAt, j.asked = nil, nil return end
     if not j.car or j.busy or j.prompt and not j.again then return end
-    if not S.there(j.car) then clear() return say("the car is gone. Nobody blames you") end
+    if not S.there(j.car) then return off("the car is gone. Nobody blames you") end
     j.again = nil
     local at, h, i = S.pos(j.car), n("ENTITY::GET_ENTITY_HEADING", j.car) or j.r, j.done + 1
     local w = WASH[i]
@@ -294,13 +326,13 @@ return function(vh, S, E)
           local q, why = S.person{model = S.passer(90) or ANY_LOOK, at = j.at, heading = j.r + math.pi / 2, pose = "wait", name = "Your passenger", gone = function(why) if job == j and not j.over_ then j.q = nil; j.lost = why end end}
           log("escort: %s", q and "somebody waits" or "nobody could come: " .. tostring(why))
           if job ~= j then return S.leave(q) end
-          if q then j.q = q else clear(); say("nobody waits there. Try it again in a moment") end
+          if q then j.q = q else off("nobody waits there. Try it again in a moment") end
         end)
       end
-      if j.lost then clear(); return say("they are gone. Nobody blames you") end
+      if j.lost then return off("they are gone. Nobody blames you") end
       return
     end
-    if j.lost or not j.q then clear(); return say("they are gone. Nobody blames you") end
+    if j.lost or not j.q then return off("they are gone. Nobody blames you") end
     local ped = j.q.ped
     if not j.riding then
       if not car or S.far(here, j.at) > 12 or n("ENTITY::GET_ENTITY_SPEED", car) > 1 then return end
@@ -314,7 +346,7 @@ return function(vh, S, E)
         j.riding, j.car_, j.body = true, car, body(car)
         local to, r = spot(1100, 1900, 4)
         if not to then to, r = spot(400, 1100, 4) end
-        if not to then clear(); return say("no way from here. Nobody blames you") end
+        if not to then return off("no way from here. Nobody blames you") end
         j.to, j.r2, j.long = to, r, S.far(here, to)
         local roll = math.random(100)
         j.event = E.cfg().events and (roll <= 35 and "tail" or roll <= 70 and "stop") or nil
@@ -326,6 +358,7 @@ return function(vh, S, E)
       return
     end
     if car ~= j.car_ then
+      if not S.there(j.car_) then return off("the car is gone. Nobody blames you") end      -- the game took it away
       j.out = j.out or now
       if now - j.out > 45000 then return finish(0, 0, "You left them alone in the car") end
       return
@@ -351,6 +384,32 @@ return function(vh, S, E)
     end
   end
 
+  -- ---------------------------------------------------------------- how you come to work
+  local function says(j, text)                    -- the foreman to your face, or on the phone when nobody could come
+    local name = desk.FOREMAN[j.id]
+    if j.fore and S.alive(j.fore.ped) then vh.talk{name = name, ped = j.fore.ped, seconds = 9, text = text, options = {}}
+    else vh.call{name = name, text = text, yes = "I am sorry", no = "All right", seconds = 12} end
+  end
+  local function fit(j)                           -- false: they send you home, or it is not known yet whether somebody stands there to say it
+    local b = E.cfg().notice ~= false and desk.FOREMAN[j.id] and E.body()
+    if not b then return true end
+    local drunk, blood, look = tonumber(b.drunk) or 0, tonumber(b.blood) or 0, tonumber(b.look) or 100
+    if (drunk >= 40 or blood >= 40 or look < 35) and j.foreAsked and not j.foreDone then return false end
+    if drunk >= 40 then
+      log("%s: drunk %d, sent home", j.id, drunk)
+      says(j, "I can smell it from here. Go home, before something falls on you.")
+      M.stop("drunk")
+      return false
+    end
+    if blood >= 40 or look < 35 then
+      log("%s: blood %d, look %d, a remark", j.id, blood, look)
+      says(j, blood >= 40 and "Is that blood? The neighbours are watching. Wash it off, and it will cost you a little." or "You look as if you slept under the truck. Wash before you come here. It will cost you a little.")
+      j.tip = -math.floor(j.pay * 0.1 + 0.5)
+      E.sloppy(blood >= 40 and "blood on your clothes" or "filthy at work")
+    end
+    return true
+  end
+
   -- ---------------------------------------------------------------- one of them begins
   function M.start(id)
     local k = BY[id]
@@ -360,6 +419,7 @@ return function(vh, S, E)
     local at, r = spot(id == "escort" and 200 or 90, id == "escort" and 450 or 300, id == "wash" and 5 or 7)
     if not at then return say("nobody needs you around here. Try it somewhere else") end
     job = {id = id, at = at, r = r, pay = payOf(k), since = vh.ticks()}
+    vh.emit("job_on", {from = E.ID, id = id, on = true})
     mark(at, k.title)
     guide(at, k.title)
     log("%s: begins at %.1f %.1f %.1f, $%d", id, at.x, at.y, at.z, job.pay)
@@ -373,6 +433,8 @@ return function(vh, S, E)
     local me, now = S.me(), vh.ticks()
     if not me or not S.alive(me) then return M.stop("you are down") end
     if vh.has("mission") and vh.mission() then return M.stop("a mission begins") end
+    local arrest = n("TASK::IS_PED_BEING_ARRESTED", me)
+    if arrest == true or type(arrest) == "number" and arrest ~= 0 then return M.stop("arrested") end
     local here = S.pos(me)
     local d = S.far(here, j.to and j.id == "escort" and j.to or j.at)
     if now - lineAt >= 500 then
@@ -381,11 +443,25 @@ return function(vh, S, E)
       vh.task_line("job", {left = BY[j.id].title, mid = mid, right = money(j.pay)})
     end
     if j.busy then return tickAct(now) end
+    if now - j.since > 900000 and not (j.began or j.riding or j.boards) then return M.stop("never came") end      -- whoever waits to be seen home does not wait for ever either
     if j.id ~= "escort" then
-      if now - j.since > 900000 and not j.began then return M.stop("broken off") end
-      if d > 150 and j.began then return finish((j.done or 0) / (j.most or 1) * (j.id == "guard" and 0 or 1), 1, "You walked away") end
+      if not j.foreAsked and d < 90 then            -- the foreman stands there before you come, eight metres from the work
+        j.foreAsked = true
+        vh.after(0, function()
+          if job ~= j then return end
+          local at = along(j.at, j.r, -8, 1)
+          local q = free.at(at) and desk.foreman(j.id, at, j.r, BY[j.id].about)
+          j.foreDone = true
+          if q and job ~= j then return S.leave(q, "over") end
+          j.fore = q or nil
+        end)
+      end
+      if d > 150 and j.began then return finish(0, 0, "You walked away. Nothing is paid") end      -- giving up, as "Stop working" is
       if d > 25 and not j.began or S.car(me) then unprompt(); j.again = true return end
-      if not j.began then j.began = now; vh.emit("guide_off", {from = "Work"}) end
+      if not j.began then
+        if not fit(j) then return end
+        j.began = now; vh.emit("guide_off", {from = "Work"})
+      end
     end
     RUN[j.id](j, now, here)
   end)
@@ -400,15 +476,21 @@ return function(vh, S, E)
   local function by() local f = firm() return f and (f.by or 1) or shops > 1 and 3 or 1 end
   function M.lived(seconds) local f = firm() if f then f.lived = clamp((f.lived or 3) + seconds / 2400, 0, 3) end end
   vh.every(20000, function() if firm() and not vh.paused() then M.lived(20) end end)
+  local receipts = load(vh.read_file("receipts.lua"), "=receipts")()(vh, E.ID, S, {      -- an older save gives the money back
+    firm = {has = function() return firm() ~= nil end, undo = function() if not E.my() then return false end E.my().firm = nil; E.save() end},
+    helper = {has = function() return firm() ~= nil and firm().helpers > 0 end, undo = function() local f = firm() if f then f.helpers = math.max(0, f.helpers - 1); E.save() end end},
+  })
+  M.receipts = receipts
   function M.found()
     if firm() then return say("you have your firm already") end
     if E.rank() < 5 then return say("from rank 5") end
     local sum = S.cost(PRICE)
     local ok, why
-    if sum > (vh.cash() or 0) and vh.has("bank_take") then ok, why = vh.bank_take(sum) else ok, why = vh.cash_take(sum) end
+    if sum > (vh.cash() or 0) and vh.has("bank_take") then ok, why = V.take(sum, "a trade licence") else ok, why = vh.cash_take(sum) end
     if not ok then return say("not opened: " .. tostring(why)) end
-    vh.emit("expense", {from = E.ID, what = "a trade licence", sum = sum, kind = "invest"})
+    vh.emit("expense", {from = E.ID, what = "a trade licence", sum = sum, kind = "invest", t = S.minute()})
     E.my().firm = {helpers = 0, till = 0, day = S.day(), by = by()}
+    receipts.bought("firm", sum, "Your firm")
     E.save()
     say("the firm is yours. Take somebody on")
   end
@@ -419,8 +501,9 @@ return function(vh, S, E)
     local sum = S.cost(HIRE)
     local ok, why = vh.cash_take(sum)
     if not ok then return say("not taken on: " .. tostring(why)) end
-    vh.emit("expense", {from = E.ID, what = "tools for a helper", sum = sum, kind = "invest"})
+    vh.emit("expense", {from = E.ID, what = "tools for a helper", sum = sum, kind = "invest", t = S.minute()})
     f.helpers = f.helpers + 1
+    receipts.bought("helper", sum, "Tools for a helper")
     E.save()
     say("somebody starts tomorrow")
   end
@@ -438,7 +521,7 @@ return function(vh, S, E)
     local ok, why = vh.cash_add(sum)
     if not ok then return say("not paid: " .. tostring(why)) end
     f.till = f.till - sum
-    vh.emit("income", {from = E.ID, what = "takings of your firm", sum = sum, kind = "shop"})
+    vh.emit("income", {from = E.ID, what = "takings of your firm", sum = sum, kind = "shop", t = S.minute()})
     E.save()
     say(money(sum) .. " fetched")
   end

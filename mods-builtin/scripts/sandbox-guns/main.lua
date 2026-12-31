@@ -11,6 +11,22 @@ local function n(name, ...) return vh.native(name, ...) end
 local frozen = {}        -- entities the freeze gun holds, in order
 local lastShot = 0
 
+-- A mission: nothing of it works, and what it holds is let go. Asked twice a second at most.
+local storyAt, storyIs = -1e9, false
+local function story()
+  local now = vh.ticks()
+  if now - storyAt >= 500 then storyAt, storyIs = now, vh.has("mission") and vh.mission() == true end
+  return storyIs
+end
+-- Somebody of the story, a mission or an event, and the car they drive: left alone. The menu's throw spares only you, your car, the
+-- other character and bodyguards.
+local function needed(e)
+  for _, f in ipairs(frozen) do if f == e then return false end end      -- one we hold: the menu calls them one of the story as long as we do
+  local who = e
+  if not n("ENTITY::IS_ENTITY_A_PED", e) then who = n("ENTITY::IS_ENTITY_A_VEHICLE", e) and n("VEHICLE::GET_PED_IN_VEHICLE_SEAT", e, -1) or nil end
+  return who ~= nil and who ~= 0 and vh.has("story_person") and vh.story_person(who) == true
+end
+
 local setGun             -- set with the page
 local tasks              -- tasks.lua: three small tasks with a best mark, and what "Everything back" puts back
 -- Where you look, as a direction of length 1. The game answers in radians: x is the pitch (growing upwards), z the heading
@@ -21,13 +37,18 @@ local function ahead()
   return {x = -math.sin(turn.z) * flat, y = math.cos(turn.z) * flat, z = math.sin(turn.x)}
 end
 
-local function release(e)
+local NEEDS = "Sandbox guns: not this one, the story needs them"
+local function letLoose(e)
   if not e or not n("ENTITY::DOES_ENTITY_EXIST", e) then return end
   n("ENTITY::FREEZE_ENTITY_POSITION", e, false)
   if n("ENTITY::IS_ENTITY_A_PED", e) and not n("ENTITY::IS_ENTITY_DEAD", e) then
     n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", e, false)
     n("TASK::CLEAR_PED_TASKS", e, false, false)
   end
+end
+local function release(e)                        -- it moves again and is the game's own; also said of what is gone: the menu holds 64 for a mod and no more
+  letLoose(e)
+  if e then vh.release(e) end
 end
 
 -- What you aim at; the driver or a passenger stands for the car.
@@ -49,24 +70,38 @@ local function toggleFreeze(e)
   for i, f in ipairs(frozen) do
     if f == e then release(e); table.remove(frozen, i); vh.notify("Freeze gun: let go"); return end
   end
+  local person = n("ENTITY::IS_ENTITY_A_PED", e)
+  if person and ours(e) then return vh.notify("Freeze gun: that one can't be stopped") end
+  if not person then                        -- cars and things: the Shockwave rules (never yours)
+    local ok, why = vh.throw(e, 0, 0, 0.1)
+    if not ok then return vh.notify(why == "story" and NEEDS or "Freeze gun: that one can't be stopped") end
+  end
+  -- The game does not clear away what stands frozen. A no: the story keeps its own, and nobody whom a mission or another mod leads is stopped.
+  -- A car somebody else holds already (one of the menu, for example) is frozen as before, and so is what there is no room for.
+  local held, why = vh.adopt(e)
+  if not held then
+    vh.log("freeze gun: not held: " .. tostring(why))
+    if why == "story" then return vh.notify(NEEDS) end
+    if why == "gone" then return vh.notify("Freeze gun: aim at a person or car first") end
+    if why == "you" or person and (why == "mission" or why == "taken") then return vh.notify("Freeze gun: that one can't be stopped") end
+  end
   if #frozen >= 32 then release(table.remove(frozen, 1)) end
-  if n("ENTITY::IS_ENTITY_A_PED", e) then   -- people stop what they do and stay standing
-    if ours(e) then vh.notify("Freeze gun: that one can't be stopped"); return end
+  if person then                            -- people stop what they do and stay standing
     n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", e, true)
     n("TASK::CLEAR_PED_TASKS", e, false, false)
     n("TASK::TASK_STAND_STILL", e, -1)
-  elseif not vh.throw(e, 0, 0, 0.1) then    -- cars and things: the Shockwave rules (never yours)
-    vh.notify("Freeze gun: that one can't be stopped"); return
   end
   n("ENTITY::FREEZE_ENTITY_POSITION", e, true)
   frozen[#frozen + 1] = e
   vh.log("freeze gun: holding " .. #frozen)
 end
 
-local function ragdoll(e)
+local function ragdoll(e, asked)            -- asked: with the key, which says why not
   if not n("ENTITY::IS_ENTITY_A_PED", e) then vh.notify("Ragdoll gun: people only"); return end
   local d = ahead()
-  vh.log("ragdoll gun: " .. tostring(vh.throw(e, d.x * cfg.push, d.y * cfg.push, 1 + cfg.push / 4)))
+  local ok, why = vh.throw(e, d.x * cfg.push, d.y * cfg.push, 1 + cfg.push / 4)
+  vh.log("ragdoll gun: " .. tostring(ok) .. (why and ", " .. tostring(why) or ""))
+  if asked and why == "story" then vh.notify(NEEDS) end
 end
 
 -- The gravity gun. Its key takes what you aim at into the hand, the same key again throws it where you look. While it is in the
@@ -94,9 +129,10 @@ function hand.holds()                                          -- what is in the
   return hand.thing
 end
 function hand.take(e)
-  if not vh.throw(e, 0, 0, 0.1) then                           -- the smallest push tells whether the menu lets it go
-    vh.log("gravity gun: refused, not one for the hand")
-    return false
+  local ok, why = vh.throw(e, 0, 0, 0.1)                       -- the smallest push tells whether the menu lets it go
+  if not ok then
+    vh.log("gravity gun: refused, not one for the hand: " .. tostring(why))
+    return false, why
   end
   for i, f in ipairs(frozen) do if f == e then release(table.remove(frozen, i)) break end end      -- held fast it could not follow
   if tasks then tasks.taken(e) end
@@ -107,9 +143,10 @@ end
 function hand.throw()
   local e, d = hand.thing, ahead()
   hand.empty()
-  local ok = vh.throw(e, d.x * cfg.power, d.y * cfg.power, d.z * cfg.power + LIFT)
+  local ok, why = vh.throw(e, d.x * cfg.power, d.y * cfg.power, d.z * cfg.power + LIFT)
   if ok and tasks then tasks.thrown(e) end
-  vh.log(ok and string.format("gravity gun: thrown with %d m/s", math.floor(cfg.power)) or "gravity gun: not thrown, the menu keeps it")
+  vh.log(ok and string.format("gravity gun: thrown with %d m/s", math.floor(cfg.power)) or "gravity gun: not thrown, the menu keeps it: " .. tostring(why))
+  if why == "story" then vh.notify(NEEDS) end
 end
 function hand.putDown()
   local e = hand.holds()
@@ -126,24 +163,35 @@ function hand.carry(now)                                       -- every frame wh
   hand.pushed = now
   local eye, d = n("CAM::GET_GAMEPLAY_CAM_COORD"), ahead()
   local there = {x = eye.x + d.x * cfg.hold, y = eye.y + d.y * cfg.hold, z = eye.z + d.z * cfg.hold + ABOVE}
-  if not vh.throw(e, approach(n("ENTITY::GET_ENTITY_COORDS", e, true), there, seconds)) then
+  local ok, why = vh.throw(e, approach(n("ENTITY::GET_ENTITY_COORDS", e, true), there, seconds))
+  if not ok then
     hand.empty()
-    vh.log("gravity gun: let go, the menu keeps it from now on")
+    vh.log("gravity gun: let go, the menu keeps it from now on: " .. tostring(why))
   end
 end
 
+local function letAll()  -- nobody stays frozen, the hand is empty; nothing is said
+  for _, e in ipairs(frozen) do release(e) end
+  frozen = {}
+  hand.empty()
+end
+local usedAt = -1e9      -- the last time one of them did something
 local function use()     -- the key
   local gun = GUNS[cfg.gun]
   if gun == "Off" then return vh.notify("Sandbox guns: choose a gun on the mod's page first") end
+  if story() then return vh.notify("Sandbox guns: not during a mission") end
+  usedAt = vh.ticks()
   local heavy = gun == "Gravity gun"
   if heavy and hand.holds() then return hand.throw() end
   local e = target(500)
   if not e then
     vh.notify(gun .. ": aim at a person or car first")
+  elseif needed(e) then vh.notify(NEEDS)
   elseif heavy then
-    if not hand.take(e) then vh.notify("Gravity gun: that one can't be grabbed") end
+    local ok, why = hand.take(e)
+    if not ok then vh.notify(why == "story" and NEEDS or "Gravity gun: that one can't be grabbed") end
   elseif gun == "Freeze gun" then toggleFreeze(e)
-  else ragdoll(e) end
+  else ragdoll(e, true) end
 end
 local function nextGun()
   local i = cfg.gun % #GUNS + 1
@@ -154,14 +202,14 @@ vh.on_frame(function()
   local gun = GUNS[cfg.gun]
   if gun == "Off" then return end
   local me = n("PLAYER::PLAYER_PED_ID")
-  if not me then return end
+  if not me or story() then return end
   if gun == "Gravity gun" then return hand.carry(vh.ticks()) end
   if not n("PED::IS_PED_SHOOTING", me) then return end
   local now = vh.ticks()
   if now - lastShot < 120 then return end
   local e = target(300)
-  if not e then return end
-  lastShot = now
+  if not e or needed(e) then return end
+  lastShot, usedAt = now, now
   if gun == "Ragdoll gun" then
     if n("ENTITY::IS_ENTITY_A_PED", e) then ragdoll(e) end
   elseif gun == "Freeze gun" then
@@ -169,10 +217,25 @@ vh.on_frame(function()
   end
 end)
 
-vh.on_stop(function()   -- switched off: nobody stays frozen
-  for _, e in ipairs(frozen) do release(e) end
-  frozen = {}
+-- A toy in the hand needs no gun permit: while you aim with it, hold something, and 20 seconds after. Only chosen it changes nothing.
+-- Gun permits can be set to strict ("gun_law", every ten seconds): then a toy that is only aimed is a gun that is aimed, and frees
+-- nobody; one in use stays a toy. 30 seconds without a word, or its last word (off), and nobody keeps that law.
+local strictAt = -1e9
+vh.on("gun_law", function(_, v) strictAt = type(v) == "table" and v.mode == "strict" and v.off ~= true and vh.ticks() or -1e9 end)
+vh.every(3000, function()
+  if story() then if #frozen > 0 or hand.thing then letAll() vh.log("sandbox guns: a mission, everything is let go") end return end
+  for i = #frozen, 1, -1 do if not n("ENTITY::DOES_ENTITY_EXIST", frozen[i]) then release(table.remove(frozen, i)) end end      -- the game took it away
+  if GUNS[cfg.gun] == "Off" then return end
+  local strict = vh.ticks() - strictAt < 30000
+  if hand.holds() or vh.ticks() - usedAt < 20000 or not strict and n("PLAYER::IS_PLAYER_FREE_AIMING", n("PLAYER::GET_PLAYER_INDEX")) then vh.emit("guns_free", {from = "sandbox-guns"}) end
 end)
+-- Alive again or a load: whoever is still there is let go, and the list is empty. Its entries would name other people after a load.
+vh.on("player_spawned", letAll)
+vh.on("player_died", function()                  -- nothing floats in front of somebody who is dead
+  local e = hand.holds()
+  if e then hand.empty() vh.throw(e, 0, 0, 0.1) end
+end)
+vh.on_stop(function() letAll() end)   -- switched off: nobody stays frozen
 local code = vh.read_file and vh.read_file("tasks.lua")
 if code then tasks = load(code, "=tasks")()(vh, {holds = function() return hand.holds(), hand.person end}) end
 local page = vh.page("Sandbox guns")

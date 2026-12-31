@@ -32,6 +32,9 @@ add_test(NAME lua-crash-memtimer COMMAND modtest ${contract}/mods-crash ${contra
 set_tests_properties(lua-crash-memtimer PROPERTIES PASS_REGULAR_EXPRESSION "Lua mod memtimer turned off: [^\n]*not enough memory.*modtest: FAIL")
 add_test(NAME lua-bundle-limits COMMAND ${CMAKE_COMMAND} -DWHAT=bundle -DMODTEST=$<TARGET_FILE:modtest> -DWORK=${contract_work}/bundle
          -DBUNDLE=${S}/mods-builtin/scripts/better-life -P ${contract}/run.cmake)
+# What all parts ask of the game, once more at 60 pictures a second: the ordinary run of modtest has long frames, and what is done in every
+# frame is dear only at short ones.
+add_test(NAME lua-bundle-budget-16ms COMMAND modtest ${S}/mods-builtin/scripts ${contract_work}/budget better-life -frame 16 -case "every part on at once")
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_FOUND AND NOT TEST lua-locked-files)  # the same, from the package of the store
   add_test(NAME lua-held-files COMMAND ${CMAKE_COMMAND} -DWHAT=held -DMODTEST=$<TARGET_FILE:modtest> -DWORK=${contract_work}/held

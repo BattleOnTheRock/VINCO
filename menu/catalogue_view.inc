@@ -4,6 +4,9 @@
 // (NUM 7/9), 4 x 4 cards, a sort (pictures first, A-Z, most seen) and the details on the right: the player actions
 // first, the research facts (model key, name source, traits) in a FOR RESEARCH fold. Models without a name have their
 // own entry under RESEARCH. Included in menu.cpp where drawLibraryPage used to be.
+}  // namespace
+#include "word_search.h"  // the search: every typed word, in any order, in the name, the class, the facts or the key
+namespace {
 
 constexpr int kCatNoName = 99;  // the "Without a name" entry
 int catSlot(int page) {
@@ -193,6 +196,7 @@ void catRebuild(int page) {
     std::map<std::string, int> chipCount;
     indices.clear();
     indices.reserve(records.size());
+    const std::vector<std::string> typed = wordsearch::wordsOf(g_librarySearchText);
     for (size_t i = 0; i < records.size(); ++i) {
         const auto& record = records[i];
         const bool unresolved = catUnresolved(record);
@@ -211,11 +215,7 @@ void catRebuild(int page) {
             if (slot == 0 || slot == 3) ++chipCount[key];
             if (st.chipOn && key != st.chip) continue;
         }
-        if (!containsInsensitive(record.model_name, g_librarySearchText) &&
-            !containsInsensitive(record.user_name, g_librarySearchText) &&
-            !containsInsensitive(record.model_class, g_librarySearchText) &&
-            !containsInsensitive(record.traits, g_librarySearchText) &&
-            !containsInsensitive(record.model_hash, g_librarySearchText)) continue;
+        if (!wordsearch::finds(typed, {record.model_name, record.user_name, record.model_class, record.traits, record.model_hash})) continue;
         indices.push_back(static_cast<int>(i));
     }
     for (const auto& [key, count] : chipCount) cc.chips.push_back({key, count});
@@ -343,8 +343,9 @@ void catDrawStrip(int page) {
         const float w = vhui::textW(kSorts[i], 11, true) + 24;
         rx -= w;
         const vhhub::Rect r{rx, y, w, h};
-        vhhub::softR(r, g_catSort == i ? vhhub::alpha(vhui::kBlue, 0x30) : vhui::kCard, vhui::kRadControl);
-        vhhub::softFrame(r, g_catSort == i ? vhui::kBlue : vhui::kLine, vhui::kRadControl);
+        const uint32_t lit = vhtheme::modern() ? vhdeck::kGlow : vhui::kBlue;
+        vhhub::softR(r, g_catSort == i ? vhhub::alpha(lit, 0x30) : vhui::kCard, vhui::kRadControl);
+        vhhub::softFrame(r, g_catSort == i ? lit : vhui::kLine, vhui::kRadControl);
         vhhub::TC(kSorts[i], r.x + r.w / 2, r.y, r.h, 11, g_catSort == i ? vhui::kText : vhui::kMuted, 1);
         hitRect(r, HIT_CAT_SORT, i);
         rx -= 6;
@@ -376,10 +377,13 @@ void catDrawStrip(int page) {
         }
         const bool on = i == 0 ? !st.chipOn : st.chipOn && st.chip == chips[i - 1].first;
         const vhhub::Rect r{x, y, w, h};
-        vhhub::softR(r, on ? vhui::kMint : vhui::kCard, 16);
-        if (!on) vhhub::softFrame(r, vhui::kLine, 16);
-        vhhub::TC(vhui::upper(label), r.x + 14, r.y, r.h, 11.5f, on ? vhui::kInk : vhui::kSoft);
-        vhhub::TC(n, r.x + r.w - 12, r.y, r.h, 11, on ? vhui::kInk : vhui::kDimText, 2);
+        const bool modern = vhtheme::modern();
+        const float round = modern ? vhdeck::kRadField : 16.f;
+        const uint32_t lit = modern ? vhui::kText : vhui::kInk;
+        vhhub::softR(r, !on ? vhui::kCard : modern ? vhhub::alpha(vhdeck::kGlow, 0x2C) : vhui::kMint, round);
+        if (!on || modern) vhhub::softFrame(r, on ? vhdeck::kGlow : vhui::kLine, round);
+        vhhub::TC(vhui::upper(label), r.x + 14, r.y, r.h, 11.5f, on ? lit : vhui::kSoft);
+        vhhub::TC(n, r.x + r.w - 12, r.y, r.h, 11, on ? lit : vhui::kDimText, 2);
         hitRect(r, HIT_CAT_CHIP, static_cast<int>(i));
         x += w + 8;
     }
@@ -388,8 +392,8 @@ void catDrawStrip(int page) {
 // Details on the right: picture, name, facts, the player action, then FOR RESEARCH (fold).
 void catDrawInspector(int page, const vhcatalog::ModelRecord* record, int pos, int n) {
     const vhhub::Rect c = vhui::catalogInspector();
-    vhhub::R(c, vhui::kSidebar);
-    vhhub::R(c.x, c.y, 1, c.h, vhui::kLine);
+    if (!vhtheme::modern()) vhhub::R(c, vhui::kSidebar);
+    vhhub::hairline(c.x, c.y, 1, c.h, vhui::kLine);
     const float x = c.x + 16, w = c.w - 32;
     vhui::kicker(vhui::upper(catName(page)) + (record ? "  \xC2\xB7  " + countText(pos + 1) + " OF " + countText(n) : ""), x,
                  c.y + 14);
@@ -546,7 +550,7 @@ void drawLibraryPage(int activePage) {
         const float track = g.h - 24, knob = std::max(28.f, track * vhui::kCardRows / rows);
         const float top = g.y + 12 + (track - knob) * firstRow / std::max(1, rows - vhui::kCardRows);
         vhhub::softR({g.x + g.w - 7, g.y + 12, 3, track}, vhui::kTrack, 2);
-        vhhub::softR({g.x + g.w - 7, top, 3, knob}, vhui::kBlue, 2);
+        vhhub::softR({g.x + g.w - 7, top, 3, knob}, vhtheme::modern() ? vhdeck::kGlow : vhui::kBlue, 2);
     }
     if (n == 0) {
         const vhhub::Rect g = vhui::cardGrid();

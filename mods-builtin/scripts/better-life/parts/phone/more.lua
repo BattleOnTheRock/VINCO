@@ -16,6 +16,10 @@ return function(vh, S, E)
   local function money(v) return "$" .. math.floor(v + 0.5) end
   local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
   local function pick(t) return t[math.random(#t)] end
+  local function runs(id) return vh.better ~= nil and vh.better.running ~= nil and vh.better.running(id) == true end      -- a part of Better Life that runs
+  local function rests(part, id) return part == true and vh.better ~= nil and vh.better.running ~= nil and not runs(id) end      -- it ran when it wrote or rang, and is switched off now
+  local function story() return vh.has("mission") and vh.mission() ~= false end
+  M.runs, M.rests, M.story = runs, rests, story
   local who, my = nil, {notes = {}, missed = {}, box = {}, things = {}, seen = {}}      -- what each character has on the phone
   local function list(t, most, ok) local out = {}; for _, v in ipairs(type(t) == "table" and t or {}) do if type(v) == "table" and #out < most and ok(v) then out[#out + 1] = v end end return out end
   local function save() if who then vh.store.set("more_" .. who, my) end if vh.has("phone_badge") then vh.phone_badge("contacts", #my.missed) end end
@@ -25,11 +29,12 @@ return function(vh, S, E)
     local s = vh.store.get("more_" .. key, nil)
     s = type(s) == "table" and s or {}
     my = {notes = list(s.notes, 12, function(v) return text(v.name, 60) and tonumber(v.x) and tonumber(v.y) and tonumber(v.z) end),
-          missed = list(s.missed, 8, function(v) return text(v.from, 40) and text(v.id, 40) and text(v.name, 40) and type(v.answers) == "table" end),
+          missed = list(s.missed, 8, function(v) return text(v.from, 40) and text(v.id, 40) and text(v.name, 40) and text(v.text, 240) and type(v.answers) == "table" end),
           box = list(s.box, 10, function(v) return text(v.name, 40) and text(v.text, 300) end),
           things = list(s.things, 3, function(v) return M.THINGS[v.kind] and tonumber(v.worth) and tonumber(v.paid) and text(v.state, 10) end),
           car = type(s.car) == "table" and tonumber(s.car.x) and tonumber(s.car.y) and tonumber(s.car.z) and s.car or nil,
           seen = type(s.seen) == "table" and s.seen or {}, asked = tonumber(s.asked), salt = tonumber(key, 16) and tonumber(key, 16) % 99991 or 1}
+    for _, t in ipairs(my.things) do if t.state == "sale" and not tonumber(t.left) then t.left = 60 end end      -- the game was closed while a buyer rang: somebody else rings
     if vh.has("phone_badge") then vh.phone_badge("contacts", #my.missed) end
   end
   function M.my() return my end
@@ -50,13 +55,15 @@ return function(vh, S, E)
   local dates, jobs, wire, heads, cars = {}, {}, {}, {at = -1e9, list = {}}, {at = -1e9, list = {}}
   vh.on("date_add", function(_, v)
     if type(v) ~= "table" or not text(v.from, 40) or not text(v.id, 60) or not text(v.title, 70) or not tonumber(v.day) then return end
-    dates[v.from .. "|" .. v.id] = {title = text(v.title, 70), day = math.floor(tonumber(v.day)), hour = clamp(math.floor(tonumber(v.hour) or 12), 0, 23), at = type(v.at) == "table" and tonumber(v.at.x) and tonumber(v.at.y) and tonumber(v.at.z) and v.at or nil}
+    dates[v.from .. "|" .. v.id] = {title = text(v.title, 70), day = math.floor(tonumber(v.day)), hour = clamp(math.floor((tonumber(v.hour) or 12) * 60 + 0.5) / 60, 0, 23.99), from = v.from, part = runs(v.from) or nil,
+                                    at = type(v.at) == "table" and tonumber(v.at.x) and tonumber(v.at.y) and tonumber(v.at.z) and v.at or nil}
   end)
   vh.on("date_drop", function(_, v) if type(v) == "table" then dates[tostring(v.from) .. "|" .. tostring(v.id)] = nil end end)
   local function dayWord(d) return d <= 0 and "Today" or d == 1 and "Tomorrow" or "In " .. d .. " days" end
-  function M.dates()
+  local function hourWord(h) return string.format("%02d:%02d", math.floor(h), math.floor(h % 1 * 60 + 0.5)) end
+  function M.dates()                             -- a date of a part that is switched off rests: it is back when the part is
     local out, today = {}, S.day()
-    for k, d in pairs(dates) do if d.day < today or d.day == today and d.hour < S.hour() - 1 then dates[k] = nil else out[#out + 1] = {key = k, d = d} end end
+    for k, d in pairs(dates) do if d.day < today or d.day == today and d.hour < S.hour() - 1 then dates[k] = nil elseif not rests(d.part, d.from) then out[#out + 1] = {key = k, d = d} end end
     table.sort(out, function(a, b) if a.d.day ~= b.d.day then return a.d.day < b.d.day end if a.d.hour ~= b.d.hour then return a.d.hour < b.d.hour end return a.key < b.key end)
     return out
   end
@@ -64,8 +71,8 @@ return function(vh, S, E)
     E.ask("dates", "date_ask")
     if sub ~= "" then
       local d = dates[sub]
-      if not d then return {title = "Calendar", {kind = "text", text = "This date is over."}} end
-      local p = {title = "Calendar", {kind = "head", text = d.title, sub = dayWord(d.day - S.day()) .. string.format(", %02d:00", d.hour)}}
+      if not d or rests(d.part, d.from) then return {title = "Calendar", {kind = "text", text = "This date is over."}} end
+      local p = {title = "Calendar", {kind = "head", text = d.title, sub = dayWord(d.day - S.day()) .. ", " .. hourWord(d.hour)}}
       if d.at then leadRows(p, d.title, d.at) else p[2] = {kind = "text", text = "No place belongs to it."} end
       return p
     end
@@ -74,7 +81,7 @@ return function(vh, S, E)
       if i > 30 then break end
       local word = dayWord(x.d.day - S.day())
       if word ~= last then last = word; p[#p + 1] = {kind = "section", text = word} end
-      p[#p + 1] = {text = x.d.title, right = string.format("%02d:00", x.d.hour), open = "calendar:" .. x.key}
+      p[#p + 1] = {text = x.d.title, right = hourWord(x.d.hour), open = "calendar:" .. x.key}
     end
     if #p == 0 then p[1] = {kind = "text", text = "No dates. Appointments, deadlines and invitations of all parts stand here."} end
     return p
@@ -127,17 +134,21 @@ return function(vh, S, E)
 
   -- ---------------------------------------------------------------- garage: the car you drove last, and its papers
   local driven
+  local function modelText(car)                 -- the key of its model as a text: the store keeps no number that large
+    local key = vh.model_key(car)
+    return math.type(key) == "integer" and key ~= 0 and string.format("0x%016X", key) or nil
+  end
   function M.lookAtCar()                         -- every two seconds: where did you leave it
     local p = S.me()
     if not p or not S.alive(p) or not who then return end
     local car = S.car(p)
-    if car then driven = car
+    if car then if vh.native("VEHICLE::GET_PED_IN_VEHICLE_SEAT", car, -1) == p then driven = car end      -- at the wheel: a taxi you rode in is not your car
     elseif driven then
       local c = driven
       driven = nil
       if not S.there(c) then return end
       local at = S.pos(c)
-      my.car = {name = tostring(vh.model_name(vh.model_key(c) or 0) or "Your car"):gsub(" %b()$", ""):sub(1, 40), x = at.x, y = at.y, z = at.z, day = S.day(), hour = S.hour(), street = S.area(at)}
+      my.car = {name = tostring(vh.model_name(vh.model_key(c) or 0) or "Your car"):gsub(" %b()$", ""):sub(1, 40), picture = modelText(c), x = at.x, y = at.y, z = at.z, day = S.day(), hour = S.hour(), street = S.area(at)}
       if vh.has("street") then my.car.street = vh.street(at) or my.car.street end
       log("parked: %s, %.0f %.0f", my.car.name, at.x, at.y)
       save()
@@ -152,11 +163,11 @@ return function(vh, S, E)
     local car = me and S.car(me)
     if car then
       local body, engine = part(vh.native("VEHICLE::GET_VEHICLE_BODY_HEALTH", car)), part(vh.native("VEHICLE::GET_VEHICLE_ENGINE_HEALTH", car))
-      p[1] = {kind = "head", text = tostring(vh.model_name(vh.model_key(car) or 0) or "Your car"):gsub(" %b()$", ""):sub(1, 40), sub = "You sit in it"}
+      p[1] = {kind = "photo", picture = modelText(car), text = tostring(vh.model_name(vh.model_key(car) or 0) or "Your car"):gsub(" %b()$", ""):sub(1, 40), sub = "You sit in it"}
       p[2] = {kind = "bar", text = "Body", right = math.floor(body * 100) .. " %", value = body, tone = body < 0.4 and "bad" or body < 0.75 and "warn" or "good"}
       p[3] = {kind = "bar", text = "Engine", right = math.floor(engine * 100) .. " %", value = engine, tone = engine < 0.4 and "bad" or engine < 0.75 and "warn" or "good"}
     elseif my.car then
-      p[1] = {kind = "head", text = my.car.name, right = away(my.car), sub = "Left at " .. string.format("%02d:00", my.car.hour or 12) .. (text(my.car.street, 40) and ", " .. my.car.street or "")}
+      p[1] = {kind = "photo", picture = text(my.car.picture, 20), text = my.car.name, right = away(my.car), sub = "Left at " .. string.format("%02d:00", my.car.hour or 12) .. (text(my.car.street, 40) and ", " .. my.car.street or "")}
       p[2] = {kind = "text", tone = "quiet", text = "The way leads to where you got out. The game clears cars away that nobody owns."}
       leadRows(p, my.car.name, my.car)
     else p[1] = {kind = "text", text = "Drive a car: when you get out, this page remembers where."} end
@@ -221,33 +232,46 @@ return function(vh, S, E)
     vh.emit("phone_answer", {from = c.from, id = c.id, answer = id, missed = id == nil or nil, late = late or nil})
   end
   local function miss(c)
+    if c.who and c.who ~= who then return answer(c, nil) end      -- it rang for the other one: whoever called hears that nobody picked up, and this one's list stays theirs
     for i = #my.missed, 1, -1 do if my.missed[i].from == c.from and my.missed[i].id == c.id then table.remove(my.missed, i) end end
-    table.insert(my.missed, 1, {from = c.from, id = c.id, name = c.name, text = c.text, answers = c.answers, time = clock(), day = S.day()})
+    table.insert(my.missed, 1, {from = c.from, id = c.id, name = c.name, text = c.text, answers = c.answers, time = clock(), day = S.day(), part = c.part})
     while #my.missed > 8 do table.remove(my.missed) end
     if c.voice then
       table.insert(my.box, 1, {name = c.name, text = c.voice, time = clock(), day = S.day()})
       while #my.box > 10 do table.remove(my.box) end
     end
     save()
-    vh.note{kind = "info", title = "Missed call", text = c.name .. (c.voice and " left you a message" or "")}
+    if not story() then vh.note{kind = "info", title = "Missed call", text = c.name .. (c.voice and " left you a message" or "")} end      -- in a mission the number on Contacts says it
     answer(c, nil)
   end
   function M.ring(c)                             -- one at a time; the next one goes to the mailbox
     E.load()
     local p = S.me()
-    if ringing or not E.cfg().calls or not p or vh.paused() or not S.alive(p) or vh.has("mission") and vh.mission() ~= false then return miss(c) end
+    c.who, c.part = who, runs(c.from) or nil
+    if ringing or not E.cfg().calls or not p or vh.paused() or not S.alive(p) or story() or S.engaged() == "custody" then return miss(c) end      -- in a cell nobody has a phone
     ringing = c
     local function done(id)
+      if ringing ~= c then return end              -- taken away meanwhile: it was counted as missed then
       ringing = nil
       if id then return answer(c, id) end
       miss(c)
     end
-    local ok
-    if S.car(p) then                             -- at the wheel: yes or no, and nothing stops
+    -- With the phone in the hand it rings there; else the small card, as always.
+    local ok = vh.has("phone_call") and vh.phone_call{name = c.name, text = c.text, seconds = c.seconds or 25, options = c.answers, on_answer = function(id) done(id) end} or nil
+    if ok then
+    elseif S.car(p) then                             -- at the wheel: yes or no, and nothing stops
       local first, last = c.answers[1], c.answers[#c.answers]
       ok = vh.call{name = c.name, text = c.text, yes = first.text, no = last.text, seconds = c.seconds or 20, on_answer = function(id) done(id == "yes" and first.id or id == "no" and last.id or nil) end}
     else ok = vh.talk{name = c.name, text = c.text, seconds = c.seconds or 25, options = c.answers, on_answer = function(id) done(id) end} end
     if not ok and ringing == c then ringing = nil; miss(c) end
+    c.panel = ok
+  end
+  function M.hangUp()                            -- a death, an arrest, the other character: whoever rang just now hears that nobody picked up
+    local c = ringing
+    if not c then return end
+    ringing = nil
+    if c.panel and vh.has("note_close") then vh.note_close(c.panel) end
+    miss(c)
   end
   vh.on("phone_call", function(_, v)
     if type(v) ~= "table" or not text(v.from, 40) or not text(v.id, 40) or not text(v.name, 40) or not text(v.text, 240) then return end
@@ -273,7 +297,9 @@ return function(vh, S, E)
     local c = my.missed[tonumber(i) or 0]
     if c then
       local p = {title = c.name, {kind = "text", text = c.text}}
-      for _, a in ipairs(c.answers) do p[#p + 1] = {kind = "button", text = a.text, sub = a.right, why = a.why, on = function()
+      local off = rests(c.part, c.from) and "Nobody picks up: that part is switched off" or nil
+      for _, a in ipairs(c.answers) do p[#p + 1] = {kind = "button", text = a.text, sub = a.right, why = a.why or off, on = function()
+        if rests(c.part, c.from) then return end
         for k, x in ipairs(my.missed) do if x == c then table.remove(my.missed, k) save() answer(c, a.id, true) break end end
         vh.phone_open("contacts")
       end} end
@@ -311,6 +337,20 @@ return function(vh, S, E)
     return out
   end
   local function gone(id) for _, x in ipairs(my.seen) do if x == id then return true end end return false end
+  local function thing(id) for i, t in ipairs(my.things) do if t.id == id then return t, i end end end
+  M.receipts = (_ENV.load)(vh.read_file("receipts.lua"), "=receipts")()(vh, "phone", S, {      -- an older save gives the money back
+    ad = {has = function(d) return thing(d.id) ~= nil end, undo = function(d)
+      local _, i = thing(d.id)
+      if i then table.remove(my.things, i) end
+      for k, x in ipairs(my.seen) do if x == d.id then table.remove(my.seen, k) break end end      -- the same day: the ad is there again
+      save()
+    end},
+    adsold = {undo = function(d)
+      if #my.things >= 3 or type(d.thing) ~= "table" then return false end
+      my.things[#my.things + 1] = d.thing
+      save()
+    end},
+  })
   local function buyThing(ad)
     if #my.things >= 3 or gone(ad.id) then return end
     local ok, why = vh.cash_take(ad.price)
@@ -318,7 +358,8 @@ return function(vh, S, E)
     vh.emit("expense", {from = "phone", what = M.THINGS[ad.kind].name, sum = ad.price})
     my.seen[#my.seen + 1] = ad.id
     while #my.seen > 12 do table.remove(my.seen, 1) end
-    my.things[#my.things + 1] = {kind = ad.kind, worth = ad.worth, paid = ad.price, seller = ad.seller, state = "post", left = math.random(180, 360), bad = math.random(100) <= FRAUD[ad.stars]}
+    my.things[#my.things + 1] = {id = ad.id, kind = ad.kind, worth = ad.worth, paid = ad.price, seller = ad.seller, state = "post", left = math.random(180, 360), bad = math.random(100) <= FRAUD[ad.stars]}
+    M.receipts.bought("ad", ad.price, M.THINGS[ad.kind].name, {id = ad.id}, "ad-" .. ad.id)
     log("ad: %s for %d, %d stars, worth %d", M.THINGS[ad.kind].name, ad.price, ad.stars, ad.worth)
     save()
     vh.note{kind = "receipt", title = "Small ads", text = M.THINGS[ad.kind].name .. " · on its way", amount = "- " .. money(ad.price)}
@@ -336,17 +377,20 @@ return function(vh, S, E)
             vh.emit("mail", {sender = "Small ads", subject = t.bad and short(t) .. " never came" or short(t) .. " has arrived", app = "phone.web", path = "ads:mine",
               text = t.bad and "The parcel service knows of no parcel, and " .. t.seller .. " does not answer. You can report it on the page of your things." or "It stands in your storage. You can put it up for sale on the page of your things, usually for " .. money(t.worth * 0.8) .. " to " .. money(t.worth * 1.15) .. "."})
           elseif t.state == "report" then
-            local back = math.random(100) <= 40
-            table.remove(my.things, i)
-            local ok = back and vh.cash_add(t.paid)
-            if ok then vh.emit("untaxed", {amount = t.paid, what = "small ads, money back"}) end
-            vh.emit("mail", {sender = "Small ads", subject = "Your report", text = ok and "The seller is gone from the site, and you have your " .. money(t.paid) .. " back." or "We are sorry. The account is closed and the money is gone. Look at the stars, and at how many people gave them."})
+            if t.back == nil then t.back = math.random(100) <= 40 end      -- decided once: money that is refused just now waits, and is not rolled for again
+            local ok = t.back and (t.paid <= 5000 and vh.cash_add(t.paid) or vh.bank_add(t.paid))
+            if t.back and not ok then t.left = 60
+            else
+              table.remove(my.things, i)
+              if ok then vh.emit("untaxed", {amount = t.paid, what = "small ads, money back"}) end
+              vh.emit("mail", {sender = "Small ads", subject = "Your report", text = ok and "The seller is gone from the site, and you have your " .. money(t.paid) .. " back." or "We are sorry. The account is closed and the money is gone. Look at the stars, and at how many people gave them."})
+            end
           elseif t.state == "sale" then
             if not S.free() then t.left = 30
             else
               t.tries = (t.tries or 0) + 1
               t.offer = math.max(5, math.floor(t.worth * (t.tries >= 3 and 70 or math.random(80, 115)) / 100 / 5 + 0.5) * 5)
-              M.ring{from = "phone", id = "ad", name = pick({"Somebody about your ad", "A buyer", "An unknown number"}), text = short(t) .. ", is it still there? I give you " .. money(t.offer) .. ".", voice = "I rang about your ad. " .. money(t.offer) .. ", if it is still there. Ring me back.",
+              M.ring{from = "phone", id = "ad:" .. tostring(t.id), name = pick({"Somebody about your ad", "A buyer", "An unknown number"}), text = short(t) .. ", is it still there? I give you " .. money(t.offer) .. ".", voice = "I rang about your ad. " .. money(t.offer) .. ", if it is still there. Ring me back.",
                 answers = {{id = "yes", text = "It is yours", right = money(t.offer)}, {id = "more", text = "A tenth more", right = money(t.offer * 1.1)}, {id = "no", text = "Not for that"}}, seconds = 30}
             end
           end
@@ -356,15 +400,17 @@ return function(vh, S, E)
       end
     end
   end
-  function M.answered(_, id, late)               -- what you told somebody who rang about your ad
+  function M.answered(c, id, late)               -- what you told somebody who rang about your ad: about this thing, not about another one that is for sale too
     for i, t in ipairs(my.things) do
-      if t.state == "sale" and t.offer then
+      if t.state == "sale" and t.offer and (c.id == "ad" or c.id == "ad:" .. tostring(t.id)) then
         local sum = id == "yes" and t.offer or id == "more" and (math.random(100) <= 55 and math.floor(t.offer * 1.1 + 0.5)) or nil
         if sum then
           local ok, why = vh.cash_add(sum)
           if not ok then t.left = 30; save() return vh.notify("Small ads: not paid: " .. tostring(why)) end
           vh.emit("income", {from = "phone", what = name(t), sum = sum, kind = "sale", cost = t.paid})
           table.remove(my.things, i)
+          t.state, t.left, t.offer, t.tries = "here", nil, nil, nil
+          M.receipts.sold("adsold", sum, name(t), {thing = t}, t.id and "ad-" .. t.id or nil)
           vh.note{kind = "receipt", title = "Small ads", text = short(t) .. " · sold", amount = "+ " .. money(sum)}
         else
           if id == "more" then vh.notify("Small ads: that was too much for them") end
@@ -409,7 +455,7 @@ return function(vh, S, E)
       p[#p + 1] = {kind = "section", text = "Cars"}
       local there = E.sites()["car-trade|cars"] ~= nil
       for i, c in ipairs(cars.list) do
-        if i <= 12 and type(c) == "table" and text(c.name, 60) and tonumber(c.price) then p[#p + 1] = {text = text(c.name, 60), sub = (text(c.seller, 30) or "Private") .. (text(c.note, 60) and " · " .. text(c.note, 60) or ""), right = money(tonumber(c.price)), open = there and "site:car-trade|cars" or nil} end
+        if i <= 12 and type(c) == "table" and text(c.name, 60) and tonumber(c.price) then p[#p + 1] = {text = text(c.name, 60), sub = (text(c.seller, 30) or "Private") .. (text(c.note, 60) and " · " .. text(c.note, 60) or ""), right = money(tonumber(c.price)), picture = text(c.model, 60), open = there and "site:car-trade|cars" or nil} end
       end
     end
     p[#p + 1] = {kind = "section", text = "Other"}
@@ -451,7 +497,7 @@ return function(vh, S, E)
     kept = kept + 1
     if kept >= 30 and #my.things > 0 then kept = 0; save() end      -- once a minute, for the time that is left
   end)
-  vh.on("player_spawned", function() driven, ringing = nil, nil end)
+  vh.on("player_spawned", function() driven = nil; M.hangUp() end)
   vh.on_stop(function() if who and #my.things > 0 then save() end end)
   return M
 end

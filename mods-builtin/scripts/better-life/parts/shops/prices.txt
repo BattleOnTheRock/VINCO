@@ -1,0 +1,163 @@
+# The prices of Shops and counters, in dollars and without tax. Change what you like: the file is read when the part starts.
+# The prices of the game itself cannot be read by a mod, so these are ours.
+#
+# price of a thing = its own price, or the base of its group x a spread by the thing (0.6 to 1.4)
+#                    x the factor of the kind of shop x the factor of the part of town, the highest that fits
+#
+# kind   id of the shop | factor | goods of the game that lie on its shelves (groups of vh.goods)
+kind | market | 1.0 | food health reading
+kind | snack | 1.1 | food
+kind | food | 1.0 |
+kind | cafe | 1.0 |
+kind | bar | 1.0 |
+kind | pharmacy | 1.0 | health
+kind | electronics | 1.0 | tools films
+kind | hotel | 1.0 |
+kind | rental | 1.0 |
+kind | gun | 1.0 |
+#        the ones you walk into
+kind | fast | 0.9 |
+kind | liquor | 1.0 |
+kind | vape | 1.0 | health
+kind | gifts | 1.2 | reading
+kind | books | 1.0 | reading films
+kind | tools | 1.0 | tools
+kind | wear | 1.0 |
+kind | salon | 1.0 |
+kind | tattoo | 1.0 |
+#
+# area   part of town as the game names it | factor
+area | Vice Beach | 1.25
+area | Ocean Beach | 1.35
+area | Washington Beach | 1.2
+area | Downtown | 1.15
+area | Decor District | 1.2
+area | Vice City International Airport | 1.5
+area | Leonida Keys | 1.15
+area | Port Gellhorn | 0.9
+area | Hamlet | 0.85
+area | Ambrosia | 0.85
+area | Grassrivers | 0.9
+#
+# group  goods of the game | base | how it stands on the shelf
+group | food | 6 | Food and drink
+group | health | 18 | Health
+group | reading | 7 | Magazines
+group | tools | 45 | Tools and devices
+group | films | 14 | Films
+#
+# good   hash | price, for a thing that has a price of its own
+good | 0x084E4017 | 12
+good | 0xEF98FD0E | 8
+good | 0xB8399391 | 3
+good | 0xF7680B7A | 2
+good | 0x590FF684 | 3
+good | 0x69BC5388 | 2
+good | 0x8C89F165 | 3
+good | 0x24E8FFC5 | 7
+good | 0xB1162090 | 4
+good | 0xF1141769 | 4
+good | 0xA059B91C | 15
+good | 0x3ADCAB33 | 12
+#
+# only   shops, or * for all | group | the only goods of this group that lie there. The game's groups are wide: "health" holds explosives, "reading" the notes,
+# not    the same, but what does not lie there                                   clues and safe codes of the story. From its own list, 2026-12-26
+only | market gifts | reading | 0xF3CD501D 0x21A159BD 0xB47DD6D2 0x0E4A22CD 0xA63DA5F9 0xFBD6EFC8 0x4C7FE17C 0x7D70AE29 0xDF5E8555 0x344E2600 0xBDBE8182 0x07A10EED 0xC61F48CB 0xC13689A4 0xE1163526
+only | books | reading | 0xF3CD501D 0x21A159BD 0xB47DD6D2 0x0E4A22CD 0xA63DA5F9 0xFBD6EFC8 0x4C7FE17C 0x7D70AE29 0xDF5E8555 0x344E2600 0xBDBE8182 0x07A10EED 0xC61F48CB 0xC13689A4 0xE1163526 0xF0E6ECBE 0x0D6325BA 0x664BD2E1 0x765372F0 0x489899DC 0xD61DB72C 0x7578F39C 0xADAE640A 0x1F58499C 0x756EC16A 0xFB198127 0xDD2402EB 0x313AED61 0xF4CB69F2 0x7433D770 0xEBC6ED63 0x39A9FE47 0x5C80BF4B 0xEAEC5130 0x27859BB9 0x57BFC3AE
+only | pharmacy | health | 0x11B52F05 0x71368DCF 0xD2801C3F 0x5D2BDB2E 0xA6D437AF 0x2D06662E
+only | market | health | 0x71368DCF 0xD2801C3F 0x5D2BDB2E 0x9323DAC4 0x98C9086D 0x2C9435B6 0x3C9C3511
+only | vape | health | 0xDBECA8C0 0xA1DE5A95 0x2C9435B6 0x3C9C3511
+only | electronics | tools | 0xDDFAAE18 0xCBBC1170 0x80718941 0x8642D967 0x311B5B76 0x00829E1B
+not | tools | tools | 0xDDFAAE18 0xCBBC1170 0x80718941 0x8642D967 0x311B5B76 0x00829E1B
+not | * | food | 0x24EF3D35 0xD36B5C2B
+not | snack | food | 0xF4FB87A5
+# more   shop | hash | group | name, for goods that the game puts in no group
+more | pharmacy | 0xA059B91C | health | Gauze
+more | pharmacy | 0x3ADCAB33 | health | Painkillers
+#
+# own    shop | id | price | heading | name | what it does, eaten or used on the spot
+#        food, drink, alcohol: 0 to 1; kind: snack, fast, meal; cold: hours a cold gets shorter; calm: for the nerves; clean: you are clean after it
+#        does: a thing you keep (only once)
+#        pic: its picture, "good_" and this word in tools/goods_pictures.tsv of the source
+own | market | m_roll | 5 | To eat now | Sandwich from the counter | food=0.3 kind=snack pic=sandwich
+own | market | m_coffee | 3 | To eat now | Coffee to go | drink=0.15 kind=coffee pic=coffee
+own | market | m_beer | 3 | Beer and wine | Can of beer | drink=0.1 alcohol=0.08 pic=beer_can
+own | market | m_wine | 11 | Beer and wine | Bottle of wine | drink=0.15 alcohol=0.3 pic=wine_bottle
+own | snack | s_dog | 5 | Hot | Hot dog | food=0.3 kind=fast pic=hotdog
+own | snack | s_taco | 6 | Hot | Three tacos | food=0.4 kind=fast pic=taco
+own | snack | s_corn | 4 | Hot | Grilled corn | food=0.2 kind=snack pic=corn
+own | snack | s_ice | 4 | Sweet and cold | Ice cream | food=0.1 drink=0.05 kind=snack calm=0.05 pic=ice_cream
+own | snack | s_juice | 5 | Sweet and cold | Fresh juice | drink=0.35 pic=juice
+own | snack | s_coffee | 3 | Sweet and cold | Coffee | drink=0.15 kind=coffee pic=coffee
+own | food | f_soup | 9 | Starters | Soup of the day | food=0.25 drink=0.1 kind=meal pic=soup
+own | food | f_salad | 11 | Starters | Big salad | food=0.3 kind=meal pic=salad
+own | food | f_burger | 14 | Main dishes | Burger with fries | food=0.6 kind=fast pic=burger_fries
+own | food | f_fish | 23 | Main dishes | Fish of the day | food=0.65 kind=meal calm=0.05 pic=fish_plate
+own | food | f_steak | 32 | Main dishes | Steak with everything | food=0.8 kind=meal calm=0.08 pic=steak
+own | food | f_beans | 13 | Main dishes | Rice and beans | food=0.6 kind=meal pic=rice_beans
+own | food | f_pie | 7 | Dessert | Key lime pie | food=0.2 kind=snack calm=0.08 pic=key_lime_pie
+own | food | f_water | 3 | Drinks | Water | drink=0.4 pic=water
+own | food | f_soda | 4 | Drinks | Soda | drink=0.3 pic=soda
+own | food | f_coffee | 4 | Drinks | Coffee | drink=0.15 kind=coffee pic=cafe_con_leche
+own | food | f_wine | 9 | Drinks | Glass of wine | drink=0.1 alcohol=0.1 pic=wine_glass
+own | cafe | c_coffee | 3 | Hot drinks | Filter coffee | drink=0.15 kind=coffee pic=coffee
+own | cafe | c_cafecito | 2 | Hot drinks | Cafecito | drink=0.05 kind=coffee calm=0.02 pic=cafecito
+own | cafe | c_leche | 4 | Hot drinks | Café con leche | drink=0.2 food=0.05 kind=coffee pic=cafe_con_leche
+own | cafe | c_tea | 3 | Hot drinks | Pot of tea | drink=0.3 calm=0.05 pic=teapot
+own | cafe | c_iced | 5 | Cold drinks | Iced coffee | drink=0.3 kind=coffee pic=iced_coffee
+own | cafe | c_juice | 6 | Cold drinks | Orange juice, freshly pressed | drink=0.35 pic=juice
+own | cafe | c_water | 2 | Cold drinks | Water | drink=0.4 pic=water
+own | cafe | c_croissant | 4 | From the glass case | Croissant | food=0.15 kind=snack pic=croissant
+own | cafe | c_pastelito | 3 | From the glass case | Guava pastelito | food=0.15 kind=snack calm=0.03 pic=pastelito
+own | cafe | c_muffin | 4 | From the glass case | Blueberry muffin | food=0.2 kind=snack pic=muffin
+own | cafe | c_cake | 6 | From the glass case | Slice of cake | food=0.25 kind=snack calm=0.06 pic=cake
+own | cafe | c_sandwich | 10 | To fill you up | Pressed sandwich with ham and cheese | food=0.45 kind=meal pic=sandwich_pressed
+own | cafe | c_breakfast | 13 | To fill you up | Breakfast: eggs, toast and beans | food=0.6 kind=meal pic=breakfast
+own | bar | b_water | 2 | Without alcohol | Water | drink=0.4 pic=water
+own | bar | b_soda | 4 | Without alcohol | Soda | drink=0.3 pic=soda
+own | bar | b_virgin | 8 | Without alcohol | Cocktail without alcohol | drink=0.3 calm=0.05 pic=virgin_cocktail
+own | bar | b_coffee | 3 | Without alcohol | Coffee | drink=0.15 kind=coffee pic=coffee
+own | bar | b_beer | 6 | Beer and wine | Draught beer | drink=0.15 alcohol=0.1 calm=0.03 pic=beer_glass
+own | bar | b_wine | 9 | Beer and wine | Glass of wine | drink=0.1 alcohol=0.1 calm=0.03 pic=wine_glass
+own | bar | b_shot | 7 | Strong | Shot | alcohol=0.16 pic=shot
+own | bar | b_whisky | 12 | Strong | Whisky | alcohol=0.2 calm=0.05 pic=whisky_glass
+own | bar | b_cocktail | 14 | Strong | House cocktail | drink=0.1 alcohol=0.2 calm=0.06 pic=cocktail
+own | bar | b_nuts | 4 | To eat | Bowl of nuts | food=0.1 kind=snack pic=nuts
+own | bar | b_wings | 12 | To eat | Chicken wings | food=0.4 kind=fast pic=wings
+own | pharmacy | p_cold | 25 | Taken here | Cold medicine | cold=24 pic=syrup
+own | pharmacy | p_tea | 6 | Taken here | Hot tea with honey | drink=0.2 cold=4 calm=0.05 pic=tea
+own | pharmacy | p_calm | 14 | Taken here | Drops for the nerves | calm=0.2 pic=drops
+own | electronics | e_finder | 60 | For your phone | Bargain finder: today's specials around you, on the part's page | does=finder
+own | electronics | e_stamps | 40 | For your phone | Stamp card app: two stamps for each purchase | does=stamps
+own | fast | q_burger | 7 | Burgers and more | Cheeseburger | food=0.45 kind=fast pic=burger
+own | fast | q_double | 10 | Burgers and more | Double burger with bacon | food=0.6 kind=fast pic=burger_double
+own | fast | q_nuggets | 6 | Burgers and more | Nine chicken nuggets | food=0.35 kind=fast pic=nuggets
+own | fast | q_menu | 13 | Burgers and more | The big menu | food=0.7 drink=0.3 kind=fast pic=burger_fries
+own | fast | q_fries | 4 | On the side | Fries | food=0.2 kind=fast pic=fries
+own | fast | q_rings | 5 | On the side | Onion rings | food=0.2 kind=fast pic=onion_rings
+own | fast | q_shake | 5 | Drinks and sweets | Milkshake | food=0.1 drink=0.2 kind=snack calm=0.04 pic=milkshake
+own | fast | q_soda | 3 | Drinks and sweets | Large soda | drink=0.35 pic=soda_large
+own | fast | q_coffee | 2 | Drinks and sweets | Coffee | drink=0.15 kind=coffee pic=coffee
+own | liquor | l_beer | 3 | Beer and wine | Cold beer | drink=0.15 alcohol=0.1 calm=0.02 pic=beer_bottle
+own | liquor | l_wine | 14 | Beer and wine | Bottle of red wine | drink=0.15 alcohol=0.3 calm=0.05 pic=wine_bottle
+own | liquor | l_rum | 22 | Strong | Small bottle of rum | alcohol=0.35 calm=0.05 pic=rum_bottle
+own | liquor | l_whisky | 28 | Strong | Small bottle of whisky | alcohol=0.35 calm=0.06 pic=whisky_bottle
+own | liquor | l_tonic | 3 | Without alcohol | Tonic water | drink=0.3 pic=water
+own | liquor | l_nuts | 3 | Without alcohol | Bag of peanuts | food=0.12 kind=snack pic=peanuts
+own | vape | v_puff | 9 | To try | A few puffs, mango | calm=0.08 pic=vape
+own | vape | v_mint | 9 | To try | A few puffs, mint | calm=0.08 pic=vape
+own | vape | v_shisha | 24 | To try | A water pipe for half an hour | calm=0.18 pic=shisha
+own | vape | v_water | 3 | Drinks | Water | drink=0.4 pic=water
+own | gifts | g_ice | 4 | For the way | Ice lolly | food=0.05 drink=0.1 kind=snack calm=0.05 pic=ice_lolly
+own | gifts | g_soda | 4 | For the way | Cold soda | drink=0.3 pic=soda_bottle
+own | gifts | g_candy | 5 | For the way | Bag of saltwater taffy | food=0.12 kind=snack calm=0.04 pic=candies
+own | books | o_coffee | 3 | In the reading corner | A coffee and a quiet hour | drink=0.15 kind=coffee calm=0.1 pic=coffee
+own | tools | t_energy | 4 | At the till | Energy drink | drink=0.25 kind=coffee pic=energy_drink
+own | wear | w_press | 18 | Service | Your clothes, cleaned and pressed | clean=1
+own | wear | w_advice | 25 | Service | Half an hour of good advice | calm=0.1
+own | salon | h_wash | 15 | Hair | Wash and dry | clean=1
+own | salon | h_shave | 18 | Hair | Wash, and a head massage | clean=1 calm=0.1
+own | salon | h_hands | 20 | Hands | Care for your hands | calm=0.1
+own | salon | h_all | 45 | The whole thing | Everything we have, one hour | clean=1 calm=0.2
+own | tattoo | a_sketch | 40 | On paper | A drawing, made while you watch | calm=0.12
+own | tattoo | a_talk | 5 | On paper | A coffee, and stories about old tattoos | drink=0.15 kind=coffee calm=0.06 pic=coffee

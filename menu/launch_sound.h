@@ -4,7 +4,8 @@
 //
 // Windows keeps "muted" for a program, also after it has ended. So the one thing that must never happen is that the game
 // stays silent:
-//   - only sessions that were loud are muted, and only those are switched on again; one the player had muted stays muted;
+//   - only sessions that were loud are muted, and only those are switched on again; one the player had muted stays muted. After a
+//     run that ended while it was muted nobody can tell the two apart any more: then all of the game's are switched on;
 //   - a marker file with their names is written before the first one is muted, and goes when all are loud again. A start that
 //     finds it switches those on first, also with the row off;
 //   - nobody has to say "loud again": the pages say "still here" every round, and when that stops for five seconds, for
@@ -22,7 +23,7 @@
 
 namespace vhquiet {
 enum Page { NONE, LAUNCH, COVER };  // what is over the game
-constexpr uint64_t kStillHere = 5000, kMost = 600000, kFocus = 2000;
+constexpr uint64_t kStillHere = 5000, kMost = 600000, kFocus = 2000, kLoudFor = 60000;
 constexpr int kAgain = 3;
 
 struct Session {
@@ -82,14 +83,16 @@ struct Quiet {
                 } else if (x.muted) {
                     // Muted before we came: the player's own wish, and left alone. But not if it carries a name we muted, in this
                     // run or in the last: Windows gave it our mute, so it is ours to switch on again.
-                    if (left_.count(x.name) || ourName(x.name)) ours_[x.id] = x.name;
+                    // After a run that ended while we had muted it, that is true of every muted one: Windows may keep the mute under another name (another output).
+                    if (!left_.empty() || ourName(x.name)) ours_[x.id] = x.name;
                     else theirs_.insert(x.id);
                     continue;
                 }
                 ours_[x.id] = x.name;
                 out.quiet.push_back(x.id);
             }
-            for (const Session& x : sessions) left_.erase(x.name);  // loud, or on our own list now
+            // left_ stays while the page is up: the game opens more sessions, and each may come muted
+            quietSince_ = 0;
             out.mark = !out.quiet.empty();
             marked_ = marked_ || out.mark || !ours_.empty();
         } else {
@@ -105,13 +108,17 @@ struct Quiet {
                     if (x.id == o.first || (x.name == o.second && !here(sessions, o.first))) there = true, muted = muted || x.muted, x.muted ? want(out.loud, x.id) : void();
                 if (there && !muted) ours_.erase(o.first);
             }
-            const std::set<std::string> names = left_;
-            for (const std::string& n : names) {
-                bool there = false, muted = false;
+            // The last run ended while it was muted: every session of the game is switched on, whatever its name. The name in the marker was that of one
+            // output, and on another one the game stayed silent until the player went into Windows' mixer (2026-12-29). Over when all have been loud for a while.
+            if (!left_.empty()) {
+                bool muted = false;
                 for (const Session& x : sessions)
-                    if (x.name == n) there = true, muted = muted || x.muted, x.muted ? want(out.loud, x.id) : void();
-                if (there && !muted) left_.erase(n);
-            }
+                    if (x.muted) muted = true, want(out.loud, x.id);
+                if (!muted && s.stop) left_.clear();  // nobody looks any longer, and what there is can be heard
+                else if (muted || sessions.empty()) quietSince_ = 0;
+                else if (!quietSince_) quietSince_ = s.now ? s.now : 1;
+                else if (s.now - quietSince_ >= kLoudFor) left_.clear();
+            } else quietSince_ = 0;
             theirs_.clear(), let_.clear(), tries_.clear();
         }
         if (marked_ && ours_.empty() && left_.empty()) out.unmark = true, marked_ = false;
@@ -126,7 +133,7 @@ struct Quiet {
 private:
     int page_ = NONE;
     bool front_ = true, marked_ = false;
-    uint64_t since_ = 0, focusAt_ = 0;
+    uint64_t since_ = 0, focusAt_ = 0, quietSince_ = 0;
     std::set<std::string> left_;               // names from the marker of the last run
     std::map<std::string, std::string> ours_;  // id and name of those we muted
     std::set<std::string> theirs_, let_;       // not ours: muted by somebody; let_: made loud by somebody, never again

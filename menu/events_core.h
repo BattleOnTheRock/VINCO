@@ -14,14 +14,31 @@ struct Seen {
     uint64_t who[2] = {};  // the player's ped, all of its handle
     bool alive = true, inVehicle = false, menuOpen = false;
     int stars = 0;
+    int body = -1;        // 0 or 1: one of the two characters. -1: another body, or nobody knows
+    bool screen = false;  // the game's loading screen is up, or was at some time since the look before
 };
 struct Event { std::string name, json = "{}"; };
+
+// Why the player came (2026-12-26), where that can be said safely. "" otherwise: no word is better than a wrong one.
+//   load    the loading screen was up since the look before, the player lived then, and the character is the same
+//   death   dead at the look before, no loading screen since, the same character
+//   switch  one of the two characters became the other one, alive, and no loading screen was up
+// Not said: a loading screen with the other character behind it (a save of the other one, or a change that shows such a screen: nobody has
+// measured that), a loading screen after a death, a body that the menu or a mod has changed.
+inline const char* cameWhy(const Seen& last, const Seen& now) {
+    if (now.screen) return last.alive && last.body == now.body ? "load" : "";
+    if (!last.alive) return last.body == now.body ? "death" : "";
+    return last.body >= 0 && now.body >= 0 && last.body != now.body ? "switch" : "";
+}
 
 // What changed between the last look and this one, in the order it is told. A dead player sits in no vehicle.
 inline std::vector<Event> changes(const Seen& last, const Seen& now) {
     std::vector<Event> out;
     const bool otherPed = last.who[0] != now.who[0] || last.who[1] != now.who[1];
-    if (otherPed || (now.alive && !last.alive)) out.push_back({"player_spawned"});
+    if (otherPed || (now.alive && !last.alive)) {
+        const std::string why = cameWhy(last, now);
+        out.push_back({"player_spawned", why.empty() ? "{}" : "{\"why\":\"" + why + "\"}"});
+    }
     if (!now.alive && last.alive) out.push_back({"player_died"});
     const bool sat = last.alive && last.inVehicle, sits = now.alive && now.inVehicle;
     if (sat != sits) out.push_back({sits ? "entered_vehicle" : "left_vehicle"});

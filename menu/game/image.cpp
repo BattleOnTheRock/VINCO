@@ -33,6 +33,29 @@ constexpr Link kLinks[] = {
     {"messageLock", 0x44CD502, {{0x44CD502, 3, 7, 0xAAD44E0}}},
     {"hintTable", 0x23C0425, {{0x23C0425, 3, 7, 0x61C9710}}},
     {"hintSecondTable", 0x23C0433, {{0x23C0433, 3, 7, 0x61C97C8}}},
+    {"tipTable", 0x237EA62, {{0x237EA62, 3, 7, 0x61C9A30}}},
+    {"snowCover", 0x0F6C919, {{0x0F6C919, 3, 7, 0x92E32C8}}},
+    {"snowMap", 0x3A07D10, {{0x3A07D10, 3, 7, 0x9165038}}},
+    {"blackPicture", 0x3A07D1C, {{0x3A07D1C, 3, 7, 0xA958670}}},
+    {"whitePicture", 0x5BFE728, {{0x5BFE728, 3, 7, 0x9F361D0}}},
+    {"greyPicture", 0x5BFE88C, {{0x5BFE88C, 3, 7, 0x87703C8}}},
+    {"snowSquare", 0x3A07945, {{0x3A07945, 4, 8, 0x6176240}}},
+    {"rainPictureOn", 0x0E4B224, {{0x0E4B224, 2, 6, 0x6ADE5A8}}},
+    {"rainPicture", 0x0206ED7, {{0x0206ED7, 3, 7, 0x8FDC520}}},
+    {"rainPicturePhase", 0x11A9430, {{0x11A9430, 3, 7, 0x8527BC0}}},
+    {"snowShare", 0x0E5F985, {{0x0E5F985, 4, 8, 0x9E6FFD8}}},
+    {"snowLit", 0x33A30F6, {{0x33A30F6, 2, 7, 0x9E6FEC1}}},
+    {"fallingAmount", 0x0E5F923, {{0x0E5F923, 4, 8, 0x9E6FFD0}}},
+    {"fallingLight", 0x022F352, {{0x022F352, 4, 8, 0xAB4A070}}},
+    {"fallingNow", 0x0E5FA8E, {{0x0E5FA8E, 3, 7, 0x9E6FE70}}},
+    {"fallingPick", 0x0E5F9BC, {{0x0E5F9BC, 2, 6, 0x9E6FFE8}}},
+    {"fallingKinds", 0x0E5FBA0, {{0x0E5FBA0, 3, 7, 0x9E6FC60}}},
+    {"fallingKindCount", 0x0E5FB90, {{0x0E5FB90, 2, 6, 0x9E6FC5C}}},
+    {"airNow", 0x506F4AC, {{0x506F4AC, 4, 8, 0xAB49F00}}},
+    {"airForSnow", 0x3A0797A, {{0x3A0797A, 3, 7, 0x916524C}}},
+    {"airForSnowSlot", 0x3A0796B, {{0x3A0796B, 3, 7, 0xA210D14}}},
+    {"snowShareNow", 0x3A079AB, {{0x3A079AB, 4, 8, 0x91651D0}}},
+    {"filterStrength", 0x0498219, {{0x0498219, 4, 8, 0xAB4BB08}}},
 };
 const std::size_t kLinkCount = sizeof(kLinks) / sizeof(kLinks[0]);
 
@@ -168,6 +191,12 @@ PatchResult Patch::put(uint32_t rva, uint32_t offset, const Code& before, const 
     const PatchResult result = patchWord(rva, offset, before, after);
     if (result == PatchResult::done) ours_ = true, rva_ = rva, offset_ = offset, before_ = before, after_ = after;
     return result;
+}
+bool Patch::change(const Code& after) {
+    if (!ours_) return false;
+    const PatchResult result = patchWord(rva_, offset_, after_, after);
+    if (result != PatchResult::done && result != PatchResult::already) return false;
+    return after_ = after, true;
 }
 bool Patch::takeBack() {
     for (int tries = 0; ours_ && tries < 50; ++tries) {  // no longer than a third of a second: the DLL may be going

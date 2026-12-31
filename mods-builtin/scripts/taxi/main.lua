@@ -47,7 +47,10 @@ local today = 0   -- earned since the shift began
 local recent = vh.store.get("recent", {})    -- the last ten ratings: these decide who still wants to ride with you
 local known = vh.store.get("known", {})      -- the regulars: id -> {rides, look = model key as text, day}
 local OPENS = {"", "two passengers at once, each with a destination", "half as much again for fares at night", "a firm of your own", "a third driver for your firm"}
+local O = load(vh.read_file("onejob.lua"), "=onejob")()(vh, ID)      -- one job at a time: "job_on"
 local J
+local L                                           -- lost.lua: something left on the back seat
+local W                                           -- way.lua: the police, a crash, a storm, a licence that is gone
 
 local function n(name, ...) return vh.native(name, ...) end
 local function distText(d) -- metres in the menu's units
@@ -89,9 +92,22 @@ local function letGo(p)
   if inside(p) then n("TASK::TASK_LEAVE_ANY_VEHICLE", p, 0, 0) else n("TASK::TASK_WANDER_STANDARD", p, 10.0, 0) end
   vh.release(p)
 end
+-- A match has just ended (the part Match day, "match_over"): for 90 minutes the stadium empties, and near it the next one waits half as long.
+local crowd                                      -- {name, x, y, till = game minute, said}
+local function crowded()
+  if not crowd or not cfg.match then return false end
+  if S.minute() > crowd.till then crowd = nil return false end
+  local me = myPed()
+  return me ~= nil and flat(posOf(me), crowd) < 1500
+end
+vh.on("match_over", function(_, v)
+  if type(v) ~= "table" or v.just ~= true or type(v.x) ~= "number" or type(v.y) ~= "number" then return end
+  crowd = {name = tostring(v.name or "the stadium"):sub(1, 40), x = v.x, y = v.y, till = S.minute() + 90}
+end)
 local function clear()
   if not ride then return end
   if ride.ask then vh.note_close(ride.ask) end
+  if ride.scare and ride.scare.panel then vh.note_close(ride.scare.panel) end
   if ride.second then letGo(ride.second.ped) end
   if ride.mark then vh.marker_remove(ride.mark) end
   local p = ride.passenger
@@ -102,14 +118,47 @@ local function clear()
     vh.release(p)
   end
   ride = nil
+  if J.told then J.told = false vh.emit("stage_people", {from = ID .. ".ride", n = 0}) end      -- at once: there is room for the next two
   nextFare = vh.ticks() + math.floor(cfg.pause * (0.6 + math.random() * 0.8)) * 1000
   if cfg.count and (average() or 5) < 3 then nextFare = nextFare + cfg.pause * 2000 end      -- hardly anybody wants you
+  nextFare = vh.ticks() + math.floor((nextFare - vh.ticks()) * W.pause() * (L.friend() and 0.7 or 1) * (crowded() and 0.5 or 1))
+  if shift and crowded() and not crowd.said then crowd.said = true vh.notify("Taxi: the match at " .. crowd.name .. " is over. People want to go home: the next one waits half as long") end
+  W.told()
 end
-local function finish(text, stars)               -- stars: of a ride that broke off; paid ones are told in pay
-  if ride and not ride.paid then J.over{id = "fare", title = "Taxi fare", good = false, stars = stars or 1, since = ride.started} end
+local function finish(text, stars, why)          -- stars: of a ride that broke off; paid ones are told in pay; why: "cut short" is nobody's fault
+  if ride and not ride.paid then J.over{id = "fare", title = "Taxi fare", good = false, stars = stars or 1, since = ride.started, why = why} end
   clear()
   if text then vh.notify(text) end
 end
+
+local function rate(r)
+  stars, rated = stars + r, rated + 1
+  recent[#recent + 1] = r
+  if #recent > 10 then table.remove(recent, 1) end
+  vh.store.set("recent", recent) vh.store.set("stars", stars) vh.store.set("rated", rated)
+end
+-- They get out before the end: which part of the fare they pay, the rating (nil: none), and whether it was your fault.
+local function part(share, text, r, fault)
+  if not ride then return end
+  local sum, paid = math.floor((ride.fare or 0) * math.max(0, math.min(1, share))), nil
+  if sum >= 5 then
+    local ok, _, real = J.book("a part of a taxi fare", sum)
+    if ok then paid, earned, today = real, earned + real, today + real vh.store.set("earned", earned) end
+  end
+  if r then rate(r) end
+  if fault then J.over{id = "fare", title = "Taxi fare", pay = paid or 0, good = false, stars = r or 1, since = ride.started} end
+  ride.paid = true
+  finish(text .. (paid and string.format(". They paid $%d for the way so far", paid) or ""))
+end
+W = load(vh.read_file("way.lua"), "=way")()(vh, S, {ID = ID, J = J, cfg = function() return cfg end, ride = function() return ride end, shift = function() return shift end, stopShift = function() shift = false end,
+  name = function() return ride and ride.regular and ride.regular.name or "Passenger" end, part = part,
+  share = function()                              -- how much of the way is done
+    local me = myPed()
+    if not me or not ride or not ride.long then return 0 end
+    return 1 - flat(posOf(me), {x = ride.place[2], y = ride.place[3]}) / math.max(1, ride.long)
+  end})
+
+L = load(vh.read_file("lost.lua"), "=lost")()(vh, S, {ID = ID, J = J, cfg = function() return cfg end, ride = function() return ride end, rate = rate})      -- something left on the back seat
 
 -- ------------------------------------------------------------------ who rides, and why
 local function open(from, to) local h = S.hour(); return not from or (from <= to and h >= from and h < to) or from > to and (h >= from or h < to) end
@@ -126,11 +175,23 @@ local function pickReason(p, reach)
   local x = #list > 0 and list[math.random(#list)]
   if x then return x[1], {x[2].name, x[2].x, x[2].y, x[2].z} end
 end
+-- A regular who has told you the whole story gives their word for you, when a court, an office or a landlord asks ("vouch_ask"). Three at
+-- most, and none when hardly anybody wants to ride with you.
+vh.on("vouch_ask", function(_, v)
+  if type(v) ~= "table" or v.id == nil or (average() or 5) < 3 then return end
+  local list = {}
+  for _, r in ipairs(WHO.REGULARS) do
+    local k = known[r.id]
+    local rides = k and tonumber(k.rides) or 0
+    if rides >= 5 and #list < 3 then list[#list + 1] = {name = r.name, from = ID, trust = math.min(85, 50 + 5 * math.min(7, rides))} end
+  end
+  if #list > 0 then vh.emit("vouch", {id = v.id, list = list}) end
+end)
 local function pickRegular()                     -- one who has not ridden today; those you know come more often than new ones
   local day, list = S.day(), {}
   for _, r in ipairs(WHO.REGULARS) do
     local k = known[r.id]
-    if not k or k.day ~= day and k.rides < 25 then for _ = 1, k and 3 or 1 do list[#list + 1] = r end end
+    if not k or k.day ~= day and k.rides < 25 and not k.dead then for _ = 1, k and 3 or 1 do list[#list + 1] = r end end
   end
   return #list > 0 and list[math.random(#list)] or nil
 end
@@ -153,15 +214,28 @@ local function another(p)                        -- the second passenger, beside
   return who
 end
 
+-- Your register (the parts Court and Police Supremacy, "may_ask"): with a crime in it nobody gets into your taxi, as nobody lets you drive a bus in City jobs.
+-- Nobody answers, or the switch is off: everything is allowed.
+J.asks{fare = {what = "Driving a taxi", need = {grade = 2}}}
+local function barred()                          -- the reason and what helps, or nil
+  if cfg and cfg.register == false then return nil end
+  local ok, why, help = J.let("fare")
+  if not ok then return why .. (help and ". " .. help or "") end
+end
 local function request(quiet)
   local function no(text) if not quiet then vh.notify(text) end end
   if ride then return no("Taxi: you have a fare already") end
+  if vh.has("mission") and vh.mission() == true then return no("Taxi: not during a mission") end      -- nobody is put into the street then
+  local busy = O.why()
+  if busy then return no("Taxi: " .. busy) end   -- a shift waits quietly until the other job is over
   local me = myPed()
   local car = me and inside(me)
   if not car then return no("Taxi: get into a car first") end
   if wanted() > 0 then return no("Taxi: nobody gets in while the police are after you") end
   local may, why = J.may("car")
   if not may then return no("Taxi: " .. why) end
+  local past = barred()
+  if past then return no("Taxi: " .. past) end
   local p = posOf(me)
   local fits, all, reach = {}, {}, REACH[cfg.reach]
   for _, x in ipairs(PLACES) do
@@ -173,9 +247,15 @@ local function request(quiet)
   end
   local place = #fits > 0 and fits[math.random(#fits)]
   if not place then      -- nothing with a name in reach: a street somewhere around
-    local b, d = math.random() * 2 * math.pi, reach[2] + math.random() * 900
-    local s = vh.road_near({x = p.x + math.cos(b) * d, y = p.y + math.sin(b) * d, z = p.z})
-    place = s and {"a street I will show you", s.x, s.y, s.z} or #all > 0 and all[math.random(#all)]
+    for _ = 1, 6 do                              -- the game knows roads about 400 m around you
+      local b, d = math.random() * 2 * math.pi, 260 + math.random() * 140
+      local s = vh.road_near({x = p.x + math.cos(b) * d, y = p.y + math.sin(b) * d, z = p.z})
+      if s and flat(p, s) > 200 then place = {"a street I will show you", s.x, s.y, s.z} break end
+    end
+    if not place then                            -- further than you want it, but no further than it has to be
+      table.sort(all, function(e, f) return flat(p, {x = e[2], y = e[3]}) < flat(p, {x = f[2], y = f[3]}) end)
+      place = all[1]
+    end
   end
   if not place then return no("Taxi: no address in reach, try it somewhere else") end
   local regular = cfg.regulars > 0 and math.random(100) <= cfg.regulars and pickRegular() or nil
@@ -192,8 +272,11 @@ local function request(quiet)
   if road and math.abs(kerb.z - p.z) < 10 then at = {x = kerb.x, y = kerb.y, z = kerb.z + 1.0} else at.z = at.z + 2.0 end
   local who = key and vh.spawn_ped(key, at, 0)
   if not who then
+    local was = shift
     shift = false
-    return vh.notify("Taxi: nobody could be placed - is SETTINGS > Labs > experimental spawning ON?")
+    vh.notify("Taxi: nobody could be placed - is SETTINGS > Labs > experimental spawning ON?")
+    if was then vh.notify("Taxi: the shift is over") end      -- it would ask again every ten seconds
+    return
   end
   n("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY", who, true)
   n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", who, true, true)
@@ -201,6 +284,7 @@ local function request(quiet)
   n("TASK::TASK_STAND_STILL", who, -1)
   local mood = regular and MOODS[1] or math.random(100) <= cfg.guests and GUESTS[math.random(#GUESTS)] or MOODS[math.random(#MOODS)]
   ride = {passenger = who, place = place, state = "pickup", started = vh.ticks(), mood = mood, comfort = 100, faults = 0, talk = 0, regular = regular, reason = reason}
+  O.look()                                       -- the others hear of the fare at once
   if second and not mood.tour and not mood.runs then
     local other = fits[math.random(#fits)]
     if other == place then other = fits[1] ~= place and fits[1] or fits[2] end
@@ -251,12 +335,15 @@ local function depart(car, here, now)
     ride.stop = look
     goal(look[2], look[3], look[4], look[1])
   else goal(place[2], place[3], place[4], place[1]) end
-  local by = (ride.second and 1.3 or 1) * (rank() >= 3 and J.night() and 1.5 or 1) * (cfg.count and (average() or 0) >= 4.5 and 1.15 or 1)
+  local by = (ride.second and 1.3 or 1) * (rank() >= 3 and J.night() and 1.5 or 1) * (cfg.count and (average() or 0) >= 4.5 and 1.15 or 1) * W.more()
   ride.fare = math.min(4000, math.floor((50 + d / 20) * (mood.pay or 1) * bonus * by * cfg.pay / 100))
+  ride.long = d
+  if not ride.regular then L.board() end
   ride.time = math.floor((60 + d / 12) * mood.time * (ride.reason and ride.reason.time or 1) * cfg.time / 100)
   ride.due = now + ride.time * 1000
   if mood.hot then n("PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL", myPed(), 1) end
   vh.emit("taxi_boarded", {})
+  W.told()
   vh.notify(string.format("Taxi: \"" .. mood.line .. "\" %s, $%d%s", place[1], distText(d), ride.fare,
     look and (" - first past " .. look[1]) or ""))
   local r = ride
@@ -274,6 +361,7 @@ local function chat(now)
       local text = g.story[math.min(5, k.rides + 1)]
       return vh.note{kind = "info", title = g.name, text = k.rides >= 5 and "Good to see you again. The usual, please." or text, seconds = 14}
     end
+    if W.storm() == "on" then return vh.note{kind = "info", title = "Passenger", text = "Drive slowly, please. I do not like the look of that sky.", seconds = 10} end
     local text = ride.wish and not ride.reason and ride.wish.say or ride.reason and ride.reason.say
     if ride.wished then vh.notify("Taxi: \"This is just the car I wanted!\"") elseif text then vh.note{kind = "info", title = "Passenger", text = text, seconds = 10} end
   elseif ride.askAt and now > ride.askAt then
@@ -314,9 +402,10 @@ local function pay(now, share, text)
   J.over{id = "fare", title = "Taxi fare", pay = ok and sum or 0, good = true, stars = r, since = ride.started}
   ride.paid = true
   vh.store.set("fares", fares); vh.store.set("stars", stars); vh.store.set("rated", rated)
+  if ok then L.after(ride, ride.passenger) end
   if ok then earned, today = earned + sum, today + sum; vh.store.set("earned", earned) end
   finish(ok and string.format("Taxi: %s$%d%s - %d of 5 stars", text, sum, tip > 0 and (" (with a $" .. tip .. " tip)") or "", r)
-    or ("Taxi: arrived, but not paid - " .. tostring(why)))
+    or ("Taxi: arrived, but not paid yet - " .. tostring(why)))
   if rank() > before then vh.notify("Taxi: you are now \"" .. RANKS[rank()] .. "\" - 5 % more for every fare"); vh.notify("Taxi: new for you: " .. OPENS[rank()]) end
   if tale then
     vh.emit("case_open", {id = "taxi-" .. tale.id, title = tale.case})
@@ -362,15 +451,18 @@ local function runner(me, p, here, now)   -- no fare without a chase
   end
 end
 
+local LEFT = 20000                               -- ms: so long may the passenger sit alone, 150 m from you, before the fare is off
+local function meter(now)                        -- the line at the top; it stands for a second, so three times a second is enough
+  if not ride or ride.state ~= "driving" or not cfg.meter then return end
+  local left = (ride.due - now) / 1000
+  vh.task_line("fare", {left = "Taxi  $" .. ride.fare, mid = (left < 0 and "-" or "") .. clock(math.abs(left)), right = string.format("Comfort %d %%", math.floor(ride.comfort)),
+    warn = left < 15 or ride.comfort < 50})
+end
 vh.on_frame(function()
   local now = vh.ticks()
-  if ride and ride.state == "driving" and cfg.meter then
-    local left = (ride.due - now) / 1000
-    vh.task_line("fare", {left = "Taxi  $" .. ride.fare, mid = (left < 0 and "-" or "") .. clock(math.abs(left)), right = string.format("Comfort %d %%", math.floor(ride.comfort)),
-      warn = left < 15 or ride.comfort < 50})
-  end
-  if now < nextTick then return end
+  if now < nextTick then return end              -- every frame only this look at the clock
   nextTick = now + 300
+  meter(now)
   local me = myPed()
   if not me then return end
   if not ride then
@@ -380,9 +472,16 @@ vh.on_frame(function()
     end
     return
   end
-  if n("ENTITY::IS_ENTITY_DEAD", me) then shift = false; return finish("Taxi: the shift is over") end
+  if n("ENTITY::IS_ENTITY_DEAD", me) then shift = false; return finish("Taxi: the shift is over", 0, "cut short") end
+  if vh.has("mission") and vh.mission() == true then return finish("Taxi: the fare is off - a mission has begun", 0, "cut short") end      -- nobody of ours stays in a mission
   local p = ride.passenger
-  if not n("ENTITY::DOES_ENTITY_EXIST", p) or n("ENTITY::IS_ENTITY_DEAD", p) then return finish("Taxi: the fare is off") end
+  if not n("ENTITY::DOES_ENTITY_EXIST", p) then return finish("Taxi: the fare is off", 0, "cut short") end      -- the game took them away
+  if n("ENTITY::IS_ENTITY_DEAD", p) then
+    local k = ride.regular and known[ride.regular.id]
+    if k then k.dead = true vh.store.set("known", known) end      -- a regular who died does not ride again
+    if S.byYou(p) then return finish("Taxi: the fare is off") end
+    return finish("Taxi: the fare is off", 0, "cut short")
+  end
   local car = inside(me)
   local here = posOf(me)
   if ride.state == "running" then return runner(me, p, here, now) end
@@ -412,17 +511,26 @@ vh.on_frame(function()
       elseif now - two.since > 13000 then n("PED::SET_PED_INTO_VEHICLE", two.ped, car, two.seat); two.since = now end
       return
     end
-    if inside(p) then return depart(car, here, now) end
+    if inside(p) then depart(car, here, now) return meter(now) end
     if now - ride.since > 13000 then           -- a wall or a locked door: straight in
       n("PED::SET_PED_INTO_VEHICLE", p, car, ride.seat)
       ride.since = now
     end
   else
     if not inside(p) then return finish("Taxi: the passenger got out - no fare") end
+    if car ~= ride.car and flat(here, posOf(p)) > 150 then      -- you walked off, were taken away or took another car: the meter would run for ever
+      ride.alone = ride.alone or now
+      if now - ride.alone > LEFT then return finish("Taxi: you left your passenger behind - no fare") end
+    else ride.alone = nil end
     if car then
       local health = body(car)
-      if health < ride.health - 5 then ride.comfort = math.max(0, ride.comfort - math.max(5, math.floor((ride.health - health) / 8))) end
+      local loss = ride.health - health
       ride.health = health
+      if loss > 5 then
+        ride.comfort = math.max(0, ride.comfort - math.max(5, math.floor(loss / 8)))
+        W.hit(math.floor(loss))
+        if not ride then return end
+      end
       local fault = cfg.count and not ride.mood.hot and J.law(car)
       if fault then
         ride.faults, ride.comfort = ride.faults + 1, math.max(0, ride.comfort - 10)
@@ -435,11 +543,14 @@ vh.on_frame(function()
       ride.spot = nil
       if road and flat(q, ride.goal) > 10 then lead(q, ride.goalName) end
     end
-    chat(now)
+    W.tick(now, car, here)
+    if not ride then return end
+    if not ride.scare then chat(now) end
     if flat(here, ride.goal) < 30 and car and n("ENTITY::GET_ENTITY_SPEED", car) < 1.0 then arrive(now) end
   end
 end)
 vh.on_stop(clear)
+O.watch(function() return ride ~= nil end, "fare")
 vh.every(5000, function() if ride then vh.emit("stage_people", {from = ID .. ".ride", n = ride.second and 2 or 1}) elseif J.told then vh.emit("stage_people", {from = ID .. ".ride", n = 0}) end; J.told = ride ~= nil end)
 vh.on("player_spawned", function() if ride then clear() end end)
 
@@ -507,6 +618,10 @@ cfg = page:settings({
   {id = "regulars", label = "Regulars", min = 0, max = 100, step = 10, default = 20, unit = "%", help = "How often one of eight people comes who tell you a story over five rides."},
   {id = "pairs", label = "Two passengers, from rank 2", min = 0, max = 100, step = 10, default = 20, unit = "%", help = "Two people, two destinations, 30 % more."},
   {id = "talk", label = "Questions at the wheel", default = true, help = "Short ones, yes or no. A good answer raises the tip, no answer changes nothing."},
+  {id = "match", label = "More fares after a match (in testing)", default = true, help = "For 90 minutes after a match, within 1.5 km of the stadium, the next passenger on a shift waits half as long. Needs the part Match day: without it nothing changes."},
+  {id = "register", label = "Your register counts (in testing)", default = true, help = "With a crime in your register nobody gets into your taxi, and it says what helps. Needs the part Court or Police Supremacy: without them nothing changes."},
+  {id = "way", label = "Police, crashes and storms on the way (in testing)", default = true, help = "While an officer talks to you your time stands still. After a heavy crash they want to get out, or are hurt. A storm brings more fares and better pay. Without a licence the shift ends."},
+  {id = "lost", label = "Somebody leaves something in your car (in testing)", default = true, help = "Now and then, after an ordinary fare. The next day they ring and wait where you set them down."},
   {id = "count", label = "Stars count", default = true, help = "A red light or speeding costs a star. The last ten ratings decide what comes: from 4.5 more money, below 3 hardly anybody."},
 })
 firm.rows(page)

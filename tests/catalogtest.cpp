@@ -1,15 +1,57 @@
 #include "catalog_logger.h"
 
+#include <atomic>
 #include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
 #include <thread>
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+namespace {
+// A file as a virus scanner or a sync program holds it for a moment: nobody else may read or replace it.
+struct Held {
+    explicit Held(const std::filesystem::path& path)
+        : handle(CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr)) {}
+    ~Held() { free(); }
+    Held(const Held&) = delete;
+    Held& operator=(const Held&) = delete;
+    bool held() const { return handle != INVALID_HANDLE_VALUE; }
+    void free() {
+        if (held()) CloseHandle(handle);
+        handle = INVALID_HANDLE_VALUE;
+    }
+    HANDLE handle;
+};
+std::string textOf(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+void put(const std::filesystem::path& path, const std::string& text) {
+    std::ofstream out(path, std::ios::binary);
+    out << text;
+}
+// The worker writes the lines of the log in the round in which it takes them: when LINE is in the file, every round before that one is over.
+bool waitForLine(const std::filesystem::path& log, const std::string& line) {
+    for (int i = 0; i < 1000; ++i) {
+        if (textOf(log).find(line) != std::string::npos) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+}
+}  // namespace
+
 int main() {
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);  // a fault ends the test with a number, not with a window
     const auto root = std::filesystem::temp_directory_path() / "VincoCatalogLoggerTest";
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
@@ -382,10 +424,115 @@ int main() {
     if (CatalogLogger::SanitizeText("  a\t\n b\x7F ", 64) != "a b" || CatalogLogger::SanitizeText("Caf\xC3\xA9", 64) != "Caf\xC3\xA9") return 129;
     if (CatalogLogger::SanitizeText("Caf\xC3\xA9", 4) != "Caf" || CatalogLogger::SanitizeText("abc def", 4) != "abc") return 130;
 
+    if (CatalogLogger::FormatHash("spawn_key64", 0x1234) != "0x0000000000001234" || CatalogLogger::FormatHash("spawn_key64", 0xFEDCBA9876543210ULL) != "0xFEDCBA9876543210") return 131;
+    if (CatalogLogger::FormatHash("native_hash32", 0x1ABCDEF12ULL) != "0xABCDEF12" || CatalogLogger::FormatHash("native_hash32", 0xab) != "0x000000AB") return 132;
+
+    // A file of the player that is there at the start but cannot be read (a virus scanner, a sync program) is no empty file: what is in
+    // it stays, and what the player does meanwhile comes on top once it can be read.
+    const std::string kNames = "# entity_type\tmodel_id_kind\tmodel_hash\tuser_name\tclass\n"
+                               "vehicle\tspawn_key64\t0x1111111111111111\tOld Name\tsports\n"
+                               "vehicle\tspawn_key64\t0x3333333333333333\tGoes Away\t\n";
+    const std::string kTraits = "# entity_type\tmodel_id_kind\tmodel_hash\ttraits\nvehicle\tspawn_key64\t0x1111111111111111\tVehicle, 2 seats\n";
+    const std::string kCatalog = "entity_type\tmodel_id_kind\tmodel_hash\tmodel_name\tname_source\tfirst_seen_utc\tlast_seen_utc\tobservations\n"
+                                 "vehicle\tspawn_key64\t0x1111111111111111\tOld Car\tdictionary\t2026-12-01T00:00:00.000Z\t2026-12-02T00:00:00.000Z\t7\n";
+    const auto root5 = std::filesystem::temp_directory_path() / "VincoCatalogHeldTest";
+    std::filesystem::remove_all(root5, ec);
+    std::filesystem::create_directories(root5, ec);
+    {
+        put(root5 / "VINCO_UserNames.tsv", kNames);
+        put(root5 / "VINCO_ModelTraits.tsv", kTraits);
+        put(root5 / "VINCO_Catalog.tsv", kCatalog);
+        put(root5 / "VINCO_Candidates.tsv", "kept");
+        Held names(root5 / "VINCO_UserNames.tsv"), traits(root5 / "VINCO_ModelTraits.tsv"), models(root5 / "VINCO_Catalog.tsv"), candidates(root5 / "VINCO_Candidates.tsv");
+        if (!names.held() || !traits.held() || !models.held() || !candidates.held()) return 140;
+        std::string store;  // the candidates as the menu has them
+        std::atomic<int> loads{0};
+        CatalogLogger held;
+        held.SetAuxFile("VINCO_Candidates.tsv", [&](const std::string& text) { store = text, ++loads; }, [&] { return store + "+new"; });
+        if (!held.Start(root5)) return 141;
+        if (held.Count() != 0 || held.Describe("vehicle", "spawn_key64", 0x1111111111111111ULL).source == "user") return 142;  // nothing could be read
+        if (held.SetUserName("vehicle", "spawn_key64", 0x3333333333333333ULL, "", "") != NR::Cleared) return 143;  // taken away while nobody knew it
+        held.QueueDiagnostic("the worker has looked at every file");
+        if (!waitForLine(root5 / "VINCO_Discovery.log", "the worker has looked at every file")) return 144;
+        names.free(), traits.free(), models.free(), candidates.free();
+        if (held.SetUserName("vehicle", "spawn_key64", 0x2222222222222222ULL, "New Name", "") != NR::Saved) return 145;
+        if (!held.SetTraits("vehicle", "spawn_key64", 0x2222222222222222ULL, "Vehicle, 4 seats")) return 146;
+        if (held.ImportRecord("vehicle", "spawn_key64", 0x2222222222222222ULL, "New Car", "candidate-import", 1, {}) != CatalogLogger::ImportResult::Added) return 147;
+        if (!held.Stop()) return 148;
+        if (loads != 1 || textOf(root5 / "VINCO_Candidates.tsv") != "kept+new") return 149;
+    }
+    {
+        CatalogLogger after;
+        if (!after.Start(root5)) return 150;
+        auto d = after.Describe("vehicle", "spawn_key64", 0x1111111111111111ULL);
+        if (d.userName != "Old Name" || d.modelClass != "sports" || d.traits != "Vehicle, 2 seats" || !d.inLibrary) return 151;
+        d = after.Describe("vehicle", "spawn_key64", 0x2222222222222222ULL);
+        if (d.userName != "New Name" || d.traits != "Vehicle, 4 seats" || !d.inLibrary) return 152;
+        if (!after.Describe("vehicle", "spawn_key64", 0x3333333333333333ULL).userName.empty()) return 153;  // what the player took away stays away
+        bool old = false;
+        for (const auto& r : after.Snapshot("vehicle"))
+            if (r.model_hash == "0x1111111111111111") old = r.model_name == "Old Car" && r.observations == 7 && r.first_seen_utc == "2026-12-01T00:00:00.000Z";
+        if (!old || after.Count() != 2) return 154;
+        after.Stop();
+    }
+    {
+        // Held to the end: the file is as it was, and Stop says that not everything is on the disk.
+        put(root5 / "VINCO_UserNames.tsv", kNames);
+        Held names(root5 / "VINCO_UserNames.tsv");
+        CatalogLogger held;
+        if (!names.held() || !held.Start(root5)) return 155;
+        if (held.SetUserName("vehicle", "spawn_key64", 0x2222222222222222ULL, "Never Written", "") != NR::Saved) return 156;
+        if (held.Stop()) return 157;
+        names.free();
+        if (textOf(root5 / "VINCO_UserNames.tsv") != kNames) return 158;
+    }
+    std::filesystem::remove_all(root5, ec);
+
+    // With the scanner off a line for the log is a line for the log: the catalogue and the candidates are not written again for each.
+    const auto root6 = std::filesystem::temp_directory_path() / "VincoCatalogQuietTest";
+    std::filesystem::remove_all(root6, ec);
+    std::filesystem::create_directories(root6, ec);
+    {
+        std::atomic<int> saves{0};
+        CatalogLogger quiet;
+        quiet.SetAuxFile("VINCO_Candidates.tsv", {}, [&] { return ++saves, std::string("candidates"); });
+        if (!quiet.Start(root6)) return 160;
+        quiet.QueueDiagnostic("first line");
+        if (!waitForLine(root6 / "VINCO_Discovery.log", "first line")) return 161;
+        quiet.QueueDiagnostic("second line");
+        if (!waitForLine(root6 / "VINCO_Discovery.log", "second line")) return 162;  // the round of the first line is over now
+        if (saves != 0 || std::filesystem::exists(root6 / "VINCO_Catalog.tsv") || std::filesystem::exists(root6 / "VINCO_Candidates.tsv")) return 163;
+        if (!quiet.Stop() || saves != 1 || textOf(root6 / "VINCO_Candidates.tsv") != "candidates") return 164;
+    }
+    std::filesystem::remove_all(root6, ec);
+
+    // The worker lives through a fault of a round (no memory for the copy, a part that throws): what it had in its hands is written later.
+    const auto root7 = std::filesystem::temp_directory_path() / "VincoCatalogFaultTest";
+    std::filesystem::remove_all(root7, ec);
+    std::filesystem::create_directories(root7, ec);
+    {
+        std::atomic<bool> thrown{false};
+        CatalogLogger faulty;
+        faulty.SetAuxFile("VINCO_Candidates.tsv", {}, [&]() -> std::string {
+            if (!thrown.exchange(true)) throw std::runtime_error("no memory for the candidates");
+            return "candidates";
+        });
+        if (!faulty.Start(root7)) return 170;
+        if (faulty.ImportRecord("animal", "spawn_key64", 0x00000000CAFEF00DULL, "Pelican", "candidate-import", 1, {}) != CatalogLogger::ImportResult::Added) return 171;
+        for (int i = 0; i < 1000 && !thrown; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!thrown) return 172;
+        if (!faulty.Stop()) return 173;
+        CatalogLogger after;
+        if (!after.Start(root7) || after.Count("animal") != 1 || textOf(root7 / "VINCO_Candidates.tsv") != "candidates") return 174;
+        after.Stop();
+    }
+    std::filesystem::remove_all(root7, ec);
+
     std::cout << "catalogtest PASS: OFF gating, semantic/fallback names, late dictionary reload, 64-bit keys, dedupe, legacy import, persistence and Stop status; "
                  "controlled import (no duplicate/overwrite), animal library, ObserveExisting, candidate aux file on worker, "
                  "bounded diagnostics log, journal rotation; user names (display-only, persisted, cleared), "
-                 "dictionary class column, name sanitizing, traits, escapes of the journal\n";
+                 "dictionary class column, name sanitizing, traits, escapes of the journal; "
+                 "files held at the start stay whole, no snapshot for a log line, a fault in a round of the worker\n";
     std::filesystem::remove_all(root, ec);
     return 0;
 }

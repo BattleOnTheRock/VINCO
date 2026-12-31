@@ -1,0 +1,55 @@
+name: Test result of a mod
+description: You have played with a built-in mod, a part of Better Life or a mod profile and want to say how it was
+title: "[Mod test] "
+labels: ["lua", "beta", "in-game-test", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for playing! What to look at and which lines of the log help: [the guide for testers](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/BETA.md#what-to-look-at).
+        **Read what you paste, and take out names, paths and everything private.**
+  - type: input
+    id: version
+    attributes:
+      label: VINCO version
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: input
+    id: mod
+    attributes:
+      label: Mod or part
+      description: As the library names it, and its version
+      placeholder: "Taxi fares 0.6.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Works as it says, "Works, but does not feel right", Works partly, Does not work, Game crashed]
+    validations:
+      required: true
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: What you tried
+      options:
+        - label: Played it from beginning to end
+        - label: Switched it off in the middle
+        - label: Loaded a save, or started the game anew
+        - label: Together with other mods
+        - label: Refused one of its permissions (mods from others)
+        - label: Used and undid a profile
+  - type: textarea
+    id: what
+    attributes:
+      label: What you did and what you saw
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Lines of the log
+      description: "The lines with the name of the mod, and those with lua: around them. Or VINCO_ModReport.txt"
+      render: text

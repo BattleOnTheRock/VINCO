@@ -24,12 +24,17 @@ local function game(saved, set, cash)
     return false
   end
   vh.model_name = function() return "Banshee", "vehicle" end
+  vh.read_file = function(name)                   -- without more.lua the part works as before 0.5; these two are only pieces of main.lua
+    local f = (name == "invest.lua" or name == "card.lua") and io.open(folder .. "/" .. name, "rb")
+    if f then local text = f:read("a") f:close() return text end
+  end
   vh.model_key = function(e) return e == 7 and g.model or e end
   vh.ticks = function() return g.now end
   vh.log = function(t) g.logs[#g.logs + 1] = t end
   vh.notify = vh.log
   dofile((arg[0]:match("^(.*[/\\])") or "") .. "panels_stub.lua")(vh, g)
   vh.has = function() return true end
+  vh.units = function() return "metric" end
   vh.draw_rect = function() end
   g.texts = {}
   vh.draw_text = function(t) g.texts[#g.texts + 1] = t end
@@ -89,6 +94,14 @@ expect(g.me().inToday == 200 and g.me().outToday == 0, "our own bookings are nei
 g.day(); g.day(); expect(g.open() == 415, "late after two days: $15 fee")
 g.day(); expect(g.open() == 415 + 9, "then 2 % a day")
 expect(g.me().score < 600, "the credit score falls: " .. g.me().score)
+do                                                -- when a bill is late and what that costs are settings; the defaults are the numbers of before
+  local x = game(nil, with({lateAfter = 4, lateFee = 40}), 0); x.on.bill("bill", {from = "St. Vitus", what = "a cast", amount = 100}); x.run(12)
+  x.day(); x.day(); x.day(); expect(x.open() == 100, "late after four days, as set: nothing on top after three ($" .. x.open() .. ")")
+  x.day(); expect(x.open() == 140, "the fourth day: the fee that was set, $40 ($" .. x.open() .. ")")
+  x.day(); expect(x.open() == 143, "then the interest ($" .. x.open() .. ")")
+  x = game(nil, with({lateFee = 0}), 0); x.on.bill("bill", {from = "St. Vitus", what = "a cast", amount = 100}); x.run(12); x.day(); x.day()
+  expect(x.open() == 100 and x.me().bills[1].age == 2, "a fee of $0: late, and nothing on top")
+end
 local again = game(g.saved, FREE, 0); again.run(2); expect(again.open() == 424, "a debt outlives a restart")
 again.model = 0xCD; again.run(2); expect(again.open() == 0, "the other character does not owe it")
 
@@ -156,7 +169,21 @@ g.bank = 1; g.run(4); g.action["Pay the last held money back again"](); g.run(6)
 g.action["Pay the last held money back again"](); g.run(6); expect(g.bank == 80500, "but not twice")
 g.action[TESTROW](); g.run(6); g.bank = 80500; g.on.player_spawned(); g.run(12); expect(g.bank == 1 and g.me().held == 80499, "a save from before the freeze does not double the money")
 g.action["End the investigation now"](); g.run(6); expect(g.bank == 80500 and g.me().held == 0, "ended by hand: all back")
-g.action[TESTROW](); g.run(6); g.stop(); g.run(1); expect(g.bank == 80500 and g.me().held == 0, "mod switched off: all back")
+g.action[TESTROW](); g.run(6); g.stop(); expect(g.bank == 1 and g.me().held == 80499, "ended half a minute after a new body: that may be a load, nothing is paid into its account")
+expect(g.me().took == g.me().held, "what the freeze took is written down as taken (" .. tostring(g.me().took) .. ")")
+-- money the bank owes for another reason (a refund, a sale that did not fit) was never taken out of the account: a new body and a wage in
+-- the same moment do not make it "there again"
+do
+  local x = game({who_AB = {held = 300, took = 0, seen = 5000}}, with({})); x.bank = 6000; x.run(40)
+  expect(x.bank == 6300 and x.me().held == 0, "owed by the bank, and the account is higher for another reason: paid all the same ($" .. x.bank .. ")")
+  x = game({who_AB = {held = 800, took = 500, seen = 5000}}, with({})); x.bank = 5500; x.run(40)
+  expect(x.bank == 5800 and x.me().held == 0 and x.me().took == 0, "a save from before the freeze: what was taken is there again, the rest is paid ($" .. x.bank .. ")")
+  x = game({who_AB = {held = 300, seen = 5000}}, with({})); x.bank = 5300; x.run(40)     -- a store of 1.0.0 knows no "took": all of it, as it was
+  expect(x.bank == 5300 and x.me().held == 0, "a store of 1.0.0: a save from before the freeze still doubles nothing ($" .. x.bank .. ")")
+  x = game({who_AB = {held = 300, seen = 5000}}, with({})); x.bank = 5000; x.run(40)
+  expect(x.bank == 5300 and x.me().held == 0, "a store of 1.0.0, the money is not there: paid back ($" .. x.bank .. ")")
+end
+g = game(g.saved, with({seize = true, sales = 7, tax = 10})); g.bank = 1; g.run(40); g.stop(); g.run(1); expect(g.bank == 80500 and g.me().held == 0, "mod switched off: all back")
 g = game(nil, with({seize = true})); g.bank = 5000; g.refuse = true; g.run(4); g.action[TESTROW](); g.run(40); expect(g.bank == 5000 and g.me().held == 0, "refused by the game: nothing is counted as held")
 g = game(nil, with({seize = false})); g.bank = 5000; g.run(4); g.action[TESTROW](); g.run(10); expect(g.bank == 5000, "switched off: the account is left alone")
 -- the week

@@ -1,0 +1,50 @@
+# The sights of the passport: trip|x|y|z|name. Chosen from places.txt of Map markers, which was made
+# from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Placed by people on a map, so some are a little off.
+beach|1562.3|-309.0|4|Large Lure
+beach|1887.2|242.3|3|Iguana
+beach|791.8|928.9|3|Blanco Memorial
+beach|1292.0|2739.4|2|Neptune Rises
+beach|1408.3|1764.9|4|Washington Beach Welcome Mural
+beach|1792.0|1474.0|5|Vice Museum of Art
+downtown|-469.4|-242.3|2|Leonida Point
+downtown|-332.7|-328.4|1|Sculpture
+downtown|-755.3|-876.6|2|Pixel Fountain
+downtown|-464.9|687.4|2|Palaestra Tower
+downtown|-1225.6|65.5|0|Spire Theatre
+downtown|-381.8|717.3|3|Genesis Harlan Concert Hall
+walls|-202.9|2158.1|2|Mural
+walls|-424.9|2174.7|2|Etna Gallery
+walls|-367.6|1839.7|2|Redford Gallery
+walls|-40.0|2019.9|2|State Gallery
+walls|-138.1|2265.1|2|Giles Hunt Creative Arts Center
+walls|-850.8|-513.3|2|The Moorhouse Gallery
+swamp|-3767.2|-462.0|8|Vice City Sign
+swamp|-3584.2|-2789.9|4|Marshland Animal Park
+swamp|-2613.0|-3460.0|8|Sequoia Theater
+swamp|-5009.3|-3344.7|2|Watson Bay Visitor Center
+swamp|-2670.7|-4756.1|2|Grassrivers Visitor Center
+keys|-1254.0|-4532.5|2|Corsair Key
+keys|-5909.9|-6169.3|1|Beach Party Site
+keys|-5965.1|-6243.7|1|Fingerpost
+keys|-3400.0|-6839.4|2|Fatal Incursion Plaque
+capri|-6466.5|-341.2|9|Welcome Sign
+capri|-6887.4|145.8|12|Elegance
+capri|-6912.5|224.2|15|Beacon Circle Park
+capri|-6953.4|275.5|13|Capri Concert Hall
+capri|-6659.2|-125.4|7|Old Liberty Pizzeria
+gellhorn|-6293.0|2851.5|9|Welcome to Port Gellhorn Sign
+gellhorn|-6239.5|3063.5|5|Port Gellhorn Town Hall
+gellhorn|-6562.5|3976.6|8|Gellhorn Drive-In Theatre
+gellhorn|-5958.4|4556.8|9|Port Gellhorn Cinema
+gellhorn|-5650.9|2617.3|81|Carousell Hill
+gellhorn|-5869.4|5539.0|90|The Monument of Leonidan Supremacy
+mountain|-3430.5|6370.6|402|Mount Kalaga
+mountain|-2838.3|5997.7|115|Waterfall
+mountain|-2485.4|7049.5|132|Tallaloko Amphitheater
+mountain|-4832.6|7048.9|32|Motorcycle Memorial
+mountain|-4052.9|6911.5|96|Stone Hills Sawmill
+mountain|-4990.3|5126.7|66|Manifest Canyon

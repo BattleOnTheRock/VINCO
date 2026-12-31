@@ -7,6 +7,7 @@
 #include "../menu/esc_logic.h"
 #include "../menu/lang.h"
 #include "../menu/launch_sound.h"
+#include "../menu/theme.h"
 #include "../tools/esc_sample.h"
 
 #include <cstdio>
@@ -20,26 +21,48 @@ using namespace vhescui;
 namespace lg = vhesclogic;
 
 static int g_pass = 0, g_fail = 0;
+static std::string g_which;  // the look the checks are about right now
 static void check(const std::string& what, bool ok, const std::string& more = {}) {
     (ok ? g_pass : g_fail)++;
-    printf("%s: %s%s\n", ok ? "PASS" : "FAIL", what.c_str(), more.empty() || ok ? "" : ("   [" + more + "]").c_str());
+    printf("%s: %s%s%s\n", ok ? "PASS" : "FAIL", g_which.c_str(), what.c_str(), more.empty() || ok ? "" : ("   [" + more + "]").c_str());
 }
 
+// The page as the test wants it now: the look, the colours, the player's text size, how solid the ground is.
+static int g_look = BEFORE;
+static float g_size = 1.f, g_solid = 0.7f;
+static vhpanel::Skin skinNow() { return vhpanel::panelSkin(vhtheme::mode() == vhtheme::DARK, vhtheme::colour); }
+static State sample(bool games, bool mapOnly = false) {
+    State s = escsample::state(games, mapOnly);
+    s.look = g_look, s.size = g_size, s.solid = g_solid, s.skin = skinNow();
+    return s;
+}
+// Every shape under a text is remembered as well when g_layers is on: what is behind the words is made of them.
+struct Layer { std::vector<float> xy; uint32_t from, to; float x0, y0, x1, y1; size_t texts; };
+static std::vector<Layer> g_layers;
+static bool g_layered = false;
+
 // ---- a canvas that records -------------------------------------------------------------------------------------
-struct Drawn { std::string text; float x, y, size; int align; };
+struct Drawn { std::string text; float x, y, size; int align; uint32_t rgba = 0; };
 static std::vector<Drawn> g_texts;
 static int g_cuts = 0, g_outside = 0;
 static std::string g_firstOutside;
-static void cRect(float, float, float, float, uint32_t) {}
-static void cPoly(const float*, int, uint32_t) {}
+static void cBlend(const float* xy, int count, uint32_t from, uint32_t to, float x0, float y0, float x1, float y1) {
+    if (g_layered) g_layers.push_back({{xy, xy + 2 * count}, from, to, x0, y0, x1, y1, g_texts.size()});
+}
+static void cPoly(const float* xy, int count, uint32_t rgba) { cBlend(xy, count, rgba, rgba, 0, 0, 1, 0); }
+static void cRect(float x, float y, float w, float h, uint32_t rgba) {
+    const float p[8] = {x, y, x + w, y, x + w, y + h, x, y + h};
+    cPoly(p, 4, rgba);
+}
 static void cImage(int, float, float, float, float, float) {}
-static void cText(const char* utf8, float x, float y, float size, uint32_t, int align) {
-    g_texts.push_back({utf8, x, y, size, align});
+static void cText(const char* utf8, float x, float y, float size, uint32_t rgba, int align) {
+    g_texts.push_back({utf8, x, y, size, align, rgba});
     const float w = ui::textWidth(utf8, size), left = align == 1 ? x - w / 2 : align == 2 ? x - w : x;
     if (left < 0.004f || left + w > 0.996f || y < 0.f || y + size * 1.33f > 1.f)
         if (!g_outside++) g_firstOutside = utf8;
 }
 static const ui::Canvas kCanvas{cRect, cPoly, cText, cImage, false, &g_cuts};
+static const ui::Canvas kBlending{cRect, cPoly, cText, cImage, false, &g_cuts, cBlend};
 static Action run(State& s, const ui::Input& in = {}, int wheel = 0, bool tab = false) {
     g_texts.clear();
     return frame(kCanvas, s, in, wheel, tab);
@@ -75,7 +98,7 @@ static Row* row(State& s, const char* name) {
 }
 
 static void pages() {
-    State s = escsample::state(true);
+    State s = sample(true);
     run(s);
     check("home: Continue has the focus, all entries are there", s.sel == E_CONTINUE && entries(s).size() == ENTRIES && shows("Continue") && shows("Map") && shows("Save") && shows("Load") && shows("Progress") && shows("Mod library") && shows("The game's menu"));
     check("home: nothing happens by itself", run(s).what == NOTHING);
@@ -99,7 +122,7 @@ static void pages() {
     run(s);
     check("Save: the saved games are listed, the automatic one by its kind", shows("Autosave") && shows("The long way to the lighthouse") && shows("never saves by itself"));
 
-    State u = escsample::state(false);  // the interface says "not available" to everything
+    State u = sample(false);  // the interface says "not available" to everything
     run(u);
     check("unknown build: no Progress and no Help, the rest stays", entries(u).size() == ENTRIES - 2 && !shows("Progress") && shows("Map") && shows("Load"));
     for (const int e : {static_cast<int>(E_MAP), static_cast<int>(E_SAVE), static_cast<int>(E_LOAD)}) {
@@ -115,7 +138,7 @@ static void pages() {
     check("settings: Esc goes back, not out", press(u, ESC).what == NOTHING && u.page == P_HOME && u.sel == E_SETTINGS);
 
     // the bridge as it is: it opens the map by itself, everything else is chosen in the game's own menu
-    State m = escsample::state(true, true);
+    State m = sample(true, true);
     m.sel = E_MAP;
     const bool map = draws(m, "Opens the game's own page.") && press(m, ENTER).what == OPEN;
     m.sel = E_SAVE;
@@ -126,19 +149,57 @@ static void pages() {
     // a click on every entry does what Enter does
     bool same = true;
     for (const int e : entries(s)) {
-        State a = escsample::state(true), b = a;
+        State a = sample(true), b = a;
         a.sel = e;
         run(b);
         float y = 0;
-        for (const Drawn& t : g_texts) if (t.x < 0.3f && t.text == kEntry[e].name) y = t.y + t.size * 0.6f;
+        for (const Drawn& t : g_texts) if (y == 0 && t.x < 0.3f && t.text == kEntry[e].name) y = t.y + t.size * 0.6f;
         const Action x = press(a, ENTER), z = click(b, 0.25f, y);
         same = same && y > 0 && x.what == z.what && x.arg == z.arg && a.page == b.page;
     }
     check("home: a click does the same as Enter, for every entry", same);
 }
 
+// The page is laid out for 16:9. On any other window it keeps its proportions, as the launch screen does: every text stands where the
+// fit puts it, and a click lands on what is drawn under the pointer.
+static void otherWindows() {
+    for (const float wide : {21.f / 9.f, 16.f / 10.f, 4.f / 3.f}) {
+        char name[32];
+        snprintf(name, sizeof name, "window %.2f", static_cast<double>(wide));
+        for (const int page : {P_HOME, P_SETTINGS}) {
+            State a = sample(true), b = a;
+            a.page = b.page = page, b.base.wide = wide;
+            run(a);
+            const std::vector<Drawn> plain = g_texts;
+            run(b);
+            const ui::Fit f = ui::fitFor(wide);
+            bool same = plain.size() == g_texts.size() && !plain.empty();
+            std::string first;
+            for (size_t i = 0; same && i < plain.size(); ++i) {
+                const bool here = plain[i].text == g_texts[i].text && std::fabs(g_texts[i].x - (plain[i].x * f.kx + f.ox)) < 0.0005f &&
+                                  std::fabs(g_texts[i].y - (plain[i].y * f.ky + f.oy)) < 0.0005f && std::fabs(g_texts[i].size - plain[i].size * f.ky) < 0.00005f;
+                if (!here) same = false, first = plain[i].text;
+            }
+            check(std::string(name) + (page == P_HOME ? ", home" : ", settings") + ": every text keeps its place in the layout", same, first);
+        }
+        bool clicks = true;
+        for (const int e : entries(sample(true))) {
+            State a = sample(true), b = a;
+            a.sel = e, b.base.wide = wide;
+            run(a);
+            float y = 0;
+            for (const Drawn& t : g_texts) if (y == 0 && t.x < 0.3f && t.text == kEntry[e].name) y = t.y + t.size * 0.6f;
+            ui::Input in;
+            in.mouse = in.click = true, in.mx = g_look == BEFORE ? 0.39f : 0.30f, in.my = y;  // the right part of the entry, in the layout
+            const Action x = press(a, ENTER), z = run(b, ui::onWindow(in, wide));
+            clicks = clicks && y > 0 && x.what == z.what && x.arg == z.arg && a.page == b.page;
+        }
+        check(std::string(name) + ": a click lands on the entry under the pointer", clicks);
+    }
+}
+
 static void settings() {
-    State s = escsample::state(true);
+    State s = sample(true);
     s.page = P_SETTINGS, s.area = GAME;
     run(s);
     check("settings: the first row has the focus", at(s, "Brightness"));
@@ -190,14 +251,14 @@ static void settings() {
     for (const Drawn& t : g_texts) if (t.text == "Music volume") y = t.y + t.size * 0.6f;
     a = click(s, 0.45f, y);
     check("slider: a click on its name changes nothing", a.what == NOTHING);
-    a = click(s, ui::kR - 0.016f - 0.044f - 0.073f, y);
+    a = click(s, g_look == BEFORE ? ui::kR - 0.016f - 0.044f - 0.073f : OpenPage::sliderMiddle(g_size) / OpenPage::kW, y);
     check("slider: a click in its middle sets the middle", a.what == SET && a.value == 5, number(a.value, 1));
     for (const Drawn& t : g_texts) if (t.text == "HUD") y = t.y + t.size * 0.6f;
     click(s, 0.20f, y);
     check("groups: a click goes to the group's first row", at(s, "Minimap"));
     // the row list: every row can be reached with the arrows, and the focus is always drawn
     for (const int area : {static_cast<int>(GAME), static_cast<int>(OURS)}) {
-        State w = escsample::state(true);
+        State w = sample(true);
         w.page = P_SETTINGS, w.area = area;
         std::set<uint64_t> met;
         bool drawn = true;
@@ -211,7 +272,7 @@ static void settings() {
         check(area == GAME ? "the game's rows are all reached and drawn" : "our rows are all reached and drawn", met.size() == n && drawn && n >= 10, std::to_string(met.size()) + " of " + std::to_string(n));
     }
     // rows read anew
-    State f = escsample::state(true);
+    State f = sample(true);
     go(f, "Speedometer");
     press(f, ENTER);
     const uint64_t id = row(f, "Speedometer")->id;
@@ -233,15 +294,112 @@ static void settings() {
     check("scripts that stand still are said", draws(f, "stand still right now"));
     ui::Input in;
     in.enter = in.esc = true;
-    State l = escsample::state(true);
+    State l = sample(true);
     check("on its way out the page takes no key", frame(kCanvas, l, in, 1, true, true).what == NOTHING && l.sel == E_CONTINUE);
 }
 
+// ---- the open look: can everything be read, whatever the game shows behind it? ------------------------------------
+static uint32_t over(uint32_t below, uint32_t rgba, float more = 1.f) { return vhpanel::mixed(below, rgba | 0xFFu, static_cast<float>(rgba & 0xFF) / 255.f * more); }
+static bool inside(const std::vector<float>& p, float x, float y) {
+    bool in = false;
+    for (size_t i = 0, j = p.size() / 2 - 1; i < p.size() / 2; j = i++)
+        if ((p[2 * i + 1] > y) != (p[2 * j + 1] > y) && x < (p[2 * j] - p[2 * i]) * (y - p[2 * i + 1]) / (p[2 * j + 1] - p[2 * i + 1]) + p[2 * i]) in = !in;
+    return in;
+}
+static uint32_t behind(const Drawn& t, size_t index, uint32_t game) {  // the colour in the middle of a text, before it was written
+    const float w = ui::textWidth(t.text.c_str(), t.size), x = (t.align == 1 ? t.x : t.align == 2 ? t.x - w / 2 : t.x + w / 2), y = t.y + t.size * 0.66f;
+    for (const Layer& l : g_layers) {
+        if (l.texts > index || !inside(l.xy, x, y)) continue;
+        const float dx = l.x1 - l.x0, dy = l.y1 - l.y0, way = std::clamp(((x - l.x0) * dx + (y - l.y0) * dy) / std::max(1e-6f, dx * dx + dy * dy), 0.f, 1.f);
+        const uint32_t alpha = static_cast<uint32_t>(std::lround(static_cast<float>(l.from & 0xFF) * (1.f - way) + static_cast<float>(l.to & 0xFF) * way));
+        game = over(game, (l.from & ~0xFFu) | alpha);
+    }
+    return game;
+}
+static void readable() {
+    for (const bool games : {false, true}) for (int page = 0; page < 6; ++page) {
+        State s = sample(games);
+        if (page < 3) s.sel = page == 0 ? E_CONTINUE : page == 1 ? E_SAVE : E_MENU;
+        else s.page = P_SETTINGS, s.area = page == 3 ? GAME : OURS;
+        if (page == 5) s.trouble = "The change was not taken: see the log for the reason.";
+        s.asleep = page == 4;
+        for (int mode = 0; mode < vhtheme::kModeCount; ++mode) {
+            vhtheme::mode() = mode, vhtheme::skin() = vhtheme::SLATE, s.skin = skinNow();
+            double worst = 99;
+            std::string where;
+            for (int solid = 0; solid <= 10; ++solid) {
+                s.solid = static_cast<float>(solid) / 10.f;
+                State now = s;
+                g_texts.clear(), g_layers.clear(), g_layered = true;
+                frame(kBlending, now, {});
+                g_layered = false;
+                for (size_t i = 0; i < g_texts.size(); ++i)
+                    for (const uint32_t game : {0xFFFFFFFFu, 0x000000FFu, 0x808080FFu}) {
+                        const double c = vhpanel::contrast(g_texts[i].rgba, behind(g_texts[i], i, game));
+                        if (c < worst) worst = c, where = g_texts[i].text + " at " + std::to_string(solid * 10) + " %";
+                    }
+            }
+            check(std::string("readable over a white, a grey and a black game, ") + vhtheme::modeName(mode) + (games ? ", " : ", unknown build, ") + "page " + std::to_string(page), worst >= 4.5, where + ": " + number(worst, 0.01));
+        }
+    }
+    vhtheme::mode() = 0;
+    // the game stays in sight, and more of it the less solid the row says
+    const auto seen = [](float solid) {
+        State s = sample(true);
+        s.solid = solid;
+        g_texts.clear(), g_layers.clear(), g_layered = true;
+        frame(kBlending, s, {});
+        g_layered = false;
+        const Drawn beside{"", 0.95f, 0.5f, 0.f, 0};  // right of the card
+        return static_cast<int>(behind(beside, 0, 0xFFFFFFFFu) >> 24) - static_cast<int>(behind(beside, 0, 0x000000FFu) >> 24);
+    };
+    check("the game is seen beside the card: all of it at 0 %, a third at 70 %, nothing at 100 %", seen(0.f) == 255 && seen(0.7f) > 65 && seen(0.7f) < 90 && seen(1.f) == 0, std::to_string(seen(0.7f)));
+}
+// No word on another one, none smaller than can be read from a sofa.
+static std::string g_crossed;
+static int g_crossings = 0;
+static float g_smallest = 1.f;
+static void crossings() {
+    struct Box { float l, t, r, b; };
+    std::vector<Box> boxes;
+    for (const Drawn& t : g_texts) {
+        const float w = ui::textWidth(t.text.c_str(), t.size), l = t.align == 1 ? t.x - w / 2 : t.align == 2 ? t.x - w : t.x;
+        boxes.push_back({l + 0.0005f, t.y + t.size * 0.25f, l + w - 0.0005f, t.y + t.size * 1.15f});
+        g_smallest = std::min(g_smallest, t.size);
+    }
+    for (size_t i = 0; i < boxes.size(); ++i)
+        for (size_t j = i + 1; j < boxes.size(); ++j)
+            if (boxes[i].l < boxes[j].r && boxes[j].l < boxes[i].r && boxes[i].t < boxes[j].b && boxes[j].t < boxes[i].b)
+                if (!g_crossings++) g_crossed = g_texts[i].text + " / " + g_texts[j].text;
+}
+static void openLook() {
+    State s = sample(true);
+    run(s);
+    check("Continue: money, account, play time and the saved games", shows("Where you stand") && shows("$4,350") && shows("$128,400") && shows("63 h") && shows("Autosave") && shows("Garage"));
+    check("... the day, how old the newest save is, the keys of our menu, the mods that are on", shows("Tuesday, 14:35") && shows("12 min ago") && shows("F4 / B") && shows("7 on"));
+    s.cash.clear(), s.account.clear(), s.day = -1, s.played = -1, s.saves.clear(), s.modsOn = -1;
+    run(s);
+    check("what the game does not say is not shown", !shows("Cash") && !shows("Account") && !shows("Played") && !shows("ago") && !shows(" on") && shows("14:35") && !shows(", 14:35"));
+    s = sample(true);
+    for (const auto& [age, said] : std::vector<std::pair<int64_t, std::string>>{{0, "0 min ago"}, {59, "59 min ago"}, {60, "1 h ago"}, {47 * 60 + 59, "47 h ago"}, {48 * 60, "2 days ago"}}) {
+        s.saves.front().age = age;
+        run(s);
+        check("the age of a save: " + said, shows(said));
+    }
+    s.saves.front().name = std::string(200, 'W'), s.saves.front().automatic = false;
+    g_cuts = g_outside = 0, g_crossings = 0;
+    run(s), crossings();
+    check("a save with a very long name stays in its line", g_outside == 0 && g_crossings == 0, g_crossed);
+    s = sample(true);
+    check("on its way out the first page is still there", frame(kCanvas, s, {}, 0, false, true).what == NOTHING);
+    const State fresh;
+    check("the open look is what a page has that nobody told anything", fresh.look == OPEN_LOOK);
+}
 static void drawEverything(const State& base) {
     for (const bool games : {false, true}) {
-        State s = escsample::state(games);
+        State s = sample(games);
         s.base = base.base;
-        for (const int e : entries(s)) s.sel = e, s.page = P_HOME, run(s);
+        for (const int e : entries(s)) s.sel = e, s.page = P_HOME, run(s), crossings();
         for (const int area : {static_cast<int>(GAME), static_cast<int>(OURS)}) {
             const auto rows = rowsOf(s, area, -1);
             s.page = P_SETTINGS, s.area = area;
@@ -251,10 +409,10 @@ static void drawEverything(const State& base) {
                 Row& r = s.rows[static_cast<size_t>(i)];
                 for (size_t c = 0; c < std::max<size_t>(1, r.choices.size()); ++c) {
                     if (!r.choices.empty()) r.now = static_cast<double>(c);
-                    run(s);
+                    run(s), crossings();
                 }
             }
-            s.asleep = true, run(s), s.asleep = false;
+            s.asleep = true, run(s), crossings(), s.asleep = false;
             s.trouble = "The change was not taken: see the log for the reason.", run(s), s.trouble.clear();
         }
     }
@@ -570,19 +728,22 @@ static void sound() {
             Mixer m;
             m.marker = true, m.q.left({"music", "effects"});
             m.s.on = on;
-            m.list = {{"n1", "music", true}, {"n2", "effects", true}, {"n3", "voice", true}};
+            m.list = {{"n1", "music", true}, {"n2", "effects", true}, {"n3", "voice", true}};  // the third: another name, as on another output
             m.run(1000, 5000, page ? vq::LAUNCH : -1);
-            const bool during = page && on ? m.muted() == 3 && m.marker : !m.list[0].muted && !m.list[1].muted && !m.marker;
+            const bool during = page && on ? m.muted() == 3 && m.marker : m.muted() == 0;
             m.say(vq::NONE, 5000), m.run(5000, 6000);
-            check(std::string("sound: a marker of the last run, ") + (page ? "with" : "without") + " a page, the row " + (on ? "on" : "off") + ": loud again, the player's own mute stays",
-                  during && !m.list[0].muted && !m.list[1].muted && m.list[2].muted && !m.marker);
+            const bool soon = m.muted() == 0;
+            m.list.push_back({"n4", "late", true});  // opened later, still with the mute of the last run
+            m.run(6000, 80000);
+            check(std::string("sound: a marker of the last run, ") + (page ? "with" : "without") + " a page, the row " + (on ? "on" : "off") + ": every session is loud again, whatever its name",
+                  during && soon && m.muted() == 0 && !m.marker);
         }
         Mixer m;
         m.marker = true, m.q.left({"music"}), m.list.clear();
         m.run(1000, 5000);
         const bool kept = m.marker;
         m.list = {{"n1", "music", true}};
-        m.run(5000, 6000);
+        m.run(5000, 80000);
         check("sound: ... and the marker stays until the session is there", kept && loud(m));
     }
     {
@@ -758,6 +919,15 @@ static void mask() {
         g.pause();
         check("our own press of the pause key does not bring our page", g.m.phase == M::GAME);
     }
+    for (const int wait : {150, 250, 400, 900, 2000}) {  // reported 2026-12-28: Esc pressed fast, and the game's own menu was there
+        Game g;
+        g.pause();
+        g.m.quiet(g.s.now + 2500);
+        g.m.let(false, "the game goes on");
+        g.s.screen = lg::WORLD, g.s.pauseMenu = 0, g.s.played = true, g.pass(wait);
+        g.pause();
+        check(("Esc again " + std::to_string(wait) + " ms after the last one: our page once more").c_str(), g.m.phase == M::UP);
+    }
     {
         Game g;
         g.pause();
@@ -802,15 +972,31 @@ static void withSource(const std::filesystem::path& root) {
     check("the groups are those of the interface", readAll(root / "menu/game_bridge.h").find("enum Group { GENERAL, DISPLAY, HUD, NAVIGATION, SUBTITLES, AUDIO, CAMERA, CONTROLS, GROUPS };") != std::string::npos);
     // three languages
     g_cuts = g_outside = 0;
-    State base = escsample::state(true);
-    drawEverything(base);
-    check("English: nothing cut, nothing outside", g_cuts == 0 && g_outside == 0, std::to_string(g_cuts) + " cut, " + std::to_string(g_outside) + " outside " + g_firstOutside);
+    State base = sample(true);
+    const auto whole = [&base](const std::string& language) {
+        g_look = BEFORE;
+        g_cuts = g_outside = 0;
+        drawEverything(base);
+        check(language + ": nothing cut, nothing outside", g_cuts == 0 && g_outside == 0, std::to_string(g_cuts) + " cut, " + std::to_string(g_outside) + " outside " + g_firstOutside);
+        g_look = OPEN_LOOK;
+        for (const float size : {0.9f, 1.f, 1.15f, 1.3f}) {
+            g_size = size, g_cuts = g_outside = g_crossings = 0, g_smallest = 1.f;
+            drawEverything(base);
+            check(language + ", open look, text size " + number(size, 0.01) + ": nothing cut, nothing outside, no word on another one, none too small",
+                  g_cuts == 0 && g_outside == 0 && g_crossings == 0 && g_smallest * 1080.f > 17.f,
+                  std::to_string(g_cuts) + " cut, " + std::to_string(g_outside) + " outside " + g_firstOutside + ", " + std::to_string(g_crossings) + " crossed " + g_crossed + ", smallest " + number(g_smallest * 1080.f, 0.1));
+        }
+        g_size = 1.f, g_look = BEFORE;
+    };
+    whole("English");
     std::set<std::string> texts = {"Paused", "The game stands still until you continue.", "Time in the game", "in the game's own menu", "Key while you play", "Mods on", "Your saved games", "Autosave",
                                    "Opens the game's own page.", "It cannot be opened directly yet: choose it in the game's own pause menu.", "In the game's menu",
                                    "What you change here is changed in the game's own menu too.", "The settings you need most. All of them: F4 > SETTINGS.", "The game's settings cannot be read here yet",
                                    "They are all in the game's own menu. It opens with the button, and the game's Esc brings you back into the game.", "Open the game's menu",
                                    "The game's scripts stand still right now. What you change is set as soon as they go on.", "The change was not taken: see the log for the reason.",
-                                   "Show the game now", "Backspace", "Loading your game", "Your game is ready", "Settings", "Game", "Back", "Change", "Select", "Navigate", "Nothing to show yet"};
+                                   "Show the game now", "Backspace", "Loading your game", "Your game is ready", "Settings", "Game", "Back", "Change", "Select", "Navigate", "Nothing to show yet",
+                                   "Where you stand", "Cash", "Account", "Played with VINC\xC3\x98", "# on", "{} min ago", "# h ago", "# days ago", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+                                   "Look of the pause page", "See-through", "As before", "How solid the pause page is"};
     for (const EntryText& e : kEntry) texts.insert({e.name, e.what});
     for (const int area : {static_cast<int>(GAME), static_cast<int>(OURS)}) for (int g = 0; g < (area == GAME ? 8 : 5); ++g) texts.insert(groupName(area, g));
     for (const Pick& p : kPicks) {
@@ -830,15 +1016,25 @@ static void withSource(const std::filesystem::path& root) {
             if (!dict.count(t) && t.find("VINC\xC3\x98") != 0 && t != "English" && t != "Deutsch" && t != "Espa\xC3\xB1ol" && t.find("\xC2\xB0") == std::string::npos && ++n < 40) none += "\n    " + t;
         check(std::string(code) + ": every text of the page has a translation", none.empty(), std::to_string(n) + none);
         base.base.dict = &dict, base.base.lang = code[0] == 'd' ? 1 : 2;
-        g_cuts = g_outside = 0;
-        drawEverything(base);
-        check(std::string(code) + ": nothing cut, nothing outside", g_cuts == 0 && g_outside == 0, std::to_string(g_cuts) + " cut, " + std::to_string(g_outside) + " outside " + g_firstOutside);
+        whole(code);
+        const std::string stable = dict["PARTLY STABLE"];
+        check(std::string(code) + ": the version says in this language how stable it is",
+              !stable.empty() && std::any_of(g_texts.begin(), g_texts.end(), [&](const Drawn& t) { return t.text.find(stable) != std::string::npos; }));
     }
 }
 
 int main(int argc, char** argv) {
-    pages();
-    settings();
+    for (const int look : {static_cast<int>(BEFORE), static_cast<int>(OPEN_LOOK)}) {  // what it does is the same in both
+        g_look = look, g_which = look == BEFORE ? "" : "open look: ";
+        pages();
+        otherWindows();
+        settings();
+    }
+    for (const float size : {0.9f, 1.15f, 1.3f}) g_size = size, g_which = "open look, text " + number(size, 0.01) + ": ", pages(), otherWindows(), settings();
+    g_size = 1.f, g_which = "open look: ";
+    openLook();
+    readable();
+    g_which.clear(), g_look = BEFORE;
     cover();
     after();
     sound();

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "../menu/fault_guard.h"
 #include "../menu/features/body.h"
 #include "../menu/features/viewing.h"
 #include "../menu/game/image.h"
@@ -1086,6 +1087,17 @@ void height() {
               std::to_string(m.heights) + " " + std::to_string(m.scaled));
         check("height: the lock is given back", m.taken == 1 && !m.locked && high::ready());
     }
+    // One of the game's functions breaks down with the lock held: the answer is a fault and not a crash, the lock is given back, nobody's
+    // height was touched, and the height is off until the game ends, with a word to the player.
+    freshShape();
+    m.faultLookup = true;
+    was = now = 7;
+    const int broken = high::scale(kJason, 1.2f, &was, &now);
+    check("height: a function of the game breaks down: a fault, the lock given back, nothing set", broken == high::kFault && m.taken == 1 && !m.locked && !m.scaled && near2(m.scale, 1.03f) && near2(was, 7) && near2(now, 7));
+    check("height: ... off for this session, and said", !high::ready() && high::g_pick == high::kOwn && g.notes.find("Character height: switched off for this session") != std::string::npos, g.notes);
+    m.faultLookup = false;
+    check("height: ... and it stays off", !high::ready());
+    high::g_faulted = false;  // the next part of the test starts as a new session would
 }
 }  // namespace
 

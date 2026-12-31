@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace vhcatalog {
@@ -49,8 +50,10 @@ public:
     CatalogLogger(const CatalogLogger&) = delete;
     CatalogLogger& operator=(const CatalogLogger&) = delete;
 
+    // A file of the player (catalogue, names, traits, candidates) that is there but cannot be read at the start is not taken for an empty
+    // one: it is left alone, the worker looks again in each of its rounds, and what was done meanwhile comes on top of what it holds.
     bool Start(const std::filesystem::path& directory);
-    bool Stop(); // false when the final event/snapshot persistence could not complete
+    bool Stop(); // false when the final event/snapshot persistence could not complete, or a file could not be read to the end
     void SetEnabled(bool enabled);
     void RequestFlush();
     bool IsEnabled() const;
@@ -140,9 +143,18 @@ private:
     void LoadNameMap();
     void LoadUserData();  // user names and traits
     void LoadCatalog();
+    using UserMap = std::unordered_map<std::string, UserEntry>;
+    static void ParseUserNames(const std::string& text, UserMap& out);
+    static void ParseTraits(const std::string& text, NameMap& out);
+    static void ParseCatalog(const std::string& text, std::vector<ModelRecord>& out);
+    static void ParseJournal(const std::string& text, std::vector<ModelRecord>& out);
+    void MergeRecord(ModelRecord record);  // callers hold mutex_
+    void ApplyDictionaryNames();           // callers hold mutex_
+    void ReadAgain();                      // worker: the files that could not be read at the start
     std::string UserNamesText() const;  // callers hold mutex_
     std::string TraitsText() const;     // callers hold mutex_
     void WorkerMain();
+    void WorkerRounds();
     bool AppendEvents(const std::vector<ModelRecord>& events);
     bool WriteCatalogSnapshot(const std::vector<ModelRecord>& records);
     bool WriteDiagnostics(const std::vector<std::string>& lines);
@@ -159,6 +171,9 @@ private:
     std::unordered_map<std::string, std::string> baseTraits_;  // of VINCO_BaseCatalog.tsv: shown when no scan here knows better, never saved
     bool userNamesDirty_ = false;
     bool traitsDirty_ = false;
+    // There at the start, but not to be read: nobody knows what is in them, so they are not written until they were read.
+    bool userNamesUnread_ = false, traitsUnread_ = false, catalogUnread_ = false;
+    std::unordered_set<std::string> namesCleared_;  // names taken away while their file was unread: they stay away when it is read
     std::deque<ModelRecord> pending_;
     std::deque<std::string> diagnostics_;
     uint64_t droppedDiagnostics_ = 0;

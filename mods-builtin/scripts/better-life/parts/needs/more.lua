@@ -34,7 +34,10 @@ return function(vh, C)
   local function free()                           -- may you sit down to something now
     local p = me()
     if not p or not x() then return end
-    if not S.free() then vh.notify("Needs: not now") return end
+    if not S.free() then
+      vh.notify("Needs: " .. (vh.has("mission") and vh.mission() == true and "not in a mission" or (n("PLAYER::GET_PLAYER_WANTED_LEVEL", p) or 0) > 0 and "not while the police are after you" or "not now"))
+      return
+    end
     if S.car(p) then vh.notify("Needs: get out of the car first") return end
     return p
   end
@@ -249,13 +252,14 @@ return function(vh, C)
   local GOODS = {                                 -- id, name, days it keeps
     {"eggs", "eggs", 5}, {"cheese", "cheese", 5}, {"tomatoes", "tomatoes", 4}, {"rice", "rice", 30}, {"beans", "beans", 30}, {"onions", "onions", 12},
     {"chicken", "chicken", 3}, {"tortillas", "tortillas", 6}, {"peppers", "peppers", 5}, {"shrimp", "shrimp", 2}, {"pasta", "pasta", 30}, {"fish", "fish", 2},
-    {"potatoes", "potatoes", 12}, {"bread", "bread", 4}, {"pork", "pork", 3}, {"snacks", "snacks", 30},
+    {"potatoes", "potatoes", 12}, {"bread", "bread", 4}, {"pork", "pork", 3}, {"meat", "meat", 3}, {"snacks", "snacks", 30},
   }
   local KEEPS, NAMED = {}, {}
   for _, g in ipairs(GOODS) do KEEPS[g[1]], NAMED[g[1]] = g[3], g[2] end
   local RECIPES = {
     {"Omelette", 9, "eggs", "cheese", "tomatoes"}, {"Rice and beans", 7, "rice", "beans", "onions"}, {"Chicken tacos", 12, "chicken", "tortillas", "peppers"},
     {"Shrimp pasta", 16, "shrimp", "pasta", "tomatoes"}, {"Baked fish with potatoes", 14, "fish", "potatoes", "peppers"}, {"Cuban sandwich", 11, "bread", "pork", "cheese"},
+    {"Hunter's stew", 15, "meat", "potatoes", "onions"},              -- what the part Outdoors brings home counts here
   }
   X.RECIPES = RECIPES
   local function pantry() local t = x(); if not t then return {} end; if type(t.pantry) ~= "table" then t.pantry = {} end; return t.pantry end
@@ -298,6 +302,30 @@ return function(vh, C)
     return list
   end
   cfg.recipe = clamp(math.floor(tonumber(cfg.recipe) or 1), 1, #RECIPES)
+  local function take(r)                          -- the three things of a recipe -> was one of them off
+    local old = false
+    for i = 3, 5 do
+      old = old or off(r[i])
+      local g = pantry()[r[i]]
+      g.n = g.n - 1
+      if g.n <= 0 then pantry()[r[i]] = nil end
+    end
+    return old
+  end
+  -- Home and sleep cooks in the same kitchen: "larder_ask" {id} -> "larder" {id, ok, what}. The recipe you chose, else whatever is there.
+  vh.on("larder_ask", function(_, v)
+    if type(v) ~= "table" or not v.id or not x() then return end
+    local r = RECIPES[cfg.recipe]
+    if #missing(r) > 0 then
+      r = nil
+      for _, o in ipairs(RECIPES) do if #missing(o) == 0 then r = o break end end
+    end
+    if not r then return vh.emit("larder", {id = v.id, ok = false}) end
+    if take(r) then X.bad("old " .. r[1]) end
+    C.save()
+    vh.log("needs: Home cooks " .. r[1])
+    vh.emit("larder", {id = v.id, ok = true, what = r[1]})
+  end)
   function X.cook()
     if not free() then return end
     if not X.kitchen() then return vh.notify("Needs: you need a home with a kitchen, and to be there") end
@@ -306,13 +334,7 @@ return function(vh, C)
     if #want > 0 then return vh.notify("Needs: missing: " .. table.concat(want, ", ")) end
     takes("cook", "Cooking: " .. r[1], 10, nil, function()
       if #missing(r) > 0 then return end
-      local old
-      for i = 3, 5 do
-        old = old or off(r[i])
-        local g = pantry()[r[i]]
-        g.n = g.n - 1
-        if g.n <= 0 then pantry()[r[i]] = nil end
-      end
+      local old = take(r)
       C.give(0.75, 0.1, 0, "Needs: " .. r[1] .. ", home-made")
       X.ate("cooked", r[1])
       if old then X.bad("old " .. r[1]) end
@@ -361,6 +383,11 @@ return function(vh, C)
     if order.prompt then vh.note_close(order.prompt) end
     if order.heard and done then vh.emit("service_done", {id = order.id}) end
     order = nil
+  end
+  local stopBusy = X.stop
+  function X.stop()                               -- the part ends, or a load: the driver is sent home, and nobody waits with a key for food
+    stopBusy()
+    closeOrder(true)
   end
   local function asBefore(o)                      -- nobody brings it: it is there after three seconds
     order = nil

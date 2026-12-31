@@ -400,7 +400,7 @@ static void languages(const fs::path& source) {
                     if (vhlang::detail::hasLetter(t.text.substr(0, 3)) && t.text.size() > 5 && t.text[0] > 0) english.insert(t.text);
             }
         for (const auto& line : lic::lines()) english.erase(line.text);
-        for (const char* same : {"1.0 PREVIEW ALPHA", "PolyForm Noncommercial License 1.0.0", "Enter"}) english.erase(same);
+        for (const char* same : {"1.0 PARTLY STABLE", "PolyForm Noncommercial License 1.0.0", "Enter"}) english.erase(same);
         std::string left;
         const int cuts = g_cuts, outside = g_outside;
         for (int page = 0; page < 2; ++page)
@@ -515,6 +515,7 @@ bool canDraw() { return vinco::has(&VincoHook::directBegin) && vinco::has(&Vinco
 using ::cImage;
 inline auto blendFn() -> void (*)(const float*, int, uint32_t, uint32_t, float, float, float, float) { return nullptr; }  // the test has no blend
 using ::cPoly;
+inline bool systemArrow() { return false; }  // Windows shows no pointer over the test
 using ::cRect;
 using ::cText;
 ULONGLONG since() { return g_fake.now; }
@@ -531,6 +532,11 @@ int number(const Ini& ini, const char* key, int fallback, int lo, int hi) {
 #define GetUserDefaultUILanguage fakeLanguage
 #define Sleep pass
 #define VINCO_RELEASE_TEST 1
+std::filesystem::path dataFolder() { return g_fake.folder; }
+namespace vhtongues {  // languages.inc without files of a player
+std::vector<vhlaunchui::Tongue> choicesNow() { return vhlaunchui::builtInTongues(); }
+int ofWindows() { return vhlicence::languageOf(GetUserDefaultUILanguage()); }
+}
 #include "../menu/licence_gate.inc"
 #undef GetTickCount64
 #undef GetUserDefaultUILanguage
@@ -637,8 +643,8 @@ void whole(const fs::path& source) {
     check("a second key that the window uses itself opens it and then chooses there", again("Open / close menu=32\n", {VK_SPACE, 0, 0, 0, VK_RIGHT, VK_SPACE}));
     check("... and does not bring it back when it was the answer", !again("Open / close menu=32\n", {VK_SPACE, 0, 0, 0, VK_LEFT, VK_SPACE}) && !lic::window().up());
     check("a value that is no key counts as B, as in the menu", lic::secondMenuKey({{"Open / close menu", "999"}}) == 'B' && lic::secondMenuKey({{"Open / close menu", "-1"}}) == 'B' && lic::secondMenuKey({}) == 'B');
-    const std::string menuKeys = readAll(source / "menu" / "platform_pages.inc");
-    check("the menu still calls the key like that, in the same file", menuKeys.find("{actMenu, \"Open / close menu\", \"F4\", 'B'}") != std::string::npos && menuKeys.find("menuFile(L\"VINCO_Keys.ini\")") != std::string::npos);
+    const std::string menuKeys = readAll(source / "menu" / "keys_core.h") + readAll(source / "menu" / "platform_pages.inc");
+    check("the menu still calls the key like that, and keeps it in the same file", menuKeys.find("{actMenu, \"Open / close menu\", \"\", 'B'}") != std::string::npos && menuKeys.find("menuFile(L\"VINCO_Keys.ini\")") != std::string::npos);
     fs::remove(folder.path() / "VINCO_Keys.ini");
     folder.put("VINCO_Licence.ini", "answer=accepted\nlicence=PolyForm Noncommercial License\nversion=1.0.0\n");
 

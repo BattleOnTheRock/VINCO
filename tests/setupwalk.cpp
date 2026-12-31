@@ -57,9 +57,11 @@ static bool step(State& s, const std::string& name, const std::string& value) {
         return there;
     }
     if (name == "ground" || name == "choice") {
-        Input in;
-        (name == "ground" ? in.enter : in.esc) = true;
-        run(s, in), run(s);
+        for (int k = 0; k < 2 && s.page != (name == "ground" ? PLACE : SEE); ++k) {  // the page of the designs lies between the two
+            Input in;
+            (name == "ground" ? in.enter : in.esc) = true;
+            run(s, in), run(s);
+        }
         return s.page == (name == "ground" ? PLACE : SEE);
     }
     if (name == "order") return click(s, 0.5f, kActY + 0.02f), hudMovedCount(s) == 0;
@@ -125,6 +127,6 @@ int main(int argc, char** argv) {
     const vhlayout::Spots at = hudSpots(s);
     for (size_t k = 0; k < on.size(); ++k)
         if (on[k])
-            std::printf("copy %s %.4f %.4f %.4f %.4f %s\n", vhplaces::kKeys[k], at[k].x, at[k].y, s.hudNow.size[k].w, s.hudNow.size[k].h, at[k].mid ? "mid" : s.hud.moved[k] ? "own" : "self");
+            std::printf("copy %s %.4f %.4f %.4f %.4f %s\n", vhplaces::kKeys[k], at[k].x, at[k].y, s.hudNow.size[k].w, s.hudNow.size[k].h, at[k].mid ? "mid" : s.hud.moved[k] && vhiface::samePlace(at[k], hudInside(s.hud.spots[k], s.hudNow.size[k])) ? "own" : "self");
     return 0;
 }

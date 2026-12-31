@@ -12,6 +12,7 @@
 #include <new>
 
 #include "inner.h"
+#include "layers_known.h"
 #include "log.h"
 
 namespace vinco {
@@ -260,8 +261,32 @@ std::wstring wide(const char* utf8) {
     out.pop_back();
     return out;
 }
+// Some layers take the first visible window of this process for the game's (layers_known.h), and a message is one, too. So it waits until a
+// window of a game's size has stood for a while, and much longer where such a layer may be at work.
+BOOL CALLBACK lookForGame(HWND window, LPARAM found) {
+    DWORD process = 0;
+    RECT r;
+    GetWindowThreadProcessId(window, &process);
+    if (process != GetCurrentProcessId() || !IsWindowVisible(window) || GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) return TRUE;
+    if (!GetClientRect(window, &r) || r.right < 640 || r.bottom < 360) return TRUE;
+    *reinterpret_cast<bool*>(found) = true;
+    return FALSE;
+}
+void waitForTheGamesWindow() {
+#ifdef HOOK_PARTS  // tests/startguardtest.cpp: its stand-in of a game has no window, and the messages are what it looks at
+    return;
+#else
+    const int need = vhlayers::windowWaits(vhlayers::found().known) ? 60 : 8;  // seconds
+    for (int stood = 0; stood < need; Sleep(1000)) {
+        bool there = false;
+        EnumWindows(lookForGame, reinterpret_cast<LPARAM>(&there));
+        stood = there ? stood + 1 : 0;
+    }
+#endif
+}
 DWORD WINAPI showWindow(void* text) {
     const std::unique_ptr<std::wstring> own(static_cast<std::wstring*>(text));
+    waitForTheGamesWindow();
     MessageBoxW(nullptr, own->c_str(), L"VINC\u00D8", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST);
     return 0;
 }
@@ -270,6 +295,7 @@ DWORD WINAPI showWindow(void* text) {
 OtherHook otherHook(std::wstring* path) {
     HMODULE module = GetModuleHandleW(kOldHookFile);
     OtherHook which = OtherHook::kForeign;
+    if (module && GetProcAddress(module, "vincoForeign")) module = nullptr;  // our own, for plugins made for that hook (hook/foreign/engine.h)
     if (module) {
         if (GetProcAddress(module, kOldMark)) which = OtherHook::kOldOurs;
     } else {
@@ -302,20 +328,38 @@ const char* otherHookText(OtherHook which, bool stillThere) {
         "Ya hay otro hook en este juego (ViceHook.dll). Solo puede haber uno, por eso VINCØ se queda desactivado. Quita uno de los dos de la carpeta de mods.");
 }
 
+static void tellPlayer(const char* what) {
+    if (GetFileAttributesW((homeFolder() + L"\\VINCO_ReleaseTest.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {
+        say("no window about it: an automatic test runs");
+        return;
+    }
+    auto text = std::make_unique<std::wstring>(wide(what));
+    if (const HANDLE thread = CreateThread(nullptr, 0, showWindow, text.get(), 0, nullptr)) {
+        static_cast<void>(text.release());
+        CloseHandle(thread);
+    }
+}
 void tellOtherHook(OtherHook which, const std::wstring& path) {
     // Only a file that is surely gone counts as switched off.
     const bool gone = GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && (GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND);
     say("another hook is in this game: %s (%s). VINCO stays off in this run", utf8Of(path).c_str(),
         which != OtherHook::kOldOurs ? "not ours" : gone ? "our own old version" : "our own old version, not switched off");
-    if (GetFileAttributesW((homeFolder() + L"\\VINCO_ReleaseTest.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {
-        say("no window about it: an automatic test runs");
-        return;
-    }
-    auto text = std::make_unique<std::wstring>(wide(otherHookText(which, !gone)));
-    if (const HANDLE thread = CreateThread(nullptr, 0, showWindow, text.get(), 0, nullptr)) {
-        static_cast<void>(text.release());
-        CloseHandle(thread);
-    }
+    tellPlayer(otherHookText(which, !gone));
+}
+
+std::string tickTakenText(const std::string& layer, const std::string& frees) {
+    std::string text = inLanguage("VINCØ is off this time: another program already uses the game function it needs.",
+                                  "VINCØ bleibt dieses Mal aus: Ein anderes Programm benutzt schon die Spielfunktion, die es braucht.",
+                                  "VINCØ se queda desactivado esta vez: otro programa ya usa la función del juego que necesita.");
+    if (layer.empty() || frees.empty())
+        return text + inLanguage(" The log in VINCO\\logs says more.", " Mehr steht im Protokoll in VINCO\\logs.", " El registro en VINCO\\logs dice más.");
+    return text + inLanguage(" You play on ", " Du spielst mit ", " Juegas con ") + layer +
+           inLanguage(". Set the environment variable ", ". Setze die Umgebungsvariable ", ". Define la variable de entorno ") + frees +
+           inLanguage(" and start the game again.", " und starte das Spiel neu.", " y vuelve a iniciar el juego.");
+}
+void tellTickTaken(const std::string& layer, const std::string& frees) {
+    say("another program already uses the game's function PLAYER_PED_ID. VINCO stays off in this run%s%s", frees.empty() ? "" : "; to free it: ", frees.c_str());
+    tellPlayer(tickTakenText(layer, frees).c_str());
 }
 
 void lookForLateHook() {
@@ -342,6 +386,16 @@ bool languageIn(const std::wstring& file, Language& language) {
     return false;
 }
 }  // namespace
+
+bool startScreenWished() {
+    std::ifstream in(homeFolder() + L"\\VINCO_Launch.ini");
+    std::string line;
+    for (int n = 0; n < 1000 && std::getline(in, line); ++n) {
+        line.erase(std::remove_if(line.begin(), line.end(), [](char c) { return c == ' ' || c == '\t' || c == '\r'; }), line.end());
+        if (sameText(line, "show=2")) return true;
+    }
+    return false;
+}
 
 Language playersLanguage() {
     const std::wstring& home = homeFolder();

@@ -27,22 +27,61 @@ void teleportLook() {
     notify(b);
 }
 
-// ---- Blinkers: 1 left, 2 right, 3 both. SET_VEHICLE_INDICATOR_LIGHTS(vehicle, left?, on). Held on the car they were set
-// on; getting out keeps hazards on, as in a real car.
+#include "hazards.inc"
+// ---- Blinkers: 1 left, 2 right, 3 hazard lights. SET_VEHICLE_INDICATOR_LIGHTS(vehicle, left?, on) lights one side at a time. Held on the
+// car they were set on; getting out keeps hazards on, as in a real car.
 int g_blink = 0;
 Vehicle g_blinkCar{};
 void blinkers(int which) {
     const Vehicle v = myVehicle();
     if (!v.valid()) return notify("Blinkers: get into a vehicle first");
-    g_blink = v == g_blinkCar && g_blink == which ? 0 : which;
+    const bool same = v == g_blinkCar && (which == 3 || g_blink == which);
+    g_blink = (which == 3 ? hazardsOn(v) : same) ? 0 : which;
     g_blinkCar = v;
-    VEHICLE::SET_VEHICLE_INDICATOR_LIGHTS(v, TRUE, (g_blink & 1) != 0);
-    VEHICLE::SET_VEHICLE_INDICATOR_LIGHTS(v, FALSE, (g_blink & 2) != 0);
+    if (std::string why; which == 3) {
+        if (!hazards(v, g_blink == 3, "", &why)) return g_blink = 0, notify("Blinkers: " + why);
+    } else {
+        if (HazardCar* const h = hazardsOf(v)) hazardsOff(*h, g_blink);
+        indicator(v, true, g_blink == 1), indicator(v, false, g_blink == 2);
+    }
     static const char* const kSaid[] = {"off", "left", "right", "hazard lights"};
     notify(std::string("Blinkers: ") + kSaid[g_blink]);
 }
 
+// What auto-drive wants lit (vinco::autodrive::lamps): left or right while it turns, and the hazard lights for a moment when it has parked.
+// What you have lit yourself on that car stays, and nothing is said, for nobody pressed a row.
+vinco::autodrive::Lamps g_driveLit;
+void driveLamps(bool out = false) {
+    const vinco::autodrive::Lamps want = out ? vinco::autodrive::Lamps{} : vinco::autodrive::lamps();
+    vinco::autodrive::Lamps& lit = g_driveLit;
+    if (want.car == lit.car && want.turn == lit.turn && want.hazards == lit.hazards) return;
+    const auto yours = [](const Vehicle& v) { return g_blink != 0 && g_blinkCar == v; };
+    const auto there = [](const Vehicle& v) { return v.valid() && ENTITY::DOES_ENTITY_EXIST(v); };
+    using vinco::autodrive::Turn;
+    if (there(lit.car) && !yours(lit.car)) {
+        if (HazardCar* const h = hazardsOf(lit.car); lit.hazards && h && h->run.isOn() && h->mod.empty()) hazardsOff(*h, 0);
+        else if (lit.turn != Turn::none && !hazardsOn(lit.car)) indicator(lit.car, true, false), indicator(lit.car, false, false);
+    }
+    lit = {};
+    if (!there(want.car)) return;
+    lit = want;
+    if (yours(want.car) || hazardsOn(want.car)) {
+        lit.hazards = false;
+        return;
+    }
+    if (std::string why; want.hazards) lit.hazards = hazards(want.car, true, "", &why);
+    else if (want.turn != Turn::none) indicator(want.car, true, want.turn == Turn::left), indicator(want.car, false, want.turn == Turn::right);
+}
+const bool g_driveLitForget = vinco::forgetAtLoad([] { g_driveLit = {}; });
+
+#include "sunset.inc"
+#include "snow.inc"
+#include "fire_modes.inc"
+#include "pad_feel.inc"
+#include "horn.inc"
 #include "forward/K8.grip.inc"
+#include "soft_drive.inc"
+#include "model_drive.inc"
 
 // ---- Water and roads. The three natives have no name in the native list.
 int g_waves = 0, g_waterLevel = 0, g_wetRoads = 0;
@@ -61,8 +100,8 @@ void waterLevel(int i) {
     logLine(b);
 }
 void wetRoads(int i) {
-    if (i <= 0) vh::invoke<void>(0xA117AF47CF2C2E11ull);  // CLEAR_WETNESS_OVERRIDE
-    else vh::invoke<void>(0xA0A82DD5D52BBF6Eull, kWet[std::clamp(i, 0, 4)]);  // SET_WETNESS_OVERRIDE
+    if (i <= 0) vh::invoke<void>(0xA117AF47CF2C2E11ull);  // the weather decides again
+    else vh::invoke<void>(0xA0A82DD5D52BBF6Eull, kWet[std::clamp(i, 0, 4)]);  // VINCO_SET_GROUND_WETNESS
     char b[80];
     snprintf(b, sizeof(b), "VINCO: wet roads: %.2f (-1 = the weather's own)", kWet[std::clamp(i, 0, 4)]);
     logLine(b);
@@ -73,6 +112,7 @@ void waterBack() {
 }
 
 #include "forward/K8.stance.inc"
+#include "stickers.inc"
 
 // ---- Sets: what you wear and the weapons you own, five places, kept in VINCO_Sets.ini. Clothes go back on the way
 // "Back to your own look" does it, weapons you do not own any more are given the game's way.
@@ -103,6 +143,8 @@ void setSave() {
     GearSet s;
     s.model = ENTITY::GET_ENTITY_MODEL(p);
     if (const auto now = vinco::dresser::worn(p)) s.clothes = vinco::dresser::clothesOf(*now);
+    if (vinco::salon::allowed())  // hair and tattoos: only while those pages of the wardrobe are open
+        if (const auto hair = vinco::salon::now()) s.looks = *hair;
     for (const auto& w : vinco::arms::kWeapons)
         if (playerHasWeapon(p, w.item)) s.weapons.push_back(w.item);
     if (!g_sets.known()) return notify("Sets: VINCO_Sets.ini could not be written");  // the other sets in it are not known yet
@@ -120,6 +162,8 @@ void setWear() {
     const bool same = s.model == static_cast<uint64_t>(ENTITY::GET_ENTITY_MODEL(me()));
     g_setGive.clear();
     for (uint32_t w : s.weapons) if (!playerHasWeapon(me(), w)) g_setGive.push_back(w);
+    // Hair and tattoos of the set are asked for first and wait by themselves until the clothes are on.
+    if (same && !s.looks.empty() && vinco::salon::allowed()) tellAnswer(vinco::salon::wearAll(s.looks, "set " + std::to_string(i + 1), true));
     const bool clothes = same && !s.clothes.empty() && vhuni::wearSet(s.clothes, "set " + std::to_string(i + 1));
     if (clothes) g_setGoesOn = i;
     char b[160];
@@ -134,12 +178,14 @@ void setWear() {
 void topUpFood() {
     static const uint32_t kFood[] = {0xB34B51F9u, 0x9ACF60DCu, 0xF7680B7Au, 0x69BC5388u, 0x08C43C79u, 0x559C7B9Fu};
     std::vector<vinco::ledger::Wish> list;
+    int unread = 0;
     for (uint32_t item : kFood) {
-        const int have = vinco::ledger::count(item);
+        const int have = vinco::ledger::count(item);  // -1: it cannot be read now. That is not "none"
         const auto* c = vhports::findItem(item);
-        if (c && have < 5) list.push_back({item, 5 - std::max(have, 0), c->name});
+        unread += have < 0;
+        if (const int more = vhwallet::missingUpTo(have, 5); c && more > 0) list.push_back({item, more, c->name});
     }
-    if (list.empty()) return notify("Food and drinks: you have at least five of each");
+    if (list.empty()) return notify(unread ? "Food and drinks: your inventory cannot be read right now" : "Food and drinks: you have at least five of each");
     tellAnswer(vinco::ledger::giveSoon(list, "Food and drinks"));  // one booking for all
 }
 
@@ -165,6 +211,7 @@ void spawnTyped() {
         if (!spawnVehicle(key, at, ENTITY::GET_ENTITY_HEADING(me()), &v) || !v.valid())
             return notify("Spawn: the game refused " + text + " (the log says why)");
         rememberSpawn(v, "vehicle", key);
+        vhdown::setDown(v, "vehicle", key, ENTITY::GET_ENTITY_COORDS(me(), FALSE));
         notify("Spawned " + text);
     }, nullptr);
 }
@@ -178,7 +225,17 @@ void clearRecord() {
 }
 
 void tick() {
+    driveTick();
+    stickersTick();
     tickGrip();
+    hornTick();
+    driveLamps();
+    hazardsTick();
+    sunsetTick();
+    snowTick();
+    fireTick();
+    padTick();
+    softTick();
     if (g_setGoesOn >= 0 && !vinco::dresser::busy()) {  // whose pieces they are was found out, or that the file names a wrong one: the next time it is quick
         if (g_sets.learned(std::exchange(g_setGoesOn, -1)) && !setsKeep()) logLine("VINCO: sets: VINCO_Sets.ini could not be written, whose pieces they are is kept until the game ends");
     }

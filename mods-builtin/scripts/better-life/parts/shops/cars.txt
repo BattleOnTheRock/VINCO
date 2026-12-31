@@ -1,0 +1,8 @@
+# The hire cars: model | name | dollars a day | deposit | how it feels. Models as the library of the menu shows them.
+blista2 | '85 Blista | 35 | 250 | Small, old, honest
+stanier | '98 Stanier | 45 | 300 | The one everybody has had once
+asterope2 | Asterope GZ | 65 | 400 | Quiet and clean
+voyager | Voyager | 70 | 400 | Room for everybody
+gresleyxt | Gresley XT | 90 | 600 | High up, sees a lot
+buffalo | '07 Buffalo | 110 | 700 | Goes when you ask it to
+dominator | Dominator | 160 | 1000 | Loud

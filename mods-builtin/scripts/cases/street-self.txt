@@ -1,0 +1,99 @@
+# A case out of the street, when it was the player who did it: somebody pays you to find yourself. Nobody else can be blamed for it.
+# Part of Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). street.lua fills in the {blanks}.
+story: A strange job: {area}
+about: Somebody pays you to find out who it was. You know who it was.
+author: VINCØ
+minutes: 8
+call: client, {what} in {area}, and nobody was caught. {why} They say you find people. Would you find this one for me?
+
+blank area: the city
+blank what: Somebody was robbed
+blank why: It was somebody from my family, and nobody tells us anything.
+blank find1: A footprint beside the kerb.
+blank find2: Two cartridge cases under a parked car.
+blank find3: A torn piece of cloth on the fence.
+blank client: The client
+
+person client: {client}, woman
+
+place scene: sight, 0 to 9000
+place cafe: food, 200 to 3500
+
+known two: (there is a second trace)
+known three: (there is a third trace)
+clue find1: {find1}
+clue find2: {find2}
+clue find3: {find3}
+clue seen: A neighbour saw somebody of your height, who walked like you.
+clue voice: A neighbour would know the voice again.
+
+fact find1: found at scene, certain
+fact find2: found at scene, certain
+fact find3: found at scene, certain
+fact seen: likely
+fact voice: doubtful
+
+fit: find1 + seen = you: Put together, it is a picture of you.
+
+[meet]
+talk client at cafe
+  You came. The police have nothing, they say. I have put some money aside. Find out who it was. I only want to know who does a thing like that.
+  - I will look round. -> scene
+  - Find somebody else. -> leave
+
+[scene]
+examine scene
+  You know this street. You know it better than you would like to.
+  look mark, Where the police had their marks: {find1} You know how that got here. -> clue find1
+  look gutter, The gutter: {find2} Nobody has asked you about it yet. -> clue find2, if two
+  look wall, The wall opposite: {find3} That is from you as well. -> clue find3, if three
+  look corner, The corner: This is where you stood. Somebody has left flowers.
+  next: doors
+
+[doors]
+knock scene
+  Somebody has to ask the neighbours. It may as well be you.
+  hours: 16 to 23
+  door old_man: The one I saw? About your height. Walked like you, come to think of it. Funny, that. -> clue seen
+  door woman: It was too dark for a face. But the voice, I would know that voice again. Say, have we met? -> clue voice
+  next: think
+
+[think]
+choose
+  {client} is waiting at {cafe}. Nobody else has what you have in your pocket now.
+  - Go there -> tell
+  - Look at the place once more -> scene
+
+[tell]
+talk client at cafe
+  You look tired. So? Do you have a name for me?
+  - I found nothing. It was too dark, and it is too long ago. -> cold
+  - I have a name. It is mine. -> name
+  - Keep your money. I cannot do this. -> back
+
+[name]
+talk client at cafe
+  You? You sat here and drank coffee with me. Go. Say it to them, not to me. But say it.
+  - I am going to the station now. -> self
+  - I can't. Not today. -> back
+
+[self]
+end
+  You tell them everything, from the beginning. Somebody writes it down, and then reads it out to you, and it is all true.
+  deed: 4
+
+[cold]
+end
+  You take the money. {client} thanks you, and that is the worst of it.
+  pay: 300
+  deed: -5
+  later: client, 4 days, I look at everybody in the street now and think: was it you? Silly, I know. How have you been?
+
+[back]
+end
+  {client} looks after you for a long time. Perhaps there will be a day when you turn round.
+  deed: -1
+
+[leave]
+end
+  {client} puts the envelope back into the bag, and thanks you for your time.

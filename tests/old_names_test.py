@@ -7,7 +7,7 @@ A line may hold an old name when
   - a comment says "old names on purpose" (code that has to know the old files). It counts for its own line and those below it up to
     the next empty one; in the first three lines of a file, or as "old names on purpose, whole file" in the first 40, for all of it;
   - it is a credit: it, or a line beside it, names the author or the project's address;
-  - it says for whom something was made ("made for ViceHook");
+  - it says for whom something was made ("made for ViceHook", "a plugin for ViceHook"), or names it beside the other loaders whose mods can run;
   - it only names the source files menu/vinco_ui.h and tests/viceuitest.cpp while they are there (they get their new names last;
     with --final this does not count);
   - it is the key min_vicehook in the test mods of the Lua contract: it is still read, for mods of others;
@@ -26,9 +26,10 @@ MARK = re.compile(r"old names? on purpose", re.I)
 WHOLE = re.compile(MARK.pattern + ", whole file", re.I)
 OLD_KEY = re.compile(r"\s*min_vicehook\s*=")
 CREDIT = re.compile(r"Ethan Aldrich|0x000NULL", re.I)
-MADE_FOR = re.compile(r"(?:made|gemacht|hechos?|hizo|creados?) (?:for|für|para) ViceHook|für ViceHook gemacht", re.I)
+MADE_FOR = re.compile(r"(?:made|gemacht|hechos?|hizo|creados?) (?:for|für|para) ViceHook|für ViceHook gemacht|plugins? (?:for|für|para) ViceHook|(?:VISE|ScriptHook VI)[^.]{0,20} ViceHook|ViceHook(?:,| and| und| y| or| oder| o) VISE", re.I)
 CREDIT_PAGES = {"NOTICE.md", "CREDITS.md", "licences.tsv", "docs/wiki/Credits-and-licences.md"}
 TEXT = {".md", ".txt", ".c", ".cpp", ".h", ".hpp", ".inc", ".in", ".asm", ".py", ".ps1", ".bat", ".lua", ".ini", ".toml", ".tsv", ".json", ".yml", ".html", ".cmake", ""}
+ENGINE = "VINCO/foreign/ViceHook.dll"  # our own: plugins made for that loader ask Windows for a file of this name
 SOURCES = {}  # source files that still wait for their new names: none since 2026-12-24
 
 OPEN = set()  # files that may still hold an old name: none since 2026-12-24, and none comes in any more
@@ -36,7 +37,7 @@ OPEN = set()  # files that may still hold an old name: none since 2026-12-24, an
 
 def found(name, text):
     """(line number, line) for every line of a file that holds an old name it should not hold; line 0 is the file's own name."""
-    out = [(0, "the name of the file")] if OLD.search(name.rsplit("/", 1)[-1]) else []
+    out = [(0, "the name of the file")] if OLD.search(name.rsplit("/", 1)[-1]) and not name.endswith(ENGINE) else []
     lines = text.splitlines()
     if name in CREDIT_PAGES or any(map(MARK.search, lines[:3])) or any(map(WHOLE.search, lines[:40])):
         return out
@@ -81,8 +82,8 @@ def self_test():
     cases = [("a.cpp", f'load("{name}.dll");', 1), ("a.cpp", f'{top}load("{name}.dll");  // {mark}', 0), ("a.cpp", f'{top}// {mark}: 0.10.0\nload("{name}.dll");\nload("{name}.dll");\n\n{name}', 1),
              ("a.cpp", f"// the takeover. {mark}: it knows them.\n\n\n\n{name}\n{name}", 0), ("a.cpp", f"{top}// {mark}, whole file\n\n{name}\n\n{name}", 0),
              ("tests/lua-contract/mods/a/manifest.ini", "min_vice" + "hook = 0.12.0", 0), ("mods-builtin/scripts/a/manifest.ini", "min_vice" + "hook = 0.12.0", 1),
-             ("a.cpp", f"wurde für {name} gemacht, se hizo para {name}", 0), (f"{name}_X.tsv", "", 1), ("README.md", f"a menu on [{name}](x) by Ethan Aldrich", 0),
-             ("README.md", f"please never ask {name}", 1), ("README.md", f"Plugins made for {name} do not run", 0), ("NOTICE.md", name, 0), ("a.txt", f"by {name}\n(c) Ethan Aldrich\n{name}\nx\n{name}", 1),
+             ("a.cpp", f"wurde für {name} gemacht, se hizo para {name}", 0), (f"{name}_X.tsv", "", 1), (f"VINCO/foreign/{name}.dll", "", 0), (f"VINCO/{name}.dll", "", 1), ("README.md", f"a menu on [{name}](x) by Ethan Aldrich", 0),
+             ("README.md", f"please never ask {name}", 1), ("README.md", f"Plugins made for {name} do not run", 0), ("lang/de.txt", f"Plugin for {name} => Plugin für {name}", 0), ("a.md", f"scripts for VISE and {name}", 0), ("a.md", f"start {name}, then the menu", 1), ("NOTICE.md", name, 0), ("a.txt", f"by {name}\n(c) Ethan Aldrich\n{name}\nx\n{name}", 1),
              ("CHANGELOG.md", f"- Release 1.0.0\n- {name}\n- Release 0.10.0\n- {name}", 1), ("menu/a.inc", "min_vice" + "hook, vice" + "_ui.h", 1), ("a.md", "ViceTweaks, Vice Living, Vice City", 0),
              ("a.cpp", "serviceMenu(); deviceUi();", 0)]
     for file, text, wanted in cases:

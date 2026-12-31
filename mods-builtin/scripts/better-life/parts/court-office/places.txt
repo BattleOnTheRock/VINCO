@@ -1,0 +1,8 @@
+# The courthouses, for Court office: kind|x|y|z|name (z: the ground there, metres, a little off).
+# Taken from places.txt of Map markers, which was made from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: two places picked. This file stays under CC BY 4.0; the mod around it has its own licence.
+# Placed by people on a map, so some are a little off.
+court|-705.1|778.2|2|J.C. Anglin United States Courthouse
+court|-732.9|-6.5|4|Vice-Dale County Courthouse

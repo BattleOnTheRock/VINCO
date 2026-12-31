@@ -1,9 +1,9 @@
 title: Police duty
-Be the police: the radio sends you after suspects. Switch *On duty* on in the mod's panel, or press *Call me now*. A uniform if you like: *ME > Look > Uniforms*.
+Be the police: the radio sends you after suspects. Switch *On duty* on in the mod's panel, or press *Call me now*. Every key of this mod is yours to set there. *The duty desk* shows calls, shift and duty book in one window.
 do event police_arrest: *Aim* at the suspect within 25 m or catch them on foot. When their hands are up, *walk up close* to cuff them.
-Let them get 30 m away and they run again. *Armed* ones fight back; an unarmed one who dies pays nothing. In a car you also get *car chases*: box them in, then they get out and run.
-*City services* fetches the ones you cuffed, otherwise your backup leads them away. Then three questions for your *report*: all right, and the verdict brings more money.
-*Calm calls*: a quarrel, a shoplifter, somebody missing. Listen first, then decide. Right decisions lift your *standing*, mistakes cost.
-A *shift* begins and ends at a police station: 15 real minutes, paid by the minute. The Browser's job board has it as well.
-Every ten arrests promote you. A rank opens more: *traffic stops*, a case a day, your dog, a checkpoint, and as Captain another unit takes your call.
-In testing, off at first: the *siren* on your own car and *a checkpoint* of your own.
+30 m away they run again: sprint close behind and *Bring them down* shows. *Armed* ones fight back; alive they pay double. The *stun gun* in the panel cuffs at once. Beside your backup, *Tell them something* gives an order.
+Car chase: box them in. After a minute *Spike strip ahead* shows in your car: press it and stay close, flat tyres slow them. *Half a roadblock ahead* is in the panel at any time. Each once a chase, and only where the road suits.
+When the cuffs are on, *search them*: you have 20 seconds. Then a patrol car fetches them, or you *take them in yourself* in your own car (in testing). Your *report* brings more money.
+Some calls have a *witness* (in testing): ask what they saw, look for that person and *speak to them*. Words come before force. *Calm calls*: listen first, then decide. Right decisions lift your *standing*, mistakes cost.
+A *shift* begins and ends at a police station: 15 real minutes, paid by the minute. You go in to the desk, and get a *uniform* and a *duty car* for it (in testing).
+Ten arrests promote you: *traffic stops*, a case a day, your dog, a checkpoint. Look at a car and press *Check vehicle*: the radio says what is on file. At the wheel the *speed radar* measures the car ahead. Too fast: *Stop the car you measured*.

@@ -26,16 +26,29 @@
 --   more.lua        the second file: the balance (what a day costs, what work pays), where money came from, how a frozen account is
 --                   freed, the tax return, the debt collector, a claim to the insurance, the driving test's rules, news and shares.
 --                   Without it (or without stage.lua beside it) everything is as it was before 0.5
+--   permit.lua      the gun permit and its rules, the same file as in Licence and wallet: while that part keeps the permit, it is only
+--                   shown here, and what it tells is written down so that this one can go on when it is switched off
+--   invest.lua      the app Invest; card.lua: the card beside the phone. Both only to keep main.lua under 200 locals
+--   ledger.lua      the sixth: the account book of the menu (vh.ledger) with four pots and receipts, the comparison after a load, and
+--                   the laundrette for money nobody can explain
+--   taxes.lua       the fourth: income tax once a day, off each wage, or put aside by yourself; bands; an audit in three questions
+--   credit.lua      the fifth: why the score is what it is, loans for a car or a business, instalments, what is taken for a debt that is
+--                   never paid, a plan with a trustee, four more insurances, what our counters are for ("office_case")
 --   glance.lua      the third file: the money at a glance (what came from where, what it went for, an hour of work, goals in hours of
 --                   work), a budget, a bonus for several trades in a day, a letter each week. Events "money_goal_ask" / "money_goal"
 -- A character's bills, loan and score are kept in vh.store, each has their own. The save of the game knows nothing of them.
 
 local function n(name, ...) return vh.native(name, ...) end
+local receipts                                    -- receipts.lua: an older save gives the money back, so what it paid for is asked about
 local M, makeMore, stage                          -- more.lua, once it is running; what makes it; what the mods share
 if vh.read_file then
   local text, common = vh.read_file("more.lua"), vh.read_file("stage.lua")
-  if text and common then makeMore, stage = load(text, "=more")(), load(common, "=stage")() end
+  if text and common and vh.read_file("taxes.lua") and vh.read_file("credit.lua") then makeMore, stage = load(text, "=more")(), load(common, "=stage")(); receipts = load(vh.read_file("receipts.lua"), "=receipts")() end
 end
+local P = vh.read_file and vh.read_file("permit.lua")      -- the rules of the gun permit; without the file it is a fee and a day, as before
+P = P and load(P, "=permit")()()
+local files = {}                                  -- invest.lua, card.lua: what they give back (here, because further down "load" is our own)
+for _, f in ipairs({"invest", "card"}) do local text = vh.read_file and vh.read_file(f .. ".lua"); files[f] = text and load(text, "=" .. f)() end
 -- food and phone a day; rent, electricity and water a week
 local LIFE = {
   {"Nothing", 0, 0, 0, 0}, {"Drifter", 20, 0, 0, 0}, {"Modest", 25, 180, 35, 15},
@@ -46,7 +59,7 @@ local REGISTER, LICENCE_FEE, TEST_TIME, TEST_WAY = 85, 48, 120, 800   -- dollars
 local POINTS_OUT, SUSPENDED_DAYS = 12, 7          -- Florida takes the licence at twelve points
 local LOANS = {500, 1000, 2500, 5000}
 local PREMIUM, COVER = 30, 0.8                    -- health insurance: dollars a day, the share it pays
-local LATE_AFTER, LATE_FEE, LOAN_DAYS = 2, 15, 10
+local LOAN_DAYS, MOST_OWED, LOAD_NEAR = 10, 2000000000, 30000      -- after how many days a bill is late and what that costs: settings (lateAfter, lateFee). MOST_OWED: a late bill stops growing there; LOAD_NEAR: ms after a black screen in which the end of this run may be a load
 local MACHINE_FEE, ACCOUNT_FEE, FREE_FROM = 3, 12, 1500   -- dollars; a week's account fee is waived from this much money in the bank
 local REPORT, FROZEN_DAYS = 10000, 3              -- a deposit of this size is reported; days an investigation takes
 local FUNDS = {                                   -- what a day does: on average, and how far it swings
@@ -73,11 +86,12 @@ local LICENCES = {                                -- way: metres of the test; th
   pilot = {name = "Pilot licence", letter = "P", fee = 400, time = 180, way = 5000, allows = "Planes, helicopters", missing = "no pilot licence", short = "Three minutes, 5 km in the air",
            about = "The test: three minutes, 5 km of them in the air, and no crash. Without it, a fine when the police are after your aircraft."},
   gun = {name = "Gun permit", letter = "G", fee = 97, allows = "Carrying a gun", short = "A fee and a day",
-         about = "Without it, an officer who searches your car and finds a gun writes a fine. No open fines when you apply; the check of your past takes a day."},
+         about = "Without it, an officer who searches your car and finds a gun writes a fine. No open fines and no conviction when you apply; the check of your past takes a day."},
 }
 local AMOUNTS = {100, 500, 1000, 2500, 5000, 10000, 20000}
 local cfg
 local who, my = nil, nil                          -- the character you play, and their money matters
+local whose = "you"                               -- the same for the other parts: "jason", "lucia" or "you"
 local minutes = tonumber(vh.store.get("minutes", 0)) or 0     -- game minutes since the last accounting
 local lastClock, seenCash, seenBank, nextTick, nextCollect, nextSay, nextSave = nil, nil, nil, 0, 0, 0, 0
 local readCash, readBank, readAt = nil, nil, 0    -- the reading of the last second, and when: only what stands still for a second counts
@@ -86,13 +100,18 @@ local moving                                      -- a booking of the freeze on 
 -- One booking of ours in or out of the account is on its way at a time: my.sent = {out, from, amount, what}. It is data and is saved,
 -- so a death or a crash can't lose it. ARRIVED[what.kind](what, got, amount) books what really came through; got = 0: nothing
 -- did, and whatever was taken for it is put back.
-local ARRIVED = {}
+local ARRIVED = {WHY = {bills = "Open bills", refund = "Tax return", trades = "Several trades in a day", loan = "Loan", repay = "Loan paid back", claim = "Car insurance"}}
 local sentTill, strict = 0, false                 -- strict: after a load only the exact amount counts, the account may be another save's
 
 local function me() return n("PLAYER::PLAYER_PED_ID") end
 local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
 local function round(v) return math.floor(v + 0.5) end
 local function save() if who then vh.store.set("who_" .. who, my) end end
+local function rate(by, why)                      -- the credit score, and what moved it
+  local was = my.score
+  my.score = clamp(my.score + by, 300, 850)
+  if M and M.C then M.C.mark(my.score - was, why) end
+end
 local function mine(amount) ours, oursTill = ours + amount, vh.ticks() + 20000 end
 local function owe()
   local sum = 0
@@ -100,7 +119,7 @@ local function owe()
   return sum
 end
 local function late()
-  for _, b in ipairs(my and my.bills or {}) do if b.age >= LATE_AFTER then return true end end
+  for _, b in ipairs(my and my.bills or {}) do if b.age >= cfg.lateAfter then return true end end
   return false
 end
 local homes, homesAt, papersFine = 0, -99999, -1   -- what the homes you own are worth (event "homes")
@@ -120,6 +139,23 @@ local function drives(v) return n("VEHICLE::GET_PED_IN_VEHICLE_SEAT", v, -1) == 
 local function life() return M and M.life(LIFE[cfg.life]) or LIFE[cfg.life] end      -- by the balance
 local function monthly() return M ~= nil and M.monthly() end      -- a day counts as a month: rent, electricity and water come every day
 local function per() return monthly() and " a day" or " a week" end
+-- The gun permit out of the character's data and back. "since.gun" is the day of the one you show, a forged one too; "gunReal": a real one
+-- lies under it.
+local kept, keptAt = nil, -1e9                    -- the permit as Licence and wallet or Gun permits keeps it
+local function keeper() return P and vh.ticks() - keptAt < 25000 and kept or nil end
+local function permit()
+  local fake, since = my.fake.gun == true, my.since.gun
+  local p = P.read{have = since ~= nil and (not fake or my.gunReal == true), fake = fake, over = my.gunOver, check = my.gunDays, hold = my.gunHold, why = my.gunNote, age = since and my.days - since, ver = my.gunVer}
+  if not my.gunVer and not P.empty(p) then P.touch(p, "economy") end      -- from before it was counted: it is somebody's, not nothing
+  return p
+end
+local function keep(p, own)                       -- own: changed here, not taken over from the wallet
+  local had = my.since.gun ~= nil and (not my.fake.gun or my.gunReal == true)
+  if own then P.touch(p, "economy") end
+  if p.have and not had then my.since.gun = my.days - p.age elseif p.have or p.fake then my.since.gun = my.since.gun or my.days else my.since.gun = nil end
+  my.fake.gun, my.gunReal, my.gunDays, my.gunHold, my.gunNote, my.gunVer, my.gunOver = p.fake or nil, p.fake and p.have or nil, p.check, p.hold > 0 and p.hold or nil, p.why, p.ver, p.over
+end
+local function gunShown() return my.since.gun ~= nil and (my.fake.gun == true or not my.gunHold and not (my.gunOver and P.runs(vh.ticks()))) end      -- what an officer takes for a permit
 local function papers()                           -- what a police officer would see now; mine: this car is in your name, forged: what is there is none
   local v = carOf()                               -- licence: the one for cars; kind and allowed: what you sit in now, and whether you may
   local kind = v and vehicleKind(v) or "car"
@@ -131,12 +167,13 @@ local function papers()                           -- what a police officer would
   if school then
     local function has(k) return school.kinds[k] == "valid" end
     local fake, gun = my.licence and my.fake.car == true, my.since.gun ~= nil and my.fake.gun == true
+    if P and type(school.permit) == "table" then gun = school.permit.fake == true end
     car = has("car") or fake
     return {licence = car, suspended = school.kinds.car == "suspended", kind = kind, allowed = kind == "car" and car or kind ~= "car" and has(kind), registered = known, insured = known and my.carInsured,
             gun = has("gun") or gun, forged = fake and not has("car"), forged_gun = gun and not has("gun"), mine = known, points = tonumber(school.points) or 0}
   end
   return {licence = car, suspended = my.suspended > 0, kind = kind, allowed = allowed,
-          registered = not cfg.duty or known, insured = not cfg.duty or known and my.carInsured, gun = not cfg.duty or my.since.gun ~= nil,
+          registered = not cfg.duty or known, insured = not cfg.duty or known and my.carInsured, gun = not cfg.duty or gunShown(),
           forged = cfg.duty and my.licence and my.fake.car == true, forged_gun = cfg.duty and my.since.gun ~= nil and my.fake.gun == true, mine = known, points = my.points}
 end
 local function mail(subject, text, app, path)     -- to the Mail app (Phone apps)
@@ -147,13 +184,18 @@ local function contract(id, sender, subject, words)  -- a new one: dated today, 
   vh.emit("mail", {from = "economy", sender = sender, subject = subject, text = words .. " The paper is in your Documents.", app = "phone.docs", path = "d:economy" .. (id:find("^car:") and ".cars|" or "|") .. id})
 end
 local function say()
-  local t = {owe = owe()}
+  local t = {owe = owe(), parts = my and my.rates and my.rates.left or 0}      -- parts: still to pay in instalments; owe is 0 then, and nothing is settled
   if my then
     t.papers, t.late, t.points, t.score, t.broke = papers(), late(), my.licence and my.points or 0, my.score, my.broke > 0
+    t.lates = {}                                   -- which ones are late: a home is lost over its own mortgage only (home/estate.lua)
+    for _, b in ipairs(my.bills) do if b.age >= cfg.lateAfter then t.lates[#t.lates + 1] = {from = b.from, what = b.what} end end
     -- for the part Licence, which takes them over: the day each was earned, false for none. A forged one is none.
     t.licences = {car = my.licence and not my.fake.car and (my.since.car or 0) or false, boat = my.since.boat or false, pilot = my.since.pilot or false,
-                  gun = not my.fake.gun and my.since.gun or false, points = my.points, suspended = my.suspended}
+                  gun = not my.fake.gun and my.since.gun or false, points = my.points, suspended = my.suspended, fines = false}
+    for _, b in ipairs(my.bills) do if b.from == "Police" then t.licences.fines = true end end
+    if P then t.licences.permit = permit(); t.licences.permit.who = whose end
     if M and M.school() then t.points = M.points() end
+    if M then M.C.fields(t) end
   end
   if M then                                       -- the balance: factors for what work pays (pays: for each job), what life and shops cost
     local m = M.mode()
@@ -163,9 +205,11 @@ local function say()
   vh.emit("economy", t)
   if vh.has("phone_badge") then vh.phone_badge("bank", my and #my.bills or 0) end   -- the number on the bank's sign
 end
+local function minuteNow() return M and M.minute() or 0 end      -- when it was, for the page of the bookings
 local function book(text)
   table.insert(my.book, 1, text)
-  my.book[9] = nil
+  table.insert(my.bookAt, 1, minuteNow())
+  my.book[9], my.bookAt[9] = nil, nil
   vh.log("economy: " .. text)
 end
 local function came(t, exact, at)                 -- what has come through of a booking sent AT, as far as the readings show
@@ -185,8 +229,8 @@ local function finish()                           -- another character, or switc
   if t and ARRIVED[t.what.kind] then ARRIVED[t.what.kind](t.what, got, t.amount) end
   got = m and came(m, m.strict, m.till - 10000) or 0
   if m then shift(m, got) end
-  if got > 0 and m.out then my.held = my.held + got
-  elseif got > 0 then my.returned, my.held = got, math.max(0, my.held - got) end
+  if got > 0 and m.out then my.held, my.took = my.held + got, my.took + got
+  elseif got > 0 then my.returned, my.held = my.again and 0 or got, math.max(0, my.held - got); my.again = nil; my.took = math.min(my.took, my.held) end
 end
 local function load(ped)
   local key = string.format("%X", vh.model_key(ped) or 0)
@@ -194,22 +238,29 @@ local function load(ped)
   if my then finish() end
   save()
   who = key
+  local name = tostring((vh.model_name(vh.model_key(ped) or 0)) or ""):lower()
+  whose = name:find("lucia", 1, true) and "lucia" or name:find("jason", 1, true) and "jason" or "you"
   local s = vh.store.get("who_" .. key, nil)
   s = type(s) == "table" and s or {}
   local function whole(v) return math.floor(tonumber(v) or 0) end
   local put = type(s.put) == "table" and s.put or {}
-  my = {bills = {}, nextBill = 1, book = {}, score = clamp(tonumber(s.score) and whole(s.score) or 600, 300, 850), loan = nil, broke = whole(s.broke),
+  my = {bills = {}, nextBill = 1, book = {}, bookAt = {}, score = clamp(tonumber(s.score) and whole(s.score) or 600, 300, 850), loan = nil, broke = whole(s.broke),
         insured = s.insured == true, inToday = whole(s.inToday), outToday = whole(s.outToday), days = whole(s.days),
         cents = clamp(tonumber(s.cents) or 0, 0, 100), suspicion = clamp(whole(s.suspicion), 0, 200), frozen = whole(s.frozen), deposits = {}, put = {},
-        held = math.max(0, whole(s.held)), returned = math.max(0, whole(s.returned)), seen = whole(s.seen),
+        held = math.max(0, whole(s.held)), returned = math.max(0, whole(s.returned)), again = s.again == true or nil, seen = whole(s.seen),
         stock = {}, terms = {}, since = {}, taxed = {}, taxToday = whole(s.taxToday), gunDays = math.max(0, whole(s.gunDays)), auto = s.auto ~= false,
         licence = s.licence == true, points = clamp(whole(s.points), 0, 99), suspended = whole(s.suspended), carInsured = s.carInsured == true, cars = {},
-        signed = {}, assessed = {}, noflat = s.noflat == true, termNo = math.max(0, whole(s.termNo)), fake = {}}   -- signed: a contract -> the day it began
+        signed = {}, assessed = {}, noflat = s.noflat == true or next(s) == nil and vh.better ~= nil and vh.better.fresh ~= nil and vh.better.fresh(), termNo = math.max(0, whole(s.termNo)), fake = {}}   -- signed: a contract -> the day it began
+  -- took: how much of the held money the freeze took out of the account. Only that can "be there again" in a save from before the freeze;
+  -- the rest is money the bank owes for another reason (a refund, a sale that did not fit). A store from before 1.1: all of it, as it was.
+  my.took = tonumber(s.took) and math.min(my.held, math.max(0, whole(s.took))) or my.held
   for _, k in ipairs({"car", "gun"}) do my.fake[k] = type(s.fake) == "table" and s.fake[k] == true or nil end
+  my.gunReal, my.gunHold, my.gunNote = s.gunReal == true or nil, whole(s.gunHold) > 0 and whole(s.gunHold) or nil, type(s.gunNote) == "string" and s.gunNote or nil
+  my.gunVer = type(s.gunVer) == "table" and s.gunVer or nil
   for k, c in pairs(type(s.cars) == "table" and s.cars or {}) do if type(k) == "string" then my.cars[k] = tostring(c) end end
   for k, day in pairs(type(s.signed) == "table" and s.signed or {}) do if type(k) == "string" then my.signed[k] = whole(day) end end
   for i, a in ipairs(type(s.assessed) == "table" and s.assessed or {}) do
-    if i <= 3 and type(a) == "table" then my.assessed[i] = {day = whole(a.day), income = whole(a.income), rate = whole(a.rate), tax = whole(a.tax)} end
+    if i <= 3 and type(a) == "table" then my.assessed[i] = {day = whole(a.day), income = whole(a.income), rate = whole(a.rate), tax = whole(a.tax), what = type(a.what) == "string" and a.what or nil} end
   end
   leaseFrom = vh.ticks() + 30000
   for _, f in ipairs(FUNDS) do my.put[f.id] = math.max(0, tonumber(put[f.id]) or 0) end
@@ -225,11 +276,12 @@ local function load(ped)
   for i, t in ipairs(type(s.taxed) == "table" and s.taxed or {}) do if i <= 14 then my.taxed[i] = whole(t) end end
   for _, b in ipairs(type(s.bills) == "table" and s.bills or {}) do
     if whole(b.left) > 0 then
-      my.bills[#my.bills + 1] = {id = whole(b.id) > 0 and whole(b.id) or my.nextBill, from = tostring(b.from), what = tostring(b.what), left = whole(b.left), age = whole(b.age), kind = type(b.kind) == "string" and b.kind or nil, offence = type(b.offence) == "string" and b.offence or nil}
+      my.bills[#my.bills + 1] = {id = whole(b.id) > 0 and whole(b.id) or my.nextBill, from = tostring(b.from), what = tostring(b.what), left = whole(b.left), paid = whole(b.paid), age = whole(b.age), kind = type(b.kind) == "string" and b.kind or nil, offence = type(b.offence) == "string" and b.offence or nil}
+      for _, id in ipairs(type(b.offences) == "table" and b.offences or {}) do local x = my.bills[#my.bills] x.offences = x.offences or {} x.offences[#x.offences + 1] = tostring(id) end
       my.nextBill = math.max(my.nextBill, my.bills[#my.bills].id + 1)
     end
   end
-  for i, t in ipairs(type(s.book) == "table" and s.book or {}) do if i <= 8 then my.book[i] = tostring(t) end end
+  for i, t in ipairs(type(s.book) == "table" and s.book or {}) do if i <= 8 then my.book[i], my.bookAt[i] = tostring(t), type(s.bookAt) == "table" and tonumber(s.bookAt[i]) and whole(s.bookAt[i]) or 0 end end
   if type(s.loan) == "table" and whole(s.loan.left) > 0 then
     my.loan = {left = whole(s.loan.left), rate = tonumber(s.loan.rate) or 0.02, days = math.max(1, whole(s.loan.days)), amount = whole(s.loan.amount)}
   end
@@ -287,7 +339,10 @@ end
 
 -- ---------------------------------------------------------------------------------------------------- bills
 local function healthPrice() return round(PREMIUM * level() * (M and M.mode().cost or 1)) end     -- a day
-local function settled(b) if b.offence then vh.emit("record_set", {id = b.offence, state = "paid"}) end end      -- a fine that is paid is off the record
+local function settled(b)                         -- a fine that is paid is off the record. offences: those of an instalment plan that was broken off
+  if b.offence then vh.emit("record_set", {id = b.offence, state = "paid"}) end
+  for _, id in ipairs(b.offences or {}) do vh.emit("record_set", {id = id, state = "paid"}) end
+end
 local function paidFor(b, sum) if M and M.G then M.G.paid(b, sum) end end      -- for the book of the days
 local function bill(from, what, amount, kind, offence)
   if not my then return end
@@ -298,17 +353,27 @@ local function bill(from, what, amount, kind, offence)
     amount = amount - paid
     book(from .. ": the insurance pays $" .. paid)
   end
+  if M then
+    local left, by = M.C.covered(kind, from, amount)
+    if left < amount then book(from .. ": the " .. by .. " pays $" .. amount - left) end
+    amount = left
+  end
   if amount < 1 then return save() end
-  if #my.bills >= 20 then                         -- the list never grows without end: joined with the newest one
-    local b = my.bills[#my.bills]
-    b.left, b.what = b.left + amount, "several bills"
+  offence = type(offence) == "string" and offence or nil
+  local into                                      -- the list never grows without end: joined with the newest bill that is no fine
+  if #my.bills >= (offence and 40 or 20) then     -- a fine keeps a line of its own for longer: the record and the court know it by its number
+    for i = #my.bills, 1, -1 do if not my.bills[i].offence then into = my.bills[i] break end end
+    into = into or my.bills[#my.bills]
+  end
+  if into then
+    into.left, into.what = into.left + amount, "several bills"
   else
     my.bills[#my.bills + 1] = {id = my.nextBill, from = from, what = what, left = amount, age = 0, kind = type(kind) == "string" and kind or nil, offence = type(offence) == "string" and offence or nil}
     my.nextBill = my.nextBill + 1
   end
   book(from .. ", " .. what .. ": $" .. amount)
   if TAXES[from] then my.taxToday = my.taxToday + amount end
-  if from ~= "Living costs" and from ~= "Health insurance" then mail(from .. ": your bill, $" .. amount .. ": " .. what, "Please pay within two days, after that it costs $" .. LATE_FEE .. " and interest.", "bank", "bills") end
+  if from ~= "Living costs" and from ~= "Health insurance" then mail(from .. ": your bill, $" .. amount .. ": " .. what, (cfg.lateAfter == 2 and "Please pay within two days, after that it costs $" or "Please pay within " .. cfg.lateAfter .. " days, after that it costs $") .. cfg.lateFee .. " and interest.", "bank", "bills") end
   save()
   say()
 end
@@ -316,10 +381,10 @@ local function payOff(part)                       -- the oldest first
   while part > 0 and my.bills[1] do
     local b = my.bills[1]
     local p = math.min(part, b.left)
-    b.left, part = b.left - p, part - p
+    b.left, b.paid, part = b.left - p, (b.paid or 0) + p, part - p
     paidFor(b, p)
     if b.left <= 0 then
-      if b.age < LATE_AFTER then my.score = clamp(my.score + 2, 300, 850) end
+      if b.age < cfg.lateAfter then rate(2, "bills paid in time") end
       settled(b)
       table.remove(my.bills, 1)
     end
@@ -336,7 +401,7 @@ local function collect(keep, loud)
   local cash = vh.cash()
   local part = cash and math.floor(math.min(sum, cash - keep, 20000)) or 0
   if part < 1 then return loud and vh.notify("Economy: there is no cash in your wallet") end
-  local ok, why = vh.cash_take(part)
+  local ok, why = vh.cash_take(part, "Open bills")
   if not ok then return loud and vh.notify("Economy: not paid - " .. tostring(why)) end
   mine(-part)
   payOff(part)
@@ -350,7 +415,7 @@ end
 -- Sales tax and small fees: at once from the wallet, seen each time. Not enough cash: a bill.
 local function extra(from, what, amount)
   if amount < 1 then return end
-  if ours == 0 and amount <= 20000 and vh.cash_take(amount) then      -- more than that at once is no payment for a wallet: a bill
+  if ours == 0 and amount <= 20000 and vh.cash_take(amount, what) then      -- more than that at once is no payment for a wallet: a bill
     mine(-amount)
     book(from .. ", " .. what .. ": $" .. amount)
     paidFor({from = from}, amount)
@@ -359,12 +424,19 @@ local function extra(from, what, amount)
     if cfg.tell then vh.notify(what .. ": $" .. amount) end
   else bill(from, what, amount) end
 end
+do                                                -- the town meeting may want a lower sales tax until a day (City services, "town_rule"): two points less
+  local till
+  vh.on("town_rule", function(_, v) if type(v) == "table" then till = v.id == "tax" and tonumber(v.till) or nil end end)
+  vh.on("town_rule_ask", function() vh.emit("town_rule_obey", {from = "economy", ids = {"tax"}}) end)
+  function TAXES.rate() return till and TAXES.day and till >= TAXES.day() and math.max(0, cfg.sales - 2) or cfg.sales end
+end
 local function salesTax(spent)
-  if cfg.sales <= 0 then return end
-  local exact = spent * cfg.sales / 100 + my.cents   -- cents add up until they make a dollar
+  local rate = TAXES.rate()
+  if rate <= 0 then return end
+  local exact = spent * rate / 100 + my.cents        -- cents add up until they make a dollar
   local whole = math.floor(exact + 1e-6)
   my.cents = math.max(0, exact - whole)
-  extra("Leonida tax office", string.format("Sales tax, %d %% of $%d", cfg.sales, spent), whole)
+  extra("Leonida tax office", string.format("Sales tax, %d %% of $%d", rate, spent), whole)
 end
 -- The bank looks at what is paid in: one large deposit, or several that stay just under the line.
 local WATCH = {0, 1, 1.8}
@@ -403,7 +475,8 @@ local function transferStart(out, amount, what)   -- why not, or nil when it is 
   local b = vh.has("bank") and vh.bank() or nil
   if not b or not vh.has(out and "bank_take" or "bank_add") then return "The account can't be reached" end
   local ok, why
-  if out then ok, why = vh.bank_take(amount) else ok, why = vh.bank_add(amount) end
+  local text = tostring(what.name or what.to or ARRIVED.WHY[what.kind] or "Bank")      -- for the account book
+  if out then ok, why = vh.bank_take(amount, text) else ok, why = vh.bank_add(amount, text) end
   vh.log("economy: transfer " .. (out and "out " or "in ") .. amount .. ": " .. tostring(why))
   if not ok then return tostring(why) end
   my.sent, sentTill, strict = {out = out, from = b, amount = amount, what = what}, vh.ticks() + 15000, false
@@ -438,11 +511,13 @@ local function freezeTick(now, b)
     end
     moved = math.min(moved, moving.amount)         -- what you spent or got in the same moment is not the bank's
     if moving.out then
-      my.held = my.held + moved
+      my.held, my.took = my.held + moved, my.took + moved
       book("the bank holds $" .. my.held .. " of your account")
       vh.notify("Bank: your account is frozen, $" .. my.held .. " is held until the investigation is over")
     else
-      my.held, my.returned = math.max(0, my.held - moved), moved
+      my.held, my.returned = math.max(0, my.held - moved), my.again and 0 or moved      -- again: it came through the row "Pay the last held money back again", which works once
+      if my.held < 1 then my.again = nil end
+      my.took = math.min(my.took, my.held)
       book("the bank paid back $" .. moved)
       vh.notify("Bank: $" .. moved .. " is back in your account. Save the game")
     end
@@ -452,9 +527,9 @@ local function freezeTick(now, b)
   end
   if fresh then
     fresh = false
-    if my.held > 0 and b > 1 and b - my.seen >= my.held then    -- a save from before the freeze: the money is there again
-      vh.log("economy: this save still has the held money (" .. b .. "), " .. my.held .. " forgotten")
-      my.held = 0
+    if my.took > 0 and b > 1 and b - my.seen >= my.took then    -- a save from before the freeze: the money is there again
+      vh.log("economy: this save still has the held money (" .. b .. "), " .. my.took .. " forgotten")
+      my.held, my.took = my.held - my.took, 0      -- what the bank owes for another reason was never in that account: it stays owed
     end
   end
   if now < nextMove or not vh.has("bank_take") then return end
@@ -462,7 +537,7 @@ local function freezeTick(now, b)
   if out and (not cfg.seize or b <= 1) or not out and my.held < 1 then return end
   local ok, why
   local amount = math.min(2000000, out and b - 1 or my.held)
-  if out then ok, why = vh.bank_take(amount) else ok, why = vh.bank_add(amount) end
+  if out then ok, why = vh.bank_take(amount, "Held by the bank") else ok, why = vh.bank_add(amount, "Paid back by the bank") end
   vh.log("economy: " .. (out and "freeze: " or "pay back: ") .. tostring(why))
   if ok then
     moving = {out = out, from = b, amount = amount, till = now + 10000}
@@ -485,23 +560,27 @@ local function leaseCheck(now)
   elseif not my.signed.lease then contract("lease", "Landlord", "your rental contract", "Welcome. The rent is $" .. round(life()[3] * level()) .. per() .. " at today's prices."); save() end
 end
 
+local record, recordAt = nil, -1e9                -- what the police have about you, for the gun permit
+vh.on("record", function(_, v) if type(v) == "table" then record, recordAt = v, vh.ticks() end end)
+local function past() if P and record and vh.ticks() - recordAt < P.FRESH and (record.who == nil or record.who == whose) then return record end end
+
 -- ---------------------------------------------------------------------------------------------------- a new day
 local function newDay()
   my.days = my.days + 1
   local f, notes, wasLate = level(), {}, false
   for _, b in ipairs(my.bills) do
     b.age = b.age + 1
-    if b.age == LATE_AFTER then
-      b.left, wasLate = b.left + LATE_FEE, true
-      my.score = clamp(my.score - 15, 300, 850)
-      notes[#notes + 1] = b.from .. " is late: $" .. LATE_FEE .. " fee"
-      mail(b.from .. ": last reminder: " .. b.what, "This bill is late. We added $" .. LATE_FEE .. ", it is $" .. b.left .. " now and grows every day.", "bank", "bills")
-    elseif b.age > LATE_AFTER then
-      b.left, wasLate = b.left + math.ceil(b.left * cfg.interest / 100), true
-      my.score = clamp(my.score - 4, 300, 850)
+    if b.age == cfg.lateAfter then
+      b.left, wasLate = b.left + cfg.lateFee, true
+      rate(-15, b.from .. ", a late bill")
+      notes[#notes + 1] = b.from .. " is late: $" .. cfg.lateFee .. " fee"
+      mail(b.from .. ": last reminder: " .. b.what, "This bill is late. We added $" .. cfg.lateFee .. ", it is $" .. b.left .. " now and grows every day.", "bank", "bills")
+    elseif b.age > cfg.lateAfter then
+      b.left, wasLate = math.max(b.left, math.min(MOST_OWED, b.left + math.ceil(b.left * cfg.interest / 100))), true      -- it stops growing: past the largest whole number the day could not be counted
+      rate(-4, "bills that stay late")
     end
   end
-  if not wasLate then my.score = clamp(my.score + 3, 300, 850) end
+  if not wasLate then rate(3, "a day without a late bill") end
   if my.broke > 0 then my.broke = my.broke - 1 end
   -- investments: the game's own days are the market's days, as far as they were lived and not slept away
   local profit, lived = 0, M and M.lived() or 1
@@ -528,10 +607,22 @@ local function newDay()
       mail("Bank: your fixed deposit is ready", string.format("%d dollars have become %d. The money is in your savings now.", t.amount, t.now // 1), "invest", "fund:savings")
     end
   end
-  if my.gunDays > 0 then
-    my.gunDays = my.gunDays - 1
-    if my.gunDays == 0 then
-      my.since.gun, my.fake.gun = my.days, nil
+  if P or my.gunDays > 0 then
+    local what
+    if not P then
+      my.gunDays = my.gunDays - 1
+      if my.gunDays == 0 then what, my.since.gun, my.fake.gun = "granted", my.days, nil end
+    elseif not keeper() then                      -- else the wallet counts the days
+      local p = permit()
+      what = P.day(p, past())
+      if what then keep(p, true) end
+    end
+    if what == "back" then
+      local subject, text, notice = P.back()
+      book("gun permit valid again")
+      mail("Motor vehicle office: " .. subject, text, "papers", "licence:gun")
+      vh.notify(notice)
+    elseif what == "granted" then
       book("gun permit granted")
       mail("Motor vehicle office: your gun permit", "Your past was checked and nothing speaks against it. The permit is in your Licences.", "papers", "licence:gun")
       vh.notify("Motor vehicle office: your gun permit is granted")
@@ -550,18 +641,17 @@ local function newDay()
     end
   end
   local income = M and M.taxable() or my.inToday
-  local tax = round(income * cfg.tax / 100)
-  if tax > 0 then
+  local tax = M and M.X.newDay(income) or round(income * cfg.tax / 100)
+  if tax > 0 and not M then
     table.insert(my.assessed, 1, {day = my.days, income = math.floor(income), rate = cfg.tax, tax = tax})
     my.assessed[4] = nil
     bill("Leonida tax office", string.format("%d %% of $%d", cfg.tax, income), tax)
-    if M then M.taxed(tax) end
   end
   local L, day = life(), my.days % 7              -- the week: every bill has its day
   local month = monthly()
   local time = month and "one month" or "one week"
   local food = round(L[2] * f)
-  if food > 0 then bill("Living costs", "food and phone", food) end
+  if food > 0 and (not vh.better or not vh.better.open or vh.better.open("job")) then bill("Living costs", "food and phone", food) end
   local home = ownHome()
   local flat = home > 0 or not my.noflat
   if (day == 0 or month) and rents() then bill("Landlord", "rent, " .. time, round(L[3] * f)) end
@@ -615,7 +705,7 @@ local function borrow(at)                         -- at: chosen on the phone, el
   if amount > limit() then
     return vh.notify("Bank: with a credit score of " .. my.score .. " you get " .. (limit() > 0 and "$" .. limit() .. " at most" or "nothing"))
   end
-  local ok, why = vh.cash_add(amount)
+  local ok, why = vh.cash_add(amount, "Loan")
   if not ok then return vh.notify("Bank: not paid out - " .. tostring(why)) end
   mine(amount)
   my.loan = {left = amount, rate = rateNow(), days = LOAN_DAYS, amount = amount}
@@ -627,15 +717,18 @@ end
 local function repay()
   if not my or not my.loan then return vh.notify("Bank: you have no loan") end
   local left = my.loan.left
-  local ok, why = vh.cash_take(left)
+  local ok, why = vh.cash_take(left, "Loan paid back")
   if not ok then return vh.notify("Bank: not paid - " .. tostring(why)) end
   mine(-left)
-  my.loan, my.score = nil, clamp(my.score + 10, 300, 850)
+  my.loan = nil
+  rate(10, "a loan paid back early")
   book("loan paid back, $" .. left)
   vh.notify("Bank: your loan is paid back")
   save()
 end
 local function insure(car, on)                    -- health or car insurance, on or off
+  local no = car and on and M and M.W and M.W.why()
+  if no then return vh.notify("Car insurance: " .. no:sub(1, 1):lower() .. no:sub(2)) end
   if car then my.carInsured = on else my.insured = on end
   if not on then my.signed[car and "carins" or "health"] = nil
   elseif car then contract("carins", "Car insurance", "your policy", "All cars registered in your name are insured from today.")
@@ -648,10 +741,11 @@ local function invest()
   local f, amount = FUNDS[cfg.fund], AMOUNTS[cfg.amount]
   if my.frozen > 0 then return vh.notify("Bank: frozen for " .. my.frozen .. " more days") end
   if owe() > 0 then return vh.notify("Bank: pay your open bills first") end
-  local ok, why = vh.cash_take(amount)
+  local ok, why = vh.cash_take(amount, f.name)
   if not ok then return vh.notify("Bank: not paid in - " .. tostring(why)) end
   mine(-amount)
   my.put[f.id] = my.put[f.id] + amount
+  if receipts then receipts.bought("fund", amount, f.name, {id = f.id, sum = amount}) end
   book(f.name .. ": $" .. amount .. " paid in")
   vh.notify(string.format("Bank: $%d in %s, now $%d", amount, f.name, my.put[f.id] // 1))
   paidIn(amount)
@@ -663,31 +757,35 @@ local function cashOut()
   if my.frozen > 0 then return vh.notify("Bank: frozen for " .. my.frozen .. " more days") end
   local amount = math.floor(math.min(AMOUNTS[cfg.amount], 5000, my.put[f.id]))   -- the game pays in $5,000 at a time
   if amount < 1 then return vh.notify("Bank: there is nothing in " .. f.name) end
-  local ok, why = vh.cash_add(amount)
+  local ok, why = vh.cash_add(amount, f.name)
   if not ok then return vh.notify("Bank: not paid out - " .. tostring(why)) end
   mine(amount)
   my.put[f.id] = my.put[f.id] - amount
+  if receipts then receipts.sold("fund", amount, f.name, {id = f.id, sum = -amount}) end
   book(f.name .. ": $" .. amount .. " paid out")
   vh.notify(string.format("Bank: $%d from %s, $%d left", amount, f.name, my.put[f.id] // 1))
   save()
 end
 local function bankrupt()
   if not my then return end
-  local all = owe() + (my.loan and my.loan.left or 0)
+  local all = M and M.C.debts() or owe() + (my.loan and my.loan.left or 0)
   if my.sent then return vh.notify("Economy: wait until your transfer has arrived") end
   if all < 2000 then return vh.notify("Economy: bankruptcy is for debts of $2,000 or more, you have $" .. all) end
   local cash = vh.cash()
   if not cash then return vh.notify("Economy: your wallet can't be read just now") end
   cash = math.floor(math.min(cash, 20000))
   if cash > 0 then
-    local ok, why = vh.cash_take(cash)
+    local ok, why = vh.cash_take(cash, "Bankruptcy")
     if not ok then return vh.notify("Economy: not now - " .. tostring(why)) end
     mine(-cash)
   end
   for _, b in ipairs(my.bills) do settled(b) end
-  my.bills, my.loan, my.score, my.broke = {}, nil, 300, 10
+  my.bills, my.loan, my.broke = {}, nil, 10
+  rate(300 - my.score, "bankruptcy")
+  my.rates, my.plan, my.force, my.garnish = nil, nil, 0, 0
   for _, f in ipairs(FUNDS) do my.put[f.id] = 0 end
   my.stock, my.terms = {}, {}
+  if M then M.L.broke() end
   book("bankruptcy: $" .. all .. " of debt gone, and $" .. cash .. " from your wallet")
   vh.notify("Economy: you are bankrupt. The debts are gone, so is your cash, and no bank trusts you for ten days")
   save()
@@ -697,6 +795,16 @@ end
 -- ---------------------------------------------------------------------------------------------------- car and licence
 local test                                        -- a test: {kind, car, till, way, last, speed}
 local function calm() local p = me(); return p and (n("PLAYER::GET_PLAYER_WANTED_LEVEL", p) or 0) == 0 end
+local function registerKey(key, name)            -- one you sit in, or one you have bought
+  if my.cars[key] or carCount() >= 20 then return false end
+  my.cars[key] = name
+  bill("Motor vehicle office", "registration", REGISTER)
+  contract("car:" .. key, "Motor vehicle office", "your registration", "The car is registered in your name.")
+  vh.notify("Motor vehicle office: " .. name .. " is registered, $" .. REGISTER)
+  save()
+  say()
+  return true
+end
 local function register()
   local v = my and carOf()
   if not v then return vh.notify("Motor vehicle office: sit in the car you want to register") end
@@ -704,12 +812,7 @@ local function register()
   if my.cars[key] then return vh.notify("Motor vehicle office: this car is registered already") end
   if n("VEHICLE::IS_VEHICLE_STOLEN", v) then return vh.notify("Motor vehicle office: this car is reported stolen") end
   if carCount() >= 20 then return vh.notify("Motor vehicle office: 20 cars are the limit") end
-  my.cars[key] = tostring((vh.model_name(vh.model_key(v))) or "car")
-  bill("Motor vehicle office", "registration", REGISTER)
-  contract("car:" .. key, "Motor vehicle office", "your registration", "The car is registered in your name.")
-  vh.notify("Motor vehicle office: " .. my.cars[key] .. " is registered, $" .. REGISTER)
-  save()
-  say()
+  registerKey(key, tostring((vh.model_name(vh.model_key(v))) or "car"))
 end
 local function unregister()
   local v = my and carOf()
@@ -743,12 +846,55 @@ local function startTest(kind)
   vh.notify(M and cfg.rules and "Driving test: two minutes, at least 800 m. Mind the speed limit, red lights and your lane, three mistakes are too many. At the end you park"
             or "Driving test: drive for two minutes, at least 800 m, without a crash, not too fast and without the police")
 end
+local function gunWhy()                           -- why you cannot apply for the gun permit now
+  local fines = false
+  for _, b in ipairs(my.bills) do fines = fines or b.from == "Police" end
+  if P then return P.against(permit(), {wanted = not calm(), fines = fines, record = past()}) end
+  return fines and "Pay your fines first" or not calm() and "Not while the police are after you" or nil
+end
 local function applyGun()
   if not my or my.since.gun and not my.fake.gun or my.gunDays > 0 then return end
+  if keeper() then return vh.notify("Motor vehicle office: apply for the gun permit in your wallet") end
+  local why = gunWhy()
+  if why then return vh.notify("Motor vehicle office: " .. why) end
   bill("Motor vehicle office", "gun permit", LICENCES.gun.fee)
-  my.gunDays = 1
+  if P then local p = permit(); p.check = 1; keep(p, true) else my.gunDays = 1 end
   save()
   vh.notify("Motor vehicle office: we check your past. You hear from us with the next accounting")
+end
+if P then
+  local function heard(event, v)                  -- the wallet, or Gun permits, says how the permit stands; what is newer counts
+    if type(v) ~= "table" or type(v.permit) ~= "table" then return end
+    if event == "gun_law" then P.hear(v, vh.ticks()) end
+    kept, keptAt = P.read(v.permit), vh.ticks()
+    if not my or v.permit.who ~= whose then return end
+    local p, other = P.join(permit(), P.read(v.permit))
+    if other then keep(p); save() end
+    if v.off == true then kept = nil end           -- the last word of Gun permits: we go on alone
+  end
+  vh.on("licence", heard)
+  vh.on("gun_law", heard)
+  local function withdraw(v)
+    local p = permit()
+    local how = P.suspend(p, v.suspend, v.why)
+    if not how then return end
+    keep(p, true)
+    if how == "letter" then
+      local subject, text, notice = P.withdrawn(p)
+      book("gun permit withdrawn for " .. p.hold .. " days")
+      mail("Motor vehicle office: " .. subject, text, "papers", "licence:gun")
+      vh.notify(notice)
+    end
+    save()
+    say()
+  end
+  vh.on("licence_set", function(_, v)             -- the court or the police take it away; the driving licence goes by points here
+    if type(v) ~= "table" or v.kind ~= "gun" or not my or vh.has("mission") and vh.mission() == true then return end
+    if P.runs(vh.ticks()) then return end
+    if not keeper() then return withdraw(v) end
+    local heard, of = keptAt, whose               -- the wallet does it and says so, at the latest after ten seconds. Not a word: it was just switched off
+    vh.after(12000, function() if my and whose == of and keptAt == heard then kept = nil; withdraw(v) end end)
+  end)
 end
 local function endTest(ok, why)
   local kind = test and test.kind or "car"
@@ -817,6 +963,10 @@ vh.on("forged", function(_, v)
   local what = sender(v)
   if what == "car" and not (my.licence and my.suspended == 0) then
     my.licence, my.points, my.suspended, my.since.car, my.fake.car = true, 0, 0, my.days, true
+  elseif what == "gun" and P then
+    local p = permit()
+    if keeper() or not P.forged(p) then return end
+    keep(p, true)
   elseif what == "gun" and not my.since.gun then my.since.gun, my.gunDays, my.fake.gun = my.days, 0, true
   else return end
   vh.log("economy: a forged paper: " .. what)
@@ -825,8 +975,9 @@ vh.on("forged", function(_, v)
 end)
 vh.on("forged_found", function(_, v)
   local what = sender(v)
-  if not what or not my.fake[what] then return end
-  my.fake[what], my.since[what] = nil, nil
+  if not what or not my.fake[what] or what == "gun" and keeper() then return end      -- the wallet takes it away and tells us
+  if what == "gun" and P then local p = permit(); p.fake = false; keep(p, true)
+  else my.fake[what], my.since[what] = nil, nil end
   if what == "car" then my.licence, my.points = false, 0 end
   book(LICENCES[what].name:lower() .. " taken away, it was forged")
   if not (M and M.school()) then mail("Motor vehicle office: a forged paper", "The " .. LICENCES[what].name:lower() .. " you showed was never issued by us. It has been destroyed. The real one is still to be had, the usual way.", "papers", "licence:" .. what) end      -- else the school writes
@@ -853,7 +1004,7 @@ vh.on("homes", function(_, v) homes, homesAt = type(v) == "table" and tonumber(v
 local policeAt = -99999                           -- Police Supremacy checks papers itself
 vh.on("police_supremacy", function() policeAt = vh.ticks() end)
 vh.on("wanted_changed", function(_, v)
-  if not my or not cfg.duty or type(v) ~= "table" or (v.was or 0) > 0 or (v.level or 0) < 1 or vh.ticks() - policeAt < 15000 then return end
+  if not my or not cfg.duty or type(v) ~= "table" or (tonumber(v.was) or 0) > 0 or (tonumber(v.level) or 0) < 1 or vh.ticks() - policeAt < 15000 then return end
   if my.days == papersFine or not carOf() or not drives(carOf()) then return end      -- once a day is enough
   local p, sum, t = papers(), 0, {}
   local kind = vehicleKind(carOf())
@@ -875,44 +1026,13 @@ end)
 
 -- ---------------------------------------------------------------------------------------------------- the clock
 local function away() return n("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS") or n("CAM::IS_SCREEN_FADED_OUT") end
-local function clock() return n("CLOCK::GET_CLOCK_DAY_OF_MONTH") * 1440 + n("CLOCK::GET_CLOCK_HOURS") * 60 + n("CLOCK::GET_CLOCK_MINUTES") end
--- The card beside the phone. The game's own banking app has no place for a mod (docs: RECHERCHE-BANKING-APP), so it is drawn.
-local phone, nextPhone, phoneBad = false, 0, false
-local function phoneOut(now, ped)                -- -1: put away (seen in the game)
-  if phoneBad or now < nextPhone then return phone end
-  nextPhone = now + 300
-  local ok, state = pcall(n, "_UNNAMED::_0xA0567FFC02A30D36", ped)
-  phoneBad = not ok
-  phone = ok and math.type(state) == "integer" and state >= 0
-  return phone
+-- The minute of the month, and the month. A clock that stands earlier than a second ago is another save or the story: no time has passed.
+local function clock()
+  return n("CLOCK::GET_CLOCK_DAY_OF_MONTH") * 1440 + n("CLOCK::GET_CLOCK_HOURS") * 60 + n("CLOCK::GET_CLOCK_MINUTES"), (n("CLOCK::GET_CLOCK_YEAR") or 0) * 12 + (n("CLOCK::GET_CLOCK_MONTH") or 0)
 end
-local function card(now)
-  if not (cfg and cfg.card and my and vh.has("draw_text") and vh.has("draw_rect")) then return end
-  local ped = me()
-  if not ped or not phoneOut(now, ped) then return end
-  local function sum(v) return v and "$" .. string.format("%d", v):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^(%-?),", "%1") or "-" end
-  local theirs, at = false, nil                   -- the menu's Money widget has wallet and bank: it comes up now, and only the bills stand here, beside it
-  if vh.has("shown") then theirs, at = vh.shown("money", true) end
-  local rows = {{"Open bills", owe() == 0 and "none" or sum(owe())}, {"Next accounting", (1440 - minutes) // 60 .. " h"}}
-  if not theirs then table.insert(rows, 1, {"Wallet", sum(vh.cash())}) table.insert(rows, 2, {"Bank", vh.has("bank") and sum(vh.bank()) or "-"}) end
-  if my.loan then rows[#rows + 1] = {"Loan", sum(my.loan.left)} end
-  if my.frozen > 0 then rows[#rows + 1] = {"Account", "frozen, " .. my.frozen .. " d"} end
-  local x, y, w, line = 0.015, 0.36, 0.150, 0.026
-  if theirs and at then x, y = at.x > 0.5 and at.x - w - 0.006 or at.x + at.w + 0.006, math.min(at.y, 0.95 - #rows * line) end
-  vh.draw_rect(x, y, w, 0.040 + #rows * line, 0x14161CD8)
-  vh.draw_rect(x, y, 0.002, 0.040 + #rows * line, 0xFF5FA2FF)
-  vh.draw_text(theirs and "Bills" or "Your money", x + 0.010, y + 0.009, 0.019, 0xFFFFFFFF, 0)
-  for i, r in ipairs(rows) do
-    vh.draw_text(r[1], x + 0.010, y + 0.012 + i * line, 0.016, 0xB9BEC9FF, 0)
-    vh.draw_text(r[2], x + w - 0.008, y + 0.012 + i * line, 0.016, 0xF2F2F7FF, 2)
-  end
-end
-vh.on_frame(function()
-  local now = vh.ticks()
-  card(now)
-  if test and test.spot and vh.has("draw_arrow3d") then vh.draw_arrow3d(test.spot.x, test.spot.y, test.spot.z, math.deg(test.spot.a), {size = 1.2, color = "amber"}) end
-  if now < nextTick then return end
-  nextTick = now + 1000
+files.card = files.card and files.card(vh, {      -- the small card beside the phone
+  me = me, owe = owe, my = function() return my end, minutes = function() return minutes end, wanted = function() return cfg and cfg.card end})
+local function look(now)                          -- once a second
   local ped = me()
   if not ped then return end
   load(ped)
@@ -925,16 +1045,17 @@ vh.on_frame(function()
     end
     return
   end
-  local t = clock()
-  local passed = lastClock and t - lastClock or 0
-  if passed < -1440 then passed = passed % 1440 end    -- the first of a month
-  lastClock = t
+  local t, month = clock()
+  local passed = lastClock and t - lastClock[1] or 0
+  if lastClock and month ~= lastClock[2] then passed = month == lastClock[2] + 1 and passed < 0 and passed % 1440 or 0 end    -- the first of a month
+  lastClock = lastClock or {}
+  lastClock[1], lastClock[2] = t, month
   if passed > 0 and passed <= 1440 then
     local hours = (minutes + passed) // 60 - minutes // 60
     minutes = minutes + passed
     if hours > 0 then trade(hours); if M then M.hours(hours) end end
   end
-  if away() then seenCash, readCash = nil, nil; return end               -- a load may bring another save's money
+  if away() then seenCash, readCash, notary.dark = nil, nil, now; return end      -- a load may bring another save's money
   if minutes >= 1440 then
     minutes = minutes - 1440
     vh.store.set("minutes", minutes)
@@ -953,6 +1074,14 @@ vh.on_frame(function()
     if moving or my.sent then b = seenBank or b end             -- our own booking is neither income nor spending
     if seenCash and (c ~= seenCash or b ~= seenBank) then
       local dc, db = c - seenCash, b - seenBank
+      local gone, last = notary.gone, notary.last          -- a booking that waited counts as in the wallet, and leaves it when it is given up: nobody bought anything (2026-12-28: $211 of tax)
+      if gone and dc ~= ours and dc == gone.sum and now <= gone.till then
+        dc, notary.gone = 0, nil
+        if last and last.sum == -gone.sum and now - last.at < 90000 then
+          if last.sum > 0 then my.inToday = math.max(0, my.inToday - last.sum) else my.outToday = math.max(0, my.outToday + last.sum) end
+        end
+      end
+      if dc ~= 0 then notary.last = {sum = dc, at = now} end
       if dc * ours > 0 then                              -- our own bookings arrive a moment later: neither income nor spending
         local part = math.abs(dc) < math.abs(ours) and dc or ours
         ours, dc = ours - part, dc - part
@@ -964,7 +1093,8 @@ vh.on_frame(function()
         local part = now <= s.till and math.min(s.sum, math.abs(change)) or 0
         s.sum = now <= s.till and s.sum - part or 0
         if change > 0 then
-          change, db = change - part, db - part
+          local bank = math.min(part, math.max(db, 0))      -- what came into the wallet comes off the wallet: a fare given back looked like money out of a machine, with its fee
+          change, db, dc = change - part, db - bank, dc - (part - bank)
           if M then M.skip(part) end
         else change = change + part end
       end
@@ -974,11 +1104,20 @@ vh.on_frame(function()
       if dc > 0 and db < 0 and cfg.fees then extra("Bank", "Cash machine fee", MACHINE_FEE) end
     end
     seenCash, seenBank = c, b
+    if M then M.L.steady(c, b, ours ~= 0 or my.sent ~= nil or moving ~= nil or fresh) end
     if not fresh then my.seen = b end                           -- fresh: still the account before the load, freezeTick compares with it
   end
   if my.auto and now >= nextCollect and ours == 0 then nextCollect = now + 8000; collect(cfg.keep, false) end
   if now >= nextSay then nextSay = now + 3000; leaseCheck(now); say() end
   if now >= nextSave then nextSave = now + 60000; vh.store.set("minutes", minutes); save() end
+end
+vh.on_frame(function()
+  local now = vh.ticks()
+  if files.card then files.card(now) end
+  if test and test.spot and vh.has("draw_arrow3d") then vh.draw_arrow3d(test.spot.x, test.spot.y, test.spot.z, math.deg(test.spot.a), {size = 1.2, color = "amber"}) end
+  if now < nextTick then return end
+  nextTick = now + 1000
+  look(now)
 end)
 -- A home bought or sold went through a notary: neither shopping nor income, and nobody asks where the money comes from.
 vh.on("untaxed", function(_, v)
@@ -987,6 +1126,10 @@ vh.on("untaxed", function(_, v)
   local s = a > 0 and notary.came or notary.went
   s.sum, s.till = (vh.ticks() <= s.till and s.sum or 0) + math.abs(a), vh.ticks() + 30000
 end)
+vh.on("ledger_new", function(_, v)                 -- given up: the wallet goes back to what it was before
+  local sum = type(v) == "table" and v.pot == "cash" and v.why == "did not go through" and math.tointeger(tonumber(v.sum))
+  if sum and sum ~= 0 then notary.gone = {sum = sum, till = vh.ticks() + 10000} end
+end)
 vh.on("bill", function(_, v)
   if type(v) ~= "table" then return end
   local ped = me()
@@ -994,6 +1137,7 @@ vh.on("bill", function(_, v)
   bill(tostring(v.from or "Somebody"):sub(1, 40), tostring(v.what or "a bill"):sub(1, 60), v.amount, v.kind, v.offence)
 end)
 vh.on("player_spawned", function()                 -- a load, a new body or back from the clinic: what is on its way still counts
+  notary.dark = vh.ticks()
   local ped = me()
   if ped then load(ped) end                        -- another character: settled with what was seen of the old one
   test, fresh = nil, true
@@ -1001,17 +1145,32 @@ vh.on("player_spawned", function()                 -- a load, a new body or back
   strict, sentTill = true, vh.ticks() + 15000
   if moving then moving.strict, moving.till = true, vh.ticks() + 15000 end
 end)
-vh.on_stop(function()                            -- switched off: nobody keeps your money
+-- Switched off: nobody keeps your money. But this also runs when the menu ends every mod after a load, to start it with the store of that
+-- save: what the bank held before the load is not owed to the account of the save that was loaded. The menu says which it is. One from
+-- before 2026-12-26 does not: there nothing is paid for half a minute after a black screen or a new body. It stays held and comes when
+-- Economy runs again.
+local function ended(why)
+  if why == "load" or why == "undo" or why == "fresh" then      -- another save, with an account and a store of its own: nothing of this one is settled, said or written there
+    return vh.log("economy: another save was loaded (" .. why .. ")" .. (my and my.held > 0 and ", " .. my.held .. " held in the game before it" or ""))
+  end
   if my then finish() end
-  if my and my.held > 0 and vh.has("bank_add") and vh.bank_add(math.min(2000000, my.held)) then
+  local load = why == nil and vh.ticks() - (notary.dark or -1e9) < LOAD_NEAR
+  if load and my and my.held > 0 then vh.log("economy: ended just after a load or a new body, " .. my.held .. " stays held")
+  elseif my and my.held > 0 and vh.has("bank_add") and vh.bank_add(math.min(2000000, my.held), "Paid back by the bank") then
     vh.log("economy: switched off, " .. my.held .. " paid back")
     my.returned, my.held = math.min(2000000, my.held), math.max(0, my.held - 2000000)
+    my.took = math.min(my.took, my.held)
     shift({}, my.returned)
   end
-  if my and my.held > 0 then vh.notify("Bank: $" .. my.held .. " could not be paid back yet. It comes when Economy is on again") end
+  if my and my.held > 0 and not load then vh.notify("Bank: $" .. my.held .. " could not be paid back yet. It comes when Economy is on again") end
+  -- Deposits and shares are the player's own money, and this end may be a load, the end of the game or a switch: paying them out here would
+  -- sell everything at each of them. They stay in the store, earn and lose nothing while the part is off (the clock counts no day it did not
+  -- see), and are there when it is on again. Said once, so that nothing waits unseen.
+  if my and not load and invested() >= 1 then vh.notify("Economy is off: $" .. math.floor(invested()) .. " in deposits and shares stay yours. They stand still until it is on again") end
   vh.store.set("minutes", minutes)
   save()
-end)
+end
+vh.on_stop(function(why) ended(why) end)
 
 -- ---------------------------------------------------------------------------------------------------- page
 local page = vh.page("Economy & money balancer")
@@ -1026,6 +1185,8 @@ page:status("Best job so far", function() return M and M.measured() or "-" end)
 if makeMore then
   page:action("Money at a glance", function() vh.open_page("Money at a glance") end)
   page:help("What came from where, what it went for, what an hour of work brings, and how far the next goal is.")
+  page:action("Account book", function() vh.open_page("Account book") end)
+  page:help("In testing. Every booking of every mod, your money in four pots, and whether it fits after loading a save.")
 end
 page:status("Credit score", function()
   if not my then return "-" end
@@ -1037,8 +1198,28 @@ for i = 1, 4 do
   page:status(i == 1 and "Oldest" or "Bill " .. i, function()
     local b = my and my.bills[i]
     if i == 4 and my and #my.bills > 4 then return #my.bills - 3 .. " more" end
-    return b and b.from .. ", " .. b.what .. ": $" .. b.left .. (b.age >= LATE_AFTER and " (late)" or "") or "-"
+    return b and b.from .. ", " .. b.what .. ": $" .. b.left .. (b.age >= cfg.lateAfter and " (late)" or "") or "-"
   end)
+end
+-- Bills that wait in other parts. Where Economy does not take a part's bills (bills.lua of Injuries, Hospital, Bleeding out, Hardcore and
+-- City services), a bill the game refused to book waits in that part and is tried again there. Each says how many wait and their sum:
+-- event "bills_waiting" {from, count, sum}. Shown here, no more: nothing of it is owed to Economy. A part that says count 0, or nothing
+-- for three minutes, is off the row.
+do
+  local waiting, QUIET = {}, 180000               -- from -> {count, sum, at}
+  vh.on("bills_waiting", function(_, v)
+    if type(v) ~= "table" or type(v.from) ~= "string" or v.from == "" then return end
+    local count, sum = math.floor(tonumber(v.count) or 0), math.floor(tonumber(v.sum) or 0)
+    waiting[v.from:sub(1, 40)] = count > 0 and {count = count, sum = math.max(0, sum), at = vh.ticks()} or nil
+  end)
+  page:status("Bills that wait in other parts", function()
+    local names = {}
+    for from, w in pairs(waiting) do if vh.ticks() - w.at > QUIET then waiting[from] = nil else names[#names + 1] = from end end
+    table.sort(names)
+    for i, from in ipairs(names) do names[i] = from .. ": " .. waiting[from].count .. ", $" .. waiting[from].sum end
+    return #names == 0 and "none" or table.concat(names, " · ")
+  end)
+  page:help("In testing. A bill of another part that the game did not book waits there and is tried again. Here you see how many and how much, by part.")
 end
 local lastRow = page:action("Pay what I can now", function() if my then collect(0, true) end end)
 page:help("It is also done by itself every few seconds, down to what you keep. Only the wallet is used, never the bank account.")
@@ -1055,7 +1236,14 @@ local LIST = {
   {id = "life", label = "Lifestyle", section = "What life costs", options = LIFENAMES, default = 3, help = "A day and rent a week: Drifter $20 and none, Modest $25 and $180, Comfortable $60 and $650, Luxury $200 and $2,400. Food and phone every day of the game; rent, electricity and water once a week. With a home of your own there is property tax instead of rent."},
   {id = "sales", label = "Sales tax", min = 0, max = 20, step = 1, default = 7, unit = "%", help = "Prices are without it, as in America. After each purchase it is taken on top, on its own."},
   {id = "tax", label = "Income tax", min = 0, max = 50, step = 5, default = 10, unit = "%", help = "On what you earned that day. Money you only take out of the bank does not count."},
+  {id = "bands", label = "Income tax in bands", default = firstBalance == 2, help = "In testing. In place of the one rate: 8 % up to $5,000 of a day's income, then 12 % up to $12,000, 18 % up to $25,000, and 24 % on what is above."},
+  {id = "how", label = "How your income is taxed", options = {"Once a day", "Employed", "Self-employed"}, default = 1, help = "In testing. Employed: the tax comes off each wage at once. Self-employed: you put it aside yourself and pay every seventh day."},
+  {id = "compare", label = "Compare after loading", default = true, help = "In testing. The money of a loaded save against the account book. Is something missing or too much, you are asked once what it was. It never books anything."},
+  {id = "wash", label = "The laundrette takes money", default = true, help = "In testing. Unexplained cash comes back into the account a day later, less a fifth. Sometimes the police are quicker."},
+  {id = "audits", label = "The tax office asks questions", default = true, help = "In testing. Who rounds up a tax return may be asked for three receipts, on the phone or at a counter. Off: only a letter and the bill."},
   {id = "interest", label = "Interest on late bills, a day", min = 0, max = 10, step = 1, default = 2, unit = "%"},
+  {id = "lateAfter", label = "A bill is late after", min = 2, max = 7, step = 1, default = 2, unit = "days"},
+  {id = "lateFee", label = "Fee for a late bill", min = 0, max = 100, step = 5, default = 15, unit = "$"},
   {id = "balance", label = "Money balance", section = "Balance", options = {"As before", "Balanced", "Strict"}, default = firstBalance, help = "Balanced: an hour of ordinary work brings $4,000 at first and up to $11,000 in the highest rank, and each day of the game costs what a month does. Strict: a third less, and dearer. Races pay as ever."},
   {id = "level", label = "Price level", min = 25, max = 400, step = 25, default = 100, unit = "%", help = "Living costs and insurance."},
   {id = "grow", label = "Dearer the richer I am", default = true, help = "Only with the balance as before. With $10,000 half as much again, with $100,000 twice, at most three times: money keeps its worth."},
@@ -1071,6 +1259,7 @@ local LIST = {
   {id = "fees", label = "Bank fees", section = "Bank and insurance", default = true, help = "$3 at a cash machine, $12 a week for the account (free from $1,500 in the bank)."},
   {id = "watch", label = "Bank looks at deposits", options = {"Never", "Normal", "Strict"}, default = 2, help = "From $10,000 at once, or several just below it, a deposit is reported. Too much of it: investments and loans are frozen for three days."},
   {id = "collector", label = "A debt collector comes in person", default = true, help = "When a bill is four days old, on foot and at most once a day. You can pay, take instalments, or walk away."},
+  {id = "force", label = "Debts are collected in steps", default = true, help = "In testing. For bills that stay late: a letter, a third of each wage, the savings, at last a car. Never your home, and it stops when nothing is late."},
   {id = "loan", label = "Loan", options = LOANNAMES, default = 2},
 }
 cfg = page:settings(LIST)
@@ -1116,11 +1305,12 @@ page:action("Pay the last held money back again", function()
   if not my then return end
   local b = vh.has("bank") and vh.bank()
   if my.returned < 1 or my.held > 0 or not b or b >= my.returned then return vh.notify("Bank: nothing is missing") end
-  my.held, my.returned = my.returned, 0
+  my.held, my.returned, my.again = my.returned, 0, true
+  my.took = my.held
   save()
   vh.notify("Bank: $" .. my.held .. " comes back in a moment")
 end)
-page:help("Only after you loaded a save from the time of the freeze: there the account is still empty.")
+page:help("Only after you loaded a save from the time of the freeze: there the account is still empty. It works once.")
 page:action("Test: freeze the account", function()
   if my and my.frozen == 0 then my.frozen, nextMove = FROZEN_DAYS, 0; if M then M.frozen(0) end; save(); vh.notify("Bank: frozen for " .. FROZEN_DAYS .. " days") end
 end)
@@ -1133,11 +1323,16 @@ page:section("Try it")
 page:action("Test: a bill of $25", function() if my then bill("Test", "a bill", 25) end end)
 page:action("Test: a day passes", function() if my then newDay() end end)
 
+local function testLeft()                        -- the seconds that are left and the way driven
+  local yards = vh.has("units") and vh.units() == "imperial"
+  return string.format(yards and "%d s, %d yd" or "%d s, %d m", math.max(0, (test.till - vh.ticks()) // 1000), test.way * (yards and 1.0936 or 1) // 1)
+end
+do                                                -- blocks: Lua allows 200 names in one file
 local carPage = vh.page("Car and licence")
 carPage:section("Licence and car")
 carPage:status("Driving licence", function()
   if not my then return "-" end
-  if test then return string.format("test: %d s, %d m", math.max(0, (test.till - vh.ticks()) // 1000), test.way // 1) end
+  if test then return "test: " .. testLeft() end
   return my.suspended > 0 and "suspended, " .. my.suspended .. " days" or my.licence and "yes, " .. my.points .. " points" or "none"
 end)
 carPage:status("This car", function()
@@ -1153,6 +1348,7 @@ carPage:help("Road tax is $12 a week for each car. A car is known by its model."
 carPage:action("Take this car off the register", unregister)
 carPage:action("Car insurance: take out or cancel", function()
   if not my then return end
+  if not my.carInsured and M and M.W and M.W.why() then return insure(true, true) end
   insure(true, not my.carInsured)
   vh.notify("Economy: car insurance " .. (my.carInsured and "on, $40 a week for each car, more with points" or "cancelled"))
 end)
@@ -1160,6 +1356,8 @@ end)
 carPage:action("Report a damage to the car insurance", function() if my and M then M.report() end end)
 carPage:help("Sit in the damaged car. An expert comes, looks at it and pays into your account. After that the premium is a quarter higher.")
 
+end
+do
 local bankPage = vh.page("Investments")
 bankPage:section("What you have")
 for _, f in ipairs(FUNDS) do bankPage:status(f.name, function() return my and string.format("$%d", my.put[f.id] // 1) or "-" end) end
@@ -1179,6 +1377,7 @@ bankPage:action("Pay in from my wallet", invest)
 bankPage:action("Pay out to my wallet", cashOut)
 bankPage:help("There is no limit to what you can have here. Out: $5,000 at a time, as much as the wallet takes. It is the mod's own account, not the one in the game's phone.")
 if makeMore then bankPage:info("Interest is for days you played: 40 minutes make a whole one. Sleeping through a week brings none.") end
+end
 
 -- ---------------------------------------------------------------------------------------------------- apps on the phone
 -- The menu's apps on the game's phone (vh.phone_app, 2026-12-22): the same money as above, to look at and to act on. What costs
@@ -1199,10 +1398,10 @@ end
 local function settle(b, sum)                    -- this bill, not the oldest
   for i, x in ipairs(my.bills) do
     if x == b then
-      b.left = b.left - sum
+      b.left, b.paid = b.left - sum, (b.paid or 0) + sum
       paidFor(b, sum)
       if b.left <= 0 then
-        if b.age < LATE_AFTER then my.score = clamp(my.score + 2, 300, 850) end
+        if b.age < cfg.lateAfter then rate(2, "bills paid in time") end
         settled(b)
         table.remove(my.bills, i)
       end
@@ -1218,7 +1417,7 @@ local function payWallet(b)
   if billOf(b.id) ~= b then return vh.notify("Bank: this bill is paid") end      -- or it is another character's
   local part = math.floor(math.min(b.left, vh.cash() or 0, 20000))
   if part < 1 then return vh.notify("Bank: there is no cash in your wallet") end
-  local ok, why = vh.cash_take(part)
+  local ok, why = vh.cash_take(part, b.from)
   if not ok then return vh.notify("Bank: not paid - " .. tostring(why)) end
   mine(-part)
   settle(b, part)
@@ -1258,25 +1457,65 @@ local function scoreWord() return my.score >= 740 and "excellent" or my.score >=
 local function frozenRow(p)
   if my.frozen > 0 then add(p, {kind = "text", tone = "warn", text = "Your account is frozen for " .. my.frozen .. " more days: the bank looks into your deposits. " .. (my.held > 0 and money(my.held) .. " is held and comes back." or "")}) end
 end
+-- The counter of an insurance office (Shops and counters, "counter_ask"): the same contracts as in the bank on your phone.
 local function insuranceRows(p)
   local price = monthly() and healthPrice() or PREMIUM
   add(p, {text = "Health insurance", sub = "$" .. price .. " a day, pays 80 % of medical bills", right = my.insured and "on" or "off", tone = my.insured and "good" or "quiet",
           confirm = my.insured and "Cancel the health insurance?" or "Take out health insurance for $" .. price .. " a day?", on = function() insure(false, not my.insured) end},
-         {text = "Car insurance", sub = "$40 a week for each car, more with points", right = my.carInsured and "on" or "off", tone = my.carInsured and "good" or "quiet",
+         {text = "Car insurance", sub = "$40 a week for each car, more with points", right = my.carInsured and "on" or "off", tone = my.carInsured and "good" or "quiet", why = not my.carInsured and M and M.W and M.W.why() or nil,
           confirm = my.carInsured and "Cancel the car insurance?" or "Take out car insurance for all your registered cars?", on = function() insure(true, not my.carInsured) end})
+  if M then M.C.coverRows(p) end
   if M and my.carInsured then
     add(p, {kind = "button", text = "Report a damage", why = M.claimWhy(), confirm = "Send for the expert? They look at the car you sit in.", on = M.report})
+    if M.W and M.W.now() > M.W.ASK then add(p, {kind = "text", tone = "warn", text = "You have reported a lot lately. The next expert will ask questions."}) end
+    if M.careful() then add(p, {kind = "text", tone = "good", text = "You drive carefully: 15 % off your car insurance."}) end
     if my.claims > 0 then add(p, {kind = "text", tone = "quiet", text = "Your premium is " .. my.claims * 25 .. " % higher after what you reported. It goes down again week by week." .. (M.monthly() and " Each claim still on record takes a fifth off the next one." or "")}) end
   end
 end
+vh.on("counter_ask", function(_, v)
+  if type(v) ~= "table" or v.kind ~= "insurance" or not my then return end
+  local rows, items = {}, {}
+  insuranceRows(rows)
+  for i, r in ipairs(rows) do items[i] = {kind = r.kind, text = r.text, sub = r.sub, right = r.right, tone = r.tone, why = r.why, confirm = r.confirm, act = r.on and "row:" .. r.text or nil, leave = r.kind == "button" or nil} end
+  vh.emit("counter", {from = "economy", kind = "insurance", name = "Insurance", items = items})
+end)
+vh.on("counter_do", function(_, v)
+  if type(v) ~= "table" or v.from ~= "economy" or not my then return end
+  local rows = {}
+  insuranceRows(rows)
+  for _, r in ipairs(rows) do
+    if r.on and v.act == "row:" .. r.text and not r.why then
+      r.on()
+      return r.kind ~= "button" and vh.emit("counter_said", {from = "economy", text = r.right == "on" and "Cancelled. I hope you know what you are doing." or "Signed. You are covered from today.", ok = true}) or nil
+    end
+  end
+end)
 
 if makeMore then
-  M = makeMore(vh, stage(vh, "economy"), {n = n, money = money, cfg = cfg, my = function() return my end, LIFE = LIFE, PREMIUM = PREMIUM, ARRIVED = ARRIVED, market = function() return market end,
+  local S = stage(vh, "economy")
+  TAXES.day = S.day
+  receipts = receipts(vh, "economy", S, {
+    fund = {undo = function(d) if not my then return false end my.put[d.id] = math.max(0, (my.put[d.id] or 0) - d.sum); save() end},
+    term = {has = function(d) for _, t in ipairs(my and my.terms or {}) do if t.no == d.no then return true end end return false end, undo = function(d)
+      for i, t in ipairs(my.terms) do if t.no == d.no then table.remove(my.terms, i); my.signed["term" .. t.no] = nil; return save() end end
+    end},
+    share = {undo = function(d)
+      if not my then return false end
+      local h = my.stock[d.id] or {count = 0, paid = 0}
+      h.count, h.paid = h.count - d.count, math.max(0, h.paid - d.paid)
+      my.stock[d.id] = h.count > 1e-6 and h or nil
+      save()
+    end},
+  })
+  M = makeMore(vh, S, {who = function() return who end, whose = function() return whose end, rate = rate, extra = extra, contract = contract, registerKey = registerKey, REGISTER = REGISTER, invested = invested, settled = settled, fromAccount = fromAccount, rateNow = rateNow, n = n, money = money, cfg = cfg, my = function() return my end, LIFE = LIFE, PREMIUM = PREMIUM, ARRIVED = ARRIVED, market = function() return market end,
     book = book, release = release, mail = mail, mine = mine, bill = bill, payOff = payOff, owe = owe, save = save, say = say, transfer = transferStart, level = level, ownHome = ownHome, carCount = carCount,
     carOf = carOf, carKey = carKey, drives = drives, busy = function() return paying() or ours ~= 0 end,
+    whyAccount = function(sum) local b = account() return my.frozen > 0 and "The account is frozen" or (not b or b < sum + 1) and "Not enough in the account" or nil end,
+    allFromAccount = function() local list, sum = allBills() return fromAccount(sum, {kind = "bills", list = list}) end,
     distance = function(m) return vh.has("units") and vh.units() == "imperial" and string.format("%.1f miles", m / 1609) or string.format("%.1f km", m / 1000) end})
 end
 if M and M.G then M.G.menu(vh.page("Money at a glance")) end
+if M then M.L.menu(vh.page("Account book")) end
 local loanAt                                      -- the loan chosen on the phone; before that as on the page
 local function bankView(path)
   if not my then return {title = "Bank", WAIT} end
@@ -1286,16 +1525,16 @@ local function bankView(path)
     if not b then return {title = "Bills", {kind = "text", text = "This bill is paid."}} end
     local cash, have, sum, way = vh.cash() or 0, account() or 0, b.left, paying() and "A transfer for your bills is on its way" or nil
     return {title = b.from,
-      {kind = "head", text = b.what, right = money(b.left), tone = b.age >= LATE_AFTER and "bad" or nil, sub = b.age >= LATE_AFTER and "late: it grows every day" or b.age == 0 and "from today" or "from yesterday, late tomorrow"},
+      {kind = "head", text = b.what, right = money(b.left), tone = b.age >= cfg.lateAfter and "bad" or nil, sub = b.age >= cfg.lateAfter and "late: it grows every day" or b.age == 0 and "from today" or "from yesterday, late tomorrow"},
       {kind = "button", text = "Pay from the account", why = way or my.frozen > 0 and "The account is frozen" or have <= sum and "Not enough in the account" or nil,
        confirm = "Pay " .. money(sum) .. " from your account?", on = function() payBills({{index, sum}}, sum, b.from) end},
       {kind = "button", text = cash > 0 and cash < b.left and "Pay a part in cash: " .. money(cash) or "Pay from the wallet", why = way or cash < 1 and "No cash in your wallet" or nil,
        confirm = "Pay " .. money(math.min(sum, cash, 20000)) .. " in cash?", on = function() payWallet(b) end}}
   end
   if path == "bills" then
-    local p = {title = "Bills", {kind = "head", text = "Open", right = money(owe()), tone = late() and "bad" or owe() > 0 and "warn" or "good"}}
+    local p = {title = "Bills", {kind = "head", text = "To pay", right = money(owe()), tone = late() and "bad" or owe() > 0 and "warn" or "good"}}
     for i, b in ipairs(my.bills) do
-      add(p, {text = b.from, sub = b.what .. (b.age >= LATE_AFTER and ", late" or ""), right = money(b.left), tone = b.age >= LATE_AFTER and "bad" or nil, open = "bill:" .. b.id})
+      add(p, {text = b.from, sub = b.what .. (b.age >= cfg.lateAfter and ", late" or ""), right = money(b.left), tone = b.age >= cfg.lateAfter and "bad" or nil, open = "bill:" .. b.id})
     end
     if #my.bills == 0 then add(p, {kind = "text", text = "Nothing is open."})
     else
@@ -1320,20 +1559,34 @@ local function bankView(path)
              {kind = "button", text = "Take the loan", why = my.frozen > 0 and "Not while the account is frozen" or M and M.warrant() and "Not while the police are looking for you" or my.broke > 0 and "Not for " .. my.broke .. " days after a bankruptcy" or late() and "Not with late bills" or want > most and "Your score does not allow that much" or nil,
               confirm = string.format("Borrow %s for %d days at %.1f %% a day? The first instalment comes tomorrow.", money(want), LOAN_DAYS, rateNow() * 100), on = function() borrow(at) end})
     end
-    local all = owe() + (l and l.left or 0)
+    if M then
+      M.C.loanRows(p)
+      add(p, {kind = "section", text = "More"}, {text = "Why this score", open = "score"}, {text = "Debts and instalments", right = M.C.debts() > 0 and money(M.C.debts()) or "none", tone = my.force > 0 and "bad" or "quiet", open = "debts"})
+    end
+    local all = M and M.C.debts() or owe() + (l and l.left or 0)
     return add(p, {kind = "section", text = "The last way out"},
       {kind = "button", danger = true, text = "Declare bankruptcy", why = all < 2000 and "Only from $2,000 of debt" or nil, on = bankrupt,
        confirm = "All debts are gone, and so are your cash, your investments and your good name. No loan for ten days. Really?"})
   end
   if path == "book" then
     local p = {title = "Bookings"}
-    for _, t in ipairs(my.book) do add(p, {kind = "text", text = t}) end
+    for i, t in ipairs(my.book) do
+      local at = my.bookAt[i] or 0
+      local days = at > 0 and minuteNow() // 1440 - at // 1440
+      add(p, {kind = "text", text = (days and days >= 0 and string.format("%s %02d:%02d  ", days == 0 and "Today" or days == 1 and "Yesterday" or days .. " days ago", at % 1440 // 60, at % 60) or "") .. t})
+    end
     return #p > 0 and p or {title = "Bookings", {kind = "text", text = "Nothing yet."}}
   end
   if path == "insurance" then local p = {title = "Insurance"}; insuranceRows(p); return p end
+  local book = M and M.L.page(path)
+  if book then return book end
   if M and path == "house" then return M.housePage() end
   if M and M.G and path == "glance" then return M.G.page() end
   if M and path == "frozen" then return M.frozenPage() end
+  if M and path == "score" then return M.C.scorePage() end
+  if M and path == "debts" then return M.C.debtsPage() end
+  if M and path == "plan" then return M.C.planPage() end
+  if M and path:find("^purpose:") then local p = M.C.purposePage(path:sub(9)); if p then return p end end
   local p = {title = "Bank", {kind = "head", text = "Account", right = account() and money(account() + my.held) or "-", sub = "Wallet " .. money(vh.cash())}}
   frozenRow(p)
   if M and my.frozen > 0 then add(p, {text = "What you can do about it", tone = "warn", open = "frozen"}) end
@@ -1341,7 +1594,7 @@ local function bankView(path)
     {text = "Bills", right = owe() > 0 and money(owe()) or "none", tone = late() and "bad" or owe() > 0 and "warn" or "quiet", open = "bills"},
     {text = "Loan and credit", right = my.loan and money(my.loan.left) or tostring(my.score), open = "loan"},
     {text = "Insurance", right = my.insured and my.carInsured and "health, car" or my.insured and "health" or my.carInsured and "car" or "none", open = "insurance"},
-    {text = "Bookings", open = "book"})
+    M and M.L.on and {text = "Account book", sub = my.gap and "Does not fit after loading" or "Every booking, in four pots", tone = my.gap and "warn" or nil, open = "ledger"} or {text = "Bookings", open = "book"})
   if M and M.G then add(p, {text = "Money at a glance", sub = "Where it came from, what it was for, the next goal", open = "glance"}) end
   if M then add(p, {text = "Household", sub = "What a day costs, where the money comes from, a goal", open = "house"}) end
   return add(p,
@@ -1351,176 +1604,27 @@ local function bankView(path)
     {text = "Next accounting", right = "in " .. (1440 - minutes) // 60 .. " hours", tone = "quiet"})
 end
 
-local pick = {amount = 3, days = 1, source = 1}
-local SOURCES, SHARE = {"Wallet", "Account"}, {}
-for i, a in ipairs(AMOUNTS) do SHARE[i] = money(a) end
-function ARRIVED.fund(w, got)                     -- into a fund, a fixed deposit, a share: only what came through
-  if got < 1 then return vh.notify("Invest: the transfer did not go through") end
-  my.put[w.id] = my.put[w.id] + got
-  book(w.name .. ": " .. money(got) .. " paid in")
-  vh.notify("Invest: " .. money(got) .. " in " .. w.name)
-end
-function ARRIVED.term(w, got)
-  if got < 1 then return vh.notify("Invest: the transfer did not go through") end
-  my.termNo = my.termNo + 1
-  my.terms[#my.terms + 1] = {amount = got, now = got, days = w.days, rate = w.rate, no = my.termNo}
-  contract("term" .. my.termNo, "Bank", "your fixed deposit", string.format("%s for %d days at %.1f %% a day.", money(got), w.days, w.rate * 100))
-  book("fixed deposit: " .. money(got) .. " for " .. w.days .. " days")
-  vh.notify("Invest: " .. money(got) .. " in " .. w.name)
-end
-function ARRIVED.share(w, got)
-  if got < 1 then return vh.notify("Invest: the transfer did not go through") end
-  local h = my.stock[w.id] or {count = 0, paid = 0}
-  h.count, h.paid = h.count + got / w.price, h.paid + got    -- the price of the moment you bought
-  my.stock[w.id] = h
-  book(w.name .. ": " .. money(got) .. " bought")
-  vh.notify("Invest: " .. money(got) .. " in " .. w.name)
-end
-local function sold(w, got)
-  if got < 1 then return vh.notify("Invest: the transfer did not go through, nothing was sold") end
-  book(w.name .. ": " .. money(got) .. " to the account")
-  vh.notify("Invest: " .. money(got) .. " from " .. w.name .. " is in your account")
-end
-function ARRIVED.fundOut(w, got, amount)          -- and out of them: what did not arrive goes back
-  my.put[w.id] = my.put[w.id] + amount - got
-  sold(w, got)
-end
-function ARRIVED.shareOut(w, got, amount)
-  if got < amount then
-    local k, back = my.stock[w.id] or {count = 0, paid = 0}, (amount - got) / amount
-    k.count, k.paid = k.count + w.count * back, k.paid + w.paid * back
-    my.stock[w.id] = k
-  end
-  sold(w, got)
-end
-local function put(amount, what)                  -- money into something: from the wallet or the account
-  if my.frozen > 0 then return vh.notify("Bank: frozen for " .. my.frozen .. " more days") end
-  if owe() > 0 then return vh.notify("Bank: pay your open bills first") end
-  if pick.source == 2 then
-    local why = fromAccount(amount, what)
-    return vh.notify(why and "Invest: " .. why or "Invest: " .. money(amount) .. " is on its way")
-  end
-  local ok, why = vh.cash_take(amount)
-  if not ok then return vh.notify("Invest: not paid in - " .. tostring(why)) end
-  mine(-amount)
-  ARRIVED[what.kind](what, amount, amount)
-  paidIn(amount)
-  save()
-end
-local function toAccount(amount, what, take)      -- and out of it: always to the account; TAKE removes it once the bank has agreed
-  if my.frozen > 0 then return vh.notify("Bank: frozen for " .. my.frozen .. " more days") end
-  local why = transferStart(false, amount, what)
-  if why then return vh.notify("Invest: " .. why) end
-  take()
-  save()
-end
-local function buyStock(s, amount) put(amount, {kind = "share", id = s.id, name = s.name, price = market[s.id].price}) end
-local function sellStock(s, share)
-  local h = my.stock[s.id]
-  if not h then return end
-  share = math.min(share, 2000000 / (h.count * market[s.id].price))     -- the bank moves no more at a time, the rest stays yours
-  local count, paid = h.count * share, h.paid * share
-  local amount = math.floor(count * market[s.id].price + 1e-6)
-  if amount < 1 then return vh.notify("Invest: that is worth less than a dollar") end
-  toAccount(amount, {kind = "shareOut", id = s.id, name = s.name, count = count, paid = paid}, function()
-    h.count, h.paid = h.count - count, h.paid - paid
-    if share == 1 then my.stock[s.id] = nil end
-  end)
-end
-local function putRows(p)
-  return add(p, step("How much", SHARE, pick.amount, function(i) pick.amount = i end), step("From", SOURCES, pick.source, function(i) pick.source = i end))
-end
-local function investView(path)
-  if not my then return {title = "Invest", WAIT} end
-  local kind, id = path:match("^(%a+):(%a+)$")
-  local amount = AMOUNTS[pick.amount]
-  if kind == "stock" then
-    for _, s in ipairs(STOCKS) do if s.id == id then
-      local m, h = market[id], my.stock[id]
-      local first = m.hist[1] or m.price
-      local p = {title = s.name, {kind = "chart", text = s.info, right = string.format("$%.2f", m.price), points = m.hist, tone = m.price >= first and "good" or "bad"}}
-      if h then
-        local worth = h.count * m.price
-        add(p, {text = "Yours", sub = string.format("%.2f shares, bought for %s", h.count, money(h.paid)), right = money(worth), tone = worth >= h.paid and "good" or "bad"})
-      end
-      local by = M and M.moved(id)
-      if by then add(p, {kind = "text", tone = by.up and "good" or "bad", text = "In the news: " .. by.text}) end
-      putRows(p)
-      add(p, {kind = "button", text = "Buy", confirm = "Buy " .. s.name .. " for " .. money(amount) .. "?", on = function() buyStock(s, amount) end})
-      if h then
-        add(p, {text = "Sell half", right = money(h.count * m.price / 2), confirm = "Sell half of your " .. s.name .. "?", on = function() sellStock(s, 0.5) end},
-               {text = "Sell all", right = money(h.count * m.price), confirm = "Sell all of your " .. s.name .. "?", on = function() sellStock(s, 1) end})
-      end
-      return p
-    end end
-  end
-  if kind == "fund" then
-    for i, f in ipairs(FUNDS) do if f.id == id then
-      local have = my.put[id]
-      local p = putRows({title = f.name, {kind = "head", text = f.info, right = money(have)}})
-      local out = math.floor(math.min(have, amount))
-      return add(p, {kind = "button", text = "Pay in", confirm = "Put " .. money(amount) .. " into " .. f.name .. "?", on = function()
-        put(amount, {kind = "fund", id = id, name = f.name})
-      end}, {text = "Pay out to the account", right = money(out), why = out < 1 and "There is nothing in it" or nil, confirm = "Pay out " .. money(out) .. "?", on = function()
-        if my.put[id] < out then return vh.notify("Invest: there is less in it now, look again") end
-        toAccount(out, {kind = "fundOut", id = id, name = f.name}, function() my.put[id] = my.put[id] - out end)
-      end})
-    end end
-  end
-  if path == "terms" then
-    local p = {title = "Fixed deposits", {kind = "text", text = "Money you cannot touch for some days, for more interest. When the time is up it goes to your savings. Taken out early it loses the interest."}}
-    for _, t in ipairs(my.terms) do
-      add(p, {text = money(t.amount), sub = string.format("%.1f %% a day, now %s", t.rate * 100, money(t.now)), right = t.days == 1 and "tomorrow" or t.days .. " days",
-              confirm = "Take it out now, without the interest?", danger = true, on = function()
-        local at
-        for k, x in ipairs(my.terms) do if x == t then at = k end end
-        if not at then return vh.notify("Invest: this deposit is already in your savings") end
-        table.remove(my.terms, at)
-        my.signed["term" .. t.no] = nil
-        my.put.savings = my.put.savings + t.amount
-        book("fixed deposit ended early: " .. money(t.amount) .. " to your savings")
-        save()
-      end})
-    end
-    local names = {}
-    for i, t in ipairs(TERMS) do names[i] = t.days .. " days" end
-    local t = TERMS[pick.days]
-    putRows(add(p, {kind = "section", text = "A new one"}, step("For how long", names, pick.days, function(i) pick.days = i end, string.format("%.1f %% a day", t.rate * 100))))
-    return add(p, {kind = "button", text = "Pay in", why = #my.terms >= 6 and "Six at a time" or nil,
-      confirm = string.format("%s for %d days at %.1f %% a day? You get %s.", money(amount), t.days, t.rate * 100, money(amount * (1 + t.rate) ^ t.days)),
-      on = function() put(amount, {kind = "term", name = "a fixed deposit", days = t.days, rate = t.rate}) end})
-  end
-  local terms = 0
-  for _, t in ipairs(my.terms) do terms = terms + t.now end
-  local p = {title = "Invest", {kind = "head", text = "All of it", right = money(invested()), sub = "Account " .. money(account()) .. ", wallet " .. money(vh.cash())}}
-  frozenRow(p)
-  add(p, {kind = "section", text = "Deposits"})
-  if M then add(p, {kind = "text", tone = "quiet", text = "Interest is for days you played: 40 minutes make a whole one. Sleeping through a week brings none."}) end
-  for _, f in ipairs(FUNDS) do add(p, {text = f.name, sub = f.info, right = money(my.put[f.id]), open = "fund:" .. f.id}) end
-  add(p, {text = "Fixed deposits", sub = "More interest, but it is locked", right = money(terms), open = "terms"}, {kind = "section", text = "Shares"})
-  for _, s in ipairs(STOCKS) do
-    local m, h = market[s.id], my.stock[s.id]
-    local first = m.hist[math.max(1, #m.hist - 24)] or m.price
-    add(p, {text = s.name, sub = string.format("$%.2f, a day %s", m.price, percent(m.price / first - 1)), right = h and money(h.count * m.price) or "", tone = m.price >= first and "good" or "bad", open = "stock:" .. s.id})
-  end
-  return p
-end
-
 local function taxView(path)
   if not my then return {title = "Taxes", WAIT} end
   if M and path == "return" then return M.returnPage() end
+  if M and path == "audit" then return M.X.auditPage() end
   local income = M and M.taxable() or my.inToday
   local open = {}
   for i, b in ipairs(my.bills) do if TAXES[b.from] then open[#open + 1] = {i, b} end end
-  local p = {title = "Taxes", {kind = "head", text = "Income tax so far today", right = money(income * cfg.tax / 100), sub = "Due in " .. (1440 - minutes) // 60 .. " hours"},
-    {text = "Income today", right = money(income), tone = "quiet"}, {text = "Income tax", right = cfg.tax .. " %", tone = "quiet"},
-    {text = "Sales tax", sub = "On top of every purchase", right = cfg.sales .. " %", tone = "quiet"},
+  local p = {title = "Taxes", {kind = "head", text = "Income tax so far today", right = money(M and M.X.tax(income) or income * cfg.tax / 100), sub = "Due in " .. (1440 - minutes) // 60 .. " hours"},
+    {text = "Income today", right = money(income), tone = "quiet"}, {text = "Income tax", right = (M and M.X.rate(income) or cfg.tax) .. " %", tone = "quiet"},
+    {text = "Sales tax", sub = "On top of every purchase", right = TAXES.rate() .. " %", tone = "quiet"},
     {text = "Road tax", sub = "A week, for each registered car", right = money(ROAD_TAX * carCount()), tone = "quiet"},
     {kind = "section", text = "To pay"}}
+  if M then
+    local at = #p
+    M.X.rows(function(row) table.insert(p, at, row); at = at + 1 end)
+    table.insert(p, at, step("How your income is taxed", {"Once a day", "Employed", "Self-employed"}, cfg.how, function(i) cfg.how = i; vh.store.set("cfg.how", i); if rowOf.how then page:set(rowOf.how, i) end say() end, "Off each wage, or put aside"))
+  end
   if M and my.ret then table.insert(p, 2, {text = "Tax return", sub = "What your car and your goods cost you comes off", right = "open", tone = "warn", open = "return"}) end
   for _, x in ipairs(open) do
     local b = x[2]
-    add(p, {text = b.from, sub = b.what .. (b.age >= LATE_AFTER and ", late" or ""), right = money(b.left), tone = b.age >= LATE_AFTER and "bad" or "warn", why = paying() and "A transfer for your bills is on its way" or nil,
+    add(p, {text = b.from, sub = b.what .. (b.age >= cfg.lateAfter and ", late" or ""), right = money(b.left), tone = b.age >= cfg.lateAfter and "bad" or "warn", why = paying() and "A transfer for your bills is on its way" or nil,
             confirm = "Pay " .. money(b.left) .. " from your account?", on = (function(sum) return function() payBills({{b.id, sum}}, sum, b.from) end end)(b.left)})
   end
   if #open == 0 then add(p, {kind = "text", text = "Nothing is due."}) end
@@ -1542,26 +1646,46 @@ local function licenceCard(k)
   local day = k == "car" and (my.licence and (my.since.car or 0)) or k ~= "car" and my.since[k]
   local bad = k == "car" and my.suspended > 0
   local soon = k == "gun" and my.gunDays > 0
+  local off, why = 0, nil                         -- the gun permit: days it is withdrawn, and the reason
+  if k == "gun" and P then
+    local p = keeper() or permit()                -- the wallet's, while that keeps it
+    day, soon = (p.have or p.fake) and (my.since.gun or my.days) or nil, p.check > 0
+    if p.have and not p.fake then off, why = p.hold, p.why end
+  end
   local fields = {{"Number", day and string.format("L%s-%s%d", who:sub(-3), l.letter, 1000 + day * 7 % 9000) or "-"}, {"Since", day and "day " .. day or "-"}, {"Allows", l.allows}}
   if k == "car" then fields[4] = {"Points", my.points .. " of " .. POINTS_OUT} end
-  return {kind = "card", text = l.name, sub = HOLDER, right = bad and "suspended, " .. my.suspended .. " days" or day and "valid" or soon and "being checked" or "none",
+  if off > 0 then
+    fields[4], fields[5] = {"Valid again", off == 1 and "in 1 day" or "in " .. off .. " days"}, {"Reason", tostring(why or "-"):sub(1, 40)}
+    return {kind = "card", paper = true, text = l.name, sub = HOLDER, right = off == 1 and "suspended, 1 day" or "suspended, " .. off .. " days", tone = "bad", fields = fields}, day, soon
+  end
+  return {kind = "card", paper = true, text = l.name, sub = HOLDER, right = bad and "suspended, " .. my.suspended .. " days" or day and "valid" or soon and "being checked" or "none",
           tone = bad and "bad" or day and "good" or soon and "warn" or "quiet", fields = fields}, day, soon
+end
+local function openWallet()
+  if P and P.runs(vh.ticks()) and vh.has("phone_open") and vh.phone_open("phone.web", "site:gun-law|permits") then return end
+  if not (vh.has("phone_open") and vh.phone_open("licence.wallet", "class:gun")) then vh.notify("Motor vehicle office: the wallet is an app on your phone") end
 end
 local function licencePage(k)
   local l = LICENCES[k]
   local c, day, soon = licenceCard(k)
   local p = {title = l.name, c, {kind = "text", text = l.about}}
   if test then
-    return add(p, {kind = "bar", text = "Test running", right = string.format("%d s, %d m", math.max(0, (test.till - vh.ticks()) // 1000), test.way // 1), value = clamp(test.way / LICENCES[test.kind].way, 0, 1)})
+    return add(p, {kind = "bar", text = "Test running", right = testLeft(), value = clamp(test.way / LICENCES[test.kind].way, 0, 1)})
   end
   local fake = day and my.fake[k]
   if fake then add(p, {kind = "text", tone = "quiet", text = "forged"}) end
+  if k == "gun" and P and P.runs(vh.ticks()) then return add(p, {kind = "text", text = "Gun permits has a page of its own. You apply for it there."}, {text = "Open the page", on = openWallet}) end
+  if k == "gun" and keeper() then return add(p, {kind = "text", text = "Your wallet keeps this permit. You apply for it there."}, {text = "Open the wallet", on = openWallet}) end
+  if soon and P then
+    local r = past()
+    local waits = r and (r.warrant and "The police are looking for you" or P.past(r))
+    if waits then add(p, {kind = "text", tone = "warn", text = "The check waits as long as something speaks against you: " .. waits .. ". The fee is not lost."}) end
+  end
   if soon or day and not fake then return p end
   local v = carOf()
   local why = k == "car" and my.suspended > 0 and "Suspended for " .. my.suspended .. " more days" or nil
   if k == "gun" then
-    why = not calm() and "Not while the police are after you" or nil
-    for _, b in ipairs(my.bills) do if b.from == "Police" then why = "Pay your fines first" end end
+    why = gunWhy()
     return add(p, {kind = "button", text = "Apply for it", why = why, confirm = "Apply for the permit? The fee is " .. money(l.fee) .. ", the check of your past takes until tomorrow.", on = applyGun})
   end
   why = why or not v and (k == "car" and "Sit in a car first" or k == "boat" and "Sit in a boat first" or "Sit in an aircraft first") or k == "boat" and vehicleKind(v) ~= "boat" and "This is no boat" or nil
@@ -1578,17 +1702,23 @@ local function walletView(path)
     local key = v and carKey(v)
     local p = {title = "Vehicle papers"}
     for _, name in pairs(my.cars) do
-      add(p, {kind = "card", text = "Registration", sub = name, right = my.carInsured and "insured" or "not insured", tone = my.carInsured and "good" or "warn", fields = {{"Owner", HOLDER}, {"Road tax", "$" .. ROAD_TAX .. " a week"}}})
+      add(p, {kind = "card", paper = true, text = "Registration", sub = name, right = my.carInsured and "insured" or "not insured", tone = my.carInsured and "good" or "warn", fields = {{"Owner", HOLDER}, {"Road tax", "$" .. ROAD_TAX .. " a week"}}})
     end
     if #p == 0 then add(p, {kind = "text", text = "No car is registered in your name."}) end
     if key and not my.cars[key] then add(p, {kind = "button", text = "Register this car", confirm = "Register the car you sit in for " .. money(REGISTER) .. "?", on = register})
     elseif key then add(p, {text = "Take this car off the register", confirm = "Take it off? Then it has no papers any more.", danger = true, on = unregister})
     else add(p, {kind = "text", text = "Sit in a car to register it."}) end
+    if M then M.C.carRows(p) end
     insuranceRows(p)
     return p
   end
   local p = {title = "Licences"}
   if school then add(p, {kind = "text", text = "Your licences are in your wallet now, the driving school looks after them. Your cars are still here."}) end
+  if school and keeper() then
+    local c = licenceCard("gun")
+    add(p, c.right == "none" and {text = "Gun permit", right = c.right, tone = c.tone, on = openWallet} or c)
+    if c.right ~= "none" then add(p, {text = "Open the wallet", tone = "quiet", on = openWallet}) end
+  end
   for _, id in ipairs(school and {} or {"car", "gun", "boat", "pilot"}) do
     local c, day = licenceCard(id)
     if day then add(p, c) else add(p, {text = id == "car" and "Get your driving licence" or LICENCES[id].name, right = c.right, tone = c.tone, open = "licence:" .. id}) end
@@ -1607,7 +1737,13 @@ end
 
 if vh.has("phone_app") then
   vh.phone_app{id = "bank", name = "Bank", icon = "bank", colour = 0x2F6F8F, view = bankView}
-  vh.phone_app{id = "invest", name = "Invest", icon = "chart", colour = 0x3E7F5B, view = investView}
+  if files.invest then
+    vh.phone_app{id = "invest", name = "Invest", icon = "chart", colour = 0x3E7F5B, view = files.invest(vh, {
+      my = function() return my end, market = function() return market end, more = function() return M end, receipts = function() return receipts end,
+      ARRIVED = ARRIVED, AMOUNTS = AMOUNTS, FUNDS = FUNDS, TERMS = TERMS, STOCKS = STOCKS, WAIT = WAIT, money = money, percent = percent, account = account,
+      fromAccount = fromAccount, transfer = transferStart, invested = invested, mine = mine, paidIn = paidIn, owe = owe, save = save, book = book,
+      contract = contract, add = add, step = step, frozenRow = frozenRow})}
+  end
   vh.phone_app{id = "taxes", name = "Taxes", icon = "tax", colour = 0x8A6A2F, view = taxView}
   vh.phone_app{id = "papers", name = "Licences", icon = "card", colour = 0x5A5F9E, view = walletView}
 end
@@ -1624,10 +1760,12 @@ do
   local function number(letter, no) return string.format("%s-%s%02d", letter, who:sub(-3), no or 1) end
   local function untilDay(day) local k = (day - my.days - 1) % 7 + 1; return k == 1 and "tomorrow" or "in " .. k .. " days" end      -- a day of the week newDay bills on
   local function lateClause()
-    return string.format("Not paid after two days: $%d on top%s, and fifteen points off your credit score.", LATE_FEE, cfg.interest > 0 and ", then " .. cfg.interest .. " % more each day" or "")
+    local more = cfg.interest > 0 and ", then " .. cfg.interest .. " % more each day" or ""
+    if cfg.lateAfter ~= 2 then return string.format("Not paid after %d days: $%d on top%s, and fifteen points off your credit score.", cfg.lateAfter, cfg.lateFee, more) end
+    return string.format("Not paid after two days: $%d on top%s, and fifteen points off your credit score.", cfg.lateFee, more)
   end
   local function state(from, what)                -- is that bill still there; several together have lost their name
-    for _, b in ipairs(my.bills) do if b.from == from and b.what == what then return "open", b.age >= LATE_AFTER and "bad" or "warn" end end
+    for _, b in ipairs(my.bills) do if b.from == from and b.what == what then return "open", b.age >= cfg.lateAfter and "bad" or "warn" end end
     return "settled", "good"
   end
   local function papersOf()
@@ -1679,7 +1817,7 @@ do
         {"When the time is up, all of it goes to your savings.", "Taken out early, you get back what you paid in, without the interest."}, "invest", "terms"))
     end
     for _, a in ipairs(my.assessed) do
-      local how, tone = state("Leonida tax office", string.format("%d %% of $%d", a.rate, a.income))
+      local how, tone = state("Leonida tax office", a.what or string.format("%d %% of $%d", a.rate, a.income))
       list[#list + 1] = {id = "tax" .. a.day, group = "Money", name = "Tax assessment, day " .. a.day, sub = money(a.tax) .. " income tax", tone = tone, app = "economy.taxes", items = {
         {kind = "card", text = "Income tax", sub = HOLDER, right = how, tone = tone, fields = {{"Office", "Leonida tax office"}, {"Day", tostring(a.day)}, {"Income", money(a.income)}, {"Rate", a.rate .. " %"}, {"Tax", money(a.tax)}}},
         {kind = "text", text = "Income is what your wallet and account grew by together. Money you only moved between them is not taxed."}, {kind = "text", text = lateClause()}}}
@@ -1697,7 +1835,7 @@ do
       put(paper("carins", "Insurance", "Car insurance", cars == 0 and "No car is registered" or sum .. " a week", cars == 0 and "no car" or "valid", cars == 0 and "warn" or "good",
         {{"Insurer", "Car insurance"}, {"Insured", HOLDER}, {"Number", number("C")}, {"Cars", tostring(cars)}, {"Premium", sum .. " a week"}, {"Next bill", untilDay(5)}},
         {string.format("$%d a week for each registered car, and 5 %% more for each point on your licence.", round(M and M.premium() or CAR_INSURANCE)),
-         "Settling an accident, or the doctor of somebody you hit, costs you $50 at most, in a car that is registered.", "Not covered: repairs, theft, fines, and cars that are not registered."}),
+         "Settling an accident, or the doctor of somebody you hit, costs you $50 at most, in a car that is registered.", "Not covered: a service, fines, and cars that are not registered."}),
         {{text = "End this contract", act = "end", danger = true, confirm = "Cancel the car insurance? Without it the police write a fine."}})
     end
     return list
@@ -1758,3 +1896,38 @@ end)
 vh.on("web_do", function(_, v)
   if type(v) == "table" and v.from == "economy" and vh.has("phone_open") then vh.phone_open("papers", v.act == "cars" and "cars" or "licence:" .. tostring(v.act)) end
 end)
+-- For better-life/parts/economy/main.lua, at the very end of the file (package shops, tested with it on a copy).
+-- A counter or a machine of another part (Shops and counters): "bank_ask" -> "bank", what the bank knows; "bank_do" -> "bank_done", what is
+-- wanted of it. The money moves the same way as in the bank app.
+do
+  local function tellBank()
+    if not my then return end
+    local bills = {}
+    for i, b in ipairs(my.bills) do if i <= 30 then bills[i] = {id = b.id, from = b.from, what = b.what, left = b.left, late = b.age >= cfg.lateAfter} end end
+    vh.emit("bank", {loan = my.loan and {left = my.loan.left, days = my.loan.days} or nil, limit = limit(), rate = rateNow(), offers = LOANS, bills = bills,
+      savings = {id = "savings", sum = math.floor(my.put.savings)}, frozen = my.frozen, score = my.score})
+  end
+  vh.on("bank_ask", tellBank)
+  vh.on("bank_do", function(_, v)
+    if not my or type(v) ~= "table" then return end
+    local sum, SAYS = math.tointeger(tonumber(v.sum)) or 0, "The bank says no. Your phone has the reason"
+    local why = my.frozen > 0 and "Your account is frozen for " .. my.frozen .. " more days" or nil
+    if why or sum < 1 then why = why or "There is nothing to pay"
+    elseif v.act == "borrow" then
+      why = my.loan and "You still have a loan" or "That sum is not on offer"
+      for i, l in ipairs(LOANS) do if l == sum and not my.loan then borrow(i); why = not my.loan and SAYS or nil end end
+    elseif v.act == "repay" then
+      repay()
+      why = my.loan and SAYS or nil
+    elseif v.act == "pay" then
+      local b = billOf(v.of)
+      why = (not b or b.left ~= sum) and "Your bills have changed, look again" or fromAccount(sum, {kind = "bills", list = {{b.id, sum}}, to = b.from})
+    elseif v.act == "save" then why = owe() > 0 and "Pay your open bills first" or fromAccount(sum, {kind = "fund", id = "savings", name = "Savings"})
+    elseif v.act == "unsave" then
+      why = sum > my.put.savings and "There is not that much in it" or transferStart(false, sum, {kind = "fundOut", id = "savings", name = "Savings"})
+      if not why then my.put.savings = my.put.savings - sum; save() end
+    else why = "The bank does not do that" end
+    vh.emit("bank_done", {id = v.id, ok = why == nil, why = why})
+    tellBank()
+  end)
+end

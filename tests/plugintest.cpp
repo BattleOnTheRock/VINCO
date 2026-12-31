@@ -29,7 +29,7 @@
 #include "support/temp_folder.h"
 
 namespace fs = std::filesystem;
-static_assert(sizeof(VincoHook) == 480 && offsetof(VincoHook, addScript) == 56 && offsetof(VincoHook, log) == 392 && offsetof(VincoHook, watchNext) == 464);
+static_assert(sizeof(VincoHook) == 584 && offsetof(VincoHook, addScript) == 56 && offsetof(VincoHook, log) == 392 && offsetof(VincoHook, watchNext) == 464);
 
 // ---- what happened, in its order ------------------------------------------------------------------------------------------------------
 static std::mutex g_lock;
@@ -184,6 +184,7 @@ int phases::hide(int, int on) { return g_possible || !on ? g_phase = on != 0, 1 
 int mirror::glass(const VincoRef*, const float*, uint32_t*) { return g_mirror = true, 0; }
 uint32_t tasks::startObject(uint64_t, const float*) { return g_task = true, 1u; }
 void watchCount(int, char* out, uint32_t size) { g_watch = true, giveText("counting", out, size); }
+int input::padButtons(uint32_t* buttons) { if (buttons) *buttons = 0; return 0; }
 void input::blockInputFor(uint32_t what, uint32_t) { g_block = what != 0; }
 void overlay::notify(const char* text) { note(std::string("notice: ") + (text ? text : "")); }
 void overlay::notifyPlace(int place) { g_place = place != 0; }
@@ -373,7 +374,7 @@ static int run(const fs::path& plugin) {
 
 // ======== the hook's plugins ================================================================================================================
 static std::wstring g_home, g_logs;
-static fs::path g_copies;           // %TEMP%\VINCO of this run
+static fs::path g_copies, g_before;  // %LOCALAPPDATA%\VINCO of this run, and %TEMP%\VINCO, where they were
 static const char* g_stamp = "2026-01-02_00-00-00";
 static DWORD g_mainThread = 0;
 static uint64_t g_running = 0;      // the native a script is said to be in
@@ -509,6 +510,13 @@ STAND_IN(void, watchStop, (char*, uint32_t), void())
 STAND_IN(int, watchText, (char*, uint32_t), 0)
 STAND_IN(uint64_t, watchNext, (uint64_t, char*, uint32_t), 0)
 STAND_IN(int, padStick, (int, float*, float*), 0)
+void overlay::keepPicture() { note("called: keepPicture"); }
+int onhold::hold(const VincoHeld*, int, int, VincoHeldCount*) { return note("called: holdPictures"), 0; }
+int onhold::light(const VincoLight*, int, int, VincoHeldCount*) { return note("called: holdLights"), 0; }
+int onhold::limitShots(const VincoRef*, int, int, int, VincoShots*) { return note("called: limitShots"), 0; }
+int ownpixels::hold(const VincoOwnPixels*, int, VincoOwnPixelsCount*) { return note("called: ownPixels"), 0; }
+int feel::set(const VincoPadFeel*, int, VincoPadState*) { return note("called: padFeel"), 0; }
+STAND_IN(int, answerNative, (uint64_t, VincoAnswerFn, void*), 0)
 void watch::resetAfterPlugin() { reset("watch"), g_watch = false; }
 namespace tasks {
 STAND_IN(uint32_t, startPed, (uint64_t, const float*, float), 0)
@@ -529,6 +537,7 @@ void resetAfterPlugin() { reset("phases"), g_phase = false; }
 namespace mirror {
 STAND_IN(int, view, (const VincoRef*, const float*, uint32_t*), 0)
 STAND_IN(void, off, (), void())
+STAND_IN(int, hold, (const VincoRef*, const VincoRef*, const VincoMirrorHold*, VincoMirrorHeld*), 0)
 void resetAfterPlugin() { reset("mirror"), g_mirror = false; }
 }
 namespace input {
@@ -550,6 +559,7 @@ STAND_IN(int, textureUpdate, (int, const uint32_t*, int, int), 0)
 STAND_IN(void, textureFree, (int), void())
 STAND_IN(void, image, (int, const VincoArea*, const VincoPixels*, float), void())
 STAND_IN(void, directEnd, (), void())
+STAND_IN(void, directStays, (), void())
 STAND_IN(void, sharp, (int), void())
 STAND_IN(int, mousePosition, (float*, float*), 0)
 STAND_IN(int, mouseWheel, (), 0)
@@ -583,7 +593,10 @@ static void tableCases() {
     LEADS(addVehiclePart, parts::add) LEADS(dropVehiclePart, parts::drop) LEADS(log, sayText) LEADS(logPath, logPath) LEADS(hookList, hookList)
     LEADS(lastCrash, lastCrash) LEADS(setDoing, setDoing) LEADS(watchNames, watchNames) LEADS(watchCount, watchCount)
     LEADS(watchStop, watchStop) LEADS(watchState, watchText) LEADS(watchNext, watchNext)
-    LEADS(padStick, padStick)
+    LEADS(padStick, padStick) LEADS(keepPicture, overlay::keepPicture) LEADS(holdPictures, onhold::hold) LEADS(holdLights, onhold::light) LEADS(answerNative, answerNative) LEADS(limitShots, onhold::limitShots)
+    LEADS(ownPixels, ownpixels::hold) LEADS(padFeel, feel::set)
+    LEADS(noteStep, noteStep) LEADS(noteState, noteState) LEADS(steps, stepList) LEADS(padButtons, input::padButtons) LEADS(directStays, overlay::directStays)
+    LEADS(mirrorHold, mirror::hold)
 #undef LEADS
     check("each field leads to its own function", wrong.empty(), wrong);
 }
@@ -695,7 +708,7 @@ static HMODULE only() {
     const std::vector<HMODULE> all = pluginsLoaded();
     return all.size() == 1 ? all[0] : nullptr;
 }
-static bool isCopy(HMODULE module) {  // %TEMP%\VINCO\<process id>-<n>\<name>
+static bool isCopy(HMODULE module) {  // %LOCALAPPDATA%\VINCO\<process id>-<n>\<name>
     std::error_code e;
     const fs::path folder = pathOf(module).parent_path();
     return module && fs::equivalent(folder.parent_path(), g_copies, e) && folder.filename().wstring().rfind(std::to_wstring(GetCurrentProcessId()) + L"-", 0) == 0;
@@ -734,7 +747,7 @@ static std::string toldOf(const std::string& plugin) {  // the hook's lines abou
 static void oneCases(const std::string& plugin) {
     const fs::path menu = home() / "VINCO.asi";
     // Left by earlier runs: one nobody uses, one that a running process (4 is Windows itself) holds open.
-    put(g_copies / "4294967290-1" / "VINCO.asi", "old");
+    put(g_copies / "4294967290-1" / "VINCO.asi", "old"), put(g_before / "4294967290-1" / "VINCO.asi", "older");
     put(g_copies / "4-1" / "VINCO.asi", "in use"), put(g_copies / "4-2" / "VINCO.asi", "not in use just now");
     const HANDLE held = CreateFileW((g_copies / "4-1" / "VINCO.asi").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     put(menu, plugin);
@@ -743,6 +756,7 @@ static void oneCases(const std::string& plugin) {
     check("the plugin is found and runs, exactly one", vinco::startPlugins() == 1 && pluginsLoaded().size() == 1, allEvents);
     check("it has told of its start, and the hook names it, too", whenWas("testplugin VINCO.asi: started") >= 0 && !eventsWith("hook: ", "VINCO.asi").empty(), allEvents);
     check("copies of an earlier run are cleared away", !fs::exists(g_copies / "4294967290-1"));
+    check("also where they were before", !fs::exists(g_before / "4294967290-1"));
     check("... those of a running one stay, whether it holds them or not",
           bytesOf(g_copies / "4-1" / "VINCO.asi") == "in use" && bytesOf(g_copies / "4-2" / "VINCO.asi") == "not in use just now");
     CloseHandle(held);
@@ -880,7 +894,7 @@ static void manyCases(const std::string& plugin) {
     for (const char* name : {"0_beside", "a_refuses", "b_faults", "c_throws", "g_no_start", "h_for_other", "i_broken"})
         if (eventsWith("hook: ", name).empty()) silent += std::string(" ") + name;
     check("the log names each file that is refused or lies in the wrong place", silent.empty(), silent + allEvents());
-    check("one notice: a plugin made for another hook", eventsWith("notice: ").size() == 1 && eventsWith("notice: ", "h_for_other").size() == 1, allEvents);
+    check("a plugin made for another hook: a line and no notice, the menu has a list of them", eventsWith("notice: ").empty() && eventsWith("plugin: ", "h_for_other").size() + eventsWith("hook: ", "h_for_other").size() == 1, allEvents);
     check("(what the hook loads is seen)", askedToLoad("VINCO.asi") && askedToLoad("d_runs.asi") && askedToLoad("0_beside.asi"));
     check("made for another hook: read, never loaded, not even in vain", !askedToLoad("h_for_other.asi"));
     std::string loaded;
@@ -1349,7 +1363,10 @@ static int run(const fs::path& pluginFile) {
     fs::create_directories(g_logs);
     const fs::path temp = own.path() / "temp";
     fs::create_directories(temp);
-    g_copies = temp / "VINCO";
+    const fs::path local = own.path() / "local";
+    fs::create_directories(local);
+    g_copies = local / "VINCO", g_before = temp / "VINCO";
+    SetEnvironmentVariableW(L"LOCALAPPDATA", local.c_str());
     SetEnvironmentVariableW(L"TMP", temp.c_str()), SetEnvironmentVariableW(L"TEMP", temp.c_str());
     const std::string plugin = bytesOf(pluginFile);
 

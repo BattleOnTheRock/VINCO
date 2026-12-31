@@ -1,0 +1,56 @@
+# Gun shops, shooting ranges and police stations for Gun permits: kind|x|y|z|name (z: the ground there, metres, a little off).
+# Taken from places.txt of Map markers, which was made from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only these three kinds, without the park rangers and the impound lot. This file stays under CC BY 4.0; the mod around it has its own licence.
+# Placed by people on a map, so some are a little off.
+gun|-6422.4|-6348.8|2|Barrage Gun Supply
+gun|-3296.0|4246.4|30|Biff's Gun Supply
+gun|-2310.4|-3401.6|8|Big Shots
+gun|-2563.2|1376.0|8|Black Eagle
+gun|-2131.2|-5539.2|4|Chuck's Tackle & Shot
+gun|-6748.8|4041.6|3|Gellhorn Outfitters
+gun|-4835.2|-3372.8|2|Guns Aplenty!
+gun|-2572.8|-3049.6|10|Hamlet Traders
+gun|-256.0|1846.4|2|Iron & Oak
+gun|-1708.8|422.4|2|Jackson Firearms
+gun|-1206.4|134.4|0|Martez Empenos
+gun|-748.8|656.0|2|Pawn & Gun - Crosstown
+gun|-6342.4|3366.4|5|Pawn & Gun - Port Gellhorn
+gun|-1785.6|-2473.6|4|Phil's Ammu-Nation
+gun|1683.2|1379.2|3|Prestige Firearms
+gun|-652.8|217.6|2|Quickscope
+gun|-5564.8|-1443.2|39|Richardson Hunting Supplies
+gun|-3155.2|6963.2|138|Rusty Willis Jr. Hunting Supplies
+gun|-2012.8|2812.8|22|Tactical Outlet Guns
+gun|-1174.4|-1196.8|2|Tequesta Guns & Ammo
+gun|-1353.6|-595.2|3|Vice City Firearms
+gun|-1248.0|646.4|2|Vice City Gun & Pawn
+gun|-6764.8|-102.4|7|Woodhatch
+gun|-1116.8|1318.4|4|Zenon's Pawn Shop
+range|-2428.8|1408.0|2|Griffin Compound Range
+range|-2329.6|1331.2|6|Griffin Hook Range
+range|-2384.0|1366.4|6|Griffin Maze Range
+range|-2316.8|1248.0|5|Griffin Shooting Range
+range|-2505.6|1459.2|5|Griffin Villa Range
+range|-5942.4|4611.2|6|Rodgers Ranch Alien Range
+range|-5961.6|4508.8|11|Rodgers Ranch Hunting Range
+range|-5996.8|4560.0|8|Rodgers Ranch Market Range
+police|-2838.4|4265.6|23|Ambrosia Police Department
+police|-1465.6|2857.6|10|Belville Police Station
+police|-7030.4|198.4|8|Capri Police Station
+police|-2646.4|-3529.6|8|Hamlet Police Station
+police|-5132.0|1631.0|24|Kelly County Sheriff (Leonida State Prison)
+police|-2780.8|-6272.0|3|Key Lento Police Station
+police|-1568.0|2538.1|12|Leonard County Sheriff's Office
+police|-23.0|4262.0|3|Leonard County Sheriff's Office
+police|-2518.4|7942.4|24|Police Station
+police|1200.0|1696.0|3|Police Station, Vice Beach
+police|1385.6|2585.6|2|Police Station, Vice Beach
+police|-3980.8|-2438.4|25|Police Station, Watson Bay
+police|-6211.2|3056.0|5|Port Gellhorn Police Station
+police|-1254.4|-1433.6|3|Tequesta Police Station
+police|1494.4|400.0|3|Vice Beach Police Department
+police|-780.8|787.2|4|Vice-Dale Police Department
+police|144.0|4108.8|4|Waning Sands Police Department
+police|-4985.6|-3372.8|3|Watson Bay Police Station

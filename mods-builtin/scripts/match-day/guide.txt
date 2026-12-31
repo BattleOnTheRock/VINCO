@@ -1,0 +1,9 @@
+title: Match day
+An invented football league with *six clubs* and a season of ten rounds. They play at the four stadiums of the map, Wednesdays at 19:00 and Saturdays at 15:00.
+Choose *your club* on the page. People in the street speak to you about it, the next one and the last one. Whoever changes in the middle of a season hears about it.
+Buy a *ticket* at the stadium: stand still in front of it on the day, from two hours before. The match runs with the clock of the game, about four real minutes.
+The score stands at the top of the screen. *Look at the match* shows the stand, your neighbour, and what you can do.
+At half time your friends make a *bet among friends*: $50 at most, at fair odds. It is settled when the match is over, also when you leave.
+Three matches of your club make you a *member*. At the end of the season the members vote, and the next season is different for it.
+With *City rhythm* the streets around the stadium are full. The table and all results stand in the *Browser* of the phone.
+After the whistle some around the stadium cheer and some do not, and the city talks about the result. In a storm the gates stay shut, and your ticket is paid back.

@@ -1,5 +1,7 @@
 // The files of a mod's folder (SPEC 2.3, 2.9, 5.8).
 #include "inside.h"
+#include "foreign_luau.h"
+#include "foreign_scripts.h"
 
 #include <windows.h>
 
@@ -14,7 +16,13 @@ struct Handle {
     explicit operator bool() const { return it != INVALID_HANDLE_VALUE; }
 };
 
-// Files that count for live reload: every .lua but the tests, and the manifest of the mod itself.
+bool endsWith(const std::wstring& name, const wchar_t* end) {
+    const size_t n = wcslen(end);
+    return name.size() > n && !_wcsicmp(name.c_str() + name.size() - n, end);
+}
+std::wstring folderOf(const std::wstring& path) { return path.substr(0, path.find_last_of(L'\\')); }
+
+// Files that count for live reload: every .lua but the tests, every .luau, and the manifest of the mod itself.
 struct Seen { std::wstring path; uint64_t time, size; };
 void lookThrough(const std::wstring& dir, const std::wstring& below, int deep, std::vector<Seen>* files) {
     WIN32_FIND_DATAW f;
@@ -27,7 +35,7 @@ void lookThrough(const std::wstring& dir, const std::wstring& below, int deep, s
             if (deep < 4 && !(f.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) lookThrough(dir, below + name + L"\\", deep + 1, files);
             continue;
         }
-        const bool code = name.size() > 4 && !_wcsicmp(name.c_str() + name.size() - 4, L".lua") && _wcsicmp(name.c_str(), L"test.lua");
+        const bool code = (endsWith(name, L".lua") && _wcsicmp(name.c_str(), L"test.lua")) || endsWith(name, L".luau");
         if (!code && (deep || _wcsicmp(name.c_str(), L"manifest.ini"))) continue;
         if (files->size() < 500)
             files->push_back({below + name, static_cast<uint64_t>(f.ftLastWriteTime.dwHighDateTime) << 32 | f.ftLastWriteTime.dwLowDateTime,
@@ -130,12 +138,11 @@ std::wstring readPathIn(lua_State* L, int i) {
 }
 
 // Times and sizes only, in the order of the paths, so that two changes cannot cancel each other out.
-uint64_t fileStamp(const std::wstring& dir) {
-    std::vector<Seen> files;
-    lookThrough(dir, L"", 0, &files);
+namespace {
+
+uint64_t stampOf(std::vector<Seen>& files, uint64_t sum = 0xCBF29CE484222325ull) {  // 0: there are none
     if (files.empty()) return 0;
     std::sort(files.begin(), files.end(), [](const Seen& a, const Seen& b) { return a.path < b.path; });
-    uint64_t sum = 0xCBF29CE484222325ull;
     const auto mix = [&sum](uint64_t v) {
         sum = (sum ^ v) * 0x9E3779B97F4A7C15ull;
         sum ^= sum >> 32;
@@ -145,6 +152,54 @@ uint64_t fileStamp(const std::wstring& dir) {
         mix(f.time), mix(f.size);
     }
     return sum ? sum : 1;
+}
+uint64_t ownFiles(const std::wstring& dir, std::vector<Seen>* files) {  // of the mod itself, and their stamp
+    if (foreign::single(dir)) return files->push_back({L"main.lua", 0, 0}), foreign::stampOf(dir);
+    return lookThrough(dir, L"", 0, files), stampOf(*files);
+}
+// What the mod may bring in out of scripts\lib (require, foreign_scripts.cpp): all of it, as soon as its own code calls require, and nothing
+// before. Its code is only read again when it has changed: the live reload asks all the time. own: the files of the mod, stamp: of these.
+std::vector<Seen> sharedFiles(const std::wstring& dir, const std::vector<Seen>& own, uint64_t stamp) {
+    std::vector<Seen> out;
+    const bool alone = foreign::single(dir);
+    const std::wstring lib = folderOf(alone ? foreign::mainFile(dir) : dir) + L"\\lib";
+    const DWORD there = GetFileAttributesW(lib.c_str());
+    if (there == INVALID_FILE_ATTRIBUTES || !(there & FILE_ATTRIBUTE_DIRECTORY) || !stamp || !_wcsicmp(lib.c_str(), dir.c_str())) return out;
+    struct Asks { uint64_t stamp = 0; bool yes = false; };
+    static std::map<std::wstring, Asks> known;
+    Asks& asks = known[dir];
+    if (asks.stamp != stamp) {
+        asks = {stamp, false};
+        for (const Seen& f : own) {
+            std::string text;
+            const Reading got = readWhole(alone ? foreign::mainFile(dir) : dir + L"\\" + f.path, &text);
+            if (got == Reading::held) asks.stamp = 0;  // not known yet: it is read again
+            if (got == Reading::done && text.find("require") != std::string::npos && foreign::callsWord(text, "require")) { asks.yes = true; break; }
+        }
+    }
+    if (asks.yes) lookThrough(lib, L"", 0, &out);
+    out.erase(std::remove_if(out.begin(), out.end(), [](const Seen& f) { return !_wcsicmp(f.path.c_str(), L"manifest.ini"); }), out.end());
+    for (Seen& f : out) f.path = (alone ? L"..\\..\\lib\\" : L"..\\lib\\") + f.path;
+    return out;
+}
+
+}  // namespace
+
+uint64_t fileStamp(const std::wstring& dir) {
+    std::vector<Seen> files;
+    const uint64_t own = ownFiles(dir, &files);
+    std::vector<Seen> shared = sharedFiles(dir, files, own);
+    return shared.empty() ? own : stampOf(shared, own);
+}
+
+std::vector<std::wstring> codeFiles(const std::wstring& dir) {
+    std::vector<Seen> files;
+    const uint64_t own = ownFiles(dir, &files);
+    std::vector<std::wstring> out;
+    for (const Seen& f : sharedFiles(dir, files, own)) out.push_back(f.path);
+    for (const Seen& f : files) out.push_back(f.path);
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 std::wstring toWide(const std::string& utf8) {

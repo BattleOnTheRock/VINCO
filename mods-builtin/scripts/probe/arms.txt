@@ -1,0 +1,120 @@
+# The weapons Game probe looks for in your hands and bags: hash|name|heading.
+# Names: gta6-hash-database by NotHGM (https://github.com/NotHGM/gta6-hash-database), MIT licence, text in NOTICE.md.
+# Changed: only weapons picked, some of them under a name of our own, taken from menu/weaponlist.h of the menu. This file stays under the MIT licence.
+0x63701876|Duke 1922|pistols
+0x29EB8AE0|Fairview Kalinga .50|pistols
+0xB46F4EFE|Girardi ES18 Burst|pistols
+0x362C337E|Girardi ES9|pistols
+0x5875B5DC|Klose K17|pistols
+0x58A6DAA2|Klose K17 MCD|pistols
+0x7F0243FE|Pistol|pistols
+0x9FCAD864|Schlamm DRX|pistols
+0xA0F6D6A7|Scorpio Nipper .38|pistols
+0x63900E61|Duke Mustang .357|revolvers
+0xB0942FB7|Hawk & Little .38|revolvers
+0x796A1F2A|Hawk & Little Morgan|revolvers
+0xA96D4140|Scorpio Akulus|revolvers
+0x40C2BFB8|Wortham WCR1|revolvers
+0xCECD88AB|Arras Flasher|signals
+0xF591E1D5|Coil Shocker|signals
+0x78F78BAD|AdB PD-90|smgs
+0x5EA6E528|BZI Vatra|smgs
+0x3B209582|Deever Tech DSG|smgs
+0x42A2194A|Schlamm DW-9|smgs
+0x9B877501|Vom Feuer VF5|smgs
+0xEDDA1BF8|Vom Feuer VF5C|smgs
+0x241C85A2|Wortham W-10|smgs
+0x817F229B|Zhang Wu Type 9|smgs
+0xD20C3144|AdB FRA|assaultRifles
+0xA13BCF8E|Assault Rifle|assaultRifles
+0x298D4E30|Duke 556|assaultRifles
+0x1CDD313E|Hillinger Heathen|assaultRifles
+0x01B42DD9|Kozlov Hind|assaultRifles
+0x5DD5E66D|Kozlov KZ-59|assaultRifles
+0xB371B958|Vom Feuer VF-G1|assaultRifles
+0xE685E32F|Hawk & Little Mediator|tacticalRifles
+0xACBF3E81|Hillinger M306|tacticalRifles
+0xCF339C0D|Hillinger M306 TMR|tacticalRifles
+0x77080F3E|Wortham W-14|tacticalRifles
+0x5694B416|Wortham W-22|tacticalRifles
+0xF6F083A9|Fairview FF-50|sniperRifles
+0x2F824957|Fairview FF-SR|sniperRifles
+0x13A8DC79|Fortune & Son Laird 350|sniperRifles
+0x3DB03763|Shrewsbury SM-69|sniperRifles
+0xC4E9D4ED|Shrewsbury SMS-01|sniperRifles
+0x73C0E6BD|Fortune & Son Gorse 425|shotguns
+0xF238661C|Fortune & Son Moreland 850|shotguns
+0x2E40179C|Girardi AZ1200|shotguns
+0xA4C51AAE|Girardi Super400|shotguns
+0x218CBD7D|Girardi Verro|shotguns
+0x8A47693C|Goodwin Comshot 12|shotguns
+0x62315124|Kozlov KVGA-12|shotguns
+0x6EE185AC|Mason & Keen Longshot|shotguns
+0xDD26FA33|Mason & Keen Shortstraw|shotguns
+0xE33BF980|Shotgun|shotguns
+0x3A7F4DE1|Shrewsbury Drifter|shotguns
+0xF6A49C8C|Shrewsbury Hobo|shotguns
+0xD1882243|AdB M350|machineGuns
+0xF2FB85F4|Goodwin LMG 6|machineGuns
+0x9C7767FE|Arras Bullhead|launchers
+0x7115D13A|Deever Tech GLR40|launchers
+0x1FEF3CBD|Hauners H-AT 1|launchers
+0x5DDF8E20|Hauners H-AT 2|launchers
+0x9A605B86|Hillinger Boomer|launchers
+0x82ACE2D4|Flash Grenade|explosives
+0xC24E18BF|Frag Grenade|explosives
+0x517AB3F0|Molotov|explosives
+0x25EAE03C|Sticky Bomb|explosives
+0xA856495A|Aluminum Bat|melee
+0x29E48687|Baseball Bat|melee
+0x304358ED|Baton|melee
+0xE9578D10|Brass Knuckles|melee
+0x8D6185FC|Bushcraft Knife|melee
+0x98E79C22|Chef's Knife|melee
+0x3BB4EDF6|Claw Hammer 1|melee
+0x573FE73A|Claw Hammer 2|melee
+0xF59F9D17|Claw Hammer 3|melee
+0xD5B28DE0|Cleaver|melee
+0x92B24A47|Club Hammer|melee
+0x4969611C|Combat Knife|melee
+0xD39BACD9|Crowbar|melee
+0xEC26DA4A|Diving Knife|melee
+0xBB98E9A9|EDC Knife|melee
+0x1F1A340C|Fillet Knife|melee
+0x6B992EEE|Hunting Knife|melee
+0xED6E6008|Machete|melee
+0x72E7B75C|Mallet|melee
+0x2EDAFB4B|Pipe|melee
+0x2ADA4BA0|Pipe Wrench 1|melee
+0xDC972F17|Pipe Wrench 2|melee
+0x25DCBACC|Pool Cue|melee
+0x57DF654F|Shovel 1|melee
+0xCD41EFD4|Shovel 2|melee
+0xFB1F3128|Shovel 3|melee
+0x027DF103|Sledgehammer|melee
+0x44B3E022|Spade|melee
+0xA17B7528|Survival Knife|melee
+0x3DEF9F33|Switchblade|melee
+0xC64CC482|Torque Wrench|melee
+0x8A545EC9|Vegetable Knife|melee
+0x6531E559|Wrench|melee
+0x535741A4|Wrench 2|melee
+0x665A20B5|Basketball|sports
+0xB77A8708|Easter Egg Ball|sports
+0xCCCA787D|Fishing Rod|sports
+0x300AEA9F|Football|sports
+0x0208AC5F|Golf Driver|sports
+0x2B14D923|Golf Iron|sports
+0x1D1EABBB|Golf Putter|sports
+0x6D3C24F6|Golf Wedge|sports
+0x9BFBEA47|Small Football|sports
+0x74FBF8D2|Small Golf Putter|sports
+0x7B806ACE|Tennis Racket|sports
+0xC35C9BF1|Volleyball|sports
+0x48281305|Wheee Disc|sports
+0xA6023444|Camera|tools
+0x9B1C613C|Classic Binoculars|tools
+0xEBA4BBDE|Flashlight|tools
+0xA2FB1CAE|Gas Can|tools
+0xD17E2826|Metal Detector|tools
+0xA120AF7B|Modern Binoculars|tools

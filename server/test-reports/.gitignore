@@ -1,0 +1,4 @@
+# your own settings, with your ids
+wrangler.jsonc
+.wrangler/
+.dev.vars

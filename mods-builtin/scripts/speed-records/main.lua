@@ -18,10 +18,17 @@ local function kmh(car) return n("ENTITY::GET_ENTITY_SPEED", car) * 3.6 end
 local function imperial() return vh.has("units") and vh.units() == "imperial" end
 -- Speeds are kept in kph and shown in the menu's units; the sprint is 0-100 kph or 0-60 mph, each its own record.
 local function speedText(k) return imperial() and string.format("%d mph", math.floor(k * 0.621371 + 0.5)) or string.format("%d kph", k) end
-local function sprint() return imperial() and {to = 96.5606, key = "sprint60", label = "0-60 mph"} or {to = 100, key = "sprint", label = "0-100 kph"} end
+local SPRINTS = {{to = 100, key = "sprint", label = "0-100 kph"}, {to = 96.5606, key = "sprint60", label = "0-60 mph"}}      -- asked ten times a second: no new table each time
+local function sprint() return SPRINTS[imperial() and 2 or 1] end
+-- At the wheel: a record is yours only when you drive. False when somebody else sits in the driver's seat: a taxi, a friend, a train.
+local function wheel(me, car)
+  local d = n("VEHICLE::GET_PED_IN_VEHICLE_SEAT", car, -1)
+  return d == nil or d == 0 or d == me
+end
 best.sprint60 = best.sprint60 or 0
 best.quarter, best.brake = best.quarter or 0, best.brake or 0
 local QUARTER = 402.336   -- metres
+local DRIVES = {calm = 786603, rush = 1074528293}      -- how somebody drives: by the rules; past the others and red lights
 local function lengthText(d) return imperial() and string.format("%d ft", math.floor(d * 3.28084 + 0.5)) or string.format("%.1f m", d) end
 local function save() vh.store.set("best", best); vh.store.set("models", perModel) end
 local function nameOf(model) return (vh.model_name(model)) or "this vehicle" end
@@ -51,6 +58,7 @@ local medals = vh.store.get("medals", {gold = 0, silver = 0, bronze = 0})
 local before = vh.store.get("before", {})                      -- model -> {was = {kind = value}, now = {kind = value}}
 local estimates = {}                                           -- model -> m/s
 local function estimate(car, model)                            -- what the game expects of it; nil: it does not say
+  if not model then return end                                 -- the game does not name it (2026-12-26: the row "Class" stopped the mod here)
   if estimates[model] == nil then
     local v = tonumber(n("VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED", car)) or 0
     estimates[model] = v > 5 and v < 200 and v or false
@@ -64,6 +72,7 @@ local function classOf(car, model)
   for _, c in ipairs(CLASSES) do if v >= c[2] then return c[1] end end
 end
 local MEDALS = {{0.95, "gold"}, {0.82, "silver"}, {0.68, "bronze"}}
+local newsAt = 0
 local function medalOf(kind, value, est)                       -- 1 is all the game expects: its top speed, and what a car of that top speed should need
   local part
   if kind == "top" then part = value / 3.6 / est
@@ -91,6 +100,10 @@ attempt = function(kind, value, better)                        -- every run that
     have[kind], perModel[key].medals, medals[medal] = medal, have, medals[medal] + 1
     save() vh.store.set("medals", medals)
     if cfg.medals then vh.notify(string.format(MEDAL_WORDS[medal], ({top = "top speed", sprint = "sprint", sprint60 = "sprint", quarter = "quarter mile"})[kind], name)) end
+    if medal == "gold" and vh.ticks() >= newsAt then      -- a line for the paper (City news), one in five minutes: a drive can bring three golds
+      newsAt = vh.ticks() + 300000
+      vh.emit("news", {text = string.format("Somebody got everything out of a %s on the open road", name), kind = "sport", from = "speed-records"})
+    end
   end
   local b = before[key]
   if b and (not b.now[kind] or better(value, b.now[kind])) then b.now[kind] = value; vh.store.set("before", before) end
@@ -185,6 +198,7 @@ local function startDrag()
   local me = n("PLAYER::PLAYER_PED_ID")
   local car = me and n("PED::GET_VEHICLE_PED_IS_USING", me, false)
   if not car then return vh.notify("Drag run: get into a vehicle first") end
+  if not wheel(me, car) then return vh.notify("Drag run: you are not at the wheel") end
   if duel then return end
   if kmh(car) > 2 then return vh.notify("Drag run: stand still first") end
   drag = {go = vh.ticks() + 3000 + math.random(0, 1500), car = car, m = 0}
@@ -201,7 +215,7 @@ local function dragStep(now)
   end
   if now - drag.go < 900 then vh.draw_text("GO!", 0.5, 0.36, 0.09, 0x57E2A5FF, 1) end
   if not drag.react and v > 1 then drag.react = (now - drag.go) / 1000 end
-  drag.m = drag.m + v * math.min(0.2, (now - (drag.last or now)) / 1000)
+  drag.m = drag.m + v * math.min(0.5, (now - (drag.last or now)) / 1000)
   drag.last = now
   local t = (now - drag.go) / 1000
   vh.task_line("drag", {left = "Drag run", mid = string.format("%.1f s", t), right = string.format("%d %%", math.floor(100 * drag.m / QUARTER)), progress = math.min(1, drag.m / QUARTER)})
@@ -241,31 +255,72 @@ local function beside(me, car)                                 -- the driver nex
       local on, side = dx * fx + dy * fy, math.abs(dx * fy - dy * fx)
       local gx, gy = forward(v)
       local ped = n("VEHICLE::GET_PED_IN_VEHICLE_SEAT", v, -1)
+      -- nobody of the story, and nobody a mission or another mod has put there: their task would be taken from them
       if ped and ped ~= 0 and ped ~= me and math.abs(on) < 5 and side > 1.5 and side < 7 and fx * gx + fy * gy > 0.94 and n("ENTITY::GET_ENTITY_SPEED", v) < 1
-        and not n("ENTITY::IS_ENTITY_DEAD", ped) and not (vh.has("story_person") and vh.story_person(ped)) then return v, ped end
+        and not n("ENTITY::IS_ENTITY_DEAD", ped) and not (vh.has("story_person") and vh.story_person(ped))
+        and not n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", v) and not n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", ped) then return v, ped end
     end
   end
 end
-local function handBack(d)                                     -- they drive on as they like
-  if n("ENTITY::DOES_ENTITY_EXIST", d.ped) and n("ENTITY::DOES_ENTITY_EXIST", d.them) then
+-- For as long as the duel lasts the game clears neither of the two away. The car first: the menu calls a car one of the story as soon as a mod
+-- holds the driver.
+local function claim(d)
+  local ok, why = vh.adopt(d.them)
+  if not ok then return false, why end
+  ok, why = vh.adopt(d.ped)
+  if not ok then vh.release(d.them) return false, why end
+  d.held = true
+  return true
+end
+local function handBack(d)                                     -- they drive on as they like, and are the game's own again
+  if d.state == "run" and n("ENTITY::DOES_ENTITY_EXIST", d.ped) and n("ENTITY::DOES_ENTITY_EXIST", d.them) then
     n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", d.ped, false)
-    n("TASK::TASK_VEHICLE_DRIVE_WANDER", d.ped, d.them, 14.0, 786603, false)
+    n("TASK::TASK_VEHICLE_DRIVE_WANDER", d.ped, d.them, 14.0, DRIVES.calm, false)
   end
+  if d.held then d.held = nil vh.release(d.ped) vh.release(d.them) end      -- also of who is gone: the menu holds 64 for a mod and no more
 end
 -- Three duels for money a day at most are won, and a new day has to be lived: 75 minutes of play. Then it is for honour.
 local MOST, LIVED = 3, 4500
 local won = vh.store.get("won_today", {day = -1, count = 0})
 local lived = tonumber(vh.store.get("won_lived", LIVED)) or LIVED
-vh.every(20000, function() if lived < LIVED and not vh.paused() then lived = lived + 20; vh.store.set("won_lived", lived) end end)
+-- once a minute, not every 20 s: each write of the store alone is a write to the disk
+vh.every(60000, function() if lived < LIVED and not vh.paused() then lived = lived + 60; vh.store.set("won_lived", lived) end end)
 local function wonToday()
   local day = n("CLOCK::GET_CLOCK_DAY_OF_MONTH")
   if won.day ~= day and lived >= LIVED then won, lived = {day = day, count = 0}, 0; vh.store.set("won_today", won); vh.store.set("won_lived", 0) end
   return won.count
 end
+-- The stake lies in the store while it is out: a save from the middle of a duel would swallow it. It comes back when the wallet is the one it
+-- was taken from; an older save has it in the wallet already.
+local away = vh.store.get("away", nil)                         -- character -> {sum, cash = the wallet without it}
+if type(away) ~= "table" then away = {} end
+local function who() local p = n("PLAYER::PLAYER_PED_ID"); return string.format("%X", p and vh.model_key(p) or 0) end      -- Jason or Lucia
+local function out(k, a) away[k] = a; vh.store.set("away", away) end
+local function lookBack(tries)                                 -- a new start, a load, another body: was one still out?
+  local k = who()
+  local a, cash = away[k], vh.cash()
+  local sum = type(a) == "table" and math.tointeger(tonumber(a.sum))
+  if duel or not sum then return end
+  if not cash then if tries < 5 then vh.after(3000, function() lookBack(tries + 1) end) end return end
+  out(k)
+  if cash ~= a.cash then return vh.log("speed records: a stake was out, but this wallet is another one: it has it already") end
+  owed = owed + sum
+  vh.store.set("owed", owed)
+  vh.emit("untaxed", {amount = sum, what = "a stake"})
+  vh.notify("Duel: called off, your stake comes back")
+  pay()
+end
+vh.after(6000, function() lookBack(1) end)
+vh.on("player_spawned", function() vh.after(3000, function() lookBack(1) end) end)
 local function duelOver(how)                                   -- won, lost, void: nobody's fault, the stake comes back
   local d = duel
   duel = nil
-  if d.state == "run" then handBack(d) end
+  if how == "void" and d.stake > 0 and n("PLAYER::PLAYER_PED_ID") ~= d.me then      -- a load, an arrest, the other one of the two: the wallet tells
+    handBack(d)
+    return vh.after(3000, function() lookBack(1) end)
+  end
+  if d.stake > 0 then out(d.who) end
+  handBack(d)
   if how == "won" then
     duels.won = duels.won + 1
     if d.stake > 0 then
@@ -293,6 +348,7 @@ local function startDuel()
   local me = n("PLAYER::PLAYER_PED_ID")
   local car = me and n("PED::GET_VEHICLE_PED_IS_USING", me, false)
   if not car then return vh.notify("Duel: get into a car first") end
+  if not wheel(me, car) then return vh.notify("Duel: you are not at the wheel") end
   if duel or drag then return end
   if vh.has("mission") and vh.mission() then return vh.notify("Duel: not during a mission") end
   if n("ENTITY::GET_ENTITY_SPEED", car) > 1 then return vh.notify("Duel: stand still beside them, at the lights for example") end
@@ -309,13 +365,22 @@ local function startDuel()
     if duel ~= d then return end
     if id ~= "yes" then duel = nil return end
     vh.after(0, function()
+      local ours, no = claim(d)
+      if not ours then
+        if duel == d then duel = nil end
+        vh.log("speed records: no duel, the menu does not give us the other driver: " .. tostring(no))
+        return vh.notify("Duel: " .. (no == "story" and "not this driver, the story needs them" or (no == "mission" or no == "taken") and "not this driver, they have something else to do"
+          or no == "gone" and "the driver beside you has driven off" or "nobody more can be held now - try again in a moment"))
+      end
       if stake > 0 then
         local ok, why = vh.cash_take(stake)
-        if not ok then if duel == d then duel = nil end return vh.notify("Duel: no stake, no race. " .. tostring(why)) end
+        if not ok then handBack(d) if duel == d then duel = nil end return vh.notify("Duel: no stake, no race. " .. tostring(why)) end
         vh.emit("untaxed", {amount = -stake, what = "a stake"})      -- it comes back, or it is lost
       end
-      if duel ~= d then owed = owed + stake; vh.emit("untaxed", {amount = stake, what = "a stake"}); vh.store.set("owed", owed) return pay() end
+      if duel ~= d then handBack(d) owed = owed + stake; vh.emit("untaxed", {amount = stake, what = "a stake"}); vh.store.set("owed", owed) return pay() end
       d.stake, d.state, d.go, d.m = stake, "count", vh.ticks() + 3000, 0
+      d.me, d.who = n("PLAYER::PLAYER_PED_ID"), who()
+      if stake > 0 then out(d.who, {sum = stake, cash = vh.cash()}) end
       d.from = n("ENTITY::GET_ENTITY_COORDS", them, true)
     end)
   end}
@@ -324,9 +389,16 @@ local function duelStep(now)
   local d = duel
   if d.state == "ask" then if now - d.since > 20000 then duel = nil end return end
   local me = n("PLAYER::PLAYER_PED_ID")
+  if me ~= d.me then return duelOver("void") end
+  if now >= (d.lookAt or 0) then                               -- a mission begins: the other driver is let go at once, the stake comes back
+    d.lookAt = now + 500
+    if vh.has("mission") and vh.mission() == true then return duelOver("void") end
+  end
   if not n("ENTITY::DOES_ENTITY_EXIST", d.them) or not n("ENTITY::DOES_ENTITY_EXIST", d.ped) or n("ENTITY::IS_ENTITY_DEAD", d.ped) or n("PED::GET_VEHICLE_PED_IS_USING", d.ped, false) ~= d.them then return duelOver("void") end
   if not me or n("PED::GET_VEHICLE_PED_IS_USING", me, false) ~= d.car then return duelOver(d.state == "run" and "lost" or "void") end
   local v = n("ENTITY::GET_ENTITY_SPEED", d.car)
+  local a = away[d.who]
+  if a and vh.cash() ~= a.cash then a.cash = vh.cash(); out(d.who, a) end
   if d.state == "count" then
     local left = d.go - now
     if left > 0 then
@@ -339,23 +411,29 @@ local function duelStep(now)
     local road = vh.has("road_near") and vh.road_near(to)
     if road and (road.x - to.x) ^ 2 + (road.y - to.y) ^ 2 < 60 ^ 2 then to = {x = road.x, y = road.y, z = road.z} end
     n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", d.ped, true)
-    n("TASK::TASK_VEHICLE_DRIVE_TO_COORD", d.ped, d.them, to, (estimate(d.them, vh.model_key(d.them)) or 45) * 0.9, 0, 0, 1074528293, 6.0, 0.0)
+    n("TASK::TASK_VEHICLE_DRIVE_TO_COORD", d.ped, d.them, to, (estimate(d.them, vh.model_key(d.them)) or 45) * 0.9, 0, 0, DRIVES.rush, 6.0, 0.0)
     vh.log("speed records: duel against " .. d.name)
   end
   if now - d.go < 900 then vh.draw_text("GO!", 0.5, 0.36, 0.09, 0x57E2A5FF, 1) end
-  d.m = d.m + v * math.min(0.2, (now - (d.last or now)) / 1000)
+  d.m = d.m + v * math.min(0.5, (now - (d.last or now)) / 1000)
   d.last = now
   local q = n("ENTITY::GET_ENTITY_COORDS", d.them, true)
   local theirs = math.sqrt((q.x - d.from.x) ^ 2 + (q.y - d.from.y) ^ 2)
-  vh.task_line("duel", {left = "Duel", mid = string.format("%.1f s", (now - d.go) / 1000), right = string.format("%+d m", math.floor(d.m - theirs + 0.5)), progress = math.min(1, d.m / DUEL)})
+  vh.task_line("duel", {left = "Duel", mid = string.format("%.1f s", (now - d.go) / 1000), right = string.format(imperial() and "%+d yd" or "%+d m", math.floor((d.m - theirs) * (imperial() and 1.0936 or 1) + 0.5)), progress = math.min(1, d.m / DUEL)})
   if d.m >= DUEL then return duelOver("won") elseif theirs >= DUEL then return duelOver("lost") elseif now - d.go > 45000 then return duelOver(d.m > theirs and "won" or "void") end
 end
-vh.on_stop(function()                                          -- not your fault: the stake is kept for you
+-- Not your fault: the stake is kept for you. When the mod ends because of another save (why), the wallet and the store are that one's already:
+-- nothing is booked, and what its own store says is out comes back with the next start (lookBack).
+local function off(why)
   if not duel or duel.state == "ask" then return end
-  owed = owed + duel.stake
-  vh.store.set("owed", owed)
-  if duel.state == "run" then handBack(duel) end
-end)
+  if why ~= "load" and why ~= "undo" and why ~= "fresh" then
+    owed = owed + duel.stake
+    if duel.stake > 0 then out(duel.who) end
+    vh.store.set("owed", owed)
+  end
+  handBack(duel)
+end
+vh.on_stop(function(why) off(why) end)
 
 vh.on_frame(function()
   local now = vh.ticks()
@@ -371,6 +449,12 @@ vh.on_frame(function()
     return
   end
   if run.car ~= car then run = {car = car, model = vh.model_key(car), top = 0} end
+  if now >= (run.seatAt or 0) then run.seatAt, run.rides = now + 2000, not wheel(me, car) end
+  if run.rides or not run.model then                           -- somebody else drives, or the game does not say what it is: nothing is measured
+    if here.road then leaveStreet() end
+    run.top, run.startAt, run.quarterAt, run.brakeM, run.airFrom, run.lastV, run.lastAt = 0, nil, nil, nil, nil, nil, nil
+    return
+  end
   local v = kmh(car)
   onStreet(me, v, now)
   if v > run.top + 0.5 then run.top = v elseif run.top > 30 and v < run.top - 10 then
@@ -379,7 +463,9 @@ vh.on_frame(function()
   -- the sprint: from standing (below 2 kph) to 100 kph, or 60 mph
   local s = sprint()
   if v < 2 then run.startAt = now elseif run.startAt and v >= s.to then
-    record(s.key, (now - run.startAt) / 1000, lower, s.label .. " in %.1f s"); run.startAt = nil
+    local at, was = run.lastAt, run.lastV                      -- the moment between two looks at which it was reached
+    at = at and was and was < s.to and at >= run.startAt and at + (now - at) * (s.to - was) / (v - was) or now
+    record(s.key, (at - run.startAt) / 1000, lower, s.label .. " in %.1f s"); run.startAt = nil
   end
   -- distance since the last look: the quarter mile from standing, the braking distance from 100 kph (60 mph)
   local dt = math.min(0.5, (now - (run.lastAt or now)) / 1000)
@@ -388,7 +474,7 @@ vh.on_frame(function()
   if v < 2 then run.quarterAt, run.quarterM = now, 0
   elseif run.quarterAt then
     run.quarterM = run.quarterM + metres
-    if run.quarterM >= QUARTER then record("quarter", (now - run.quarterAt) / 1000, lower, "quarter mile in %.1f s"); run.quarterAt = nil end
+    if run.quarterM >= QUARTER then record("quarter", (now - math.min(dt, (run.quarterM - QUARTER) / (v / 3.6)) * 1000 - run.quarterAt) / 1000, lower, "quarter mile in %.1f s"); run.quarterAt = nil end
   end
   -- a crash is no braking: more than 2 g over the time since the last look
   local crash = run.lastV and dt > 0 and (run.lastV - v) / 3.6 / dt > 20

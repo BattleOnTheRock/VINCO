@@ -22,7 +22,7 @@ constexpr const char* kUnreadable = "This model could not be read from your game
 constexpr const char* kRefused = "The 3D model cannot be made right now: its picture is shown.";
 constexpr const char* kTooSlow = "3D was too slow on this PC: pictures until the next start.";
 constexpr const char* kNeedsModule = "3D needs VincoStudio.dll in the VINCO folder and your game files of 1.0.2.1 (see the log).";
-constexpr int kVersion = 2;       // of the module's exports: menu and module come in one package, another number does not fit
+constexpr int kVersion = 3;       // of the module's exports: menu and module come in one package, another number does not fit
 constexpr ULONGLONG kRest = 200;  // ms without a move, then the fine picture
 constexpr float kSlowMs = 400.f;  // a picture that takes longer is a slow one, and
 constexpr int kMostSlow = 5;      // so many of them one after the other switch 3D off until the next start
@@ -34,7 +34,7 @@ HMODULE g_dll = nullptr;
 int (*g_versionFn)() = nullptr;
 int (*g_availableFn)() = nullptr;
 int (*g_hasFn)(const wchar_t*) = nullptr;
-int (*g_turnFn)(Sink, int, const wchar_t*, float, float, float, int, unsigned) = nullptr;
+int (*g_turnFn)(Sink, int, const wchar_t*, float, float, float, int, unsigned, const VsPiece*, int) = nullptr;
 int (*g_stateFn)() = nullptr;
 void (*g_costFn)(float*, float*) = nullptr;
 const char* (*g_whyFn)() = nullptr;
@@ -48,6 +48,7 @@ ULONGLONG g_lastDraw = 0;      // when it was used last
 // ---------------------------------------------------------------------------------------------------- the pictures
 // Every model that is shown gets the next number, and the numbers take turns with two textures. The module gets the number in place of a
 // texture and gives it back with the picture, so a late picture of an earlier model never comes up under the name of the new one.
+// The same model with other parts gets the next number, too, but the picture before stays until the new one is there: nothing flashes.
 struct Shown {
     int texture = -1;            // made once, filled again and again
     std::atomic<int> number{0};  // the model whose picture is in it, 0: none
@@ -62,6 +63,8 @@ struct View {
     bool operator==(const View& o) const { return yaw == o.yaw && elevation == o.elevation && zoom == o.zoom && fine == o.fine && paint == o.paint; }
 };
 std::wstring g_id;             // the model of g_number
+std::vector<VsPiece> g_pieces; // and what is on it
+int g_firstNumber = 0;         // the first number of this model: pictures from it on may stay on the screen
 ULONGLONG g_since = 0;         // wanted since
 View g_view;                   // what the module was asked for last,
 bool g_asked = false;          // if it was asked at all
@@ -84,6 +87,7 @@ void unload() {  // only when nothing of the module runs any more
     g_dll = nullptr;
     g_closing = g_asked = false;
     g_id.clear();
+    g_pieces.clear();
     for (Shown& s : g_shown)
         if (s.number.exchange(0)) unloadTexture(s.texture);
 }
@@ -141,6 +145,8 @@ int state() { return g_dll ? g_stateFn() : 0; }  // 0 nothing asked, 1 being mad
 std::string why() { return g_dll && !g_off ? g_whyFn() : g_offWhy; }
 // drawFree has just said no to this model: why, for the log.
 std::string whyNot(const std::wstring& id) { return !canTurn() ? why() : !has(id) ? "not in the index of the module" : "the module knows it but did not take the request"; }
+// The picture is there, but a part is not on it: what it sits on is missing.
+bool partLeftOut() { return state() == 2 && !why().empty(); }
 // canTurn() is false: what the player is told.
 bool tooSlow() { return g_tooSlow; }
 const char* noModule() { return tooSlow() ? kTooSlow : kNeedsModule; }
@@ -157,26 +163,82 @@ bool reading() { return !g_id.empty() && g_shown[g_number & 1].number != g_numbe
 }
 // Draws the model as o says into r (the shape of kW x kH) and asks for a new picture when something changed: a quick one while it moves, a fine
 // one when it rests. Nothing is drawn, though the answer is true, until the first picture of this model is there, and when state() is -1.
-// False: there is no 3D of this model.
-bool drawFree(const std::wstring& id, const Orbit& o, unsigned paint, const vhhub::Rect& r) {
-    if (!has(id)) return false;
+// pieces: what is fitted now (made by withParts); null or empty: as the module's index has it. False: there is no 3D of this model.
+bool samePieces(const std::vector<VsPiece>& a, const std::vector<VsPiece>* b) {
+    const size_t n = b ? b->size() : 0;
+    return a.size() == n && (n == 0 || std::memcmp(a.data(), b->data(), n * sizeof(VsPiece)) == 0);
+}
+bool drawFree(const std::wstring& id, const Orbit& o, unsigned paint, const vhhub::Rect& r, const std::vector<VsPiece>* pieces = nullptr) {
+    if (pieces && !pieces->empty() ? !canTurn() : !has(id)) return false;
     const ULONGLONG now = GetTickCount64();
-    if (id != g_id) g_id = id, g_since = now, g_asked = false, ++g_number;
+    const bool another = id != g_id;
+    if (another || !samePieces(g_pieces, pieces)) {
+        g_id = id, g_since = now, g_asked = false, ++g_number;
+        if (pieces) g_pieces = *pieces;
+        else g_pieces.clear();
+        if (another) g_firstNumber = g_number;
+    }
     const int number = g_number;
     if (!g_closing) {
         const auto whole = [](float v) { return static_cast<int>(std::lround(v)); };
         const View view{whole(o.yaw * 4.f), whole(o.elevation * 4.f), whole(o.zoom * 100.f), !o.held && now - std::max(o.movedAt, g_since) > kRest, paint};
         if (!g_asked || !(view == g_view)) {
-            if (!g_turnFn(takePicture, number, id.c_str(), o.yaw, o.elevation, o.zoom, view.fine ? 1 : 0, paint)) return false;
+            if (!g_turnFn(takePicture, number, id.c_str(), o.yaw, o.elevation, o.zoom, view.fine ? 1 : 0, paint, g_pieces.data(), static_cast<int>(g_pieces.size()))) return false;
             g_view = view, g_asked = true;
         }
     }
     Shown &mine = g_shown[number & 1], &other = g_shown[(number + 1) & 1];
-    if (mine.number != number || state() == -1) return true;
-    if (other.number.exchange(0)) unloadTexture(other.texture);
-    vinco::draw::image(mine.texture, {vhhub::fx(r.x), vhhub::fy(r.y), vhhub::fx(r.w), vhhub::fy(r.h)});
+    if (state() == -1) return true;
+    const bool ready = mine.number == number;
+    if (ready && other.number.exchange(0)) unloadTexture(other.texture);
+    const Shown& best = ready || mine.number > other.number ? mine : other;
+    if (best.number < g_firstNumber || best.number == 0) return true;
+    vinco::draw::image(best.texture, {vhhub::fx(r.x), vhhub::fy(r.y), vhhub::fx(r.w), vhhub::fy(r.h)});
     return true;
 }
+// The pieces of a weapon or a vehicle with these part items on it, out of the game's tables (features/studio_parts.h). Made anew only when
+// something is different, so it may be asked with every picture. Null: the tables do not know it, and the module's own index counts.
+// rims: 0x01RRGGBB, the colour of a vehicle's rims; 0: not known.
+const std::vector<VsPiece>* withParts(bool vehicle, uint32_t what, std::vector<uint32_t> items, uint32_t rims = 0) {
+    static struct { bool vehicle = false; uint32_t what = 0, rims = 0; std::vector<uint32_t> items; std::vector<VsPiece> pieces; } last;
+    if (vehicle) std::sort(items.begin(), items.end());  // the order says nothing there; on a weapon the last finish counts
+    if (what != last.what || vehicle != last.vehicle || rims != last.rims || items != last.items) {
+        last.pieces = (vehicle ? vinco::studioparts::vehicle(what, items) : vinco::studioparts::weapon(what, items)).pieces;
+        for (VsPiece& p : last.pieces) if (rims && (p.kind == kVsRim || p.kind == kVsRimRear)) p.zone[0] = 0xA9000000u | (rims & 0xFFFFFFu);  // painted metal
+        last.vehicle = vehicle, last.what = what, last.rims = rims, last.items = std::move(items);
+    }
+    return last.pieces.empty() ? nullptr : &last.pieces;
+}
+// Which tile of a shelf the model shows before it is fitted: the one the mouse rests on, else the chosen one. A tile the mouse only crosses
+// on its way does not count. After something was fitted or taken off the model shows what is really on until another tile is meant.
+struct Preview {
+    int over = -1;
+    ULONGLONG since = 0, seen = 0;
+    std::vector<uint32_t> worn;
+    uint32_t what = 0;
+    uint64_t place = 0, quiet = 0;
+    // for every tile that is drawn, r in reference pixels
+    void tile(const vhhub::Rect& r, int index) {
+        float x = 0.f, y = 0.f;
+        if (!overlayMousePosition(&x, &y)) return;
+        x *= vhui::kRefW, y *= vhui::kRefH;
+        if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) return;
+        const ULONGLONG now = GetTickCount64();
+        if (over != index || now - seen > 250) since = now;
+        over = index, seen = now;
+    }
+    // list: the open list as a number; on: what is really fitted. -1: nothing is to be tried on
+    int shown(int chosen, uint64_t list, uint32_t whatNow, const std::vector<uint32_t>& on) {
+        const ULONGLONG now = GetTickCount64();
+        const int tile = over >= 0 && now - seen <= 250 && now - since >= 150 ? over : chosen;
+        const uint64_t placeNow = (list << 20) + static_cast<uint64_t>(tile) + 1;
+        if (placeNow != place) quiet = 0;
+        place = placeNow;
+        if (whatNow == what && on != worn) quiet = placeNow;
+        what = whatNow, worn = on;
+        return quiet == placeNow ? -1 : tile;
+    }
+};
 // The mouse on the picture r (reference pixels). True when the wheel was used for the zoom.
 bool orbitInput(Orbit& o, const vhhub::Rect& r, int wheel) {
     float mx = 0.f, my = 0.f;

@@ -12,6 +12,7 @@
 #include <set>
 #include <sstream>
 
+#include "../menu/fault_guard.h"
 #include "../menu/launch_ui.h"
 #include "../menu/map_camera.h"
 #pragma comment(lib, "dwrite")
@@ -79,7 +80,7 @@ struct PretendMemory {
     void show(const Fake& f, float cx, float cy, float sayW, float sayH) {
         heap[0x40D] = 1;
         uint8_t *c = heap + 0x8000, *cam = heap + 0x4000;
-        put(c + 0x19A44, sayW), put(c + 0x19A48, sayH);
+        put(c + 0x19A44, sayW), put(c + 0x19A48, sayH), put(c + 0x19A58, sayW / 2 + 9), put(c + 0x19A5C, sayH / 2);  // the pointer: beside the middle
         std::memcpy(c + 0x1A4E0, f.world, 64), std::memcpy(c + 0x1A4E0 + 0x40, f.view, 64), std::memcpy(c + 0x1A4E0 + 0x80, f.projection, 64);
         std::memcpy(c + 0x1A4E0 + 0x200, f.screen, 64);
         put(cam + 0x300, cx), put(cam + 0x304, cy), put(cam + 0x308, 0.f);
@@ -94,21 +95,26 @@ struct PretendMemory {
 #include <optional>
 #include <thread>
 #include "../menu/folders.h"
+#include "../menu/kept_file.h"
 #include "../menu/lang.h"
+#include "../menu/map_places_draw.h"
 #include "../menu/page_rows.h"
+#include "../menu/theme.h"
 namespace stand {
 PretendMemory* game = nullptr;
 bool front = true, known = true;
 std::mutex lock;
 std::vector<std::string> building, shown, notes, log;  // what was drawn: under way, handed in
+std::vector<std::string> writing, written;             // the same for all that is no name on the map: the card and the legend
+std::atomic<int> plates{0};
 std::vector<std::array<float, 2>> places;
 std::vector<VincoTextLook> looks;
 int crosses = 0, frames = 0;
-void begin() { std::lock_guard<std::mutex> l(lock); building.clear(), places.clear(), looks.clear(), crosses = 0; }
-void end() { std::lock_guard<std::mutex> l(lock); shown = building, ++frames; }
+void begin() { std::lock_guard<std::mutex> l(lock); building.clear(), writing.clear(), places.clear(), looks.clear(), crosses = 0, plates = 0; }
+void end() { std::lock_guard<std::mutex> l(lock); shown = building, written = writing, ++frames; }
 void text(const char* utf8, float x, float y, const VincoTextLook* look) {
-    if (look->side != VINCO_TEXT_AROUND) return;  // a name lies round its place
     std::lock_guard<std::mutex> l(lock);
+    if (look->side != VINCO_TEXT_AROUND) return writing.push_back(utf8);  // a name lies round its place
     building.push_back(utf8), places.push_back({x, y}), looks.push_back(*look);
 }
 std::vector<std::string> names() { std::lock_guard<std::mutex> l(lock); return shown; }  // what is on the map now
@@ -119,27 +125,36 @@ template <class F> bool within(F f) { for (int i = 0; i < 3000; ++i) { if (f()) 
 HWND window() { return reinterpret_cast<HWND>(1); }
 BOOL clientRect(HWND, RECT* r) { *r = {0, 0, 1920, 1080}; return TRUE; }
 void logged(const char* utf8) { std::lock_guard<std::mutex> l(lock); log.push_back(utf8); }
+bool wrote(const char* n) { std::lock_guard<std::mutex> l(lock); return std::find(written.begin(), written.end(), n) != written.end(); }
 void fill(const VincoArea*, uint32_t) { ++crosses; }
+void polygon(const float*, int, uint32_t) { ++plates; }
 std::wstring folder;
 VincoHook table{};
 void useHook(uint8_t* gameBase, const std::filesystem::path& data) {
     folder = data.wstring();
     table.size = sizeof(table), table.version = table.oldest = VINCO_VERSION;
     table.gameBase = gameBase, table.folder = folder.c_str();
-    table.directBegin = begin, table.directEnd = end, table.text = text, table.fill = fill, table.log = logged;
+    table.directBegin = begin, table.directEnd = end, table.text = text, table.fill = fill, table.polygon = polygon, table.log = logged;
+    table.keyDown = [](int) { return 0; };
     vinco::hook = &table;
 }
 }  // namespace stand
 MenuBook g_book;
 constexpr int MISC_P = 0;
-bool g_open = false, g_labsEnabled = false;
+bool g_open = false;
 std::filesystem::path g_dir;
-MenuRow lab(MenuRow r, std::string d) { r.caption += "  [Lab]", r.held.lab = true, r.held.locked = !g_labsEnabled, r.help = d; return r; }
 void notify(const std::string& s) { stand::notes.push_back(s); }
 bool gameInFront() { return stand::front; }
 namespace vhgs { bool ready() { return stand::known; } }
+std::filesystem::path menuFile(const wchar_t* name) { return g_dir / name; }
+namespace ENTITY { Vector3 GET_ENTITY_COORDS(int, int) { return {}; } }
+namespace PLAYER { int PLAYER_PED_ID() { return 1; } }
+namespace _UNNAMED { void _SET_BLIP_CATEGORY_FLAG_BY_KEY(uint32_t, int) {} }
+template <class T> bool readGame(uint64_t, T&) { return false; }  // no game, no table of its symbols
+namespace MAP { void _SET_PAUSEMAP_COORDS_WITH_RADIUS(Vector3, float, int) {} }
 #define GetForegroundWindow stand::window
 #define GetClientRect stand::clientRect
+#include "../menu/map_places.inc"
 #include "../menu/map_names.inc"
 #undef GetForegroundWindow
 #undef GetClientRect
@@ -161,12 +176,13 @@ void layerTest(PretendMemory& game) {
     const auto open = [&](float x) { game.show(fake(x, 700, 3000, 0, 0, 1920, 1080), x, 700, 1920, 1080); };
     vhmap::tick();
     auto& items = g_book.sheets[0].rows;
-    check("rows: three, after the street names, behind Labs, off at first", items.size() == 6 && items[2].caption == "Names on the world map  [Lab]" && items[2].held.locked && vhmap::g_on == 0 && !vhmap::g_running);
-    vhmap::g_on = 1;
+    check("rows: three for the names, after the street names, on from the start", items.size() == 7 && items[2].caption == "Names on the world map" && !items[2].held.locked && vhmap::g_on == 1);
+    check("rows: the places, open to everybody, with the legend from the start", items[5].caption == "Places on the world map" && !items[5].held.locked && !items[5].held.lab && items[5].oneOf.at == &vhmap::g_places && vhmap::g_places == 2);
+    vhmap::g_on = 0;
     open(-500);
     vhmap::tick();
-    check("rows: nothing runs while Labs is off", !vhmap::g_running && !vhmap::g_want);
-    g_labsEnabled = true;
+    check("rows: nothing runs while the row is off", !vhmap::g_want && stand::within([] { return !vhmap::g_running; }));
+    vhmap::g_on = 1;
     vhmap::tick();
     check("layer: the names appear on the open map", stand::within([] { return stand::has("Harbour") && stand::has("Shore Drive"); }));
     {
@@ -234,6 +250,35 @@ void layerTest(PretendMemory& game) {
     check("layer: hands in nothing while the map is closed", stand::frames == before);
     open(-500);
     stand::within([] { return stand::has("First"); });
+    // the places of the mods, without the names and without Labs
+    vhmap::g_on = 0, vhmap::g_places = 3;  // with the legend
+    vhmapplaces::Place cafe, shop;
+    cafe.name = "Bean There", cafe.group = "Cafes", cafe.note = "usually open", cafe.x = -500, cafe.y = 700, cafe.inside = true;
+    shop.name = "Far Shop", shop.group = "Shops", shop.x = 200, shop.y = 900;
+    check("places: taken from a mod", vhmap::placesSet("m\na", {cafe, shop}) && vhmap::placesSet("m\nb", {shop}) && vhmap::placesSet("m\nb", {}));
+    check("places: no more than there is room for", !vhmap::placesSet("m\nc", std::vector<vhmapplaces::Place>(vhmapplaces::kMost - 1)) && vhmap::g_placesOf.size() == 1);
+    vhmap::tick();
+    check("places: the legend, and no name of the map", stand::within([] { return stand::wrote("Cafes") && stand::wrote("Shops") && stand::wrote("On this part of the map") && stand::wrote("You can walk in"); }) && !stand::has("First") && stand::plates > 10);
+    check("places: the pointer is on one: its card", stand::within([] { return stand::wrote("Bean There") && stand::wrote("usually open"); }) && !stand::wrote("Far Shop"));
+    {
+        std::lock_guard<std::mutex> l(vhmap::g_placesLock);
+        const auto& s = vhmap::g_placesSeen;
+        check("places: what the release test reads", s.places == 2 && s.symbols == 2 && s.pointed == "Bean There" && s.aimed == "Bean There" && s.rows == 2 && s.legend[2] > s.legend[0] && s.card[2] > s.card[0]);
+    }
+    vhmap::g_places = 1, vhmap::tick();
+    check("places: without the legend", stand::within([] { return !stand::wrote("Shops") && stand::wrote("Bean There"); }));
+    vhmap::g_placesForce = 0;
+    check("places: the release test looks at the map without them, at once", stand::within([] { return !stand::wrote("Bean There"); }));
+    vhmap::g_placesForce = -1, g_open = true, vhmap::tick();
+    check("places: gone while the menu is open", stand::within([] { return !vhmap::g_shown; }));
+    g_open = false, vhmap::tick();
+    check("places: back afterwards", stand::within([] { return stand::wrote("Bean There"); }));
+    vhmap::placesSet("m\na", {}), vhmap::tick();
+    check("places: the last list goes, and with it the thread", stand::within([] { return !vhmap::g_running && !stand::wrote("Bean There"); }));
+    vhmap::placesSet("m\na", {cafe}), vhmap::g_places = 0, vhmap::tick();
+    check("places: off: nothing runs", !vhmap::g_want);
+    vhmap::placesSet("m\na", {}), vhmap::g_places = 2, vhmap::g_on = 1, vhmap::tick();
+    stand::within([] { return stand::has("First"); });
     vhmap::g_on = 0, vhmap::tick();
     check("layer: switched off, the names and the thread go", stand::within([] { return stand::names().empty() && !vhmap::g_running; }));
     vhmap::g_probe = true, vhmap::tick();
@@ -251,13 +296,14 @@ void layerTest(PretendMemory& game) {
     vhmap::rows(), vhmap::rows();
     vhmap::g_on = 1;
     for (int i = 0; i < 130; ++i) vhmap::tick();
-    check("hook without turned text: three rows, all off, with the reason", items.size() == 4 && std::all_of(items.begin() + 1, items.end(), [](const MenuRow& r) {
+    check("hook without turned text: four rows, all off, with the reason", items.size() == 5 && std::all_of(items.begin() + 1, items.end(), [](const MenuRow& r) {
         return r.held.locked && !r.held.lab && r.help == "Not in this version: the names need text that is drawn at an angle."; }));
     check("hook without turned text: nothing runs and nothing more is said", !vhmap::g_running && !vhmap::g_want && stand::notes.size() == told && stand::log.size() == logged);
     std::filesystem::remove_all(g_dir, ec);
 }
 
 int main(int argc, char** argv) {
+    setvbuf(stdout, nullptr, _IONBF, 0);  // a crash shows how far it came
     if (argc < 2) return std::printf("a pack, please\n"), 2;
     std::stringstream s;
     s << std::ifstream(argv[1], std::ios::binary).rdbuf();
@@ -402,6 +448,38 @@ int main(int argc, char** argv) {
         before = now;
     }
     check("layout: no name comes or goes in the middle while the map moves", flicker == 0, "200 steps, " + std::to_string(flicker) + " changes");
+
+    // the page of the game: nothing over its tabs, its lists and its prompts, on any shape of window; the others stay where they were
+    for (const auto& [w, h] : {std::pair{1920.f, 1080.f}, {2560.f, 1440.f}, {3840.f, 2160.f}, {3440.f, 1440.f}, {1600.f, 1200.f}}) {
+        int over = 0, moved = 0, half = 0, gone = 0;
+        for (int step = 0; step < 60; ++step) {
+            const View v = viewOf(fake(static_cast<float>(step) * 40 - 1200, 300, step % 3 ? 4000.f : 9000.f, 0, 0, w, h));
+            Options with = opt;
+            const auto free = layout(rows, v, w, h, opt, measure);
+            with.taken = mapPage(w, h);
+            const auto now = layout(rows, v, w, h, with, measure);
+            gone += static_cast<int>(free.size() - now.size());
+            for (const Placed& p : now) {
+                for (const Taken& t : with.taken) {
+                    const float box[4][2] = {{t.left, t.top}, {t.right, t.top}, {t.right, t.bottom}, {t.left, t.bottom}};
+                    over += !apart(p.corner, box);
+                }
+                half += p.opacity < 1;
+                moved += std::none_of(free.begin(), free.end(), [&](const Placed& q) { return q.row == p.row && q.x == p.x && q.y == p.y; });
+            }
+        }
+        check("layout: no name over the game's own page", over == 0 && moved == 0 && gone > 0 && half > 0,
+              std::to_string(static_cast<int>(w)) + " x " + std::to_string(static_cast<int>(h)) + ": " + std::to_string(over) + " over it, " + std::to_string(moved) + " moved, " + std::to_string(gone) + " left out, " +
+                  std::to_string(half) + " fading");
+    }
+    {
+        const View whole = viewOf(fake(0, 500, 30000, 0, 0, 1920, 1080));
+        const auto twice = [](const std::vector<Placed>& l) { return std::count_if(l.begin(), l.end(), [](const Placed& p) { return p.row->kind == COUNTY || p.row->name == "Atlantic Ocean"; }); };
+        Options with = opt;
+        with.gameWrites = true;
+        const auto all = layout(rows, whole, 1920, 1080, opt, measure), rest = layout(rows, whole, 1920, 1080, with, measure);
+        check("layout: what the game writes itself is not written twice", twice(all) > 0 && twice(rest) == 0 && !rest.empty(), std::to_string(twice(all)) + " before, " + std::to_string(rest.size()) + " names left");
+    }
 
     opt.kinds = 1u << STREET;
     const auto only = layout(rows, viewOf(fake(0, 500, 1500, 0, 0, 1920, 1080)), 1920, 1080, opt, measure);

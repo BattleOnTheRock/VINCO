@@ -43,7 +43,7 @@ for text, value in (("", 0), ("a", 0xCA2E9442), ("adder", 0xB779A091), ("ADDER",
 code, says = run("--check")
 check("current", code == 0 and "PASS" in says, says)
 data = nl.read_natives()
-check("numbers", (len(data.today), len(data.old)) == (6829, 224), f"{len(data.today)} natives, {len(data.old)} old names")
+check("numbers", (len(data.today), len(data.old)) == (6829, 230), f"{len(data.today)} natives, {len(data.old)} old names")
 cpp, table, lua = ((ROOT / f).read_text(encoding="utf-8") for f in ("sdk/vinco/natives.h", "hook/native_table.inc", "menu/luanatives.h"))
 for name in nl.LISTS:
     raw = (ROOT / name).read_bytes()
@@ -67,10 +67,10 @@ for line in cpp.splitlines():
         order[-1][1].append(name)
     else:
         check("natives.h", line in ("", "}", "#pragma once", '#include "invoke.h"') or line.startswith("// "), line)
-check("functions", len(functions) == 7053, len(functions))
+check("functions", len(functions) == 7059, len(functions))
 check("namespaces", len(order) == 54 and [s for s, _ in order] == sorted(s for s, _ in order), len(order))
 check("order", all(names == sorted(names) for _, names in order), "a namespace is not sorted")
-check("old names", sum("old name of" in f[3] for f in functions.values()) == 224, "not 224 of them")
+check("old names", sum("old name of" in f[3] for f in functions.values()) == 230, "not 230 of them")
 for old in data.old:
     a, b = functions[old.full], functions.get(old.now)
     check("old name", b is not None and a[:3] == b[:3] and a[3].endswith("old name of " + old.now), old.full)
@@ -87,7 +87,7 @@ in_table = {r[1]: r[2:4] for r in rows}
 
 # ---- luanatives.h -----------------------------------------------------------------------------------------------------------------
 kinds = re.findall(r'^    \{"([A-Z_0-9]+::\w+)", 0x([0-9A-F]{16})ull, "([vEVihfba]+)"\},$', lua, re.M)
-check("Lua rows", len(kinds) == 7051 == lua.count('    {"'), len(kinds))
+check("Lua rows", len(kinds) == 7057 == lua.count('    {"'), len(kinds))
 check("Lua order", [k[0].encode() for k in kinds] == sorted({k[0].encode() for k in kinds}), "")
 check("Lua struct", "struct NativeRow { const char* name; uint64_t id; const char* kinds; };\ninline const NativeRow kNativeRows[] = {\n" in lua, "")
 signature = {name: letters for name, _, letters in kinds}
@@ -99,7 +99,7 @@ for name, (number, ret, takes, comment) in functions.items():
         check("both lists", signature.get(name) == LETTER[ret] + "".join(LETTER[t] for t in takes), name)
 check("both lists", {n: int(i, 16) for n, i, _ in kinds}.items() <= {n: f[0] for n, f in functions.items()}.items(), "ids differ")
 first = {r: sum(k[2][0] == r for k in kinds) for r in "vbihaEfV"}
-check("results", first == {"v": 3596, "b": 1878, "i": 641, "h": 244, "a": 238, "E": 209, "f": 182, "V": 63}, first)
+check("results", first == {"v": 3599, "b": 1879, "i": 641, "h": 244, "a": 238, "E": 209, "f": 184, "V": 63}, first)
 
 # ---- the corrections in all lists -------------------------------------------------------------------------------------------------
 check("model key", functions["ENTITY::GET_ENTITY_MODEL"][:3] == (0x6DEF2C9A2589560C, "uint64_t", ["Entity"]) and signature["ENTITY::GET_ENTITY_MODEL"] == "aE"
@@ -107,6 +107,21 @@ check("model key", functions["ENTITY::GET_ENTITY_MODEL"][:3] == (0x6DEF2C9A25895
 for name, letters, small in (("GET_ENTITY_SPEED_VECTOR", "VEb", ("eb", "v")), ("GET_ENTITY_QUATERNION", "vEaaaa", ("eaaaa", "")), ("GET_ENTITY_ROTATION_VELOCITY", "VE", ("e", "v")),
                              ("_GET_ENTITY_FORWARD_VECTOR_YX", "VE", ("e", "v")), ("_GET_ENTITY_WORLD_POSITION_OF_DIMENSIONS", "vEaa", ("eaa", ""))):
     check("correction", signature["ENTITY::" + name] == letters and in_table[name] == small and functions["ENTITY::" + name][2][0] == "Entity", name)
+# Cells the game reads whole: 64 bits in all three lists, of every one that is corrected to "any".
+corrected = [l.split("\t") for l in (ROOT / "data" / nl.CORRECTIONS).read_text(encoding="utf-8").splitlines()[1:]]
+short = {n.split("::")[1]: n for n in functions}
+for name, number, place, word, _ in corrected:
+    if word == "any":
+        check("a whole cell", functions[short[name]][2][int(place)] == "Any" and signature[short[name]][1 + int(place)] == "a" and in_table[name][0][int(place)] == "a", f"{name} {place}")
+check("model keys", all(signature[n] == k for n, k in {"STREAMING::REQUEST_MODEL": "vab", "VEHICLE::IS_THIS_MODEL_A_BOAT": "ba", "VEHICLE::GET_CLOSEST_VEHICLE": "EVfai", "OBJECT::CREATE_PICKUP": "EhVhibaifEi"}.items()), "")
+# Names of ours: in all lists, how sure they are, and the one before goes on working in C++ and Lua (foreign mods are looked up in the same list).
+named = [(name, int(number, 16), word, seen) for name, number, place, word, seen in corrected if place == "name"]
+check("names of ours", len(named) == 6 and sum(s.startswith("in the game:") for *_, s in named) == 1, named)
+for name, number, word, seen in named:
+    new, old = short[word], short[name]
+    check("names of ours", functions[new][:3] == functions[old][:3] and functions[new][0] == number and signature[new] == signature[old] and word in in_table and name not in in_table
+          and functions[new][3] == ("ours-seen" if seen.startswith("in the game:") else "ours-unconfirmed") and functions[old][3].endswith("old name of " + new), word)
+check("no other name begins like ours", {n for n in short if n.startswith("VINCO")} == {w for _, _, w, _ in named}, "")
 check("rows others look for", all(r in lua for r in ('{"PATHFIND::GET_STREET_NAME_AT_COORD", 0x4B3E1B3FD14BEF8Dull, "vVaa"}', '{"ENTITY::GET_ENTITY_COORDS", 0x6C660BB25792A0F9ull, "VEb"}')), "")
 
 
@@ -264,6 +279,13 @@ with tempfile.TemporaryDirectory(prefix="native_lists_") as work:
     if good:
         check("made up lists", [n.params for n in good.today + good.old] == [["vector3", "int"], ["vector3"], ["vector3", "int"]] and good.old[0].ret == "entity"
               and '"vi", "e", "guide"' in nl.hook_table(good) and '"A::_0x1", 0x0000000000000001ull, "EVi"' in nl.lua_list(good), "")
+    good = refuses("a name of ours", None, old={"_0x2": {"id": "0x2", "namespace": "B", "now": "SET_X"}},
+                   corrections="SET_X\t0x2\tname\tVINCO_SET_Y\tnot confirmed: test\nSET_X\t0x2\t0\tentity\ttest\nGET_X\t0x1\tname\tVINCO_GET_Y\tin the game: test\n")
+    if good:
+        check("a name of ours", [(n.full, n.confidence, n.now) for n in good.today] == [("A::VINCO_GET_Y", "ours-seen", ""), ("B::VINCO_SET_Y", "ours-unconfirmed", "")]
+              and {n.full: n.now for n in good.old} == {"A::GET_X": "A::VINCO_GET_Y", "A::_0x1": "A::VINCO_GET_Y", "B::SET_X": "B::VINCO_SET_Y", "B::_0x2": "B::VINCO_SET_Y"}
+              and all(n.params == ["entity"] for n in good.today + good.old if n.id == 2)
+              and all(f'"{n}", 0x0000000000000002ull, "vE"' in nl.lua_list(good) for n in ("B::VINCO_SET_Y", "B::SET_X", "B::_0x2")), "")
     refuses("raw cells", None, lambda n: n["GET_X"].update(ret="cells3"))
     refuses("cells do not add up", "GET_X: the parameters take 3 cells", lambda n: n["GET_X"].update(args=2))
     refuses("unknown parameter", "unknown type 'string'", lambda n: n["GET_X"].update(params=["string"], args=1))
@@ -287,6 +309,11 @@ with tempfile.TemporaryDirectory(prefix="native_lists_") as work:
                             ("correction twice", "corrected twice", "GET_X\t0x1\t1\tuint\ttest\nGET_X\t0x1\t1\tint\ttest"),
                             ("correction twice, the number written in two ways", "no parameter 01", "GET_X\t0x1\t1\tuint\ttest\nGET_X\t0x1\t01\tint\ttest"),
                             ("correction of 00", "no parameter 00", "GET_X\t0x1\t00\tvector3\ttest"),
+                            ("a name that could be the game's", "written as VINCO_SET_SOMETHING", "GET_X\t0x1\tname\tGET_Y\tin the game: test"),
+                            ("a name in small letters", "written as VINCO_SET_SOMETHING", "GET_X\t0x1\tname\tVINCO_get\tin the game: test"),
+                            ("a name nobody says how sure it is of", "has to begin with", "GET_X\t0x1\tname\tVINCO_GET_Y\ttest"),
+                            ("named twice", "named twice", "GET_X\t0x1\tname\tVINCO_GET_Y\tin the game: test\nGET_X\t0x1\tname\tVINCO_GET_Z\tin the game: test"),
+                            ("two natives with one name of ours", "two natives with one name", "GET_X\t0x1\tname\tVINCO_Y\tin the game: test\nSET_X\t0x2\tname\tVINCO_Y\tin the game: test"),
                             ("correction without a reason", "five filled columns", "GET_X\t0x1\t1\tuint\t")):
         refuses(what, says, corrections=row + "\n")
     (work / nl.CORRECTIONS).write_text("name\tid\n", encoding="utf-8")

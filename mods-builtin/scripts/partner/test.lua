@@ -11,7 +11,7 @@ local at, sits, seat, dead, let, did, got, near, stars, speed, aim, heading, goa
 local function id(e) return tostring(e) end
 local function me() return vh.native("PLAYER::PLAYER_PED_ID") end
 local function put(e, x, y, z) at[id(e)] = {x = x, y = y, z = z or 5} end
-local function tick(ms) T.set("nextTick", 0) T.wait(ms or 100) end
+local function tick(ms) T.set("nextTick", 0) T.till(400, function() return T.get("nextTick") > 0 end) T.wait(ms or 100) end
 local function partner() return T.get("partner") end
 local function out(p) sits[id(p)] = nil for s, q in pairs(seat) do if q == p then seat[s] = nil end end end
 local function sit(p, car, s) out(p) sits[id(p)], seat[s] = car, p end
@@ -33,6 +33,7 @@ local function stage()
   T.fakeVh("marker_add_for", function(...) marks = marks + 1 return addFor(...) end)
   T.fakeVh("marker_remove", function(...) marks = marks - 1 return remove(...) end)
   T.fakeVh("nearby_people", function() return near end)
+  T.fakeVh("nearby_vehicles", function() return did.cars or {} end) T.fake("MISC::IS_POSITION_OCCUPIED", false)
   put(me(), 0, 0)
   T.fake("ENTITY::GET_ENTITY_COORDS", function(e) return at[id(e)] end)
   T.fake("ENTITY::DOES_ENTITY_EXIST", function(e) return e ~= nil end)
@@ -170,8 +171,11 @@ T.case("your target: at gunpoint", function()
     T.ok("with one small step to the side", math.abs(a[2].y - at[id(p)].y) < 1 and math.abs(a[2].x - at[id(p)].x) < 1, string.format("%.1f, %.1f", a[2].x, a[2].y))
   end
   T.need("held").till = vh.ticks() T.mark() tick()
-  T.ok("15 seconds later it ends", T.get("held") == nil and T.called(STILL) == 1 and T.called(AIM) == 0 and says("waiting"), T.says("With you"))
+  T.ok("15 seconds later it ends, and they follow as before", T.get("held") == nil and T.called(STILL) == 0 and T.called(FOLLOW) >= 1 and T.called(AIM) == 0 and says("following"), T.says("With you"))
   local function again() put(t, 10, 0) dead = {} look(t) T.press("Hold my target at gunpoint") return T.get("held") ~= nil end
+  T.press("Wait here") again() again() T.need("held").till = vh.ticks() T.mark() tick()
+  T.ok("told to wait before: they wait", T.get("held") == nil and T.called(STILL) == 1 and says("waiting"), T.says("With you"))
+  T.press("Follow me") again() T.press("Attack my target") dead[id(t)] = true tick() T.ok("out of the hold into a fight: they follow after it", says("following"), T.says("With you"))
   T.ok("again", again()) T.press("Follow me") T.mark() tick()
   T.ok("another order ends it", T.get("held") == nil and T.called(AIM) == 0 and says("following"), T.says("With you"))
   again() dead[id(t)] = true tick() T.ok("they die: it ends", T.get("held") == nil and T.told("they are down"), T.notices())
@@ -209,6 +213,13 @@ T.case("in and out of your car", function()
   sit(p, c, 0) T.mark() T.press("Call / dismiss partner") T.ok("sent home from the car: they get out", T.called(LEAVE) == 1, T.effects())
 end)
 
+T.case("where nobody can come along", function()
+  local p = called() T.emit("apart", {from = "hospital", on = true, why = "hospital"}) T.wait(60)
+  local c = car() sit(me(), c, -1) put(p, 3, 0) T.mark() tick()
+  T.ok("they do not sit down beside the medic", T.called(ENTER) + T.called(SEAT) == 0, T.effects())
+  T.emit("apart", {from = "hospital", on = false}) T.wait(60) T.mark() tick() T.ok("out again: they come along", T.called(ENTER) + T.called(SEAT) == 1, T.effects())
+end)
+
 T.case("they drive you", function()
   local p = called()
   local c = car()
@@ -217,7 +228,7 @@ T.case("they drive you", function()
   sit(me(), c, -1) goal = {x = 0, y = 0, z = 0} no("without a waypoint", "set a waypoint")
   goal = {x = 2000, y = 0, z = 0} speed = 10 no("in a moving car", "stop the car first") speed = 0
   sit(person(0, 0), c, 0) no("with the seat beside you taken", "is taken") seat[0] = nil
-  local function go() out(me()) sit(me(), c, -1) put(me(), 0, 0) T.mark() T.press("Drive me to my waypoint") T.wait(500) end
+  local function go() out(me()) sit(me(), c, -1) put(me(), 0, 0) T.mark() T.press("Drive me to my waypoint") T.till(5000, function() return T.called(DRIVE) > 0 end) T.wait(100) end
   for _, v in ipairs({30, 70, 160}) do
     T.slide("Speed when they drive", v) go()
     T.near("they drive at " .. v .. " kph", did[DRIVE][4] * 3.6, v, .1)
@@ -235,6 +246,23 @@ T.case("they drive you", function()
   go() look(t) T.press("Hold my target at gunpoint") T.ok("so does holding somebody", says("holding somebody") and not says("driving"), T.says("With you"))
   go() T.press("Call / dismiss partner") T.press("Call / dismiss partner") T.mark() tick()
   T.ok("sent home and called again: they get in as a passenger", says("following") and T.called(ENTER) == 1, T.says("With you"))
+end)
+
+T.case("you must not drive any more", function()
+  local p, said = called(), nil local c = car() T.later(function() T.set("wheel", nil) end)
+  local function ask() T.mark() T.emit("drive_me", {from = "test", why = "drunk"}) T.wait(60) local count, v = T.sent("drive_me_state") return count, v or {} end
+  local function driven() T.till(4000, function() return T.called(DRIVE) > 0 end) T.wait(60) return T.called(DRIVE) end
+  sit(me(), c, -1) local count, v = ask() T.ok("they offer to drive, the answer waits for you", count == 0 and T.panel() and T.panel().kind == "call" and T.panel().text:find("Give me the keys", 1, true) ~= nil, T.notices())
+  T.answer("no") T.wait(60) count, v = T.sent("drive_me_state") T.ok("no: nobody drives", count == 1 and v.ok == false and v.why == "no" and T.need("wheel") == nil, tostring(v.why))
+  ask() T.answer("yes") T.wait(60) count, v = T.sent("drive_me_state") T.ok("yes: to the waypoint", v.ok == true and driven() == 1 and did[DRIVE][3].x == 2000 and seat[-1] == p, T.notices())
+  count, v = ask() T.ok("at the wheel already", v.ok == true and T.panel() == nil, tostring(v.why)) T.press("Follow me")
+  goal = {x = 0, y = 0, z = 0} T.emit("places", {from = "Homes", list = {{name = "Flat", x = 700, y = 0, z = 3}, {name = "For sale: hut", x = 50, y = 0, z = 3}}}) T.wait(60) out(me()) out(p)
+  ask() T.answer("yes") tick() T.ok("on foot they wait until you sit in it", T.called(DRIVE) == 0 and T.need("wheel") ~= nil, "") sit(me(), c, 0) T.set("nextTick", 0) T.ok("without a waypoint: home", driven() == 1 and did[DRIVE][3].x == 700 and T.told("drives you home"), T.notices()) T.press("Follow me")
+  T.emit("places", {from = "Homes", list = {}}) T.wait(60) ask() T.ok("no home either: they say so", T.panel().text:find("Set a point on the map", 1, true) ~= nil, T.panel().text) T.answer("yes") tick() T.ok("and ask again", T.called(DRIVE) == 0 and T.told("where to?"), T.notices()) goal = {x = 900, y = 0, z = 0} T.set("nextTick", 0) T.ok("a point on the map, and off they go", driven() == 1 and did[DRIVE][3].x == 900, "") T.press("Follow me")
+  T.mark() T.emit("drive_me", {from = "test", why = "drunk", agreed = true}) T.wait(60) count, v = T.sent("drive_me_state")
+  T.ok("you chose it where the police asked: no second question", count == 1 and v.ok == true and T.panel() == nil and driven() == 1, T.panel() and T.panel().text) T.press("Follow me")
+  T.need("cfg").wheel = false count, v = ask() T.ok("switched off", v.ok == false and v.why == "off", tostring(v.why)) T.need("cfg").wheel = true put(p, 200, 0) count, v = ask() T.ok("too far away", v.ok == false and v.why == "nobody with you", tostring(v.why)) put(p, 1, 0)
+  T.press("Call / dismiss partner") count, v = ask() T.ok("nobody with you: said at once", count == 1 and v.ok == false and v.why == "nobody with you", tostring(v.why))
 end)
 
 T.case("the emergency call", function()
@@ -303,6 +331,47 @@ T.case("self-defence", function()
   T.set("defendUntil", 0) stars = 1 hurt = true T.wait(100) T.ok("wanted already: they stay", stars == 1, stars .. " star") stars = 0
   T.toggle("Self-defence", false) attacked(1) T.ok("switched off: they stay", stars == 1, stars .. " star")
 end)
+T.case("self-defence has an end", function()
+  stage()
+  local defence, cop, struck = T.need("defence"), person(3, 3), nil
+  T.later(function() defence.mission, defence.was, defence.pardoned = false, false, false end)
+  put(cop, 3, 3) got[#got + 1] = cop
+  T.fakeVh("mission", function() return did.mission == true end)
+  T.set("isPolice", function(p) return p == cop end) T.fake("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", function(p) return p == struck end)
+  local function hit() T.set("defendUntil", 0) T.set("shotUntil", 0) hurt = true T.wait(100) return T.need("defendUntil") end
+  local till = hit() T.wait(1000) hurt = true T.wait(100) T.ok("a second hit does not make it longer", till > 0 and T.need("defendUntil") == till, T.need("defendUntil") - till)
+  stars = 1 T.wait(100) T.ok("the first star is gone", stars == 0) T.wait(100)
+  shooting = true T.wait(100) shooting = false stars = 1 hurt = true T.wait(100) T.ok("you shoot after the pardon: over", stars == 1 and T.need("defendUntil") == 0, stars .. " star") stars = 0
+  hurt = true T.wait(100) stars = 1 T.wait(100) T.ok("and the next hit does not start it again", stars == 1, stars .. " star") stars = 0
+  hit() shooting = true T.wait(100) shooting = false stars = 2 T.wait(100) T.ok("shooting back before the pardon is still defence", stars == 0, stars .. " stars")
+  near = {cop} hit() stars = 1 T.wait(100) T.ok("an officer near you, not hurt: cleared", stars == 0, stars .. " star")
+  struck = cop hit() stars = 1 T.wait(100) T.ok("you have hurt the officer: they stay", stars == 1 and T.need("defendUntil") == 0, stars .. " star") stars, struck, near = 0, nil, {}
+  did.mission = true tick() hit() stars = 1 T.wait(100) T.ok("in a mission nothing happens", stars == 1 and hurt == true, stars .. " star") stars = 0
+  did.mission = nil tick() T.ok("and its hits do not count after it", T.need("defendUntil") == 0 and hurt == false) hit() stars = 1 T.wait(100) T.ok("after it as before", stars == 0, stars .. " star")
+end)
+
+T.case("a load and a cell", function()
+  local p = called() if not p then return T.ok("called", false, T.notices()) end
+  local h = T.need("L").heart() local mood = h.mood T.later(function() h.mood = mood end)
+  T.fake("ENTITY::DOES_ENTITY_EXIST", function(e) return e ~= nil and e ~= p end) T.mark() tick() T.ok("the load took them: nobody was shot, the mood stays", partner() == nil and marks == 0 and h.mood == mood and not T.told("is down"), T.notices())
+  T.fake("ENTITY::DOES_ENTITY_EXIST", function(e) return e ~= nil end) T.press("Call / dismiss partner") T.wait(100) T.emit("custody", "x") T.emit("custody", {on = false}) T.wait(50) T.ok("still with you", partner() ~= nil, "")
+  T.mark() T.emit("custody", {on = true, place = "prison"}) T.wait(50) T.ok("nobody comes along into a cell", partner() == nil and T.told("waits for you outside") and T.get("cellBack") == true, T.notices())
+  T.mark() T.press("Call / dismiss partner") T.wait(100) T.ok("and nobody can be called into one, with the reason", partner() == nil and T.told("nobody comes along into a cell"), T.notices())
+  T.emit("custody", {on = true, place = "prison"}) tick() T.ok("as long as you sit, nobody comes", partner() == nil and T.get("cellBack") == true, "")
+  story.mission = true T.fakeVh("mission", function() return story.mission end)
+  T.mark() T.emit("custody", {on = false}) T.set("backAt", 0) tick() T.ok("out again, but a mission runs: they wait", partner() == nil and T.get("cellBack") == true, T.notices())
+  story.mission = false T.emit("custody", {on = true}) T.emit("custody", {on = false}) tick() T.ok("out again: not in the same second", partner() == nil, "")
+  T.till(12000, function() tick() return partner() ~= nil end) T.ok("who was with you is back, a few seconds after you are out", partner() ~= nil and T.get("cellBack") == false and T.sent("partner_called") ~= nil, T.effects())
+  T.press("Call / dismiss partner") T.wait(100) T.emit("custody", {on = true}) T.emit("custody", {on = false}) T.set("backAt", 0) tick() tick()
+  T.ok("sent away before the cell: nobody comes by themselves", partner() == nil and T.get("cellBack") == false, "")
+  T.press("Call / dismiss partner") T.wait(100) T.emit("custody", {on = true}) T.wait(50) T.emit("player_spawned", {}) T.emit("custody", {on = false}) T.set("backAt", 0) tick() tick()
+  T.ok("another save was loaded meanwhile: nobody comes", partner() == nil and T.get("cellBack") == false, "")
+  T.emit("came_back", {x = 0, y = 0, z = 0}) T.emit("came_back", "x") T.emit("came_back", {x = 0, y = 0, z = 0, with = {"pet", "crew"}}) T.set("backAt", 0) tick()
+  T.ok("Come back here took you back, and they were not with you then: nobody comes", partner() == nil and T.get("cellBack") == false, "")
+  T.emit("came_back", {x = 0, y = 0, z = 0, with = {"pet", "partner"}}) T.wait(50) T.ok("they were with you: not in the same second", partner() == nil and T.get("cellBack") == true, "")
+  T.till(8000, function() tick() return partner() ~= nil end) T.ok("and they are there again", partner() ~= nil, T.notices())
+  local p = partner() T.emit("came_back", {x = 0, y = 0, z = 0, with = {"partner"}}) T.set("backAt", 0) tick() T.ok("with you already: no second one", partner() == p and T.get("cellBack") == false, "")
+end)
 
 T.case("parking spots", function()
   stage()
@@ -319,9 +388,35 @@ T.case("parking spots", function()
   put(me(), 110 - 150, 0) tick()
   T.ok("you come back: it waits there, turned as before", #got == n + 1 and at[id(got[#got])].x == 110 and did.spawn_vehicle == 2.5, "turned by " .. tostring(did.spawn_vehicle))
   tick() T.ok("one is enough", #got == n + 1, #got - n .. " new")
+  local ours, other = T.need("spots")[1].vehicle, car(130) put(other, 111, 0) dead[id(ours)] = true did.cars = {other, ours} T.wait(20) put(ours, 400, 400) n = #got
+  put(me(), 110 - 100, 0) T.mark() tick() T.ok("somebody parks there: none on top of it, said once", #got == n and T.told("somebody stands on a spot") and T.says("Taken by somebody else") == "1", T.notices())
+  T.need("spots")[1].lookAt = 0 T.mark() tick() T.ok("not said again", #got == n and not T.told("somebody stands"), T.notices())
+  did.cars, T.need("spots")[1].lookAt = {}, 0 T.fakeVh("mission", function() return true end) T.wait(20) tick() T.ok("not in a mission", #got == n, #got - n .. " new")
+  T.fakeVh("mission", function() return false end) tick() T.ok("free again: it stands there, the wreck is given back", #got == n + 1 and let[id(ours)] ~= nil and T.says("Taken by somebody else") == "0", #got - n .. " new")
   local kept = vh.store.get("spots", {})[1] or {}
   T.ok("kept for the next load", math.type(kept.key) == "integer" and kept.x == 110 and kept.h == 2.5, vh.json.encode(kept))
   T.mark() T.press("Forget all spots") T.ok("forgotten", T.says("Saved") == "0" and #vh.store.get("spots", {}) == 0, T.notices())
+end)
+T.case("the vehicle of a saved spot is held, and given back", function()
+  stage() T.set("spots", {})
+  local held, no, asked = {}, nil, 0
+  T.fakeVh("adopt", function(e) asked = asked + 1 if no then return false, no end held[id(e)] = true return true end)
+  T.fakeVh("release", function(e) let[id(e)] = true held[id(e)] = nil return true end)
+  local function save(c) sit(me(), c, -1) T.mark() T.press("Save this vehicle's spot") sits = {} end
+  local c = car(100) save(c) T.ok("held: the game does not clear it away", held[id(c)] == true and asked == 1 and T.told("vehicle spot saved"), T.notices())
+  save(c) T.ok("the same one again: not asked twice", asked == 1 and #T.need("spots") == 1, asked)
+  T.press("Forget all spots") T.ok("the spots are forgotten: it is the game's again", let[id(c)] == true and not held[id(c)], tostring(let[id(c)]))
+  c = car(120) save(c) dead[id(c)] = true put(me(), 120 - 150, 0) tick()
+  T.ok("a wreck: given back when the next one comes", let[id(c)] == true and T.need("spots")[1].vehicle ~= c and T.need("spots")[1].vehicle ~= nil, tostring(let[id(c)]))
+  T.press("Forget all spots") put(me(), 0, 0) c = car(140) save(c) T.need("stopAll")() T.ok("switched off: given back", let[id(c)] == true and not held[id(c)], tostring(let[id(c)]))
+  T.set("spots", {})
+  for i, why in ipairs({"mission", "taken"}) do
+    no, c = why, car(150 + 10 * i) save(c) T.ok("somebody else keeps it (" .. why .. "): the spot is saved", #T.need("spots") == i and T.told("vehicle spot saved") and not T.told("take it away"), T.notices())
+  end
+  for i, why in ipairs({"story", "full", "refused"}) do
+    no, c = why, car(170 + 10 * i) save(c) T.ok("it cannot be held (" .. why .. "): the spot is saved, and it says what may happen", #T.need("spots") == 2 + i and T.told("vehicle spot saved") and T.told("the game may take this one away"), T.notices())
+  end
+  let = {} T.press("Forget all spots") T.ok("what was not ours is not given back", next(let) == nil, tostring(next(let)))
 end)
 
 T.case("their name", function()
@@ -415,6 +510,11 @@ T.case("lives with you", function()
   T.set("lived", 0, "=partner-life") T.purse(0) day = day + 1 T.mark() step() T.wait(100) T.ok("a day slept away brings no rent", vh.cash() == 0 and T.sent("income") == 0, vh.cash()) T.set("lived", 2400, "=partner-life")
   T.purse(0) day = day + 1 T.mark() step() T.wait(100) local n, i = T.sent("income") T.ok("a part of the rent", vh.cash() == 120 and n == 1 and i.kind == "rent", vh.cash())
   T.set("lived", 2400, "=partner-life") h.mood = 30 day = day + 1 step() T.ok("not when the mood is low", vh.cash() == 120, vh.cash())
+  do local writes, set = 0, vh.store.set
+    vh.store.set = function(k, v) if k == "rent_lived" then writes = writes + 1 end return set(k, v) end
+    T.set("lived", 0, "=partner-life") T.wait(100000) vh.store.set = set      -- 100 s hold one or two full minutes, and five steps of 20 s
+    T.ok("the time lived is counted once a minute, not every 20 s: each write goes to the disk", writes >= 1 and writes <= 2 and T.get("lived", "=partner-life") == writes * 60, writes .. " writes")
+    T.set("lived", 2400, "=partner-life") end
   put(me(), 0, 0) h.mood, h.called = 60, nil T.set("door", nil, "=partner-life") T.set("ringAt", -1e9, "=partner-life")
   local random = math.random T.later(function() math.random = random end) math.random = function(a, b) return a and 1 or 0 end
   step() math.random = random T.ok("they call", T.panel() ~= nil and h.called == true) T.answer("yes") T.wait(200) step() T.wait(200)
@@ -433,6 +533,31 @@ T.case("a quarrel and making up", function()
   stars = 1 T.set("minute", 59, "=partner-life") step() T.ok("broken by the next siren", h.mood == 32 and h.promise == nil, h.mood) stars = 0
   h.mood, h.quarrel = 20, day step() T.ok("one quarrel a day", T.panel() == nil, T.panel() and tostring(T.panel().text))
   hour = 12 h.away = day * 1440 + 13 * 60 T.ok("away for an hour", L.away()) hour = 14 T.ok("over by itself", not L.away())
+  h.away, h.mood, h.quarrel = 0, 20, nil T.set("quarrelAt", 0, "=partner-life") T.later(function() T.set("quarrelAt", 0, "=partner-life") end)
+  if not partner() then T.press("Call / dismiss partner") T.wait(100) end
+  step() T.ok("the question again", T.panel() ~= nil and partner() ~= nil) T.mark() T.answer(nil, "scene") T.wait(200)
+  T.ok("a scene of the game takes it away: that is no answer", partner() ~= nil and not L.away() and h.mood == 20 and h.quarrel == nil and T.sent("calm") == 0, T.says("Mood"))
+  step() T.ok("and it is not asked again at once", T.panel() == nil)
+  T.set("quarrelAt", 0, "=partner-life") step() T.ok("but a minute later", T.panel() ~= nil) T.answer(nil, "timeout") T.wait(200)
+  T.ok("no word in 45 seconds is an answer: they go", partner() == nil and L.away(), T.says("Mood"))
+end)
+
+T.case("nobody of the story, and switched off", function()
+  local p = called()
+  local t = person(10, 0) look(t)
+  T.fakeVh("story_person", function(e) return e == t end)
+  for _, b in ipairs({"Attack my target", "Hold my target at gunpoint", "Emergency call on my target"}) do
+    T.mark() T.press(b) T.wait(100)
+    T.ok(b .. ": not somebody of the story", T.told("not this person") and T.called(FIGHT) + T.called(HANDS) == 0 and T.sent("suspect_ready") == 0 and T.get("held") == nil and T.get("suspect") == nil, T.effects())
+  end
+  T.fakeVh("story_person", function(e) if e == t then return true, "mod" end return false end)      -- what the game says of somebody the menu or a mod made
+  T.press("Hold my target at gunpoint") T.ok("somebody a mod made is held", T.get("held") ~= nil, T.says("With you")) T.set("held", nil)
+  T.fakeVh("story_person", function() return false end)
+  T.press("Hold my target at gunpoint") T.ok("anybody else is held", T.get("held") ~= nil, T.says("With you"))
+  T.mark() T.need("stopAll")() T.wait(100)
+  local n, w = T.sent("with")
+  T.ok("the mod is switched off: they walk off", partner() == nil and T.called(WANDER) == 1 and let[id(p)] == true and T.get("held") == nil, T.effects())
+  T.ok("and the others hear that nobody is with you", n >= 1 and w.n == 0 and w.seats == 0, n .. " times, n = " .. tostring(w and w.n))
 end)
 
 T.case("flowers, shifts and what the others hear", function()
@@ -441,9 +566,18 @@ T.case("flowers, shifts and what the others hear", function()
   T.mark() T.press("Give flowers") T.ok("once a game day", vh.cash() == 420 and T.told("still fresh"), T.notices())
   T.mark() T.emit("job_over", {from = "city-jobs", id = "1", title = "Fire", pay = 900, good = true, stars = 5, minutes = 9}) T.wait(100)
   local n, i = T.sent("income") T.ok("a tenth more for a shift together", vh.cash() == 510 and n == 1 and i.sum == 90 and h.mood == 74, vh.cash())
-  T.mark() T.emit("with_ask", {}) T.wait(100) local w n, w = T.sent("with") T.ok("one companion, one seat", n == 1 and w.kind == "partner" and w.seats == 1, n)
+  do local bank, mood = vh.bank(), h.mood T.fakeVh("cash_add", function() return false, "the wallet is full" end) T.emit("job_over", {from = "city-jobs", id = "2", title = "Fire", pay = 900, good = true, stars = 5, minutes = 9}) T.wait(100) T.ok("a full wallet: into the account", vh.bank() == bank + 90, vh.bank() - bank) h.mood = mood T.fakeVh("cash_add", nil) end
+  T.mark() T.emit("with_ask", {}) T.wait(100) local w n, w = T.sent("with") T.ok("one companion, one seat", n >= 1 and w.kind == "partner" and w.seats == 1, n)
   T.ok("a right click opens the talk", L.talk() == true) T.answer("nice") T.wait(100) T.ok("a kind word", h.mood == 76, h.mood)
   T.mark() T.emit("contacts_ask", {}) T.wait(100) n, w = T.sent("contacts") T.ok("in the phone", n == 1 and w.list[1].name == T.need("name"), n)
+  T.ok("the page says how long you are together", T.says("Together") == "7 days", T.says("Together"))
+  T.mark() T.emit("vouch_ask", {id = "court:1", ["for"] = "a home", n = 1}) T.wait(50) n, w = T.sent("vouch")
+  T.ok("they give their word for you", n == 1 and w.id == "court:1" and w.list[1].name == T.need("name") and w.list[1].from == "partner" and w.list[1].trust == 76, n)
+  do local mood = h.mood h.mood = 49 T.mark() T.emit("vouch_ask", {id = "court:2"}) T.emit("vouch_ask", "x") T.emit("vouch_ask", {}) T.wait(50) T.ok("not when you two do not get on, and not without a question", T.sent("vouch") == 0, T.sent("vouch"))
+    h.mood, h.away = 80, day * 1440 + hour * 60 + 60 T.emit("vouch_ask", {id = "court:3"}) T.wait(50) T.ok("and not while they do not speak to you", T.sent("vouch") == 0, T.sent("vouch")) h.mood, h.away = mood, nil
+    local since = h.since h.since = nil T.emit("vouch_ask", {id = "court:4"}) T.wait(50) T.ok("nobody who never was with you", T.sent("vouch") == 0 and T.says("Together") == "not yet", T.says("Together")) h.since = since end
+  do local mood = h.mood T.emit("job_over", {from = "city-jobs", id = "3", title = "Fire", pay = 0, good = false, stars = 0, why = "cut short"}) T.wait(100) T.ok("called off, nobody's fault: they are not cross", h.mood == mood, h.mood)
+    T.emit("job_over", {from = "city-jobs", id = "3", title = "Fire", pay = 0, good = false, stars = 0}) T.wait(100) T.ok("broken off by you: a little", h.mood == mood - 1, h.mood) h.mood = mood end
   local look, key, name = T.need("look"), T.get("lookKey"), T.need("name") T.later(function() T.set("name", name) vh.store.set("name", name) T.set("lookKey", key) vh.store.set("look_key", key) T.set("known", {}) end)
   T.mark() T.choose("Look (from the next call)", 7) T.ok("nobody known yet", T.told("nobody yet"), T.notices())
   T.emit("known", {list = {{id = "1", name = "Dana", model = "a_f_y_aa_nightlife_casual_mixed_mid_00"}}}) T.wait(100) T.choose("Look (from the next call)", 7) T.answer("1") T.wait(100)

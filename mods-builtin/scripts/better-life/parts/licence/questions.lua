@@ -113,7 +113,7 @@ return {
     {topic = "points", q = "At how many points is the licence gone?",
      {"At 12", "At 5", "At 30"},
      why = "At 12 points you may not drive for 7 days. After that you start again at zero."},
-    {topic = "points", q = "And while you are on probation?",
+    {topic = "points", q = "At how many while you are on probation?",
      {"At 6", "At 12", "At 1"},
      why = "New drivers have half as much room: 6 points in the first 14 days."},
     {topic = "points", q = "How do points go away by themselves?",

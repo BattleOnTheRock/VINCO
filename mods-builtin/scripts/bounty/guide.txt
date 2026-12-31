@@ -4,6 +4,6 @@ Get wanted, stay ahead of the police for at least 20 seconds, then lose them. Th
 You are paid for the *most stars* you had and for *every minute*. Swapping your car on the way adds 10 % each time.
 Escape again *within ten minutes* and the pay rises by a quarter each time, up to double. Dying or an arrest ends the run.
 The amounts, the shortest chase and your records are on the mod's panel.
-*Let it stand* on the mod's panel leaves the money on your head: a quarter more each game day, three days at most. Hunters want it too.
-In *other clothes* and without the car of the poster nobody knows you.
-The *bail office* looks for three people a day. Go to the marker, ask passers-by, and stop them: alive pays in full. In testing.
+*Let it stand* on the mod's panel leaves the money on your head: a quarter more each game day, three days at most. Hunters want it too. In *other clothes* and without the car of the poster nobody knows you.
+*A price on you* (in testing, switch it on): hurt somebody before witnesses and somebody pays for you. Two people come, days later too. Pay them, run, fight, or pay the price off.
+The *bail office* looks for three people a day. Go to the marker, ask passers-by, and stop them: alive pays in full. With a crime in your register it does not send you out. In testing.

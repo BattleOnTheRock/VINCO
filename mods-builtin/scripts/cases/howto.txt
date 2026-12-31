@@ -21,8 +21,28 @@ person rosa: Rosa Diaz, woman          a short word for you, the name the player
 place bar: bar food, 300 to 2500       a real place of one of these kinds, that many metres from where the player starts:
      food bar shop clothes hotel court police parking boat service church pawn repair sight civic garage bank gym train electronics gas
      The mod looks for one. In a text {bar} becomes its name.
+place hut: map Abandoned Radar Station        or one place and no other, by its name on the map (those in places.txt)
+place hut: at -2635.5 -4168.6 2, The old station        or by its position: east, north, height, and a name
 clue photo: What stands in the notebook then.
+known debt: A mark an earlier story left behind with "keep: debt". The player may have it from the start. At most four.
+after: 2                               only when two other cases are over. Can be left out
 odd: photo + alibi = who: The question the notebook asks when both clues are there and do not fit.
+
+THE HEAD, FOR A CASE THE PLAYER HAS TO THINK ABOUT (since 0.5.0, all of it can be left out)
+thing jacket: The guard's jacket       a thing that facts can be about. At most six
+fact photo: found at bar, certain, about nico jacket
+                                       where the clue "photo" comes from: "found at" or "seen at" a place, or "said by" a person;
+                                       certain, likely or doubtful; and the people, places and things it is about. Each part can be
+                                       left out: without this line the board takes the step that brings the clue
+lie: says + receipt = lied: He was not at home.
+                                       the player can lay these two beside each other. The first one is the lie.
+fit: photo + receipt = away: Then he was across town.
+                                       the same for two that fit. What comes out ("lied", "away") is a clue like any other: "if lied".
+                                       It never comes by itself, that is what "odd" is for. At most twelve of these lines
+suspect nico: He owes her money.       the reason somebody may have had. Two to four people
+suspect gwen if letter: She had promised it to somebody else.          known only with that clue
+chance nico: He has a key.             how they could have done it. May have an "if" as well
+alibi nico: says                       the clue that is their story. A "lie" about it breaks it, a "fit" makes it hold
 
 THE STEPS
 A step begins with its name in square brackets. The story starts with the first one. Then comes what it is, then what the player reads,
@@ -36,25 +56,83 @@ talk rosa at bar                       she stands there; the player walks up and
   - Tell me about Nico. -> nico, clue alibi      this answer brings a clue
                                        one answer must be there without "if"
 go bar                                 only go there.                              next:
+find hut, 40 m                         they have to find it alone: no marker, no way, no name. 8 to 150 metres.   next:   finds:
+find hut, 40 m, stay 5 s               and stand still there. May have:   hint: (up to three lines)   hours: 22 to 4
+                                       only: foot, rain (or boat, unarmed)   facing: north
 search bar                             three spots, one is right.                  next:   finds:
 photo nico at bar                      a photo from 6 to 38 metres away. "photo place at bar" for the place itself.   next:   finds:
 wait bar, 40 s                         stay near for 5 to 180 seconds.             next:   finds:
 follow nico at bar, 150 m              he walks 40 to 600 m; the player stays 15 to 40 m behind.   next:   seen:   lost:   finds:
 drive court with rosa, quiet           she gets into the car. quiet: not fast, no bumps. fast: there is a clock. chased: a car comes after you.
                                        "with" and the words behind it may be left out.   next:   failed:   finds:
+                                       dead: where it goes when who rides along dies on the way. Without this line as under "failed"
 fight 2 nico at bar                    one to three people.                        won:    lost:   finds:
+follow nico at bar, 150 m, wary        he stops now and then and looks round. Whoever walks on then, in his sight, is seen
 choose                                 a decision. Answers as under talk.
 end                                    the last text. May have:   pay: 1 to 5000   cost: 1 to 5000   deed: -10 to 10 (what the street thinks)
                                        news: a line for the news   record: clean (the newest open entry in the player's record goes)
+                                       keep: debt (a mark for a later story, see "known")
+                                       later: rosa, 3 days, What she says when she turns up again, 1 to 60 days after the end.
+
+STEPS FOR THE HEAD (since 0.5.0)
+[flat]
+examine bar                            a place, piece by piece: one to six things lie around, and the order counts
+  What the player reads on the way.
+  look floor, The floor: Prints in the dust. -> clue prints
+  look desk, The desk: You step over the floor to get there. -> clue bill, spoils floor
+                                       spoils: after this one the other cannot be looked at any more. Also: "if photo", "if not photo"
+  next: talk                           there is a way out at any time, so never count on everything having been found
+
+[phone]
+read 2 lines                           a phone, a till, a drawer: the player may note one to five lines
+  Her phone lies on the table. There is time for two messages.
+  line Jess, 03:10: Are you awake? -> clue message
+  line Mum, 20:05: Did you eat?
+  next: talk
+
+[door]
+watch bar for nico, 60 s               from across the street, 20 to 180 seconds. Nico comes to the door, and only who looks there sees him.
+  Who goes in there at night?          "watch bar for nico, 60 s, with rosa": somebody else comes as well
+  finds: visit
+  next: talk
+  missed: talk
+
+[houses]
+knock bar                              the houses round a place: one to four people, one door after the other
+  Somebody must have heard it.
+  hours: 17 to 21                      when somebody opens. Can be left out
+  door old_woman: At midnight. I had just let the cat in. -> clue time         how they look, what they say
+  next: talk
+
+[nico]
+question nico at home                  a talk made of what the player knows: one line a fact, one to seven
+  You again? What do you want to know?
+  on receipt, This is from the gas station: All right. I was not here. -> clue truth
+  on photo, That is your jacket: Everybody has a jacket like that.
+  next: talk                           "That is all"
+  patience: 2                          after so many questions that bring nothing (2 when left out) they have had enough
+  shut: talk                           and it goes on here. Without this line as under "next"
+
+[who]
+accuse                                 the player names somebody, and then the one fact that proves it
+  Everybody is here. Who was it?
+  nico: -> wrong                       this one was not it. Give it a price, and lead back
+  gwen: lied + away -> caught          she was, and these facts carry it. Several lines for one person are fine
+  weak: more                           where it goes when the facts do not carry it
+  later: talk                          "Not yet". Can be left out
 
 RULES THE CHECK KNOWS
 - Every step is reached, and from every step there is a way to an end. Mind a talk that goes round in circles.
 - At most 60 steps, 6 answers, 24 clues, 8 people, 8 places. A text has at most 250 bytes, an answer 70, a clue 110, a title 40.
-- "lost", "seen" and "failed" are not the end of the world: lead on to another way. The player should never have to start again.
+- Two facts for the board have to be there at the same time on some way through the story.
+- "lost", "seen", "failed", "missed", "weak" and a wrong accusation are not the end of the world: lead on to another way. The player should never have to start again.
 
 WRITING
 Short sentences. People say what they want, not what the plot needs. Give every end something that stays. Leave out what you
 would not tell a stranger on a bus: nothing sexual, nobody is made fun of for who they are.
+A case for the head: give everybody a reason to lie, and only one of them a reason that counts. Every lie needs a fact somewhere that
+breaks it, and every honest one a fact that makes the story hold. Nobody is guilty because of how they look or where they come from.
+sunken-boat.txt and last-song.txt use all of these words.
 
 OTHER LANGUAGES
 Beside my-story.txt lie my-story.de.txt (German) and my-story.es.txt (Spanish). Each line: the English text, then =>, then the translation:

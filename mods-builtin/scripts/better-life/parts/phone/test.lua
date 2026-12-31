@@ -60,6 +60,16 @@ T.case("the letter you read stays the one you read", function()
   T.ok("and the new ones stay new", badge == 2, badge)
 end)
 
+T.case("a letter you can answer", function()
+  stage()
+  send({sender = "Rosa", subject = "Sunday", text = "Will you come?", from = "test", id = "sunday", replies = {{id = "yes", text = "I will come"}, {id = "no", text = "I can't"}, {text = "broken"}}})
+  local page = go("mail", open("mail"), "Rosa") T.ok("two answers", find(page, "I will come") and find(page, "I can't") and not find(page, "broken"), #page)
+  T.ok("it stands under To answer, and nothing else does", #open("mail", "answer") == 1 and find(open("mail", "answer"), "Rosa") ~= nil, #open("mail", "answer"))
+  T.mark() find(page, "I will come").on() T.wait(80) local c, v = T.sent("mail_reply") T.ok("whoever wrote hears it", c == 1 and v.from == "test" and v.id == "sunday" and v.reply == "yes", v and v.reply)
+  T.ok("answered: gone from there", open("mail", "answer")[1].text:find("No letter waits", 1, true) ~= nil, open("mail", "answer")[1].text)
+  local words page, words = go("mail", open("mail"), "Rosa") T.ok("once, and it stands there", not find(page, "I can't") and words:find("You wrote back", 1, true) ~= nil and words:find("I will come", 1, true) ~= nil, words)
+  T.need("mails")[1].said = nil T.need("mails")[1].replies = {{id = "x", text = "Later"}} T.need("save")() local key = T.get("who") T.set("who", "none") T.phone("mail") T.ok("it can still be answered after a restart", mails()[1] and mails()[1].replies and mails()[1].replies[1].id == "x" and mails()[1].from == "test", key)
+end)
 T.case("its app, and away with it", function()
   stage()
   send({sender = "Bank", subject = "A bill", text = "Pay it.", app = "economy.bank", path = "bills"}) send({sender = "Clinic", subject = "Get well"})
@@ -167,6 +177,12 @@ T.case("the browser", function()
   go("web", page, "My day") T.wait(150)
   page, words = go("web", page, "My day")
   T.ok("My day: a line for each, by name", #page == 2 and page[1].text == "Body" and page[2].text == "Money" and page[2].sub == "$20 a day", words)
+  -- what it costs the sites: a page of the phone's own asks them rarely, the first page and a site every three seconds
+  T.need("nextAsk").web = 0 T.mark() for _ = 1, 30 do open("web", "garage:") T.wait(1000) end
+  T.ok("the garage on the screen for half a minute: the sites are asked every fifteen seconds, not every three", T.sent("web_ask") >= 2 and T.sent("web_ask") <= 3, T.sent("web_ask"))
+  T.need("nextAsk").web = vh.ticks() + 14000 T.mark() local back = open("web") T.wait(60)
+  T.ok("back on the first page: the sites are still known, and asked at once", #back == 8 and T.sent("web_ask") == 1, #back .. " rows, asked " .. T.sent("web_ask"))
+  T.mark() for _ = 1, 10 do open("web", "site:tst|shop") T.wait(1000) end T.ok("a site on the screen: every three seconds, as before", T.sent("web_ask") >= 3 and T.sent("web_ask") <= 4, T.sent("web_ask"))
   on = false
   for _, s in pairs(T.need("sites")) do s.at = vh.ticks() - 31000 end
   T.ok("the shop is gone: the page can't be reached", select(2, open("web", "site:tst|shop")):find("can't be reached", 1, true) ~= nil and #open("web") == 7)
@@ -189,7 +205,7 @@ local function world()                            -- on foot at noon on the tent
   stage()
   w = {at = {x = 100, y = 200, z = 5}, day = 10, hour = 12, car = nil}
   T.fake("CLOCK::GET_CLOCK_HOURS", function() return w.hour end) T.fake("CLOCK::GET_CLOCK_MINUTES", 0) T.fake("CLOCK::GET_CLOCK_YEAR", 2026) T.fake("CLOCK::GET_CLOCK_MONTH", 4) T.fake("CLOCK::GET_CLOCK_DAY_OF_MONTH", function() return w.day end)
-  T.fake("ENTITY::GET_ENTITY_COORDS", function(e) return e == w.car and w.carAt or w.at end) T.fake("ENTITY::IS_ENTITY_DEAD", false) T.fake("ENTITY::DOES_ENTITY_EXIST", true) T.fake("PED::GET_VEHICLE_PED_IS_USING", function() return w.car end) T.fake("PLAYER::GET_PLAYER_WANTED_LEVEL", 0)
+  T.fake("ENTITY::GET_ENTITY_COORDS", function(e) return e == w.car and w.carAt or w.at end) T.fake("ENTITY::IS_ENTITY_DEAD", false) T.fake("ENTITY::DOES_ENTITY_EXIST", true) T.fake("PED::GET_VEHICLE_PED_IS_USING", function() return w.car end) T.fake("PLAYER::GET_PLAYER_WANTED_LEVEL", 0) T.fake("VEHICLE::GET_PED_IN_VEHICLE_SEAT", function() return w.rides and 0 or vh.native("PLAYER::PLAYER_PED_ID") end)
   T.fakeVh("paused", function() return false end) T.fakeVh("mission", function() return w.story == true end) T.fakeVh("street", function() return "Ocean Road", nil, "South Beach", "Vice City" end) T.fakeVh("units", function() return "metric" end)
   T.toggle("Let people ring", true) T.purse(1000) T.mark()
   for k in pairs(T.need("nextAsk")) do T.need("nextAsk")[k] = 0 end      -- the case before has just asked
@@ -223,11 +239,15 @@ T.case("garage and notes", function()
   T.ok("nothing driven yet", select(2, web("garage:")):find("remembers where", 1, true) ~= nil, "")
   local ped = vh.native("PLAYER::PLAYER_PED_ID") w.car, w.carAt = ped, {x = 400, y = 600, z = 5}      -- the car of this test: a place, four hundred metres away
   T.fakeVh("model_name", function() return "Banshee (banshee)" end) T.fake("VEHICLE::GET_VEHICLE_BODY_HEALTH", .5) T.fake("VEHICLE::GET_VEHICLE_ENGINE_HEALTH", .9)
-  local page, words = web("garage:") T.ok("the car you sit in, and its state", page[1].text == "Banshee" and page[2].right == "50 %" and page[2].tone == "warn" and page[3].right == "90 %", words)
+  local page, words = web("garage:") T.ok("the car you sit in, with its picture, and its state", page[1].kind == "photo" and page[1].picture == "0x00000000000000A1" and page[1].text == "Banshee" and page[2].right == "50 %" and page[2].tone == "warn" and page[3].right == "90 %", words)
   M.lookAtCar() T.fake("ENTITY::GET_ENTITY_COORDS", function() return w.car and w.carAt or w.carAt end) w.car = nil M.lookAtCar() T.fake("ENTITY::GET_ENTITY_COORDS", function() return w.at end)
   page, words = web("garage:") T.ok("got out: where, and how far", page[1].text == "Banshee" and page[1].right == "500 m" and page[1].sub == "Left at 12:00, Ocean Road", words) T.shot("the garage") T.mark() find(page, "Lead me there").on() T.wait(60) T.ok("the way there", select(2, T.sent("guide_to")).x == 400, "")
   T.emit("docs", {from = "tst", list = {{id = "p", name = "Registration", group = "Vehicles", sub = "Banshee"}, {id = "q", name = "Lease", group = "Home"}}}) T.wait(60) page = web("garage:") T.ok("papers of cars, no others", find(page, "Registration") ~= nil and find(page, "Lease") == nil, "") find(page, "Registration").on() T.ok("they open in Documents", opened == "docs /d:tst|p", tostring(opened))
   T.emit("docs", {from = "licence", list = {{id = "id", name = "Identity card", group = "ID and licences"}}}) T.wait(60)
+  local own = {{kind = "card", text = "Driving licence", face = true, picture = 7}, {kind = "photo", text = "Your car", picture = "futo", act = "look"}, {text = "Key", picture = 0xE5735C4129014981}, {kind = "bar", text = "Fuel", face = true, picture = {}}}
+  T.emit("docs", {from = "tst2", list = {{id = "c", name = "With pictures", items = own}}}) T.wait(60) local d = T.phone("docs", "d:tst2|c")
+  T.ok("pictures of another mod: a face, a large one that can be chosen, a key", d[1].face and d[2].kind == "photo" and d[2].picture == "futo" and d[2].on ~= nil and d[3].picture == 0xE5735C4129014981, tostring(d[3].picture))
+  T.ok("and nothing where there can be none", d[4].face == nil and d[4].picture == nil, "") T.need("docs").tst2 = nil
   local heads = {} for _, it in ipairs((T.phone("docs", ""))) do if it.kind == "section" then heads[#heads + 1] = it.text end end
   T.ok("Documents begin with ID and licences", heads[1] == "ID and licences" and heads[2] == "Home", table.concat(heads, ", "))
   -- notes
@@ -244,6 +264,10 @@ T.case("a call with three answers", function()
   local page, words = open("contacts") T.ok("under Missed calls, and in the mailbox", find(page, "Missed calls").right == "1" and find(page, "Mailbox").right == "1", words) T.ok("the message", select(2, open("contacts", "box:")):find("Call me, it is about dinner", 1, true) ~= nil, "")
   T.mark() page = open("contacts", open("contacts", "missed:")[1].open) find(page, "At nine").on() T.wait(80) _, v = T.sent("phone_answer") T.ok("ringing back brings the same three", v.answer == "late" and v.late == true and #M.my().missed == 0, tostring(v.answer))
   w.car = vh.native("PLAYER::PLAYER_PED_ID") ring() T.ok("at the wheel: yes or no", T.panel() ~= nil and T.panel().kind == "call", "") T.answer("no") T.wait(80) T.ok("no is the last answer", select(2, T.sent("phone_answer")).answer == "no", "") w.car = nil
+  if T.in_phone then                             -- the phone is in the hand: it rings on its glass
+    T.in_phone(true) w.car = vh.native("PLAYER::PLAYER_PED_ID") ring() local p = T.panel() T.ok("in the hand it rings on the glass, with all three answers", p ~= nil and p.kind == "phone_call" and p.name == "Zoe" and #p.options == 3, p and p.kind)
+    if p then T.answer("late") T.wait(80) T.ok("and the answer goes back", select(2, T.sent("phone_answer")).answer == "late", "") end T.in_phone(false) w.car = nil
+  end
   T.toggle("Let people ring", false) ring() T.ok("silent: straight to the mailbox", T.panel() == nil and #M.my().missed == 1 and select(2, T.sent("phone_answer")).missed == true, "") T.toggle("Let people ring", true)
   w.story = true ring() T.ok("not in a mission", T.panel() == nil and #M.my().missed == 1, #M.my().missed .. " missed") w.story = false w.day = 12 T.ok("after two days a missed call is forgotten", find(open("contacts"), "Missed calls") == nil, "")
   T.mark() T.press("Test: somebody rings") T.wait(80) T.ok("the row to try it", T.panel() ~= nil, "") T.answer("yes") T.wait(60)
@@ -259,17 +283,73 @@ T.case("a small ad from reading to selling", function()
   M.my().things[1].bad, M.my().things[1].worth = false, 200 T.mark() M.passed(400) T.wait(100) T.ok("it came, with a letter", M.my().things[1].state == "here" and T.sent("mail") == 1, M.my().things[1].state) T.purse(1000)
   find(web("ads:mine"), "Put it up for sale").on() T.mark() M.passed(400) T.wait(80) T.ok("somebody rings: $160 for it", T.panel() ~= nil and T.panel().options[1].right == "$160", T.panel() and T.panel().options[1].right or "nobody") T.answer("more") T.wait(80) T.ok("a tenth more is too much for them", #M.my().things == 1 and T.told("too much for them"), T.notices())
   luck(40) M.passed(400) T.wait(80) T.answer("more") T.wait(80) local _, i = T.sent("income") T.ok("the next one pays it", #M.my().things == 0 and vh.cash() == 1176 and i.kind == "sale" and i.sum == 176, "$" .. vh.cash())
+  do                                                          -- an older save: how a load is told and asked about: parts/car-trade/test.lua
+    local R = M.receipts T.ok("bought and sold are written down", #R.list >= 2 and R.list[#R.list].sum == -176 and R.list[#R.list - 1].sum == a.price and R.list[#R.list].key == R.list[#R.list - 1].key, #R.list .. " entries")
+    local function undo(e) for _, x in ipairs(R.list) do x.open, x.unpaid = nil, nil end e.open, e.unpaid = true, true T.emit("purchases_answer", {how = "undo"}) T.wait(100) end
+    local b, s = R.list[#R.list - 1], R.list[#R.list] undo(s) T.ok("the sale undone: it stands in your storage", #M.my().things == 1 and M.my().things[1].state == "here", "")
+    undo(b) T.ok("the purchase undone: gone, and the ad is there again", #M.my().things == 0 and find(web("ads:thing1"), "Buy it for $" .. a.price).why == nil, "") for i = #R.list, 1, -1 do R.list[i] = nil end
+  end
   -- a fraud
   luck(1) T.purse(1000) a = list[2] find(web("ads:thing2"), "Buy it for $" .. a.price).on() T.ok("a fraud", M.my().things[1].bad == true, "") M.passed(400) T.ok("it never came", M.my().things[1].state == "lost", M.my().things[1].state) find(web("ads:mine"), "Report the seller").on() M.passed(400) T.ok("reported: the money is back", #M.my().things == 0 and vh.cash() == 1000, "$" .. vh.cash()) T.ok("and it is no income", T.sent("untaxed") == 1 and select(2, T.sent("untaxed")).amount == a.price, T.sent("untaxed"))
   luck(90) M.my().things[1] = {kind = 1, worth = 100, paid = 50, seller = "x", state = "report", left = 1} M.passed(2) T.ok("or it is not", #M.my().things == 0 and vh.cash() == 1000, "")
+  do local bank, add = vh.bank(), vh.cash_add T.fakeVh("cash_add", function() return false, "the wallet is full" end) luck(1) M.my().things[1] = {kind = 1, worth = 100, paid = 50, seller = "x", state = "report", left = 1} M.passed(2) T.ok("a full wallet: it comes back into the account", vh.bank() == bank + 50, vh.bank() - bank) T.fakeVh("cash_add", nil) luck(90) end
   M.my().things[1] = {kind = 1, worth = 100, paid = 50, seller = "x", state = "sale", left = 1} M.passed(2) T.wait(80) T.answer(nil, "timeout") T.wait(80) page = open("contacts", "missed:1") T.ok("a buyer you missed: ring back", page[2] ~= nil and page[2].text == "It is yours", tostring(page.title)) find(page, "It is yours").on() T.ok("and it is sold", #M.my().things == 0, "")
 end)
 
 T.case("cars, a case, and pages of a site", function()
   local M = world() answers("car_wanted", function() vh.emit("car_offers", {list = {{id = 1, model = "futo", name = "Futo", price = 9000, state = 60, note = "One owner", seller = "Al"}, "rubbish"}}) end)
   local got answers("web_do", function(_, v) got = v end) answers("web_ask", function() vh.emit("web_site", {from = "car-trade", id = "cars", name = "Used cars", items = {{text = "Prices", open = "prices"}, {kind = "step", text = "Budget", right = "$5000", act = "budget"}}, pages = {prices = {{kind = "text", text = "Everything is negotiable"}}}}) end)
-  web("ads:") T.wait(120) web("") T.wait(120) local page, words = web("ads:") T.ok("the cars of Car trade", find(page, "Futo").right == "$9000" and find(page, "Futo").open == "site:car-trade|cars", words)
+  web("ads:") T.wait(120) web("") T.wait(120) local page, words = web("ads:") T.ok("the cars of Car trade, with their pictures", find(page, "Futo").right == "$9000" and find(page, "Futo").picture == "futo" and find(page, "Futo").open == "site:car-trade|cars", words)
   T.ok("no story without the part Cases", find(page, "Who has seen something?") == nil, "") T.emit("docs", {from = "Cases", list = {}}) T.wait(60) T.mark() find(web("ads:"), "Who has seen something?").on() T.wait(60) T.ok("with it: one", T.sent("case_open") == 1 and find(web("ads:"), "Who has seen something?").right == "answered", "") T.need("docs").Cases = nil
   page = web("site:car-trade|cars") T.ok("a site with pages of its own", page[1].open == "site:car-trade|cars#prices" and select(2, web(page[1].open)):find("negotiable", 1, true) ~= nil, tostring(page[1].open)) page[2].on(1) T.wait(60) T.ok("a step says which way", got and got.act == "budget" and got.dir == 1, tostring(got and got.dir))
   T.ok("a page it does not have", select(2, web("site:car-trade|cars#nothing")):find("can't be reached", 1, true) ~= nil, "") for k in pairs(T.need("sites")) do T.need("sites")[k] = nil end
+end)
+
+T.case("the game is closed while a buyer rings: somebody else rings later", function()
+  local M = world() luck(1) local who = T.get("who", "=more")
+  T.later(function() T.set("who", nil, "=more") M.load(who) vh.store.delete("phone.more_C3") end)
+  vh.store.set("phone.more_C3", {things = {{id = "z", kind = 1, worth = 100, paid = 50, seller = "x", state = "sale", offer = 80, tries = 1}}}) M.load("C3")
+  M.passed(400) T.wait(80) T.ok("the ad is not dead", T.panel() ~= nil and T.panel().text:find("Guitar", 1, true) ~= nil, T.panel() and T.panel().text) T.answer("no") T.wait(80)
+end)
+T.case("a refund that is refused waits, and a buyer means the thing they rang about", function()
+  local M = world() luck(1)
+  local add, bank = vh.cash_add, vh.bank_add T.fakeVh("cash_add", function() return false, "not now" end) T.fakeVh("bank_add", function() return false, "not now" end)
+  M.my().things[1] = {id = "r", kind = 1, worth = 100, paid = 50, seller = "x", state = "report", left = 1} T.mark() M.passed(2) T.wait(80)
+  T.ok("the money back is refused: the thing waits, and nobody writes that it is gone", #M.my().things == 1 and M.my().things[1].state == "report" and T.sent("mail") == 0, #M.my().things .. " things, " .. T.sent("mail") .. " letters")
+  luck(90) T.fakeVh("cash_add", add) T.fakeVh("bank_add", bank) T.purse(1000) M.passed(60) T.wait(80) T.ok("then it comes, once, and is not rolled for again", #M.my().things == 0 and vh.cash() == 1050 and T.sent("mail") == 1, "$" .. vh.cash())
+  M.passed(60) T.wait(80) T.ok("and not a second time", vh.cash() == 1050, "$" .. vh.cash())
+  M.my().things[1] = {id = "a", kind = 1, worth = 100, paid = 50, seller = "x", state = "sale", offer = 40, tries = 1}      -- somebody rang about it before, and was missed
+  M.my().things[2] = {id = "b", kind = 2, worth = 300, paid = 50, seller = "x", state = "sale", left = 1, tries = 2}
+  M.passed(2) T.wait(80) T.ok("somebody rings about the second thing", T.panel() ~= nil and T.panel().text:find("Leather armchair", 1, true) ~= nil, T.panel() and T.panel().text) T.answer("yes") T.wait(80)
+  T.ok("sold: the armchair, for what they said", #M.my().things == 1 and M.my().things[1].id == "a" and vh.cash() == 1050 + 210, #M.my().things .. " things, $" .. vh.cash())
+end)
+
+T.case("a call ends when you do, and nobody is told in a mission", function()
+  local M = world() local call = {from = "tst", id = "date", name = "Zoe", text = "Dinner at eight?", voice = "Call me.", answers = {{id = "yes", text = "Gladly"}, {id = "no", text = "Not today"}}}
+  T.mark() T.emit("phone_call", call) T.wait(80) T.ok("it rings", T.panel() ~= nil)
+  char = 0xB2 T.emit("player_spawned", {}) T.wait(150) local n, v = T.sent("phone_answer")
+  T.ok("the other one is played: the call is over, whoever rang hears it, and it is not in this one's list", T.panel() == nil and n == 1 and v.missed == true and #M.my().missed == 0, n .. " answers, " .. #M.my().missed .. " missed")
+  T.mark() T.emit("phone_call", call) T.wait(80) T.emit("player_spawned", {}) T.wait(150) n = T.sent("phone_answer")
+  T.ok("down or arrested while it rings: missed, and in the list", T.panel() == nil and n == 1 and #M.my().missed == 1, n .. " answers, " .. #M.my().missed .. " missed")
+  T.emit("custody", {on = true}) T.wait(60) T.mark() T.emit("phone_call", call) T.wait(80) T.ok("in a cell nobody has a phone: the mailbox", T.panel() == nil and select(2, T.sent("phone_answer")).missed == true, "") T.emit("custody", {on = false}) T.wait(60)
+  w.story = true T.mark() T.emit("phone_call", call) send({sender = "Bank", subject = "In a mission"}) T.ok("in a mission: kept, and no note about it", #M.my().missed == 1 and badge == 1 and T.notices() == "", T.notices()) w.story = false
+  w.car, w.carAt, w.rides = vh.native("PLAYER::PLAYER_PED_ID"), {x = 400, y = 600, z = 5}, true M.my().car = nil M.lookAtCar() w.car = nil M.lookAtCar() T.ok("a car you rode in is not the one you left", M.my().car == nil, vh.json.encode(M.my().car))
+end)
+
+T.case("a part that is switched off: its dates rest, and no answer goes into the void", function()
+  local M = world() local on = {court = true} T.fakeVh("better", {running = function(id) return on[id] == true end})
+  local today = T.need("S", "=more").day()
+  T.emit("date_add", {from = "court", id = "h", title = "Hearing", day = today + 1, hour = 9.5}) T.wait(60)
+  T.ok("a date at half past", select(2, web("calendar:")):find("Hearing; 09:30", 1, true) ~= nil, select(2, web("calendar:")))
+  on.court = false T.ok("its part is off: it rests", find(web("calendar:"), "Hearing") == nil and select(2, web("calendar:court|h")):find("This date is over", 1, true) ~= nil, select(2, web("calendar:")))
+  on.court = true T.ok("on again: there as before", find(web("calendar:"), "Hearing") ~= nil, "") T.emit("date_drop", {from = "court", id = "h"}) T.wait(60)
+  send({sender = "Court", subject = "Come on Monday", text = "Will you?", from = "court", id = "monday", replies = {{id = "yes", text = "I will come"}}})
+  send({sender = "Rosa", subject = "Sunday", text = "Will you?", from = "a-mod-of-somebody", id = "sunday", replies = {{id = "yes", text = "Gladly"}}})
+  on.court = false local row = find(go("mail", open("mail"), "Court"), "I will come") T.mark() row.on() T.wait(80)
+  T.ok("the court is switched off: the answer waits, and says why", row.why == "Nobody reads it now: that part is switched off" and T.sent("mail_reply") == 0 and mails()[2].said == nil, tostring(row.why))
+  row = find(go("mail", open("mail"), "Rosa"), "Gladly") T.ok("a mod that is no part of Better Life cannot be asked: as before", row.why == nil, tostring(row.why))
+  on.court = true row = find(go("mail", open("mail"), "Court"), "I will come") row.on() T.wait(80) T.ok("on again: answered", row.why == nil and T.sent("mail_reply") == 1, T.sent("mail_reply"))
+  T.toggle("Let people ring", false) T.emit("phone_call", {from = "court", id = "c", name = "Court", text = "Are you coming?", answers = {{id = "yes", text = "Yes"}}}) T.wait(80) on.court = false
+  local page = open("contacts", "missed:1") T.mark() find(page, "Yes").on() T.wait(80) T.ok("ringing back somebody whose part is off: not now, and the call stays", find(page, "Yes").why == "Nobody picks up: that part is switched off" and #M.my().missed == 1 and T.sent("phone_answer") == 0, tostring(find(page, "Yes").why))
+  on.court = true find(open("contacts", "missed:1"), "Yes").on() T.wait(80) T.ok("on again: they hear it", #M.my().missed == 0 and select(2, T.sent("phone_answer")).late == true, "")
 end)

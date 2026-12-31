@@ -776,6 +776,7 @@ def main() -> int:
     ap.add_argument("--ref", type=pathlib.Path, default=REF)
     ap.add_argument("--names", type=pathlib.Path, default=HERE.parent / "VINCO_ModelNames.tsv")
     ap.add_argument("--out", type=pathlib.Path, required=True, help="folder for VINCO_Thumbs.tsv and thumbs/")
+    ap.add_argument("--allow-empty", action="store_true", help="a type for which nothing is found loses its rows and pages (else nothing is written)")
     args = ap.parse_args()
     if not args.archive and not args.explorer and not args.clothing_map:
         ap.error("give --archive (vehicles), --explorer (animals, story characters, props, weapons) and/or "
@@ -818,13 +819,23 @@ def main() -> int:
         built["clothing"] = clothing_rows(args.clothing_map, args.clothing_list)
 
     index_path = args.out / "VINCO_Thumbs.tsv"
-    kept = []
+    kept, had = [], collections.Counter()
     if index_path.exists():
         for line in index_path.read_text(encoding="utf-8").splitlines():
             if line and not line.startswith("#") and line.split("\t")[0] not in built:
                 kept.append(line)
+            elif line and not line.startswith("#"):
+                had[line.split("\t")[0]] += 1
     index = INDEX_HEADER + kept
     thumbs = args.out / "thumbs"
+    # A type is written anew as a whole: its old pages go first. With a wrong path nothing is found, and that would take every picture
+    # of the type out of the library. So nothing at all is written then.
+    lost = [f"{etype} ({had[etype]} rows, {len(list(thumbs.glob(f'{etype}_*.png')))} pages)" for etype, (rows, _) in built.items()
+            if not rows and (had[etype] or any(thumbs.glob(f"{etype}_*.png")))]
+    if lost and not args.allow_empty:
+        print("build_thumb_atlas: nothing found for " + ", ".join(lost) + f" in {args.out}: a wrong path? Nothing was written. "
+              "--allow-empty takes these types out of the library on purpose.", file=sys.stderr)
+        return 2
     for etype, (rows, left_out) in built.items():
         index += write_pages(etype, rows, thumbs)
         pages = (len(rows) + PER_PAGE - 1) // PER_PAGE

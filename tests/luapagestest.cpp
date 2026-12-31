@@ -37,6 +37,7 @@ struct Menu : lh::Game {
     lh::FittedParts partsOn(Entity) override { return {}; }
     bool setPart(Entity, uint32_t, bool) override { return false; }
     bool keyHeld(int code) override { return asked.push_back("key " + std::to_string(code)), code == held; }
+    bool openWardrobe() override { return asked.push_back("wardrobe"), opens; }
     bool openPage(const std::string& folder, size_t page) override { return asked.push_back("open " + folder + " " + std::to_string(page)), opens; }
     bool runRow(const std::string& tab, const std::string& row, int mode, int value, int* out, std::string* reason) override {
         asked.push_back(tab + ">" + row + " " + std::to_string(mode) + " " + std::to_string(value));
@@ -114,18 +115,18 @@ void looks() {
     is("one field, the others stay", then(r.run("say(vh.widget_look('all', {opacity = 45}))"), last), "{design=1,opacity=45,size=100};-1 45 -1");
     is("what holds now comes back, not the wish", then(r.run("say(vh.widget_look('all', {size = 133, design = 6}))"), last), "{design=6,opacity=45,size=130};133 -1 5");
     is("the lowest of each", then(r.run("say(vh.widget_look('all', {size = 60, opacity = 20, design = 1}))"), last), "{design=1,opacity=20,size=60};60 20 0");
-    is("the highest of each", then(r.run("say(vh.widget_look('all', {size = 160, opacity = 100, design = 6}))"), last), "{design=6,opacity=100,size=160};160 100 5");
+    is("the highest of each", then(r.run("say(vh.widget_look('all', {size = 160, opacity = 100, design = 7}))"), last), "{design=7,opacity=100,size=160};160 100 6");
     is("rounded, a text that reads as a number", then(r.run("say(vh.widget_look('all', {size = 99.6, opacity = '30.4', design = 1.5}))"), last), "{design=2,opacity=30,size=100};100 30 1");
     is("a field nobody knows is ignored", then(r.run("say(vh.widget_look('all', {colour = 5}))"), last), "{design=2,opacity=30,size=100};-1 -1 -1");
     is("no such widget: nil, once", r.run("say(vh.widget_look('nothing', {size = 100}), select('#', vh.widget_look('nothing')))"), "nil 1;");
 
     r.game.wishes.clear();
     const std::string refused = r.run(R"(
-for _, t in ipairs({{size = 59}, {size = 161}, {opacity = 19}, {opacity = 101}, {design = 0}, {design = 7}, {size = 0/0}, {size = 1/0}, {design = -1/0}, {size = 1e300}, {size = false}, {opacity = 'much'}, {size = 100, design = 9}, 5, true}) do no(vh.widget_look, 'all', t) end
+for _, t in ipairs({{size = 59}, {size = 161}, {opacity = 19}, {opacity = 101}, {design = 0}, {design = 8}, {size = 0/0}, {size = 1/0}, {design = -1/0}, {size = 1e300}, {size = false}, {opacity = 'much'}, {size = 100, design = 9}, 5, true}) do no(vh.widget_look, 'all', t) end
 no(vh.widget_look) no(vh.widget_look, {}))");
     check("wrong looks never reach the menu", r.game.wishes.empty() && !has(refused, "TAKEN") && !has(refused, "ENDED"), refused);
     for (const char* part : {"vh.widget_look: size is a number from 60 to 160, not 59;", "size is a number from 60 to 160, not 161;", "opacity is a number from 20 to 100, not 19;", "from 20 to 100, not 101;",
-                             "design is a number from 1 to 6, not 0;", "from 1 to 6, not 7;", "not false;", "not \"much\";", "from 1 to 6, not 9;", "vh.widget_look, argument 2: a table with size, opacity or design, not 5;",
+                             "design is a number from 1 to 7, not 0;", "from 1 to 7, not 8;", "not false;", "not \"much\";", "from 1 to 7, not 9;", "vh.widget_look, argument 2: a table with size, opacity or design, not 5;",
                              "not true;", "vh.widget_look, argument 1: a text, not nothing;", "a text, not a table;"})
         holds("the refusal says what and why", refused, part);
     holds("without the permission", r.run("no(vh.widget_look, 'all', {size = 100})", "permissions = natives\n"), "permissions = menu");
@@ -164,7 +165,10 @@ void menuRows() {
 
     r.game.asked.clear();
     is("pages of the mod, by title and the first", then(r.run("vh.page('One') vh.page('Two') say(vh.open_page('Two'), vh.open_page())"), asked), "true true;open m 1;open m 0;");
+    r.game.asked.clear();
+    is("the wardrobe", then(r.run("say(vh.open_wardrobe())"), asked), "true;wardrobe;");
     r.game.opens = false;
+    is("the wardrobe cannot open now", r.run("say(vh.open_wardrobe())"), "false;");
     is("the menu cannot open now", r.run("vh.page('One') say(vh.open_page('One'))"), "false;");
     holds("a title nobody knows", r.run("vh.page('One') no(vh.open_page, 'Three')"), "vh.open_page: this mod has no page \"Three\";");
 

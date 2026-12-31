@@ -1,0 +1,46 @@
+# A riddle of Strange Leonida (VINCO, PolyForm Noncommercial 1.0.0). Our own invention: nothing in here is a secret of the game.
+# It gives everything away. Play first, read later. howto.txt says how to write one.
+story: Tape 3: The way into the wall
+about: A road that everybody sees and nobody ever drove.
+author: VINCO
+minutes: 15
+call: dora, A driver wrote to me that he knows every road in Vice City. I wrote back: then you know this one. He has not written since.
+
+person dora: Dora Quill, old_woman
+person tariq: Tariq, street
+
+place wall: map Fake Tunnel Mural
+
+clue word: The third card says: CUP
+
+[riddle]
+find wall, 30 m, stay 4 s
+  A road goes in and no car comes out. It has a light at the end and no beginning. The bumpers of half the city have left their paint here. Leave the car where it is and walk up to it by day.
+  hint: It is paint. All of it.
+  hint: A tunnel that somebody painted on a wall, in the north of Vice City where the walls are full of pictures. From seven to seven, by day.
+  hours: 7 to 19
+  only: foot
+  finds: word
+  next: tariq
+
+[tariq]
+talk tariq at wall
+  You did not drive into it. Respect. I paint it new every spring, and every spring there is a dent. That card? My grandmother put it behind the lamp for some lady of the radio. What do you think of the picture?
+  - I looked for the light switch. -> good
+  - Here, for new paint. -> paint
+  - Somebody will get killed here one day. -> warn
+
+[good]
+end
+  He laughs so loudly that a pigeon leaves the tunnel. On the card stands one word: CUP.
+
+[paint]
+end
+  He writes your name very small beside the last lamp. If you know where to look, it stands there. On the card stands one word: CUP.
+  cost: 40
+  deed: 2
+
+[warn]
+end
+  He thinks about it, takes a can and sprays STOP across the road. It looks better than before. On the card stands one word: CUP.
+  deed: 1

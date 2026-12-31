@@ -8,6 +8,7 @@
 static ULONGLONG g_clock = 100000;
 #define GetTickCount64() g_clock
 #include "../menu/hud_scene.h"
+#include "../menu/widget_layout.h"
 #include "../menu/widget_motion.inc"
 #undef GetTickCount64
 
@@ -58,6 +59,23 @@ int main() {
     g_clock += 48;
     check(glideBar(glideKey("many", 399), 0.5f) == 0.5f, "the slots are used again");
 
+    {  // what is low breathes, the lights of the police change: neither with the motion off (found 2026-12-31)
+        for (const int motion : {0, 1, 2}) {
+            g_motion = motion;
+            float least = 2.f, most = 0.f;
+            bool first = false, second = false;
+            for (int t = 0; t < 4800; t += 16) {
+                g_clock += 16;
+                const float b = breathing(2400, 0.35f);
+                least = std::min(least, b), most = std::max(most, b);
+                (blinking(380) ? second : first) = true;
+            }
+            if (motion) check(least > 0.29f && least < 0.31f && most > 0.99f && most <= 1.0001f && first && second, "with motion both are as before");
+            else check(least == 1.f && most == 1.f && first && !second, "motion off: full strength, one colour");
+        }
+        g_motion = 2;
+    }
+
     int in = 0, out = 0;
     while (appear(3, true) && presenceOf(3) < 1.f && in < 2000) g_clock += 48, in += 48;
     check(in > 150 && in < 450, "a widget comes in within half a second");
@@ -74,6 +92,31 @@ int main() {
     stirOn(3, 77u, 12.0, 1.0);
     for (int t = 0; t < 700; t += 48) g_clock += 48, appear(3, true);
     check(g_here[3].rest == 1.f, "a real change brings it back");
+    {  // which displays count: for a picture only what is drawn, for a hint also what may come here
+        using namespace vhlayout;
+        const auto frames = [](int widget, bool want, int ms) { for (int t = 0; t < ms; t += 48) g_clock += 48, appear(widget, want); };
+        g_motion = 2, g_clock += 60'000;
+        frames(SPEEDO, false, 1000);
+        check(!drawnNow(SPEEDO) && !keepsRoom(SPEEDO, false, false, false), "on foot: the speedometer is not there and keeps no room");
+        check(!keepsRoom(SPEEDO, false, false, true), "nor does it while a hint is up");
+        frames(SPEEDO, true, 100);
+        check(drawnNow(SPEEDO) && keepsRoom(SPEEDO, true, false, false), "in the car: it counts, from the first frame on");
+        check(keepsRoom(TRIP, true, false, false) && !drawnNow(TRIP), "in the car: room for one that is only on its way in, a hint does not jump then");
+        frames(SPEEDO, false, 1000);
+        check(!drawnNow(SPEEDO) && keepsRoom(SPEEDO, false, false, true), "you got out and a hint is up: it stays where it is");
+        g_clock += 31'000;
+        check(!keepsRoom(SPEEDO, false, false, true), "but not for ever");
+        keepsRoom(SPEEDO, true, false, true);
+        check(!keepsRoom(SPEEDO, false, false, false) && !keepsRoom(SPEEDO, false, false, true), "no hint is up: the room is free at once, and stays free");
+        frames(MONEY, false, 1000);
+        bool steady = true;
+        for (int t = 0; t < 3000; t += 200) g_clock += 200, appear(MONEY, t > 900 && t < 2000), steady = steady && keepsRoom(MONEY, false, false, true);
+        check(steady, "the money comes and goes: its room is the same all the time");
+        g_clock += 1000;
+        check(!drawnNow(MONEY), "a display nobody asked for any more is not drawn");
+        check(!keepsRoom(MINIMAP, false, true, false) && keepsRoom(MINIMAP, false, false, false) && keepsRoom(CARRIED, false, false, false) && !keepsRoom(CARRIED, true, false, false),
+              "a map for the car alone, and the weapons you carry on foot");
+    }
     g_still = true;
     check(appear(3, true) && !appear(3, false) && presenceOf(3) == 1.f && glideBar(glideKey("bar", 48), 0.7f) == 0.7f, "the arrange screen stands still");
     printf(g_bad ? "FAIL: %d\n" : "widget motion test passed\n", g_bad);

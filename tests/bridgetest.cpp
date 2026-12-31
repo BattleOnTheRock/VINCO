@@ -186,6 +186,37 @@ static void telling() {
     m.put<uint32_t>(kProv + kPhase, 2);
     for (const uint8_t bits : {uint8_t(1), uint8_t(2)}) { m.put<uint8_t>(kProv + kBusyBits, bits); check(!free(kProv, Read{&m}), "the game's bit " + std::to_string(bits) + " is not free"); }
 }
+static void tipsOff() {
+    const Def& tips = *defOf(kTips);
+    const auto used = [&](Memory& m) { uint32_t v = 9; raw(kProv + kUsed, tips, v, Read{&m}); return v; };
+    Memory m = world();
+    put(kProv, tips, 1, Read{&m}, Write{&m}), m.put<uint8_t>(kProv + kSaved + tips.at, 1), m.written.clear();
+    TipsOff t;
+    check(calm(kProv, Read{&m}), "tips: a calm moment");
+    t.step(kProv, false, Read{&m}, Write{&m});
+    check(m.written.empty() && !t.ours, "tips: not wanted, nothing is written");
+    t.step(kProv, true, Read{&m}, Write{&m}), t.step(kProv, true, Read{&m}, Write{&m});
+    check(t.ours && used(m) == 0 && m.written == std::vector<uint64_t>{kProv + kUsed + tips.at}, "tips: held off by one byte, written once, and the game is not told");
+    check(!t.stained(kProv, Read{&m}), "tips: what was last saved is the player's own");
+    m.put<uint8_t>(kProv + kUsed + tips.at, 1), t.step(kProv, true, Read{&m}, Write{&m});
+    check(t.ours && used(m) == 0, "tips: the game read its settings anew: held off again");
+    m.put<uint8_t>(kProv + kSaved + tips.at, 0);
+    check(t.stained(kProv, Read{&m}), "tips: the game saved meanwhile, and ours is in it");
+    t.step(kProv, false, Read{&m}, Write{&m});
+    check(!t.ours && used(m) == 1 && !t.stained(kProv, Read{&m}), "tips: given back");
+    Teller tell;
+    tell.changed = 1000;
+    check(tell.step(kProv, 2000, Read{&m}, Write{&m}) == Teller::TOLD, "tips: and the right value goes into the game's file");
+    check(!calm(kProv, Read{&m}), "tips: the game is told to save: no calm moment");
+    m = world(), put(kProv, tips, 0, Read{&m}, Write{&m}), t = {}, m.written.clear();
+    t.step(kProv, true, Read{&m}, Write{&m}), t.step(kProv, false, Read{&m}, Write{&m});
+    check(m.written.empty() && used(m) == 0, "tips: the player has them off already: never switched on");
+    put(kProv, tips, 1, Read{&m}, Write{&m}), t.step(kProv, true, Read{&m}, Write{&m});
+    m.locked.insert(kProv + kUsed + tips.at), t.step(kProv, false, Read{&m}, Write{&m});
+    check(t.ours, "tips: it could not be given back: tried again");
+    m.locked.clear(), t.step(kProv, false, Read{&m}, Write{&m});
+    check(!t.ours && used(m) == 1, "tips: and then it is");
+}
 static void saveList() {
     Memory m = world();
     std::vector<Save> s;
@@ -239,7 +270,7 @@ static void keys() {
     check(keyFor(far, map) == 0x7C && keyFor(later, map) == 'O', "keys: the first key after a mouse button, and a name whose keys nobody knows gives way");
 }
 int main(int argc, char** argv) {
-    idle(), settingsTable(), settings(), telling(), saveList(), file(argc > 1 ? argv[1] : nullptr), keys();
+    idle(), settingsTable(), settings(), telling(), tipsOff(), saveList(), file(argc > 1 ? argv[1] : nullptr), keys();
     std::printf("bridgetest: %d checks, %d wrong\n", g_all, g_bad);
     return g_bad ? 1 : 0;
 }

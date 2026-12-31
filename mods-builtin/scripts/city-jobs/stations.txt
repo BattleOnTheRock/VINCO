@@ -1,0 +1,22 @@
+# The fire stations, for City jobs: kind|x|y|z|name (z: the ground there, metres, a little off), taken from Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+fire|-2278.4|3865.6|24|Ambrosia Fire Station
+fire|-1011.0|2829.0|10|Belville Fire Department
+fire|-6470.4|112.0|8|City of Capri Fire Department
+fire|-1542.4|112.0|2|City of Vice Fire Rescue Station
+fire|1798.4|-1056.0|7|Dalton Island Fire Station
+fire|-3209.6|-3046.4|6|Hamlet City Fire Rescue Dept
+fire|-6227.2|3043.2|5|Kelly County Fire Rescue Station 7
+fire|-4531.0|225.0|9|Kelly County Fire Rescue Station No. 65
+fire|-1958.4|-5241.6|5|Key Lento Fire Dept
+fire|-787.2|1737.6|5|La Perle Fire Station
+fire|-2422.4|7926.4|23|Lummox Fire Station
+fire|-7181.0|-6942.0|3|Mile Zero Fire Station
+fire|1507.2|1664.0|5|Vice Beach Fire Department
+fire|-1241.6|-1564.8|3|Vice Dade Fire Rescue Station
+fire|563.2|-582.4|5|Vice-Dale County Fire Rescue Station 35
+fire|-3152.0|-588.8|5|Vice-Dale Fire Rescue (VCIA)
+fire|-5021.0|-3392.0|2|Watson Bay Fire Station

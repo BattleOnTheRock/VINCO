@@ -53,8 +53,24 @@ int main() {
     g_answer[0] = 0xAAAAAA02ull;
     CHECK(ENTITY::DOES_ENTITY_EXIST(car) == TRUE);
 
+    // A model's key goes in whole, also where the database says 32 bits; a hash of 32 bits fills up with zeros as before.
+    STREAMING::REQUEST_MODEL(0xAABBCCDD11223344ull, FALSE);
+    CHECK(g_asked.cells == Cells({0xAABBCCDD11223344ull, 0}));
+    STREAMING::REQUEST_MODEL(static_cast<Hash>(0x91223344u), FALSE);
+    CHECK(g_asked.cells == Cells({0x91223344ull, 0}));
+    VEHICLE::GET_CLOSEST_VEHICLE(Vector3{1.f, 2.f, 3.f, 0.f}, 4.f, 0xAABBCCDD11223344ull, 70);
+    CHECK(g_asked.cells == Cells({0x400000003F800000ull, 0x40400000ull, 0x40800000ull, 0xAABBCCDD11223344ull, 70}));
+    // What stays 32 bits wide: a negative number fills up with zeros, too.
+    ENTITY::GET_MATCHING_ENTITIES(-1, 0, 0, 0, 5, 6);
+    CHECK(g_asked.cells == Cells({0xFFFFFFFFull, 0, 0, 0, 5, 6}));
+    // One native under two names: ours and the one it had.
+    MISC::VINCO_SET_GROUND_WETNESS(0.5f);
+    const auto ours = g_asked.id;
+    MISC::SET_WIND_DIRECTION(0.5f);
+    CHECK(ours == 0xA0A82DD5D52BBF6Eull && g_asked.id == ours && g_asked.cells == Cells({0x3F000000ull}));
+
     // The list for the mods: sorted, each name is found, the two that end the game are not there.
-    CHECK(std::size(kNativeRows) == 7051);
+    CHECK(std::size(kNativeRows) == 7057);
     for (size_t i = 0; i < std::size(kNativeRows); ++i) {
         const NativeRow& r = kNativeRows[i];
         if (i && std::strcmp(kNativeRows[i - 1].name, r.name) >= 0) CHECK(!"sorted by the bytes of the name");

@@ -54,6 +54,29 @@ inline std::vector<const void*> changed(const Stands& before, const Stands& now)
     return out;
 }
 
+// A text that gave no value. It may be ours all the same: written when no row was in it. Or it is something nobody here can read, such as a
+// file an editor saved as UTF-16 (two bytes a letter): the player's settings may be in it, and the next change of a row would write the file
+// whole. Every file of ours begins with the note below.
+constexpr std::string_view kOursBeginsWith = "# VINCO saved settings";
+inline bool unreadable(std::string_view text) {
+    if (text.find(kOursBeginsWith) != std::string_view::npos) return false;
+    return std::any_of(text.begin(), text.end(), [](char c) { return c != ' ' && c != '\t' && c != '\r' && c != '\n'; });
+}
+// A copy of such a file beside it: VINCO_Settings.unreadable.ini, or -2 to -9 when that name is taken by another text (the ninth is written
+// over). The same text is not copied twice. Empty: no copy could be made.
+inline std::filesystem::path putAside(const std::filesystem::path& path, const std::string& text) {
+    std::filesystem::path to;
+    for (int n = 1; n <= 9; ++n) {
+        to = path;
+        to.replace_extension(n == 1 ? std::wstring(L".unreadable.ini") : L".unreadable-" + std::to_wstring(n) + L".ini");
+        std::string there;
+        const filecore::Read read = filecore::readWhole(to, there);
+        if (read == filecore::Read::done && there == text) return to;
+        if (read == filecore::Read::notThere) break;
+    }
+    return filecore::writeWhole(to, text) ? to : std::filesystem::path();
+}
+
 // The file itself. It belongs to the player, and other programs write it as well (an editor, a copy from another computer): what stands in
 // it and is not known here is never written over.
 class File {
@@ -63,10 +86,22 @@ public:
         const Time before = timeOf(path);  // what somebody writes while we read is new again
         textcore::Lines lines = file_.read(path);
         if (!file_.unread()) known_ = before;
-        since_ = 0;
+        since_ = 0, alone_ = false;
         return lines;
     }
     bool unread() const { return file_.unread(); }
+    // After read(), when its lines gave VALUES values. A file that nobody here can read gets a copy beside it (COPY) before a change of a
+    // row writes over it; where no copy can be made, nothing is written over it until it has been read anew.
+    enum class Odd { no, aside, alone };
+    Odd odd(const std::filesystem::path& path, std::size_t values, std::filesystem::path* copy) {
+        if (values || unread()) return Odd::no;
+        std::string text;
+        const filecore::Read read = filecore::readWhole(path, text, kLookedAtMost);
+        if (read == filecore::Read::notThere || (read == filecore::Read::done && !unreadable(text))) return Odd::no;
+        if (read == filecore::Read::done) *copy = putAside(path, text);
+        if (read == filecore::Read::done && !copy->empty()) return Odd::aside;
+        return alone_ = true, Odd::alone;
+    }
     // There is something in the file that is not known here: it could not be read yet, or somebody else has written it since then.
     bool behind(const std::filesystem::path& path) const {
         if (unread()) return true;
@@ -75,7 +110,7 @@ public:
     }
     // The whole file, or false and the old one stays: it is behind, or it cannot be written now.
     bool write(const std::filesystem::path& path, const std::string& text) {
-        if (behind(path) || !file_.write(path, text)) return false;
+        if (alone_ || behind(path) || !file_.write(path, text)) return false;
         known_ = timeOf(path);
         since_ = 0;
         return true;
@@ -105,7 +140,9 @@ private:
         const Time time = std::filesystem::last_write_time(path, ec);
         return ec ? Time{} : time;
     }
+    static constexpr std::size_t kLookedAtMost = 4u << 20;  // bytes; the file of every row there is has some 30,000
     KeptFile file_;
+    bool alone_ = false;  // nobody here can read it and no copy of it could be made
     Time known_{}, seen_{};
     uint64_t since_ = 0, again_ = 0;
 };

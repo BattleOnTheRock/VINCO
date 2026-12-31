@@ -38,11 +38,31 @@ T.case("on and off again", function()
   T.ok("camera, no VINCO on screen, the clock stands", are(true, true, true, 1, 1) and T.says("Photo mode") == "ON", text())
   T.switch("the world stands", SCALE, 0, 1)
   T.ok("it is counted and told to the guide", T.says("Used") == used + 1 .. " times" and T.sent("photo_on") == 1, T.says("Used"))
-  T.mark() T.wait(500)
-  T.ok("again each moment, so that nothing else starts it", T.called(SCALE) >= 5, T.called(SCALE) .. " times in half a second")
+  T.mark() for _ = 1, 10 do T.wait(1) end                    -- by pictures, not by the clock
+  T.ok("again each moment, so that nothing else starts it", T.called(SCALE) >= 10, T.called(SCALE) .. " times in ten pictures")
   T.mark() T.key(KEY) T.wait(200)
   T.ok("all back", are(false, false, false, 1, 1) and T.says("Photo mode") == "off" and T.told("photo mode off"), text())
   T.switch("the world runs", SCALE, 1, 1)
+  T.key(KEY) T.wait(200) T.ok("on once more", T.says("Photo mode") == "ON", T.says("Photo mode"))
+  T.need("P").stop() T.need("stop")() T.wait(100)
+  T.ok("the mod is switched off while it is on: all back, the world runs", are(false, false, false, 1, 1) and T.says("Photo mode") == "off", text())
+  T.switch("the clock of the world as well", SCALE, 1, 1)
+end)
+
+T.case("the game ended while it was on", function()
+  stage()
+  T.key(KEY) T.wait(200)
+  local lent = vh.store.get("cfg.lent", nil)
+  T.ok("what it borrowed is written down", type(lent) == "table" and lent.clock == false and lent.speed == 1 and lent.filter == 1)
+  T.key(KEY) T.wait(200)
+  T.ok("and forgotten when all is back", vh.store.get("cfg.lent", nil) == nil)
+  rows[FREEZE], rows[SPEED], rows[FILTER] = true, 4, 5
+  vh.store.set("cfg.lent", lent)
+  T.need("recover")()
+  T.ok("the next start gives it back", are(false, false, false, 1, 1) and vh.store.get("cfg.lent", nil) == nil, text())
+  rows[FREEZE] = true
+  T.need("recover")()
+  T.ok("nothing borrowed: what you set yourself stays", rows[FREEZE] == true, text())
 end)
 
 T.case("back as it was, not simply off", function()
@@ -100,6 +120,12 @@ T.case("the menu open, and dying", function()
   T.emit("player_died", {}) T.wait(300)
   T.ok("dead: everything back", T.says("Photo mode") == "off" and are(false, false, false, 1, 1), text())
   T.switch("dead: the world runs", SCALE, 1, 1)
+  rows[FILTER] = 3 T.key(KEY) T.wait(100) T.key(NEXT) T.ok("on once more", T.says("Photo mode") == "ON" and are(true, true, true, 1, 4), text())
+  T.mark() T.emit("player_spawned", {}) T.wait(300)
+  T.ok("a save is loaded while it is on: everything back, and it is said", T.says("Photo mode") == "off" and are(false, false, false, 1, 3) and T.told("photo mode off"), text())
+  T.switch("a load: the world runs", SCALE, 1, 1)
+  T.mark() for _ = 1, 10 do T.wait(1) end T.ok("and nothing stops it again", T.called(SCALE) == 0, T.called(SCALE) .. " times in ten pictures")
+  T.press("With the self-timer") T.ok("the self-timer runs", T.says("Photo mode") == "in a moment", T.says("Photo mode")) T.emit("player_spawned", {}) T.wait(100) T.ok("and is over with a load", T.says("Photo mode") == "off" and T.get("timerAt") == nil, T.says("Photo mode"))
 end)
 
 T.case("a row the menu refuses", function()
@@ -173,7 +199,7 @@ T.case("what it is", function()
   T.ok("nobody of the story", shoot() == 0 and T.told("people of the story"), T.notices())
   who[id(p)] = "deer" put(p, 0, 5) local _, v = shoot() T.ok("a deer", v.what == "animal" and v.name == "Deer", v.what)
   who[id(p)] = "dead" put(p, 0, 4) _, v = shoot() T.ok("somebody on the ground", v.what == "body", v.what) who[id(p)] = "fight" put(p, 0, 6) _, v = shoot() T.ok("a fight", v.what == "fight", v.what)
-  put(p, 0, -5) local c = subject("car", 0, 9) _, v = shoot() T.ok("a car, by name", v.what == "car" and v.name == "sultan", v.what) health = .3 _, v = shoot() T.ok("a wreck is evidence", v.what == "crash", v.what)
+  put(p, 0, -5) local c = subject("car", 0, 9) _, v = shoot() T.ok("a car, by name", v.what == "car" and v.name == "Sultan", v.name) health = .3 _, v = shoot() T.ok("a wreck is evidence", v.what == "crash", v.what)
   for i = 1, 40 do put(c, 0, 9) shoot() end T.ok("30 in the album at most", #P.album() == 30, #P.album())
   T.mark() T.emit("docs_ask", {}) T.wait(100) local k, d = T.sent("docs") T.ok("and in the phone's documents", k == 1 and #d.list[1].items == 20, k)
 end)
@@ -203,7 +229,21 @@ T.case("too late, given back, and the part Work", function()
   T.mark() T.emit("job_ask", {}) T.wait(100) local k, o = T.sent("job_offer") T.ok("offered to the part Work", k == 3 and o.from == "photo-mode" and o.pay == 650 and o.ok, k)
   T.emit("job_take", {from = "photo-mode", id = "street"}) T.wait(100) T.ok("taken there", P.job() and P.job().o.id == "street")
   T.mark() T.press("Give the order back") T.wait(100) k, o = T.sent("job_over") T.ok("given back: told", k == 1 and o.good == false and P.job() == nil, k)
-  P.take("street") P.job().till = vh.ticks() - 1 T.mark() P.step(vh.ticks()) T.ok("nobody waits for ever", P.job() == nil and T.told("did not wait"), T.notices())
+  P.take("street") T.wait(1100)
+  do local told, tell = 0, vh.task_line T.fakeVh("task_line", function(id, l) if id == "photo" and l then told = told + 1 end return tell(id, l) end) T.wait(2000) T.fakeVh("task_line", tell)
+    T.ok("the line of the order is told again before the menu takes it away", told >= 4 and T.task("photo") ~= nil, told .. " times in two seconds") end
+  P.job().till = vh.ticks() - 1 T.mark() P.step(vh.ticks()) T.ok("nobody waits for ever", P.job() == nil and T.told("did not wait"), T.notices())
+  for _, w in ipairs({{"off", 1}, {"load", 0}, {"undo", 0}, {"fresh", 0}}) do
+    P.take("street") T.wait(100) T.mark() P.stop(w[1]) T.wait(100)
+    T.ok("the mod ends, " .. w[1] .. (w[2] == 1 and ": the part Work hears it" or ": nothing goes into the record of the loaded save"), P.job() == nil and T.sent("job_over") == w[2], T.sent("job_over"))
+  end
+  P.take("street") T.wait(200) T.ok("an order once more", P.job() ~= nil)
+  T.fakeVh("mission", function() return true end) T.mark() T.emit("job_ask", {}) T.wait(100) T.ok("in a mission nothing is offered to the part Work", T.sent("job_offer") == 0, T.sent("job_offer"))
+  P.shoot() T.ok("no picture in a mission, and it says so", T.told("not in a mission"), T.notices())
+  T.mark() P.step(vh.ticks()) k, o = T.sent("job_over")
+  T.ok("a mission begins: the order is over, unpaid, its line and its mark are gone", P.job() == nil and k == 1 and o.good == false and o.pay == 0 and T.task("photo") == nil and T.sent("guide_off") == 1, k)
+  T.fakeVh("mission", function() return false end)
+  T.wait(600) T.ok("and the line goes with the order", T.task("photo") == nil, tostring(T.task("photo")))
   local p = subject("person", 0, 6) P.take("street") T.key(KEY) shoot() T.ok("in photo mode nothing is shown", T.notices() == "", T.notices()) T.mark() T.key(KEY) T.wait(100) T.ok("afterwards it is", T.told("Photo"), T.notices())
 end)
 
@@ -215,6 +255,7 @@ T.case("the famous one", function()
     P.star.at = {x = 0, y = 7, z = 5} P.step(vh.ticks()) T.wait(1500)
     local s = P.star T.ok("two people: the star and a bodyguard", s and s.q ~= nil and s.guard ~= nil, T.notices()) if not (s and s.q and s.guard) then return end
     put(s.q.ped, 0, 6) put(s.guard.ped, 1.5, 6) people = {s.q.ped, s.guard.ped} T.fakeVh("story_person", function() return false end)
+    T.fakeVh("story_person", function(p) return p == s.q.ped or p == s.guard.ped end)      -- as in the game: whoever a script made
     shoot() T.ok("a picture of the star, not of the guard", s.got == 5 and T.told("get away"), s.got) return s
   end
   local s = begin() if not s then return end
@@ -223,7 +264,34 @@ T.case("the famous one", function()
   put(s.guard.ped, 1.5, 6) shoot() put(s.guard.ped, 1, 1) P.step(vh.ticks()) T.answer("no") T.wait(100) put(me(), 0, -60) P.step(vh.ticks()) T.wait(100)
   T.ok("50 m away it is yours: $900", vh.cash() == 1900 and P.job() == nil and P.star == nil, vh.cash())
   put(me(), 0, 0) S.clear("test", "now") P.book().done = {} s = begin() if not s then return end
+  local take = vh.cash_take T.fakeVh("cash_take", function() return false, "save protection is on" end)
+  put(s.guard.ped, 1, 1) P.step(vh.ticks()) T.mark() T.answer("pay") T.wait(100) T.fakeVh("cash_take", take)
+  T.ok("the money cannot be taken: it says why, and the picture goes", T.told("not paid: save protection is on") and T.told("deleted") and s.got == nil and P.job() ~= nil, T.notices())
+  put(s.guard.ped, 1.5, 6) shoot() put(s.guard.ped, 1, 1) P.step(vh.ticks()) T.answer("no") T.wait(100) put(me(), 0, -60)
+  local add, bank = vh.cash_add, vh.bank_add T.fakeVh("cash_add", function() return false, "the wallet is full" end) T.fakeVh("bank_add", function() return false, "the bank does not answer" end)
+  T.mark() for _ = 1, 4 do P.step(vh.ticks()) end T.wait(100)
+  T.ok("away from him, but nobody books the money: said once, not every second", select(2, T.notices():gsub("not paid", "")) == 1 and P.job() ~= nil, T.notices())
+  T.fakeVh("bank_add", bank) local had = vh.bank() P.job().handAt = 0 P.step(vh.ticks()) T.wait(100) T.fakeVh("cash_add", add)
+  T.ok("a full wallet: it goes into the account", vh.bank() == had + 900 and P.job() == nil and P.star == nil, vh.bank())
+  put(me(), 0, 0) S.clear("test", "now") P.book().done = {} T.purse(1900) s = begin() if not s then return end
   put(s.guard.ped, 1, 1) P.step(vh.ticks()) T.answer("pay") T.wait(100) T.ok("or $120 and he looks away", vh.cash() == 1900 - 120 + 900 and P.star == nil, vh.cash()) do local k, e = T.sent("expense") T.ok("and Economy hears of it", k > 0 and e.sum == 120, k .. " times, " .. tostring(e and (e.sum or e.amount))) end
+end)
+
+T.case("before and after: the same picture once more", function()
+  local P = studio()
+  local had = P.sides() T.set("sides", {}, "=photo-studio") T.later(function() T.set("sides", had, "=photo-studio") vh.store.set("pairs", had) T.set("again", nil, "=photo-studio") vh.store.set("again", nil) end)
+  local rot = 1.0 T.fake("CAM::GET_GAMEPLAY_CAM_ROT", function() return {x = 0, y = 0, z = rot} end)
+  local cam = {x = 0, y = 0, z = 5} T.fake("CAM::GET_FINAL_RENDERED_CAM_COORD", function() return cam end)
+  subject("person", 0, 6) shoot() T.ok("the album knows where you stood", P.album()[1].from ~= nil and math.abs(P.album()[1].from.look - math.deg(1)) < .1)
+  P.goAgain(1) T.ok("the way back", T.sent("guide_to") == 1 and P.again() ~= nil)
+  shoot() T.ok("at once nothing has changed", P.again() ~= nil and T.told("nothing has changed"), T.notices())
+  hour = 21 rain = .5
+  cam = {x = 20, y = 0, z = 5} shoot() T.ok("20 m off: it says how far", T.told("a little further"), T.notices())
+  cam = {x = 2, y = 0, z = 5} rot = 3.0 shoot() T.ok("the wrong way", T.told("the other way"), T.notices())
+  rot = 1.1 T.emit("save_loaded", {matched = true, older = false}) T.wait(60) T.ok("a load keeps it", P.again() ~= nil)
+  shoot() T.ok("both side by side", #P.sides() == 1 and P.again() == nil and P.side(P.sides()[1]) == "12:00, clear | 21:00, rain, the same day", P.sides()[1] and P.side(P.sides()[1]))
+  T.mark() T.emit("docs_ask", {}) T.wait(100) local _, d = T.sent("docs") T.ok("in the documents as well", d.list[1].items[#d.list[1].items].text:find("12:00, clear", 1, true) ~= nil)
+  cam = {x = 900, y = 0, z = 5} P.goAgain(1) local k = shoot() T.ok("far away the shutter does what it always does", P.again() ~= nil and k == 0 or k == 1) P.stopAgain() T.ok("left", P.again() == nil)
 end)
 
 T.case("in the game: the menu's real rows", function()
@@ -250,9 +318,12 @@ end)
 T.case("in the game: a person in front of the camera", function()
   local P = T.need("P")
   local ahead = vh.native("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", me(), {x = 0, y = 5, z = 0})
+  local cam, p = vh.native("CAM::GET_GAMEPLAY_CAM_ROT", 2), vh.native("ENTITY::GET_ENTITY_COORDS", me(), true)      -- before the camera, which does not look where the body does, and to its left: you stand at the right of the picture
+  if type(cam) == "table" and cam.z and p then local side = cam.z + 0.25 ahead = {x = p.x - math.sin(side) * 5, y = p.y + math.cos(side) * 5, z = p.z} end
   local e = vh.spawn_ped(vh.find_model("a_m_y_aa_genpop_casual_mixed_mid_00"), ahead, 0)
   if not e then return T.skip("somebody to photograph", "the game made nobody: experimental spawning is off") end
-  T.later(function() vh.delete(e) end)
+  P.made[tostring(e)] = true
+  T.later(function() P.made[tostring(e)] = nil vh.delete(e) end)
   T.wait(2500)
   local found
   for _, x in ipairs(P.look()) do if x.e == e then found = x end end

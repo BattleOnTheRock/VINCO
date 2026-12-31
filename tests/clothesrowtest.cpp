@@ -28,7 +28,7 @@ int wmain(int argc, wchar_t** argv) {
     std::ofstream(menu / "VINCO_Launch.ini", std::ios::binary) << "lang=en\nshow=0\nsetup=1\n";
     const std::string row = std::to_string(vinco::sample::madeUpLists().clothes.size()) + " items";
     // A click on a text that is not there ends the renderer with 10.
-    std::ofstream(work / "steps.txt", std::ios::binary) << "settle\t600\nclick\tME\nsettle\t20\nclick\tLOOK\nsettle\t20\nshot\tlook.png\nclick\t" << row << "\n";
+    std::ofstream(work / "steps.txt", std::ios::binary) << "settle\t600\nclick\tME\nsettle\t20\nclick\tLook\nsettle\t20\nshot\tlook.png\nclick\t" << row << "\n";
     SetEnvironmentVariableW(L"VH_RENDER_VEHICLE", L"foot");
     const vtest::ProgramEnd end = vtest::runProgram(argv[1], {menu.wstring(), out.wstring()}, kPatience, vtest::ForTheChild{L"VH_RENDER_SCRIPT", (work / "steps.txt").wstring()});
     if (vtest::exitedWith(end, kNoDirect2D)) return vtest::skip("clothesrowtest", "Direct2D is missing");

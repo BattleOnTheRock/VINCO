@@ -395,7 +395,10 @@ inline Act frame(const ui::Canvas& c, ui::State& s, View& v, const Input& real) 
     else ui::background(c, s);
     const int before = s.lang;
     ui::topBar(c, s, in);
-    if (v.page == NOTICE && s.lang == before && (in.up || in.down)) s.lang = (s.lang + (in.down ? 1 : ui::kLangs - 1)) % ui::kLangs;
+    if (v.page == NOTICE && s.lang == before && (in.up || in.down)) {
+        const size_t all = s.tongues.size();
+        s.lang = s.tongues[(static_cast<size_t>(ui::tongueAt(s)) + (in.down ? 1 : all - 1)) % all].lang;
+    }
     // A click on a language draws this frame in the old words still: the new table is loaded by whoever is told.
     const int now = s.lang;
     s.lang = before;

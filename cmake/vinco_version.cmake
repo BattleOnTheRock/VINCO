@@ -18,6 +18,7 @@ set(VINCO_CMAKE ${CMAKE_CURRENT_LIST_DIR})
 set(VINCO_GENERATED ${CMAKE_BINARY_DIR}/generated)
 configure_file(${S}/menu/vinco_version.h.in ${VINCO_GENERATED}/vinco_version.h @ONLY)
 include_directories(${VINCO_GENERATED})
+include(${CMAKE_CURRENT_LIST_DIR}/vinco_own_mods.cmake)  # own_mods_list.h, beside vinco_version.h
 
 # vinco_product(target file "about"): name, version and licence as Windows shows them.
 function(vinco_product PRODUCT_TARGET PRODUCT_FILE PRODUCT_ABOUT)

@@ -35,6 +35,7 @@ int sehScale(uint64_t base, const Ped* who, float want, float* was, float* now) 
     const uint64_t lock = base + kRvaLock;
     int result = kNobody;
     bool held = false;
+    DWORD code = 0;
     __try {
         reinterpret_cast<void (*)(uint64_t)>(base + kRvaTake)(lock);
         held = true;
@@ -50,13 +51,15 @@ int sehScale(uint64_t base, const Ped* who, float want, float* was, float* now) 
             *now = scaleNow(body);
             result = kDone;
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        if (code == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();  // or the next one would end the game without a word
         result = kFault;
     }
     if (held) {
         __try {
             reinterpret_cast<void (*)(uint64_t)>(base + kRvaGive)(lock);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+            if (code == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();
             result = kFault;
         }
     }
@@ -81,6 +84,7 @@ int scale(const Ped& who, float want, float* was, float* now) {
     if (r == kFault) {
         g_faulted = true;
         g_pick = kOwn;
+        ::vhfault::guard(::vhfault::Guard::characterHeight);
         logLine("VINCO: Character height: the game's function faulted, the lock was given back - off for this session");
         notify("Character height: switched off for this session after a fault (see the VINCOHook log)");
     }

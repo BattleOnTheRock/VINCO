@@ -246,7 +246,7 @@ def build(out_dir):
         f"{len(counted)} menu rows, widgets for the game screen and Lua mods with their own pages. This wiki is built from "
         "the repository, so it matches the release it was made with.",
         "",
-        "**The newest version is 1.0 Preview Alpha.** It is the one to use, but it is not finished: expect bugs and back up your saves. "
+        "**The newest version is 1.1.** It is the one to use and partly stable: some of what is new is untested, so back up your saves. "
         "All versions before it are outdated, please do not use them any longer.",
         "",
         "## Start here",
@@ -272,7 +272,7 @@ def build(out_dir):
         "- [[In-game test matrix|In-game-test-matrix]] – what to test in game, and how",
         "- [[Runtime matrix|Runtime-matrix]] – game builds, layers and systems VINCØ runs on",
         "- [[Research database|Research-database]] – what is known, blocked and next, per topic",
-        "- [[Roadmap]] – where VINCØ comes from, what 1.0 Preview Alpha is and what comes next",
+        "- [[Roadmap]] – where VINCØ comes from, what 1.0 was and what comes next",
         "",
         f"Download: [Releases](https://github.com/{REPO}/releases) · Source and README: [{REPO}](https://github.com/{REPO})",
     ])
@@ -446,7 +446,6 @@ def build(out_dir):
         "**Can I write my own mod?** Yes: a folder in `mods\\scripts` with `main.lua` and `manifest.ini`; see [[Lua mods|Lua-mods]].",
     ])
 
-    out_dir.mkdir(parents=True, exist_ok=True)
     result = {}
     for name, text in pages.items():
         body = text.rstrip() + (note if not name.startswith("_") else "\n")
@@ -478,6 +477,7 @@ def main():
         for p in problems:
             print("build_wiki: " + p)
         return 1
+    out.mkdir(parents=True, exist_ok=True)  # here, not in build(): --check writes nothing
     for old in out.glob("*.md"):
         if old.name not in pages:
             old.unlink()

@@ -16,6 +16,8 @@ std::string faults(const On& on, const Sizes& size, const Ground& ground = {}) {
         if (!on[i]) continue;
         if (at[i].x < 0.f || at[i].y < 0.f || at[i].x + size[i].w > 1.f || at[i].y + size[i].h > 1.f) bad += " off the screen " + std::to_string(i);
         if (ground.gameMap && onGameMap(at[i].x, at[i].y, size[i].w, size[i].h)) bad += " on the game's map " + std::to_string(i);
+        if (ground.gameGun && onGameGun(at[i].x, at[i].y, size[i].w, size[i].h)) bad += " on the game's gun " + std::to_string(i);
+        if (ground.gameHealth && onGameHealth(at[i].x, at[i].y, size[i].w, size[i].h)) bad += " on the game's health " + std::to_string(i);
         for (size_t j = 0; j < i; ++j)
             if (on[j] && covers(at[i], size[i], at[j], size[j])) bad += " " + std::to_string(j) + " on " + std::to_string(i);
     }
@@ -34,6 +36,16 @@ std::string mixtures(const Sizes& size, const Ground& ground) {
     }
     return covered ? std::to_string(covered) + ": " + first : std::string();
 }
+// The clear strip between two, in pixels of a screen that is H high: the larger of beside and above, below nothing if they cover each other.
+float apart(const Spot& a, const Size& sa, const Spot& b, const Size& sb, float w, float h) {
+    const float x = std::max(b.x - (a.x + sa.w), a.x - (b.x + sb.w)) * w, y = std::max(b.y - (a.y + sa.h), a.y - (b.y + sb.h)) * h;
+    return std::max(x, y);
+}
+Sizes sizesOf(int look, int trip) {
+    Sizes s = sizes();
+    s[NAV] = kNavSizes[look], s[TRIP] = kTripSizes[trip];
+    return s;
+}
 }  // namespace
 
 int main() {
@@ -50,9 +62,64 @@ int main() {
     check("all of them at once", faults(every, normal).empty(), faults(every, normal));
     check("no mixture covers itself", mixtures(normal, {}).empty(), mixtures(normal, {}));
     for (const Ground& g : {Ground{true, BY_ITSELF, DIAL_RIGHT}, Ground{false, TOP_RIGHT, DIAL_RIGHT}, Ground{false, BOTTOM_RIGHT, DIAL_RIGHT}, Ground{false, BOTTOM_LEFT, DIAL_RIGHT},
-                            Ground{true, BOTTOM_LEFT, DIAL_RIGHT}, Ground{false, BY_ITSELF, DIAL_MIDDLE}, Ground{true, TOP_LEFT, DIAL_MIDDLE}, Ground{false, BY_ITSELF, DIAL_SIDE}}) {
+                            Ground{true, BOTTOM_LEFT, DIAL_RIGHT}, Ground{false, BY_ITSELF, DIAL_MIDDLE}, Ground{true, TOP_LEFT, DIAL_MIDDLE}, Ground{false, BY_ITSELF, DIAL_SIDE},
+                            Ground{false, BY_ITSELF, DIAL_RIGHT, true}, Ground{true, TOP_RIGHT, DIAL_RIGHT, true},
+                            Ground{false, BY_ITSELF, DIAL_RIGHT, false, true}, Ground{true, BOTTOM_LEFT, DIAL_RIGHT, true, true}}) {
         const std::string bad = mixtures(normal, g);
-        check("nor with the other corners and the game's own minimap", bad.empty(), "map " + std::to_string(g.gameMap) + " weather " + std::to_string(g.weather) + " dial " + std::to_string(g.speedo) + ": " + bad);
+        check("nor with the other corners and the game's own minimap", bad.empty(), "map " + std::to_string(g.gameMap) + " weather " + std::to_string(g.weather) + " dial " + std::to_string(g.speedo) + " gun " + std::to_string(g.gameGun) + ": " + bad);
+    }
+
+    // What one reads at the wheel: 24 pixels of 1080 between any two of them, with everything else at the wheel on as well.
+    for (int look = 0; look < 3; ++look)
+        for (int trip = 0; trip < 2; ++trip) {
+            const Sizes size = sizesOf(look, trip);
+            float least = 1e9f, top = 1e9f;
+            std::string who;
+            for (int dial = 0; dial < 3; ++dial)
+                for (unsigned bits = 0; bits < 64; ++bits) {
+                    On o{};
+                    o[NAV] = o[TRIP] = o[RADIO] = true;
+                    o[SPEEDO] = bits & 1, o[COMPASS] = bits & 2, o[MIRROR] = bits & 4, o[CABIN] = bits & 8, o[FLIGHT] = bits & 16, o[STATUS] = o[WANTED] = bits & 32;
+                    const Ground g{false, BY_ITSELF, dial, false, false, look};
+                    const Spots at = arrange(o, size, g), set = settle(o, size, g, On{}, Spots{});
+                    for (const Spots* s : {&at, &set})
+                        for (const auto& [w, h] : {std::pair{1920.f, 1080.f}, std::pair{2560.f, 1080.f}, std::pair{3440.f, 1440.f}}) {
+                            const std::array<size_t, 4> four{NAV, TRIP, RADIO, SPEEDO};
+                            for (size_t i = 0; i < 4; ++i)
+                                for (size_t j = 0; j < i; ++j) {
+                                    const size_t a = four[i], b = four[j];
+                                    if (!o[a] || !o[b]) continue;
+                                    const float d = apart((*s)[a], size[a], (*s)[b], size[b], w, h) * 1080.f / h;
+                                    if (d < least) least = d, who = std::to_string(b) + " and " + std::to_string(a) + ", dial " + std::to_string(dial) + ", bits " + std::to_string(bits);
+                                }
+                            for (const size_t k : {size_t{COMPASS}, size_t{MIRROR}})
+                                if (o[k]) top = std::min(top, apart((*s)[NAV], size[NAV], (*s)[k], size[k], w, h) * 1080.f / h);
+                        }
+                }
+            const std::string which = "look " + std::to_string(look) + " trip " + std::to_string(trip);
+            check(("24 pixels between navigation, trip computer, radio and speedometer: " + which).c_str(), least >= 23.99f, std::to_string(least) + ": " + who);
+            check(("the navigation touches neither compass nor mirror: " + which).c_str(), top > 0.f, std::to_string(top));
+        }
+    for (int look = 0; look < 3; ++look)
+        for (int trip = 0; trip < 2; ++trip)
+            for (int dial = 0; dial < 3; ++dial) {
+                const std::string bad = mixtures(sizesOf(look, trip), {false, BY_ITSELF, dial, false, false, look});
+                check("no mixture covers itself with any look of the navigation", bad.empty(), "look " + std::to_string(look) + " trip " + std::to_string(trip) + " dial " + std::to_string(dial) + " " + bad);
+            }
+    {
+        const Ground bar{false, BY_ITSELF, DIAL_RIGHT, false, false, NAV_BAR};
+        On o{};
+        o[NAV] = o[COMPASS] = o[MIRROR] = true;
+        const Sizes size = sizesOf(NAV_BAR, 0);
+        const Spots s = arrange(o, size, bar), low = arrange(o, normal);
+        check("the bar is at the top, below the compass and above the mirror", s[NAV].mid && s[NAV].y > s[COMPASS].y + size[COMPASS].h && s[MIRROR].y > s[NAV].y + size[NAV].h);
+        check("the banner and the card stay at the bottom in the middle", low[NAV].mid && low[NAV].y > .8f);
+        On car{};
+        car[SPEEDO] = true;
+        check("the speedometer has its trip line", homes(car, false, true).tripInDial);
+        car[TRIP] = true;
+        check("the trip computer beside it: no value twice", !homes(car, false, true).tripInDial);
+        for (int set = 0; set < OWN; ++set) check("no set switches the trip computer on", !widgetsOf(choiceOf(set))[TRIP]);
     }
 
     On on = widgetsOf(choiceOf(STANDARD));
@@ -61,6 +128,11 @@ int main() {
     for (const int k : {COMPASS, MIRROR, WANTED, NAV, ACTION}) {
         const Spot s = at[static_cast<size_t>(k)];
         check("stands exactly in the middle", s.mid && std::fabs(s.x + normal[static_cast<size_t>(k)].w / 2.f - 0.5f) < 1e-6f, std::to_string(k));
+    }
+    for (int bits = 0; bits < 8; ++bits) {  // the game's own compass is always there for the menu: its letters shone through the symbols
+        On o{};
+        o[WANTED] = true, o[COMPASS] = bits & 1, o[MIRROR] = bits & 2, o[NAV] = bits & 4;
+        for (const int nav : {NAV_BANNER, NAV_BAR}) check("the wanted display begins below the game's own compass", spotOf(WANTED, o, normal, {false, BY_ITSELF, DIAL_RIGHT, false, false, nav}).y >= kGameCompass.y + kGameCompass.h, std::to_string(bits));
     }
     check("one that is off has a place too", at[RADIO].x > 0.5f && at[CARRIED].y > at[WEAPON].y);
     const Ground dialInTheMiddle{false, BY_ITSELF, DIAL_MIDDLE};
@@ -189,14 +261,24 @@ int main() {
             for (size_t j = 0; j < i; ++j) if (o[i] && o[j] && covers(got[i], normal[i], got[j], normal[j])) bad += " " + std::to_string(j) + " on " + std::to_string(i);
         check("the minimap takes a free place beside a status of yours", bad.empty(), bad);
     }
-    {  // the game's map comes back where one of yours stands
-        MapBack m;
-        check("the map is there from the start: nobody steps aside for long", m.step(true, false, 1000) == false);
-        check("hidden: nobody steps aside", !m.step(false, false, 2000));
-        check("a mission brings it back: aside", m.step(true, true, 3000) && m.step(true, true, 90000));
-        check("the mission is over and it goes: back to the own place", !m.step(false, false, 91000));
-        check("back for a moment: aside", m.step(true, false, 92000) && m.step(true, false, 96000));
-        check("there to stay: the own place counts again", !m.step(true, false, 97100) && !m.step(true, true, 97200));
+    {  // the game's map or its gun comes back where one of yours stands
+        const Size status{0.12f, 0.12f}, money{0.10f, 0.06f};
+        const Spot low{0.f, 0.8205f}, right{0.89f, 0.02f}, away{0.40f, 0.40f};
+        Ground none{}, map{}, gun{};
+        map.gameMap = true, gun.gameGun = true;
+        check("hidden: your place on the map counts", !makesRoom(low, status, none) && !makesRoom(low, status, gun));
+        check("shown: the status makes room, however long", makesRoom(low, status, map));
+        check("the gun is in the hand: the money makes room", makesRoom(right, money, gun) && !makesRoom(right, money, map) && !makesRoom(right, money, none));
+        Ground hurt{};
+        hurt.gameHealth = true;
+        check("you are hurt: the weather goes below the game's bar", makesRoom({0.01f, 0.01f}, normal[WEATHER], hurt) && !makesRoom({0.01f, 0.01f}, normal[WEATHER], none) && !makesRoom(right, money, hurt));
+        check("whoever stands elsewhere stays", !makesRoom(away, status, map) && !makesRoom(away, status, gun));
+        On o{}, mine{};
+        o[STATUS] = true;
+        Sizes sizes{};
+        sizes[STATUS] = status;
+        const Spot beside = settle(o, sizes, map, mine, Spots{})[STATUS];
+        check("and then it is off the map", !onGameMap(beside.x, beside.y, status.w, status.h));
     }
     check("the magnet", nearMid(0.5f - 0.15f + 0.029f, 0.30f) && nearMid(0.3254f, 0.300f) && !nearMid(0.5f - 0.15f + 0.031f, 0.30f));
 

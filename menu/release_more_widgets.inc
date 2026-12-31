@@ -68,8 +68,8 @@ void addMoreWidgets() {
         keepDesigns(false);
     });
     wait(5000, "widgets: the first reading");  // the round through all weapons takes about two seconds
-    for (int d : {static_cast<int>(vhgs::D_VINCO), static_cast<int>(vhgs::D_GAME_LIGHT), static_cast<int>(vhgs::D_PULSE)}) {
-        once(std::string("widgets: ") + vhgs::kDesignNames[d], [d] { for (int& x : vhgs::g_designMore) x = d; });
+    for (int d : {static_cast<int>(vhgs::D_VINCO), static_cast<int>(vhgs::D_GAME_LIGHT), static_cast<int>(vhgs::D_PULSE), static_cast<int>(vhgs::D_SLATE), static_cast<int>(vhgs::D_MODERN)}) {
+        once(std::string("widgets: ") + vhwlook::kAll[d].name, [d] { for (int w = 8; w < vhgs::kWidgets; ++w) vhgs::designOf(w) = vhwlook::drawnAs(w, d); });
         wait(700);
         shot("later-widgets-on-foot-" + std::to_string(d));
     }

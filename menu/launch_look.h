@@ -101,6 +101,7 @@ struct Fitting {
         g_fit = fit, g_fit.base = &base;
         fitted = Canvas{fitRect, base.poly ? fitPoly : nullptr, fitText, fitImage, base.hasBack, base.cuts, base.blend ? fitBlend : nullptr};
     }
+    Fitting(Canvas&&, const Fit&) = delete;  // it keeps the address: a canvas made in the same line would be gone
     ~Fitting() { g_fit = before; }
     Fitting(const Fitting&) = delete;
     Fitting& operator=(const Fitting&) = delete;
@@ -145,7 +146,8 @@ inline float arrival(State& s) {
     const int tour = s.page == TOUR ? s.tour : -1;
     if (s.page != s.shown || tour != s.shownTour) {
         // the pages' numbers are their order: the assistant's pages come from the side they lie on, the others from below
-        const int was = s.shown * 100 + std::max(0, s.shownTour), now = s.page * 100 + std::max(0, tour);
+        const auto place = [](int page) { return page == DESIGNS ? SEE * 100 + 50 : page * 100; };  // it came later, and lies behind SEE
+        const int was = place(s.shown) + std::max(0, s.shownTour), now = place(s.page) + std::max(0, tour);
         s.comes = s.shown < WELCOME || s.page < WELCOME ? 0 : now >= was ? 1 : -1;
         s.shown = s.page, s.shownTour = tour, s.turnedAt = s.t;
     }

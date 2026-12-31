@@ -61,35 +61,42 @@ local car = good("spawn_vehicle", 5, at, 1.5)
 local someone, thing = good("spawn_ped", 5, at), good("spawn_object", 5, at)
 good("model_key", car) good("model_key", nil) good("model_name", 5) good("model_name", nil) good("find_model", "a")
 good("add_part", car, good("vehicle_parts", car)[1]) good("remove_part", car, (vh.vehicle_parts(car))[2]) good("session")
-good("give_weapon", ped, "weapon_pistol") good("give_weapon", ped, 123) good("hands_up", ped, -1, someone) good("hands_up", ped)
+good("give_weapon", ped, "weapon_pistol") good("give_weapon", ped, 123) good("hands_up", ped, -1, someone) good("hands_up", ped) good("go_limp", ped, 500) good("go_limp", ped, 500, 900, "script") good("anim_play", ped, "a", "b") good("anim_play", ped, "a", "b", 500, 0, 4)
 good("page", "R") good("page:action", "a", f) good("page:help", "a") good("page:toggle", "a", nil, f) good("page:choice", "a", {"x", "y"}, 2, f) good("page:slider", "a", 0, 1, 0.5, 0.5, f, "m")
 good("page:set", good("page:toggle", "b", true), false) good("page:set", good("page:slider", "b", 0, 9, 1), 4)
 good("page:section", "a") good("page:info", "a") good("page:status", "a", f) good("page:link", "a", other)
 good("page:key", "a", "a", "F7", f) good("page:key", "b", "b", nil, f) good("page:key", "c", "c", "0x5B", f)
-good("page:settings", {{id = "s", label = "S"}}, f) good("page:clear") good("page:title", "a") good("page:open") good("back") good("open_page", "") good("ask_text", "a", nil, f)
+good("page:settings", {{id = "s", label = "S"}}, f) good("page:clear") good("page:title", "a") good("page:open") good("back") good("open_page", "") good("open_wardrobe") good("ask_text", "a", nil, f)
 good("row", "a", "b", true) good("row", "a", "b") good("row", "a", "b", 2) good("row_state", "a", "b") good("widget_look", "all", {size = 100}) good("widget_look", "all")
 good("shown", "speed") good("shown", "belt", true)
 good("hotkey", "F8", f) good("hotkey", "F8", nil) good("hotkey", "0x5B", f) good("key_code", "0x5B") good("key_code", "a key") good("key_down", "A") good("key_down", 0x5B)
 good("write_file", "a.txt", "a") good("read_file", "a.txt") good("read_file", "b.txt") good("json.encode", {1}) good("json.decode", "[1]") good("json.decode", "{")
-good("store.set", "a", 1) good("store.get", "a") good("store.get", "b", "c") good("store.get", 5) good("store.keys") good("store.delete", "a") good("store.clear")
+good("store.set", "a", 1) good("store.get", "a") good("store.get", "b", "c") good("store.get", 5) good("store.keys") good("store.delete", "a") good("store.clear") good("save_state")
 good("note", "a") good("note", {text = "a"}) good("task_line", "a", {left = "a"}) good("task_line", 5) good("note_close", good("prompt", {text = "a", at = at, on_use = f})) good("note_close", nil)
 good("talk", {text = "a"}) good("call", {text = "a"}) good("decide", {title = "a"}) good("note_keys") good("guide", {"a"}, "b")
 good("hud.hint", "a", "b", 1.5) good("hud.tip", "a") good("hud.toast", "a", 2) good("hud.clear", 1) good("meter", "a", "b", 0.5, "food") good("meter", "a") good("dim", 0.5, 100, "a")
-good("phone_app", {id = "a", view = f}) good("phone_badge", "a", 1) good("phone_open", "a", "") good("phone_remove", "a")
-good("throw", car, 1, 2, 3) good("delete", car) good("release", thing) good("aimed_entity", 100) good("nearby_people", 60.5, 10) good("nearby_vehicles")
-good("road_near", at) good("street", at) good("gps_route", 100, 8) good("doors_near", 1, 2, 3) good("door_lock", 5, nil)
-good("weapon", ped) good("hit_bone", ped) good("wears", ped) good("outfit", ped) good("story_person", ped) good("say", ped, "greet") good("say", ped, 123, 1) good("speaking", ped) good("last_line", ped)
-good("hush", ped) good("lines") good("cash") good("bank") good("cash_add", 5) good("cash_take", 5) good("bank_add", 5) good("bank_take", 5) good("give_item", 123, 1) good("take_item", 123)
-good("goods", "food") good("weather_name", 123) good("mission") good("units") good("scene") good("speedometer_cruise")
+good("phone_app", {id = "a", view = f}) good("phone_badge", "a", 1) good("phone_open", "a", "") good("phone_remove", "a") good("phone_call", {name = "a", options = {"b"}})
+good("game_screens") good("screen", {id = "a", view = f}) good("screen_open", "a", "") good("screen_open", "b") good("screen_refresh", "a") good("screen_close", "a")
+good("throw", car, 1, 2, 3) good("delete", car) good("release", thing) good("take_back", thing) good("adopt", ped) good("aimed_entity", 100) good("nearby_people", 60.5, 10) good("nearby_vehicles")
+good("ask_object", 5, at) good("asked_object", 1) good("ray", at, at) good("ray", at, at, {ignore = car, what = "world+things"}) good("model_size", 123) good("water_at", at) good("hold_camera", {x = 1, y = 2, z = 3, reach = 15, turn = false}, 400) good("hold_camera", nil)
+good("play_camera", {points = {{x = 1, y = 2, z = 3}, {x = 2, y = 2, z = 3, ms = 1500, world = 0.5}}, quiet = true, bars = 2.39}, 400) good("play_camera", true) good("play_camera", nil) good("camera_path", {points = {{x = 1, y = 2, z = 3}, {x = 2, y = 2, z = 3}}}, 80)
+good("road_near", at) good("street", at) good("gps_route", 100, 8) good("doors_near", 1, 2, 3) good("door_lock", 5, nil) good("places_near", 1, 2, 3) good("place_open", 5, true)
+good("hazard_lights", car) good("hazard_lights", car, false) good("horn", car) good("horn", car, "twice") bad("horn", car, "loud")
+good("car_mine", car, "a") good("car_picture", "a") good("face_picture", "lucia") good("face_picture", "jason", "take") bad("face_picture") bad("face_picture", {}) bad("car_mine", car, {}) bad("car_picture")
+good("paint_colour", 5) bad("paint_colour", "red")
+good("weapon", ped) good("hit_bone", ped) good("wears", ped) good("outfit", ped) good("wear_uniform", "police") good("wear_own") good("story_person", ped) good("say", ped, "greet") good("say", ped, 123, 1) good("speaking", ped) good("last_line", ped)
+good("hush", ped) good("lines") good("cash") good("bank") good("cash_add", 5) good("cash_take", 5) good("bank_add", 5) good("bank_take", 5, "Rent") good("ledger") good("ledger", {since = 1, to = 2.5, from = "a", pot = "cash", who = "jason", max = 0}) good("ledger_note", "tied", 5, "Bail") good("give_item", 123, 1) good("take_item", 123)
+good("goods", "food") good("carried") good("weather") good("weather_name", 123) good("mission") good("units") good("scene") good("speedometer_cruise")
 local mark = good("marker_add", at, "objective")
 good("marker_add_for", ped) good("marker_move", mark, at) good("marker_name", mark, "a") good("marker_name", mark, 123) good("marker_sprite", mark, "a") good("marker_sprite", mark, 123)
 good("marker_colour", mark, "red") good("marker_colour", mark, 123) good("marker_colour", mark, nil) good("marker_scale", mark, 1.5) good("marker_remove", mark)
-good("world_to_screen", 1, 2, 3) good("draw_as", "warning") good("draw_rect", 0, 0, 0.5, 0.5, 0xFF) good("draw_text", 5, 0, 0, 0.1, 0xFF, 1) good("draw_icon", "pin", 0, 0, 0.1, 0xFF, 0) good("draw_mark", 0, 0, 0.1, 5, 0xFF)
-good("draw_arrow", 0, 0, 0.1, 5) good("draw_arrow3d", 1, 2, 3, 4, {size = 1})
+good("world_to_screen", 1, 2, 3) good("draw_over", 1, 2, 3) good("draw_over") good("draw_as", "warning") good("draw_rect", 0, 0, 0.5, 0.5, 0xFF) good("draw_text", 5, 0, 0, 0.1, 0xFF, 1) good("draw_icon", "pin", 0, 0, 0.1, 0xFF, 0) good("draw_mark", 0, 0, 0.1, 5, 0xFF)
+good("draw_arrow", 0, 0, 0.1, 5) good("draw_arrow3d", 1, 2, 3, 4, {size = 1}) good("hold_lights", {{x = 1, y = 2, z = 3, r = 255}}, 400) good("map_places", "a", {{name = "A", x = 1, y = 2}}) good("map_places", "a", nil)
+good("api") good("allowed", "cash") good("page:toggle", "np", true) good("page:no_profile") good("settings", {title = "S", {id = "s1", label = "S1", default = true}}) good("bundle", {title = "B", {id = "one", name = "One"}})
 
 bad("weather_name", "RAIN") bad("give_item", "weapon_pistol", 1) bad("take_item", "weapon_pistol") bad("hotkey", 0x5B, f) bad("key_code", 0x5B) bad("page:key", "d", "d", 0x5B, f) bad("cancel", "a") bad("off", "a") bad("hud.clear", "a")
-bad("marker_remove", "a") bad("marker_colour", mark, {}) bad("marker_name", mark, nil) bad("after", 1.5, f) bad("after", "a", f) bad("cash_add", 1.5) bad("say", ped, {}) bad("page:set", "a", 1)
-bad("add_part", car, {}) bad("nearby_people", 60, 2.5) bad("aimed_entity", 0.5) bad("phone_badge", "a", 0.5) bad("model_key", 5) bad("notify", {}) bad("row", "a", "b", "on") bad("door_lock", "a", true)
+bad("marker_remove", "a") bad("marker_colour", mark, {}) bad("marker_name", mark, nil) bad("after", 1.5, f) bad("after", "a", f) bad("cash_add", 1.5) bad("ledger", 5) bad("ledger_note", "cash", 5) bad("ledger_note", "tied", 0.5) bad("say", ped, {}) bad("page:set", "a", 1)
+bad("add_part", car, {}) bad("nearby_people", 60, 2.5) bad("aimed_entity", 0.5) bad("phone_badge", "a", 0.5) bad("screen", "a") bad("screen_open", {}) bad("model_key", 5) bad("notify", {}) bad("row", "a", "b", "on") bad("door_lock", "a", true)
 """
 NOT_CALLED = {"vh.wait", "vh.game_time"}  # only in a timer; an error without the game
 faults = []
@@ -121,9 +128,11 @@ def fits(value, kind):
         return value == "string=" + kind.strip('"')
     if kind.endswith("[]"):
         return value == "table" or word == "list" and fits(value[5:], kind[:-2])
-    if kind.startswith(("table", "{")):
+    if kind in ("vinco.Settings", "vinco.Bundle", "vinco.LedgerQuestion", "vinco.Sums"):  # keys, or keys and a list in one
         return word in ("table", "list")
-    return kind == "any" or {"integer": "integer number", "float": "number", "table": "vinco.Setting"}.get(word, word).split().count(kind) > 0 or word == "function" and kind.startswith("fun(")
+    if kind.startswith(("table", "{")):
+        return word in ("table", "list") or value == "vinco.Vector" and kind.startswith("{x: number, y: number, z: number")  # kind() calls every table with x, y, z so
+    return kind == "any" or {"integer": "integer number", "float": "number", "boolean": "boolean true", "table": "vinco.Setting vinco.Place vinco.Ride vinco.RayOptions", "vinco.Vector": "vinco.Vector vinco.Light vinco.Camera"}.get(word, word).split().count(kind) > 0 or word == "function" and kind.startswith("fun(")
 
 
 def functions(text):
@@ -157,6 +166,9 @@ def editor_file(modtest, work):
     mod = work / "mods" / "answers"
     mod.mkdir(parents=True)
     (mod / "main.lua").write_text(CALLS, encoding="utf-8")
+    (mod / "parts" / "one").mkdir(parents=True)  # for vh.bundle
+    (mod / "parts" / "one" / "main.lua").write_text("local a = 1\n", encoding="utf-8")
+    (mod / "parts" / "one" / "test.lua").write_text("T.noSweep = true\n", encoding="utf-8")
     (mod / "manifest.ini").write_text("permissions = natives, spawn, cash, files, menu\n", encoding="utf-8")
     (mod / "test.lua").write_text('T.noSweep = true\nT.case("a", function() T.pass("a", "") end)\n', encoding="utf-8")
     said = run(modtest, work / "mods", work / "run", "answers", "-v")[1]
@@ -215,7 +227,9 @@ def the_page():
     check("the lengths on the page are those of the code", wrong)
     mods = (ROOT / "docs/MODS.md").read_text(encoding="utf-8")
     own = mods[mods.index("\n## Writing your own"):].split("\n## ")[1]
-    check("docs/MODS.md points to every example", [f"{name} is not named" for name in ["examples/README.md", *(f"examples/{d.parents[1].name}" for d in sorted((ROOT / "examples").glob("*/mod/main.lua")))] if name not in own])
+    listed = (ROOT / "examples/README.md").read_text(encoding="utf-8")
+    check("docs/MODS.md points to the list of the examples, and every one is in it", (["docs/MODS.md does not name examples/README.md"] if "examples/README.md" not in own else []) +
+          [f"{d.parents[1].name} is not in examples/README.md" for d in sorted((ROOT / "examples").glob("*/mod/main.lua")) if f"]({d.parents[1].name}/README.md)" not in listed])
 
 
 def names(modtest, work):
@@ -231,10 +245,10 @@ def names(modtest, work):
 
 
 def first_keys():
-    """The first key of a row of a mod is one the player could choose again: menu/row_keys.inc refuses F4, INSERT and F5 to F10."""
+    """The first key of a row of a mod is one the player could choose again: menu/keys_core.h (keptFrom) refuses F4, INSERT and F5 to F10."""
     refused = {"F4", "INSERT", *(f"F{n}" for n in range(5, 11))}
-    code = (ROOT / "menu/row_keys.inc").read_text(encoding="utf-8")
-    wrong = [] if all(w in code for w in ("vk == VK_F4", "vk == VK_INSERT", "vk >= VK_F5 && vk <= VK_F10")) else ["menu/row_keys.inc refuses other keys now: change this test and the page"]
+    code = (ROOT / "menu/keys_core.h").read_text(encoding="utf-8")
+    wrong = [] if all(w in code for w in ("code == VK_F4", "code == VK_INSERT", "code >= VK_F5 && code <= VK_F10")) else ["menu/keys_core.h refuses other keys now: change this test and the page"]
     call = re.compile(r"""(?::key\([^,\n]+,[^,\n]+|vh\.hotkey\()\s*,?\s*["'](\w+)["']""")
     files = [ROOT / "docs/lua-api.md", ROOT / "docs/MODS.md", *(ROOT / "examples").rglob("*.lua"), *(ROOT / "mods-builtin/scripts").rglob("main.lua")]
     seen = [(f, m[1]) for f in files for m in call.finditer(f.read_text(encoding="utf-8"))]
@@ -340,6 +354,8 @@ def main():
     work_folder(modtest, work)
     first_keys()
     mistakes(modtest, work)
+    steps = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "tests/first_mod_steps.py"), str(modtest), str(work)], capture_output=True, encoding="utf-8", errors="replace")
+    check("docs/first-mod.md: who follows the steps has a mod that runs", steps.stdout.splitlines()[-12:] or [steps.stderr[-600:]] if steps.returncode else [])
     print(f"author_files_test: {f'FAIL ({len(faults)})' if faults else 'PASS'}")
     return 1 if faults else 0
 

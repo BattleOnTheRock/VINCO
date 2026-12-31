@@ -286,6 +286,11 @@ T.case("money changes hands", function()
   local _, v = T.sent("talked") T.ok("for the others it is a threat", v and v.what == "threaten") T.ok("they remember it", s.m.marks.robbed ~= nil)
   T.answer(nil, "closed") T.wait(300)
   if not street(POOR) then return end
+  do
+    book(SMALL) T.purse(100, 50) local add = vh.cash_add T.fakeVh("cash_add", function() return false, "the wallet is full" end)
+    talk("Good day") reply("Rob") they("Hey now") T.ok("a full wallet: it goes into the account", T.purse() == 100 and vh.bank() == 60, vh.bank()) T.fakeVh("cash_add", add) T.answer(nil, "closed") T.wait(300)
+  end
+  if not street(POOR) then return end
   book(SMALL) T.purse(5, 0) talk("Good day") reply("Money") they("Your pockets are empty") T.ok("nothing is taken", T.purse() == 5, T.purse())
 end)
 T.case("somebody walks with you", function()
@@ -374,6 +379,18 @@ T.case("who is left alone", function()
   T.wait(1500) T.ok("and is not sent away", T.called(WANDER) == 0) s.sits = nil
   T.toggle("People answer in whole sentences", false) T.wait(200) T.ok("switched off: the menu's own list comes up", T.talk(s.q) == false)
 end)
+T.case("the talk key: nobody through a wall, on another floor or out of reach", function()
+  if T.real or not street() then return end
+  book(SMALL)
+  local up, wall, asked = 0, true, nil
+  T.fake("ENTITY::GET_ENTITY_COORDS", function(e) return e == me() and {x = 0.0, y = 0.0, z = 5.0} or {x = 2.0, y = 0.0, z = 5.0 + up} end)
+  T.fakeVh("ray", function() return wall and {x = 1.0, y = 0.0, z = 5.6, nx = 1, ny = 0, nz = 0, far = 1.0} or nil end)
+  T.fakeVh("nearby_people", function(m) asked = m return {s.q} end)
+  local key = T.need("nearest")
+  key() T.wait(700) T.ok("a wall between", T.panel() == nil)
+  wall, up = false, 3.0 key() T.wait(700) T.ok("a floor higher", T.panel() == nil)
+  up = 0 key() T.ok("in front of you", T.till(3000, function() return T.panel() ~= nil end)) T.ok("four metres, as with the right click", asked == 4, tostring(asked))
+end)
 T.case("the people of the story keep the game's own talk", function()
   if not street() then return end
   book(SMALL)
@@ -385,6 +402,32 @@ T.case("the people of the story keep the game's own talk", function()
   T.emit("talk_start", {}) T.ok("another mod, without a name", nobody())
   T.set("nextFirst", 0, "=talk") T.choose("They speak to you first", 3) T.wait(700) T.ok("they do not speak to you first", nobody()) T.set("nextFirst", 1e12, "=talk")
   send({{text = "I belong to a mod"}}) T.ok("somebody a mod names is that mod's own", panel("I belong to a mod")) T.answer(nil, "read") ended("done")
+end)
+-- An event of the game with somebody of the street: the menu closes the panel ("game"), the mod lets go and ends nothing of what they do.
+T.case("the game's own answers", function()
+  if not street() then return end
+  book(SMALL)
+  local who, how T.fakeVh("story_person", function() return who == true, how end)
+  local function mine(name, done) T.ok(name, done and T.panel() == nil and T.called(CLEAR) == 0 and T.called(WANDER) == 0, T.called(CLEAR) .. ", " .. T.called(WANDER)) end
+  talk("Good day") reply("Insult") they("Hey now") local mood = s.m.mood
+  T.mark() who, how = true, "now" T.answer(nil, "game") gone("game") T.wait(3000)
+  mine("you leave them to the game: nothing of ours comes after it", s.m.mood == mood and T.sent("dialogue_refused") == 0)
+  T.ok("no other mod is told to keep away any more", (function() local k, v = T.sent("person_held") return k == 0 or v.on == false end)())
+  T.ok("and a click on them is the game's", T.talk(s.q) == false and T.panel() == nil)
+  who, how = nil, nil s.m.mood = 1 talk() reply("Come") they("Lead the way") T.answer(nil, "read") s.far = 5.0 T.ok("somebody walks with you", T.till(3000, function() return T.called(FOLLOW) >= 1 end))
+  T.mark() who, how = true, "now" T.ok("until the game wants something of them", T.till(3000, function() return T.says("Now") == "nobody talks" end), T.says("Now"))
+  T.wait(1500) mine("and is not sent away", T.last(HOLD) == 0)
+  who, how = nil, nil s.far = 2.0 T.wait(500) talk() reply("Again") they("And then") T.mark() who, how = true, "now" T.answer(nil, "timeout") T.wait(3000)
+  mine("nor when a talk ends by itself meanwhile", T.last(HOLD) == 0)
+end)
+T.case("a written one, and the game wants them", function()
+  if not begin() then return end
+  local who, how T.fakeVh("story_person", function() return who == true, how end)
+  send({{text = "A question", choices = {{id = "a", text = "An answer"}}}}) panel("A question") T.mark()
+  who, how = true, "now" T.answer(nil, "game") ended("game")
+  T.ok("they are let go, and what the game told them stays", T.last(HOLD) == 0 and T.called(CLEAR) == 0 and T.called(WANDER) == 0)
+  T.mark() send({{text = "Hello", gesture = "wait"}}) read("Hello") ended("done")
+  T.ok("somebody of the game's story is not taken for it", T.called(HOLD) == 0 and T.called(CLEAR) == 0 and T.called(WANDER) == 0, T.called(HOLD))
 end)
 T.case("nothing of it in a mission", function()
   if not street() then return end
@@ -448,6 +491,7 @@ T.case("somebody speaks to you first", function()
   T.till(18000, function() return T.called(WANDER) > 0 end) T.ok("nobody answers: they walk on", T.called(WANDER) == 1)
   T.emit("talk_fact", {name = "do_not_disturb", value = true}) T.need("people").forget() soon() T.wait(900) T.ok("another mod asks for quiet", T.panel() == nil)
   T.emit("talk_fact", {name = "do_not_disturb"}) soon() T.ok("and takes it back", T.till(2000, function() return T.panel() ~= nil end)) T.answer(nil, "read") T.wait(400)
+  T.need("people").stop() T.emit("job_on", {from = "taxi", id = "shift", on = true}) T.need("people").forget() soon() T.wait(900) T.ok("not in the middle of a shift", T.panel() == nil) T.emit("job_on", {from = "taxi", id = "shift", on = false})
   T.choose("They speak to you first", 1) T.need("people").forget() soon() T.wait(900) T.ok("never is never", T.panel() == nil)
 end)
 T.case("the way, the time, a number", function()
@@ -615,6 +659,8 @@ local function acquaint(name)                                -- the person befor
   w.m = T.need("people").mind(w.q)
   w.m.flags.named = true
   if name then w.m.name = name end
+  -- the places of these cases lie around 0, 0: nothing of the game's world is loaded there, and it makes nobody. So they are made beside you
+  T.fakeVh("spawn_ped", function(_, at) w.place = at return person() end)
   T.mark()
   return w
 end
@@ -656,7 +702,7 @@ T.case("you meet them again", function()
   T.emit("stage_people", {from = "another", n = 3}) T.wait(60) T.ok("not when three others are in the world", not look()) r.x = 500 T.emit("stage_people", {from = "another", n = 0}) T.wait(60)
   T.ok("not where you are not", not look()) r.x = 60
   local h = look()
-  T.ok("the next day, same hour, same place: there they are", h ~= nil and h.r == r and T.says("Now") ~= nil, h and "yes" or "nobody")
+  T.ok("the next day, same hour, same place: there they are", h ~= nil and h.r == r and w.place.x == 60 and T.says("Now") ~= nil, h and "yes" or "nobody")
   if not h then return end
   w.q, w.far = h.q.ped, 2.0
   local ok = talk("You again, friend") local p = T.panel()
@@ -667,6 +713,15 @@ T.case("you meet them again", function()
   T.till(6000, function() return select(2, K.get()) == nil end) T.ok("afterwards they go their way", select(2, K.get()) == nil)
   T.ok("once a day", not look())
 end)
+T.case("a longer talk is enough to be remembered", function()
+  local w = acquaint("Rosa") if not w then return end local K = T.need("kit").known K.clear() w.m.rec, w.m.flags.named, w.m.mood = nil, nil, 0
+  K.over({m = w.m, p = w.q, turns = 2}) T.ok("two lines: nobody keeps that", K.count() == 0, K.count())
+  K.over({m = w.m, p = w.q, turns = 6}) local list = K.get() T.ok("six lines: they know your face", K.count() == 1 and list[1].unnamed == true and T.says("You know") == "0 by name, 1 by sight", T.says("You know"))
+  T.ok("without a name they are in nobody's phone", #K.list() == 0, #K.list())
+  w.m.flags.named = true K.over({m = w.m, p = w.q, turns = 1}) T.ok("then they tell you their name", list[1].unnamed == nil and #K.list() == 1, #K.list())
+  T.need("people").strangers() T.ok("after a load nobody in the street is taken for them", T.need("people").mind(w.q).met == 0, T.need("people").mind(w.q).met)
+  K.clear()
+end)
 T.case("an appointment", function()
   local w = acquaint("Rosa")
   if not w then return end
@@ -676,14 +731,48 @@ T.case("an appointment", function()
   local n, d = T.sent("date_add")
   T.ok("Planner hears of it: tomorrow, same hour", n >= 1 and d.day == r.date.day and d.hour == 12 and d.title:find("Rosa", 1, true) ~= nil and T.says("Next appointment") == "Rosa, tomorrow Testville, 12:00", T.says("Next appointment"))
   T.mark() T.emit("date_ask", {}) T.wait(60) T.ok("and again when it asks", T.sent("date_add") == 1)
-  w.day = 8 w.hour = 11 K.look() local _, h = K.get()
-  T.ok("an hour before they are there, also where you stand", h == nil and r.date ~= nil or h ~= nil, h and "there" or "not yet unseen")
-  if h then w.q = h.q.ped T.mark() talk("Good day") goodbye() T.ok("you came: the appointment is kept", r.date == nil and T.sent("date_drop") == 1) K.stop() end
+  w.day = 8 w.hour = 10 r.x = 60 K.look() local _, h = K.get() T.ok("two hours before nobody stands there yet", h == nil and r.date ~= nil)
+  w.hour = 11 K.look() _, h = K.get()
+  T.ok("an hour before they are there, as agreed", h ~= nil and h.r == r and h.date == true and r.date ~= nil, h and "there" or "nobody")
+  if h then w.q, w.far = h.q.ped, 2.0 T.mark() talk() panel("") goodbye() T.ok("you came: the appointment is kept", r.date == nil and T.sent("date_drop") == 1, tostring(r.date and r.date.day) .. ", " .. T.sent("date_drop")) K.stop() T.wait(300) end
   K.date(r, 1) w.day = 9 w.hour = 16 T.mark() r.mood = 1 K.look()
   T.ok("four hours late: they are cross, and it is over", r.date == nil and r.mood == 0 and T.sent("mail") == 0, tostring(r.mood))
+  K.date(r, 1) local day = r.date.day w.day = 10 w.hour = 16 w.mission = true K.look() w.hour = 20 K.look() w.mission = false T.mark() r.mood = 1 K.look() T.wait(60)
+  local mails, mail = T.sent("mail") T.ok("a mission ran at the hour: excused, tomorrow at the same time, nothing counted", r.date ~= nil and r.date.day == day + 1 and r.mood == 1 and (tonumber(r.missed) or 0) <= 1 and mails == 1 and mail.subject == "Another day", tostring(r.date and r.date.day) .. ", mood " .. tostring(r.mood))
+  w.day = 11 w.hour = 20 T.mark() K.look() T.ok("the next day without a mission counts as before", r.date == nil and r.mood == 0, tostring(r.mood))
   r.story, r.step = "cat", 1 K.date(r, 1)
   for i = 1, 3 do w.day = w.day + 1 w.hour = 23 T.mark() K.look() end
   T.ok("a story waits twice, then it ends by itself", r.story == nil and r.done.cat == true and T.sent("mail") == 0, tostring(r.story))
+end)
+T.case("somebody who cannot stand you does not come back for their story", function()
+  local w = acquaint("Rosa")
+  if not w then return end
+  book(SMALL) talk("Good day") goodbye()
+  local K, list = known() local r, b = list[1], {moments = {st_cat_2 = true}}
+  r.story, r.step, r.told = "cat", 2, nil
+  T.ok("angry with you: they do not go on with it", K.moment({rec = r, mood = 0}, b) == "st_cat_2" and K.moment({rec = r, mood = -2}, b) == nil)
+  K.date(r, 1) w.day = 8 w.hour = 11 r.x = 60 K.look() local _, h = K.get() if not T.ok("they are there", h ~= nil and h.r == r) then return end
+  K.over({m = {rec = r, mood = 1, met = 2, flags = {named = true}}, p = h.q.ped, turns = 3}) T.ok("a good talk: it goes on tomorrow", r.story == "cat" and r.date ~= nil)
+  r.date, h.next = nil, nil K.over({m = {rec = r, mood = -3, met = 3, flags = {named = true}}, p = h.q.ped, turns = 3}) T.ok("you fell out: no appointment, and the story is over", r.story == nil and r.date == nil and r.done.cat == true, tostring(r.story))
+  K.clear()
+end)
+T.case("somebody you know, and a gun before the talk", function()
+  local w = acquaint("Rosa") if not w then return end
+  book(SMALL) talk("Good day") goodbye()
+  local K, list = known() local r = list[1] K.date(r, 1) r.mood = 1 w.day = 8 w.hour = 11 r.x = 60 K.look() local _, h = K.get() if not T.ok("they are there", h ~= nil) then return end
+  local aim, S, how = true, T.need("S"), nil local leave = S.leave S.leave = function(q, why, x) how = x return leave(q, why, x) end T.later(function() S.leave = leave end)
+  T.fake("PLAYER::IS_PLAYER_FREE_AIMING_AT_ENTITY", function() return aim end) T.wait(1200) local _, now = K.get()
+  T.ok("they run, and it is not forgotten", now == nil and how == "flee" and r.mood == -2, tostring(how) .. ", " .. tostring(r.mood))
+  aim = false K.clear()
+end)
+T.case("a threat to a calm one, and a second robbery", function()
+  if not street() then return end
+  local b, L = T.need("kit").book, T.need("kit").lines
+  local function find(m, text) for _, a in ipairs(b.moments[m].answers) do if a.text:find(text, 1, true) then return a end end end
+  local hang, saw, rob = find("interrupted", "Hang up or else"), find("saw_bad_talk", "You saw nothing"), find("provoke", "Your money. Now")
+  T.ok("one threat alone does not scare everybody", hang and saw and hang.fx.fear == 1 and saw.fx.fear == 1, hang and hang.fx.fear)
+  local function has(facts) for _, a in ipairs(L.offer(b.moments.provoke.answers, facts, function() return false end)) do if a == rob then return true end end return false end
+  T.ok("nobody is robbed twice", rob ~= nil and has({mood = 0, fear = 0, cash = 0}) and not has({mood = 0, fear = 0, cash = 0, robbed = true}))
 end)
 T.case("the phone knows them", function()
   local w = acquaint("Rosa")
@@ -882,4 +971,204 @@ T.case("keep: the person stays yours", function()
   if not begin() then return end
   send({{text = "One"}}, {keep = true}) read("One") ended("done")
   T.ok("no order to walk off", T.called(WANDER) == 0 and T.called(CLEAR) == 0)
+end)
+-- ---------------------------------------------------------------------------------------------------- the city around a talk
+local function deedAt(what, points, more)
+  local v = {what = what, points = points, seen = "witness", from = "test", at = {x = 0, y = 0, z = 0}}
+  for k, x in pairs(more or {}) do v[k] = x end
+  T.emit("deed", v) T.wait(60)
+end
+local function first() local kit = T.need("kit") kit.dice = function(k) return k and 1 or 0.9 end T.later(function() kit.dice = nil end) end      -- of the lines that fit the first
+local function anew(w)                             -- somebody else in the same place: grown, easy, neither chatty nor quiet
+  local people = T.need("people")
+  w.model = POOR people.forget()
+  w.m = people.mind(w.q) w.m.nature, w.m.tongue = "easy", nil
+end
+local function hush() while T.panel() do T.answer(nil, "read") T.wait(20) end end
+T.case("somebody saw what you did", function()
+  local w = street(nil, "easy")
+  if not w then return end
+  T.fake("PED::GET_VEHICLE_PED_IS_USING", nil) first()
+  local people, city = T.need("people"), T.need("kit").city
+  anew(w)
+  T.set("lastSaw", -1e9, "=city")
+  deedAt("theft", -5) T.ok("it stays with them", w.m.marks.saw_bad ~= nil and w.m.mood == -1 and w.m.fear == 1, w.m.mood .. ", " .. w.m.fear)
+  T.ok("and they say so at once", panel("I saw that! Everybody saw that!"), (T.panel() or {}).text) hush()
+  people.open(w.q) they("I don't want any part of it") reply("You're right. I'm not proud of it") they("Hm. Then don't do it again") T.ok("said sorry: it is over", w.m.marks.saw_bad == nil, tostring(w.m.marks.saw_bad)) hush() people.close("test") hush()
+  w.m.met = 0 people.open(w.q) T.ok("the next talk begins as ever", T.panel() and not T.panel().text:find("any part of it", 1, true), (T.panel() or {}).text) people.close("test") hush()
+  anew(w) T.purse(100)
+  deedAt("theft", -3) hush() people.open(w.q) they("I don't want any part of it") reply("Have a coffee on me, and forget it") they("What was I going to say") T.ok("twenty dollars", T.purse() == 80, T.purse()) hush() people.close("test") hush()
+  anew(w)
+  deedAt("rescue", 4) hush() T.ok("a good one lifts what they think", w.m.marks.saw_good ~= nil and w.m.mood == 1, w.m.mood)
+  people.open(w.q) they("I saw that. I'd like to think") reply("Somebody had to") they("True. And it was you") hush() people.close("test") hush()
+  T.ok("city.lua is asked for the beginning", city.moment(w.m, T.need("kit").book) == nil)
+end)
+T.case("what nobody has to know", function()
+  local w = street(nil, "easy")
+  if not w then return end
+  T.fake("PED::GET_VEHICLE_PED_IS_USING", nil)
+  deedAt("theft", -5, {seen = "nobody"}) deedAt("theft", -5, {at = {x = 300, y = 0, z = 0}}) deedAt("verdict", -5) deedAt("theft", -1) deedAt("theft", -5, {who = tostring(w.q)})
+  w.mission = true deedAt("theft", -5) w.mission = false
+  T.toggle("Others around react", false) deedAt("theft", -5) T.toggle("Others around react", true)
+  T.ok("unseen, far away, a verdict, a trifle, the one it happened to, a mission, the switch: nothing", w.m.marks.saw_bad == nil)
+end)
+T.case("a storm, a holiday, a match, a known face", function()
+  local w = street(nil, "easy")
+  if not w then return end
+  local people, C = T.need("people"), T.need("kit").city
+  local function f() return people.facts({m = w.m, turns = 0}) end
+  local function opens(words) people.stop() w.m.met, w.m.mood = 0, 0 people.open(w.q) T.ok(words, panel(words), (T.panel() or {}).text) people.close("test") hush() end
+  anew(w) first()
+  T.emit("storm_state", {state = "warning", level = 3}) T.wait(60) opens("Have you got water at home?")
+  T.emit("storm_state", {state = "on", level = 3}) T.wait(60) opens("There's a storm!")
+  T.emit("storm_state", {state = "over", level = 3}) T.wait(60) opens("We're still here")
+  T.emit("storm_state", {state = "calm"}) T.wait(60) T.ok("a clear sky after it: the storm that passed is still talked about", f().storm_past == true and not f().storm_on and not f().storm_near)
+  T.set("stormAt", -1e9, "=city") C.old() T.ok("a day later nobody speaks of it", not f().storm_past)
+  T.emit("city_day", {holiday = "Sunrise Day", payday = false, season = "music"}) T.wait(60) opens("Happy Sunrise Day!") T.ok("and it is music week", f().music_week == true)
+  T.emit("city_day", {payday = false}) T.wait(60) T.ok("an ordinary day", not f().holiday and not f().music_week)
+  T.emit("match_day", {name = "The Dome", x = 0, y = 0, from = 15, till = 17}) T.wait(60) T.ok("a match today", f().match_today == true)
+  T.emit("match_over", {name = "The Dome", text = "Herons 2, Tides 1", mine = "won"}) T.wait(60) opens("Herons 2, Tides 1! Did you see it?!") T.ok("the match is no longer to come", not f().match_today)
+  T.set("match", {day = -99, text = "x"}, "=city") C.old() T.ok("two days later it is old", not f().match_won and not f().match_done)
+  T.emit("headlines", {list = {{text = "The bridge is closed", side = 0}, {text = "Somebody helped", side = 1, step = 2}, {text = "Somebody stole", side = -1, step = 3}}}) T.wait(60) opens("You were in the paper")
+  T.emit("headlines", {list = {{text = "Somebody helped", side = 1, step = 1}}}) T.wait(60) T.ok("as long as they do not know your face nobody says so", not f().paper_good)
+  T.emit("talk_fact", {name = "followers", value = 5000}) T.wait(60) w.m.luck = 11 T.ok("not everybody knows your channel", not f().followed) w.m.luck = 10 opens("From the phone!") T.emit("talk_fact", {name = "followers", value = 0}) T.wait(60) T.ok("without followers nobody", not f().followed)
+  local list = {{text = "Jason stopped a thief", kind = "people", area = "Testville", day = 1, side = 1, step = 3}}
+  T.emit("headlines", {list = list}) T.wait(60) people.open(w.q, "rumour") they("Hold on ... that was you!") people.close("test") hush()
+  T.emit("headlines", {list = {}}) T.wait(60)
+end)
+T.case("two mods, one passer-by", function()
+  local w = street(nil, "easy")
+  if not w then return end
+  local people = T.need("people")
+  T.mark() people.open(w.q) T.wait(60) local n, v = T.sent("person_held") T.ok("a talk says whom it has", n == 1 and v.on == true and v.who == tostring(w.q) and v.from == "conversations", v and tostring(v.on))
+  people.stop() T.wait(60) n, v = T.sent("person_held") T.ok("and lets them go", v.on == false, n) hush()
+  T.emit("person_held", {who = tostring(w.q), from = "street-life", on = true}) T.wait(60)
+  T.ok("whoever is in somebody else's scene is not talked to", people.open(w.q) == false and people.idle(w.q) == false) T.ok("the click does not wake the menu's own list either", T.need("begin")(w.q) == true and T.panel() == nil)
+  T.emit("person_held", {who = tostring(w.q), from = "street-life", on = false}) T.wait(60) T.ok("afterwards they are", people.open(w.q) == true) people.stop() hush()
+end)
+T.case("somebody you know dies", function()
+  local w = acquaint("Rosa")
+  if not w then return end
+  local K, list = known()
+  K.learn(w.q, w.m) w.m.flags.known = true
+  first() T.mark() K.mourn(K.get()[1], false) T.wait(60)
+  local _, d = T.sent("diary_line") T.ok("the diary", d and d.text:find("Rosa is dead", 1, true) ~= nil, d and d.text) local _, p = T.sent("news") T.ok("the paper", p and p.text:find("Rosa was known", 1, true) ~= nil, p and p.text)
+  K.look() T.wait(60) T.ok("no letter on the same day", T.sent("mail") == 0)
+  w.day = 8 K.look() T.wait(60) local n, m = T.sent("mail") T.ok("their people write the next day", n == 1 and m.text:find("Rosa talked about you", 1, true) ~= nil, m and m.text)
+  K.look() T.wait(60) T.ok("once", T.sent("mail") == 1)
+  T.need("people").fact("test", nil) w.m.name = "Ben" T.need("people").open(w.q) T.ok("the others speak of it", panel("Rosa is gone"), (T.panel() or {}).text) T.need("people").close("test") hush()
+  w.day = 12 T.ok("until life goes on", not T.need("people").facts({m = w.m, turns = 0}).mourning)
+  T.mark() K.mourn(K.get()[1], true) w.day = 13 K.look() T.wait(60) T.ok("nobody writes to whoever did it", T.sent("mail") == 0)
+  T.set("lost", nil, "=known")
+end)
+
+-- ---- the audit of 2026-12: who ran far, a load in the middle of a written conversation, lines that are brought again
+T.case("somebody who ran off is their own master again, however far they got", function()
+  if not street() then return end
+  book(SMALL) talk("Good day") s.armed = true they("A gun") T.answer(nil, "read") s.armed = false
+  s.far = 80.0 T.mark() T.wait(17000)
+  local k, a = T.called(HOLD)
+  T.ok("after fifteen seconds the game has them back, 80 m away", k >= 1 and a and (a[2] == false or a[2] == 0) and T.get("held", "=talk")[tostring(s.q)] == nil, tostring(k))
+  T.ok("and nobody is called back from there", T.called(WANDER) == 0, T.called(WANDER))
+  if not street() then return end
+  book(SMALL) talk("Good day") s.armed = true they("A gun") T.answer(nil, "read") s.armed = false
+  s.far = 80.0 T.mark() T.need("people").stop()
+  k, a = T.called(HOLD) T.ok("the mod goes while they are far away: they too", k >= 1 and a and (a[2] == false or a[2] == 0), tostring(k))
+end)
+T.case("a load in the middle of a written conversation", function()
+  if not begin() then return end
+  send({{text = "One"}, {text = "Two"}}) panel("One") T.mark() T.emit("player_spawned", {}) T.wait(200)
+  local v = over() T.ok("it ends, and whoever asked hears it", v ~= nil and v.how == "gone" and T.panel() == nil, v and v.how)
+  T.ok("nobody of after the load is sent walking", T.called(WANDER) == 0 and T.called(CLEAR) == 0, T.called(WANDER))
+end)
+T.case("lines another mod brings: the files are read once, the same lines change nothing", function()
+  local env = T.need("_ENV") local real, reads = env.vh.read_file, 0
+  T.fakeVh("read_file", function(f) reads = reads + 1 return real(f) end)
+  local lines = {from = "Audit test", text = "@ask\n> Where is the test? | -> audit_where\n@audit_where\n* | Over there"}
+  T.later(function() T.emit("talk_lines", {from = "Audit test"}) T.wait(100) end)
+  T.emit("talk_lines", lines) T.wait(100) local b = T.need("kit").book
+  T.ok("the new lines are in the book, and no file was read for them", reads == 0 and b.count > 100, reads .. " reads, " .. b.count .. " lines")
+  T.emit("talk_lines", lines) T.wait(100) T.ok("said again after a load: the book stands", T.need("kit").book == b)
+  T.press("Read the lines again") T.ok("the row reads the disk", reads >= 9 and T.need("kit").book ~= b, reads)
+end)
+
+T.case("lines of a new mod come into the book that is there; taken back or changed, all are read anew", function()
+  local kit = T.need("kit")
+  local b, n, moments = kit.book, kit.book.count, #kit.book.order
+  local first = b.moments.hello.lines[1]
+  T.later(function() T.emit("talk_lines", {from = "Book one"}) T.emit("talk_lines", {from = "Book two"}) T.wait(200) end)
+  T.emit("talk_lines", {from = "Book one", words = {"bookword"}, text = "@book_a\n* | Good book\nbookword | A word of its own"}) T.wait(100)
+  T.ok("the same book, two lines more", kit.book == b and b.count == n + 2 and #b.order == moments + 1 and b.moments.hello.lines[1] == first, b.count .. " lines, before " .. n)
+  T.ok("its lines are looked over: they have a weight", b.moments.book_a.lines[2].weight == 3, tostring(b.moments.book_a.lines[2].weight))
+  T.emit("talk_lines", {from = "Book one", text = "@book_a\n* | Another book"}) T.wait(100)
+  T.ok("changed: the old lines are gone", kit.book ~= b and #kit.book.moments.book_a.lines == 1 and kit.book.count == n + 1, kit.book.count)
+  T.emit("talk_lines", {from = "Book two", text = "@book_b\n* | Never | do=somersault\n* | This one"}) T.wait(100)
+  local c = kit.book
+  T.ok("a mistake is left out and told", #c.problems == 1 and #c.moments.book_b.lines == 1, #c.problems)
+  T.emit("talk_lines", {from = "Book three", text = "@book_c\n* | Three"}) T.wait(100)
+  T.ok("while something is left out, a new one has all read anew: its words may have made it right", kit.book ~= c and #kit.book.problems == 1 and kit.book.moments.book_c ~= nil)
+  for _, from in ipairs({"Book three", "Book two", "Book one"}) do T.emit("talk_lines", {from = from}) end T.wait(200)
+  T.ok("all taken back: as before", kit.book.count == n and #kit.book.order == moments and #kit.book.problems == 0, kit.book.count)
+end)
+
+-- ---- the second look at how people react, 2026-12-31: fear, and what happens in the middle of a talk
+local function offers() local t = {} for i, o in ipairs(T.panel() and T.panel().options or {}) do t[i] = o.text end return table.concat(t, ", ") end
+T.case("frightened a minute ago: no chat about aliens", function()
+  if not street() then return end
+  T.emit("person_said", {what = "aimed", mood = -3, who = tostring(s.q)}) T.wait(60)
+  T.ok("a gun frightens, it does not only annoy", s.m.fear >= 2, s.m.fear)
+  T.need("people").open(s.q) T.wait(60) local list = offers()
+  T.ok("no small talk, no questions, nothing nice", list ~= "" and not list:find("joke", 1, true) and not list:find("aliens", 1, true) and not list:find("Ask something", 1, true) and not list:find("Say something nice", 1, true), list)
+  T.ok("a sorry is there, and the way out", list:find("I'm sorry about that", 1, true) and list:find("I have to go", 1, true), list)
+  reply("I'm sorry about that") T.wait(60) T.ok("said sorry: the talk is a talk again", offers():find("Ask something", 1, true) ~= nil and s.m.fear <= 1, offers() .. ", " .. s.m.fear)
+  while T.panel() do T.answer(nil, "read") T.wait(20) end
+end)
+local MORE = SMALL .. [[
+@hit
+* | You hit me | do=flee end
+@shots
+* | A shot | do=flee end
+@after_you
+* | They want you | do=leave end
+@phone_threat
+* | I hang up | do=hands_up end
+]]
+T.case("in the middle of a talk: your fist, a shot, the police", function()
+  if not street() then return end
+  book(MORE) talk("Good day") T.wait(1500) T.ok("nothing happens: the talk goes on", T.panel() and T.panel().text == "Good day", (T.panel() or {}).text)
+  T.fake("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", true) s.health = 150 they("You hit me") T.ok("they run", T.called(FLEE) >= 1) T.answer(nil, "read") s.health = nil
+  if not street() then return end
+  local shot = false T.fake("MISC::HAS_BULLET_IMPACTED_IN_AREA", function() return shot end)
+  book(MORE) talk("Good day") T.wait(900) shot = true they("A shot") shot = false T.ok("they run from a shot", T.called(FLEE) >= 1) T.answer(nil, "read")
+  if not street() then return end
+  book(MORE) talk("Good day") T.wait(900) s.stars = 2 they("They want you") T.ok("and nobody wants to be seen with you", T.get("open", "=talk") == nil) T.answer(nil, "read") s.stars = 0
+  if not street() then return end
+  s.stars = 1 book(MORE) talk("Good day") T.wait(1500) T.ok("a star you had before is no news", T.panel() and T.panel().text == "Good day", (T.panel() or {}).text)
+end)
+T.case("whoever walks with you has seen enough", function()
+  if not street() then return end
+  book(MORE) talk("Good day") s.m.mood = 1 reply("Come") they("Lead the way") T.answer(nil, "read") T.wait(1500)
+  T.ok("they walk along", T.get("along", "=talk") ~= nil) s.stars = 2 they("They want you") T.ok("and no longer", T.get("along", "=talk") == nil) T.answer(nil, "read")
+end)
+T.case("a gun at whoever rings the police", function()
+  if not street() then return end
+  book(MORE) talk("Good day") reply("Ring") they("I'm calling them") T.answer(nil, "read") T.wait(900)
+  s.armed = true T.fakeVh("aimed_entity", function() return s.q end) they("I hang up") T.ok("they put the hands up", T.called(UP) == 1, T.called(UP)) T.answer(nil, "read")
+  T.wait(11000) T.ok("and no star comes of it", T.called(STAR) == 0, T.called(STAR))
+end)
+T.case("nobody who is afraid speaks to you first", function()
+  if not street() then return end
+  book(SMALL) T.choose("They speak to you first", 3)
+  local function soon() T.set("nextFirst", 0, "=talk") end
+  s.m.fear, s.m.last = 2, vh.ticks() soon() T.wait(900) T.ok("not the frightened one", T.panel() == nil, (T.panel() or {}).text)
+  s.m.fear = 0 s.m.marks.saw_bad = vh.ticks() soon() T.wait(900) T.ok("not whoever saw it", T.panel() == nil, (T.panel() or {}).text)
+  s.m.marks.saw_bad = nil s.wears = {mask = true} T.set("clothAt", -99999, "=talk") T.set("worldAt", -99999, "=talk") soon() T.wait(900) T.ok("not to a mask", T.panel() == nil, (T.panel() or {}).text)
+  s.wears = {} T.set("clothAt", -99999, "=talk") T.set("worldAt", -99999, "=talk") soon() T.ok("and then as ever", T.till(2500, function() return T.panel() ~= nil end)) while T.panel() do T.answer(nil, "read") T.wait(20) end
+end)
+T.case("nobody sees through a wall", function()
+  local w = street(nil, "easy") if not w then return end
+  T.fake("PED::GET_VEHICLE_PED_IS_USING", nil) w.far = 15.0
+  local clear = false T.fake("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY", function() return clear end)
+  deedAt("theft", -5) T.ok("behind a wall, 15 m away: nothing seen", w.m.marks.saw_bad == nil)
+  clear = true deedAt("theft", -5) T.ok("in the open they saw it", w.m.marks.saw_bad ~= nil) while T.panel() do T.answer(nil, "read") T.wait(20) end
 end)

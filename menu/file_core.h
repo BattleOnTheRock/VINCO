@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -138,6 +139,41 @@ inline bool writeWhole(const std::filesystem::path& path, const std::string& tex
 inline bool writeSoon(const std::filesystem::path& path, const std::string& text) {
     Behind* const behind = g_behind;
     return behind ? behind->write(path, text) : writeNow(path, text);
+}
+
+// ---- A name from outside as one step of a path ------------------------------------------------------------------------------------
+// Out of a file somebody may have written by hand or got from somebody else, or typed by the player. Windows reads more out of a name
+// than stands in it: "..", a drive or a stream behind a colon, the devices CON, NUL, COM1 ... whatever follows their first dot
+// ("nul.txt" is the device), and it drops dots and blanks at the end, so that two names mean one file.
+inline bool deviceName(std::string_view name) {
+    std::string stem(name.substr(0, std::min(name.find_first_of(".:"), name.size())));
+    while (!stem.empty() && stem.back() == ' ') stem.pop_back();
+    for (char& c : stem) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
+    for (const char* device : {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"})
+        if (stem == device) return true;
+    if (stem.compare(0, 3, "COM") != 0 && stem.compare(0, 3, "LPT") != 0) return false;
+    const std::string_view number = std::string_view(stem).substr(3);  // 0 to 9, and the raised 1, 2 and 3 of Latin-1
+    return (number.size() == 1 && number[0] >= '0' && number[0] <= '9') || number == "\xC2\xB9" || number == "\xC2\xB2" || number == "\xC2\xB3";
+}
+// May NAME be one step below a folder of ours: a folder or a file right in it, and nothing else?
+inline bool oneStep(std::string_view name) {
+    if (name.empty() || name.size() > 765 || name == "." || name == ".." || name.back() == '.' || name.back() == ' ') return false;  // 255 letters of Windows
+    for (const char c : name)
+        if (static_cast<unsigned char>(c) < 0x20 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') return false;
+    return !deviceName(name);
+}
+// A name the player typed, made the name of a file: what Windows does not take becomes _, dots and blanks at the end go, a device gets a _
+// in front, and it is cut at MOST bytes between two letters. Empty: nothing of it is left. The answer is one step (oneStep).
+inline std::string asFileName(std::string name, std::size_t most = 80) {
+    for (char& c : name)
+        if (static_cast<unsigned char>(c) < 0x20 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '_';
+    if (name.size() > most) {
+        std::size_t cut = most;  // the first byte that goes: when it is the rest of a letter of several bytes, the whole letter goes
+        while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;
+        name.resize(cut);
+    }
+    while (!name.empty() && (name.back() == '.' || name.back() == ' ')) name.pop_back();
+    return deviceName(name) ? "_" + name : name;
 }
 
 }  // namespace filecore

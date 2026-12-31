@@ -20,6 +20,7 @@ inline constexpr uint32_t collectible = joaat("collectible"), document = joaat("
                           discoverable = joaat("discoverable"),       // films, plants, hiding places
                           weaponDecoration = joaat("weapon_decoration"),  // finishes, and 246 weapon parts without a name
                           vehiclePart = joaat("vehiclemod"),          // vehicle parts and versions as goods
+                          cosmetic = joaat("cosmetic"),               // hairstyles, beards, make-up, nails, tattoos (features/salon.rules.h)
                           clothing = 0xC2286F01;                      // the word is not known
 }  // namespace cls
 namespace type {
@@ -27,7 +28,7 @@ inline constexpr uint32_t food = 0x64A6B900, health = 0x79AE5982, collectible = 
                           carry = 0x6960DBE2, standout = 0x336F2D56, tyres = 0xDC8B32CB;
 }
 namespace tag {
-inline constexpr uint32_t card = 0x2021E20B, jason = 0xBA83522E, lucia = 0x207EC4AF;  // the last two: who may wear a piece of clothing
+inline constexpr uint32_t card = 0x2021E20B, jason = 0xBA83522E, lucia = 0x207EC4AF;  // the last two: who may wear a piece of clothing or a hairstyle
 }
 
 // ---- Labels: what the game says about a good. Each is the hash of a text ----------------------------------------------

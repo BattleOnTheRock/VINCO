@@ -11,6 +11,7 @@
 #include <cstdarg>
 #include <cstdio>
 
+#include "crash.h"
 #include "inner.h"
 
 namespace vinco::tasks {
@@ -58,31 +59,37 @@ bool get(Read how, uint64_t from, T* to) {
 // ---- calls into the game: false after a fault, and the game's lock is then back where it was ------------------------
 bool callProgram(uint64_t function, uint64_t context, uint64_t* program) {
     const uint32_t before = lockDepth();
+    Fault fault;
     __try {
         *program = reinterpret_cast<uint64_t (*)(uint64_t)>(function)(context);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (keepFault(GetExceptionInformation(), &fault)) {
     }
+    afterFault(fault);  // code of the game ran: its stack may have run out, and must be able to say so again
     giveLockBack(before, "the running script");
     return false;
 }
 bool callHold(uint64_t* holder, uint64_t task) {
     const uint32_t before = lockDepth();
+    Fault fault;
     __try {
         reinterpret_cast<void (*)(uint64_t*, uint64_t)>(gameBase() + kHold)(holder, task);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (keepFault(GetExceptionInformation(), &fault)) {
     }
+    afterFault(fault);
     giveLockBack(before, "holding a task");
     return false;
 }
 bool callLetGo(uint64_t* holder) {
     const uint32_t before = lockDepth();
+    Fault fault;
     __try {
         reinterpret_cast<void (*)(uint64_t*)>(gameBase() + kLetGo)(holder);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (keepFault(GetExceptionInformation(), &fault)) {
     }
+    afterFault(fault);
     giveLockBack(before, "letting a task go");
     return false;
 }

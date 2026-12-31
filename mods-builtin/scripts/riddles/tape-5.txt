@@ -1,0 +1,37 @@
+# A riddle of Strange Leonida (VINCO, PolyForm Noncommercial 1.0.0). Our own invention: nothing in here is a secret of the game.
+# It gives everything away. Play first, read later. howto.txt says how to write one.
+story: Tape 5: Neither ship nor car
+about: It could go everywhere, and it stopped here.
+author: VINCO
+minutes: 25
+call: dora, For tonight you need a boat, and somebody who gives it to you. The sea begins where the last lamp ends. Drive carefully, the insurance does not listen to this programme.
+
+person dora: Dora Quill, old_woman
+
+place wreck: map Abandoned Hovercraft
+
+clue word: The fifth card says: EMPTY
+clue log: The last line in the log: Passenger D. Q. asked who owns the station. I should not have told her.
+
+[riddle]
+find wreck, 60 m
+  It hated the water so much that it never touched it. It drove over waves and over sand and asked for no harbour. Now the birds are at the wheel, far in the west, where the map is nearly over.
+  hint: It rides on a cushion of air. Rode.
+  hint: A wrecked hovercraft in the sea far to the west, beyond the coast of Port Gellhorn. You need a boat or something that flies.
+  finds: word
+  next: cabin
+
+[cabin]
+choose
+  In the cabin hangs a lifebelt, and in it sticks the card. Beside the wheel lies a log book, swollen like bread.
+  - Read the last page -> read, clue log
+  - Leave it to the birds -> leave
+
+[read]
+end
+  Most of it is weather. The last line is not. On the card stands one word: EMPTY.
+  keep: log
+
+[leave]
+end
+  The birds look at you as if you had finally understood something. On the card stands one word: EMPTY.

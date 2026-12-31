@@ -7,6 +7,7 @@
 // memory; in the game the release test's part "World map names" (map_probe.inc) measures it. Who found the places: CREDITS.md.
 #pragma once
 #include <windows.h>
+#include <malloc.h>
 
 #include <algorithm>
 #include <atomic>
@@ -155,21 +156,25 @@ public:
 
 private:
     static bool guarded(uint64_t game, float winW, float winH, Seen& s) {
+        DWORD code = 0;
         __try {
             camera::look(game, winW, winH, s);
             return true;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+            if (code == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();  // or the next one would end the game without a word
             return false;
         }
     }
     static bool rightBuild(uintptr_t game) {
+        DWORD code = 0;
         __try {
             const auto* const dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(game);
             if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < static_cast<LONG>(sizeof *dos) || dos->e_lfanew > 0x1000) return false;
             const auto* const head = reinterpret_cast<const IMAGE_NT_HEADERS64*>(game + static_cast<uintptr_t>(dos->e_lfanew));
             return head->Signature == IMAGE_NT_SIGNATURE && head->OptionalHeader.SizeOfImage > 0x07F00520 &&
                    vinco::image::fits(vinco::image::rowOf(camera::kCheckCode)->build[0].first, reinterpret_cast<const uint8_t*>(game + camera::kCheckCode));
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+            if (code == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();
             return false;
         }
     }

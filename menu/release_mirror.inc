@@ -124,6 +124,7 @@ void mirrorEnd() {  // also after a stop in the middle
     if (g_proof.valid()) clearAway(g_proof);
     g_proof = Vehicle{};
     letGo();
+    if (!g_wish.law.blindPeople) setIgnore(kIgnoreEveryone, me(), false);
     vhgs::g_rmForce = vhgs::g_mirrorBare = false;
     vhgs::g_widgetsHidden = g_mirrorWas.hidden, g_modsRest = g_mirrorWas.rest;
     vhgs::g_place[vhgs::W_MIRROR] = g_mirrorWas.place, vhgs::standsAgain(), vhgs::sizeOf(vhgs::W_MIRROR) = g_mirrorWas.size;
@@ -567,6 +568,8 @@ void addYourCar() {
             if (!spawnVehicle(kProofCar, vec(s.at.x, s.at.y, s.at.z + 0.7f), s.heading, &g_car) || !g_car.valid()) return g_car = Vehicle{}, result(FAIL, "Mirror: your car", "the game gave no car (log)"), true;
             ENTITY::SET_ENTITY_AS_MISSION_ENTITY(g_car, TRUE, TRUE);
             VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(g_car, TRUE, 0, FALSE);
+            // On 2026-12-25 a passer-by pulled the player out of the car in the middle of the pictures, and seven answers were lost
+            setIgnore(kIgnoreEveryone, me(), true);
             return false;
         }
         const ULONGLONG on = t - since;
@@ -582,6 +585,7 @@ void addYourCar() {
             return true;
         }
         if (!myVehicle().valid() && on < 9000) return PED::SET_PED_INTO_VEHICLE(me(), g_car, -1), false;
+        VEHICLE::SET_VEHICLE_DOORS_LOCKED(g_car, 2);
         vhgs::g_widgetsHidden = false;
         line(fmt("mirror: your car stands: upright %.2f, try %d, %.0f m free behind it, at %.1f %.1f %.1f", ENTITY::GET_ENTITY_UPRIGHT_VALUE(g_car), tries, g_spot.free, g_spot.at.x, g_spot.at.y, g_spot.at.z));
         return true;

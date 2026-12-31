@@ -33,7 +33,7 @@ Safety:
 
 - Build 1.0.2.1 only. Before any call the first 12 bytes of each game function are compared with
   `game_scarlett_master.exe` (PE timestamp 1794606036); on any difference nothing is called.
-- Before every write the save folder `<data>\<title>\saves` (larp: `<layer>\data`; VODKA: its data directory, `%APPDATA%\app.skuza.vodka\data` or `LARP_DATA_DIR`) is copied to `saves.before-vinco-garage-<time>`.
+- Before every write the save folder `<data>\<title>\saves` (larp: `<layer>\data`; VODKA: its data directory, `%APPDATA%\app.skuza.vodka\data` or `LARP_DATA_DIR`) is copied to `saves.before-vinco-garage-<time>` (since 2026-12-24 to `save-copies` in VINCØ's own folder).
   Without a save folder nothing is written.
 
 | Function | RVA | First bytes |

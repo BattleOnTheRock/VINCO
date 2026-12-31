@@ -69,6 +69,7 @@ drive cafe with june, quiet
   finds: saw
   next: talk
   failed: fast
+  dead: silent
 
 [talk]
 talk june at cafe
@@ -81,24 +82,28 @@ drive court with june, quiet
   Now to {court}, calmly. They look for a car in a hurry.
   next: safe
   failed: late
+  dead: silent
 
 [last2]
 drive court with june, quiet
   Ms. Okafor has found the clerk who talked. An officer waits at {court}. Drive calmly, this is the last piece.
   next: best
   failed: late
+  dead: silent
 
 [quiet]
 drive court with june, quiet
   To {court}, and nobody may notice you: not too fast, no bumps, no police.
   next: safe
   failed: late
+  dead: silent
 
 [fast]
 drive court with june, fast, chased
   To {court}, as fast as you can. They have seen you. If a car stays behind you, do not stop.
   next: safe
   failed: late
+  dead: silent
 
 [best]
 end
@@ -113,6 +118,12 @@ end
   pay: 1200
   deed: 6
   news: Fire trial: a witness brings the owner down
+
+[silent]
+end
+  June is dead. Without her nobody can say who stood there with the canister, and the owner goes home a free man.
+  deed: -4
+  news: Fire trial: the witness is dead, the owner walks free
 
 [late]
 end

@@ -9,14 +9,15 @@ return function(vh, A)
   local H, S, T = A.H, A.S, {}
   local town = vh.store.get("town", {})           -- part of town -> {i = index, hist = {.. 30 days}, why, day}
   local earned = vh.store.get("earned", {sum = 0, s = 0})
-  local rep, push, heard = {}, {}, {}             -- of today: your name there; what the news did; the headlines counted already
+  local rep, push = {}, {}                        -- of today: your name there; what the news did
+  local heard = vh.store.get("town_heard", {})    -- the headlines counted already -> the day; the paper keeps them for days. Written at noon only, with the prices
   local PUSH = {crime = -0.02, police = -0.008, traffic = -0.006, weather = -0.01, sport = 0.015, people = 0.01, city = 0.006}
   local LOW, HIGH, STEP = 0.8, 1.25, 0.05
 
   T.areas = {}
   local of, near = {}, {}                         -- small letters -> the name in homes.txt; the same by what the game calls the streets there
-  for _, h in ipairs(H.list) do
-    if not of[h.area:lower()] then of[h.area:lower()] = h.area; T.areas[#T.areas + 1] = h.area end
+  for _, h in ipairs(H.list) do                   -- land lies in one of these parts, it makes no new one
+    if not h.land and not of[h.area:lower()] then of[h.area:lower()] = h.area; T.areas[#T.areas + 1] = h.area end
   end
   table.sort(T.areas)
   local function place(name)                      -- which of ours is meant
@@ -24,19 +25,19 @@ return function(vh, A)
   end
   if vh.has("street") then
     vh.after(9000, function()                     -- one at a time: the game goes on beside it
-      for _, h in ipairs({table.unpack(H.list)}) do
+      for _, h in ipairs({table.unpack(H.list)}) do if not h.land then
         local _, _, area, region = vh.street({x = h.x, y = h.y, z = h.z})
         if area then near[area:lower()] = near[area:lower()] or h.area end
         if region then near[region:lower()] = near[region:lower()] or h.area end
         vh.wait(60)
-      end
+      end end
     end)
   end
   local function story(v)
     if type(v) ~= "table" or type(v.text) ~= "string" then return end
     local a, key = place(v.area), v.text .. tostring(v.day)
     if not a or heard[key] then return end
-    heard[key] = true
+    heard[key] = S.day()
     local p = push[a] or {by = 0}
     p.by, p.why = p.by + (PUSH[v.kind] or 0), v.text:sub(1, 70)
     push[a] = p
@@ -71,14 +72,17 @@ return function(vh, A)
       if #t.hist > 30 then table.remove(t.hist, 1) end
       town[a] = t
     end
-    push, heard = {}, {}
+    push = {}
+    for key, day in pairs(heard) do if (tonumber(day) or 0) < S.day() - 30 then heard[key] = nil end end
     A.save("town", town)
+    A.save("town_heard", heard)
   end
 
-  -- What the 59 homes may cost, in hours of work at the start ($4,000 an hour; the best jobs bring $11,000, that is about a third of
+  -- What the homes and the land may cost, in hours of work at the start ($4,000 an hour; the best jobs bring $11,000, that is about a third of
   -- the time). The one table of the curve: tests/ and test.lua hold homes.txt against it.
   T.WAGE, T.BEST = 4000, 11000
-  T.CURVE = {room = {0.3, 1}, trailer = {0.5, 1.2}, flat = {1.2, 38}, house = {2, 42}, villa = {140, 260}}
+  T.CURVE = {room = {0.3, 1}, trailer = {0.5, 1.2}, flat = {1.2, 38}, house = {2, 42}, villa = {140, 260},
+    airstrip = {120, 200}, helipad = {10, 50}, hangar = {12, 38}, dock = {3, 34}, boathouse = {12, 44}, shop = {8, 38}, plot = {2, 16}}
   local told, toldAt = nil, -1e9                  -- Economy knows it better: from the pay and the minutes of your jobs
   vh.on("economy", function(_, v) if type(v) == "table" and tonumber(v.rate) then told, toldAt = math.max(500, tonumber(v.rate)), vh.ticks() end end)
   function T.wage()

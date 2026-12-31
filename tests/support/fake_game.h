@@ -29,6 +29,8 @@ struct ScriptedGame : lh::Game {
     std::vector<std::string> told, lines;  // to the player; in the log
     void notify(const std::string& words) override { told.push_back(words); }
     void log(const std::string& line) override { lines.push_back(line); }
+    void enters(const std::string& folder) override { entered = folder; }
+    std::string entered;  // the last mod whose code ran while somebody was held back
     static int countIn(const std::vector<std::string>& list, const std::string& text) {
         return static_cast<int>(std::count_if(list.begin(), list.end(), [&text](const std::string& one) { return one.find(text) != std::string::npos; }));
     }

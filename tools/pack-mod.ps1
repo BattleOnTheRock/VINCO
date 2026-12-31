@@ -2,7 +2,8 @@
 Packs a Lua mod into a zip that a player unpacks into the mods folder.
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack-mod.ps1 <folder of the mod> [-Out <folder>] [-SkipTests] [-Modtest <modtest.exe>]
 The folder holds mod\ (what is installed: manifest.ini, main.lua, test.lua ...) and beside it, if you like, README, CHANGELOG and LICENSE files.
-It runs the mod's test.lua first (docs/mod-tests.md); when that fails there is no zip. The zip: <Out>\<id>-<version>.zip, else dist\ in the mod's folder.
+It looks through the mod first (tools/check_mod.py: manifest, permissions, private paths, size; needs Python 3) and runs its test.lua (docs/mod-tests.md);
+when one of them finds a fault there is no zip. The zip: <Out>\<id>-<version>.zip, else dist\ in the mod's folder.
   ... -SelfTest <new or empty folder> [-Modtest <modtest.exe>]       tries the script itself on made-up mods
 #>
 param([string]$Folder, [string]$Out, [switch]$SkipTests, [string]$Modtest, [string]$SelfTest)
@@ -36,7 +37,12 @@ function Pack {
     if ($id -notmatch '^[A-Za-z0-9_-]+\z') { Stop-Here "${manifest}: id = `"$id`" has to be letters, digits, - and _." }
     if ($version -notmatch '^\d+\.\d+\.\d+\z') { Stop-Here "${manifest}: version = `"$version`" has to be three numbers with dots, like 1.0.0." }
 
-    $files = @(Get-ChildItem -LiteralPath $mod -File -Recurse | Where-Object { $_.Name -notlike 'store.json*' -and $_.Name -notlike '*.tmp' -and $_.Name -notlike '*.bak' })
+    $files = @(Get-ChildItem -LiteralPath $mod -File -Recurse | Where-Object { $_.Name -notlike 'store.json*' -and $_.Name -notlike 'settings.json*' -and $_.Name -notlike '*.before-reset.json' -and $_.Name -notlike '*.tmp' -and $_.Name -notlike '*.bak' })
+    $python = Get-Command python, py -CommandType Application -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\WindowsApps\*' } | Select-Object -First 1
+    if ($python) {
+        & $python.Source -I (Join-Path $PSScriptRoot 'check_mod.py') $mod | Write-Output
+        if ($LASTEXITCODE) { Stop-Here 'put the faults right first: no zip.' }
+    } else { Write-Output 'Not looked through: tools\check_mod.py needs Python 3.' }
     if (-not $SkipTests) {
         $program = Find-Modtest
         if (-not $program) { Stop-Here 'modtest.exe is not there. Build VINCO once (docs/BUILDING.md) or name it with -Modtest; -SkipTests packs without a test.' }
@@ -82,12 +88,12 @@ function Test-Packer {
     if ((Test-Path -LiteralPath $base) -and (Get-ChildItem -LiteralPath $base -Force) -and -not (Test-Path -LiteralPath "$base\pack-mod-selftest")) { Stop-Here "$base is not empty." }
     if (Test-Path -LiteralPath $base) { Remove-Item -LiteralPath $base -Recurse -Force }
     [void][IO.Directory]::CreateDirectory("$base\pack-mod-selftest")
-    $good = "id = my-mod   ; a note`r`nversion = 1.2.3 # another`r`n; version = 9.9.9`r`npermissions = none"
+    $good = "id = my-mod   ; a note`r`nversion = 1.2.3 # another`r`n; version = 9.9.9`r`nname = My mod`r`nauthor = Somebody`r`nsummary = Goes`r`npermissions = none"
     $lua = "local page = vh.page('P')`npage:action('Go', function() vh.notify('went') end)"
     $test = "T.case('go', function() T.mark() T.press('Go') T.ok('says so', T.told('went'), T.notices()) end)"
     function New-Mod([string]$name, [string]$ini = $good, [string]$tests = $test) {
         [void][IO.Directory]::CreateDirectory("$base\$name\mod\parts")
-        foreach ($f in @{ 'mod\manifest.ini' = $ini; 'mod\main.lua' = $lua; 'mod\test.lua' = $tests; 'mod\parts\b.txt' = 'b'; 'mod\store.json' = '{}'; 'mod\store.json.bad' = 'x'; 'mod\a.bak' = 'x'; 'README.md' = 'r'; 'notes.txt' = 'n' }.GetEnumerator()) {
+        foreach ($f in @{ 'mod\manifest.ini' = $ini; 'mod\main.lua' = $lua; 'mod\test.lua' = $tests; 'mod\parts\b.txt' = 'b'; 'mod\store.json' = '{}'; 'mod\store.json.bad' = 'x'; 'mod\settings.json' = '{}'; 'mod\a.bak' = 'x'; 'README.md' = 'r'; 'notes.txt' = 'n' }.GetEnumerator()) {
             [IO.File]::WriteAllText("$base\$name\$($f.Key)", $f.Value, $(if ($f.Key -like '*test.lua') { $utf8 } else { $marked }))
         }
         return "$base\$name"
@@ -118,6 +124,10 @@ function Test-Packer {
         $r = Invoke-Pack (New-Mod $fault[0] $fault[1]) @('-SkipTests')
         Check $fault[0] ($r.Code -eq 1 -and $r.Said -match 'manifest.ini' -and $r.Said.Contains($fault[2]) -and -not (Test-Path -LiteralPath "$base\$($fault[0])\dist")) $r.Said
     }
+    $r = Invoke-Pack (New-Mod 'uses more than it says' ($good.Replace('none', 'look'))) @('-SkipTests')
+    Check 'only a hint: it is packed' ($r.Code -eq 0 -and ($r.Said -match 'nothing in the code uses it' -or $r.Said -match 'Not looked through')) $r.Said
+    $r = Invoke-Pack (New-Mod 'without permissions' ($good.Replace('permissions = none', ''))) @('-SkipTests')
+    Check 'no permissions line: no zip' (($r.Code -eq 1 -and $r.Said -match 'no permissions line' -and -not (Test-Path -LiteralPath "$base\without permissions\dist")) -or $r.Said -match 'Not looked through') $r.Said
     $r = Invoke-Pack "$base\nowhere"
     Check 'no such folder' ($r.Code -eq 1 -and $r.Said -match 'no folder') $r.Said
     $other = New-Mod 'without main'
@@ -131,7 +141,7 @@ function Test-Packer {
         [IO.File]::WriteAllText("$dir\LICENSE", 'l', $utf8)
         $r = Invoke-Pack $dir @('-Out', "$base\out folder", '-Modtest', $program)
         $zip = "$base\out folder\my-mod-1.2.3.zip"
-        Check 'tested, in a folder of your choice, with a licence' ($r.Code -eq 0 -and $r.Last -match 'Its test passed' -and $r.Said -notmatch 'Hint' -and (Get-Names $zip) -ceq "LICENSE $wanted") $r.Said
+        Check 'tested, in a folder of your choice, with a licence' ($r.Code -eq 0 -and $r.Last -match 'Its test passed' -and $r.Said -cnotmatch 'Hint:' -and (Get-Names $zip) -ceq "LICENSE $wanted") $r.Said
         if (-not (Test-Path -LiteralPath $zip)) { Write-Output 'pack-mod self-test: FAIL'; exit 1 }
         $first = Read-Whole $zip
         [IO.File]::WriteAllText("$dir\mod\test.lua", $test.Replace("'went'), T", "'flew'), T"), $utf8)

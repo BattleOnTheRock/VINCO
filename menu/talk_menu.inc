@@ -1,13 +1,15 @@
 // The talk menu (2026-12-22, asked for): on foot and with empty hands you look at a person, a short right click opens a small
 // menu beside them: greet, compliment, small talk, money, come along, wait, apologise, insult, threaten, send away. Greeting,
 // insulting and thanking use the game's own street lines (the request of vh.say); the rest is not voiced and shows
-// as a line of text, but people react: they turn to you, walk with you, leave, raise their hands, run or fight. Holding the
-// right button stays the game's own focus with its key prompts. Included by game_state.inc inside vhgs, after hud_widgets.inc.
+// as a line of text, but people react: they turn to you, walk with you, leave, raise their hands, run or fight. The game's own
+// focus on them (right button held) is kept away as long as this is on, except for people of the story or of an event. Included by game_state.inc inside vhgs, after hud_widgets.inc.
 // Tasks go only to living people within 45 m, never while the game stands, never to the story's people (storyPerson) and never in a mission,
 // your guards, the second character, somebody in a car or somebody who fights you. The game gets its input back when the
 // menu closes: a choice that ends it, Esc, right click, W A S D, 15 s without a choice, the person too far away.
+// Whom you can talk to - how far, how high, nothing between you - is one rule for the hint and the click (talk_reach.h).
 // The panel itself - its place beside the person, the keys, the mouse - is a question of notes_core.h (later that day).
 // A mod may take the person instead (vh.on_talk: Better Life's Conversations); without one these ten rows come up.
+// Below the ten stand the game's own two answers (game_people.inc): they give the person to the game, so that its events stay possible.
 int g_talk = 1;  // PEOPLE > Nearby > Talk menu: 0 off, 1 short right click, 2 the same without the hint
 bool g_talkSheet = false;  // the page renderer (tests) shows a sample
 enum TalkAct { T_GREET, T_PRAISE, T_CHAT, T_GIVE, T_ALONG, T_WAIT, T_SORRY, T_INSULT, T_THREAT, T_AWAY, T_COUNT };
@@ -16,12 +18,14 @@ enum TalkLaterWhat { LATER_SAY, LATER_FLEE, LATER_RELEASE, LATER_CALM };
 struct TalkMind { Ped who; int mood = 0; uint32_t done = 0; int greets = 0; };  // what a person thinks of you (-4..4), what was done already, how often you said hello
 struct TalkLater { ULONGLONG at; Ped who; int what; uint32_t line; };
 struct TalkState {
-    Ped seen;                 // the person you look at (the hint), and since when
-    ULONGLONG seenSince = 0, lookAt = 0;
+    Ped seen;                 // the person you look at and can talk to: the hint, the click
+    vhtalk::Reach reach;      // since when, and whether nothing is between you
+    ULONGLONG lookAt = 0;
     float sx = 0.f, sy = 0.f; // where they are on the screen
     ULONGLONG pressedAt = 0, askedAt = 0;  // the right button went down on them; a mod's question was up
     Ped pressed;
     bool right = false;
+    bool keeps = false, gameNear = false;  // the game does not get the right button now; somebody of the game's stands near
     bool open = false, tasked = false;
     int panel = 0;            // the question in the panels
     Ped who, along;           // the one you talk to, the one who walks with you
@@ -65,6 +69,7 @@ void talkForget(const Ped& p) {  // what was planned for them no longer counts
 }
 void talkRelease(const Ped& p) {  // back to their own life
     if (!talkReach(p)) return;
+    if (gamesNow(p)) return giveToGame(p, false);  // the game's by now: what its script told them stays
     PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE);
     PED::SET_PED_KEEP_TASK(p, FALSE);
     TASK::CLEAR_PED_TASKS(p, FALSE, FALSE);
@@ -72,7 +77,8 @@ void talkRelease(const Ped& p) {  // back to their own life
 }
 // The people of the story (2026-12-22, asked for): with them only the game's own options count, so that missions start and go on as
 // they should. Whoever a script of the game holds, whoever speaks in one of its conversations, and every model that is made for
-// the story, a mission or an event, also when they stand around in free roam. The street's models are a_, s_, g_ and u_.
+// the story, a mission or an event, also when they stand around in free roam. The street's models are a_, s_, g_ and u_; people of the
+// street who bring an event of the game say so in other ways (gameHas, game_people.inc).
 bool storyModel(uint64_t key) {
     static std::unordered_map<uint64_t, bool> known;
     if (const auto it = known.find(key); it != known.end()) return it->second;
@@ -88,7 +94,7 @@ bool storyPerson(const Ped& p) {
     static const bool talks = nativeExists(0xEE263907AB4E780Eull) != FALSE, speaks = nativeExists(0x338F7B0B33655E72ull) != FALSE;
     if (!p.valid() || !ENTITY::DOES_ENTITY_EXIST(p)) return false;
     return ENTITY::IS_ENTITY_A_MISSION_ENTITY(p) || storyModel(ENTITY::GET_ENTITY_MODEL(p)) || (speaks && AUDIO::IS_SCRIPTED_SPEECH_PLAYING(p)) ||
-           (talks && AUDIO::_IS_PED_IN_ANY_CONVERSATION(p, FALSE));
+           (talks && AUDIO::_IS_PED_IN_ANY_CONVERSATION(p, FALSE)) || gameHas(p) != NOT_THE_GAMES;
 }
 // The game's IS_PED_ON_FOOT says no as soon as somebody means to get into a car, long before they are there (2026-12-22: at a petrol
 // station for two minutes of people who stood before the player). They can be talked to like anybody else.
@@ -114,36 +120,77 @@ bool talkHandsFree() {
     }
     return free;
 }
-// The person in the middle of the view, within 9 m: the nearest to the centre wins.
+// Somebody at work: the models of staff begin with "s_".
+bool staffOf(const Ped& p) { return personName(p).rfind("s_", 0) == 0; }
+Vector3 talkHead(const Ped& p) {
+    static const int kHead = static_cast<int>(joaat("skel_head"));
+    const Vector3 at = ENTITY::GET_ENTITY_COORDS(p, FALSE), head = PED::GET_PED_BONE_COORDS(p, kHead, vec(0.f, 0.f, 0.f));
+    return distanceBetween(at, head) < 2.f ? head : vec(at.x, at.y, at.z + 0.65f);  // no answer: about where it is on somebody who stands
+}
+// Is nothing between your head and theirs? Which lines are drawn, and why a counter does not count: talk_reach.h. At most three, most of the time one.
+bool talkClear(const Ped& p, float flat) {
+    namespace viewing = vinco::viewing;
+    const Vector3 a = talkHead(me()), b = talkHead(p);
+    // 6: nothing without a body and nothing one sees through, such as a fence of wire, stops the line, but glass does (7 is the usual one, 1 of it: glass does not)
+    const bool pane = vhtalk::paneCounts(staffOf(p), flat);
+    const int what = viewing::kWorld | viewing::kThings | (pane ? viewing::kGlass : 0), options = pane ? 6 : 7;
+    for (int i = 0; i < vhtalk::kLines; ++i) {
+        const vhtalk::Line l = vhtalk::lineOf({a.x, a.y, a.z}, {b.x, b.y, b.z}, i);
+        const viewing::Hit hit = viewing::ray(vec(l.from.x, l.from.y, l.from.z), vec(l.to.x, l.to.y, l.to.z), me(), what, options);
+        if (!hit.any || hit.thing == p) return true;
+    }
+    return false;
+}
+// The person in the middle of the view whom you can talk to: the nearest to the centre wins.
 void talkLook() {
     const ULONGLONG now = GetTickCount64();
     if (now - g_tk.listAt >= 400) {
         g_tk.listAt = now;
         g_tk.people.clear();
-        for (const Ped& p : peopleNearby(9.f, 12)) if (talkFits(p)) g_tk.people.push_back(p);
+        g_tk.gameNear = false;
+        for (const Ped& p : peopleNearby(9.f, 12)) {
+            if (talkFits(p)) g_tk.people.push_back(p);
+            else if (alivePed(p) && !ourOwn(p) && storyPerson(p)) g_tk.gameNear = true;
+        }
     }
     if (now - g_tk.lookAt < 60) return;
     g_tk.lookAt = now;
-    Ped best;
-    float most = 1.f, bx = 0.f, by = 0.f;
+    const Vector3 mine = ENTITY::GET_ENTITY_COORDS(me(), FALSE);
+    std::vector<vhtalk::Somebody> all;
+    std::vector<vinco::ScreenPlace> where;
+    all.reserve(g_tk.people.size()), where.reserve(g_tk.people.size());
     for (const Ped& p : g_tk.people) {
-        if (!alivePed(p)) continue;
-        Vector3 at = ENTITY::GET_ENTITY_COORDS(p, FALSE);
-        at.z += 0.45f;
-        const auto on = screenPlace(at);
-        if (!on) continue;
-        const float room = 0.055f + 0.16f / std::max(1.f, talkDistance(p));  // close people fill more of the view
-        const float off = std::hypot((on.x - 0.5f) / room, (on.y - 0.5f) / (room * 2.6f));
-        if (off < most) most = off, best = p, bx = on.x, by = on.y;
+        vhtalk::Somebody one;
+        vinco::ScreenPlace on{};
+        if (alivePed(p)) {
+            Vector3 at = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+            one.flat = std::hypot(at.x - mine.x, at.y - mine.y), one.up = at.z - mine.z;
+            if (vhtalk::inReach(one.flat, one.up, true)) at.z += 0.45f, on = screenPlace(at);
+            if (on) {
+                const float room = 0.055f + 0.16f / std::max(1.f, talkDistance(p));  // close people fill more of the view
+                one.who = personKey(p), one.off = std::hypot((on.x - 0.5f) / room, (on.y - 0.5f) / (room * 2.6f));
+            }
+        }
+        all.push_back(one), where.push_back(on);
     }
-    if (!(best == g_tk.seen)) g_tk.seen = best, g_tk.seenSince = now;
-    g_tk.sx = bx, g_tk.sy = by;
+    const int n = g_tk.reach.look(now, all, [&](size_t i) { return talkClear(g_tk.people[i], all[i].flat); });
+    g_tk.seen = n < 0 ? Ped{} : g_tk.people[static_cast<size_t>(n)];
+    if (n >= 0) g_tk.sx = where[static_cast<size_t>(n)].x, g_tk.sy = where[static_cast<size_t>(n)].y;
+}
+// Somebody at work (the models of staff begin with "s_"), or one whose model has no name here, while the game shows a hint.
+bool sellsNow(const Ped& p) {
+    const std::string name = personName(p);
+    return promptsShown() > 0 && (staffOf(p) || name.rfind("0x", 0) == 0);
 }
 void talkClose(const char* why) {
     if (!g_tk.open) return;
     g_tk.open = false;
     vhpanels::close(std::exchange(g_tk.panel, 0));
-    if (g_tk.tasked && !(g_tk.who == g_tk.along)) {
+    if (!strcmp(why, "game")) {  // the game wants them: nothing of ours comes any more
+        talkForget(g_tk.who);
+        if (g_tk.along == g_tk.who) g_tk.along = Ped{};
+        giveToGame(g_tk.who, false);
+    } else if (g_tk.tasked && !(g_tk.who == g_tk.along)) {
         bool planned = false;
         for (const TalkLater& l : g_tkLater) planned = planned || (l.who == g_tk.who && l.what != LATER_SAY);
         if (!planned) talkRelease(g_tk.who);
@@ -156,7 +203,7 @@ const char* talkLabel(int act) {
     if (act == T_ALONG && g_tk.along.valid() && g_tk.along == g_tk.who) return "That's it, thanks";
     return kLabels[act];
 }
-// What the panel shows now: who, how they feel about you, what they just did, the ten things you can do.
+// What the panel shows now: who, how they feel about you, what they just did, the ten things you can do and the game's own two answers.
 void talkFill(vhnote::Ask& a, int feeling) {
     static const char* const kFeel[5] = {"Hates you", "Annoyed", "Neutral", "Friendly", "Likes you"};
     const int f = feeling <= -3 ? 0 : feeling < 0 ? 1 : feeling == 0 ? 2 : feeling < 3 ? 3 : 4;
@@ -169,6 +216,7 @@ void talkFill(vhnote::Ask& a, int feeling) {
         o.id = std::to_string(i), o.text = talkLabel(i), o.right = i == T_GREET || i == T_INSULT ? "spoken" : "";
         o.danger = i == T_INSULT || i == T_THREAT;
     }
+    if (g_talkSheet || gameRowsFor(g_tk.who)) addGameRows(a, gameWords(g_tk.who));
 }
 void talkDo(int act);
 void talkOpen(const Ped& p) {
@@ -189,6 +237,10 @@ void talkOpen(const Ped& p) {
         const vhpanels::ByPlayer answer;
         if (!g_tk.open) return;
         if (id.empty()) return g_tk.panel = 0, talkClose(why.c_str());
+        if (const int row = gameRow(id)) {
+            const Ped p = g_tk.who;
+            return talkClose("game"), leaveToGame(p, row);
+        }
         talkDo(std::atoi(id.c_str()));
     };
     g_tk.panel = vhpanels::ask(std::move(a), p);
@@ -320,6 +372,7 @@ void talkTick() {
         const TalkLater l = g_tkLater[i];
         g_tkLater.erase(g_tkLater.begin() + static_cast<std::ptrdiff_t>(i));
         if (!talkReach(l.who)) continue;
+        if (l.what != LATER_SAY && l.what != LATER_RELEASE && gamesNow(l.who)) { giveToGame(l.who, false); continue; }
         if (l.what == LATER_SAY) talkSay(l.who, l.line);
         else if (l.what == LATER_FLEE) talkFlee(l.who);
         else if (l.what == LATER_RELEASE) { if (!(g_tk.open && g_tk.who == l.who)) talkRelease(l.who); }
@@ -332,24 +385,43 @@ void talkTick() {
         if (!alivePed(g_tk.along) || talkDistance(g_tk.along) > 45.f) {
             g_tk.along = Ped{};
             notify("Whoever walked with you is gone");
+        } else if (vhports::wfix::missionNow() == 1) {  // never in a mission: no task of ours any more, and whom its script has taken is left alone
+            if (!ENTITY::IS_ENTITY_A_MISSION_ENTITY(g_tk.along)) talkRelease(g_tk.along);
+            g_tk.along = Ped{};
+            notify("Whoever walked with you goes their own way: a mission or activity began");
+        } else if (!g_talk) {  // switched off: nothing of it stays
+            talkRelease(g_tk.along), g_tk.along = Ped{};
+            notify("They go their own way again");
+        } else if (gamesNow(g_tk.along)) {  // an event of the game begins with them
+            giveToGame(g_tk.along, false), g_tk.along = Ped{};
+            notify("Whoever walked with you goes their own way: the game wants something of them");
         } else if (talkReach(g_tk.along) && talkDistance(g_tk.along) > 3.f && PED::IS_PED_ON_FOOT(me()))
             TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(g_tk.along, me(), vec(1.1f, -1.0f, 0.f), talkDistance(g_tk.along) > 9.f ? 3.f : 1.6f, -1, 0.75f, TRUE, FALSE, FALSE, FALSE, FALSE);
     }
+    gamePeopleTick(g_tk.pressedAt ? g_tk.pressed : Ped{});
     const bool right = keyDownRaw(VK_RBUTTON);
     if (!g_tk.open) {
         const bool asked = vhpanels::g_notes.takes() == 1;  // a mod's question: the click that closes it is not one on a person
         if (asked) g_tk.askedAt = now;
-        if (asked || now - g_tk.askedAt < 300 || !usable || !talkHandsFree()) { g_tk.seen = Ped{}, g_tk.pressedAt = 0, g_tk.right = right; return; }
+        if (asked || now - g_tk.askedAt < 300 || !usable || !talkHandsFree()) { g_tk.seen = Ped{}, g_tk.reach.nobody(now), g_tk.pressedAt = 0, g_tk.right = right, g_tk.keeps = false; return; }
         talkLook();
-        if (right && !g_tk.right && g_tk.seen.valid()) g_tk.pressedAt = now, g_tk.pressed = g_tk.seen;
-        if (!right && g_tk.right && g_tk.pressedAt && now - g_tk.pressedAt <= 240 && talkFits(g_tk.pressed) && talkDistance(g_tk.pressed) < 9.f) {
+        // The game's own focus on people of the street is not needed beside our menu (2026-12-28, asked for): it does not get the right button.
+        // Decided before the press and kept until it is let go. With somebody of the story or of an event near it stays the game's.
+        // Whoever works there and has a hint of the game on them sells something: that is the game's counter, and holding the button is the only way to buy
+        // (2026-12-29, reported from a restaurant). A short click still opens our window.
+        if (!right) g_tk.keeps = g_tk.seen.valid() && !g_tk.gameNear && !sellsNow(g_tk.seen);
+        if (g_tk.keeps) blockGameKey(VK_RBUTTON);
+        const bool ready = g_tk.seen.valid() && g_tk.reach.ready(now);  // as the hint: what it does not show cannot be clicked
+        if (right && !g_tk.right && ready) g_tk.pressedAt = now, g_tk.pressed = g_tk.seen;
+        if (!right && g_tk.right && g_tk.pressedAt && now - g_tk.pressedAt <= 240 && talkFits(g_tk.pressed) && g_tk.reach.still(now, personKey(g_tk.pressed))) {
+            const vhpanels::ByPlayer you;  // what a mod says or asks now is the answer to your click
             if (!talkToMods(g_tk.pressed)) talkOpen(g_tk.pressed);
             else if (g_tk.along == g_tk.pressed) g_tk.along = Ped{};  // the mod says where they go now
         }
-        else if (right && !g_tk.right && !g_tk.seen.valid()) {
+        else if (right && !g_tk.right && !ready) {
             static int logs = 0;
             char b[120];
-            snprintf(b, sizeof(b), "VINCO: talk menu: right click, nobody in the middle of the view (%d people near)", static_cast<int>(g_tk.people.size()));
+            snprintf(b, sizeof(b), "VINCO: talk menu: right click, nobody to talk to in the middle of the view (%d people near)", static_cast<int>(g_tk.people.size()));
             if (logs++ < 10) logLine(b);
         }
         if (!right) g_tk.pressedAt = 0;
@@ -367,19 +439,16 @@ void talkStop() {  // the menu unloads: nobody stays frozen
     if (alivePed(g_tk.along)) talkRelease(g_tk.along);
     g_tk.along = Ped{};
 }
+// Somebody to talk to by a right click, and where they are (0..1). The panels draw the hint, as every other one (notes_core.h).
+bool talkHint(float& x, float& y) {
+    if (g_tk.open || g_talk != 1 || g_widgetsHidden || !g_tk.seen.valid() || !g_tk.reach.ready(GetTickCount64()) || !g_scene.says(vhscene::TALK_HINT_, true)) return false;
+    x = g_tk.sx, y = g_tk.sy;
+    return true;
+}
 // PREVIEW: the page renderer's sample.
 void talkDraw(bool preview) {
-    const ULONGLONG now = GetTickCount64();
-    if (!preview && !g_tk.open) {
-        if (g_talk != 1 || g_widgetsHidden || !g_tk.seen.valid() || now - g_tk.seenSince < 250 || !g_scene.says(vhscene::TALK_HINT_, true)) return;
-        static const char* const kHint = "Right click: talk";
-        const float w = 0.074f, h = 0.020f, x = std::clamp(g_tk.sx + 0.020f, 0.01f, 0.99f - w), y = std::clamp(g_tk.sy - 0.060f, 0.03f, 0.95f);
-        wRound(x, y, w, h, h / 2, vhnote::ink(vhslate::kSurface, 0.86f));
-        wRound(x + 0.0045f, y + h / 2 - 0.0030f, 0.0060f * 9.f / 16.f, 0.0060f, 0.0030f, vhnote::ink(vhslate::kMint, 1.f));
-        wText(kHint, x + 0.0100f, y + 0.0040f, 0.0115f, vhnote::ink(vhslate::kText, 1.f), 0);
-        return;
-    }
     if (!preview) return;
+    const ULONGLONG now = GetTickCount64();
     g_tk.name = "Beach visitor", g_tk.said = "They greet you back", g_tk.saidUntil = now + 1000;
     vhnote::Ask a;
     talkFill(a, 1);

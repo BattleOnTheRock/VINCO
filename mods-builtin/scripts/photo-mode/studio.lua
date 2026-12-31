@@ -42,6 +42,12 @@ return function(vh, S, C)
     return math.max(1, mark), why
   end
   local function name(e) return string.lower(vh.model_name(vh.model_key(e) or 0) or "") end
+  P.made = {}                                     -- people this mod made, by tostring: the menu counts whoever a script made as one of the story's
+  local function ours(p) return P.made[tostring(p)] or P.star and P.star.q and P.star.q.ped == p end
+  local function carName(v)                       -- the word of the model, as a name: "sultan" is a Sultan; one with a line in it is no name
+    local s = vh.model_name(vh.model_key(v) or 0)
+    return s and not s:find("_") and (s:gsub("^%l", string.upper)) or "A car"
+  end
   function P.look()                               -- everything there is to photograph: {{what, who, e, at, f, mark, why, label}, ...}
     local me, list = S.me(), {}
     local function add(what, e, label)
@@ -56,7 +62,7 @@ return function(vh, S, C)
       if p ~= me and S.there(p) and not S.car(p) then
         local a = A.of(name(p))
         if a then add("animal", p, a[2])
-        elseif vh.story_person(p) then list.story = true
+        elseif not ours(p) and vh.story_person(p) then list.story = true
         elseif n("PED::IS_PED_HUMAN", p) then
           local dead = n("ENTITY::IS_ENTITY_DEAD", p)
           add(dead and "body" or n("PED::IS_PED_IN_MELEE_COMBAT", p) and "fight" or "person", p, P.star and P.star.q and P.star.q.ped == p and P.star.name or dead and "Somebody on the ground" or "A person")
@@ -66,7 +72,7 @@ return function(vh, S, C)
     for _, v in ipairs(vh.nearby_vehicles(120, 24)) do
       if v ~= S.car(me) or C.free() then
         local broken = (n("VEHICLE::GET_VEHICLE_BODY_HEALTH", v) or 1) < 0.7
-        add(broken and "crash" or "car", v, broken and "A crashed car" or (vh.model_name(vh.model_key(v) or 0) or "A car"))
+        add(broken and "crash" or "car", v, broken and "A crashed car" or carName(v))
       end
     end
     table.sort(list, function(a, b) return a.mark * 10 + math.min(9, a.f.size * 10) > b.mark * 10 + math.min(9, b.f.size * 10) end)
@@ -94,6 +100,9 @@ return function(vh, S, C)
   book.count, book.sum = tonumber(book.count) or 0, tonumber(book.sum) or 0
   local job                                       -- {o, since, till, at, name, tries, mark, title}
   local spots = {}
+  local lines = {}                                -- id -> the line at the top as it was told last, told again in between (P.retell)
+  local function line(id, l) lines[id] = l vh.task_line(id, l) end
+  function P.retell() for id, l in pairs(lines) do vh.task_line(id, l) end end
   function P.job() return job end
   function P.book() return book end
   vh.on("place_found", function(_, v) if type(v) == "table" and v["for"] == "photo-mode" and type(v.list) == "table" then spots = v.list end end)
@@ -108,15 +117,15 @@ return function(vh, S, C)
     return list
   end
   function P.why() if job then return "You have an order already" end if not S.free() then return "Not now" end end
-  local function endJob(good, pay, stars)
+  local function endJob(good, pay, stars, quiet)  -- quiet: another save is there already, its record hears nothing of this order
     local j = job
     job = nil
     if j.mark then vh.marker_remove(j.mark) end
     if j.panel then vh.note_close(j.panel) end
-    vh.task_line("photo")
+    line("photo")
     vh.emit("guide_off", {from = "photo-mode"})
     if j.o.star then P.endStar() end
-    vh.emit("job_over", {from = "photo-mode", id = j.o.id, title = j.o.title, pay = pay or 0, good = good, stars = stars or 0, minutes = (vh.ticks() - j.since) // 60000})
+    if not quiet then vh.emit("job_over", {from = "photo-mode", id = j.o.id, title = j.o.title, pay = pay or 0, good = good, stars = stars or 0, minutes = (vh.ticks() - j.since) // 60000}) end
     C.build()
   end
   function P.take(id)
@@ -144,7 +153,8 @@ return function(vh, S, C)
     local mark = j.best
     local sum = S.wage(PAY[mark])
     local ok, why = vh.cash_add(math.min(5000, sum))
-    if not ok then return say("not paid: " .. tostring(why)) end
+    if not ok then ok, why = vh.bank_add(math.min(5000, sum)) end      -- a full wallet: into the account
+    if not ok then j.handAt = vh.ticks() + 30000 return say("not paid: " .. tostring(why)) end
     vh.emit("income", {from = "photo-mode", what = "a picture for " .. j.o.client, sum = sum, kind = "wage"})
     book.done[j.o.id], book.count, book.sum = S.day(), book.count + 1, book.sum + sum
     book.top = math.max(tonumber(book.top) or 0, mark)
@@ -160,8 +170,62 @@ return function(vh, S, C)
   function P.album() return album end
   local WEEK = {"Clear", "Rain"}
   local function weather() return n("MISC::GET_RAIN_LEVEL") > 0.15 end
+  -- where the camera stood, and where it looked (degrees): for the same picture once more
+  function P.stand()
+    local c, r = camera(), n("CAM::GET_GAMEPLAY_CAM_ROT", 2)
+    return c and {x = c.x, y = c.y, z = c.z, look = type(r) == "table" and tonumber(r.z) and math.deg(r.z) or nil} or nil
+  end
+  -- Before and after: a place from the album once more, at another time. pairs_ holds both sides, so that it outlives the album's thirty.
+  local again = vh.store.get("again", nil)
+  if type(again) ~= "table" or type(again.from) ~= "table" then again = nil end
+  local sides = vh.store.get("pairs", {})
+  function P.again() return again end
+  function P.sides() return sides end
+  function P.stopAgain()
+    if again then again = nil; vh.store.set("again", nil); line("again"); vh.emit("guide_off", {from = "photo-mode"}) C.build() end
+  end
+  function P.goAgain(i)
+    local a = album[i]
+    if not a or type(a.from) ~= "table" then return say("the place of this picture was not kept. Take a new one") end
+    if job then return say("finish your order first") end
+    again = {what = a.what, area = a.area, day = a.day, hour = a.hour, wet = a.wet, mark = a.mark, from = a.from}
+    vh.store.set("again", again)
+    vh.emit("guide_to", {name = a.what, x = a.from.x, y = a.from.y, z = a.from.z, from = "photo-mode"})
+    say("go back to where you stood, and press the shutter there")
+    C.build()
+  end
+  local function other()                          -- is it another time or another weather than before?
+    local h = math.abs(S.hour() - (tonumber(again.hour) or 0))
+    return S.day() ~= again.day or math.min(h, 24 - h) >= 3 or weather() ~= (again.wet == true)
+  end
+  local function second()                         -- the shutter at the old place: true when the picture was meant for the pair
+    local at = P.stand()
+    local far = at and S.far(at, again.from) or 999
+    if far > 60 then return false end
+    if far > 8 then say("a little further: you stood " .. (vh.units() == "imperial" and math.floor(far * 1.0936) .. " yd" or math.floor(far) .. " m") .. " from here") return true end
+    if at.look and again.from.look and math.abs((at.look - again.from.look + 180) % 360 - 180) > 30 then say("the place is right. Look the other way") return true end
+    if not other() then say("nothing has changed yet. Come back three hours later, on another day or in the rain") return true end
+    table.insert(sides, 1, {what = again.what, area = again.area, a = {day = again.day, hour = again.hour, wet = again.wet}, b = {day = S.day(), hour = S.hour(), wet = weather()}})
+    sides[13] = nil
+    vh.store.set("pairs", sides)
+    log("before and after: %s, %d days between", again.what, S.day() - (tonumber(again.day) or 0))
+    vh.emit("diary_line", {from = "photo-mode", text = "The same picture once more. Something is always different"})
+    P.stopAgain()
+    say("before and after: both stand side by side in the album")
+    return true
+  end
+  function P.side(p)                              -- "12:00, clear | 21:00, rain, 3 days later"
+    local function one(x) return string.format("%02d:00, %s", tonumber(x.hour) or 0, WEEK[x.wet and 2 or 1]:lower()) end
+    local d = (tonumber(p.b.day) or 0) - (tonumber(p.a.day) or 0)
+    return one(p.a) .. " | " .. one(p.b) .. ", " .. (d <= 0 and "the same day" or d == 1 and "one day later" or d .. " days later")
+  end
+  vh.on("save_loaded", function()
+    album, sides, again = vh.store.get("album", {}), vh.store.get("pairs", {}), vh.store.get("again", nil)
+    if type(again) ~= "table" or type(again.from) ~= "table" then again = nil end
+    C.build()
+  end)
   local function keep(shot, area)
-    table.insert(album, 1, {what = shot.label, area = area, day = S.day(), hour = S.hour(), wet = weather(), mark = shot.mark, order = shot.order})
+    table.insert(album, 1, {what = shot.label, area = area, day = S.day(), hour = S.hour(), wet = weather(), mark = shot.mark, order = shot.order, from = P.stand()})
     album[31] = nil
     vh.store.set("album", album)
   end
@@ -175,6 +239,7 @@ return function(vh, S, C)
     if not me or now - lastShot < 700 then return end
     lastShot = now
     if vh.has("mission") and vh.mission() == true then return say("not in a mission") end
+    if again and not job and second() then return end
     local list = P.look()
     local best = list[1]
     local j = job
@@ -256,7 +321,11 @@ return function(vh, S, C)
       {id = "delete", text = "Fine. It is gone"}, {id = "pay", text = "Would this change your mind?", right = "$" .. S.cost(120)}, {id = "no", text = "No"}}, on_answer = function(id)
       s.panel = nil
       if P.star ~= s then return end
-      if id == "pay" and vh.cash_take(S.cost(120)) then s.paid = true; vh.emit("expense", {from = "photo-mode", what = "the bodyguard", sum = S.cost(120), kind = "dark"}); say("the bodyguard looks the other way"); return hand() end
+      if id == "pay" then
+        local ok, why = vh.cash_take(S.cost(120), "The bodyguard")
+        if ok then s.paid = true; vh.emit("expense", {from = "photo-mode", what = "the bodyguard", sum = S.cost(120), kind = "dark"}); say("the bodyguard looks the other way"); return hand() end
+        say("not paid: " .. tostring(why))        -- and the picture goes, as he asked
+      end
       if id == "no" and not s.no then
         s.no, s.angry = true, vh.ticks()          -- half a minute to get 50 m away
         return say("run: 50 m away and the picture is yours")
@@ -287,7 +356,8 @@ return function(vh, S, C)
     if s.q.over then return endJob(false, 0, 0) end
     local g = s.guard
     if s.got and job then
-      if not g or g.over or S.far(here, S.pos(g.ped)) > 50 then return hand() end
+      -- away from him: sent. When the money cannot be booked it is tried every half minute, not every second with a notice each time
+      if not g or g.over or S.far(here, S.pos(g.ped)) > 50 then if now >= (job.handAt or 0) then hand() end return end
       if s.angry and now - s.angry > 30000 then deleteIt(); s.no = nil; return say("the bodyguard has you. The picture is gone") end
       if not s.after or now - s.after > 5000 then
         s.after = now
@@ -303,12 +373,16 @@ return function(vh, S, C)
     local me = S.me()
     if not me then return end
     if now - askedAt > 90000 then askedAt = now; vh.emit("place_find", {["for"] = "photo-mode", kinds = {"hotel", "shop", "hospital", "civic"}, from = 60, to = 700, most = 12}) end
+    if again and not job and not C.active() then
+      local far = S.far(S.pos(me), again.from)
+      if far < 150 and not (vh.has("mission") and vh.mission() == true) then line("again", {left = "Before and after: " .. tostring(again.what), right = vh.units() == "imperial" and math.floor(far * 1.0936) .. " yd" or math.floor(far) .. " m"}) else line("again") end
+    elseif lines.again then line("again") end
     if not job then return end
     if not S.alive(me) or vh.has("mission") and vh.mission() == true then return endJob(false, 0, 0) end
     if now > job.till then say(job.o.client .. " did not wait any longer"); return endJob(false, 0, 0) end
     starStep(now, me)
     if job and job.ask and not C.active() then P.ask() end
-    if job then vh.task_line("photo", {left = job.o.client .. ": " .. text(job.o), right = math.max(0, (job.till - now) // 60000) .. " min"}) end
+    if job then line("photo", {left = job.o.client .. ": " .. text(job.o), right = math.max(0, (job.till - now) // 60000) .. " min"}) end
   end
   vh.on("job_ask", function()
     if vh.has("mission") and vh.mission() ~= false then return end
@@ -322,9 +396,17 @@ return function(vh, S, C)
     if #album == 0 then return end
     local items = {}
     for i = 1, math.min(20, #album) do items[i] = {kind = "text", text = album[i].what .. ": " .. P.line(album[i])} end
+    if #sides > 0 then
+      items[#items + 1] = {kind = "section", text = "Before and after"}
+      for i = 1, #sides do items[#items + 1] = {kind = "text", text = sides[i].what .. ", " .. tostring(sides[i].area) .. ": " .. P.side(sides[i])} end
+    end
     vh.emit("docs", {from = "photo-mode", list = {{id = "album", group = "Personal", name = "Photo album", sub = #album .. " pictures", items = items}}})
   end)
   vh.on("player_spawned", function() if job then endJob(false, 0, 0) end end)
-  function P.stop() if job then endJob(false, 0, 0) end P.endStar() end
+  function P.stop(why)                            -- why: as vh.on_stop says it
+    line("again")
+    if job then endJob(false, 0, 0, why == "load" or why == "undo" or why == "fresh") end
+    P.endStar()
+  end
   return P
 end

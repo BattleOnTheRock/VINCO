@@ -1,0 +1,277 @@
+# The brother who did not come home. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+# You are the one who looks for him and brings him back. He is a grown man, nobody hurts him in this story, and he lives at every end, unless something happens to him on the way home.
+story: The brother who did not come home
+about: Mateo opened the door to somebody he knew. Since then nobody has seen him.
+author: VINCØ
+minutes: 20
+call: ines, My brother has been gone since last night. His door was open and his phone lay on the table. The police say he is a grown man. Please come.
+
+person ines: Ines Varga, woman
+person mateo: Mateo Varga, man
+person curt: Curt Boyle, mechanic
+person dale: Dale Rusk, old_man
+person gil: Gil Moreau, bar_man
+person rook: The one at the door, crook
+
+place flat: hotel, 200 to 3500
+place bar: bar, 300 to 3500
+place yard: repair garage, 300 to 4000
+place hide: garage parking repair service, 500 to 4500
+
+thing van: The grey tow van
+thing phone: Mateo's phone
+
+clue cups: Two cups on the table, both half full. He let them in: it was somebody he knew.
+clue boots: Prints of work boots beside the door, with oil in them. Mateo wears trainers.
+clue message: The last message to Mateo, at ten past nine: come down, I have your money. It is from Curt.
+clue receipt: A receipt in his jacket: Dale Rusk has been paid back, all of it, a week ago.
+clue van: A grey tow van stood before the house at half past nine, with the engine running.
+clue curt_says: Curt says he was in bed at nine and has not seen Mateo for days.
+clue dale_says: Dale says that he and Mateo are quits.
+clue meals: Curt lives alone, and he fetches three meals from the bar every night.
+clue numbers: Mateo had noticed that Curt changes the numbers of stolen cars. He wanted to tell somebody.
+
+fact cups: found at flat, certain, about mateo
+fact boots: found at flat, certain, about curt
+fact message: found at flat, certain, about curt phone
+fact receipt: found at flat, certain, about dale
+fact van: seen at flat, likely, about van
+fact curt_says: said by curt, doubtful, about curt
+fact dale_says: said by dale, likely, about dale
+fact meals: seen at bar, certain, about curt
+fact numbers: said by gil, likely, about curt van
+
+fit: cups + boots = friend: Somebody with oil on the boots, whom Mateo asked in for a coffee.
+fit: dale_says + receipt = dale_true: Dale has his money. He has no reason to touch Mateo.
+lie: curt_says + van = curt_lied: Whoever sleeps at nine does not wait in a tow van at half past.
+
+suspect dale: Mateo had borrowed money from him.
+chance dale: Two strong men work for him.
+alibi dale: dale_says
+suspect curt if message: He owed Mateo money, and Mateo had begun to ask for it.
+chance curt if van: He is the one here with a grey tow van.
+alibi curt: curt_says
+
+[meet]
+talk ines at flat
+  He is twenty-eight and he never forgets to lock up. I have touched nothing. Something is wrong, I can feel it.
+  - Who would want to harm him? -> who
+  - Let me look at his room. -> room
+
+[who]
+talk ines at flat
+  He had borrowed money from Dale Rusk. And he works on cars with Curt, but Curt is a friend. He was the first who rang today.
+  - Let me look at his room. -> room
+
+[room]
+examine flat
+  The bed is made, the light is still on. Mind where you walk: the floor tells more than the shelves.
+  look floor, The floor beside the door: Prints of heavy boots with oil in the tread. They go in, and out again. -> clue boots
+  look table, The table: You step over the threshold to get there. Two cups, both half full, and no chair knocked over. -> clue cups, spoils floor
+  look jacket, His jacket on the hook: A folded piece of paper: Dale Rusk has got everything back. -> clue receipt
+  look window, The window: Locked from inside. Nobody came or left that way.
+  next: phone
+
+[phone]
+read 2 lines
+  His phone lies there with four messages from last night. The battery is nearly dead: there is time for two.
+  line Curt, 21:10: Come down, I have your money. -> clue message
+  line Ines, 22:40: Are you coming on Sunday?
+  line Gil, 18:20: You were right about those cars. Come by in person. -> clue numbers
+  line A pizza service: Two for the price of one, only today.
+  next: houses
+
+[houses]
+knock flat
+  Somebody in the house next door must have looked out of the window. In the evening people open.
+  hours: 16 to 23
+  door old_woman: Half past nine. A grey tow van, right before the door, and the engine running all the time. -> clue van
+  door man: I heard them on the stairs. Two people, and nobody was shouting.
+  door passer: I sleep with music on. Sorry.
+  next: hub
+
+[hub]
+choose
+  Where do you go now?
+  - To Dale, who lent him money -> dale
+  - To Curt, in the yard -> curt
+  - To Gil, in the bar -> gil
+  - Watch the door of the bar -> watch
+  - I know who it was -> accuse
+  - I do not get any further -> given_up
+
+[dale]
+talk dale at bar
+  I lend money, I do not collect people. We are quits, he and I. He even said thank you.
+  - Then I believe you, for now. -> hub, clue dale_says
+
+[curt]
+talk curt at yard
+  Terrible, that thing with Mateo. I was in bed at nine, and I have not seen him for days. If I can do anything?
+  - When did you see him last? -> curt2, clue curt_says
+  - I will let you know. -> hub
+
+[curt2]
+question curt at yard
+  Last week, I think. We had a beer. Why do you ask me that?
+  on message, You wrote to him at ten past nine: That was from the day before. The phone does that sometimes. Is there anything else?
+  on van, There was a tow van before his door: There are a hundred of them. Mine stood here all night.
+  on boots, There is oil on his floor: He works on cars, too. Look at your own shoes.
+  on numbers, He knew about the numbers: I do not know what you are talking about. And you should not talk about it either.
+  next: hub
+  patience: 2
+  shut: hub
+
+[gil]
+talk gil at bar
+  Mateo? He was here on Monday and hardly drank anything. He had seen something in that yard, and he did not know whom to tell.
+  - What had he seen? -> hub, clue numbers
+  - Thank you, that is all. -> hub
+
+[watch]
+watch bar for curt, 60 s, with dale
+  Somebody has been fetching a lot of food here since last night. Stay across the street and keep your eyes on the door.
+  finds: meals
+  next: hub
+  missed: missed
+
+[missed]
+choose
+  Somebody came out with a bag, and you did not see who.
+  - Try once more -> watch
+  - Leave it -> hub
+
+[accuse]
+accuse
+  Ines has asked them both to come. Dale looks at his watch, Curt looks at the floor. Who opened that door?
+  dale: -> wrong
+  curt: curt_lied + message -> broken
+  curt: curt_lied + meals -> broken
+  curt: friend + message -> broken
+  weak: weak
+  later: hub
+
+[wrong]
+choose
+  Dale lays the receipt on the table and says nothing at all. Ines looks at you. Time goes by, and Mateo is still out there.
+  - I was wrong. I look again. -> hub
+
+[weak]
+talk ines at flat
+  You may be right. But with that he only laughs, and then he warns the others.
+  - I will find more. -> hub
+  - I ask the neighbours again. -> houses, if not van
+  - It is all I have. -> given_up
+
+[broken]
+talk curt at yard
+  I only drove! He was going to talk about the cars. Two men have him, he gets his food, and nobody has touched him. An old place, near {hide}.
+  - You stay here. Ines is watching you. -> find
+
+[find]
+find hide, 40 m
+  Curt drew it on a napkin: a shutter that nobody has opened for years, and behind it a light. He said {hide}.
+  hint: Curt spoke of {hide}. It is a place for cars, not for people.
+  hint: Look for the name on your map, and go round the building on foot.
+  next: decide
+
+[decide]
+choose
+  Behind the shutter somebody coughs, and somebody else laughs. It is the right place. What do you do?
+  - Go in alone -> inside
+  - Call the police and stay near -> sirens
+  - Knock and talk to them -> bargain
+
+[inside]
+fight 2 rook at hide
+  You push the shutter up. Two of them, and behind them, on a chair beside a radio, Mateo.
+  won: loose
+  lost: beaten
+
+[beaten]
+choose
+  They throw you out on the street and pull the shutter down. They are nervous now. You hear them talk about leaving.
+  - Once more -> inside
+  - Call the police now -> sirens
+  - Leave it, before it gets worse -> given_up
+
+[sirens]
+wait hide, 40 s
+  They are on their way, without the siren, as you asked. Stay where you can see the shutter, and let nobody drive away.
+  next: loose_law
+
+[bargain]
+talk rook at hide
+  You are not the police. He saw numbers he should not have seen, that is all. We are gone tomorrow. So what do you want?
+  - Go today, and he has seen nothing. -> loose_deal, if numbers
+  - Give him to me, now. -> inside
+  - I will ask somebody else. -> decide
+
+[loose]
+talk mateo at hide
+  Is it over? I kept count of the songs on that radio. Four hundred and six. Is Ines all right?
+  - She is waiting for you. Come. -> home
+
+[loose_law]
+talk mateo at hide
+  They sat there and played cards when the door flew open. An officer gave me a blanket. Can I go home now?
+  - I take you there. -> home_law
+
+[loose_deal]
+talk mateo at hide
+  They just stood up and went. One of them even left me his sandwich. What did you say to them?
+  - That you have seen nothing. Come. -> home_deal
+
+[home]
+drive flat with mateo, quiet
+  He is pale and holds on to the door. Drive gently.
+  next: brave
+  failed: brave
+  dead: buried
+
+[home_law]
+drive flat with mateo, quiet
+  He looks out of the window as if he saw the town for the first time. Drive gently.
+  next: law
+  failed: law
+  dead: buried
+
+[home_deal]
+drive flat with mateo, quiet
+  He says nothing for three streets. Then he asks if they know where he lives. Drive gently.
+  next: silent
+  failed: silent
+  dead: buried
+
+[buried]
+end
+  You had found him, and he did not get home. Ines takes the key of his flat out of your hand and says nothing.
+  deed: -4
+
+[brave]
+end
+  Ines opens before he can ring. She holds on to him for a long time, and then to you. Curt has closed the yard and left town.
+  pay: 600
+  deed: 6
+  later: ines, 3 days, He sleeps with the light on, but he sleeps. He has a new lock and a new job. Come by when you are hungry.
+
+[law]
+end
+  Three people are in custody, and in the yard they find eleven cars that belong to others. Mateo tells them everything he knows.
+  pay: 400
+  deed: 5
+  news: A missing man is back home. Three people are in custody over stolen cars.
+  later: mateo, 3 days, I had to tell it four times, and each time it got smaller. Thank you for making the call.
+
+[silent]
+end
+  He is home, and that is what counts. But a grey tow van still drives through the town, and he looks up each time.
+  pay: 200
+  deed: 1
+  later: ines, 4 days, He does not go out in the evening any more. I am glad he is here. I only wish somebody had stopped them.
+
+[given_up]
+end
+  Two days later Mateo stands at the door, tired and hungry. They let him go when the cars were gone. He does not want to talk about it.
+  deed: -3
+  later: curt, 4 days, Heard he is back. So no harm done, right? Better for all of us if nobody asks any more questions.

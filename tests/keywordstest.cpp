@@ -1,5 +1,6 @@
 // The words for keys and the lines of a layer's key file (menu/key_words.h), a saved set (menu/gear_sets.h)
-// a file of texts (loadFile in menu/lang.h), and the player's small files that are read once (menu/kept_file.h).
+// a file of texts (loadFile in menu/lang.h), and the player's small files that are read once (menu/kept_file.h), with the lines of them
+// that their reader does not take (menu/kept_lines.h) and a saved build of the weapon workshop (menu/weapon_builds.h).
 //   keywordstest <empty folder> <source folder>
 #include <windows.h>
 
@@ -17,8 +18,11 @@
 #include "../menu/game_bridge_core.h"
 #include "../menu/gear_sets.h"
 #include "../menu/kept_file.h"
+#include "../menu/kept_lines.h"
 #include "../menu/key_words.h"
 #include "../menu/lang.h"
+#include "../menu/weapon_builds.h"
+#include "../menu/word_search.h"
 #include "support/check.h"
 
 namespace {
@@ -106,7 +110,98 @@ void sets() {
     check("set: and read again", vhgear::readSet(line, 5, s) && s.number == 3 && s.model == out.model && s.weapons == out.weapons && s.clothes.size() == 2 && s.clothes[0].from == out.clothes[0].from &&
                                      s.clothes[1].item == 0xB34B51F9u && s.clothes[1].pack == 7 && s.clothes[1].category == 3 && !s.clothes[1].from);
     check("set: one of an older version", vhgear::readSet("2|1|0000000A:0000000B:0000000C |", 5, s) && s.clothes.size() == 1 && !s.clothes[0].from);
+    // Hair and tattoos stand behind everything else, and a set without them is written as before.
+    out.looks = {{0x20, 1, 0x864B03AE, 0}};
+    const std::string withHair = vhgear::writeSet(out);
+    check("set: with hair", withHair == line + "|00000020:00000001:864B03AE " && vhgear::readSet(withHair, 5, s) && s.looks.size() == 1 && s.looks[0].item == 0x20 && s.looks[0].pack == 1 &&
+                                s.looks[0].category == 0x864B03AE && s.clothes.size() == 2, withHair);
+    check("set: a fault in the hair costs only that", vhgear::readSet("2|1|A:B:C |||D:E x:1:2 1:2:3:4 5:6:7 ", 5, s) && s.clothes.size() == 1 && s.looks.size() == 1 && s.looks[0].item == 5);
     check("set: a fault in the last part costs only that", vhgear::readSet("2|1|A:B:C D:E:F ||D:77 A A:xyz A:1:2 :5 99:5", 5, s) && s.clothes.size() == 2 && !s.clothes[0].from && s.clothes[1].from == 0x77);
+}
+
+// Lines a reader refuses stay in the file; a build of the weapon workshop; the parts of the looks file.
+void keptLines(const std::string& source) {
+    keptlines::Refused refused;
+    std::string text = "head\n";
+    refused.addTo(text);
+    check("refused: nothing noted, nothing added", text == "head\n" && refused.empty());
+    refused.note("3|not a model|x|"), refused.note("9|2|||"), refused.note(std::string(keptlines::Refused::kLongest + 1, 'x'));
+    refused.addTo(text);
+    check("refused: as they were, in their order, each with its end; a line without end is not carried along", text == "head\n3|not a model|x|\n9|2|||\n" && refused.size() == 2, text);
+    text.clear();
+    refused.addTo(text, [](std::string_view line) { return line.substr(0, 2) == "3|"; });
+    check("refused: what was saved since takes a line's place", text == "9|2|||\n", text);
+    for (std::size_t i = 0; i < 200; ++i) refused.note("more");
+    check("refused: not more than a file of rubbish", refused.size() == keptlines::Refused::kMost);
+    refused.clear();
+    check("refused: cleared", refused.empty());
+
+    using keptlines::IniLine;
+    const auto kind = [](std::string_view line) { return keptlines::iniLine(line, 6).kind; };
+    IniLine in = keptlines::iniLine("[3] \t", 6);
+    check("ini: the head of a part", in.kind == IniLine::head && in.number == 3);
+    check("ini: a head that is none of ours", kind("[7]") == IniLine::foreign && kind("[0]") == IniLine::foreign && kind("[x]") == IniLine::foreign && kind("[]") == IniLine::foreign &&
+                                                  kind("[3") == IniLine::foreign && kind("[-1]") == IniLine::foreign && kind("[3]x") == IniLine::foreign && kind("[99999999999]") == IniLine::foreign);
+    in = keptlines::iniLine("piece=1:2:a=b  ", 6);
+    check("ini: a key and its value, to the first sign", in.kind == IniLine::pair && in.key == "piece" && in.value == "1:2:a=b");
+    in = keptlines::iniLine("who=", 6);
+    check("ini: an empty value is one", in.kind == IniLine::pair && in.key == "who" && in.value.empty());
+    check("ini: neither", kind("no sign") == IniLine::other && kind("") == IniLine::other && kind("  ") == IniLine::other);
+
+    // A build as 1.0.0 wrote it, and what is no build.
+    wpbuilds::Build b;
+    check("build: a whole line", wpbuilds::readBuild("0x1B06D571|2|Quiet|0x0000000A:0x000000BB,0x0000000C:0x00000000", b) && b.weapon == 0x1B06D571u && b.place == 2 && b.name == "Quiet" &&
+                                     b.parts == std::vector<std::pair<uint32_t, uint32_t>>{{10, 0xBB}, {12, 0}});
+    const std::string line = wpbuilds::writeBuild(b);
+    check("build: as it is written", line == "0x1B06D571|2|Quiet|0x0000000A:0x000000BB,0x0000000C:0x00000000", line);
+    wpbuilds::Build again;
+    check("build: and read again", wpbuilds::readBuild(line, again) && again.weapon == b.weapon && again.place == b.place && again.name == b.name && again.parts == b.parts);
+    check("build: a long name is cut, a slot 0 is none", wpbuilds::readBuild("1B06D571|1|" + std::string(60, 'n') + "|0:5,A:5", again) && again.name.size() == wpbuilds::kLongestName && again.parts.size() == 1);
+    b.place = 77;
+    for (const char* no : {"", "0x1B06D571", "0x1B06D571|2|Quiet", "0|2|Quiet|A:B", "0x1B06D571|0|Quiet|A:B", "0x1B06D571|4|Quiet|A:B", "0x1B06D571|2|Quiet|", "0x1B06D571|2|Quiet|nothing",
+                           "0x1B06D571|2|a name | with a bar|A:B", "xyz|2|Quiet|A:B"})
+        check(std::string("build: \"") + no + "\" is none", !wpbuilds::readBuild(no, b) && b.place == 77);
+    uint32_t weapon = 0;
+    int place = 0;
+    check("build: whose line it is, also when it is no build", wpbuilds::readPlace("0x1B06D571|2|a name | with a bar|A:B", weapon, place) && weapon == 0x1B06D571u && place == 2 &&
+                                                                 !wpbuilds::readPlace("0x1B06D571|9|x|A:B", weapon, place) && !wpbuilds::readPlace("no bars", weapon, place));
+
+    // Who uses it: the weapon workshop and the character editor write back what they did not take, and a look names nobody unless its file does.
+    const auto code = [&source](const char* name) {
+        std::ifstream in(source + "/menu/" + name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const std::string guns = code("weapon_studio.inc"), looks = code("character_studio.inc"), sets = code("saved_sets.h");
+    const auto has = [](const std::string& where, const char* what) { return where.find(what) != std::string::npos; };
+    check("kept lines: the weapon builds", has(guns, "if (wpbuilds::readBuild(kept, x) && g_builds.size() < 600) g_builds.push_back(std::move(x));\n        else g_buildsRefused.note(kept);") &&
+                                               has(guns, "text += wpbuilds::writeBuild(b) + \"\\n\";\n    g_buildsRefused.addTo(text, ") && has(guns, "wpbuilds::readPlace(line, weapon, place) && std::any_of("));
+    check("kept lines: the looks, those of no look before the first one", has(looks, "if (!l) g_looksOther.note(line);") && has(looks, "!readLookLine(*l, in.key, in.value)) l->other.note(line);") &&
+                                                                              has(looks, "l.other.addTo(text);") && looks.find("g_looksOther.addTo(text);") < looks.find("for (int i = 0; i < kLooks; ++i) {\n        const Look& l = g_looks[i];\n        if (!l.used) continue;"));
+    check("kept lines: a look without a name of its owner gets none", has(looks, "(l.who.empty() ? \"\" : \"who=\" + l.who + \"\\n\")") && !has(looks, "l->who = value == \"Jason\" ? \"Jason\" : \"Lucia\""));
+    check("kept lines: the sets", has(sets, "return refused_.note(line);") && has(sets, "refused_.addTo(text, "));
+}
+
+// The search of the libraries and the inspector: every word, in any order, in any of a thing's texts.
+void wordSearch(const std::string& source) {
+    using wordsearch::finds;
+    using wordsearch::wordsOf;
+    check("search: the words, small", wordsOf("  Red  TRUCK ") == std::vector<std::string>{"red", "truck"} && wordsOf("   ").empty() && wordsOf("").empty());
+    check("search: nothing typed finds everything", finds(wordsOf(""), {"Banshee"}) && finds(wordsOf(" "), {}));
+    check("search: one word, a part of one, capitals do not count", finds(wordsOf("bansh"), {"Banshee", "", "sports"}) && finds(wordsOf("SPORT"), {"Banshee", "", "sports"}));
+    check("search: two words in any order", finds(wordsOf("red truck"), {"Truck, red"}) && finds(wordsOf("truck red"), {"Truck, red"}));
+    check("search: the words may stand in different texts of the thing", finds(wordsOf("police 4 seats"), {"Cruiser", "", "Emergency: police", "seats 4", "0x00AB"}));
+    check("search: what was found as one piece before is found now", finds(wordsOf("e c"), {"police car"}) && finds(wordsOf("0x00ab"), {"Cruiser", "0x00AB"}));
+    check("search: one word that is nowhere", !finds(wordsOf("police boat"), {"Cruiser", "Emergency: police", "seats 4"}) && !finds(wordsOf("x"), {}));
+    check("search: with and without the marks of a letter", finds(wordsOf("\xC3\xA4rmel"), {"\xC3\x84rmelhemd"}) && finds(wordsOf("armel hemd"), {"\xC3\x84rmelhemd"}) &&
+                                                               finds(wordsOf("\xC3\x84RMEL"), {"\xC3\xA4rmelhemd"}));
+    const auto code = [&source](const char* name) {
+        std::ifstream in(source + "/menu/" + name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const std::string library = code("catalogue_view.inc"), inspector = code("inspect_studio.inc");
+    check("search: the library pages", library.find("wordsearch::finds(typed, {record.model_name, record.user_name, record.model_class, record.traits, record.model_hash})") != std::string::npos &&
+                                           library.find("containsInsensitive(") == std::string::npos);
+    check("search: the inspector looks into the class and the facts, too", inspector.find("+ c.sub + \" \" + r.model_class + \" \" + r.traits));") != std::string::npos);
 }
 
 void texts(const std::filesystem::path& folder) {
@@ -190,10 +285,21 @@ void kept(const std::filesystem::path& folder, const std::string& source) {
         }
     }
 }
+
+// Which actions of a layer's key file sit on a key: asked when the player gives that key to a row of the menu.
+void onAKey() {
+    using vhkeywords::actionsOn;
+    const std::string file = "\xEF\xBB\xBF" "DpadUp = Up, 1 ; the phone\r\n# B = 1\r\n[keys]\r\nSprint=Space\r\n  Dpad Up  = 1\r\nB = Backspace, 1, Mouse2\r\nnothing here\r\nA = \r\n= 1\r\nX = 1";
+    const auto one = actionsOn(file, '1');
+    check("on a key: every action that has it, as the file writes it, in its order", one == std::vector<std::string>({"DpadUp", "Dpad Up", "B", "X"}), std::to_string(one.size()));
+    check("on a key: a note, a heading and a line without a name are none", actionsOn(file, VK_SPACE) == std::vector<std::string>({"Sprint"}) && actionsOn("; B = 1\n", '1').empty());
+    check("on a key: a key nobody has, no key, an empty file", actionsOn(file, 'Q').empty() && actionsOn(file, 0).empty() && actionsOn("", '1').empty());
+    check("on a key: the same action twice is said once", actionsOn("B = 1\nB = 1, 2\n", '1').size() == 1);
+}
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) return std::printf("usage: keywordstest <empty folder> <source folder>\n"), 2;
-    words(), lines(), actions(), sets(), texts(argv[1]), kept(argv[1], argv[2]);
+    words(), lines(), actions(), sets(), keptLines(argv[2]), wordSearch(argv[2]), onAKey(), texts(argv[1]), kept(argv[1], argv[2]);
     return vtest::finish("keywordstest");
 }

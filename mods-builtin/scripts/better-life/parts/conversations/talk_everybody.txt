@@ -22,12 +22,12 @@
 >~ [fishing/fisher] Are they biting? | once mood+1 what=chat -> fish
 >~ [sitting/leaning] Comfortable? | once what=chat -> rest
 >~ [trouble] What's going on over there? | once what=chat -> trouble
-> [bumped/insulted/threatened/aimed/honked/robbed/dislikes] I'm sorry about that | what=sorry -> sorry
+> [bumped/insulted/threatened/aimed/held/honked/robbed/dislikes] I'm sorry about that | what=sorry -> sorry
 > [along] Wait here a minute | -> wait
 > [along] That's it, thanks for coming along | do=part what=away -> bye
-> Ask something | -> ask
+> [!shaken] Ask something | -> ask
 > Offer something | -> offer
-> Say something nice | -> nice
+> [!shaken] Say something nice | -> nice
 > [badge !police !along] Police business | -> duty
 > Provoke them | danger -> provoke
 > I have to go | -> bye
@@ -293,6 +293,8 @@ walked | That was fun. My feet disagree | say=bye end
 * | Listen, I have to go | do=leave end
 easy | It was nice, but I'm late already | do=leave say=bye end
 hot | Enough talk. I've got things to do | do=leave end
+shaken | Can I go now? Please? | do=leave end
+shaken hot | I'm leaving now. Shoot me or don't | do=leave end
 nervous | I really should go now | do=leave end
 chatty | I could go on for hours. But I can't. Bye! | do=leave say=bye end
 works | Back to work. Somebody's watching | end
@@ -302,6 +304,8 @@ mood>=2 | I have to go. But let's do this again! | do=leave say=bye end
 * | Okay... bye, then
 hot | Unbelievable
 nervous | Was it something I said?
+shaken | ...Is it over? I think it's over
+shaken hot | Yeah, you'd better go
 chatty | Hey, I wasn't finished!
 old | No manners
 tourist | Everybody's in such a hurry here

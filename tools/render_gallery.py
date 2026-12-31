@@ -35,7 +35,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 from shared import install_menu, renderer_said, unlink_pages  # noqa: E402
 LIBRARY_FILES = ["VINCO_Catalog.tsv", "VINCO_ModelTraits.tsv", "VINCO_Candidates.tsv"]
 WIDTH = 1600  # gallery pictures: 1600 x 900 WebP
-LIBRARY, SCREENS = "Library", ["Sets", "Check and tools"]  # MODS while SETTINGS > Menu > Mod library is on New (menu/mod_library.inc)
+LIBRARY, SCREENS = "Library", ["Order of loading", "Profiles", "Made for other loaders", "Check and tools"]  # MODS while SETTINGS > Menu > Mod library is on New (menu/mod_library.inc)
+LAST_LEFT, SEARCH = "Classic view of this page", "Search mods"
 HEADINGS = {"Spawn": "People & animals"}  # tabs whose page has another heading
 
 GALLERY = ROOT / "docs" / "gallery-1.0"
@@ -189,6 +190,7 @@ def prepare(run, library_data, asi):
         shutil.rmtree(run)
     files = [library_data / name for name in LIBRARY_FILES] if library_data else []
     menu = install_menu(run, ROOT, asi, [f for f in files if f.is_file()])
+    (menu / "VINCO_Theme.ini").write_text("look=1\nlooks=3\n")  # what is read here from the texts of a page is their order in the look Studio
     (menu / "VINCO_Launch.ini").write_text("lang=en\nshow=0\nsetup=1\n")
     return menu
 
@@ -198,21 +200,27 @@ def heading(texts):
     return texts[texts.index("CLOSE MENU") + 1] if "CLOSE MENU" in texts[:-1] else ""
 
 
+def shown(texts):
+    """What the middle of the mod library shows: the text after the last button of its left side, the search field of a list or the heading of a screen."""
+    return texts[texts.index(LAST_LEFT) + 1] if LAST_LEFT in texts[:-1] else ""
+
+
 def library_views(texts):
     """The views NUM 9 goes through on MODS, from the texts of the first: all mods, each category that has some, then the screens.
     [(name, how many mods the view lists, None for a screen)]"""
-    if heading(texts) != LIBRARY or "Every category" not in texts or "BUNDLES" not in texts:
+    if not shown(texts).startswith(SEARCH) or "Categories" not in texts or "As one mod" not in texts:
         return []
-    at = texts.index("Every category")
-    names = texts[at:texts.index("BUNDLES", at)]
+    at = texts.index("Categories") + 1
+    names = texts[at:texts.index("As one mod", at)]
     counts = [int(n.replace(",", "")) if n.replace(",", "").isdigit() else 0 for n in names[1::2]]
     return [(LIBRARY, counts[0])] + [(n, c) for n, c in zip(names[2::2], counts[1:])] + [(n, None) for n in SCREENS]
 
 
 def shows_view(texts, name, mods):
-    """Whether a page of the mod library shows this view: an open screen has its name twice (in the list on the left and over it), a list says how many."""
-    screen = [s for s in SCREENS if texts.count(s) > 1]
-    return heading(texts) == LIBRARY and (screen == [name] if mods is None else not screen and mods > 0 and f"{mods} mod{'s' * (mods != 1)}" in texts)
+    """Whether a page of the mod library shows this view: a screen has its name as heading, a list says how many."""
+    if mods is None:
+        return shown(texts) == name
+    return shown(texts).startswith(SEARCH) and mods > 0 and f"{mods} mod{'s' * (mods != 1)}" in texts
 
 
 def main():
@@ -266,7 +274,8 @@ def main():
             sys.exit("render_gallery: MODS shows no mod library with mods in it")
         if views:
             views_of_mods, mods_pages = views, f"page_{g:02d}_"
-        for p, label in enumerate([v[0] for v in views] or [labels.get(i, i) for i in ids], start=1):
+        extra = ["Mod tests"] if group == "SETTINGS" and (out / f"page_{g:02d}_{len(ids) + 1:02d}.png").is_file() else []  # vhrt::showTab: always there, beside the tabs of the list
+        for p, label in enumerate([v[0] for v in views] or [labels.get(i, i) for i in ids] + extra, start=1):
             for suffix in ("", "_ws"):
                 png = out / f"page_{g:02d}_{p:02d}{suffix}.png"
                 if not png.is_file():

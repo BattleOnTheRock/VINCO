@@ -9,7 +9,7 @@ struct RescueRun {
     bool parts = false;                                 // Better Life runs with a copy of your settings (partsOn)
     bool sick = false, soft = false;                    // the ambulance is being tried; god mode is off for it
     bool regen = false;
-    int health = 0, most = 0, low = 0, met = -1;        // before, the most there is, lowered to, when they began with you
+    int health = 0, most = 0, low = 0, met = -1, helped = -1;        // before, the most there is, lowered to, when they began with you
     Vehicle car{};
     float nearest = 1e9f;
     std::string last;
@@ -81,6 +81,7 @@ void addRescue() {
     once("rescue: the parts", [] {  // 2026-12-24: with your own settings the part was off and nothing of this was tried
         g_rescue = RescueRun{}, g_rescue.parts = true;
         if (const std::string why = partsOn({"Phone apps", "Injuries", "City services"}); !why.empty()) line("rescue: " + why);
+        modToggle("Better Life", "Needs", false);  // thirst takes 1 % every 4 s: on 2026-12-28 it took 14 of the 120 before the test looked
     });
     wait(3000, "rescue: the parts start");
     once("rescue: ready", [] {
@@ -125,12 +126,13 @@ void addRescue() {
         if (!r.on || !r.sick || rescueDanger()) return true;
         rescueLook(false, "Ambulance", t);
         const int now = ENTITY::GET_ENTITY_HEALTH(me());
-        const bool better = now * 100 >= r.most * 55 && now > r.met + r.most / 20, busy = r.last == "looks after you";
+        if (r.helped < 0 && now * 100 >= r.most * 55 && now > r.met + r.most / 20) r.helped = now;  // looked at when it happens, not when they have left
+        const bool better = r.helped >= 0, busy = r.last == "looks after you";
         if (t < 58000 && (busy || (!better && !r.last.empty()))) return false;
         result(r.real ? PASS : FAIL, "Ambulance: a real one came", r.came ? fmt("its nearest was %.0f m from you", r.nearest) : std::string("none was seen; the lines \"city: ambulance:\" of the log say why"));
         // well again before they were there: that was the game's own healing, not theirs
         const bool alone = r.met * 100 >= r.most * 90;
-        result(alone ? LOOK : better ? PASS : FAIL, "Ambulance: you are better", fmt("health lowered to %d, %d when they began, %d now, of %d", r.low, r.met, now, r.most));
+        result(alone ? LOOK : better ? PASS : FAIL, "Ambulance: you are better", fmt("health lowered to %d, %d when they began, %d by their help, %d now, of %d", r.low, r.met, r.helped, now, r.most));
         return rescueWell(), true;
     });
     wait(9000, "rescue: they get back in");

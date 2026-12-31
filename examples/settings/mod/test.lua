@@ -1,0 +1,41 @@
+-- Test of the example "settings". Runs without the game: docs/mod-tests.md.
+T.case("what stands there at first", function()
+  local cfg = T.need("cfg")
+  T.ok("the defaults", cfg.line == false and cfg.name == "Nobody" and cfg.side == "home" and cfg.pause == 15, vh.json.encode({cfg.name, cfg.side, cfg.pause}))
+  T.ok("no line at the top", T.task("clock") == nil, tostring(T.task("clock")))
+end)
+
+T.case("a row changes the value, and the rows that belong to it come", function()
+  T.ok("the name is hidden", T.row("Your name") == nil, "")
+  T.toggle("Line at the top", true)
+  T.wait(1100)
+  T.ok("the line stands there", (T.task("clock") or ""):find("Nobody", 1, true) ~= nil, tostring(T.task("clock")))
+  T.choose("You are", 2)
+  T.ok("the value is the word, not the number", T.need("cfg").side == "guest", tostring(T.need("cfg").side))
+  T.toggle("Line at the top", false)
+  T.wait(1100)
+  T.ok("and goes", T.task("clock") == nil, tostring(T.task("clock")))
+end)
+
+T.case("the mod may set one, too", function()
+  local cfg = T.need("cfg")
+  cfg.pause = 30
+  T.ok("the value is there at once", cfg.pause == 30, tostring(cfg.pause))
+  T.ok("a value that does not fit is an error", not pcall(function() cfg.side = "nowhere" end), "")
+  cfg.pause = 15
+end)
+
+T.case("the reminder comes after the pause", function()
+  T.slide("Pause between two", 5)
+  T.toggle("Reminder runs", true)
+  T.wait(1100)
+  local left = T.need("next_at") - vh.ticks()
+  T.ok("five minutes to go", left > 298000 and left <= 300000, tostring(left))
+  T.set("next_at", vh.ticks() + 5000)            -- so that nobody has to wait for them
+  T.mark()
+  T.wait(3000)
+  T.ok("not yet", not T.told("Take a break"), T.notices())
+  T.wait(3500)
+  T.ok("then it comes", T.told("Take a break, Nobody"), T.notices())
+  T.toggle("Reminder runs", false)
+end)

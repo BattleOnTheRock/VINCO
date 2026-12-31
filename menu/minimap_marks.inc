@@ -34,6 +34,7 @@ void minimapThings(std::vector<MapThing>* out) {
         MapThing t;
         t.key = 0x8000000000000000ull | static_cast<uint32_t>(l.id), t.on = l.on, t.at.read = {l.at.x, l.at.y}, t.z = l.at.z;
         t.sign.what = mm::MARK, t.sign.colour = mapColour(l.modifier), t.sign.icon = mapSymbol(l.icon);
+        t.sign.stays = l.own;  // yours: it may wait at the edge
         out->push_back(std::move(t));
     }
 }

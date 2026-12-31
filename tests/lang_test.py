@@ -47,7 +47,7 @@ for code in ("de", "es"):
     seen = {}
     for n, line in enumerate(text.split("\n"), 1):
         line = line.rstrip("\r")
-        if n > 1 and re.match(r"#(?! ).* => ", line):  # "#:# left => ..." is read as a note: it has to start with \#
+        if n > 1 and re.match(r"#.* => ", line):  # "# of # sides => ..." is read as a note: it has to start with \#
             problems.append(f"{code}:{n}: starts with # and is never used, write \\#: {line[:80]}")
         if not line.strip() or line.startswith("#"):
             continue
@@ -203,9 +203,9 @@ for text in ("waiting there", "south gate", "talk there", "sedan_a|coupe_b"):
 if cov.behind(snippet) != {"say": "Work: "}:
     problems.append(f"tools/lang_coverage.py: a function with a head is read as {cov.behind(snippet)}")
 # And in the mods themselves: the texts that were missed, by the file they stand in.
-for file, kind, text in (("pet", "mod notification", "{}: heel"), ("better-life/parts/economy", "mod notification", "{}: ${} paid"), ("better-life/parts/economy", "mod text", "{}, late"),
+for file, kind, text in (("pet", "mod notification", "{}: heel"), ("better-life/parts/economy", "mod notification", "{}: ${} paid, ${} open"), ("better-life/parts/economy", "mod text", "{}, late"),
                          ("better-life/parts/economy", "mod notification", "Economy: day #. In $#, out $#, open bills $#. investments {}$#"),
-                         ("better-life/parts/home", "mod notification", "Sleeping {} ..."), ("better-life/parts/street-race", "mod notification", "RECORDING  # checkpoints"),
+                         ("better-life/parts/home", "mod notification", "Sleeping {} ..."), ("street-race", "mod notification", "RECORDING  # checkpoints"),
                          ("better-life/parts/route-arrows", "mod notification", "Route arrows: only near turns"), ("better-life/parts/city-traffic", "mod value", "Polite"), ("crew", "mod value", "Attack")):
     if not any(t.file == f"mods-builtin/scripts/{file}/main.lua" and t.kind == kind and t.text == text for t in texts):
         problems.append(f"tools/lang_coverage.py does not count {text!r} of {file} as {kind}")
@@ -251,6 +251,25 @@ for code, table in tables.items():
         shown = table.find(t.text)[0] or t.text
         if len(shown) > max(VALUE, len(t.text)):
             problems.append(f"{code}: too long for its box ({len(shown)} characters): {t.text!r} => {shown!r}")
+
+# A list a mod draws itself has a box of its own: the longest line of the keys for furnishing stood out of it in German until 2026-12-31.
+font = (ROOT / "menu" / "font_widths.h").read_text(encoding="utf-8")
+ascii_, latin = ([int(n) for n in re.search(rf"{name}\[\d+\] = \{{(.*?)\}}", font, re.S)[1].split(",")] for name in ("kAdvAscii", "kAdvLatin"))
+def wide(s, size):  # as a share of a 16:9 window; SIZE is one of its height
+    return sum(ascii_[ord(c) - 32] if " " <= c <= "~" else latin[ord(c) - 160] if "\u00a0" <= c <= "\u00ff" else 200 for c in s) / 200 * size * 9 / 16
+edit = (ROOT / "mods-builtin/scripts/better-life/parts/home/decor_edit.lua").read_text(encoding="utf-8")
+keys = re.findall(r'\{"([^"]+)", "([^"]+)"\}', edit[edit.index("local HELP = "):edit.index("local function draw(now)")])
+box = re.search(r"vh\.draw_rect\(([\d.]+), [\d.]+, ([\d.]+), 0\.026 \* #HELP", edit)
+drawn = re.search(r"vh\.draw_text\(l\[1\], ([\d.]+), [^,]+, ([\d.]+),.*?vh\.draw_text\(tr\(l\[2\]\), ([\d.]+), [^,]+, ([\d.]+)", edit)
+if len(keys) < 10 or not box or not drawn:
+    problems.append("decor_edit.lua: the list of the keys is no longer read")
+else:
+    left, size, right, size2 = map(float, drawn.groups())
+    end = float(box[1]) + float(box[2])
+    for code, table in ({"en": None} | tables).items():
+        said = lambda s: s if table is None else table.find(s)[0] or s
+        problems += [f"{code}: decor_edit.lua: {said(k)!r} runs into the words beside it" for k, _ in keys if left + wide(said(k), size) > right - 0.002]
+        problems += [f"{code}: decor_edit.lua: {said(t)!r} runs out of the box" for _, t in keys if right + wide(said(t), size2) > end - 0.004]
 
 print("; ".join(report))
 if problems:

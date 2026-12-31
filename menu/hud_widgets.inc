@@ -36,7 +36,7 @@ void moneyRead() {
     if (g_mo.bank >= 0 && bank >= 0 && bank != g_mo.bank) g_mo.until = now + 6000;
     static std::deque<std::pair<ULONGLONG, int64_t>> gains;  // of the last minute
     static Ped who;
-    const Ped p = me();
+    const Ped p = meNow();
     const int64_t gain = g_mo.cash >= 0 && cash > g_mo.cash ? cash - g_mo.cash : 0;
     while (!gains.empty() && now - gains.front().first > 60000) gains.pop_front();
     if (gain) gains.push_back({now, gain});
@@ -85,6 +85,7 @@ void drawMoney(bool preview) {
     const ULONGLONG now = GetTickCount64();
     if (!appear(W_MONEY, preview || g_moneyWidget != 1 || now < g_mo.until)) return;
     MoneyState st = g_mo;
+    const int64_t cash = preview ? 12450 : st.cash;  // where the amount ends: on the way there the room beside it would change
     if (preview) st.cash = 12450, st.bank = 86300, st.delta = 250, st.deltaUntil = now + 1000, st.raid = 1840, st.bag = 0, st.safe = false;
     else {  // the amounts count up or down to the new ones (2026-12-22)
         stirOn(W_MONEY, W_MONEY, static_cast<double>(st.cash) + static_cast<double>(st.bank) * 0.5, 0.4);
@@ -100,6 +101,13 @@ void drawMoney(bool preview) {
     w = kMoW, h = kMoH + (loot > 0 ? kMoLoot : 0.f);
     const bool change = now < st.deltaUntil && st.delta != 0;
     const uint32_t tone = change ? (st.delta > 0 ? 0x7CF0B4FF : 0xFF6B6BFF) : 0;
+    if (modern()) {
+        md::Money is;
+        is.cash = moneyText(st.cash), is.most = moneyText(std::max(cash, st.cash)), is.account = moneyText(st.bank), is.change = change ? st.delta : 0;
+        is.push = preview || !change ? 0.f : after(st.deltaUntil - 4000, 420.f), is.safe = st.safe;
+        if (loot > 0) is.loot = moneyText(loot), is.lootWord = st.safe ? "Loot, safe" : st.bag > 0 && !st.raid ? "In the bag" : "Loot";
+        return md::money(x, y, w, h, is);
+    }
     if (styled()) wCard(x, y, w, h, 0.010f, tone);
     else wGlass(x, y, w, h, tone);
     const float in = 0.0075f;
@@ -108,14 +116,15 @@ void drawMoney(bool preview) {
     wText(moneyText(st.cash).c_str(), x + w - in, y + 0.0050f - (size - 0.0205f) * 0.7f, size, push > 0.f ? blend(0xF2F5F8FF, tone, push) : 0xF2F5F8FF, 2);
     if (change) {  // for a few seconds what was just paid or earned, in the place of the word; the bank stays below
         const std::string d = (st.delta > 0 ? "+" : "-") + moneyText(st.delta > 0 ? st.delta : -st.delta);
-        wText(d.c_str(), x + in - 0.0080f * push, y + 0.0090f, 0.0125f, fade(tone, 1.f - 0.8f * push), 0);
-    } else wText("Wallet", x + in, y + 0.0095f, 0.0115f, 0xAEB6C2FF, 0);
+        const float room = vhwords::roomBeside(w - 2 * in, moneyText(std::max(cash, st.cash)), 0.0205f * 1.10f);  // beside the amount at its largest, or it would change with it
+        wBeside(d, x + in - 0.0080f * push, y + 0.0090f, 0.0125f, fade(tone, 1.f - 0.8f * push), 0, room, true);
+    } else wBeside("Wallet", x + in, y + 0.0095f, 0.0115f, 0xAEB6C2FF, 0, vhwords::roomBeside(w - 2 * in, moneyText(st.cash), 0.0205f));
     wText(moneyText(st.bank).c_str(), x + w - in, y + 0.0300f, 0.0135f, 0xC9D1DBFF, 2);
-    wText("Bank", x + in, y + 0.0310f, 0.0115f, 0xAEB6C2FF, 0);
+    wBeside("Bank", x + in, y + 0.0310f, 0.0115f, 0xAEB6C2FF, 0, vhwords::roomBeside(w - 2 * in, moneyText(st.bank), 0.0135f));
     if (loot > 0) {  // amber while it can still be lost, mint once the stars are gone
         const uint32_t c = st.safe ? 0x7CF0B4FF : 0xFFC45AFF;
         wText(moneyText(loot).c_str(), x + w - in, y + 0.0300f + kMoLoot, 0.0135f, c, 2);
-        wText(st.safe ? "Loot, safe" : st.bag > 0 && !st.raid ? "In the bag" : "Loot", x + in, y + 0.0310f + kMoLoot, 0.0115f, c, 0);
+        wBeside(st.safe ? "Loot, safe" : st.bag > 0 && !st.raid ? "In the bag" : "Loot", x + in, y + 0.0310f + kMoLoot, 0.0115f, c, 0, vhwords::roomBeside(w - 2 * in, moneyText(loot), 0.0135f));
     }
 }
 
@@ -140,7 +149,7 @@ void streetRead() {
     static ULONGLONG next = 0;
     static int logs = 0;
     const ULONGLONG now = GetTickCount64();
-    const Ped p = me();
+    const Ped p = meNow();
     if (now < next || !p.valid()) return;
     next = now + 500;
     const Vector3 at = ENTITY::GET_ENTITY_COORDS(p, FALSE);
@@ -172,6 +181,11 @@ void drawStreetLine(float x, float y, float k, bool preview) {
     const std::string top = preview ? "Shore Dr  /  5th St" : g_street.top(), below = preview ? "Ocean Beach, Vice Beach" : g_street.below();
     const Style was = g_style;
     g_style.op *= k, g_style.text *= k;
+    if (modern()) {
+        md::street(x + kCoW / 2, y, vhlang::tr(top), vhlang::tr(below), !compassTape(), preview ? 0.f : after(g_street.changed, 900.f));
+        g_style = was;
+        return;
+    }
     const float in = 0.0090f, most = kCoW - 2 * in, h = below.empty() ? 0.0215f : kStH;
     // The road is a little larger for a moment when it changes; two long names together get smaller instead of leaving the card.
     float size = 0.0165f * (1.f + (preview ? 0.f : 0.16f * after(g_street.changed, 900.f)));
@@ -202,8 +216,8 @@ void drawCompass(bool preview) {
     if (!preview && tape) {
         const float yaw = CAM::GET_GAMEPLAY_CAM_ROT(2).z * (g_rotUnits == 1 ? 1.f : 57.29578f);
         bearing = std::fmod(720.f - yaw, 360.f);
-        hours = CLOCK::GET_CLOCK_HOURS(), minutes = CLOCK::GET_CLOCK_MINUTES();
-        const Ped p = me();
+        if (homes().clockInCompass) hours = clockNow().hours, minutes = clockNow().minutes;  // drawn only then
+        const Ped p = meNow();
         if (g_nav.on && p.valid()) {
             const Vector3 at = ENTITY::GET_ENTITY_COORDS(p, FALSE);
             mark = std::fmod(std::atan2(g_nav.dest.x - at.x, g_nav.dest.y - at.y) * 57.29578f + 360.f, 360.f);
@@ -228,6 +242,17 @@ void drawCompass(bool preview) {
     drawStreetLine(x, tape ? y + kCoH + kStGap : y, line, preview);
     if (!tape) return;
     w = kCoW, h = kCoH;
+    if (modern()) {
+        md::Compass is;
+        is.bearing = bearing, is.mark = mark, is.marked = haveMark;
+        if (haveMark) is.far_ = navDistance(wayTo);
+        if (homes().clockInCompass) {
+            char at[8];
+            snprintf(at, sizeof(at), "%02d:%02d", std::clamp(hours, 0, 23), std::clamp(minutes, 0, 59));
+            is.clock = at;
+        }
+        return md::compass(x, y, w, is);
+    }
     if (pulse()) {  // no box: a dark band that runs out to both sides, a fine line under it
         for (const bool right : {false, true}) {
             const float from = right ? x + w / 2 : x;
@@ -246,7 +271,11 @@ void drawCompass(bool preview) {
         const bool named = d % 45 == 0, main = d % 90 == 0;
         const float th = main ? 0.0075f : named ? 0.0055f : 0.0035f;
         wRect(px - 0.00035f, y + 0.0045f, 0.0007f, th, fade(d == 0 ? 0xFF6B6BFF : ink, k * (named ? 1.f : 0.55f)));
-        if (named) wText(kNames[d / 45], px, y + 0.0125f, main ? 0.0150f : 0.0115f, fade(d == 0 ? 0xFF6B6BFF : main ? ink : soft, k), 1);
+        if (named) {
+            const std::string point = vhwords::point(kNames[d / 45], [](const std::string& s) { return vhlang::tr(s); });
+            const vhlang::AsItIs plain;  // "NO" is north-east here, and no answer
+            wText(point.c_str(), px, y + 0.0125f, main ? 0.0150f : 0.0115f, fade(d == 0 ? 0xFF6B6BFF : main ? ink : soft, k), 1);
+        }
     }
     if (haveMark) {  // the waypoint: a mark on the tape, held at the edge while it is out of view (2026-12-22: larger)
         const float off = std::clamp(compassWrap(mark - bearing), -span, span), px = cx + off / span * tapeW / 2;
@@ -313,6 +342,9 @@ void mirrorRays(const Vehicle& mine) {
     const ULONGLONG now = GetTickCount64();
     if (g_mi.next == 0) {
         if (now - roundAt < 120) return;
+        // While the car stands, the walls and posts behind it stay where they are: a round every 1.5 s then (a gate that opens, something
+        // that loads late) instead of six a second, each of them twenty to forty rays the game has to follow through the world at once.
+        if (now - roundAt < 1500 && ENTITY::GET_ENTITY_SPEED(mine) < 0.25f) return;
         roundAt = now;
     }
     // From a point 1.2 m behind the middle of the car, Z above it, backwards at ANGLE; rising a little, so that the road is no wall.
@@ -370,6 +402,21 @@ void mirrorRoad(const Vehicle& mine) {
     if (!std::isfinite(mid) || std::fabs(a.z) > 6.f || std::fabs(a.y) > 60.f) return;
     g_mi.road = true, g_mi.mid = mid, g_mi.bend = bend;
 }
+// What you drive, unless it flies: up there a mirror shows nothing but sky, and a helicopter drifting backwards is no car reversing.
+Vehicle roadVehicle() {
+    static Vehicle last;
+    static bool flies = false;
+    const Vehicle v = wheelNow();
+    if (!(v == last)) {
+        last = v, flies = false;
+        if (v.valid()) {
+            const uint64_t model = ENTITY::GET_ENTITY_MODEL(v);
+            const vhmore::Craft craft = vhmore::craftOf(model, g_catalogLogger ? g_catalogLogger->Describe("vehicle", "spawn_key64", model).modelClass : std::string());
+            flies = craft == vhmore::Craft::helicopter || craft == vhmore::Craft::plane;
+        }
+    }
+    return flies ? Vehicle{} : v;
+}
 void mirrorRead(const Vehicle& mine) {
     const int look = mirrorLook();
     if (look == 0) mirrorRays(mine);
@@ -379,7 +426,7 @@ void mirrorRead(const Vehicle& mine) {
     if (look == 0 || look == 2) mirrorRoad(mine);
     g_mi.cars.clear(), g_mi.people.clear();
     std::vector<Entity> raw;
-    nearbyListOf(me(), raw, false);
+    nearbyListOf(meNow(), raw, false);
     static const bool hasSiren = nativeExists(0x2BD8340A7E0612F6ull) != FALSE;
     const float heading = headingDeg(mine);
     for (const Entity& e : raw) {
@@ -402,7 +449,7 @@ void mirrorRead(const Vehicle& mine) {
     std::sort(g_mi.cars.begin(), g_mi.cars.end(), [](const Behind& a, const Behind& b) { return a.back > b.back; });  // the nearest drawn last
     if (look) return;
     raw.clear();
-    nearbyListOf(me(), raw);
+    nearbyListOf(meNow(), raw);
     static const uint32_t kCoats[6] = {0xB8604CFF, 0x4C6FB8FF, 0xC9B060FF, 0x5E9A72FF, 0x9A6FB0FF, 0xC8CCD4FF};
     for (const Entity& e : raw) {
         if (!e.valid() || !ENTITY::DOES_ENTITY_EXIST(e) || PED::IS_PED_IN_ANY_VEHICLE(e, FALSE, FALSE, FALSE)) continue;
@@ -412,6 +459,7 @@ void mirrorRead(const Vehicle& mine) {
         if (g_mi.people.size() >= 10) break;
     }
 }
+#include "../hook/mirror_math.h"
 // The real glass is an object in the world: where your own car stands before it, it cannot be seen. Then it hangs at the top
 // centre until the widget gets another place (real_mirror.inc).
 bool g_mirrorLifted = false;
@@ -427,6 +475,9 @@ void mirrorBox(float& x, float& y, float& w, float& h) {
         if (h > most) w *= most / h, h = most;
     }
     if (g_mirrorLifted && (g_mirrorLook != 0 || ::g_arrange || g_place[W_MIRROR].x != g_mirrorLiftedFrom.x || g_place[W_MIRROR].y != g_mirrorLiftedFrom.y)) g_mirrorLifted = false;
+    // A place in the lower half: your own car hid the glass there or did not, so it hung below in one car and at the top in the next one
+    // (reported on 2026-12-30). The real glass hangs at the top in all of them; the drawn ones stand where you put them.
+    if (g_mirrorLook == 0 && !::g_arrange && placed(W_MIRROR) && vhmirror::belongsUp(g_place[W_MIRROR].y, h)) g_mirrorLifted = true, g_mirrorLiftedFrom = g_place[W_MIRROR];
     const vhlayout::Spot at = spotNow(W_MIRROR, w, h, !g_mirrorLifted);
     x = at.x, y = at.y;
     if (!g_mirrorLifted || g_measuring) return;
@@ -468,6 +519,11 @@ void mirrorCar(float cx, float bottom, float s, uint32_t body, uint32_t lamp, bo
 }
 uint32_t mixColour(uint32_t a, uint32_t b, float k) { return shapecore::mixColour(a, b, k); }
 void mirrorView(const MirrorState& st, float x, float y, float w, float h, int hour, bool blue) {
+    struct Picture {  // what is seen in the glass keeps its colours: a sky is no card
+        int was = g_style.design;
+        Picture() { if (slate()) g_style.design = D_GLASS; }
+        ~Picture() { g_style.design = was; }
+    } picture;
     const float gx = x + 0.0020f, gy = y + 0.0036f, gw = w - 0.0040f, gh = h - 0.0072f, ex = gx + gw, ey = gy + gh;  // the glass
     const float cx = gx + gw / 2, horizon = gy + gh * 0.40f;
     const float focus = gw / 2 / std::tan(kMvHalf * 0.01745329f), focusY = focus * 16.f / 9.f;
@@ -601,7 +657,7 @@ void drawMirror(bool preview) {
         for (int i = 0; i < kMvRays; ++i)
             if (i < 6 || i > 13) st.rays[i] = {i == 4 || i == 15 ? 3 : i < 6 ? 2 : 1, i < 6 ? 12.f + 3.2f * static_cast<float>(i) : 34.f - 1.4f * static_cast<float>(i), i == 4 || i == 15 ? 5.f : i < 6 ? 14.f : 2.2f, 0.7f};
     } else {
-        const Vehicle mine = wheelVehicle();
+        const Vehicle mine = roadVehicle();
         if (!appear(W_MIRROR, mine.valid() && !rearPicCovers())) return;
         ++g_wheelDrawn;
         if (mine.valid()) mirrorRead(mine);  // else on its way out, with what it showed last
@@ -610,7 +666,7 @@ void drawMirror(bool preview) {
         if (mine.valid() && last && now - last < 500) g_mi.rolled = std::fmod(g_mi.rolled + ENTITY::GET_ENTITY_SPEED(mine) * static_cast<float>(now - last) / 1000.f, 6.f);
         last = now;
         st = g_mi;
-        hour = CLOCK::GET_CLOCK_HOURS();
+        hour = clockNow().hours;
         // Read five times a second: in between everything glides, or it moves in jerks (2026-12-22).
         for (Behind& c : st.cars) c.side = static_cast<float>(glide(c.id, c.side, 7.0, 0.02)), c.back = static_cast<float>(glide(c.id + 2, c.back, 7.0, 0.05));
         st.mid = static_cast<float>(glide(0x6D1D, st.mid, 4.0, 0.02)), st.bend = static_cast<float>(glide(0x6D1E, st.bend, 4.0, 0.001));
@@ -624,7 +680,7 @@ void drawMirror(bool preview) {
     const int look = preview && g_mirrorLook == 0 ? 0 : mirrorLook();
     if (look < 0) return;
     const bool blue = (GetTickCount64() / 300) % 2 != 0;
-    const bool light = g_style.design == D_GAME_LIGHT && look;
+    const bool light = pale() && look;
     const uint32_t ink = light ? 0x2B2838FF : 0xF2F5F8FF, words = 0xF2F5F8FF;  // words: wText turns them dark in the light design
     bool anySiren = false;
     float nearest = 1e9f;
@@ -641,13 +697,16 @@ void drawMirror(bool preview) {
         housingIn(ix, iy, iw, ih, 0);
         mirrorView(st, ix, iy, iw, ih, hour, blue);
         ix = x, iy = y, iw = w, ih = h;
-        housingIn(ix, iy, iw, ih, anySiren ? (blue ? 0x2A56D8FF : 0xC22A2AFF) : 0x0B0F15FF);
+        housingIn(ix, iy, iw, ih, modern() ? md::kHousing : anySiren ? (blue ? 0x2A56D8FF : 0xC22A2AFF) : 0x0B0F15FF);
+        if (modern()) pRim(ix, iy, iw, ih, 0.0160f, 0.0011f, 0x00000090, 0x00000090), md::mirrorRim(x, y, w, h, 0.0285f, anySiren, blue);
     } else if (look == 0) {
-        wRound(x, y, w, h, 0.012f, anySiren ? (blue ? 0x1E3A8AF0 : 0x8A1E1EF0) : 0x080B11F0);  // the frame of the mirror
+        wRound(x, y, w, h, 0.012f, modern() ? md::kHousing : anySiren ? (blue ? 0x1E3A8AF0 : 0x8A1E1EF0) : slate() ? (slateNow().k.ground & 0xFFFFFF00) | 0xF0 : 0x080B11F0);  // the frame of the mirror
         mirrorView(st, x, y, w, h, hour, blue);
+        if (slate()) pRim(x, y, w, h, 0.012f, 0.0012f, slateNow().k.line, slateNow().k.line);
+        if (modern()) md::mirrorRim(x, y, w, h, 0.012f, anySiren, blue);
         if (pulse()) pRim(x, y, w, h, 0.012f, 0.0016f, anySiren ? (blue ? 0x4C8DFFFF : 0xFF4B4BFF) : fade(kPulsePink, 0.8f), anySiren ? (blue ? 0x4C8DFF60 : 0xFF4B4B60) : fade(kPulseOrange, 0.8f));
     } else if (look == 2) {
-        if (pulse()) wCard(x, y, w, h, 0.012f, anySiren ? (blue ? 0x3B7BFFFF : 0xFF3B52FF) : 0);
+        if (pulse() || slate() || modern()) wCard(x, y, w, h, 0.012f, anySiren ? (blue ? 0x3B7BFFFF : 0xFF3B52FF) : 0);
         else if (g_style.design != D_CLEAR) {
             wRound(x, y, w, h, 0.012f, light ? 0xEEEEF3B8 : 0x080B11A0);
             wRound(x + 0.0012f, y + 0.0020f, w - 0.0024f, h - 0.0040f, 0.010f, anySiren ? (blue ? 0x1E3A8A50 : 0x8A1E1E50) : light ? 0xFFFFFF40 : 0x1A223080);
@@ -677,8 +736,9 @@ void drawMirror(bool preview) {
         }
         if (st.cars.empty()) return wText("Clear behind", x + w - 0.0070f, y + 0.0045f, 0.0105f, fade(words, 0.6f), 2);
     } else {
-        wRound(x, y, w, h, 0.012f, g_style.design == D_GAME_LIGHT ? 0xEEEEF3B8 : 0x080B11A0);
-        wRound(x + 0.0012f, y + 0.0020f, w - 0.0024f, h - 0.0040f, 0.010f, anySiren ? (blue ? 0x1E3A8A50 : 0x8A1E1E50) : 0x1A223080);
+        if (slate() || modern()) wCard(x, y, w, h, 0.012f, anySiren ? (blue ? 0x3B7BFFFF : 0xFF3B52FF) : 0);
+        else wRound(x, y, w, h, 0.012f, g_style.design == D_GAME_LIGHT ? 0xEEEEF3B8 : 0x080B11A0);
+        if (!slate() && !modern()) wRound(x + 0.0012f, y + 0.0020f, w - 0.0024f, h - 0.0040f, 0.010f, anySiren ? (blue ? 0x1E3A8A50 : 0x8A1E1E50) : 0x1A223080);
         wRect(x + w / 2 - 0.0003f, y + h - 0.0100f, 0.0006f, 0.0060f, fade(ink, 0.35f));  // straight behind you
         for (const Behind& c : st.cars) {
             const float k = std::clamp(1.f - c.back / 70.f, 0.f, 1.f), size = 0.0075f + 0.0190f * k * k;
@@ -694,7 +754,8 @@ void drawMirror(bool preview) {
         housingIn(x, y, w, h, 0);
         x -= 0.0050f, y += 0.0040f;
     }
-    if (look == 0) wRound(x + w - 0.0285f, y + 0.0060f, 0.0245f, 0.0150f, 0.004f, 0x080B1190);
+    if (look == 0 && modern()) return md::mirrorFar(x + w - 0.0060f, y + 0.0062f, b, nearest < 6.f ? md::kBad : nearest < 11.f ? md::kWarn : md::kText);
+    if (look == 0) wRound(x + w - 0.0285f, y + 0.0060f, 0.0245f, 0.0150f, 0.004f, slate() ? vhwlook::groundOf(slateNow(), 1.f) : 0x080B1190);
     wText(b.c_str(), x + w - 0.0070f, y + (look == 1 || look == 2 ? 0.0045f : 0.0070f), 0.0115f, nearColour(nearest, words), 2);
 }
 
@@ -707,7 +768,6 @@ bool g_rearSoft = true;
 int g_rearHandle = -1;
 ULONGLONG g_rearSince = 0;
 // 2026-12-22, asked for: a picture from behind the car as in a real one, with parking lines (rear_picture.inc).
-#include "../hook/mirror_math.h"
 int g_rearHow = 0, g_rearPlace = 0, g_rearSize = 1, g_rearLines = 2;  // the whole view, a small picture, or that one always
 bool g_rearPic = false;                         // the small picture is wanted now
 float g_rearTail = 2.4f, g_rearHalf = 0.95f, g_rearGround = -0.55f, g_rearCurve = 0.f;  // the car: its end, half its width, the ground under its middle, how it steers
@@ -728,7 +788,7 @@ void rearCamOff(const char* why, bool soft = false) {
     if (logs++ < 20) logLine((std::string("VINCO: reversing camera: off (") + why + ")").c_str());
 }
 void rearCamTick() {
-    const Vehicle mine = g_rearCam ? wheelVehicle() : Vehicle{};
+    const Vehicle mine = g_rearCam ? roadVehicle() : Vehicle{};
     static ULONGLONG blockedUntil = 0;  // looked around: not again before the car stood or drove forward
     static bool blocked = false;
     const int how = rearHow();
@@ -756,7 +816,7 @@ void rearCamTick() {
     if (rearOn() && g_rearPic != pic) rearCamOff("another picture was chosen");
     if (steady) {
         static Vehicle measured{};
-        if (PED::IS_PED_ON_ANY_BIKE(me())) return rearCamOff("a motorcycle");
+        if (PED::IS_PED_ON_ANY_BIKE(meNow())) return rearCamOff("a motorcycle");
         if (!g_rearPic || !(measured == mine)) {
             rearMeasure(mine), measured = mine;
             if (!g_rearPic) logLine("VINCO: reversing camera: small picture on, always");
@@ -773,7 +833,7 @@ void rearCamTick() {
     const bool gas = keyHeld('W') || vhpad::gas();  // forward asked for: whatever the car does, that is no reversing
     const char* keep = nullptr;
     if (g_rearNot >= 1 && keyHeld(VK_RBUTTON)) keep = "aiming";
-    else if (g_rearNot >= 2 && PLAYER::GET_PLAYER_WANTED_LEVEL(me()) > 0) keep = "wanted";
+    else if (g_rearNot >= 2 && PLAYER::GET_PLAYER_WANTED_LEVEL(meNow()) > 0) keep = "wanted";
     static float lookAt = 0.f;
     static bool lookSet = false;
     if (g_rearNot >= 3) {  // the game's own camera turns with the mouse, also while ours is up
@@ -785,14 +845,14 @@ void rearCamTick() {
     constexpr ULONGLONG kAfter[3] = {300, 700, 1200}, kStay[4] = {500, 1000, 2000, 4000};
     const int start = std::clamp(g_rearStart, 0, 2);
     if (!rearOn()) {
-        if (keep || blocked || gas || back < kFrom[start] || !stoodAt || now - stoodAt > 6000 || PED::IS_PED_ON_ANY_BIKE(me())) { g_rearSince = 0; return; }
+        if (keep || blocked || gas || back < kFrom[start] || !stoodAt || now - stoodAt > 6000 || PED::IS_PED_ON_ANY_BIKE(meNow())) { g_rearSince = 0; return; }
         if (!g_rearSince) g_rearSince = now;
         if (now - g_rearSince < kAfter[start]) return;
         rearMeasure(mine);
         if (pic) g_rearPic = true;
         else {
             g_rearHandle = CAM::CREATE_CAMERA(joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
-            if (g_rearHandle < 0) { g_rearCam = 0; return notify("Reversing camera: the game gave no camera - switched off"); }
+            if (g_rearHandle < 0) { g_rearCam = 0, ::vhfault::guard(::vhfault::Guard::rearCamera); return notify("Reversing camera: the game gave no camera - switched off"); }
             CAM::SET_CAM_ACTIVE(g_rearHandle, TRUE);
         }
         g_rearSince = 0;
@@ -836,6 +896,7 @@ void rearCamTick() {
 
 // ---- Rows and the tick -----------------------------------------------------------------------------------------------
 extern int g_talk;  // talk_menu.inc
+extern bool g_gameFirst;  // game_people.inc
 void minimapRows(std::vector<MenuRow>& add);  // minimap_widget.inc
 void hudRows() {
     auto& rows = g_book.sheets[MISC_P].rows;
@@ -877,7 +938,11 @@ void hudRows() {
                             "Which mirror of the game hangs there. Wide interior mirror: the shape of the one in a car, with a slim "
                             "rim. Hand mirror: small and almost square. Curved mirror: round, shows much more, but everything smaller. "
                             "All three have shown the road behind the camera in the game (2026-12-22)."));
-    add.push_back(lab(oneOf("Reversing camera", &g_rearCam, {"Off", "While reversing"}),
+    add.push_back(lab(oneOf("Real mirror: picture", &g_rmPhase, {"Reflection", "The game's mirror picture"}),
+                      "What the wide interior mirror shows. Reflection: the ray-traced one, as before. The game's mirror picture: the scene is drawn a second time from the mirror, as the game does for its bathroom mirrors, with a picture point for every point on the screen. In the evening it showed the road behind you clearly and sharply (2026-12-25); at noon its colours turned blue and pink, and it costs frames. Only this mirror changes, no reflection elsewhere. If the game does not draw it, the reflection comes back by itself."));
+    add.push_back(lab(oneOf("Real mirror: steadying", &g_rmHold, {"Reckoned ahead", "Set in every picture"}),
+                      "How the mirror is kept in its place while you drive. Reckoned ahead: the menu works out where the camera will be at the next picture, as before; the faster you drive, the more the glass trembles. Set in every picture: VINCOHook puts the glass once more when the game knows the camera of that picture, so it should hang still, and its rim with it. In the game it was no calmer than the first way so far (2026-12-31). If it cannot be used here, the first way comes back by itself."));
+    add.push_back(oneOf("Reversing camera", &g_rearCam, {"Off", "While reversing"}).explain(
                       "While the car rolls backwards, the view moves to its tail and looks back; it returns once the car no longer "
                       "rolls back. Only after the car stood for a moment, so not when a crash throws it back, and never on a "
                       "motorcycle. Uses a script camera, as Wide field of view does, and steps aside for free camera and wide view. Or a "
@@ -914,10 +979,31 @@ void hudRows() {
     add.push_back(oneOf("Game prompts with the HUD hidden", &g_gamePrompts, {"Never", "While the game asks for a key"}).explain(
                             "The game draws its key prompts together with its HUD. While it asks for one (talk to somebody, break "
                             "free, open a door), its HUD is drawn for that moment, so the prompt is seen. In testing."));
+    add.push_back(lab(oneOf("Games of one key", &g_keyGames, {"You press", "The menu presses"}),
+                            "Cloning a car's key, breaking a lock, forcing a driver out: the game wants one key again and again. You press: with the "
+                            "HUD hidden the game's display stands meanwhile, so you see what it wants. The menu presses: it goes on with the key "
+                            "you began with, for eight seconds at most, and stops as soon as you sit in a vehicle or press another key. Not tried in the game yet."));
+    add.push_back(onOff("Pickup hint in our look", &g_pickupLook).explain(
+                            "The game's key hint for picking something up (cigarettes, a bottle) in the look of our own hints, beside you. The "
+                            "game's own is hidden only while ours stands there: for some seconds while you stand still, else you see the game's. On foot, with keyboard and mouse, never in a mission. In testing."));
+    add.push_back(oneOf("Tips of the game", &vhpanels::g_tips, {"Off", "In our look", "The game's own"}).explain(
+                            "The boxes with advice that the game shows while you play. Off: none of them. In our look: as a note of ours, and the "
+                            "game's box goes as soon as ours stands. What we cannot read stays the game's. In a mission they are always the game's, and "
+                            "the texts that explain a control are never touched. The game's own settings stay as they are. In testing."));
+    add.push_back(oneOf("Hints of VINCO and its mods", &vhpanels::g_boxes, {"In our look", "The game's own box"}).explain(
+                            "Hints, tips and short messages of the mods: as a note of ours, or in the boxes of the game as before. In testing."));
+    add.push_back(oneOf("Training results", &vhpanels::g_training, {"Also in our look", "Only the game's own"}).explain(
+                            "Strength, cardio and focus: a note of ours with the level and a bar when a workout counts or a level comes or goes. The "
+                            "game's own window at the bottom right stays, no way is known to hide it alone. In testing."));
     add.push_back(oneOf("Talk menu", &g_talk, {"Off", "Short right click", "Short right click, no hint on the screen"}).explain(
-                            "On foot with empty hands: look at a person and click the right button briefly. A small menu opens beside "
+                            "On foot with empty hands: look at a person up to four metres away, with no wall or closed door between you, and click the right "
+                            "button briefly. A small menu opens beside "
                             "them: greet, compliment, small talk, $20, come along, wait, apologise, insult, threaten, send away. "
-                            "They react by how they feel about you. Holding the button stays the game's own focus. In testing."));
+                            "They react by how they feel about you. The game's own focus on them stays away meanwhile, except for people of the story or of an event. In testing."));
+    add.push_back(onOff("The game's own talk comes first", &g_gameFirst).explain(
+                            "Some people of the street bring an event of the game and wait for one of its two answers. Whoever the game wants something "
+                            "of is left alone by our talk window and the mods, and an open window closes. The game's two answers also stand at "
+                            "its end: choose one, and the person is the game's for a minute. In testing."));
     rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(std::min(at, rows.size())), add.begin(), add.end());
     // How the widgets move, and what the speedometer shows beside the speed (2026-12-22): under the skin of all widgets.
     add.clear();
@@ -942,13 +1028,20 @@ void hudRows() {
                                    [](int) { notify("Notifications look like this now"); }).explain(
                             "Panels: results low in the middle, news in a corner, warnings at the top, each in its own place and clear of your "
                             "widgets. Cards: everything in one corner, as before. Questions, calls and jobs of the mods always use the panels. In testing."));
+    add.push_back(oneOf("Talk and message windows", &vhpanels::g_look, {"Small and see-through", "As before"}).explain(
+                            "How questions, calls, what somebody says, news, results, warnings, job lines and the guide card look. Small and "
+                            "see-through: beside whom it is about, never over your own figure, and you see the game through it. As before: "
+                            "larger and solid. The hint for a key is the same in both. Works at once. In testing: not yet seen in the game."));
     add.push_back(oneOf("Panel text size", &vhpanels::g_textSize, {"Small", "Normal", "Large", "Very large"},
                                    [](int) { notify("This is how large the text is now"); }).explain(
                             "The text of notifications, conversations, calls and prompts."));
     add.push_back(oneOf("Panel time", &vhpanels::g_timePick, {"Short", "Normal", "Long"}).explain(
                             "How long notifications stay. A question that waits for your answer keeps its own time."));
-    add.push_back(oneOf("Panels shown", &vhpanels::g_show, {"All", "Results and warnings", "Warnings only"}).explain(
-                            "What is shown while you play. Whatever is left out stays in the log and in the list of recent activity."));
+    add.push_back(oneOf("Amount of messages", &vhpanels::g_show, {"Everything", "Normal", "Little"}).explain(
+                            "How much the menu and the mods tell you on the screen. Normal: two notes at a time, the others wait their turn, and what says "
+                            "nothing new or comes too late is only kept. Little: dangers, money and the answers to your keys. Everything: three at a time, "
+                            "nothing is left out. Questions, hints for a key, job lines, dangers and money always show. All of it can be read again on the "
+                            "phone: Today > Past notes."));
     add.push_back(oneOf("Answer key: yes", &vhpanels::g_yes, vhpanels::kYesKeys).explain(
                             "Accepts a call or an offer of a mod. It belongs to the panel only while one is open; the game has it otherwise."));
     add.push_back(oneOf("Answer key: no", &vhpanels::g_no, vhpanels::kNoKeys).explain(
@@ -956,13 +1049,35 @@ void hudRows() {
     add.push_back(oneOf("Use key at a prompt", &vhpanels::g_use, vhpanels::kUseKeys).explain(
                             "Uses what a mod's prompt offers, such as filling up. When the game asks for a key itself, its own goes first."));
     add.push_back(onOff("Phone apps", &vhphoneui::g_on).explain(
-                            "Apps of the mods on the phone: while you hold it, one key opens them over its screen. The game's own phone, its "
-                            "calls and its apps stay as they are. Only one is on the screen at a time: while ours are open the game's phone is out "
-                            "of sight, and it is back when you close them or a call comes in. Not while you drive. In testing."));
+                            "Apps of the mods on the phone: the game's phone key opens them, and so does a tap on their own key. That key also changes "
+                            "between them and the game's own phone, its calls and its apps. During a mission the game's key brings the game's phone. Only "
+                            "one is on the screen at a time, and a call goes first. Not while you drive. In testing."));
     add.push_back(oneOf("Phone apps key", &vhphoneui::g_key, vhphoneui::kKeys).explain(
-                            "Opens and closes the apps while the phone is out. The game has the key otherwise."));
+                            "Opens and closes the apps. With the phone in your pocket a short tap takes it out for them; held down, the key stays the game's."));
+    add.push_back(oneOf("Phone size", &vhphoneui::g_look, {"Larger", "As before", "Larger, each app by itself"}).explain(
+                            "The phone our apps are on. Larger: fifteen apps with tabs, big letters, and it follows Panel text size and your colours. As before: the "
+                            "smaller one, as high as Phone apps size says. Each app by itself: the larger one without tabs. Works at once. In testing."));
     add.push_back(oneOf("Phone apps size", &vhphoneui::g_size, {"As the phone", "Larger", "Very large"}).explain(
-                            "As the phone: in its place and as high as it is. Larger is easier to read from a sofa."));
+                            "Only with Phone size on As before. As the phone: in its place and as high as it is."));
+    add.push_back(onOff("Screens of the mods", &vhscreens::g_all).explain(
+                            "Shops, cash machines and counters of the mods as windows of their own, with mouse, keyboard or pad. Never in a "
+                            "mission, and gone at once when you are wanted, hurt or attacked. OFF: none of them opens, and what the game has of its "
+                            "own shows as before. Works at once. In testing: not yet seen in the game."));
+    add.push_back(onOff("Screens for shops", &vhscreens::g_on[vhscreen::SHOPS]).explain(
+                            "Those that lie over a shop of the game. Leaving one leaves the shop. OFF: the game's own shop menu. In testing."));
+    add.push_back(onOff("Screens for cash machines", &vhscreens::g_on[vhscreen::MACHINES]).explain(
+                            "Those that lie over a cash machine of the game. OFF: the game's own display. In testing."));
+    add.push_back(onOff("Screens for other places", &vhscreens::g_on[vhscreen::PLACES]).explain(
+                            "Those that open where the game has no screen of its own, such as a counter or a workshop of a mod. In testing."));
+    add.push_back(oneOf("Shop windows", &vhscreens::g_windows, {"As designed", "Card", "Strip", "Full page"}).explain(
+                            "How large the windows of shops, counters and machines are. Card: at the right side, only as large as it needs. Strip: along "
+                            "the bottom. In both you go on seeing the place. Full page: over the whole picture. As designed: a strip at the bank, a "
+                            "card everywhere else. The panel text size counts for card and strip. Works at once. In testing: not yet seen in the game."));
+    add.push_back(oneOf("How solid small windows are", &vhscreens::g_solid, {"0 %", "10 %", "20 %", "30 %", "40 %", "50 %", "60 %", "70 %", "80 %", "90 %", "100 %"}).explain(
+                            "How dense the ground of the small windows is: shops as a card or a strip, and what is "
+                            "said and reported while you play. The "
+                            "less, the more you see of the game. Behind words it is always denser, so that they stay readable. Over a shop menu of the "
+                            "game the window stays nearly solid, and High contrast keeps it dense. In testing."));
     add.push_back(onOff("Speed limit sign", &g_limitSign).explain(
                             "The limit of the road you are on as a small sign at the speedometer, in the unit of your widgets. It turns red "
                             "when you are more than a tenth over it, and is gone where a road has none. Read from the game."));
@@ -990,15 +1105,7 @@ void talkStop();
 void talkDraw(bool preview);
 void moreRows();  // more_widgets.inc
 void hudTick(uint32_t n) {
-    if (n % 120 == 1) hudRows(), moreRows();  // again now and then: the pages may have been built anew
-    static int skin = -1;
-    if (skin != g_skinAll) {  // "Skin for all widgets" covers the first eight; the new ones follow it
-        if (skin >= 0) {
-            for (int w = W_MONEY; w < kWidgets; ++w) designOf(w) = g_skinAll;
-            savePlaces();
-        }
-        skin = g_skinAll;
-    }
+    if (n % 120 == 1) hudRows(), moreRows(), ::captureLateStartValues();  // again now and then: the pages may have been built anew
     static int place = 0;
     if (place != g_toastPlace) {
         place = g_toastPlace;
@@ -1021,5 +1128,6 @@ void drawWeapon(bool preview) {     // called by the menu every frame, and by th
     drawRear();
     VH_PERF_CALL("gs.moreWidgets", drawMore(false));
     drawRadio(false);
+    drawTrip(false);
     talkDraw(false);
 }

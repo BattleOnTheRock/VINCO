@@ -1,8 +1,8 @@
-// Languages of the menu (2026-12-21): English, German, Spanish.
+// Languages of the menu (2026-12-21): English, German, Spanish, and every other one somebody puts into the folder lang (lang_list.h).
 //
 // The code keeps its English texts: they stay the keys of the saved settings, of the search, of the logs and of the
 // tests. A text is only replaced on its way to the screen, by looking it up in the chosen language's table
-// (lang/de.txt, lang/es.txt beside the menu; one "English => translation" per line, UTF-8). What a table does not
+// (lang/de.txt, lang/es.txt ... beside the menu; one "English => translation" per line, UTF-8). What a table does not
 // have stays English, so a table may be incomplete and anybody can add to it.
 //
 // Besides the whole text three forms are tried, so that composed texts are found too:
@@ -26,40 +26,15 @@
 #include <vector>
 
 #include "lang_gaps.h"
+#include "lang_list.h"
 #include "text_core.h"
 
 namespace vhlang {
-enum { EN, DE, ES, kCount };
-inline const char* const kName[kCount] = {"English", "Deutsch", "Espa\xC3\xB1ol"};
-inline const char* const kCode[kCount] = {"en", "de", "es"};
-
 inline std::atomic<int>& current() {
     static std::atomic<int> lang{EN};
     return lang;
 }
-inline int fromCode(const std::string& code) {
-    for (int i = 0; i < kCount; ++i)
-        if (code == kCode[i]) return i;
-    return -1;
-}
-
 using Table = std::unordered_map<std::string, std::string>;
-// One line of a table: "English => translation", "\n" in it is a line break. Nothing: a note (it begins with #; a text that does is
-// written \#), a line without " => ", or one with an empty side.
-inline std::optional<std::pair<std::string, std::string>> entryOf(std::string_view line) {
-    if (line.empty() || line[0] == '#') return {};
-    if (line.substr(0, 2) == "\\#") line.remove_prefix(1);
-    constexpr std::string_view kArrow = " => ";
-    const size_t arrow = line.find(kArrow);
-    if (arrow == 0 || arrow == std::string_view::npos || arrow + kArrow.size() == line.size()) return {};
-    const auto text = [](std::string_view written) {
-        std::string out;
-        out.reserve(written.size());
-        for (size_t at; (at = written.find("\\n")) != std::string_view::npos; written.remove_prefix(at + 2)) (out += written.substr(0, at)) += '\n';
-        return out += written;
-    };
-    return std::pair(text(line.substr(0, arrow)), text(line.substr(arrow + kArrow.size())));
-}
 // Reads one table (UTF-8) into OUT and returns how many entries were read; a later one takes the place of an earlier one. A file that
 // is not there has none. The path stays a path all the way: turned into narrow text it throws when a folder has letters that the code
 // page of Windows does not know.
@@ -71,13 +46,25 @@ inline size_t loadFile(const std::filesystem::path& path, Map& out) {
         if (auto entry = entryOf(line)) out[std::move(entry->first)] = std::move(entry->second), ++read;
     return read;
 }
+// The file of a language, built in or not (FOLDER: the one that holds "lang"). Of a file somebody made, lines with a mistake are left out.
+inline std::filesystem::path fileOf(const std::filesystem::path& folder, int lang) { return folder / "lang" / std::filesystem::u8path(codeOf(lang) + ".txt"); }
+template <typename Map>
+inline size_t loadWords(const std::filesystem::path& folder, int lang, Map& out) {
+    if (lang <= EN) return 0;
+    if (lang < kCount) return loadFile(fileOf(folder, lang), out);
+    std::string text;
+    if (!languages().there(lang) || filecore::readWhole(fileOf(folder, lang), text, files::kLargest) != filecore::Read::done) return 0;
+    const files::Seen seen = files::read(text, [&out](std::string&& english, std::string&& own) { out[std::move(english)] = std::move(own); });
+    return seen.fault ? 0 : seen.texts;
+}
 
 namespace detail {
 struct Store {
-    Table table[kCount];                                  // [EN] stays empty
-    Table upper[kCount];                                  // the same in capitals: "VITALS" finds "Vitals"
-    Gaps gaps[kCount];                                    // the lines with {} in them
-    std::unordered_map<std::string, std::string> done[kCount];  // what was asked before: the result, or "" for "stays English"
+    Table table[kMost];                                   // [EN] stays empty; those of the files are there once they were chosen
+    Table upper[kMost];                                   // the same in capitals: "VITALS" finds "Vitals"
+    Gaps gaps[kMost];                                     // the lines with {} in them
+    std::unordered_map<std::string, std::string> done[kMost];  // what was asked before: the result, or "" for "stays English"
+    std::unordered_map<std::string, std::string> gone[kMost];  // the answers before the last new beginning: somebody may still hold one
     std::unordered_set<std::string> missing;              // texts shown without a translation (for the list)
     bool loaded = false;
 };
@@ -90,24 +77,20 @@ inline bool hasLetter(const std::string& s) {
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c >= 0x80) return true;
     return false;
 }
-// Capitals, also for the two-byte letters of German and Spanish (a-umlaut, n-tilde, accents; not the sharp s).
-inline std::string capitals(std::string s) {
-    for (size_t i = 0; i < s.size(); ++i) {
-        const unsigned char c = static_cast<unsigned char>(s[i]);
-        if (c >= 'a' && c <= 'z') s[i] = static_cast<char>(c - 32);
-        else if (c == 0xC3 && i + 1 < s.size()) {
-            const unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            if (d >= 0xA0 && d <= 0xBE && d != 0xB7) s[i + 1] = static_cast<char>(d - 0x20);
-            ++i;
-        }
-    }
-    return s;
+// Capitals in every writing that has them (letters.h; not the sharp s). DOTTED: as in Turkish, where i becomes a capital with a dot.
+inline std::string capitals(const std::string& s, bool dotted = false) { return vhletters::capitals(s, dotted); }
+inline bool dotted(int lang) {
+    if (lang < kCount) return false;
+    const std::string code = codeOf(lang);
+    return code == "tr" || code == "az";
 }
 inline bool noSmallLetters(const std::string& s) {
     for (unsigned char c : s)
         if (c >= 'a' && c <= 'z') return false;
     return true;
 }
+// Capitals of a text that is in the chosen language already.
+inline std::string capitalsHere(const std::string& s) { return capitals(s, dotted(current().load(std::memory_order_relaxed))); }
 inline const std::string* exact(const Table& t, const std::string& s) {
     const auto it = t.find(s);
     return it == t.end() || it->second.empty() ? nullptr : &it->second;
@@ -307,33 +290,49 @@ inline bool lookup(const Table& t, const Table& caps, const Gaps& gaps, const st
 }
 }  // namespace detail
 
-// Loads the tables once (DIR: the folder that holds "lang"). A missing file is no error: that language stays English.
-inline void load(const std::filesystem::path& dir) {
-    auto& s = detail::store();
-    for (int l = 1; l < kCount; ++l) {
-        s.table[l].clear(), s.done[l].clear(), s.upper[l].clear(), s.gaps[l].clear();
-        loadFile(dir / "lang" / (std::string(kCode[l]) + ".txt"), s.table[l]);
-        for (const auto& [k, v] : s.table[l]) {
-            const std::string K = detail::capitals(k);
-            if (K != k && !s.table[l].count(K)) s.upper[l].emplace(K, detail::capitals(v));
-            detail::addGap(s.gaps[l], k, v);
-        }
-        detail::sortGaps(s.gaps[l]);
+// The table of one language, ready to be looked up in. It takes a moment to make (a file has up to 27,000 lines), so a language that is
+// chosen while the game runs is made on another thread and handed over with install().
+struct Words {
+    Table table, upper;
+    detail::Gaps gaps;
+};
+inline Words wordsOf(const std::filesystem::path& folder, int lang) {
+    Words w;
+    loadWords(folder, lang, w.table);
+    const bool dotted = detail::dotted(lang);
+    for (const auto& [k, v] : w.table) {
+        const std::string K = detail::capitals(k);
+        if (K != k && !w.table.count(K)) w.upper.emplace(K, detail::capitals(v, dotted));
+        detail::addGap(w.gaps, k, v);
     }
-    s.missing.clear();
-    s.loaded = true;
+    detail::sortGaps(w.gaps);
+    return w;
 }
-inline size_t entries(int lang) { return lang > EN && lang < kCount ? detail::store().table[lang].size() : 0; }
+inline void install(int lang, Words&& w) {  // from the thread that draws
+    if (lang <= EN || lang >= kMost) return;
+    auto& s = detail::store();
+    s.table[lang] = std::move(w.table), s.upper[lang] = std::move(w.upper), s.gaps[lang] = std::move(w.gaps);
+    s.done[lang].clear(), s.gone[lang].clear(), s.missing.clear();
+}
+// Loads the built-in tables once (DIR: the folder that holds "lang"). A missing file is no error: that language stays English.
+inline void load(const std::filesystem::path& dir) {
+    for (int l = 1; l < kCount; ++l) install(l, wordsOf(dir, l));
+    detail::store().loaded = true;
+}
+inline size_t entries(int lang) { return lang > EN && lang < kMost ? detail::store().table[lang].size() : 0; }
 
-// The text in the chosen language, or the text itself. The reference stays good until the next load().
+// The text in the chosen language, or the text itself. The reference stays good until the next load(), or until 20,000 other texts
+// have been asked for: more than anything holds while it puts one line together.
 inline const std::string& tr(const std::string& english) {
     const int lang = current().load(std::memory_order_relaxed);
     auto& s = detail::store();
-    if (lang <= EN || lang >= kCount || !s.loaded || s.table[lang].empty()) return english;
+    if (lang <= EN || lang >= kMost || !s.loaded || s.table[lang].empty()) return english;
     auto& done = s.done[lang];
     const auto it = done.find(english);
     if (it != done.end()) return it->second.empty() ? english : it->second;
-    if (done.size() > 20000) done.clear();  // texts with running numbers: start again rather than grow
+    // Texts with running numbers: start again rather than grow. The answers given so far live one round longer: "needs: " + tr(a) + tr(b)
+    // holds the first while the second is looked up, and cleared at once it read freed memory.
+    if (done.size() > 20000) s.gone[lang] = std::move(done), done.clear();
     std::string out;
     detail::Asked asked;
     const auto look = [&](bool whole) { return detail::lookup(s.table[lang], s.upper[lang], s.gaps[lang], english, out, whole, asked); };
@@ -374,7 +373,7 @@ inline void screenTextBegin() { detail::asItIs() = false; }
 inline const std::string* named(const std::string& row, const std::string& text) {
     const int lang = current().load(std::memory_order_relaxed);
     auto& s = detail::store();
-    if (lang <= EN || lang >= kCount || !s.loaded) return nullptr;
+    if (lang <= EN || lang >= kMost || !s.loaded) return nullptr;
     const std::string* own = detail::exact(s.table[lang], row + " | " + text);
     if (own) s.done[lang].try_emplace(*own);  // it is drawn as it is: not a text without a translation
     return own;
@@ -403,8 +402,12 @@ inline std::string missingList() {
         if (made.find(piece) == std::string::npos) all.push_back(text);
     }
     std::sort(all.begin(), all.end());
-    std::string out = "# Texts shown in the menu without a translation. Add the translation after \"=> \" and put the lines into\n"
-                      "# lang/de.txt or lang/es.txt. Numbers are written as # there.\n";
+    const int lang = current().load(std::memory_order_relaxed);
+    const std::string code = lang > EN && lang < kMost ? codeOf(lang) : std::string();
+    std::string out = "# Texts shown in the menu without a translation. Add the translation after \"=> \" and put the lines into the\n"
+                      "# file of your language in the folder lang (lang/de.txt). Numbers are written as # there.\n";
+    // Whoever gets this file sent (a bug report, a translator) sees what it is a list of without asking back.
+    if (!code.empty()) out += "# language: " + code + " (" + nameOf(lang) + "), " + std::to_string(all.size()) + (all.size() == 1 ? " text" : " texts") + " of this session\n";
     for (auto s : all) {
         for (size_t at = s.find('\n'); at != std::string::npos; at = s.find('\n', at)) s.replace(at, 1, "\\n");
         std::string form, numbers[8];

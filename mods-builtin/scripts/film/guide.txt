@@ -1,0 +1,9 @@
+title: Film
+Smooth camera rides for your own clips. Your recording program does the recording: OBS, Windows or NVIDIA.
+Choose *Set the points* on the mod's panel and close the menu, or give the mod a key there. The camera is yours: *W, A, S, D* and the mouse, *Space* and *Q* up and down, *Shift* fast, *Alt* slow.
+Fly to where the ride shall begin and press *E*. Fly on and press *E* again: two points are a ride already.
+*Left* and *Right* choose a point, *Up* and *Down* change its value, *Tab* goes to the next value: time, lens, pace of the world, length of the whole ride.
+*P* shows the ride from the chosen point on. *R* counts down, goes black for a moment and plays it. *R* once more is the next take.
+*What the film shows* on the panel: nothing but the picture, the displays of the mods, or everything. The points, the countdown and the keys are never in it.
+*Escape* ends it, always. Being hurt, the police and a mission end it as well, and everything is back as it was.
+On the mod's panel: a ready circle round you or a vehicle, black bars, a camera held by hand, and your rides as small files to pass on.

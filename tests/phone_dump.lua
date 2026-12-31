@@ -14,8 +14,9 @@ local function dump(h, app, path, name)
     local points, fields = {}, {}
     for i, v in ipairs(it.points or {}) do points[i] = string.format("%.4f", v) end
     for i, v in ipairs(it.fields or {}) do fields[i] = clean(v[1]) .. "=" .. clean(v[2]) end
-    o:write(table.concat({it.kind or "row", it.tone or "plain", clean(it.text), clean(it.sub), clean(it.right), it.on and "1" or "0", it.danger and "1" or "0", tostring(it.value or 0),
-                          table.concat(points, ","), table.concat(fields, "|"), clean(it.open)}, "\t"), "\n")
+    o:write(table.concat({it.kind or "row", it.tone or "plain", clean(it.text), clean(it.sub), clean(it.right), it.on and "1" or "0", it.danger and "1" or "0", it.kind == "input" and "0" or tostring(it.value or 0),
+                          table.concat(points, ","), table.concat(fields, "|"), clean(it.open),
+                          type(it.picture) == "number" and string.format("0x%016X", it.picture) or clean(it.picture), it.face and "1" or "0", it.kind == "input" and clean(it.value) or ""}, "\t"), "\n")
   end
   o:close()
 end

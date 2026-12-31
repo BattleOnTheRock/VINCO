@@ -81,22 +81,6 @@ int pageChoice(lua_State* L) {
     it.options = std::move(options), it.value = std::make_shared<int>(static_cast<int>(at - 1));
     return addRow(L, std::move(it));
 }
-// Decimal steps are not exact in binary: -0.9 + 3 * 0.3 is -0.0000000000000001. A sum that misses a number of about twelve digits by
-// no more than such a rounding is that number; every other one stays as it is.
-double sliderNumber(double low, double step, int at) {
-    const double sum = low + at * step, size = std::max(std::fabs(low), std::fabs(at * step));
-    if (!(size > 0)) return 0;
-    double tenths = 1;  // a power of ten, exact up to the 22nd
-    for (int i = std::min(22, 12 - static_cast<int>(std::ceil(std::log10(size)))); i > 0; --i) tenths *= 10;
-    const double plain = std::round(sum * tenths) / tenths;
-    return (std::fabs(plain - sum) <= 4 * DBL_EPSILON * size ? plain : sum) + 0.0;  // + 0.0: no minus in front of a zero
-}
-// What is wrong with the numbers of a slider, or nothing. At most 201 steps, so a slider never builds a huge list.
-std::string sliderFault(double lo, double hi, double step) {
-    if (!(step > 0) || !(hi >= lo) || !std::isfinite(lo) || !std::isfinite(hi) || !std::isfinite(step)) return "a slider goes from its lowest to its highest number in steps above 0";
-    if (std::floor((hi - lo) / step + 1e-9) + 1 > static_cast<double>(kSliderStepsMost)) return "a slider has at most " + std::to_string(kSliderStepsMost) + " steps";
-    return {};
-}
 // page:slider(label, min, max, step, value, fn [, unit]): a value in steps; Left and Right move it, fn(value) after each change.
 int pageSlider(lua_State* L) {
     const double lo = numArg(L, 3), hi = numArg(L, 4), step = numArg(L, 5);
@@ -143,6 +127,12 @@ int pageHelp(lua_State* L) {
     text.swap(p.rows.back().help);
     letGoOutside(stateOf(L), text.size());  // the one before
     return rebuild(L), 0;
+}
+// page:no_profile(): the row added last starts something or is nobody else's business: a profile neither keeps nor uses it.
+int pageNoProfile(lua_State* L) {
+    ModPage& p = pageArg(L, 1);
+    if (p.rows.empty()) refuse(L, "it belongs to a row: add the row first");
+    return p.rows.back().noProfile = true, 0;
 }
 // page:set(row, value): the shown value of a switch, choice (1-based) or slider; its function is not called.
 int pageSet(lua_State* L) {
@@ -215,12 +205,7 @@ int pageKey(lua_State* L) {
     }
     lua_pushvalue(L, lua_upvalueindex(3)), giveValue(L, stored);
     lua_pushcclosure(L, keyChosen, 2);
-    Kept bound = Kept::take(L);
-    Item it = newRow(L, Item::KEY, std::move(bound), 3);
-    it.id = id, it.vk = code, it.press = press;
-    addRow(L, std::move(it));
-    if (code) setKey(modIn(L), code, press);  // the page was built again: the key once, with the new function
-    return 1;
+    return addKeyRow(L, id, 3, code, press, Kept::take(L));
 }
 int vhHotkey(lua_State* L) {
     ModState& m = running(L);
@@ -274,6 +259,11 @@ int vhOpenPage(lua_State* L) {  // vh.open_page([title]) -> bool (2026-12-21): o
         if (!*want || m.pages[i].heading == want) return lua_pushboolean(L, game.openPage(m.folder, i)), 1;
     return refuse(L, "this mod has no page \"%s\"", want);
 }
+int vhOpenWardrobe(lua_State* L) {  // vh.open_wardrobe() -> bool: the player changes clothes where they are
+    Game& game = gameFor(L);
+    if (Tap* tap = pretended(L)) return tap->line("wear", "wardrobe"), lua_pushboolean(L, 1), 1;
+    return lua_pushboolean(L, game.openWardrobe()), 1;
+}
 int vhAskText(lua_State* L) {
     ModState& m = running(L);
     const std::string title = textArg(L, 1), start = textOr(L, 2, "");
@@ -306,12 +296,12 @@ int rowCall(lua_State* L, bool readOnly) {
 int vhRow(lua_State* L) { return rowCall(L, false); }
 int vhRowState(lua_State* L) { return rowCall(L, true); }
 
-// What a look is made of. Mods count the designs from 1, the menu from 0; whoever adds a design to the menu raises the 6 here.
+// What a look is made of. Mods count the designs from 1, the menu from 0; whoever adds a design to the menu raises the 7 here.
 struct LookPart {
     const char* name;
     int least, most, ahead;  // the limits as a mod knows them, and how far its count is ahead of the menu's
 };
-constexpr LookPart kLook[] = {{"size", 60, 160, 0}, {"opacity", 20, 100, 0}, {"design", 1, 6, 1}};
+constexpr LookPart kLook[] = {{"size", 60, 160, 0}, {"opacity", 20, 100, 0}, {"design", 1, 7, 1}};
 
 // The wish for one part, in the menu's count, out of the table at 2; -1: it stays as it is.
 int wishFor(lua_State* L, const LookPart& part) {
@@ -459,6 +449,7 @@ const ApiEntry entries[] = {
     {"page:status", pageStatus, nullptr, "label, fn", "row number"},
     {"page:link", pageLink, nullptr, "label, page", "nothing"},
     {"page:help", pageHelp, nullptr, "text", "nothing"},
+    {"page:no_profile", pageNoProfile, nullptr, "", "nothing"},
     {"page:set", pageSet, nullptr, "row, value", "nothing"},
     {"page:key", nullptr, nullptr, "id, label, key or nil, fn", "row number"},
     {"page:settings", nullptr, nullptr, "list, [changed]", "table id -> value"},
@@ -467,6 +458,7 @@ const ApiEntry entries[] = {
     {"page:open", pageOpen, nullptr, "", "nothing"},
     {"back", vhBack, nullptr, "", "nothing"},
     {"open_page", vhOpenPage, nullptr, "[title]", "bool"},
+    {"open_wardrobe", vhOpenWardrobe, nullptr, "", "bool"},
     {"ask_text", vhAskText, nullptr, "title, [start], fn", "nothing"},
     {"row", vhRow, "menu", "tab, row, [value]", "true, state; or nil, why"},
     {"row_state", vhRowState, nullptr, "tab, row", "true, state; or nil, why"},
@@ -486,9 +478,34 @@ void pushEntry(lua_State* L, const char* name) {
 
 ApiChapter pagesApi() { return {"Pages of the menu, keys", entries, std::size(entries)}; }
 
+// Decimal steps are not exact in binary: -0.9 + 3 * 0.3 is -0.0000000000000001. A sum that misses a number of about twelve digits by
+// no more than such a rounding is that number; every other one stays as it is.
+double sliderNumber(double low, double step, int at) {
+    const double sum = low + at * step, size = std::max(std::fabs(low), std::fabs(at * step));
+    if (!(size > 0)) return 0;
+    double tenths = 1;  // a power of ten, exact up to the 22nd
+    for (int i = std::min(22, 12 - static_cast<int>(std::ceil(std::log10(size)))); i > 0; --i) tenths *= 10;
+    const double plain = std::round(sum * tenths) / tenths;
+    return (std::fabs(plain - sum) <= 4 * DBL_EPSILON * size ? plain : sum) + 0.0;  // + 0.0: no minus in front of a zero
+}
+// What is wrong with the numbers of a slider, or nothing. At most 201 steps, so a slider never builds a huge list.
+std::string sliderFault(double lo, double hi, double step) {
+    if (!(step > 0) || !(hi >= lo) || !std::isfinite(lo) || !std::isfinite(hi) || !std::isfinite(step)) return "a slider goes from its lowest to its highest number in steps above 0";
+    if (std::floor((hi - lo) / step + 1e-9) + 1 > static_cast<double>(kSliderStepsMost)) return "a slider has at most " + std::to_string(kSliderStepsMost) + " steps";
+    return {};
+}
+
 double Item::number() const { return value ? sliderNumber(low, step, *value) : low; }
 
 void rebuild(lua_State* L) { stateOf(L).host.inside().wishes.rebuild = true; }
+
+int addKeyRow(lua_State* L, const std::string& id, int labelAt, int code, const Kept& press, const Kept& chosen) {
+    Item it = newRow(L, Item::KEY, chosen, labelAt);
+    it.id = id, it.vk = code, it.press = press;
+    addRow(L, std::move(it));
+    if (code) setKey(modIn(L), code, press);  // the page was built again: the key once, with the new function
+    return 1;
+}
 
 ModPage& pageArg(lua_State* L, int i) {
     ModState& m = running(L);

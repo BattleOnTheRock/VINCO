@@ -3,46 +3,724 @@
 What changed in VINCØ, newest first. Entries up to 0.10.0 speak of the hook VINCØ was built on until then and of parts of other projects; for 1.0.0 all of that was written anew ([CREDITS.md](CREDITS.md)). The same list is in the menu on
 *SETTINGS › About › Changelog and goals*. [Lab] = experimental row, locked until Labs is ON.
 
-- **2026-12-24** – Documentation: the plan for *Better Life* after 1.0, [everyday life and the law](docs/ROADMAP.md), and six faults around record, court and gun permit in the [known issues](docs/KNOWN-ISSUES.md#record-court-and-gun-permit).
+- **2026-12-30** – **Police, papers, first aid, real places and a mod manager** (part of Release 1.1.0; what the game has shown says so, the rest is tested outside the game only).
+  - **Plugins made for other loaders: a download of its own** (tested outside the game).
+    - `VINCO/foreign/ViceHook.dll` is no longer in the main package. It is in `VINCO-1.1.0-other-loaders.zip`, for those who use plugins made for ViceHook, VISE or ScriptHook VI.
+    - The setup says so on the page of the mods, and so does the list *Made for other loaders* while the file is missing. It can be put in while the game runs.
+    - The zip is not out yet: Windows Defender deletes the file, which I think is a false alarm. It follows when Microsoft has cleared it.
+  - **Displays: a new look, *Modern*** (new, not seen in the game yet).
+    - Night blue with cyan and a fine rim. Numbers are larger and stand still while they change, small words carry a soft edge, and signs stand for fuel, damage, wallet and bank. All twenty displays have it.
+    - New players start with it, and so does whoever never chose a look. If you chose one for even one display, all of yours stay as they are. The seven looks from before are still at *Skin for all widgets* and in *Arrange widgets on the screen*.
+  - **Fixed: the real mirror hung at the bottom in some cars and at the top in others** (seen at the top in the game on 2026-12-30).
+    - With a place in the lower half of the screen, your own car hid the glass or did not, depending on the car. The real glass now always hangs at the top centre then. The drawn mirrors stay where you put them.
+  - **Fixed: displays that could not be read** (tested outside the game only).
+    - With *Panel colours: Light* the displays in the look *VINCØ* had dark words on their dark glass, and at night whole displays could not be seen. They now keep light words. *Dark* and *High contrast* are as before.
+    - A long word no longer runs into the value beside it: it gets smaller, then shorter. The trip line, a gun that reloads, the criminal profile and the compass are now in German and Spanish as well.
+    - *Widget motion: Off* now also stops the red and blue of the wanted display and the pulsing of low values.
+  - **Fixed: hints of ours in shops they did not belong to** (found in a round through 35 shops of the game; a later round found none left in the shops it went to again, nor in two banks).
+    - "Go shopping" stood in a hairdresser's, the wardrobe's hint at a jeweller's and in a pawn shop, and a way into a barber shop came through the wall of a gift shop. Now the name of the place has to say food or drink, the closest shop counts, and doors are offered outside only.
+    - The key for the cash machine stood all over a bank. Ours is gone: the game's own key right in front of a machine opens our page. At a bank counter you now have to look at whoever serves you. In a shop or bank whose counters are known, a neighbour on the map no longer counts.
+  - **The whole menu in the look of the mod manager** (seen in the game on 2026-12-30).
+    - A third look, *Modern*: the groups are slanted tabs with a sign at the top, the pages of a group stand on the left with the number of their functions, rows are cards with a clear switch, and the game shines through. Quick switch, studio, mini bar and logger are on the left below the pages.
+    - Every function, row, key and saved setting is where it was. The menu starts with *Modern* now; if you had chosen another look yourself, it stays. *Classic* and *Studio* are still at *SETTINGS › Menu › Menu look*. Whether you left the setup's *Studio* as it was or chose it cannot be told apart: then *Modern* comes.
+    - The colours of the mod manager now follow the skin *Slate*, and its main button can be read in *Light* and *High contrast*.
+    - In windows below 1920x1080 every thin line of the menu is drawn, and the switches of the mod manager have no gaps any more.
+    - In German the state of a ticket reads *Status* and no longer *Staat*.
+  - **A new phone: fifteen apps with tabs** (seen in the game on 2026-12-30).
+    - The home screen shows a big clock, the date, the weather and the part of town of the game over a skyline that follows the time of day. The red numbers say what waits for you.
+    - What was spread over more than twenty apps stands in fifteen now, each with tabs: *Q* and *E* turn them. Nothing went away, and an app of another mod keeps its own tile.
+    - New: *To answer* in *Mail*, *Past notes* and the next steps under *Today*, switches, papers that look like papers, and two buttons side by side.
+    - It follows your colours, *Panel text size* and *Widget motion*. *Phone size* brings back the small phone or the larger one with each app by itself.
+  - **Pictures and signs for what you eat, drink and carry** (tested outside the game only).
+    - Shops, the app *Larder*, *Backroom* and the *Inventory* show pictures of their goods. 62 of them are drawn by a program of our own: glasses, plates, bottles, kitchen goods, coins and jewellery. In the inventory *The game's pictures* turns them off.
+    - The inventory has 53 new signs, from lures and jammers to doubloons, for goods without a picture.
+    - The soda in *Larder* was a box of cereal, and *Needs* took that box for a drink. Both are put right.
+  - **Your saves are backed up before anything changes** (tested outside the game only).
+    - The first page of the setup has a button that copies your saves at once. If you do not press it, the setup makes the copy at its end, before it writes anything. This first copy is never deleted.
+    - The setup now recommends playing the story first, best to 100 %: mods use places of the story, and that can get in the way of a mission.
+  - **Creator's Choice, and a start from the beginning** (the story of the start from the beginning ran through in the game on 2026-12-30, the setup is tested outside the game only).
+    - *Creator's Choice* in the setup switches on what belongs to an ordinary life with depth: needs, home, work, papers, traffic, police, hospital and court.
+    - *From the beginning*: no identity card, account, licence, car or home. You get them one after the other, and nobody sends you bills for what you do not have. An app shows the next steps. The game's own money, cars and homes stay as they are.
+    - The mod library shows what a mod needs, what it does more with and who needs it, and asks before a switch leaves something behind.
+    - *Street race*, *Strange Leonida*, *Firefights* and *Match day* are mods of their own now. Your switches and your progress move with them.
+  - **Police work, on both sides of the badge** (seen in the game on 2026-12-30: the sobriety test, the strip, the half roadblock with a free lane, bringing somebody down, the vehicle check, your knees, the handcuffs and your own arrest; the rest is tested outside the game only).
+    - On duty: a speed radar, traffic stops in steps, a sobriety test in three parts, calls that turn out differently and where one side may lie, a circle on the map that gets smaller round the one you look for, people from your police work who come back, questions in cuffs, charges you choose, orders to your backup, an arrest from a distance, and incidents right in front of you.
+    - As the one who is stopped, accused, a witness or a passer-by you meet the same things from the other side.
+    - Your car can *fit a description*: an officer stops you because a car like yours was reported stolen. On duty it is the other way round, and the radio describes a car for you to look for.
+    - You give up at gunpoint and stand with your hands up until the cuffs are on. Going down on your knees is a switch in *Police Supremacy*, off at first, because it still looks like a crouch.
+    - The car that takes you to the station no longer waits for ever behind traffic that does not move: after a dark moment it goes on further along the road.
+    - The picture stayed black for about 45 seconds when you came into prison after such a ride. Mended: four seconds, measured in the game on 2026-12-31.
+    - Whoever ended the game in custody could be left with **Never wanted** switched on, and no star ever came again. Mended: what a mod borrows there is no longer saved as your setting. If it has hit you, switch *Never wanted* off in the tab *Wanted*.
+    - No mugger and nobody else of *Street life* comes to you while the police have you or while you lie on the ground. Whoever is already there leaves.
+    - After the intake an officer walks you into one of the cells of the police station of Hamlet, and you sit there until the van leaves. Seen in the game on 2026-12-31.
+    - Whoever you hit in prison costs you time: 30 seconds more for an inmate, a minute and an entry in your file for a guard, five minutes at most, and you stay in your cell for the rest of the day. Go on hitting a guard who is fighting you already, and it is an escape: the sentence is over, and the police look for you.
+    - The scenes of the sobriety test play to their end.
+    - Shops and counters: you can be served at the real counters of about 150 banks, shops and restaurants while somebody works there. Guards no longer count as staff, and the estate agent is at Caminos Associates; on 2026-12-30 nobody was there. Nine souvenir shops and the desks of four hotels serve you as well. At *Vetiver Minimarket* and the *Grayson Motel* nobody stood at the counter.
+    - Bring down somebody who runs, check a vehicle over the radio by its model, colour and kind of plate, lay a spike strip in a car chase, and close half a road. One lane always stays open for everybody else.
+    - The other way round, a strip may lie ahead of you at three stars, with two lights as a warning and a gap to drive through. Officers can also bring you down, but that switch is off at first.
+  - **A second look at everything before the release** (2026-12-31, tested outside the game only).
+    - What a mod switches on for a while is no longer saved as your setting, for any row of the menu. The weather a mod or a button brought goes on by itself again, unless you hold it.
+    - New row **Put me right** (tab *Vitals*): takes off handcuffs, freezing, invisibility, a locked star count and a dark screen that something left behind.
+    - Before the loading page the start screen names the cheats that are still on and asks whether to keep them. Nothing is preselected.
+    - The menu says so when it cannot write your settings, your mod switches or your widgets, and when the saved data of a mod is damaged. The damaged file is kept beside it.
+    - Changing the character, teleporting and *back to the last place* wait for the ground and leave nothing of the old state behind. No mod can start the search for updates.
+    - Fines, bills and rent work without *Economy*. Nothing is bought for a kitchen while *Needs* is off. You cannot go to bed at work, on the ground or during an arrest.
+    - *Police*: hands up counts even if you need first aid first; with fines at 0 % giving up settles the matter; what you confessed stays; a crime scene you confessed to is no longer called unsolved. A bounty is not paid for being shot down.
+    - *Police duty*: whoever you let go is not charged, and the pay goes back; the wrong person is cleared once; armed suspects are announced as armed; an inquiry no longer waits for ever; "Wait here" answers. The guide tells how to close a road and how to lay a spike strip.
+    - *Home*: it is lost only over its own mortgage; money in your only safe is paid out when the bank takes it; tenants pay old debts in full; a payment of one character no longer blocks the other; a deposit comes back when the court sells the home.
+    - *Work and trade*: a wage that could not be paid is kept; the catch is kept when a trip ends early; a breakdown call ends when you drive off; no paid clean-up after a storm drill; no fuel used in missions; the winnings of the arena are counted without your stake.
+    - *Partner*: self-defence ends when you shoot on or hurt an officer.
+    - *Cases*: proof you missed can still be found, a case ends properly when the person riding with you dies, and people who come back say what fits your ending.
+    - *People*: friends and neighbours remember when you hurt somebody; whoever died stays gone; nobody is robbed twice; a cutscene is no refusal; "Never" and "Not today" are taken as what they are.
+    - The recorder says when it waits for the game, and no longer calls a film saved that has no picture. Your list of films is kept.
+    - **Less on the screen at once**: two notes at a time, dangers and answers to your keys first. News wait during fights, chases, missions and questions, notes of one mod about one thing share a card, and what came too late is read on the phone under *Past notes*. The setting **Amount of messages** has Everything, Normal and Little.
+    - **Fewer things happen to you unasked**: about half as many, and no longer one on top of the other. A mugger comes at most once in about two hours of play, rather by night and never twice in one place. Nobody robs or attacks you by chance right after a load, an arrest, a hospital stay or a chase, or while you work. Road rage only happens when you drive. In exchange the rare ones really come now: the jury letter, race invitations, your job adviser. *One about every* goes up to 30 minutes.
+    - A question that comes up by itself cannot be answered by accident in its first half second, and the hint for a key stays while a call rings.
+    - Talks, questions and the phone can be answered with a game pad. The key of the inventory closes it again.
+    - **A new design for all displays: Modern.** Clear cards with a fine rim, the important number large, amber or red when something is wrong. New players start with it; whoever has chosen a design keeps it, and all the older ones can still be chosen.
+    - **Designs to look at and choose**: the setup shows every design of the displays on a sample screen, and one press gives all of them the same. In the menu the new page *SETTINGS › Designs* has everything that has a look in one place, with a way back.
+    - **What's new and Roadmap** in a small window on the first page of the start screen; a line opens and tells more. Beside it stands a hint to go through the setup once with every new version.
+    - After a start that ended badly you are asked whether to start once without mods, and the first page says when VINCØ cannot write into its folder.
+    - **A tow service that takes cars along** (City services 0.13.0, in testing): the game's own tow truck comes, pulls your broken car onto its bed and brings it to a garage or to your home. You ride along, take a cab or stay. It comes for somebody else's broken car as well.
+    - After an accident the police stop the traffic, send for the tow truck and have the wrecks cleared, never your own car. On police duty you order it by radio.
+    - **Are the files as we made them?** At the first start of a version VINCØ asks once whether it should compare its files with the signed list of the release. It names what is changed, missing or added. Nothing is sent, deleted or repaired, and *Skip (Esc)* ends it at any time. Later: *SETTINGS › System › Check the files again*. A menu forged as a whole it cannot find: download only from our page and compare the checksum of the zip.
+    - Whoever shoots an officer is no longer left alone by the others, and in a fight the police take who hit first.
+    - Medics and fire crews wait when shots fall and come once it is safe. Medics stay with a hurt stranger when you get stars.
+    - When an officer falls on duty or in a traffic stop, the game says so; on duty help comes.
+    - Crime scene no longer counts one death twice, and bandaging somebody you hurt yourself is no rescue.
+    - Every turn without an indicator that an officer sees counts, and ignoring a ranger is overlooked once, then written down.
+    - A dead clerk serves nobody, and the shop remembers the killing.
+    - Only people are asked for fuel; a caught fugitive who dies calls the patrol car off; rangers keep coming after one got lost.
+    - Jobs: a mission, your death or a vehicle the game took away no longer costs your name. An order nobody fetches ends after 15 minutes.
+    - Street race: ten seconds to get back into your car before the race is lost.
+    - Goods you paid for arrive even when the car is gone, and an agent or buyer waits a day while you are in a cell or hospital.
+    - Fines in an instalment plan that was broken off are cleared once you have paid the rest.
+    - People react each time you raise a gun, also in talks, in street scenes and on the road.
+    - Whoever you hit or frightened no longer chats as if nothing had happened; friends and neighbours stay angry until you say sorry or some days have passed.
+    - A hit-and-run is remembered where it happened, hitchhikers get out when the ride ends, and a stranger's death counts against you only when you caused it.
+    - The real mirror always shows the same place behind your car. It wandered when you turned the camera.
+    - At a burning car the fire service comes first and the tow truck after it, also when the fire has gone out by then.
+    - A car the fire service has put out no longer catches fire again a little later.
+    - A car on its way onto the bed of a tow truck no longer falls through the road when the truck disappears or the mod is switched off.
+    - The tow truck also waits for the fire service when police and medics were at the car before.
+    - New page "Before you download": what virus scanners say about VINCØ, before the links to the files.
+    - Under arrest, the ride goes on for a while after a jam instead of ending at once.
+    - Fewer small stutters in the first seconds after loading.
+    - Fixed: choosing a kind of game in the setup switched off mods that are not ours, the recorder among them. They stay as they were now; only *Just the menu* starts no mod at all.
+    - Under arrest, the officer can walk you round a wall to the car. That no longer counts as running away.
+    - Medics, officers, firefighters and people you follow go on foot. On long ways they could take a strange car.
+    - A day's rent of more than $5,000 is no longer lost; such sums go into your account.
+    - *Come back here* remembers who came along from *Night out* or *Two lives*.
+    - Long names in the list of the map are no longer cut. Widgets with *Panel colours* on Light are readable at night, no word runs into a number, and *Widget motion* off stops the flashing too.
+    - Every release now also brings `VINCO-<version>-mods-only.zip`: the mods alone, for a menu that is installed already. Its installer checks every file, makes a backup and leaves your settings and the mods of others alone.
+    - Missing guides and about 40 missing lines are there in English, German and Spanish.
+  - **The menu stays quick after the game stood still.** After a hitch of a second, menu, keys and mods could crawl for many minutes. Found and mended.
+  - **Your papers** (a ranger came and asked, and the picture was taken in the game on 2026-12-30, the rest is tested outside the game only).
+    - The identity card carries everything a real one does, the driving licence has a back with classes, points and probation, and there is a real passport now. What was called *Passport* is the *Stamp book*; your stamps stay.
+    - Your picture on the identity card: a button in the phone puts a plain wall behind you, takes it from the front and puts it on the card, marked as a placeholder. It stays on your computer and can be deleted there.
+    - A fishing licence: a ranger or their boat may look at yours, a warning first, then a fine. On police duty you ask the anglers. It can be switched off.
+  - **Finer injuries and first aid** (first aid on your knees and the whole ride of the ambulance were seen in the game on 2026-12-30; that the ambulance reaches you after an arrest that hurt you was not).
+    - Where you are hit counts, and by what: a leg slows you, a hit hand drops the gun, neck and thigh may bleed hard. A vest helps. A hit that kills at once is on at *Hard*, can be switched on at *Realistic*, and does not exist at *Light*.
+    - Shot down and arrested, you are given first aid by the officers until the ambulance is there. It may fail, as in life. Now and then a passer-by helps, too.
+  - **Places the game has built itself** (the doors of St. Vitus and of the police station, the cell block, the four receptions and the information desk were seen in the game on 2026-12-30).
+    - Four receptions are real counters: town hall, lawyer, insurance and job agency. You walk in from the street, and somebody of the game sits at the desk.
+    - The prison uses the game's own cell block. Broom and mop stay in your hands, and the box is carried to where it is put down.
+    - In the Anglin Courthouse you report for your hearing at the real information desk. In the Harrelson Building trade and permits stand first.
+    - The police station in Hamlet is entered through its own doors: the one for prisoners after an arrest, the evidence room when your duty begins. You walk into St. Vitus Medical Center through its own sliding doors.
+    - Four trailers in Port Gellhorn and two small flats are for sale with rooms behind their own front door. All six were walked into in the game on 2026-12-30; buying and living there was not tried yet. *Homes with rooms*, a switch in testing, adds more. The 170 empty entrance halls are out.
+    - Small clothes shops, hairdressers and tattoo studios of ours step back where the game has a real one near by. A switch brings them back.
+  - **The recorder loses no film any more** (tested outside the game only). A film in H.264, the usual setting, that broke off is repaired; one in HEVC cannot be. There is a pause, moments can be marked, and the page says what went wrong.
+  - **Better Life catches itself** (tested outside the game only).
+    - A part that stopped after errors starts again after a minute, at most twice in a session. Until now it stayed away until the next start of the game.
+    - A damaged value in what a part keeps no longer switches that part off for good: only this value is put aside, everything else you have stays.
+    - Nobody stays frozen, unseen or in handcuffs for good: if a scene forgets you, you are let go, and the log says which part it was.
+  - **The inventory and the recorder in the look of the mod manager** (the inventory was seen in the game on 2026-12-30, the recorder is tested outside the game only).
+    - Inventory: a larger window, slanted tabs with a sign for each part, cards with a picture in colour, a large picture of the chosen thing, a button to drop it, tiles or a list, sorted by kind, name or quantity.
+    - Recorder: a card over the game with *Record*, *Cut*, *Cameras & rides* and *Settings*. Clips are trimmed by dragging two marks on their own pictures. New: bit rate, HEVC and the white of an HDR screen. The plain list can still be chosen.
+    - For authors of mods: `deck` makes a stage such a card, and it has `image`, `shape` and sliders (`on_slide`).
+  - **You can only talk to people you could really talk to** (near, far, one floor up, behind a car and behind a wall measured in the game on 2026-12-31; counters and panes tested outside the game only).
+    - The hint for the right click and the click itself follow one rule now: up to four metres away, on the same floor, and no wall, closed door or pane between you. Until now it was nine metres, and walls did not count. The talk key of *Conversations* follows it as well; through the window of a car it reaches seven metres.
+    - Counters, desks, cars and people in between do not count, and somebody who works behind a pane can still be talked to.
+    - The hint does not flicker when somebody walks through between you or steps back a little.
+  - **The mod library is a mod manager now** (tested outside the game only).
+    - Overview on the left, your mods in the middle as a list or as cards, the chosen one on the right with a picture, what it does and one button for its settings. Tabs for the order of loading, profiles, other loaders and the check. Sort by category, name, running or favourites. *Classic view of this page* brings the old one back.
+    - A mod with a `preview.png` in its folder shows it as its picture.
+    - *For authors of mods*: `vh.water_at` says how high the water stands at a place, `vh.paint_colour` which colour a paint has.
+  - **Known not to work**: kinds of the game's own map symbols cannot be hidden. The game takes the order, but its map stays the same.
+  - **Mended after a round in the game, not tried again yet**.
+    - While you aim, no mod turns the view any more: the weapon froze and jumped. The row *Unsteady aim* is gone with it.
+    - You can run again once a leg wound is bandaged.
+    - Medics bring a stretcher and kneel right beside you. Cars in the way no longer end the ride to the hospital. Passers-by who come to help you no longer run from your blood.
+    - The treatment opens only when you talk to a doctor or nurse, no longer by walking past the entrance.
+    - The officer stays at your side on the way into the station; before, he ran ahead, and the arrest broke off. The patrol car drives more calmly. Officers stop your bleeding once you are in cuffs, and those in the hospital stand in the room, beside you.
+    - Police come when a passer-by reports shots you fired. Defending yourself against a mugger no longer costs your good name.
+    - Homes, casinos, gun shops and the stadium offer their key only right at the building, and the clerk of the town hall stands in front of it.
+  - **Mended in what came on this day** (each with a test; not seen in the game yet unless the line says so).
+    - Police: when a roadblock or a spike strip is called off, the driver goes on (the roadblock was seen in the game on 2026-12-30). A new star during first aid no longer undoes an arrest.
+    - Injuries: the free check-up can be kept, and the wounds of the character you leave are no longer saved as none.
+    - Shops: a threat at a till is remembered. Hints no longer stay on the screen in the casino, at the car service, and in *Storm*, *Collector* and *Match day*.
+    - Setup: you see at once when the backup of your saves fails, and an unfinished backup goes only once a newer whole one is there.
+    - The parts that became mods of their own keep their settings, also in profiles you made before.
+    - The game counts its years from 1970, so the papers said you were born in 1934. The phone, the papers and deeds write 2026 now (seen in the game on 2026-12-30).
+    - The question whether you have a driving licence waits until you have put the phone away. It used to shut the phone.
+  - **Fixed: a clothes shop became a bar, and its window could not be left** (seen in the game on 2026-12-30; the correction is tested outside the game).
+    - Our shop window only lies over the game's own shop menu where food and drink are sold, and only at a counter whose place we know. Clothes shops, gun shops and all others keep the game's menu.
+    - The small clothes shops you can walk into sell nothing for now.
+    - Where Esc opens the pause menu instead of leaving the game's shop, our window does not come back over it.
+  - **A security review before the release** (tested outside the game): no serious finding. Corrected because of it:
+    - A mod of somebody else in a folder named `probe` is asked about like every other one; it could have passed for one of ours.
+    - The installer only clears away backups that surely hold nothing but VINCØ's own files. One without a list of files, or with the hook of another mod in it, stays until you delete it.
+    - When going back to an older save was broken off, the data of the mods is brought back whole at the next start, also when another program held a file.
+    - A copy of your saves that you gave a name of your own is never cleared away.
+    - The privacy notice names every value of a test report. The recorder's panel tells the recorder to stop whenever it says that nothing is filmed.
+- **2026-12-28** – **Release 1.1.0**: the entry of 30 December above, this one and everything below it down to *Release 1.0.0*. It is the newest version and the one to use, and it is **partly stable**: the base has been through our tests in the game, some of what is new is untested. Single parts were tried in the game between 25 and 30 December, a complete run of this version has not been made. The list with everything in it: [docs/releases/1.1.0.md](docs/releases/1.1.0.md).
+  - **Fixed: the game's displays between ours, and Esc pressed fast** (tested outside the game only).
+    - With the game's HUD hidden, talk on the street no longer brings its health bar and its map back. They come for missions, calls and key prompts; the map only for missions. The subtitles of street talk are not drawn then either.
+    - *VINCØ pause menu*: Esc pressed quickly several times keeps our page, and *Settings* has a button for all of the game's settings.
+    - The talk window says *Stranger* where it showed the name of a model.
+  - **The world map has a list of our own** `[confirmed]`.
+    - *ME › View › Places on the world map › With our own list*, from the start: at the left, where the game has its list, lies ours. Click a kind to show or hide it, *only* to see it alone, *Walk-in* for the places you can walk into, *>* for the places of a kind, the nearest first. Your choice is kept. *The game's list* brings the game's own back at any time: ours does not have the missions yet.
+  - **Your keys on a picture, tips and training in our look, waiting and softer driving** (tested outside the game only).
+    - **Change the keys** in the setup screen: say no and nothing happens. Say yes, choose your keyboard (German, Swiss, US, UK, Spanish, French), then a function in the list and its key on the picture, or press the key itself. The list has three tabs: *Game*, *Menu* and *Mods*, with every row of the menu and of your mods that a key can run, also with Ctrl, Alt or Shift. Just type to search all of them, or show only what has a key. Up to 64 rows can have one (24 before). A key that is taken is asked about, and nothing is written before the setup is saved. Later under *SETTINGS › Menu › Keys*.
+    - **Tips of the game** (*ME › View*): off at first, or in our look, or as the game shows them. In missions they are always the game's. The hints of VINCØ and its mods come as our own notes.
+    - **Training results** also as a note of ours. The game's own window stays for now.
+    - **Wait** (*Home and sleep*): choose how long or until when, and the clock runs on fast while you stand or sit there. The same key ends it. On a key of your choice and on the phone.
+    - **Smooth keyboard driving** (*VEHICLE › Handling*), off at first: pedals and wheel grow instead of jumping, in three strengths. The full brake comes at once.
+    - **Cars wait behind me** (*City traffic*), off at first.
+    - *Film*: choose whether a take shows nothing, the displays of the mods, or everything.
+    - **The recorder** ([tools/recorder](tools/recorder/README.md)), **pre-alpha**: a small program of its own that films the game with everything VINCØ draws, and cuts the takes into one film. Tried on one PC only. Films in the shapes of YouTube, Shorts, TikTok and Instagram, keeps the pictures of frame generation, and has a panel in the game: your clips with pictures, trimming, captions and one film out of them, cameras you set up in the world, and rides the car does by itself. The panel, cameras and rides are new, not tried in the game yet.
+    - **Mended, not tried in the game yet**: Esc on a question, such as the one of *Save protection*, only closes the question and no longer opens the pause menu. While somebody talks to you and you choose an answer, the arrow keys no longer take out the phone.
+    - **Mended, not tried in the game yet**: the *real mirror* no longer jumps nearer and further away while you drive.
+    - **Mended, not tried in the game yet**: the game's own key for putting the phone away (*B* in the key file, often E) now also puts away our phone, and the game's phone behind it goes with that same key at once. Before, another key was tried, and an empty phone could be left in the hand.
+    - **Mended, not tried in the game yet**: *Active now* no longer lists phone apps, the windows of shops and cash machines and other displays that are on from the start. *Turn all off* took them with it, and *Reset all values* left them out.
+    - **Mended, not tried in the game yet**: you can buy from staff again: with somebody who works there the right mouse button is the game's, while our talk menu stays on a short click.
+    - **Mended, not tried in the game yet**: at a cash machine or in a shop of the game, no hint of ours takes its key. *Lock the door* beside it kept you there.
+    - **Mended, not tried in the game yet**: *Save* and *Load* on the *VINCØ pause menu* go on to the game's own page for it, where they left you in its menu.
+    - **Mended, not tried in the game yet**: when the game ended while it was loading, its sound comes back by itself at the next start, on every output. The game stayed silent until you switched it on in the volume mixer of Windows.
+    - **Mended, not tried in the game yet**: what the *real mirror* shows goes by the direction of the car and no longer by the camera. Look to the side, and it still shows the road behind you.
+    - **Mended, not tried in the game yet**: *Bleeding out*: you stay on the ground until somebody looks after you. You got up again every few seconds.
+    - **Mended, not tried in the game yet**: *your own arrest*: the officer who cuffs you stays with you and hands you over to the one of the patrol car, who opens the back door for you.
+    - **Mended, not tried in the game yet**: in cuffs, stunned or on the ground you cannot open, pick up or get into anything. Talking with the right mouse button stays.
+    - **Mended, not tried in the game yet**: an ambulance that stands on the way looks for a way on after seven seconds: a freer way of driving, a little back, a push ahead.
+    - **New, not tried in the game yet**: *Police Supremacy* with *Hospital* and *City services*: go down while the police are after you, and two officers stand behind you in the hospital. They cuff you, lead you out, and a patrol car in front of the house takes you away.
+    - **New, not tried in the game yet**: both keys that open the menu can be changed, F4 as well (*SETTINGS › Menu Keys*, or on the picture of the keyboard). One of the two always stays. Asked for in issue #16.
+    - **Mended, not tried in the game yet**: *Save protection* asks nothing unless you switch it on. The game saves, buys and sells as it always did.
+    - **Mended, not tried in the game yet**: Esc at a cash machine leaves it, and the game's pause menu stays shut. With our hint on the screen the game's own key for the machine does nothing.
+    - **Mended, not tried in the game yet**: *Go shopping* stands at the till or the counter only, no longer on the whole ground of a petrol station.
+    - **Mended, not tried in the game yet**: the symbols over shops and other places stay with their place while the camera turns. They jumped twenty times a second and ran ahead of the picture. For mods: `vh.draw_over`.
+    - **Mended, not tried in the game yet**: the symbols and names on the world map no longer trail behind while the map is moved.
+    - **Changed, not tried in the game yet**: *Names on the world map* are on from the start and no longer behind Labs.
+    - **Mended, not tried in the game yet**: the start screen comes back. Two starts that ended before the game had loaded switched it off for good; now it stays away once.
+    - **Mended, not tried in the game yet**: *your own arrest*: the officer who brings you down cuffs you in that moment. The whole ride to the station, then he gets you out of the car and walks you in, and the cuffs stay on until it is settled. For a sentence an officer fetches you.
+    - **Mended, not tried in the game yet**: after an arrest or a ride in the ambulance you can run again.
+    - **Mended, not tried in the game yet**: *Bleeding out*: the police stop shooting at somebody on the ground and call an ambulance within seconds, and the ambulance comes and takes you all the way even while you are wanted.
+    - **Mended, not tried in the game yet**: food and drink from the shelf of a shop, eaten out of the hand, count for hunger and thirst.
+    - **Mended, not tried in the game yet**: a section of the bag shows its own things only, and what you click stays marked for *Eat*, *Move* and the rest.
+    - **Mended, not tried in the game yet**: a left click on the map sets the destination again while you sit in a vehicle.
+    - **Mended, not tried in the game yet**: with the game's HUD hidden, its display stands while it wants one key again and again: cloning a key, breaking a lock, forcing a driver out. The menu can also press for you: *Games of one key* [Lab].
+    - **Mended, not tried in the game yet**: *Better Life* has its own line at the top of the mod library.
+    - **Mended, not tried in the game yet**: one arrest is one arrest: the fine is taken once, the handcuffs stay on you, and you stay down when you are down. Police and passers-by can call the ambulance, and you no longer phone it yourself. Leaving the hospital too early has a price.
+    - **The recorder**: you pick the clips of a film yourself and drag them into order, and *Steady picture* takes the shaking out of a take.
+    - **Mended, not tried in the game yet**: *Police Supremacy* brings *City services* with it, which drives the patrol car. Without it the game arrested you its own way. Switched off by you it stays off, and you are told why.
+    - **Mended, not tried in the game yet**: *Hospital*: the ambulance you called yourself is the one that comes when you go down, and nobody goes on looking for you once you were treated elsewhere.
+    - **New, not tried in the game yet**: *Map markers* knows 39 places more, 2,423 in all, and nearly 6,000 things to find and to do: races, stunt jumps, fishing spots, hidden packages, collector cards and more. What there is to find is off at first (*Map markers › World map*). From "Open GTA 6 Map" and "GTA VI Landmarks Data", both CC BY 4.0.
+    - **Changed, not tried in the game yet**: the *Inventory* shows cards with names, sorted under headings. Weapons has only weapons, on larger cards with their rounds; tools, sports things, cameras and rods stand under *Tools*, medicine and things to smoke under *Health*. Much more of one kind lies on one pile. *Pockets* shows the places themselves.
+    - **New, not tried in the game yet**: food and drinks in the *Inventory* have symbols of their own, 41 in colour.
+    - **Mended, not tried in the game yet**: turning the wheel or moving the mouse over the *Inventory* could end the game.
+    - **Mended, not tried in the game yet**: the start screen no longer shows two mouse pointers.
+    - *For mods*: a screen with `anytime = true` also opens while you drive, fight or are wanted, for tools such as the recorder. New, not tried in the game yet.
+    - *For mods*: `picture = "@my-mod/name"` shows a picture of your own on a screen. New, not tried in the game yet.
+    - **Phone:** the game's phone key opens the apps of the mods, too; their own key changes to the game's phone and back. Not during missions. New, not tried in the game yet.
+    - *Economy*: when you drive off, the debt collector stays behind. He could stand on the moving car and go on talking.
+    - **Talk menu**: the game's own window on people of the street (right mouse button held) stays away while our talk menu is on. People of the story or of an event keep it.
+  - **The game's own talk comes first** (tested outside the game only).
+    - Some people of the street bring an event of the game and wait for one of its two answers. Whoever a script of the game wants something of is left alone by the talk window and all mods, and an open window closes at once.
+    - At the end of the talk window, with and without *Conversations*, stand the game's two answers. Choose one, and the person is the game's for a minute; a note says how to answer.
+    - *PEOPLE › Nearby › The game's own talk comes first*, on at first, switches it.
+  - **A long round in the game, and what it found** (seen in the game unless a line says something else).
+    - **The phone**: the game's own phone no longer shows for a moment before ours comes or while ours goes. Ours goes down where it stood. Enter keeps what you wrote, wherever the mouse pointer lies.
+    - **What you buy lasts**: ten things, among them provisions, a day pass, a hotel room, a loan and a home, were all still there after a new start of the game and after a death, and the money was right to the dollar.
+    - **After the game's own arrest** nobody arrests you a second time for the same thing, and *Prison* asks its question only when you have the camera again.
+    - **Go to**: from a roof without a street near you are put onto open ground beside the building. All 35 places were visited, none ended on a roof.
+    - **Auto-drive** waits at lights, goes round an empty car where there is room, backs up when it is stuck, and says that you have arrived where there is nowhere to park.
+    - **Vehicle Workshop**: with some kinds of paint a new colour does not always show. The workshop says so before you pay and offers a kind that shows it.
+    - **Tornado** (*Chaos*, *Storm season*): soft shapes without hard rims.
+    - *Pickup hint in our look*: ours stands while you stand still, else you see the game's (tested outside the game only).
+  - **5,515 more pictures in the libraries** (looked at outside the game, not seen in the game yet).
+    - Pictures for 5,254 props, among them plants, trees and furniture, and for 221 people and 40 animals that had none until now. 34 of the animals are made from the picture of a related one, the rare ones in their own colours.
+    - 4,230 pictures exchanged for better ones: props with a purple cast now show their real colours, and vehicles without a body, rotor or load bed are complete.
+    - The new pictures come from gta6.gg with LeonidaPedia: [NOTICE.md](NOTICE.md#pictures-in-the-libraries).
+- **2026-12-27** – **Snow, camera rides, Outbreak, tests of their own**.
+  - **Outbreak and Hits and falls, two new mods** (both off at first; seen in the game on 2026-12-27).
+    - *Outbreak*: the undead in the city you know, for one short night or as a campaign with a shelter, survivors and supplies. Afterwards everything is as it was.
+    - *Hits and falls*: people flinch, hold the wound, stumble and go down, by where and from which side they are hit.
+  - **Inventory, Camper van and homes with rooms** (parts of *Better Life*, off at first; the van was seen in the game on 2026-12-27).
+    - *Inventory*: one window for everything you carry, with cards, stacks, pockets, a backpack and quick slots.
+    - *Camper van*: a camper or a van of yours is a small home. Sleep, cook, keep things in a box, on a camp site or in the wild.
+    - *Homes with rooms*, a switch in testing: homes you enter through their own door.
+    - *Lying low* (*Home and sleep*): when you are wanted and behind your own door, the stars go one after the other.
+  - **Smaller things** (stickers and sunsets seen in the game on 2026-12-27, the rest tested outside the game only): stickers for your car, longer sunsets, dances [Lab], a horn of your own, *Auto-drive: park at the goal*, *Where you start after loading*, and cars that remember for each model how they drive [Lab].
+  - **Snow, pictures of your cars, fire modes and more** (tried in the game, still in testing).
+    - **Snow** [Lab]: *Snow on the ground* thin or thick, *Falling snow* in three strengths, and *Tracks in the snow* down to the bare road. It brings a cloudy sky along. A weather you choose yourself comes first, and it never snows in a mission.
+    - **Pictures of your cars** [Lab]: your own cars with a picture of their own in the lists, the garages and the Forecourt app. The menu takes it when the car stands whole and uncovered after you have walked away.
+    - **Fire modes**: single shots or bursts of three for guns that fire as long as you hold the trigger. Each gun remembers its own.
+    - **Workshop at repair shops**: parts and repair have a price there, and you pay for the whole bill at once. What you do not pay for comes off again when you leave.
+    - **Save builder** (*SETTINGS › System*): money, training, weapons, garages and clothes for the save you play, from a template or part by part. It marks no mission as done and does not save by itself.
+    - **Street clothes** in the wardrobe: clothes of passers-by, piece by piece.
+    - *Hospital*: twelve hospitals; the thirteenth was a shop.
+  - **Film: camera rides for your clips** (passes its test outside the game, not seen in the game yet).
+    - A new mod in *MODS › Library*, off at first: 2 to 20 points with lens, time and pace of the world, a soft way between them, preview, countdown and a take with nothing on the screen. Also a circle round you or a vehicle, black bars and a camera held by hand.
+    - Clock and weather stand still during a take and go on afterwards. Rides can be kept and passed on as small text files.
+    - For authors: `vh.play_camera` and `vh.camera_path`, and `jump` for `vh.hold_camera`.
+  - **The tests are a download of their own** (tested outside the game only).
+    - The normal version comes without the *Release test*, its measurements, its pictures of the game's window and the test scripts of the mods. Your settings stay as they are.
+    - *SETTINGS › Mod tests* is new, a switch that is off at every start: with the mod tests from the release page beside your mods, the built-in mods check themselves, one alone or all of them. Only the tests of your own version run.
+    - The *test version* has everything as before. What both do, how to use them and how to remove them: [Tests in the game](tests-in-game/README.md).
+  - **Fault reports, only after your yes** (the steps and the situation were checked in the game, two reports sent from the game arrived, a real crash was not tried yet).
+    - When the game crashes or a mod fails, a version with open tests can tell us by itself: the kind and place of the fault, the last 30 steps in fixed words, the situation and which of our own mods were on. No log, no name, no text you typed.
+    - It asks first: *Yes*, *No* or *Don't ask again*. It works for 7 days after a release. *SETTINGS › System › Test reports* shows word for word what would be sent and switches it off. [Privacy notice](docs/PRIVACY.md).
+- **2026-12-26** – **Hospitals, windows, phone and two audits**.
+  - **Hospitals, homes, map** (found in the game round of the same day; the new places have not been seen in the game yet).
+    - *Hospital* 0.9.2, *Injuries* 0.10.3: you go in at a real door of each of the twelve hospitals, no longer at the edge of the road, up to 52 m away. Ambulances and your own car stay at the road. Hospital markers you moved yourself begin anew once.
+    - *Home and sleep*: a home you sold looks as before at once, even if a piece of furniture did not follow a moment earlier.
+    - *Threat arrows* 0.6.1: the arrows are larger and stronger, on bright ground they were easy to miss. A size you chose yourself stays.
+  - **Windows for what was only a question until now** (drawn outside the game over pictures of it, not seen in the game yet).
+    - Closed, sold out, not served, out of order: one sentence under a sign, instead of a line at the top of an empty window. The same in every window, also for a group without anything in it.
+    - **The morning at home**: how long you slept and what the city has for you, line by line, with the ways to begin the day under it.
+    - **Traffic stop**: the officer's words, how patient they still are, your papers and what they have found, with every answer on a key. How you get on without your car is asked the same way.
+    - **Workshop**: how worn each part is, what the car is still worth, and each work with its price. The question for a car on its roof is a window, too.
+    - **Doctor and clinic**: your health and wounds, what was examined and what is on the bill so far stand beside the treatments and their prices.
+    - **The hospital's bill** on paper, line by line, with the sum and how it was paid.
+    - **Job centre**: opens with the free places; your job, courses and benefits are tabs, and beside the places stands what a firm sees of you.
+    - **After an arrest**: the question, the intake with what you had on you, and bail with what is left and what each minute costs.
+    - **A day in prison**: its plan with the time, your conduct and your respect, on the telephone and by a key or a row of the part ("The plan of the day").
+    - **Police duty**: a duty desk with your calls, your shift, the duty book and who got away (a row and a key of the mod); the papers of a traffic stop, the report and the shift at the desk are windows too.
+    - **Cases**: the case file as a window (clues to lay beside each other, people, the way, the other stories), and a decision with what you know beside it.
+    - **Crime scene**: one line at the top while you stand there says how many traces are found and whom you can go to; no key is taken away.
+    - **Buying a home**: the price, its kind, size and part of town stand beside the ways to pay; the offer, your own door, tenants and the evening came along.
+    - **The hearing**: the judge asks in a window; the evidence stands line by line with what each part counts, over the chance of a conviction.
+    - **Driving school**: the theory questions show how far you are and how many were right, and the first question about your licence says what each choice means.
+    - **Which save is this?** and **An older save**: the clock and the money of the game that runs stand over the choice, beside what each save had.
+    - **First start**: one new page asks how you want to play: like the game, a life in the city, or all of it yourself. The first two lead straight to the review; nothing is saved before it.
+    - They are the windows of the shops: a card, a strip or the whole picture, as chosen in *Shop windows*, and as see-through as *How solid small windows are* says. When a window cannot come (the phone in your hand, a fight, on the road), the small question asks as before.
+    - For authors: `empty`, `time`, `paper` and `question` of `vh.screen`; 96 screens for a mod.
+  - **Slate, one more look for the displays** (drawn outside the game over pictures of it, not seen in the game yet).
+    - Money, navigation, trip computer, radio, rear view, story and mod meters, flight and boat, swimming and climbing, cabin, carried weapons, clock and finds can look like the shop windows: a thin ground, a fine line, rounded bars, the menu's colours. It is the last choice of *Skin for all widgets* and stands in the panel of each of them in *Arrange widgets*.
+    - Weather, speedometer, status, wanted level, weapon, compass and minimap keep the look they have. All six looks from before stay, and yours does not change by itself.
+    - For authors: `vh.widget_look` takes the design 7.
+  - **The apps on the phone: larger, and all of it on the phone itself** (tested outside the game, not seen in the game yet).
+    - *Phone size*: *Larger* is the first choice, with big letters, long lines that go on below, and *Panel text size*. *As before* brings the smaller one back.
+    - **Writing** on the phone: the name on your papers, a note about a home, a new name at the town hall.
+    - **Calls** ring on its glass while you hold it: the control room, whoever rings, the cab, the tow truck after a wreck. With the phone away it is the small card as before.
+    - **A question waits** until you put the phone away, with all its time. An arrest, a fight or an injury does not wait: the phone goes away at once.
+    - What an app tells you stands at the top of the phone. A crime is reported on two pages, without a window.
+    - For authors: the kind `input`, `vh.phone_call`, `urgent = true`.
+  - **Which mod crashes the game?, and light and triggers of a DualSense** (tested outside the game, not seen in the game yet).
+    - *SETTINGS › About › Which mod crashes the game?*: a guided search. Half of our mods and of the parts of Better Life stay off, you play and say *It crashed* or *It was fine*, then half of the rest, until one is left, or two that only crash together. Whoever the crash report names comes first; after a crash the menu often knows the answer by itself. Your own choice of mods is never written over and comes back exactly, also after a crash. Mods of others are only named.
+    - *DualSense* on *SETTINGS › System* [Lab], off at first: the light bar is red and blue while you are wanted, red when you are badly hurt, else your colour; brake and accelerator push back, a gun clicks, an empty one is soft. Each part has a switch or a strength. **Nobody has tried it on a pad yet.** The vibration of the game goes first, and nothing touches what you press.
+  - **Our pause page: you see the game behind it** (drawn outside the game over pictures of it, not seen in the game yet).
+    - Only for those who have *VINCØ pause menu* on *New*; the game's own pause menu stays the first choice. The entries stand at the left without a card. On *Continue* the card at the right shows your money, your account, your play time and your saved games, elsewhere what the entry does.
+    - *Look of the pause page* on *SETTINGS › Menu*: *See-through*, or *As before* for the page with the coast, which is unchanged. *How solid the pause page is*: how much of the game its ground covers. Behind words it is always denser.
+    - It takes the panel colours, also *Light* and *High contrast*, and the panel text size. Keys, mouse and pad do what they did.
+  - **Talks and messages: small, and you see the game through them** (drawn outside the game over pictures of it, not seen in the game yet).
+    - Questions, calls, what somebody says, news, results, warnings, job lines and the guide card have one small look. Only the patch behind the words is dense. They stand beside whom they are about, never over their face and never over your own figure. The rest of the picture is no longer made darker for a decision.
+    - *Talk and message windows* on *ME › View*: *Small and see-through*, or *As before* for the larger, solid look, which is unchanged. It works at once, also while a question is open.
+    - *How solid small windows are* (it was *How solid shop windows are*) counts for them and for the shops.
+    - The hint for the right click on somebody steps aside while the game shows a key of its own, three seconds at most, as the other hints do.
+    - A result beside the open window of a shop has a place of its own: left of the card, above the strip.
+  - **Navigation and trip computer: straight on the game, without a card** (drawn outside the game over pictures of it, not seen in the game yet).
+    - *Navigation look*: besides the *Banner* there are *Bar*, a quiet line at the top, and *Card*, small at the bottom. *Banner* stays the first choice.
+    - *Trip computer widget* (off): small with one value or large with all four. While it is on, the speedometer leaves its own trip line out.
+    - Navigation, trip computer, radio and speedometer stand further apart when they stand by themselves; what you have put somewhere yourself stays there.
+  - **Audit, part 2: Better Life with its 62 parts, the core of the menu, everything with the internet, and the release test** (tested outside the game, not seen in the game yet).
+    - **A part you switch off is over at once**, also in the middle of something: the screen is light, you can move, its camera is gone, people and cars go back to the game. When you load a save, no money of the game before is paid into it, and no part moves you, heals you or gives you stars.
+    - **Your money**: what neither wallet nor account takes is owed and paid later, for wages, prizes, refunds and bills alike. The account book of the menu decides whether something was paid, so a wage or a hospital bill in the same moment no longer makes a paid purchase read as unpaid. After loading an older save the days between cost nothing.
+    - **Jason and Lucia**: deadlines at the court, in prison, at traffic stops and for gun permits wait for the one who is not played. Each has their own Conches, last rides and driver, their own faces among the police, and what the paper thinks of them. A bill, a refund and the deposit of a hire car go to the one they belong to. Traces of a crime count for the one who was there.
+    - **Missions are left alone**: no tickets, letters or results of a crime scene; *Firefights* and *Needs* change nothing there, guests leave, a credit does not go late.
+    - *Shops and counters* 0.5.0: being taken away from a pump is no theft; fuel nobody could charge becomes a bill with *Economy* (switch). *Small businesses* 0.8.0: a sale pays all a shop is worth (switch) and asks first. *Market apps* 0.8.0: in an auction the bidder pays and the seller is paid. *Casino night* 0.3.0: the limit holds for the whole night. *Economy* 0.10.0: you choose when a bill is late and what that costs.
+    - *Hospital* 0.9.0, *Injuries* 0.10.0, *Bleeding out* 0.4.0, *Hardcore* 0.7.0, *City services* 0.12.0: "Bills may be paid from the account" (off). The dark screen after a treatment that ended early is gone. A second false alarm of the fire service costs $150 (switch); no emergency call out of a cell.
+    - *Record and court* 0.7.0: somebody who knows you can speak for you. *Traffic stop* 0.8.0: no general checks in a storm. *Prison* 0.12.0: a sentence of the court that was not served waits. *Police Supremacy* 0.17.0 asks the game a quarter less often.
+    - *Work* 0.7.0: walking away from a small job pays nothing; shifts of *Taxi fares*, *Courier jobs* and *City jobs* count. *City traffic* 0.11.0, *City rhythm* 0.6.0 and *Storm season* 0.8.0 no longer fight about how many cars drive. *Passport* 0.2.0: a tour without guests pays nothing.
+    - *Home and sleep* 0.18.0: furniture you paid survives a load. *Rides* 0.6.0: your own driver can become a friend. *Night out* 0.6.0: the city hears of your evening. *Two lives* 0.4.0: a favour on its way stands in the *Planner*.
+    - *Car care* 0.9.0: rows for prices; nothing is paid twice by a bouncing key. *Outdoors* 0.7.0: a fee at the camp site and a permit for a night. The small displays ask the game far less while they have nothing to show; as a passenger the minimap stays.
+    - **The menu**: zero damage, weapon values and engine power no longer stay on the body or the car you leave. A settings file that cannot be read is copied aside before anything is written. The weapon and clothing library find every word. New: *Auto-drive now* on TRAVEL.
+    - **Security**: VINCØ knows its own mods by their files. A folder that only carries the name of one is asked about like any other mod and stays off in a safe start; so does one of ours with a changed file. A mod can no longer write a program, a script, a library or a shortcut. The rows that open a folder could start a program that lay beside it under its name; they only show the folder now. The update check takes only a plain version name.
+    - **Release test**: it is refused in a mission, ends when a save is loaded and puts everything back after a stop in the middle. What was not run is named at the end.
+    - *Come back here* 0.5.1, *Crew* 0.8.1, *Partner* 0.10.1, *My boat* 0.3.1, *My plane* 0.3.1, *Police duty* 0.14.1, *Bounty* 0.7.1, *Sandbox guns* 0.6.1, *Speed records* 0.6.1, *City hack* 0.2.1, *Chaos* 0.5.1, *Photo mode* 0.6.1, *Cases* 0.6.1, *Train driver* 0.5.1 and *Arena* 0.4.1 give back what they held in every case.
+    - For authors: `vh.adopt` and `vh.take_back`; `vh.release` gives back what was adopted. `vh.on_stop` says why the mod ends, `player_spawned` says why (`load`, `death`, `switch`). `vh.throw` refuses people of the story. 1,024 things of a mod may be in the world at once, then making one more answers `nil, "full"`. New events: `gave_up`, `storm_ask`, `rush_hour`.
+  - **Audit, part 1: the rest of the menu, the studios, the tools and the 25 single mods** (tested outside the game, not seen in the game yet).
+    - **One job at a time**: fares, parcels, train runs, orders by air or sea, shifts and big jobs do not begin beside a job of another mod, also straight after a stay in hospital. Nobody starts a police or city shift drunk (with *Needs* on).
+    - **Your wage is not lost**: when neither the wallet nor the account takes it, it is owed to you and paid as soon as it can be booked.
+    - **Buying a second time**: when a booking of your account had not come and you tried again, the second one was paid back although you had the goods, or a till was lost. A payment that came while you died and the hospital booked its bill was taken for one that never came. The account book of the menu decides now, and money that the game takes back out of your wallet is paid later (*Small businesses*, *Car trade*, *My plane*, *My boat*).
+    - **Jason and Lucia each have their own time**: a conviction, probation, a fine and the days to object to a ticket no longer run on while you play the other one. A wage that is owed goes to the one who earned it, and a letter that one of them answered stays open for the other.
+    - **Missions are left alone**: a fare ends, a parcel waits, the train is the game's again. People of the story are spared by *Chaos*, *Sandbox guns*, *City hack*, *Speed records*, *Partner*, *Pet dog* and *Crew*.
+    - **In a storm** *Air service* 0.5.0 and *Harbour jobs* 0.5.0 give no order and pay a running one for the part that is done; no boat is handed over, no flying lesson. Each has a switch.
+    - *Police duty* 0.14.0: nobody is left standing after a call with a witness, a suspect you chase no longer vanishes on the way, a patrol car fetches the wounded when no ambulance comes. *City jobs* 0.10.0: bus riders walk off, a patient does not wait for ever beside a wrecked ambulance. *City careers* 0.3.0: a start that is refused says why.
+    - *My boat* 0.3.0, *My plane* 0.3.0: after a death or an arrest yours is the same one, not a second one beside it. *Taxi fares* 0.8.0, *Courier jobs* 0.9.0, *Train driver* 0.5.0: they do less in every frame, and every no has its reason. A crime in your register can cost you fares and orders. *Cases* 0.6.0 and *Big jobs* 0.6.0 came along.
+    - *Bounty* 0.7.0: giving up, prison and a load end the run without pay. *Arena* 0.4.0: winnings wait for a full wallet. *Doors* 0.3.0, *City hack* 0.2.0: not in a cell. *Come back here* 0.5.0: partner, crew and dog come back with you. *Partner* 0.10.0, *Pet dog* 0.8.0, *Crew* 0.8.0: they wait outside a cell. *Photo mode* 0.6.0, *Chaos* 0.5.0, *Speed records* 0.6.0, *Sandbox guns* 0.6.0 and *Collector* 0.8.0 end cleanly.
+    - **Your data**: saved cars, people, looks and weapon builds are no longer cut or replaced when a list is full or another program holds the file. Mods keep the last good state when a copy cannot be written. A mod's settings are never in a package, and an update leaves them alone.
+    - German and Spanish: a text put together from two translations could be garbled, at worst with a crash.
+    - Catalogue, studios and inspector: a fault in the background work no longer ends the game, an open studio closes on a loading screen and when you die, and the search finds every word by itself.
+    - Displays: armour in the *Status widget* while you wear a vest, a pause page without distortion on wide screens, drawings of mods that stayed away after *What is shown when*. The closed menu asks the game about a fifth less in every frame.
+    - *Row keys* say when the game or a mod already uses the key. The page *Saves* shows for which saves the data of your mods is kept.
+    - *Customize weapon*, *Auto-drive*, *Uniforms* and *Sets* say why they stopped. What was remembered for a vehicle is not used for another one after a load.
+    - For authors: a finished package is compared with the source before a release; `tools/check_all.py` checks every generated file.
+- **2026-12-25** – **Law, work, land, water and air**: the first day after 1.0.0.
+  - **Code review of the hook and the menu** (tested outside the game, not seen in the game yet).
+    - *All garages: 10 spots*: the game gets its own lists back when the menu is loaded again or stops after a script error. Before, that could end in a crash later.
+    - *Silent footsteps* and *Vignette and screen effects off* hold without Labs. GIVE in the weapon library and the Inspector asks *Save protection* first. The looks of single widgets are kept over a restart.
+    - *Save protection* no longer travels with a profile or an import.
+    - The performance log tells waiting from work, so a mod that only waits for the game is no longer blamed.
+    - *Prop editor*: with more than 64 things made it could move the wrong one. *Freeze world AI*: a frozen car you get into drives again. *Select everyone nearby*: DELETE says how many, and *Go to them* takes you to the nearest only.
+    - The vehicle workshop no longer writes a good part down as refused when you change your mind quickly. Candidates: ACCEPT and REJECT take the marked model, also when the list sorts itself anew.
+    - *All garages: 10 spots* goes on by itself once you said yes to the question about your save.
+    - Mods by others: natives that only stand in a `.luau` module or in `scripts\lib` count for the question what a mod may do. Mods with such files ask you once more. A native called with the wrong kind of value is refused.
+    - Luau scripts run closer to the original: `continue` in `repeat`, `if` expressions, `a.b.c += 1`, whole numbers in texts.
+    - For authors: `vh.write_file` makes at most 256 files for a mod. `vh.cash_add` answers `false` only when nothing was booked.
+    - For authors: a single `.lua` that uses `vh` gets a folder of its own and can save; the name in `vh.keep` has 256 bytes at most; `vh.translate` gives back texts over 4 KB as they are.
+  - **Rooms you walk into, and the world map** (in testing: single rooms were seen in the game, the doors, the lamps, the six houses and the map were not yet).
+    - *Shops and counters* 0.4.0: over 1,400 rooms of 56 kinds that the game only shows behind glass: cafés, shops, offices, practices, hotels, flats. A key at the door takes you in and out, somebody stands behind the counter.
+    - Six houses: church, court room (*Record and court*), classroom (*City careers* 0.2.0), cell, canteen and workshop (*Prison*).
+    - *Map markers* 1.8.0: about 2,400 places on the map of the pause menu, with symbol, name and legend. Point at one for its usual hours and whether you can walk in.
+    - For authors: `vh.map_places`.
+  - **Crime scenes, and services that work together** (in testing: tested outside the game, not seen in the game yet).
+    - *Crime scene* 0.1.0, new, off at first: the police close a place off with barriers, cars turn back, forensics looks for traces, floodlights at night. People look on or make trouble, the press asks questions. A bad accident closes the road, too.
+    - *City jobs* 0.9.0: a fire has several places that grow and jump with the wind; extinguisher, hose, foam, hydrants, colleagues and the search for the cause. The ambulance has thirteen kinds of cases, a bag that runs empty, decisions, and news of the patient the next day.
+    - *City services* 0.11.0: police, fire service and ambulance work in an order, and they ask you what you saw. Arson in front of others and a second false alarm are offences. At your own arrest your hands go behind your back.
+    - *Hospital* 0.8.0: a voice on the line until the ambulance comes, findings, an operation, and a time after it with sick note, tablets, check-up and cast. *Injuries* 0.9.0, *Bleeding out* 0.3.0: doing what the voice says helps. *Work* 0.6.1: the boss accepts a sick note.
+    - *Police duty* 0.13.0: calls with a witness instead of a marker, people who react to what you say, a list of who got away, an inquiry after a shot. *Police Supremacy* 0.16.0: a detective asks about open matters. *Record and court* 0.6.1: whoever admitted it pays 30 % less.
+    - *Firefights* 0.5.0: opponents have a nerve of their own, work together, show their wounds and give up. *City news* 0.6.0: stories that go on for days, told by two papers. *Cases* 0.5.0: facts with a source, suspects and alibis, two new stories, and cases out of unsolved crime scenes.
+    - Jason and Lucia: a fine, a lawyer, bail or a treatment could be paid by the other one after a change of the character. Goods, too, go to the one who paid (*Car trade*, *My plane*, *My boat*, *Small businesses*).
+    - 14 German and Spanish texts that began with # were never shown.
+  - For authors: nine functions for things of the map take the whole key of a model now, for example `GET_CLOSEST_OBJECT_OF_TYPE` and `CREATE_MODEL_HIDE`. Before, they got half of it (read in the game's code, not tried in the game yet). `vh.hold_lights`: each part of a bundle has lights of its own.
+  - The displays at the top left move below the game's own bar of your health while it shows. Sums in notifications have their comma ($49,999).
+  - *Market apps*, *Car trade*, *My plane*, *My boat*: a worn or damaged engine starts again. The game counts engine damage five times when it is set, so a used car could be dead at once and a scratched boat came back with a broken engine.
+  - *Shops and counters* 0.3.0: eight cafés you walk into, with a counter, guests and thirteen things to order (in testing: tested outside the game, not seen in the game yet).
+  - *Hospital*: whoever called off a ride in the ambulance could stand locked in its back; now you are set down beside it. *City services*: the same guard for the bus to the other station. *Small businesses*: the trip to the dealer looks for nearer roads, too, before it says that there is no dealer around.
+  - **The mods know of each other** (in testing: tested outside the game, not seen in the game yet).
+    - **The city**: whoever sees what you do speaks to you about it, good or bad, and the street remembers it for three days. People know of storms, holidays, the match, your channel and the paper about you, and mourn somebody you knew. A storm empties the streets and shuts the stadium. People pet your dog. Nobody drops in on you during a shift, in a cell or in a hospital bed.
+    - *Friends* 0.6.0, *Home and sleep* 0.17.0, *Night out* 0.5.0: friends at your own party, a sofa when the bank takes your last home, one note in the morning instead of three, and where you left the car. Going home no longer counts as leaving somebody standing.
+    - *Home and sleep*: the Sandbar House in Key Lento has rooms you walk through and seven furnishings to choose from. You cook from the larder of *Needs* 0.12.0.
+    - *Rides* 0.5.0: a cab no longer leaves without the friend, partner or crew who is getting in. *Shops and counters* 0.2.0: drunk, blood and dirt were read in the wrong scale; the counters close in a storm.
+    - *City traffic* 0.9.0: the car insurance did not pay once you had got out. A hurt driver left behind has consequences, a parked car you hit gets a note or a letter.
+    - *Economy & money balancer* 0.9.0: accidents make the car insurance dearer, careful driving makes it cheaper. *Traffic stop* 0.7.0: a car that has to stay has to stay; afterwards a cab or your *Partner* 0.9.0 takes you on. *Traffic rules* 0.8.0: turning without an indicator can count, off at first.
+    - *Car care* 0.8.0: fetch fuel on foot. *Market apps* 0.7.0: repair or payout for an insured wreck; a towed car was free again after a walk. *Street race* 0.8.0: a car lost in a race stayed on the list of *Market apps*.
+    - *Work* 0.6.0, *City careers* 0.2.0, *Taxi fares* 0.7.0, *Courier jobs* 0.8.0, *City jobs* 0.8.0, *Small businesses* 0.7.0, *Crew* 0.7.0: they notice hospital, custody, a lost licence, a police stop, a crash and a storm. Your boss remembers the last shift and the word you gave. Every city job at the wheel needs a licence.
+    - For authors: the events `match_over`, `person_held`, `pet_asked`, `rich_walk`, `talk_ready`, `going_home`, `home_lost`, `larder_ask`, `larder`, `sofa`, `car_claim`, `car_owned`, `car_towed`, `car_lost`, `drive_me`, `drive_me_state`, `search_ask` and `search_find`.
+  - **On duty from the desk to the cell** (in testing: tested outside the game, not seen in the game yet).
+    - *Police duty* 0.12.0: take prisoners to the station in your own car and hand them over. A shift gives you a uniform and a duty car with a siren. The desk inside works at all 20 stations; they share the rooms of Hamlet.
+    - *Police Supremacy* 0.15.0: on duty nobody sees through your uniform. Dead in a pursuit, they do wait for you at the hospital: the stars you died with were taken for new ones.
+    - *Prison* 0.11.0: your weapons are written down at the intake and stay yours. Nobody goes for you while you are asked in the hall.
+    - *Hospital* 0.7.0: whoever you bring comes into the hall with you. When somebody could not be saved, the hospital writes to you the next day.
+    - For authors: `vh.wear_uniform`, `vh.wear_own` and the event `duty_badge`.
+    - *Train driver*: the control room gives its limit in miles when your game counts in miles.
+    - *Photo mode*: the famous face can be photographed. The menu took the person for somebody of the story, so the order could not be done.
+    - *Shops and counters*: the guns in the case are seen, 33 of 35 have their picture. *City jobs*: the sheet of a shift counts one call without a wrong plural.
+  - **Medics and police without gaps** (in testing: tested outside the game, not seen in the game yet).
+    - *Hospital* 0.6.0: the doctor sees you inside at all thirteen hospitals; eleven of them use the hall of St. Vitus. Waking up in hospital after dying is on. The people with you wait meanwhile, your car stays where they picked you up, and afterwards you are asked how you get back. Badly hurt, you go first.
+    - *Police Supremacy* 0.14.0: shot down or dead with stars, they wait for you outside the hospital; a switch turns it off. You get out of your car before you are cuffed. An arrest settles your old fines.
+    - *Traffic stop* 0.6.0: whoever arrests you stays until you are led away. Running from it brings two stars.
+    - *City services* 0.10.0: a patrol car and an ambulance come at the same time. A report shows how far the car is and brings an ambulance for somebody hurt. Free again in Hamlet, you are asked how you get back.
+    - *Prison* 0.10.0: a sentence you did not begin in time stays, with its warrant.
+    - *Police duty* 0.11.0: whoever is cuffed stays there, and the car is asked again. Your backup makes arrests. Wounded suspects go to a hospital first. A shift ends with a word when you die or load a save.
+    - *Home and sleep* 0.16.0: a burglar with hands up waits for the patrol car.
+    - *Crew*, *Partner*, *Pet dog*, *Friends* and *Night out*: nobody takes the seat of a medic any more.
+    - For authors: the events `apart`, `arrest_served`, `duty_force`, `wanted_hurt` and `way_back`.
+  - **Rooms, self-defence and a long way** (in testing: tested outside the game, not seen in the game yet).
+    - *Hospital* 0.5.0: the visit takes place in the hall of Vice City Hospital and St. Vitus. Walk in, wait your turn or pay, visit people. *Injuries* 0.8.0 stays out of it meanwhile.
+    - *Police Supremacy* 0.13.0: self-defence knows who began, also with a second attacker or a witness. Your stars wait while you stay.
+    - *Prison* 0.9.0, *Police duty* 0.10.0, *City services* 0.9.0: the police station of Hamlet from inside, outside as before when it does not work.
+    - *Police duty*: a stun gun, and suspects brought in alive count more.
+    - *Car care* 0.7.0: a car on its roof or side can be pushed back on its wheels, or the roadside service gets it up.
+    - *Record and court* 0.6.0: your lawyer prepares one thing with you, in person. *Car dealers* 0.2.0, lawyers and fire stations: where a house is open, somebody waits inside.
+    - *City jobs* 0.7.0: a firefighter's shift can begin and end at a fire station.
+    - *Planner* 0.5.0: *The long way*, a goal for after the story in eight chapters, with people who remember your answers. Off until you begin it.
+    - For authors: the events `craft`, `craft_ask`, `life_news` and `life_news_kept`; `homes` says how many and of what kind.
+    - Screens of the mods: a number key or a click on plus or minus could crash the game. It no longer does.
 
-- **2026-12-24** – New: **the displays in order** (*ME › View*, in testing: tested outside the game, untested in game).
-  - **No value twice**: hunger, thirst, rest and everything else the mods count stand in the *Status* and nowhere else; *Mod meters* is only for whoever has the status off. Time, street, next turn, stars, song, stamina, speed limit, seat belt and money each have one place, also for what the mods draw. The table is in `docs/WIDGETS.md`.
-  - **The middle is the middle**: compass, rear view, stars, navigation and what else belongs there stand exactly centred at every size and in every look. Those of yours that stood nearly in the middle are centred once; the log says which.
-  - The game draws its minimap only together with its HUD: *Hide the game's HUD* says so now, and our widgets use the place. When the map comes back for a mission, a widget you had put there steps aside until the map is gone.
-  - **Magnet to the middle** in *Arrange widgets*: near it a widget centres itself and stays centred. ALT moves freely.
-  - **Good places by themselves** for all 19 displays, and *Put all in order* (O in *Arrange widgets*). Places of your own stay. Notifications, questions and guides go below what is there.
-  - *Game HUD automatic* brings the game's own displays back while a mission runs (*Bring them back in missions*, on), and also while the game does not say whether one runs. What you hid by hand in *ME › View* comes back in missions too, and both when you die or are arrested. *Hide the game's HUD* and *Hide the game's minimap* no longer need Labs.
-  - Fixed: a widget at the right edge wandered when it was made larger and smaller again.
-  - For authors: `vh.shown(value)` says whether the menu has a display for a value, and where. For testers: the word `interface` in `VINCO_ReleaseTest.txt`.
+  - **Repaired after the first runs in the game** (the runs played by themselves; what they proved stands on the page of the next version).
+    - What you paid is in the save, or the money is: a booking makes the game save at once, and a purchase in that moment could cost you twice or nothing. Shops, homes and the menu's kept states mend it after a load.
+    - *Shops and counters*: with a shop near you the page of the part could stop all of it.
+    - *Hospital*, *City jobs*: hurt people whom another mod had made were turned away, such as a suspect of *Police duty*. The ambulance comes for them now.
+    - *Injuries*, *Car care*, *Economy*, *City jobs*, *My boat*, *Pet*, *Come back*, the duel in *Speed records* and the car wash say distances in yards and miles when the game does.
+    - *Pet*: *Fetch* right after a trick works. The dog was still getting up, and the order was lost.
+    - Stakes in the arena and at the lights, a loan to a friend and what you pay for somebody in the crew no longer get lost with a save or a load.
+    - Fuel you have not paid for yet goes on your card after a death. Nobody calls you a thief for it.
+    - *Traffic stop*: a window that is only rolled down is no longer taken for a broken one.
+    - *Harbour jobs* and *My boat*: five docks without deep water are gone, two ramps are new, and boats at lakes float at the height of the lake.
+    - No rear-view mirror and no reversing camera in helicopters and planes: up there they showed an empty glass.
+    - Cruise control holds the speed of motorbikes too, in the menu and in the mod. The game never says "on all wheels" of a motorbike, so nothing happened there.
+    - When a mission brings the game's own map back, the status makes room for it at once. For four seconds it lay on the map. It does so for as long as the map is there, also without a mission: it went back after five seconds and covered it. The same goes for the money and the game's gun at the top right.
+    - A message in a shop, at the bank or at a counter stands in the line of the keys. It lay on the button to pay. What a mod reports meanwhile stands there too: at the roulette table it lay on your stake.
+    - While the phone is out, warnings, the line of a job and answers stand beside it. They lay across its screen.
+    - Haze and fog have a symbol in the weather display that reads as such: three waves.
+    - The widget for falling shows itself at once. The game says so a second and a half late, when most falls are over.
+    - The displays no longer go away for half a second when a mod brings a car or a person into the world. They stay as they were until it is there.
+    - Wages, fees, rewards and refunds: a save in the moment of the booking no longer loses them, and with a full wallet they go into your account.
+    - *My plane*: rent and insurance on the same morning ended the insurance. The two are paid one after the other now. *Homes*: a headline moves the prices once, not every day it stays in the paper.
+    - *Courier*, *Taxi*, *City jobs*, *Big jobs* and *Bounty*: places far away get their road when you come near. Some of them found no place at all before.
+    - *Shops and counters*: a box of ammunition arrives. The game wanted a reason with it, so you got your money back every time. What does not fit is paid back in part.
+    - *Police duty*: the stun gun is waited for up to three seconds before you are told there is none, and the offer to let your dog search no longer covers an open question.
+    - *Screens of the mods*: a screen that a mod opened and closed again in the same moment never told the mod its end. In the *Casino night* your chips could stay on the table that way. Now every opening is followed by an end.
+    - *Gun permits*, *Court*, *Car dealers*, *Work*, *Home*, *City jobs*, *Courier*, *Taxi* and *Harbour*: big buildings find the road beside them too. The game alone only looks about 50 m far, and from the middle of a big building that was not enough.
+    - *Hospital*: from far away you are really brought there. Before, you ended up where you were: the game looks for a road only about 50 m around, and from the middle of a big house it finds none. `vh.road_near` now takes a reach in metres and looks round the house as well. *Injuries* (waking up at a clinic), *Bleeding out*, *City services*, *Court*, *Volunteer work*, *Backroom* and *Business* use it.
+    - People told to get into a car by a mod (friends, guests, hitchhikers, buyers, officers) no longer stand there for good: whoever does not move walks up to it, and whoever stands beside it is put onto the seat.
+    - Slow frames, 35 to 150 ms in the game: *Cruise control* sped up too slowly and missed crashes, *Train driver* saw hard braking where there was none, *Speed records* lost metres, *City jobs* took longer, *Bounty* asked twice, *City traffic* missed small accidents, *City rhythm* filled the streets too slowly, and in *Needs* a meal with a friend did not calm you. Time counts in full now.
+    - *Home and sleep*: the automatic test stood at all 31 pieces of land, docks, helipads and airfields on 2026-12-25, and the police came at none. The helipad on Crude Islands stands 4 m higher than the maps say; its height is right now.
+    - *City services*: your own arrest goes on to the station when the patrol car is lost while the screen gets dark; the town meeting no longer stops with an error when its next day is not known.
+    - *Hospital*: "Be there at once" no longer breaks off when the medics are back in the ambulance before the screen is dark.
+    - Money, weapon and what else stands at the top right moves down while the game shows the gun in your hand there. They lay on its rounds.
+    - Doctors, witnesses, collectors, passengers and others who wait for you stand at the edge of the road. A fixed distance put them on the lanes of a wide road and in the hedge of a narrow one.
+    - *Home and sleep*: the morning report no longer loses the line with your rent. The switch *Lie down before I sleep* did nothing; it works now.
+    - *Body feedback*, *Needs* and *Injuries*: the view really sways now, when you are out of breath, cold, drunk, nervous or hurt. The shakes of the game could not be seen, so the mods turn the view a little themselves and put it back exactly. Only on foot. In *Body feedback* it was measured in the game on 2026-12-25.
+    - *Police Supremacy*: who began a fight is looked at five times a second now, so a blow and your answer right after it are told apart. A single shot no longer slips through between two looks.
+    - Crew and Partner: "Submachine gun" gave a tactical rifle. It is a Vom Feuer VF5 now.
+    - Crew: the driver of their own car was told only once to follow you. It is told again on the way now, and another way when the car comes no nearer.
+    - Raised hands stay up as long as they were told to. The game let them down after 20 seconds.
+    - 58 helicopter pads stand at their real height, measured in the game; most of them are on roofs.
+    - `vh.say`: a voice that does not have a line says the nearest one it has. Before, about half of the short names stayed silent.
+    - *Economy*: the debt collector takes the money out of your account too, and comes in a suit.
+    - The *Reversing camera* is out of Labs: it was seen working in the game on 2026-12-22.
+    - "Spawned vehicle is gone again" no longer appears when a mod only tried a place and took the thing away again.
+    - *City hack*: a car you stall now brakes until it stands. With the engine off alone it rolled on for a long way.
+    - The swimming widget counts your air by the clock, from the seconds the game allows you. Under water the weather steps aside for the game's own bar of air.
 
-- **2026-12-24** – New: **more of what the game's own HUD shows, as widgets** (*ME › View*, all off at first, in English, German and Spanish; untested in the game).
-  - **Clock**, **Finds** (what comes into your bag), **Carried weapons**, **Swim, climb and fall** (the air under water, stamina, height), **Flight and boat** (horizon, height, climb, heading, landing gear, engine, hull, depth) and **Cabin** (seats, radio, trailer). Each has its place, size, opacity and look in *Arrange widgets*, all six skins and the same motion as the others.
-  - **Hit marker**: a small cross when your shot hit the person you aim at, red when they go down.
-  - New widgets take over the look you gave all widgets.
-  - For testers: the word `widgets` in `VINCO_ReleaseTest.txt` runs only these.
+  - **More to do in eleven mods** (in testing: tested outside the game, not seen in the game yet).
+    - *Arena* 0.3.0: hold a place or fight against the clock, champions, medals, a stake, two rules, five places of your own.
+    - *Harbour jobs* 0.4.0: ten kinds of fish, a catch on ice, a price for each harbour and day, a fishing book, and boats with engine trouble.
+    - *Train driver* 0.4.0: ride along as a passenger, five ranks, tips for soft driving. Off by default: the control room.
+    - *Collector* 0.7.0: places out of a friend's list, with an arrow or hot and cold, and an exhibition at the museum.
+    - *Police duty* 0.9.0: search whoever you arrest, a duty book with six awards. Off by default: backup by patrol car.
+    - *Pet dog* 0.6.0: throw a ball. Off by default: ways of its own.
+    - *Courier jobs* 0.7.0, off by default: a box you carry yourself, from the shop to the door.
+    - *My boat*: at a dock of your own it lies safe and free of charge.
+    - *Car care* 0.6.0: hazard lights, one side at a time and not seen in the game yet. Off by default: worn brakes that brake worse, breakdowns, cold starts.
+    - *Two lives* 0.2.0, off by default: meet the other one in the city.
+    - *Storm season* 0.6.0, off by default: people hurry home, emptier streets, branches, a closed lane, neighbours who clear up.
+    - For authors: the event `train_ride`.
 
-- **2026-12-24** – New: **a minimap of our own** (*ME › View › Minimap*, off at first; tested outside the game, untested in game). Streets with names, your
-  route and the next turn, waypoint, markers of the mods, police, enemies and friends, in all six looks; or a radar without streets. It is drawn from what
-  the game says about its roads while you play, no picture of the game is used. It can switch the game's own small map off and gives it back, in missions too.
+  - **More game layers, Linux and Mac** (in testing: tested outside the game, only VODKA and CNF-Larp were ever tried in it).
+    - VINCØ recognises 20 layers, Tequila and the Larp and VIctory forks among them: their saves, their keys, their name in *SETTINGS › About*.
+    - The copy of your saves before a change now only takes the saves of the layer that is running, never those of another one on the same PC.
+    - Where Wine cannot carry Direct2D the menu stayed invisible, as under Proton with DXVK ([issue 18](https://github.com/BattleOnTheRock/VINCO/issues/18)). A painter of our own draws it now; not tried on Linux yet.
+    - `install-vinco.ps1 -Find` lists the mods folders on your PC.
 
-- **2026-12-24** – New: **your own radio** (*VEHICLE › This vehicle*; tested outside the game, not heard in the game yet). A station of your own: music files
-  from a folder, each folder in it a station, with crossfade and announcements of yours, or Spotify, YouTube in the browser or any other player you
-  started yourself, whose title is shown and whose volume follows the game. No login, no internet access, nothing is recorded. The game's stations stay;
-  both can play at once. `docs/radio.md` has the rest.
+  - New: **a boat, a hack, and a price on you** (in testing: tested outside the game, not seen in the game yet; off at first, but for the last point).
+    - *My boat*, a new mod: buy a boat at a marina. It lies where you left it. A berth, repairs, and it can be raised when it sank.
+    - *City hack*, a new mod: stall cars, upset cash machines. Each hack leaves a trace.
+    - *Bounty*: somebody you hurt puts a price on you, for Jason and Lucia each. People come for it, days later too.
+    - *Doors*: the shop or flat behind a door opens too, when the story still keeps it shut. New for authors: `vh.places_near`, `vh.place_open`.
+    - *Police Supremacy*: whoever attacks you is arrested when an officer sees it, and fists in self-defence are no deed. These two are on.
+    - *Market apps*: the new app *Locator* finds cars that have a tracker. Newer models have one from the factory, a workshop fits it into others.
+    - *Map markers*: a switch puts all your cars on the map.
+  - *Home and sleep* 0.14.0: **land, water and air** (in testing: tested outside the game, not seen in the game yet).
+    - The agency also sells a private airfield, helipads, stands at small airfields, docks, boathouses, shop units and plots of land: 31 places, all of them real ones on the map.
+    - Your own planes and boats stand there free of charge, on the spot you choose.
+    - Strangers ask for your land for a few days, a round on foot keeps it in order, and builders add cameras at the gate, room for one more or a jetty.
+    - The page of a home says which of your cars stand there.
+    - For authors: the events `estate_places`, `estate_places_ask` and `estate_guests`.
 
-- **2026-12-24** – **Start screen: rounder and calmer.** Soft shadows instead of outlines, pill buttons, a drawn night coast with depth, pages glide in (not
-  with the calm start screen), and it keeps its shape on ultrawide screens. Small texts are easier to read.
-- **2026-12-24** – New: **choose and place your displays on the start screen** (in testing: tested outside the game, untested in game). Two pages before the
-  mods: one switches displays on and off with a click, or takes a whole set (*Standard* without a minimap, *Standard with help*, *Only the game's own*,
-  *Everything*); on the other you drag them where you want them. They are arranged by themselves the first time. The menu takes the choice over once, without a
-  restart. Whoever chooses nothing new keeps everything as it was.
+  - New mod: **My plane** (in testing: tested outside the game, not seen in the game yet; off at first).
+    - Planes and helicopters of your own, bought in the app *Hangar* with a pilot licence. They stand on an airfield and stay where you leave them.
+    - Stand rent by the day, a chain instead of a loss when it is not paid, repairs, insurance, selling. Free of charge on property of your own.
+    - A pass for the airfield: show it at the gate, and the police let you be on the grounds. It covers no crime.
+    - *Licence and wallet*: the pilot licence has ten questions of its own and a flight test in five tasks. Before, it was only a distance to fly.
 
-- **2026-12-24** – New: **what is shown when** (*ME › View*, in testing: the rules are tested outside the game, untested in game).
-  - One place decides which displays stand on the screen in a fight, at the wheel, in a talk, with the phone out, asleep or idle: shown, faint or away, with a limit to how much stands there at once and without flicker. *Calm* for new players; whoever has settings keeps *As before*; also *Little* and *Everything*.
-  - For a single widget: *Arrange widgets*, click it, *Shown*: *By situation*, *When needed*, *Always*.
-  - News wait during a fight, a chase, a talk or a call and come afterwards, the newest three.
-  - Lua: `vh.scene()` and the event `scene` tell the situation, `vh.draw_as` says what a drawing is. What mods draw follows the rules by itself.
-  - Fixed: the weather widget stood there in clean recording mode; the card of a guide lay over the pause menu and shops.
+  - *Better Life*: **police, court, prison and guns are one course of events** (in testing: tested outside the game, not seen in the game yet).
+    - A fine is asked for once. What you paid before counts in court, and *Not guilty* gives it back.
+    - A stop passes on speed, place and what your register says: a search, a second officer, fewer warnings, a question about armed people in your car.
+    - A pursuit is one matter with its worst charge, with and without *Police Supremacy*. What was written down while it was off is taken over.
+    - Jobs ask your register and say why not and until when. A gun ban that nobody could hear is told again, and one that got shorter no longer grows back.
+    - New: report a stolen car, more police when the town meeting wants it, offices shut on holidays.
+    - Mended: *Backroom* sold a tactical rifle as a submachine gun.
+    - Six whole stories, from a speeding ticket to a pardon, run over several parts and 200 days in the tests.
+
+  - New: **things to do in the city**, five new parts of *Better Life* (in testing: tested outside the game, not seen in the game yet; all off at first).
+    - *Strange Leonida*: eight riddles at real places, without arrows, and one more at the end. You can write your own. The riddles are ours, no secrets of the game.
+    - *Casino night*: blackjack and roulette with true odds and the game's money only. You set the most you can lose in a day, and it cannot be raised while you play.
+    - *Your channel*: known for what you really did, with silly sponsors and waves of anger. All made up, nothing goes online.
+    - *Match day*: an invented league at the real stadiums, a club of yours, tickets, a bet among friends, a vote of the members.
+    - *Passport*: 44 stamps, eight round trips, and tours with guests who all want something.
+    - *Collector* has treasure maps, *Photo mode* before and after, *Cases* places you have to find yourself.
+
+  - New: **the city knows you** (in testing: tested outside the game, not seen in the game yet).
+    - **Court office**, a new part: small claims for wages, a deposit, a dent, a bad repair, from the letter to the money.
+    - **Neighbours**, a new part: four to six people around each of your homes who remember, throw a street party and speak for you or against you.
+    - *City services*: a new name, a permit for a street stall, a pardon, a post office with registered letters, a town meeting whose result holds for ten days. Offices close on holidays.
+    - *Licence and wallet*: somebody may order in your name. Report it, block your papers, get new ones.
+    - *Small businesses*: a street stall with haggling and an inspector.
+    - *Home and sleep*: the deposit follows your register, somebody can vouch for you, a seller may back out. The note "where my car stands" is gone: a car stands where you left it.
+
+  - New: **a steady job, and five careers** (in testing: tested outside the game, not seen in the game yet).
+    - *Work* 0.5.0: apply, an interview with three questions, a contract, a trial, a boss with a temper, shifts, sick days, days off, a talk about pay, warnings, dismissal and a reference. What you keep quiet about may come out.
+    - Job centres in six community centres and on the phone: an adviser, firms that suit you, unemployment pay with its rules, five courses you really play, and a fresh start after prison.
+    - New mod *City careers* 0.1.0: postal worker, process server, security guard, refuse collector and lorry driver. Shifts of about twenty minutes with incidents and a decision that may come back, five ranks, an evening school and helping for nothing.
+    - For authors: the events `job`, `job_change`, `job_reference`, `job_on`, `job_trouble`, `course_ask`, `courses` and `vouch_broken`.
+
+  - New: **an account book for all mods** (in testing: tested outside the game, not seen in the game yet). The menu writes down every booking of every mod, with the save it belongs to.
+    - *Economy* 0.8.0: the page and the phone view *Account book* with receipts and four pots, a comparison after loading, the laundrette, a loan for a home, a lower sales tax when the town meeting wants it.
+    - *Planner* 0.4.0: a goal with money, and a diary that knows what a day cost.
+    - *Game HUD automatic* 0.7.0: *Only our displays*, one switch with every way back.
+    - Fixed: income that never arrived stood on the payslip; spending of one character showed up with the other after a change.
+    - For authors: `vh.ledger`, `vh.ledger_note`, the event `ledger_new`, and a reason for `cash_add`, `cash_take`, `bank_add`, `bank_take`.
+
+  - New mod **Doors** 0.1.0 (in testing: tested outside the game, not seen in the game yet): stand before a real door and lock or unlock it, or all doors within 30 m. Each door gets its old lock back behind you.
+    - *Home and sleep*: a door you locked yourself with *Doors* stays shut.
+    - For authors: `vh.doors_near` says `fixed` for doors the game never opens by itself, `vh.door_lock(id, locked, true)` asks those as well, and the event `door_set`.
+
+  - New: **pictures on the phone and more languages** (in testing: not seen in the game yet).
+    - Apps on the phone show pictures of cars, weapons, clothing and models, small or large.
+    - A language can be added with one text file in the folder `lang`, without a restart: docs/TRANSLATING.md.
+    - Vehicle Workshop: a part the game refused is not offered again for this model; *Offer refused parts again* brings it back. The 3D picture takes the paint of your car where the game tells it.
+    - 121 more texts in German and Spanish.
+
+  - **One design for the widgets, a finer minimap and route arrows** (in testing: not seen in the game yet).
+    - Weather, speedometer, navigation and story meters have the design of the other widgets, in all six looks. The look from before stays a choice for each.
+    - Glass is denser by day; small words in Clear have an edge all round.
+    - Minimap: only your waypoint and your own markers wait at its edge, no sign lies on another one, the zoom follows you softly, with a switch for each reason.
+    - Route arrows lie on your side of the road, follow bend and slope, announce a turn early and end in a mark at the goal.
+
+  - **Your cars stay where you park them, car dealers, hunting with rules and storm chasing** (parts of *Better Life*, tested outside the game, not seen in the game yet).
+    - *Market apps* and *Car trade* 0.5.0: **your cars stay where you park them**, over saves and restarts, several at once. The list of cars you could call, the key *Bring my car here* and the drivers who brought them are gone. New cars wait at a dealer's, auction cars at a pick-up place. New: theft with police and insurance (a switch), recovery of a car out of reach, *Show my cars on the map* (off). Cars from before keep their last place, or wait once at a dealer's.
+    - New part of *Better Life*: **Car dealers** (in testing, untested in game).
+    - *Outdoors* 0.5.0: hunting with rules (off), tracks, orders of the Wildlife office, hikes, camp sites with neighbours, a fishing log.
+    - *Storm season* 0.5.0: storm chasing.
+    - *Car care* 0.5.0: tells the dealers what a car went through.
+    - For authors: `my_cars`, `my_cars_ask`, `hunt`, `hunt_ask`, `garage`, `garage_ask`, `garage_buy`, `garage_do`, `garage_found`, `garage_gone`, `garage_lease_over`, `garage_show`, `garage_show_end`, `garage_state`, `garage_view`.
+
+  - New: **mods in your own order** (in testing: tested outside the game, not seen in the game yet). *MODS › Library › Order* numbers the mods that are switched on; drag them, use the arrows or type a number, then load them again without a restart. What a mod needs still comes before it, and the row says why. A profile can keep the order.
+
+  - New: **mods made for other loaders** (in testing: tested outside the game with small mods of our own, no real one has run in the game yet).
+    - *MODS › Library › Made for other loaders* lists what lies in the mods folder and was not made for VINCØ: what it is, whether it runs, why not, and what to do.
+    - Lua scripts for VISE and ViceHook run where VINCØ has the functions they use, with the same questions about what a mod may do.
+    - Plugins for ViceHook, VISE and ScriptHook VI can run after you have switched each file on. A plugin is a program that can do everything on your PC, so each is off at first, and VINCØ asks again when the file has changed.
+    - A plugin that crashes at its start, makes three mistakes or ends the game soon after it began is switched off, with the reason.
+    - In the order of loading, plugins stand after the Lua mods, as they are started.
+
+  - *Real mirror: picture* [Lab], off at first: the wide rear-view mirror can show the game's own mirror picture instead of the ray-traced reflection. When it does not work, the reflection comes back by itself. Seen in the game: it shows the road behind you better in the evening, but in bright sunlight its colours turn blue and pink. That is why the reflection stays the standard.
+
+  - *SETTINGS › Release test*: **three rounds with the questions only the game can answer** (in testing).
+    - Round A (about 22 minutes) and round B (blocks of at most 25 minutes) need no hands and go on where they stopped, also after a crash. Round C leads you through the twelve steps that need you.
+    - Mended: a screen that a mod opens could end the menu's script. The value log of a test kept only what came after the last change between mods and menu.
+
+  - **What you buy lasts** (in testing): 106 things that can be bought were taken through saving, loading, death, arrest and a change between Jason and Lucia, outside the game.
+    - Mended: loading a later save kept the mods' data of the earlier one. A save of the same minute with other money was not taken for a load.
+    - Mended: the town hall forgot your address, week pass and camping permit at every load. A paid parcel of *Backroom* was lost after a crash or a load.
+    - Mended: with *Economy* on, some rows showed another price than was taken. Pay that no longer fits into the wallet ($20,000) goes into the account.
+    - *SETTINGS › Release test* can check the same in the game, with the words `keep-1` and `keep-2`.
+
+- **2026-12-24, after 1.0.0** – **The platform for mods, permits, the register and displays of our own**.
+  - New: **your mods follow your saves** (in testing: tested outside the game, not seen in the game yet). After an older save is loaded, the mods have their data of that save again. When it is not certain, you are asked once.
+    - **Save protection** in *SETTINGS › System*: Off, Ask (normal) or Locked, for everything that stays in your save, also for mods by others. The page *Saves* shows the copies, how to put one back by hand, and what stays in a save.
+    - Copies of your saves lie in VINCØ's own folder (`save-copies`), the newest ten. Older ones beside the game's saves stay where they are.
+    - Fixed: *Game probe* and *Firefights* left something behind when they were switched off, and *City services* a fire when no engine got through. A mod that fails while it stops still gives back everything else.
+    - For authors: the event `save_loaded` and `vh.save_state()` ([Lua API](docs/lua-api.md)).
+
+  - New: **the platform for mods** (tested outside the game, not seen in the game yet).
+    - **Profiles** in *MODS › Library*: mods, parts and settings in one step, without a restart, and back in one step. Five are ready-made, your own are files you can copy.
+    - **What it may do**: mods from others say what they want and why, you allow or refuse each point. Old mods without a `permissions` line ask once.
+    - **Mods that need each other** load in the right order, wait for what is switched off, and say what is missing.
+    - **Safe start** after two starts that ended within a minute, or with Backspace held: mods from others stay off once.
+    - For authors: Lua interface 1.1 with `vh.settings`, `vh.bundle`, `vh.allowed`, `vh.api` and `page:no_profile` ([what is new](docs/lua-changes.md)), [every function with an example](docs/lua-reference.md), [Write your first role play mod](docs/first-mod.md), eight more examples, templates, and a check before a mod is packed.
+
+  - *Better Life* 1.1.0: **21 of its parts and nine single mods gone through one by one** (in testing: tested outside the game, not seen in the game yet).
+    - *Economy*: tax as an employee or self-employed, tax in bands, an audit as a talk, loans with a purpose, instalments, seizure in steps, a trustee, four more insurances, reasons for the score.
+    - *City services*: clerks with names and a memory. At their counter you do what the other parts need an office for, register your address, buy a week pass, get a permit for camping and object to a bill.
+    - *Small businesses, Market apps, Car trade, Backroom, Work, Street race*: people with names, reasons and a memory instead of messages.
+    - *Tickets* can be objected to, their points wait until then. *Rides* wait for you where they cannot get through. The *logbook* counts for the tax.
+    - Vehicles of *Big jobs, City jobs, Crew, Air service, Come back here, Partner, Street race, Work* and *Police duty* look for a free place first.
+    - What is unfinished says so where you switch it on: *Experimental*, and what is still missing.
+    - Mended: effects were gone after a load; hunger was shared by Jason and Lucia; the menu's own rows stayed off after a crash; the question about instalments and the audit were covered by the clerk's last sentence.
+    - New page: [how the parts hang together](docs/BETTER-LIFE.md), written out of the code and checked by a test. Nine whole stories over several parts run in the tests and in the release test.
+
+  - New: **screens of the mods over the game's shops and cash machines** (in testing: tested outside the game, not seen in the game yet).
+    - Five looks in the colours of your menu: shelf with a basket, case with a comparison, mirror beside your character, machine and counter. Mouse, keyboard and pad.
+    - Never in a mission, and gone at once with stars, a fight or a hit. Four switches in *ME › View*, without a restart; off is the game's own menu.
+    - For authors: `vh.game_screens`, `vh.screen`, `vh.screen_open`, `vh.screen_close`, `vh.screen_refresh`, the event `game_screen`, `T.screen` and `T.screen_close` in tests, the example `shop-screen`, and `screens_preview`, which draws a page of a mod without the game ([Lua API](docs/lua-api.md)).
+
+  - New in *Better Life*, in testing (tested outside the game, not seen in the game yet):
+    - **Two lives**: Jason and Lucia each have a day, a purse and a name of their own, and do each other favours with real money.
+    - **First week**: one part a day with a small task, then *keep*, *later* or *never*. One click ends it.
+    - **City rhythm**: a year of eight weeks with holidays, payday and seasons, and work for nothing at the food bank, the shelter and the beach.
+    - **People**: five ways to answer, friends with worries that go on for days, neighbours who ask for something, a letter from whoever you ran over.
+    - **Body**: the doctor asks and notices a lie, wounds are still there after loading, whoever is with you calls the ambulance.
+    - **Night out, Outdoors, Storm season**: talks at the table and by the fire, sandbags, a storm kit and the power cut.
+    - **Phone, Planner, News**: letters with an answer, a diary that knows every deed, readers' letters and a reporter who calls.
+    - *Needs*, *Body feedback* and *Hardcore* rest while a mission of the game runs (switch, on).
+    - Fixed: the town's opinion was read on the wrong scale by *People answer*; several waits lasted for days after loading an older save; Jason and Lucia shared gang trouble, check-ups, evenings and the *One life* run.
+    - For authors: the events `city_day`, `city_day_ask`, `volunteered`, `life_over`, `storm_state`, `diary_line`, `mail_reply`, `shop_help` and `shop_helped` ([Lua API](docs/lua-api.md)).
+
+  - New: **the register** (*Police Supremacy*, *Record and court*; in testing: tested outside the game, not seen in the game yet): notes, record and convictions for each character, with the days left, what they do and seven ways out.
+    - **Self-defence** is a note only, and one pursuit is one matter. Letters tell you what came, went or was decided.
+    - **Record and court**: appeals, jury duty and small claims. **Prison**: a named probation officer, a fresh start, a bail office and day release. **Licence and wallet**: the citizen file.
+    - **How strict life is**: relaxed, serious or strict, one choice for all parts.
+    - For authors: the events `register`, `may_ask`, `tone`, `vouch_ask` and `claim` ([Lua API](docs/lua-api.md)).
+
+  - New: **permits for guns, and shops of our own** (two parts of *Better Life*, both off at first; tested outside the game, not seen in the game yet).
+    - **Gun permits**: five permits, a course told as a small story, applications, a shooting range, a list of your guns, gun bans and the ways out of them. No gun is ever deleted.
+    - *Weapon display* says whether the gun in your hand has its permit, *Threat arrows* shows officers who see it, *Firefights* tells other mods who began.
+    - **Shops and counters**: cash machines, fuel pumps, charging points, car washes, shops, the gun shop, the pawn shop, the bank, hotels and hire cars as pages of our own, each with its switch, with people behind the counter who remember you. In missions the game's own menu stays.
+    - *Car care* 0.4.0: a wax keeps the dirt off for a while; pumps and washes of other mods can ask how the car stands and fill or clean it.
+    - For authors: the events `gun_law`, `gun_law_ask`, `gun_buy`, `gun_buy_answer`, `gun_found`, `gun_got`, `gun_ban_set`, `gun_ban_lift`, `guns_free`, `fight`, `bank_ask`, `bank`, `bank_do`, `bank_done`, `car_ask`, `car_state`, `car_fill`, `car_clean` and `pump_here` ([Lua API](docs/lua-api.md)).
+
+  - New for testers: **Game probe 0.5.0** (tested outside the game, not run in the game yet).
+    - *Open questions*: 37 questions only the game can answer, with their state. One row answers 25 of them by itself, in about a quarter of an hour, 25 minutes at most.
+    - *What opens where*: notes which screen each kind of shop opens and what things cost, shows which kinds are missing and leads you there.
+    - `tools/read_measurements.py` makes tables of the log. The release test takes the Game probe first.
+    - For authors: the event `game_screen` ([Lua API](docs/lua-api.md)).
+
+  - Technical: Lua 5.4.9 and MinHook 1.3.4 instead of 5.4.7 and 1.3.3. When the threads of the game cannot be stopped cleanly, a hook is not switched at all.
+
+  - Fixed after 1.0.0, (tested outside the game, not seen in the game yet; the download of 1.0.0 does not have it):
+    - **Record and court**: giving yourself up closes only what belongs to this pursuit. A matter without a court gets a penalty order you can pay. Shooting, hurting and killing are written down. A conviction counts for 3, 10 or 20 days. Jason and Lucia have a record each.
+    - **Gun permit**: one instead of two, with the same rules in *Economy & money balancer* and *Licence and wallet*. It is withdrawn for some days after violence or a severe verdict.
+    - **An older save after a purchase**: the mods that sell something notice it and ask once, undo it or pay for it.
+    - **Cars that are brought to you** (*Car trade*, *Backroom*, *Market apps*) look for a free place and do not stay askew.
+    - **City services**: the patrol car that fetches somebody else starts nearer and finds its way.
+    - **Names on the world map** [Lab] keep off the tabs, the money and the key prompts of the map page, and the counties are no longer written twice.
+    - **For whoever builds it themselves**: the 731 picture pages of the libraries are in the source again; it went out without them in 1.0.0. The download always had them.
+    - For authors: the events `court_state`, `purchases_open`, `purchases_asked` and `purchases_answer`; `record` says who, convictions and what waits ([Lua API](docs/lua-api.md)).
+
+  - Documentation: the plan for *Better Life* after 1.0, [everyday life and the law](docs/ROADMAP.md), and six faults around record, court and gun permit in the [known issues](docs/KNOWN-ISSUES.md#record-court-and-gun-permit).
+
+  - New: **the displays in order** (*ME › View*, in testing: tested outside the game, untested in game).
+    - **No value twice**: hunger, thirst, rest and everything else the mods count stand in the *Status* and nowhere else; *Mod meters* is only for whoever has the status off. Time, street, next turn, stars, song, stamina, speed limit, seat belt and money each have one place, also for what the mods draw. The table is in `docs/WIDGETS.md`.
+    - **The middle is the middle**: compass, rear view, stars, navigation and what else belongs there stand exactly centred at every size and in every look. Those of yours that stood nearly in the middle are centred once; the log says which.
+    - The game draws its minimap only together with its HUD: *Hide the game's HUD* says so now, and our widgets use the place. When the map comes back for a mission, a widget you had put there steps aside until the map is gone.
+    - **Magnet to the middle** in *Arrange widgets*: near it a widget centres itself and stays centred. ALT moves freely.
+    - **Good places by themselves** for all 19 displays, and *Put all in order* (O in *Arrange widgets*). Places of your own stay. Notifications, questions and guides go below what is there.
+    - *Game HUD automatic* brings the game's own displays back while a mission runs (*Bring them back in missions*, on), and also while the game does not say whether one runs. What you hid by hand in *ME › View* comes back in missions too, and both when you die or are arrested. *Hide the game's HUD* and *Hide the game's minimap* no longer need Labs.
+    - Fixed: a widget at the right edge wandered when it was made larger and smaller again.
+    - For authors: `vh.shown(value)` says whether the menu has a display for a value, and where. For testers: the word `interface` in `VINCO_ReleaseTest.txt`.
+
+  - New: **more of what the game's own HUD shows, as widgets** (*ME › View*, all off at first, in English, German and Spanish; untested in the game).
+    - **Clock**, **Finds** (what comes into your bag), **Carried weapons**, **Swim, climb and fall** (the air under water, stamina, height), **Flight and boat** (horizon, height, climb, heading, landing gear, engine, hull, depth) and **Cabin** (seats, radio, trailer). Each has its place, size, opacity and look in *Arrange widgets*, all six skins and the same motion as the others.
+    - **Hit marker**: a small cross when your shot hit the person you aim at, red when they go down.
+    - New widgets take over the look you gave all widgets.
+    - For testers: the word `widgets` in `VINCO_ReleaseTest.txt` runs only these.
+
+  - New: **a minimap of our own** (*ME › View › Minimap*, off at first; tested outside the game, untested in game). Streets with names, your
+    route and the next turn, waypoint, markers of the mods, police, enemies and friends, in all six looks; or a radar without streets. It is drawn from what
+    the game says about its roads while you play, no picture of the game is used. It can switch the game's own small map off and gives it back, in missions too.
+
+  - New: **your own radio** (*VEHICLE › This vehicle*; tested outside the game, not heard in the game yet). A station of your own: music files
+    from a folder, each folder in it a station, with crossfade and announcements of yours, or Spotify, YouTube in the browser or any other player you
+    started yourself, whose title is shown and whose volume follows the game. No login, no internet access, nothing is recorded. The game's stations stay;
+    both can play at once. `docs/radio.md` has the rest.
+
+  - **Start screen: rounder and calmer.** Soft shadows instead of outlines, pill buttons, a drawn night coast with depth, pages glide in (not
+    with the calm start screen), and it keeps its shape on ultrawide screens. Small texts are easier to read.
+  - New: **choose and place your displays on the start screen** (in testing: tested outside the game, untested in game). Two pages before the
+    mods: one switches displays on and off with a click, or takes a whole set (*Standard* without a minimap, *Standard with help*, *Only the game's own*,
+    *Everything*); on the other you drag them where you want them. They are arranged by themselves the first time. The menu takes the choice over once, without a
+    restart. Whoever chooses nothing new keeps everything as it was.
+
+  - New: **what is shown when** (*ME › View*, in testing: the rules are tested outside the game, untested in game).
+    - One place decides which displays stand on the screen in a fight, at the wheel, in a talk, with the phone out, asleep or idle: shown, faint or away, with a limit to how much stands there at once and without flicker. *Calm* for new players; whoever has settings keeps *As before*; also *Little* and *Everything*.
+    - For a single widget: *Arrange widgets*, click it, *Shown*: *By situation*, *When needed*, *Always*.
+    - News wait during a fight, a chase, a talk or a call and come afterwards, the newest three.
+    - Lua: `vh.scene()` and the event `scene` tell the situation, `vh.draw_as` says what a drawing is. What mods draw follows the rules by itself.
+    - Fixed: the weather widget stood there in clean recording mode; the card of a guide lay over the pause menu and shops.
 - **2026-12-24** – **Release 1.0.0**: this entry and everything dated 2026-12-21 and 2026-12-22 below, the largest release so far. VINCØ is a menu, a mod loader and a platform for Lua mods now. It comes out as **1.0 Preview Alpha**: the newest version and the one to use, but not finished. Many parts are a first stage and have had little real play time; much of it is untested in game, the entries say which; back up your saves. **All versions before it are outdated and superseded**: they get no more fixes, and we clearly advise against using them any longer. The complete list: `docs/releases/1.0.0.md`.
   - **The program was written anew** (tested outside the game; a complete run of the finished program in the game on 2026-12-24: 5,718 checks passed, 31 failed, 257 need a person to look at the picture, 21 skipped; what somebody wears and the car's own list of parts, both missing in the first run, were seen working in it): the hook, the loader, the drawing, the Lua host, the 3D module and every part of the menu and the mods that came from another project. What "seen" and "measured" mean in the entries below was with the test builds before that; "untested in game" there was so on the day of the entry, and what has been seen since stands in `docs/releases/1.0.0.md` and `docs/KNOWN-ISSUES.md`. Who showed the way: `CREDITS.md`.
   - **A licence of its own**: PolyForm Noncommercial 1.0.0, for the menu and the mods. Free to use, change and share, not for sale; the first start shows it. The versions 0.3.4 to 0.10.0 stay under the MIT licence they came with. `LICENSE-EXPLAINED.md` has it in plain words.

@@ -48,7 +48,7 @@ local function game(set)
   local LAW = {score = "LAW::GET_WANTED_SCORE", incident = "_UNNAMED::_0xC6083B9EAAA46238", evasion = "MISC::_0x336FF3B161B9577A", pursuers = "MISC::_0x6CD3654A4EA32D06", threat = "_UNNAMED::_0xD12B57E626BBC4B2"}
   for k, name in pairs(LAW) do N[name] = function(e) return g.law[k .. e] or (k == "incident" and -1 or 0) end end
   N["PED::GET_CURRENT_TARGET_FOR_PED"] = function(e) return g.target[e] end
-  N["PED::GET_PED_RELATIONSHIP_GROUP_HASH"] = function() return 0xA49E591C end
+  N["PED::GET_PED_RELATIONSHIP_GROUP_HASH"] = function(e) return (raw(e) == 20) and 0xA49E591C or 0 end
   N["TASK::IS_PED_BEING_ARRESTED"] = function(e) return g.flag["held" .. e] and 1 or 0 end
   N["TASK::IS_PED_CUFFED"] = function(e) return g.flag["cuffed" .. e] or false end
   N["_UNNAMED::_0xA0567FFC02A30D36"] = function() return g.phone or -1 end
@@ -64,6 +64,7 @@ local function game(set)
   vh.every = function(ms, fn) return timer(ms, fn, true) end
   vh.after = function(ms, fn) return timer(ms, fn, false) end
   vh.paused = function() return false end
+  vh.translate = function(t) return t end
   vh.release = function() return true end
   vh.cancel = function(t) if t then t.dead = true end end
   vh.read_file = function(name) local r = io.open(folder .. "/" .. name, "rb"); if not r then return nil end local t = r:read("a"); r:close(); return t end
@@ -72,7 +73,9 @@ local function game(set)
   vh.weapon = function() return g.weapon end
   vh.wears = function() return g.clothes end
   vh.outfit = function() return g.outfit end
+  vh.find_model = function() return nil end       -- no camera of the game in this street
   vh.model_key = raw
+  vh.model_size = function() return {x = -0.9, y = -2.2, z = -0.6}, {x = 0.9, y = 2.2, z = 0.9} end
   vh.model_name = function(k) return ({[20] = "s_m_x_vc_policeambient_00", [60] = "ambulance", [61] = "sultan"})[k] or "a_m_y_someone", "ped" end
   vh.nearby_people = function() return {E(20), E(30)} end
   vh.nearby_vehicles = function() return {E(60), E(61)} end
@@ -80,7 +83,7 @@ local function game(set)
   vh.cash_take = function(a) assert(math.type(a) == "integer" and a >= 1 and a <= g.cash); g.cash = g.cash - a return true end
   vh.emit = function(e, v) g.events[#g.events + 1] = {e, v} end
   vh.on = function(e, fn) g.on[e] = fn end
-  vh.on_stop = function(fn) g.stop = fn end
+  vh.on_stop = function(fn) local before = g.stop g.stop = function() if before then before() end fn() end end      -- several may ask for it, as in the menu
   vh.on_frame = function(fn) g.frame = fn end
   vh.store = {get = function(k, d) if g.saved[k] == nil then return d end return g.saved[k] end, set = function(k, v) g.saved[k] = v end}
   vh.page = function()
@@ -107,7 +110,7 @@ local function game(set)
   function g.sent(e) for i = #g.events, 1, -1 do if g.events[i][1] == e then return g.events[i][2] end end end
   return g
 end
-local QUIET = {checks = 0, warn = 0, search = 0}
+local QUIET = {checks = 0, warn = 0, search = 0, arrival = false}      -- the way the patrol needs has its own checks, in call_test.lua and below
 local function with(t) local o = {}; for k, v in pairs(QUIET) do o[k] = v end; for k, v in pairs(t) do o[k] = v end return o end
 
 -- a traffic stop
@@ -185,6 +188,7 @@ local function deed(set, setup) local c = game(with(set or {})); c.car[7] = nil;
 g = deed({}, function(c) c.los = false end); expect(g.wanted == 0 and g.said("nobody saw it"), "witness: nobody saw it, no star")
 g = deed(); expect(g.wanted == 0 and g.said("Somebody saw you"), "witness: somebody calls, the star waits"); g.run(14); expect(g.wanted == 1 and g.said("the call went through"), "witness: then it comes")
 g.run(20); expect(g.wanted == 1, "witness: and stays")
+g = deed({arrival = true}); g.run(14); expect(g.wanted == 0 and g.said("the call went through"), "witness: the police need their time"); g.run(100); expect(g.wanted == 1, "witness: then they are here, with the star")
 g = deed(); g.aim = 30; g.pos[30] = 10; g.run(1); expect(g.did("TASK_FLEE_PED 30"), "witness: aimed at, they run"); g.run(20); expect(g.wanted == 0, "witness: and call nobody")
 g = deed(); g.key.hush(); expect(g.cash == 1000 and g.said("walk up to the witness"), "witness: not paid from afar"); g.pos[30] = 3; g.key.hush(); g.run(20); expect(g.cash == 900 and g.wanted == 0, "witness: $100 and they saw nothing")
 g = deed({}, function(c) c.gone[20] = nil end); expect(g.wanted == 1, "witness: an officer saw it, the star stays")
@@ -225,10 +229,12 @@ g = hiding({clothes = true}); g.clothes = nil; g.run(20); expect(g.wanted == 2, 
 
 -- a police uniform
 local COP = {pieces = 4, known = 4, warm = .4, uniform = "police"}
-local function dressed(set, at) local c = game(with(set)); c.car[7] = nil; c.outfit = COP; c.pos[20] = at; c.run(1); return c end
+local function dressed(set, at) if set.known == nil then set.known = false end local c = game(with(set));      -- known: whether they remember your face is another matter, below
+  c.car[7] = nil; c.outfit = COP; c.pos[20] = at; c.run(1); return c end
 g = dressed({uniform = true}, 3); expect(g.said("from afar you look like one of them"), "uniform: noticed"); g.run(5); expect(g.wanted == 0 and g.said("looks at your badge"), "uniform: a warning first")
 g.run(3); expect(g.wanted == 1 and g.said("they saw through the uniform"), "uniform: too close for too long, a star"); g.wanted = 0; g.run(30); expect(g.wanted == 0 and g.status["Your uniform"]() == "they saw through it", "uniform: once, not again and again")
 g.outfit = {pieces = 3, known = 3, warm = .4}; g.run(2); g.outfit = COP; g.run(2); expect(g.status["Your uniform"]() == "fools them from afar", "uniform: changed and put on again")
+g = dressed({uniform = true, known = true}, 3); g.run(8); expect(g.wanted > 0 and g.said("they saw through the uniform"), "uniform, and they remember you: seen through"); g.wanted = 0; g.run(30); expect(g.said("They know "), "uniform, and they remember you: whoever saw through it knows you again")
 g = dressed({uniform = true}, 12); g.run(30); expect(g.wanted == 0, "uniform: at a distance nobody asks"); for _ = 1, 15 do g.on.body("body", {blood = 80}); g.run(1) end; expect(g.wanted == 0, "uniform: nor about blood")
 g = dressed({}, 3); g.run(20); expect(g.wanted == 0 and g.status["Your uniform"]() == "not used", "uniform: off until you switch it on")
 g = dressed({uniform = true}, 3); g.outfit = nil; g.run(20); expect(g.wanted == 0, "uniform: can't be read, nothing happens")

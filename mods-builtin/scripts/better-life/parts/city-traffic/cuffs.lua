@@ -1,5 +1,5 @@
 -- Handcuffs that are seen: the game puts somebody into the state "cuffed" (TASK::CUFF_PED, the hands go behind the back) but shows
--- no cuffs, so one of its own props is held to the wrists. Lies beside arrest.lua, which uses it, in the same six mods (the copies
+-- no cuffs, so one of its own props is held to the wrists. Lies beside arrest.lua, which uses it, in the same seven mods (the copies
 -- are compared by tests/arrest_copies_test.py): change it in one place, copy it to the others.
 --   watched > the hands come together and stay so > the prop is made, unseen, and held to the right hand > it stands where it was
 --   asked to > shown.  Hands apart, a wrong place, nobody to be seen: hidden again. Cuffs off, dead, gone, mission, load, mod off: deleted
@@ -40,8 +40,8 @@ return function(vh, H)                           -- H: n = the mod's native call
   local fit = {way = 1, set = 1, proven = false}
   for i, x in ipairs(WAYS) do if type(kept) == "table" and kept.way == x.id then fit.way = i end end
   for i, x in ipairs(SETS) do if type(kept) == "table" and kept.set == x.id then fit.set = i end end
-  local list, timer, elsewhere, refused = {}, nil, {}, 0    -- elsewhere: who wears the cuffs of another mod
-  local M = {broken = nil, SETS = SETS, WAYS = WAYS, fit = fit, RING = RING}
+  local list, timer, elsewhere, refused = {}, nil, {}, 0    -- elsewhere: who wears the cuffs of another mod, and when it last said so
+  local M = {broken = nil, FORGET = 60000, SETS = SETS, WAYS = WAYS, fit = fit, RING = RING}
 
   -- ---- vectors; a place is {at, x, y, z}: the point and the three axes
   local function add(a, b, k) k = k or 1 return {x = a.x + b.x * k, y = a.y + b.y * k, z = a.z + b.z * k} end
@@ -188,6 +188,7 @@ return function(vh, H)                           -- H: n = the mod's native call
     n("ENTITY::SET_ENTITY_COLLISION", e, false, false, false)
     n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", e, true, true)          -- the game does not tidy it away
     vh.emit("cuffs", {who = w.who, from = H.from, on = true})
+    w.said = vh.ticks()
   end
   local function attach(w, q, now)
     local way = WAYS[fit.way]
@@ -315,6 +316,7 @@ return function(vh, H)                           -- H: n = the mod's native call
         w.next = now + 300
         if story == nil then story = vh.has("mission") and vh.mission() == true end
         if story then return M.stop("a mission runs") end
+        if w.prop and w.said and now - w.said > 20000 then w.said = now vh.emit("cuffs", {who = w.who, from = H.from, on = true}) end
         if not there(w.ped) then log_gone(w, "they are gone")
         elseif n("ENTITY::IS_ENTITY_DEAD", w.ped) == true then log_gone(w, "they died")
         elseif not w.force and n("TASK::IS_PED_CUFFED", w.ped) ~= true then
@@ -325,7 +327,7 @@ return function(vh, H)                           -- H: n = the mod's native call
         else
           w.loose, w.cuffedAt = 0, w.cuffedAt or now
           local you = me()
-          if M.broken or elsewhere[w.who] or w.rest and now < w.rest then w.next = now + 1000
+          if M.broken or elsewhere[w.who] and now - elsewhere[w.who].at < M.FORGET or w.rest and now < w.rest then w.next = now + 1000
           elseif you and far(pos(you), pos(w.ped)) > FAR then delete(w) w.next = now + 1000
           else w.next = now + look(w, now) end
         end
@@ -336,9 +338,9 @@ return function(vh, H)                           -- H: n = the mod's native call
   -- From two mods at once: whoever put them on first keeps them, at the same moment the first in the alphabet.
   vh.on("cuffs", function(_, v)
     if type(v) ~= "table" or type(v.who) ~= "string" or v.from == H.from then return end
-    if not v.on then if elsewhere[v.who] == v.from then elsewhere[v.who] = nil end return end
+    if not v.on then if elsewhere[v.who] and elsewhere[v.who].from == v.from then elsewhere[v.who] = nil end return end
     for _, w in ipairs(list) do if w.who == v.who and w.prop and H.from < tostring(v.from) then return end end
-    elsewhere[v.who] = v.from
+    elsewhere[v.who] = {from = v.from, at = vh.ticks()}      -- said again every 20 s: a mod that ended in the middle is forgotten after a minute
     for _, w in ipairs(list) do if w.who == v.who then delete(w) end end
   end)
 

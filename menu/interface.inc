@@ -39,6 +39,7 @@ int* rowOf(int widget) {  // the row that has only "off" and ways of being on
         case vhlayout::FINDS: return &g_findsWidget;
         case vhlayout::MINIMAP: return &g_minimap;
         case vhlayout::RADIO: return &g_radioWidget;
+        case vhlayout::TRIP: return &g_tripWidget;
         default: return nullptr;
     }
 }
@@ -77,7 +78,7 @@ std::string standsWords(const vhlayout::On& on) {
         float x, y, w, h;
         widgetBox(i, x, y, w, h);
         char b[80];
-        snprintf(b, sizeof b, " %s=%.4f,%.4f,%.4f,%.4f%s", vhplaces::kKeys[i], x, y, w, h, g_place[i].mid ? ",mid" : placed(i) ? ",own" : "");
+        snprintf(b, sizeof b, " %s=%.4f,%.4f,%.4f,%.4f%s", vhplaces::kKeys[i], x, y, w, h, g_place[i].mid ? ",mid" : placed(i) && standsNow().own[static_cast<size_t>(i)] ? ",own" : "");
         s += b;
         if (!standsNow().on[static_cast<size_t>(i)]) s += ",waits";  // nothing to show just now (no music): it makes room for nobody yet
     }
@@ -108,11 +109,14 @@ void takeInterface(const Choice& choice, const vhlayout::Spots* places, bool kep
         any = any || on;
         if (vhlayout::kParts[i].widget >= 0 && !(leaves && partStands(i) == on)) switchPart(vhlayout::kParts[i].widget, on);
     }
+    for (const auto& [widget, row] : {std::pair<int, const bool*>{vhlayout::SPEEDO, &g_wish.screen.dial}, {vhlayout::STATUS, &g_status}})
+        if (partStands(vhiface::partOfWidget(widget)) == choice[static_cast<size_t>(vhiface::partOfWidget(widget))])
+            ::byYou(row);  // a mod had switched it on before: now you chose it, and it is saved as yours
     if (any) g_widgetsHidden = false;  // chosen to be seen
     // The game's own displays go in a moment: nothing makes room for its map first and jumps back then.
     g_mapGoes = choice[static_cast<size_t>(vhlayout::partOf("gamehud"))] ? GetTickCount64() + 8000 : 0;
     if (g_status || !any) g_modMeters = false;  // one home for the values of the mods
-    if (!any) g_meters = 0;                      // "Only the game's own": nothing of ours
+    if (!any) g_meters = g_tripWidget = 0;       // "Only the game's own": nothing of ours
     g_homesOnce = true;                          // the player has decided about the status
     if (places) {
         g_widgetPos = vhlayout::BY_ITSELF;
@@ -132,7 +136,7 @@ void takeInterface(const Choice& choice, const vhlayout::Spots* places, bool kep
             const size_t k = static_cast<size_t>(i);
             const bool here = placed(i);
             const vhlayout::Spot stood{g_place[i].x, g_place[i].y, g_place[i].mid};
-            if (vhiface::partOfWidget(i) < 0) {  // the story values and the mod meters are nothing to choose there: they stay
+            if (vhiface::partOfWidget(i) < 0) {  // the story values, the mod meters and the trip computer are nothing to choose there: they stay
                 all[k] = widgetChosen(i), own[k] = sure[k] = here, at[k] = stood;
                 continue;
             }
@@ -143,7 +147,7 @@ void takeInterface(const Choice& choice, const vhlayout::Spots* places, bool kep
         }
         standsAgain();
         // The assistant had no real sizes: one that lies on another now stands by itself after all. The game's own minimap goes with "gamehud".
-        const vhlayout::Ground ground{gameMapShown() && !choice[static_cast<size_t>(vhlayout::partOf("gamehud"))], vhlayout::BY_ITSELF, g_speedoPos};
+        const vhlayout::Ground ground{gameMapShown() && !choice[static_cast<size_t>(vhlayout::partOf("gamehud"))], vhlayout::BY_ITSELF, g_speedoPos, false, false, g_navLook};
         const vhlayout::On stays = vhlayout::keepsPlace(all, standsNow().size, ground, own, at, sure);
         std::string back;
         for (int i = 0; i < kWidgets; ++i) {
@@ -159,6 +163,8 @@ void takeInterface(const Choice& choice, const vhlayout::Spots* places, bool kep
     g_partsWish.clear();
     for (const ModPart& p : kModParts)
         g_partsWish += std::string(g_partsWish.empty() ? "{" : ",") + "\"" + p.key + "\":" + (choice[static_cast<size_t>(vhlayout::partOf(p.key))] ? "true" : "false");
+    for (const char* const key : {"weather", "status"})  // displays of the menu that a part of Better Life would switch on again at every start
+        if (!choice[static_cast<size_t>(vhlayout::partOf(key))]) g_partsWish += std::string(",\"") + key + "\":false";
     g_partsWish += "}";
     logLine(("VINCO: interface: taken over: " + interfaceWords(choice) + (places ? ", with its places" : "") + (kept ? ", from the one that was here" : "")).c_str());
     g_standsLater = {GetTickCount64() + 10000, vhlayout::widgetsOf(choice), standsWords(vhlayout::widgetsOf(choice))};
@@ -187,12 +193,55 @@ void tellBetterLife() {
         logLine("VINCO: interface: Better Life is off: arrows, markers and the game's own displays stay as they are");
     }
 }
+// How the player's life begins (launch_life.h, life_*): told to Better Life once, as soon as it runs, in this session or a later one. The
+// number goes with it: should the file not be writable afterwards, Better Life knows that it has done this one already.
+struct LifeWish { int apply = 0; std::string say; } g_lifeWish;
+void readLifeWish() {
+    const vhiface::Ini ini = vhlaunch::readIni();
+    const auto of = [&](const char* key) { const auto it = ini.find(key); return it == ini.end() ? std::string() : it->second; };
+    const int apply = vhiface::count(ini, "life_apply");
+    const std::string style = of("life");
+    if (!apply || apply == vhiface::count(ini, "life_applied") || (style != "creator" && style != "roleplay")) return;
+    g_lifeWish = {apply, "{\"style\":\"" + style + "\",\"start\":" + (of("life_start") == "1" ? "true" : "false") + ",\"replace\":" + (of("life_replace") == "1" ? "true" : "false") + ",\"n\":" + std::to_string(apply) + "}"};
+}
+void tellLife() {
+    if (!g_lifeWish.apply || !inGame()) return;
+    const lh::Mod* const mod = betterLife();
+    if (!mod || !mod->on) return;
+    g_lua.event("life_choice", g_lifeWish.say);
+    logLine(("VINCO: setup: told to Better Life: " + g_lifeWish.say).c_str());
+    if (!vhlaunch::changeIni({{"life_applied", std::to_string(g_lifeWish.apply)}})) logLine("VINCO: setup: VINCO_Launch.ini cannot be written: Better Life is told again at the next start");
+    g_lifeWish = {};
+}
+// The designs, chosen on the assistant's page or put back by SETTINGS > Designs. A display that this design is nothing for keeps what it has.
+void takeDesigns(const vhdesigns::Pick& p) {
+    const ByYourHand hand;
+    if (p.all >= 0) {
+        for (int i = 0; i < kWidgets; ++i) setDesign(i, vhwlook::afterAll(i, p.all, designOf(i)));
+        g_skinAll = p.all;
+    }
+    const auto one = [&](int k, int& row) { if (p.one[static_cast<size_t>(k)] >= 0) row = p.one[static_cast<size_t>(k)]; };
+    one(vhdesigns::SPEEDO, g_speedoLook), one(vhdesigns::NAVI, g_navLook), one(vhdesigns::CROSS, g_crosshairLook), one(vhdesigns::TALK, vhpanels::g_look);
+    if (p.all >= 0 && vhwlook::kAll[p.all].menu >= 0) vhtheme::skin() = vhwlook::kAll[p.all].menu;
+    one(vhdesigns::SKIN, vhtheme::skin());
+    standsAgain(), savePlaces(), saveTheme();
+}
+void readDesigns() {
+    vhdesigns::Pick pick;
+    int apply = 0;
+    if (!vhdesigns::pending(vhlaunch::readIni(), pick, apply)) return;
+    takeDesigns(pick);
+    logLine(("VINCO: setup: designs: " + std::string(pick.all < 0 ? "one by one" : vhwlook::kAll[pick.all].key) + " taken over").c_str());
+    if (!vhlaunch::changeIni({{"design_applied", std::to_string(apply)}})) logLine("VINCO: setup: VINCO_Launch.ini cannot be written: the designs are taken over again at the next start");
+}
 // The assistant ran before the game and left its answer in VINCO_Launch.ini (interface_file.h, hud_*): it counts once, and hud_applied
 // says so there. What was not put by hand in the assistant stands by itself: that is how its page showed it.
 void readWish() {
     static bool looked = false;
     if (looked || !(vhlaunch::g_pagesDone || vhlaunch::g_threadDone)) return;  // the assistant may still be open
     looked = true;
+    readLifeWish();
+    readDesigns();  // before the displays: how large the navigation is hangs on its look
     const vhiface::Interface in = vhiface::read(vhlaunch::readIni());
     if (!vhiface::pending(in)) return;
     vhlayout::Spots places{};
@@ -229,6 +278,7 @@ void homeForValues() {
     {
         const ByYourHand hand;  // written like a switch of yours, or it would be off again at the next start
         g_status = g_homesOnce = true;
+        ::byYou(&g_status);
     }
     savePlaces();
     logLine("VINCO: widgets: a mod sets values: the Status widget is on, once");
@@ -240,6 +290,7 @@ void interfaceTick() {
     readWish();
     if (g_handed.waits) takeInterface(g_handed.choice, g_handed.places ? &g_handed.spots : nullptr, g_handed.kept);
     homeForValues();
+    tellLife();  // first: the displays the player chose count over those of a ready-made choice
     tellBetterLife();
     standsStill();
 }

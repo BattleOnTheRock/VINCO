@@ -9,7 +9,7 @@
 namespace vhphone {
 // The whole page at once, on a glass that is as wide as the real one and as high as the page needs.
 inline std::set<std::string>& cutSeen() { static std::set<std::string> s; return s; }
-inline std::vector<std::string> cutTexts(const Page& page) {  // the texts that do not fit, as they are shown now
+inline std::vector<std::string> cutTexts(const Page& page, const Style& style = {}) {  // the texts that do not fit, as they are shown now
     int cuts = 0;
     cutSeen().clear();
     const Canvas c{[](float, float, float, float, uint32_t) {}, [](const float*, int, uint32_t) {},
@@ -18,12 +18,12 @@ inline std::vector<std::string> cutTexts(const Page& page) {  // the texts that 
                        if (t.size() > 3 && t.compare(t.size() - 3, 3, "\xE2\x80\xA6") == 0) cutSeen().insert(t);
                    },
                    nullptr, false, &cuts};
-    const auto look = [&c](const Page& p, bool ask) {
+    const auto look = [&c, &style](const Page& p, bool ask) {
         Phone one;
         App a;
         a.key = "a", a.name = "-", a.fill = [&p](const std::string&, Page& out) { return out = p, true; };
         const Box glass{0.f, 0.f, kUnits, 40000.f};
-        one.add(a), one.open(), one.openApp("a");
+        one.style(style), one.add(a), one.open(), one.openApp("a");
         for (int i = 0; i < 10; ++i) one.tick(0.05f, {}, glass);
         one.draw(c, glass, "12:00", "-");
         if (!ask) return;

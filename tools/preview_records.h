@@ -5,6 +5,7 @@
 //   {"draw":"blend","points":[...],"rgba":...,"to":...,"x":0.1,"y":0.2,"x1":0.1,"y1":0.6}   a filled polygon, from one colour at x, y to the other at x1, y1
 //   {"draw":"text","text":"Start","align":"centre","x":0.5,"y":0.4,"size":0.02,"rgba":...}
 //   {"draw":"picture","x":0,"y":0,"w":1,"h":1}                                      the picture given to launch_preview.py
+//   {"draw":"tile","page":"thumbs/vehicle_0.png","part":[2,2,240,135],"x":0.1,"y":0.2,"w":0.1,"h":0.1}   a part of a page of the libraries, in its pixels
 // Places are parts of the screen's width (x, w) and height (y, h, size). A text begins at x (left), has its middle there (centre) or ends
 // there (right); y is the top of its line. The colour is one number, red in its highest byte, then green, blue, and how solid it is.
 // "standIn":true: only there so that the preview has something behind it, a street or a person; make_gallery.py leaves it out.
@@ -96,5 +97,9 @@ inline void text(const char* utf8, float x, float y, float size, uint32_t rgba, 
 
 // There is one picture for all, so which one is wanted does not matter; the pages ask for it as solid as it is.
 inline void picture(int, float x, float y, float w, float h, float) { Record("picture").place(x, y).extent(w, h).print(); }
+
+inline void tile(const char* page, int left, int top, int wide, int tall, float x, float y, float w, float h) {
+    Record("tile").quoted("page", page).plain("part", "[" + std::to_string(left) + "," + std::to_string(top) + "," + std::to_string(wide) + "," + std::to_string(tall) + "]").place(x, y).extent(w, h).print();
+}
 
 }  // namespace preview

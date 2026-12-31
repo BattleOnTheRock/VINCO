@@ -58,6 +58,7 @@ private:
     std::vector<Vec3> at_, normal_;
     std::vector<uint32_t> index_;
     std::vector<uint8_t> look_;
+    std::vector<Surface> own_;
     bool whole_ = false;
     // kept from picture to picture, so that turning does not ask for memory again
     std::vector<Corner> corner_;

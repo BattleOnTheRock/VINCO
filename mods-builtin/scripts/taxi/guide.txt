@@ -1,5 +1,5 @@
 title: Taxi fares
-Drive people around the city and get paid. Everything is on the mod's panel: *MODS > Library > Taxi fares > OPEN*.
+Drive people around the city and get paid. Everything is on the mod's panel: *MODS > Library > Taxi fares > Open settings*.
 do car: Get into any car. One without dents earns *10 % more*.
 do event taxi_boarded: Open the panel, press *Ask for a fare*, then stop next to the passenger with the yellow marker and wait until they are in.
 Drive them to the place on your map and *stop within 30 m*. The meter at the top shows the fare, the time and how comfortable they are.

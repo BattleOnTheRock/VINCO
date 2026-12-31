@@ -5,4 +5,5 @@ Each has a *nature*, a *job*, two likes and a birthday. The job helps once in th
 They call you, too, to meet or because they need you: *ten real minutes* for it. No is fine, letting it ring or not coming is not.
 Time together makes the friendship grow and calms your *nerves*. Standing them up, or bringing the police along, does not.
 Good friends lend you money and introduce somebody. From 75 they would *work for you* (the mod Crew). Whoever you forget for too long is gone.
-The meeting needs *SETTINGS > Labs > experimental spawning*. *Talk on the phone* works without it. *Right click* on them to talk.
+*Talk on the phone* is a real talk: they ask back, and some have a *worry* that goes on for days. What you advise decides how it ends.
+The meeting needs *SETTINGS > Labs > experimental spawning*, the phone does not. *Right click* on them to talk. In prison the best one comes to see you.

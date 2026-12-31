@@ -11,7 +11,7 @@ constexpr const char* kLife = "better-life";
 struct ModRow { size_t mod = SIZE_MAX, page = 0, item = 0; lh::Item* it = nullptr; };
 ModRow modRow(const std::string& page, const std::string& label) {  // looked up each time: a press may build the pages anew
     ModRow r;
-    r.mod = modNumber(kLife);
+    r.mod = modNumber(page == "Round with you" ? "probe" : kLife);
     if (r.mod == SIZE_MAX || !g_lua.mods()[r.mod]->on) return r;
     auto& pages = g_lua.mods()[r.mod]->pages;
     for (r.page = 0; r.page < pages.size(); ++r.page) {
@@ -72,7 +72,9 @@ bool lifeBegin() {
     g_life.was = g_lua.mods()[i]->on;
     if (g_life.was) g_lua.setOn(i, false);  // writes its store
     if (!std::filesystem::exists(lifeStore(), ec)) writeFileAtomic(lifeStore(), "{}");
-    std::filesystem::copy_file(lifeStore(), lifeKept(), std::filesystem::copy_options::overwrite_existing, ec);
+    // Your own state may lie there already (the mods stand aside for their tests, or the last run did not end): it is never written
+    // over. Until 2026-12-26 it was, with the store of a test, and lifeEnd() then put that in the place of yours.
+    if (!std::filesystem::exists(lifeKept(), ec)) std::filesystem::copy_file(lifeStore(), lifeKept(), ec);
     if (ec) { if (g_life.was) g_lua.setOn(i, true); return false; }
     g_life.set = true;
     // Clean, dry and nobody after you: on 2026-12-22 the blood of the save sent the police into every part that came next.
@@ -415,12 +417,17 @@ std::string crowdText() {
 }
 std::string appliedText() { return fmt("switched on this car: strong %d, explosions %d, lock-on %d, contact %d, top speed %d", (g_labsApplied & kLabsStrong) != 0, (g_labsApplied & kLabsExplode) != 0, (g_labsApplied & kLabsLockon) != 0,
                                                (g_moreApplied & kMoreContact) != 0, (g_moreApplied & kMoreTopSpeed) != 0); }
+void putKey(BYTE vk, DWORD flags) {
+    INPUT in{};
+    in.type = INPUT_KEYBOARD, in.ki.wVk = vk, in.ki.wScan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)), in.ki.dwFlags = flags;
+    SendInput(1, &in, sizeof(INPUT));
+}
 void tapKey(BYTE vk) {  // only while the game is in front: the key goes to whoever is
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    if (pid == GetCurrentProcessId()) keybd_event(vk, 0, 0, 0);
+    if (pid == GetCurrentProcessId()) putKey(vk, 0);
 }
-void freeKey(BYTE vk) { if (GetAsyncKeyState(vk) & 0x8000) keybd_event(vk, 0, KEYEVENTF_KEYUP, 0); }
+void freeKey(BYTE vk) { if (keyDownRaw(vk)) putKey(vk, KEYEVENTF_KEYUP); }  // raw: Windows says "up" for a key the hook keeps from the game, and it stayed down (782)
 // The live lists of the running game (menu/game/goods.h, carparts.h) against what the lists held that they took the place of, and the list of
 // the test car's own parts, which nobody has seen yet: the log says in which form it is. Only reads.
 void addLists() {
@@ -575,6 +582,8 @@ void addWeatherCare() {
         skyBack();
     });
 }
+#include "mod_loader_probe.inc"  // addModLoader
+#include "foreign_probe.inc"     // addForeignMods
 void addOpenWorld() {
     for (const char* k : {"City" VH_IN "Parked cars", "City" VH_IN "Scenario people"}) for (int o : {1, 6}) tried(k, o, 9000, crowdText);
     tried("Crowd" VH_IN "Animals ignore me (hunting)", 1, 3000, [] { return fmt("%zu animals kept calm", g_calmAnimals.size()); });
@@ -590,7 +599,9 @@ void addOpenWorld() {
     for (const char* k : {"Handling" VH_IN "Navigation widget", "Handling" VH_IN "Story meters widget"}) look(k, -1, -1, 1200);
     look("Menu" VH_IN "Mod library", -1, -1, 1500, [] { setMenuOpen(true), selectMenuPage(MODS_LIBRARY_P); });  // the page itself: with the menu closed only the street was seen
     once("mod library: closing", [] { setMenuOpen(false); });
-    for (const char* k : {"View" VH_IN "Arrange widgets on the screen", "Handling" VH_IN "Arrange widgets on the screen", "Menu" VH_IN "Arrange widgets on the screen"})
+    addModLoader();
+    addForeignMods();
+    for (const char* k : {"View" VH_IN "Arrange widgets on the screen", "Handling" VH_IN "Arrange widgets on the screen", "Menu" VH_IN "Arrange widgets on the screen", "Designs" VH_IN "One by one: arrange widgets"})
         tried(k, 1, 1200, [] { return fmt("arranging %d", ::g_arrange); }, [] { setMenuOpen(true); }, [] { arrangeEnd(false); setMenuOpen(false); });
     once("widgets: do the default places lie on each other?", [] {
         const std::string on = vhgs::widgetsOverlapping();
@@ -723,6 +734,7 @@ void addOpenLoud() {
 
 // ---------------------------------------------------------------------------------------------------- the part
 void newestEnd() {  // also after a stop in the middle; before rowsEnd
+    modLoaderEnd();
     mirrorEnd();
     fineBack();
     peopleEnd();

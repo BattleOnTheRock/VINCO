@@ -42,6 +42,8 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Doors › CLOSE | action | Stable | normal | – |
 | Lights › ON | action | Released | normal | – |
 | Lights › NORMAL | action | Released | normal | – |
+| Horn › Horn: how | choice | Released | normal | – |
+| Horn › SOUND | action | Testing | normal | – |
 | Blinkers › LEFT | action | Testing | normal | – |
 | Blinkers › RIGHT | action | Testing | normal | – |
 | Blinkers › HAZARDS | action | Testing | normal | – |
@@ -50,10 +52,10 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Your own radio › ON AIR | row | Released | normal | – |
-| Your own radio › BACK | row | Released | normal | – |
-| Your own radio › PLAY / PAUSE | row | Released | normal | – |
-| Your own radio › NEXT | row | Released | normal | – |
+| Your own radio › ON AIR | toggle | Testing | normal | – |
+| Your own radio › BACK | action | Testing | normal | – |
+| Your own radio › PLAY / PAUSE | action | Testing | normal | – |
+| Your own radio › NEXT | action | Testing | normal | – |
 | Radio: next track on NUM * | toggle | Lab | normal | – |
 | Radio: skip forward | action | Lab | normal | – |
 | Radio on and off › ON | action | Lab | normal | – |
@@ -83,6 +85,24 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Speed boost | action | Stable | normal | [`vehicle.speed-boost`](Feature-specifications#vehiclespeed-boost) |
 | Top speed | choice | Lab | normal | – |
 
+**Keyboard**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Smooth driving with the keyboard | choice | Testing | normal | – |
+| Smooth driving in missions too | toggle | Testing | normal | – |
+
+**For each model**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Each model drives its own way | toggle | Lab | normal | – |
+| Ready set › Ready set | choice | Lab | normal | – |
+| Ready set › APPLY | action | Lab | normal | – |
+| Keep for this model | action | Lab | normal | – |
+| Kept models › Kept models | choice | Lab | normal | – |
+| Kept models › REMOVE | action | Lab | normal | – |
+
 **Speedometer, trip and navigation**
 
 | Row | Kind | Maturity | Risk | Spec |
@@ -93,7 +113,9 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Cruise control keys | toggle | Stable | normal | – |
 | Cruise control on / off | action | Stable | normal | – |
 | Trip computer (NUM 3) | toggle | Released | normal | – |
+| Trip computer widget | choice | Testing | normal | – |
 | Navigation widget | choice | Testing | normal | – |
+| Navigation look | choice | Testing | normal | – |
 | Story meters widget | choice | Released | normal | [`hud.story-meters`](Feature-specifications#hudstory-meters) |
 | Arrange widgets on the screen | action | Testing | normal | – |
 | Hide all widgets | toggle | Released | normal | [`hud.hide-all`](Feature-specifications#hudhide-all) |
@@ -131,20 +153,22 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Police and service version › Police & service version | choice | Released | normal | – |
 | Police and service version › SPAWN | action | Stable | normal | – |
 | Police look on this car (stays a normal car) | action | Released | risky | – |
-| Police car to keep (the one you sit in) | action | Released | risky | – |
-| Make this police car mine (siren and look) | action | Released | risky | – |
+| Police car to keep (the one you sit in) | action | Released | risky | [`garage.police-keep`](Feature-specifications#garagepolice-keep) |
+| Make this police car mine (siren and look) | action | Released | risky | [`garage.police-own`](Feature-specifications#garagepolice-own) |
 
 **My vehicles**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Register as personal vehicle | action | Released | risky | – |
+| Register as personal vehicle | action | Released | risky | [`garage.register`](Feature-specifications#garageregister) |
 | My vehicle › My vehicle | choice | Released | normal | – |
 | My vehicle › SPAWN | action | Stable | normal | – |
 | My vehicle › + GET IN | action | Stable | normal | – |
 | My vehicle › REMOVE | action | Stable | normal | – |
 | Add the vehicle I sit in | action | Stable | normal | – |
 | Auto-add my vehicles | toggle | Lab | normal | – |
+| Pictures of your cars | toggle | Lab | normal | – |
+| Delete the pictures of your cars | action | Released | normal | – |
 | No key needed for spawned vehicles | toggle | Released | normal | – |
 | Spawn a copy of my vehicle | action | Stable | normal | – |
 
@@ -162,12 +186,12 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Save this car with its parts | row | Stable | normal | – |
-| Saved car › Saved car | row | Released | normal | – |
-| Saved car › SPAWN + GET IN | row | Released | normal | – |
-| Saved car › UPDATE | row | Released | normal | – |
-| Forget a saved car › Car to forget | row | Released | normal | – |
-| Forget a saved car › FORGET | row | Stable | normal | – |
+| Save this car with its parts | action | Stable | normal | – |
+| Saved car › Saved car | choice | Released | normal | – |
+| Saved car › SPAWN + GET IN | action | Testing | normal | – |
+| Saved car › UPDATE | action | Testing | normal | – |
+| Forget a saved car › Car to forget | choice | Released | normal | – |
+| Forget a saved car › FORGET | action | Stable | normal | – |
 | Panel: Garages and cars | action | Stable | normal | – |
 
 ## Workshop
@@ -185,15 +209,27 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Stance › UNDO | action | Stable | normal | – |
 | Stance: where | choice | Testing | normal | – |
 
+**Stickers**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Stickers › Stickers: place | choice | Testing | normal | – |
+| Stickers › - | action | Testing | normal | – |
+| Stickers › + | action | Testing | normal | – |
+| Stickers › REMOVE | action | Testing | normal | – |
+| Stickers › UNDO | action | Testing | normal | – |
+| Stickers: live picture | action | Testing | normal | – |
+
 **Parts**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Prepare for the workshop (no tracker, registered) | action | Released | normal | – |
+| Prepare for the workshop (no tracker, registered) | action | Released | normal | [`garage.workshop-ready`](Feature-specifications#garageworkshop-ready) |
 | Upgrade › Upgrade | choice | Stable | normal | – |
 | Upgrade › INSTALL | action | Stable | normal | – |
 | Interior colour | choice | Lab | normal | – |
 | Vehicle studio | action | Testing | normal | – |
+| Workshop at repair shops | choice | Testing | normal | – |
 
 ---
 <sub>Generated from the repository by `tools/build_wiki.py`; edit the sources there, not this page.</sub>

@@ -13,8 +13,12 @@
 // front of them. With a star the game's own answer counts ("in view" above). What the game itself holds is written to the log
 // beside it ("police-sight:"), with the ten seconds before each first star: that shows which of its values moves first, for the
 // time without a star.
+// What they know (2026-12-26, in testing): under the stars a row of four symbols, face, clothes, car, camera, as soon as a mod says something
+// about it (vh.shown("known_face", ...), widget_spots.inc). It stands there without a star, without a pursuit, and also while the game itself
+// shows the stars: then only the row. Faint: they do not know it. Amber: they know it. Red with a line under it: and it fits you right now.
 int g_wantedWidget = 0;  // 0 off, 1 while wanted, 2 always
-constexpr float kWaW = 0.118f, kWaH = 0.058f, kWaPad = 0.0065f;
+constexpr float kWaW = 0.118f, kWaH = 0.058f, kWaPad = 0.0065f, kWaRow = 0.0215f, kWaOnly = 0.0275f;
+bool g_waStars = true, g_waRow = false;  // what the card holds now: the stars, the row of symbols
 struct WantedState {
     int stars = 0, most = 5, score = 0;
     float next = 0.f;  // 0..1 on the way to the next star
@@ -71,7 +75,7 @@ void sightRead() {
     const ULONGLONG now = GetTickCount64();
     if (now - g_ps.at < 500) return;
     g_ps.at = now;
-    const Ped p = me();
+    const Ped p = meNow();
     if (!p.valid() || ENTITY::IS_ENTITY_DEAD(p)) { g_ps.near_ = g_ps.seeing = 0, g_ps.held = 0.f; return; }
     static std::vector<Entity> people;
     static ULONGLONG listed = 0;
@@ -101,7 +105,7 @@ void wantedRead() {
     const ULONGLONG now = GetTickCount64();
     if (now - g_wa.at < 250) return;
     g_wa.at = now;
-    const Ped p = me();
+    const Ped p = meNow();
     if (!p.valid()) return;
     static const bool hasScore = nativeExists(0xB7E09B7422A029FEull) != FALSE && nativeExists(0x708270F8E4E5C4CAull) != FALSE;
     static const bool hasNoticed = nativeExists(0xCCDE4ED762A365A5ull) != FALSE, hasWitness = nativeExists(0xD7790B74961E7E88ull) != FALSE;
@@ -132,61 +136,95 @@ void wantedRead() {
 }
 void wantedBox(float& x, float& y, float& w, float& h) {
     const float s = widgetScale(6);
-    w = kWaW * s, h = kWaH * s;
+    w = kWaW * s, h = (g_waStars ? kWaH + (g_waRow ? kWaRow : 0.f) : kWaOnly) * s;
     standAt(6, w, h, x, y);
+}
+void wantedRow(float x, float y, float w, bool preview) {  // Y: where the symbols begin
+    constexpr int kIcon[4] = {ST_FACE, ST_SHIRT, ST_CAR, ST_CAMERA};
+    const float size = 0.0165f, step = w / 4.f;
+    for (int i = 0; i < 4; ++i) {
+        const bool known = preview ? i < 2 : g_knows.known[i].now(), fits = preview ? i == 0 : known && g_knows.fits[i].now();
+        const float cx = x + step * (static_cast<float>(i) + 0.5f);
+        const uint32_t c = fits ? 0xFF6B6BFF : known ? 0xFFC45AFF : g_style.design == D_GAME_LIGHT ? 0xFFFFFF50 : 0xFFFFFF30;
+        statusIcon(kIcon[i], cx - size * 9.f / 32.f, y, size, c);
+        if (fits) wRound(cx - size * 9.f / 32.f, y + size + 0.0014f, size * 9.f / 16.f, 0.0018f, 0.0009f, c);
+    }
+}
+std::string wantedSays(const WantedState& st, bool sight) {
+    if (sight && !st.witnesses && (!st.stars || !st.noticed) && (g_ps.near_ || g_ps.held > 0.f)) {
+        if (officerSees()) return g_ps.seeing > 1 ? "Officers see you" : "An officer sees you";
+        if (!g_ps.near_) return "Out of their sight";
+        char seen[64];
+        snprintf(seen, sizeof(seen), "%s %.0f m", vhlang::tr("Police near:"), g_ps.metres);
+        return seen;
+    }
+    return st.stars && st.noticed ? "Police are after you" : st.stars ? "They are looking for you" : st.witnesses ? "Someone saw you" : "Not wanted";
+}
+float wantedGrows(const WantedState& st, bool preview) {  // 1 when a star is new, 0 after 0.6 s
+    static int last = 0;
+    static ULONGLONG gotAt = 0;
+    if (!preview && st.stars != last) { if (st.stars > last) gotAt = GetTickCount64(); last = st.stars; }
+    return std::max(0.f, 1.f - static_cast<float>(GetTickCount64() - gotAt) / 600.f);
 }
 void drawWanted(bool preview) {
     if (!preview && ((!g_wantedWidget && !g_policeSight) || g_open || screen() || g_widgetsHidden || !playing())) return;
     if (!preview) wantedRead();
     const bool sight = g_policeSight && !preview;
     if (sight) sightRead();
-    if (!appear(6, preview || g_wantedWidget == 2 || (g_wantedWidget == 1 && GetTickCount64() < g_wa.until) || (sight && (g_ps.near_ || g_ps.held > 0.f)))) return;
-    if (g_wa.stars || g_wa.witnesses) stir(6);
+    const bool stars = !gameHasIt();  // else the game shows them
+    const bool row = preview || (g_wantedWidget && g_knows.told());
+    const bool top = preview || (stars && g_wantedWidget == 2) || (stars && g_wantedWidget == 1 && GetTickCount64() < g_wa.until) || (sight && (g_ps.near_ || g_ps.held > 0.f));
+    const bool shows = appear(6, top || row);
+    if (top || row) g_waStars = top, g_waRow = row;  // while it fades out it keeps its shape
+    if (!shows) return;
+    if (g_wa.stars || g_wa.witnesses || (row && g_knows.any())) stir(6);
     WantedState st = g_wa;
     if (!preview) st.next = glideBar(glideKey("next", 6), st.next);
     if (preview) st.stars = 3, st.most = 5, st.next = 0.6f, st.noticed = true, st.witnesses = false;
     float x, y, w, h;
     wantedBox(x, y, w, h);
     WidgetScale scaled(x, y, widgetScale(6), 6);
-    w = kWaW, h = kWaH;
+    w = kWaW, h = g_waStars ? kWaH + (g_waRow ? kWaRow : 0.f) : kWaOnly;
+    if (modern()) {
+        md::Wanted is;
+        is.stars = st.stars, is.most = st.most, is.next = st.next, is.chased = st.noticed, is.seen = st.witnesses, is.top = g_waStars, is.row = g_waRow;
+        for (int i = 0; i < 4; ++i) is.know[i] = preview ? (i == 0 ? 2 : i == 1 ? 1 : 0) : !g_knows.known[i].now() ? 0 : g_knows.fits[i].now() ? 2 : 1;
+        is.say = wantedSays(st, sight), is.grow = wantedGrows(st, preview);
+        if (sight && (g_ps.near_ || g_ps.held > 0.f)) is.eye = true, is.eyeLit = officerSees(), is.held = glideBar(glideKey("sight", 6), g_ps.held);
+        else is.eye = st.stars && st.witnesses;
+        return md::wanted(x, y, w, h, is);
+    }
     if (pulse() && st.noticed) {  // their lights: red from one side, blue from the other, changing places
         const float turn = g_motion ? 0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 1100) / 1100.f * 6.2831853f) : 1.f;
         wCard(x, y, w, h, 0.012f, fade(0xFF3B52FF, 0.35f + 1.05f * turn));
         pRound(x, y, w, h, 0.012f, 0x3B7BFF00, fade(0x3B7BFF66, 1.30f - 0.95f * turn), true);
     } else if (styled()) wCard(x, y, w, h, 0.012f, st.stars || st.witnesses ? 0xFFA545FF : 0);
     else {  // while the police are after you the line on the left flashes red and blue, like their lights
-        const bool blue = st.noticed && (GetTickCount64() / 380) % 2;
+        const bool blue = st.noticed && blinking(380);
         wGlass(x, y, w, h, st.noticed ? (blue ? 0x4C8DFFFF : 0xFF4B4BFF) : st.stars ? 0xFFC45AFF : st.witnesses ? 0xFFC45A90 : 0);
         if (st.noticed) wRound(x, y, w, h, 0.007f, blue ? 0x1E3A8A26 : 0x8A1E1E26);  // and the glass takes their colour
     }
+    if (g_waRow) wantedRow(x + 0.0075f, y + (g_waStars ? kWaH - 0.0010f : 0.0050f), w - 0.0150f, preview);
+    if (!g_waStars) return;
+    h = kWaH;
     const uint32_t track = g_style.design == D_GAME_LIGHT ? 0xFFFFFF50 : 0xFFFFFF26;  // statusIcon turns it dark in the light design
-    const float wave = 0.76f + 0.24f * std::sin(static_cast<float>(GetTickCount64() % 1400) / 1400.f * 6.2831853f);
+    const float wave = breathing(1400, 0.24f);
     // The stars: filled ones amber, red while the police are after you (then they breathe slowly), the rest as shadows.
     const uint32_t hot = st.noticed ? 0xFF6B6BFF : 0xFFC45AFF;
     // Dynamic (2026-12-21): the stars you have are large and the newest one swells for a moment; the next one fills up
     // as the score climbs towards it (no separate bar); the ones beyond stay small shadows.
-    static int lastStars = 0;
-    static ULONGLONG gotAt = 0;
-    if (!preview && st.stars != lastStars) { if (st.stars > lastStars) gotAt = GetTickCount64(); lastStars = st.stars; }
-    const float sinceGot = static_cast<float>(GetTickCount64() - gotAt) / 600.f;
+    const float grow = wantedGrows(st, preview);
     const float in = 0.0075f, size = 0.0235f, step = (w - 2 * in) / static_cast<float>(st.most);
     for (int i = 0; i < st.most; ++i) {
         const bool have = i < st.stars, coming = i == st.stars && st.next > 0.004f;
         float k = have ? 1.f : coming ? 0.62f + 0.30f * st.next : 0.55f;
-        if (have && i == st.stars - 1 && sinceGot < 1.f) k *= 1.f + 0.45f * (1.f - sinceGot);
+        if (have && i == st.stars - 1) k *= 1.f + 0.45f * grow;
         const float sz = size * k, cx = x + in + step * (static_cast<float>(i) + 0.5f), cy = y + kWaPad + size / 2;
         const uint32_t c = have ? fade(hot, st.noticed ? wave : 1.f) : coming ? fade(hot, 0.22f + 0.70f * st.next) : track;
         if (pulse() && have) statusIcon(ST_STAR, cx - sz * 1.32f * 9.f / 32.f, cy - sz * 1.32f / 2, sz * 1.32f, fade(hot, 0.22f));  // its glow
         statusIcon(ST_STAR, cx - sz * 9.f / 32.f, cy - sz / 2, sz, c);
     }
-    const char* say = st.stars && st.noticed ? "Police are after you" : st.stars ? "They are looking for you" : st.witnesses ? "Someone saw you" : "Not wanted";
-    char seen[64];
-    if (sight && !st.witnesses && (!st.stars || !st.noticed) && (g_ps.near_ || g_ps.held > 0.f)) {
-        if (officerSees()) say = g_ps.seeing > 1 ? "Officers see you" : "An officer sees you";
-        else if (g_ps.near_) snprintf(seen, sizeof(seen), "%s %.0f m", vhlang::tr("Police near:"), g_ps.metres), say = seen;
-        else say = "Out of their sight";
-    }
-    wText(say, x + in, y + 0.0370f, 0.0120f, st.stars ? hot : st.witnesses || (sight && officerSees()) ? 0xFFC45AFF : 0xAEB6C2FF, 0);
+    wText(wantedSays(st, sight).c_str(), x + in, y + 0.0370f, 0.0120f, st.stars ? hot : st.witnesses || (sight && officerSees()) ? 0xFFC45AFF : 0xAEB6C2FF, 0);
     if (sight && (g_ps.near_ || g_ps.held > 0.f)) {  // the eye: grey while nobody looks, filling with colour the longer one does
         const float full = glideBar(glideKey("sight", 6), g_ps.held);
         const uint32_t tone = st.stars ? hot : full >= 0.98f ? 0xFF8A5CFF : 0xFFC45AFF;

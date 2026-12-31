@@ -1,5 +1,5 @@
 title: Speed records
-Just drive: the mod keeps your best speed, sprint, quarter mile, braking distance and longest jump, for *every model*, *every class* and the fastest *streets*.
+Just drive, at the wheel yourself: the mod keeps your best speed, sprint, quarter mile, braking distance and longest jump, for *every model*, *every class* and the fastest *streets*.
 do car: Get into the car you want to try.
 Bronze, silver and gold are measured against what the car can do. Each game day has a small *task*; the panel shows it.
 Rebuilding a car? Press *Remember it as it is now* first, and see afterwards what it has brought.

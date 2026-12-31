@@ -3,7 +3,7 @@
 -- all at once, Custom keeps your own choice. Off puts the game's values back.
 --   slow or no health regeneration         SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER (corroborated)
 --   more damage taken                      the health you lose is multiplied in Lua (no native guessed)
---   limp when badly hurt                   SET_PED_MOVE_RATE_OVERRIDE (corroborated)
+--   slow when badly hurt                   SET_PED_MAX_MOVE_BLEND_RATIO (measured in the game on 2026-12-27; the pace override did nothing)
 --   short breath under water               SET_PED_MAX_TIME_UNDERWATER (corroborated)
 --   deadly headshots (people around you)   _SET_PED_HEADSHOT_DAMAGE_MULTIPLIER (guide name, in testing)
 --   shot cars stall instead of exploding   SET_DISABLE_VEHICLE_PETROL_TANK_FIRES / _DAMAGE, SET_FORCE_VEHICLE_
@@ -16,6 +16,7 @@
 --                                          PreventPedFromReactingToBeingJacked in this game's own list of flags
 --   police remember your car               the car you were wanted in; seen in it again by police -> a star
 --   speeding fines                         fast past police you can be seen by -> a fine or a star
+--   missions                               the game's own values, no fine, no star, no bill: missions are free
 --   one life, rule book, challenges        run.lua, with stage.lua; without them the part runs as it did before
 -- Built-in mod of VINCO (PolyForm Noncommercial 1.0.0), off until you switch it on in MODS > Library. In testing.
 
@@ -32,11 +33,21 @@ local cfg = vh.store.get("cfg", {level = 1, regen = 1, damage = 1, limp = false,
                                  bill = 1, belt = false, apb = false, fines = false})
 local apb = vh.store.get("apb", nil)   -- {model, parts, until}
 local belted, lastHealth, limping, died = false, nil, false, false
-local beltCar, beltSpeed, beltNext = nil, 0, 0
+local beltCar, beltSpeed = nil, 0
+local limpNow, beltWord = false, false   -- said by the look ten times a second: you limp right now; the word BELT is to be shown
 local deaths, calm = vh.store.get("deaths", 0), vh.store.get("alive_best", 0)
 local aliveSince = vh.ticks()
 cfg.fine = cfg.fine or 250
 cfg.apbTime = cfg.apbTime or 30
+if cfg.story == nil then cfg.story = true end
+if cfg.letter == nil then cfg.letter = true end
+local story = false                    -- a mission of the game, and this part keeps out of it
+local spared = false                             -- the last death was in such a mode
+local modeWas = -99999                           -- the last word about such a mode, also that it is over: a death in it ends it
+local modeAt = -99999                            -- a mode with rules of its own runs (Outbreak): it has its own way of being hard
+vh.on("mode_on", function(_, v) if type(v) == "table" then modeWas = vh.ticks() modeAt = v.on == true and vh.ticks() or -99999 end end)
+local function inMode() return vh.ticks() - modeAt < 10000 end      -- said every three seconds; a mod that ended in the middle says no end
+local function inMission() return inMode() or cfg.story and vh.has("mission") and vh.mission() == true end
 local legAt, nextBelt = -99999, 0      -- a hurt leg by Injuries (event "wounds"): it limps for itself then
 vh.on("wounds", function(_, v) if type(v) == "table" and v.leg == true then legAt = vh.ticks() end end)
 local touched = {}                     -- people and cars already set up: part and handle -> {part, entity, time}
@@ -97,26 +108,40 @@ local function giveBack(all)                     -- those of a part that is off 
     end
   end
 end
+-- The body the breath and the limp were set on. Jason and Lucia are two bodies: when the other one is played, the one who is left gets the
+-- game's values back, and the level is set on the new one.
+local feltOn
+local function letGo(p)                          -- the game's usual breath and pace
+  n("PED::SET_PED_MAX_TIME_UNDERWATER", p, 30.0)
+  n("PED::SET_PED_MAX_MOVE_BLEND_RATIO", p, 3.0)
+end
 local function applyPlayer()
   local p = me()
-  if not p then return end
+  if not p or story then return end               -- in a mission the game's own values stay; lookStory calls again after it
+  if feltOn and feltOn ~= p then
+    if n("ENTITY::DOES_ENTITY_EXIST", feltOn) then letGo(feltOn) end
+    limping, belted, limpNow, beltWord = false, false, false, false
+  end
   n("PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER", player(), on() and REGEN[cfg.regen][2] or 1.0)
   local breath = on() and BREATH[cfg.breath][2]
   if breath then n("PED::SET_PED_MAX_TIME_UNDERWATER", p, breath) end
-  if not (on() and cfg.limp) and limping then n("PED::SET_PED_MOVE_RATE_OVERRIDE", p, 1.0); limping = false end
+  feltOn = on() and p or nil
+  if not (on() and cfg.limp) and limping then n("PED::SET_PED_MAX_MOVE_BLEND_RATIO", p, 3.0); limping, limpNow = false, false end
   if not (on() and cfg.belt) and belted then belted = false end
   giveBack(false)
 end
+local function body(p) if feltOn and feltOn ~= p then applyPlayer() end end      -- looked at ten times a second: the event may come later than the change
 local function reset()
   local p = me()
   n("PLAYER::SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER", player(), 1.0)
+  if feltOn and feltOn ~= p and n("ENTITY::DOES_ENTITY_EXIST", feltOn) then letGo(feltOn) end
   if p then
-    n("PED::SET_PED_MAX_TIME_UNDERWATER", p, 30.0)  -- the game's usual breath
-    n("PED::SET_PED_MOVE_RATE_OVERRIDE", p, 1.0)
+    letGo(p)
     n("PED::SET_PED_CONFIG_FLAG", p, 32, false)     -- earlier versions set this flag as a seatbelt: it is another one here
   end
+  feltOn = nil
   giveBack(true)
-  limping, belted = false, false
+  limping, belted, limpNow, beltWord = false, false, false, false
 end
 local function setLevel(i)
   cfg.level = i
@@ -131,18 +156,69 @@ local function belt()          -- the key: only in a car, only with the part on
   local p = me()
   if not on() or not cfg.belt or not p or not myCar() then return end
   belted = not belted
+  beltWord = not belted
   vh.notify(belted and "Seatbelt on" or "Seatbelt off")
 end
-local nextHurt = 0
-vh.on_frame(function()
-  local p = me()
-  if runs and p then runs.frame(p, vh.ticks()) end
+local nextHurt, nextStory = 0, 0
+local function lookStory(now)                    -- once a second: into a mission and out of it again
+  if now < nextStory then return end
+  nextStory = now + 1000
+  local is = inMission()
+  if is == story then return end
+  story = is
   if not on() then return end
+  vh.log("hardcore: " .. (story and "a mission: the game's own values" or "the mission is over, the level counts again"))
+  if story then local was = belted reset() belted = was wantedCar = nil else lastHealth = nil applyPlayer() end
+end
+-- Caught by a camera or an officer: pay now, or the fine comes by letter and costs a fifth more
+local function fine(speed)
+  local sum = math.floor(cfg.fine)
+  local over = imperial() and " (over 75 mph)" or " (over 120 kph)"
+  local function pay()
+    local ok = vh.cash_take(sum)
+    if ok then vh.emit("expense", {from = "hardcore", what = "a speeding fine", sum = sum}) end
+    vh.notify(ok and ("Speeding fine: $" .. sum .. over) or "Speeding - the police want a word")
+    if not ok then n("PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL", me(), 1) end
+  end
+  if not cfg.letter or not (vh.better and vh.better.running("economy")) then return pay() end
+  local asked = vh.call{name = "Police", text = (imperial() and math.floor(speed * 2.23694 + 0.5) .. " mph" or math.floor(speed * 3.6 + 0.5) .. " kph") .. ". $" .. sum .. " now, or by letter with a fifth on top?", yes = "Pay now", no = "By letter", seconds = 15,
+    on_answer = function(id)
+      if id == "yes" then return pay() end
+      local more = math.floor(sum * 1.2 + 0.5)
+      vh.emit("bill", {from = "Police", what = "a speeding fine", amount = more, kind = "fine"})
+      vh.notify("The fine comes by letter: $" .. more)
+    end}
+  if not asked then pay() end
+end
+-- What the part does it does ten times a second (vh.every), not in every picture. A picture only gets what the game forgets after one:
+-- the slow pace of the limp, the two things that are drawn, and the shot run.lua has to see while a gun can jam.
+vh.on_frame(function()
+  local watch = runs ~= nil and not story and runs.watching()
+  if not (watch or limpNow or beltWord) then return end
+  if vh.has("paused") and vh.paused() then return end
+  local p = me()
+  if not p then return end
+  if watch then runs.frame(p, vh.ticks()) end
+  if limpNow then
+    -- every frame, as Injuries and Needs do it: the game takes an override for one frame (set once it did nothing)
+    if vh.ticks() - legAt > 15000 then n("PED::SET_PED_MAX_MOVE_BLEND_RATIO", p, 1.5) end
+    vh.draw_rect(0, 0, 1, 1, 0x60000018)
+  end
+  -- the menu's speedometer has a light for the belt; this word is for whoever has none (vh.shown, the menu since 2026-12-24)
+  if beltWord and not (vh.has("shown") and vh.shown("belt", true)) then vh.draw_text("BELT", 0.965, 0.94, 0.018, 0xFF6B6BFF, 1) end
+end)
+local function look()
+  local p = me()
+  limpNow, beltWord = false, false
+  lookStory(vh.ticks())
+  if not on() then return end
+  if story then lastHealth = nil return end
   if not p or n("ENTITY::IS_ENTITY_DEAD", p) then lastHealth = nil; return end
+  body(p)                                          -- another body than last time: the one before gets the game's values back
   local now = vh.ticks()
   local health = n("ENTITY::GET_ENTITY_HEALTH", p)
   local max = n("ENTITY::GET_ENTITY_MAX_HEALTH", p, false)
-  -- more damage: what was lost since the last frame, once more times (factor - 1)
+  -- more damage: what was lost since the last look, once more times (factor - 1)
   local factor = DAMAGE[cfg.damage][2]
   if lastHealth and health < lastHealth and factor > 1 then
     local to = math.max(lowest(), health - math.floor((lastHealth - health) * (factor - 1) + 0.5))
@@ -157,20 +233,15 @@ vh.on_frame(function()
   -- limp below 35 % of the health
   if cfg.limp and max > 0 then
     local hurt = health < max * 0.35
-    -- every frame, as Injuries and Needs do it: the game takes an override for one frame (set once it did nothing)
-    if hurt and now - legAt > 15000 then n("PED::SET_PED_MOVE_RATE_OVERRIDE", p, 0.75)
-    elseif limping and not hurt then n("PED::SET_PED_MOVE_RATE_OVERRIDE", p, 1.0) end
-    limping = hurt
-    if hurt then vh.draw_rect(0, 0, 1, 1, 0x60000018) end
+    if limping and not hurt then n("PED::SET_PED_MAX_MOVE_BLEND_RATIO", p, 3.0) end
+    limping, limpNow = hurt, hurt                  -- the slow pace itself is given in every picture, above
   end
   -- the seatbelt: Delete in a car
   local car = myCar()
   if cfg.belt and car then
-    -- the menu's speedometer has a light for it; this word is for whoever has none (vh.shown, the menu since 2026-12-24)
-    if not belted and not (vh.has("shown") and vh.shown("belt", true)) then vh.draw_text("BELT", 0.965, 0.94, 0.018, 0xFF6B6BFF, 1) end
+    beltWord = not belted
     if now >= nextBelt then nextBelt = now + 3000; vh.emit("belt", {on = belted}) end
-    if now >= beltNext then                         -- ten times a second: the speed the car lost at once
-      beltNext = now + 100
+    do                                              -- ten times a second, as this look comes: the speed the car lost at once
       local speed = n("ENTITY::GET_ENTITY_SPEED", car) or 0
       local lost = beltSpeed - speed
       if beltCar == car and not belted and beltSpeed > 10 and lost > 8 and max > 0 then
@@ -231,13 +302,11 @@ vh.on_frame(function()
     end
     if cfg.fines and now - policeAt > 15000 and wanted == 0 and car and now - lastFine > 60000 then
       local speed = n("ENTITY::GET_ENTITY_SPEED", car)
-      if speed > 33.5 and copSees(35) then   -- 33.5 m/s = 120 kph / 75 mph
+      local other = vh.better and vh.better.running and (vh.better.running("traffic-law") or vh.better.running("traffic-stop"))      -- they see to it: not two fines for one moment
+      if not other and speed > 33.5 and copSees(35) then   -- 33.5 m/s = 120 kph / 75 mph
         lastFine = now
         if math.random() < 0.5 then
-          local ok = vh.cash_take(math.floor(cfg.fine))
-          if ok then vh.emit("expense", {from = "hardcore", what = "a speeding fine", sum = math.floor(cfg.fine)}) end
-          vh.notify(ok and ("Speeding fine: $" .. math.floor(cfg.fine) .. (imperial() and " (over 75 mph)" or " (over 120 kph)")) or "Speeding - the police want a word")
-          if not ok then n("PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL", p, 1) end
+          fine(speed)
         else
           n("PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL", p, 1)
           vh.notify("Speeding in front of the police")
@@ -245,31 +314,59 @@ vh.on_frame(function()
       end
     end
   end
-end)
+end
+vh.every(100, look)
 
 vh.on("player_died", function()
-  died, belted, lastHealth = true, false, nil
+  spared = vh.ticks() - modeWas < 10000
+  if spared then died, belted, lastHealth = false, false, nil return end      -- no bill, and it does not count
+  died, belted, lastHealth = not inMission(), false, nil      -- a failed mission has its price already
   if not on() then return end
   deaths, calm = deaths + 1, math.max(calm, (vh.ticks() - aliveSince) // 60000)
   vh.store.set("deaths", deaths)
   vh.store.set("alive_best", calm)
 end)
 local billed = -99999
+-- A bill of the hospital (bills.lua): from the wallet, else from the account; only when neither holds it the rest is written off. A payment the
+-- game refuses waits and is tried again. Economy hears of what was paid ("expense"). -> what to say about it
+local whose = vh.has("read_file") and vh.read_file("whose.lua") and load(vh.read_file("whose.lua"), "=whose")()(vh) or nil      -- who is played: for the bills and for the run
+local bills = whose and vh.read_file("bills.lua") and vh.read_file("purse.lua")
+  and load(vh.read_file("bills.lua"), "=bills")()(vh, "hardcore", {paid = function(b) vh.emit("expense", {from = "hardcore", what = b.what, sum = b.sum, kind = "health"}) end,
+    account = function() return cfg.account == true end, whose = whose}) or nil
+local function hospitalBill(what, sum)
+  if not bills then                               -- another host: as it always was
+    local ok, why = vh.cash_take(sum)
+    if ok then vh.emit("expense", {from = "hardcore", what = what, sum = sum, kind = "health"}) end
+    return ok and "$" .. sum or "not paid: " .. tostring(why)
+  end
+  local how, part, why = bills.charge("Hospital", what, sum)
+  return how == "wallet" and "$" .. sum or how == "account" and "$" .. sum .. " from your account" or how == "part" and "$" .. part .. " paid, the rest is written off"
+    or how == "waits" and "$" .. sum .. " waits: " .. tostring(why) or "written off, your wallet is empty"
+end
+-- A save loaded while you lay dead: that death did not happen in it. Since 2026-12-26 the menu says why there is a new body; where it does
+-- not, a load near it counts ("save_loaded" may come before or after "player_spawned").
+local loadedAt = -99999
+vh.on("save_loaded", function() loadedAt, died = vh.ticks(), false end)
 vh.on("police_supremacy", function() policeAt = vh.ticks() end)   -- that mod pulls you over itself
-vh.on("hospital_bill", function() billed = vh.ticks() end)
-vh.on("player_spawned", function()
+vh.on("hospital_bill", function(_, v) if type(v) ~= "table" or v.from ~= "hardcore" then billed = vh.ticks() end end)      -- not our own word
+vh.on("custody", function(_, v)                  -- they have you: nobody looks for the car any more
+  if type(v) == "table" and v.on and (apb or wantedCar) then apb, wantedCar = nil, nil vh.store.set("apb", nil) end
+end)
+vh.on("player_spawned", function(_, v)
+  local why, at = type(v) == "table" and v.why or nil, vh.ticks()
+  local was = died and (why == nil or why == "death")
+  died = false                                     -- also while the level is "As the game": else the next load after it is switched on would cost
   if not on() then return end
   applyPlayer()
   local bill = BILL[cfg.bill][2]
-  if died and bill > 0 then
+  if was and bill > 0 then
     vh.after(3000, function()
-      if vh.ticks() - billed < 10000 then return end   -- the Injuries mod wrote the hospital bill already
-      local ok, why = vh.cash_take(bill)
-      if ok then vh.emit("expense", {from = "hardcore", what = "a hospital bill", sum = bill, kind = "health"}) end
-      vh.notify(ok and string.format("Hospital bill: $%d", bill) or ("Hospital bill not paid: " .. tostring(why)))
+      if vh.ticks() - billed < 10000 or (why and loadedAt >= at or not why and vh.ticks() - loadedAt < 15000) then return end   -- the Injuries mod wrote the hospital bill already, or a save was loaded instead
+      vh.notify("Hospital bill: " .. hospitalBill("a hospital bill", bill))
+      vh.emit("hospital_bill", {from = "hardcore", sum = bill, amount = bill})      -- Hospital waits for the end of the dark first, and leaves its own out then
     end)
   end
-  died, aliveSince = false, vh.ticks()
+  if spared then spared = false else aliveSince = vh.ticks() end
 end)
 vh.on_stop(reset)   -- switched off: the game's own values come back
 vh.after(1000, function() if on() then applyPlayer() end end)
@@ -282,7 +379,8 @@ do
   local stage, more = text and load(text, "=stage"), text and load(vh.read_file("run.lua") or "", "=run")
   if stage and more then
     runs = more()(vh, {level = function(i) if cfg.level ~= i then setLevel(i) end end,
-      heal = function(p) lastHealth = n("ENTITY::GET_ENTITY_MAX_HEALTH", p, false); n("ENTITY::SET_ENTITY_HEALTH", p, lastHealth, nil, false, false) end}, stage()(vh, "hardcore"))
+      bill = hospitalBill,
+      heal = function(p) lastHealth = n("ENTITY::GET_ENTITY_MAX_HEALTH", p, false); n("ENTITY::SET_ENTITY_HEALTH", p, lastHealth, nil, false, false) end}, stage()(vh, "hardcore"), whose)
   end
 end
 local function custom(k, v) cfg[k] = v; cfg.level = 4; save(); applyPlayer(); build() end
@@ -291,19 +389,26 @@ build = function()
   page:section("Status")
   page:status("Alive for", function() return on() and (vh.ticks() - aliveSince) // 60000 .. " min, best " .. math.max(calm, (vh.ticks() - aliveSince) // 60000) .. " min" or "the level is Off" end)
   page:status("Deaths", function() return deaths end)
+  if bills then page:status("Bills that wait (in testing)", function() return bills.word() end) end      -- in testing: a payment the game refused is kept and tried again
   page:status("Seatbelt", function() return not (on() and cfg.belt) and "not used" or belted and "on" or "off" end)
   page:status("Police look for your car", function() return apb and os.time() < (apb.till or 0) and (apb.till - os.time()) // 60 .. " min more" or "no" end)
   page:section("Level")
   page:choice("Level", LEVELS, cfg.level, function(i) setLevel(i); build() end)
   page:help("Realistic and Hardcore switch on every part below; changing one part makes it Custom. Off puts the game's values back.")
+  page:toggle("Missions as the game has them", cfg.story, function(v) cfg.story = v; save(); nextStory = 0 end)
+  page:help("In testing. In a mission nothing of this part counts: your health, your car and the police are as the game made them, and a failed mission brings no hospital bill.")
   if runs then runs.page(page, build) end
   page:section("Body")
   local names = function(t) local r = {}; for i, e in ipairs(t) do r[i] = e[1] end; return r end
   page:choice("Health regeneration", names(REGEN), cfg.regen, function(i) custom("regen", i) end)
   page:choice("Damage you take", names(DAMAGE), cfg.damage, function(i) custom("damage", i) end)
-  page:toggle("Limp when badly hurt", cfg.limp, function(v) custom("limp", v) end)
+  page:toggle("Slow when badly hurt", cfg.limp, function(v) custom("limp", v) end)
   page:choice("Breath under water", names(BREATH), cfg.breath, function(i) custom("breath", i) end)
   page:choice("Hospital bill", names(BILL), cfg.bill, function(i) custom("bill", i) end)
+  if bills then
+    page:toggle("Bills may be paid from the account", cfg.account == true, function(v) cfg.account = v; save() end)
+    page:help("In testing. On: a bill your wallet does not hold is booked from your account. Off: you pay what the wallet has and the rest is written off, as it was. Economy hears of what was paid either way.")
+  end
   page:section("Weapons and cars")
   page:toggle("Headshots kill (people around you)", cfg.headshot, function(v) custom("headshot", v) end)
   page:toggle("Shot cars stall instead of exploding", cfg.nofire, function(v) custom("nofire", v) end)
@@ -313,6 +418,8 @@ build = function()
   page:toggle("Police remember your car", cfg.apb, function(v) custom("apb", v); if not v then apb = nil; vh.store.set("apb", nil) end end)
   page:slider("Remember it for", 5, 120, 5, cfg.apbTime, function(v) cfg.apbTime = v; save() end, "min")
   page:toggle("Speeding fines", cfg.fines, function(v) custom("fines", v) end)
+  page:toggle("Pay now or by letter", cfg.letter, function(v) cfg.letter = v; save() end)
+  page:help("In testing. With Economy you are asked. The letter costs a fifth more and lies among your bills. Off: the fine is taken at once.")
   page:slider("A fine costs", 50, 2000, 50, cfg.fine, function(v) cfg.fine = v; save() end, "$")
   page:action("Forget my car's description", function() apb = nil; wantedCar = nil; vh.store.set("apb", nil); vh.notify("Hardcore: description forgotten") end)
   page:section("Keys")

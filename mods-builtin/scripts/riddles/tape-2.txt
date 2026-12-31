@@ -1,0 +1,40 @@
+# A riddle of Strange Leonida (VINCO, PolyForm Noncommercial 1.0.0). Our own invention: nothing in here is a secret of the game.
+# It gives everything away. Play first, read later. howto.txt says how to write one.
+story: Tape 2: Television without a sofa
+about: The largest picture in the wet country, and it shows nothing.
+author: VINCO
+minutes: 20
+call: dora, Tonight something for couples. Bring a blanket, bring something against mosquitoes, and do not complain about the programme.
+
+person dora: Dora Quill, old_woman
+
+place wall: map Outdoor Movie Screen
+
+clue word: The second card says: THE
+clue seat: Somebody scratched into the wood: A. F. hears everything.
+
+[riddle]
+find wall, 45 m, stay 12 s
+  It is as tall as a house and has no rooms. It is white, and the frogs in front of it have never paid. Come after eight in the evening, sit through a dozen heartbeats, and see what is not on.
+  hint: You sit in front of it, in the open air, and watch a film.
+  hint: A screen for films, down in the swamps in the southwest, near Watson Bay. From eight in the evening to four in the morning.
+  hours: 20 to 4
+  finds: word
+  next: bench
+
+[bench]
+choose
+  Under a rotten bench sticks a tin. In it lie the card and a roll of banknotes, old and damp. "For whoever has nothing", says a note.
+  - Take only the card -> left, clue seat
+  - Take the money, too -> took
+
+[left]
+end
+  The tin goes back under the bench. On the card stands one word: THE. On the bench stands more, if you look closely.
+  keep: tin
+  deed: 1
+
+[took]
+end
+  Sixty dollars, and they smell of swamp. On the card stands one word: THE.
+  pay: 60

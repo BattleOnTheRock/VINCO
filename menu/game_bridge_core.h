@@ -96,7 +96,7 @@ struct Def {
 };
 constexpr uint32_t kFileRoot = 0x8c1c3948, kInCamera = 0x25584db6, kInControls = 0x23683a0d, kInDisplay = 0x17d82a47, kInGeneral = 0x6b34fe60;
 constexpr uint32_t kUnderFov = 0xe76cda01, kUnderAim = 0xa5341017, kUnderShake = 0x65b0928e, kUnderHud = 0x944fa9d9, kUnderNav = 0xb8462278;
-constexpr uint32_t kSubtitles = 0xc89952df;
+constexpr uint32_t kSubtitles = 0xc89952df, kTips = 0x0459f938;
 // Only what the game's own names, value names and code say without a doubt. About 170 more settings are in the block; what
 // they do is not certain, so they are not here.
 inline const std::vector<Def>& defs() {
@@ -111,7 +111,7 @@ inline const std::vector<Def>& defs() {
         {0xab1347a3, kInDisplay, kUnderHud, 0x376, BYTE1, HUD, TOGGLE, 0, 1, 1, "Relationship", "The game's display of the relationship between Jason and Lucia.", {}},
         {0x1abb5826, kInDisplay, kUnderHud, 0x379, BYTE1, HUD, TOGGLE, 0, 1, 1, "Objectives", "What to do next, as a line of text.", {}},
         {0x74aecfec, kInDisplay, kUnderHud, 0x377, BYTE1, HUD, TOGGLE, 0, 1, 1, "Help texts", "The game's boxes that explain a control.", {}},
-        {0x0459f938, kInDisplay, kUnderHud, 0x378, BYTE1, HUD, TOGGLE, 0, 1, 1, "Tips", "The game's tips while you play.", {}},
+        {kTips, kInDisplay, kUnderHud, 0x378, BYTE1, HUD, TOGGLE, 0, 1, 1, "Tips", "The game's tips while you play.", {}},
         {0x75953d64, kInDisplay, kUnderNav, 0x330, WORD4, NAVIGATION, CHOICE, 0, 2, 1, "Small map", "The game's map in the corner.", {"On", "Minimal", "Off"}},
         {0x525fbf2c, kInDisplay, kUnderNav, 0x33C, WORD4, NAVIGATION, CHOICE, 0, 1, 1, "Small map: size", "How large the map in the corner is.", {"Small", "Standard"}},
         {0xf1a2e99b, kInDisplay, kUnderNav, 0x338, BYTE1, NAVIGATION, TOGGLE, 0, 1, 1, "GPS", "The game's GPS, the way to your destination.", {}},
@@ -194,6 +194,34 @@ struct Teller {
         return ok ? TOLD : LATER;
     }
 };
+
+// The game's tips held off by our row (2026-12-28). The setting "Tips" is what the game's scripts ask before they show one: a native of theirs answers
+// with this byte and nothing else. It is 0 while the row holds it and has its own value again as soon as it does not. The game is not told, so it
+// saves nothing of it. Should it save its settings for a reason of its own meanwhile, ours would be in the file: `stained` says so, and
+// whoever holds it hands the right value in with the next change (Teller).
+struct TipsOff {
+    bool ours = false;      // it was on, and we hold it off
+    int writes = 0;
+    template <class Read, class Write> void step(uint64_t p, bool hold, Read rd, Write wr) {
+        const Def& d = *defOf(kTips);
+        uint32_t v = 0;
+        if (!raw(p + kUsed, d, v, rd)) return;
+        if (hold && v == 1) {
+            if (put(p, d, 0, rd, wr)) ours = true, ++writes;
+        } else if (!hold && ours) {
+            if (v == 1 || put(p, d, 1, rd, wr)) ours = false, ++writes;
+        }
+    }
+    template <class Read> bool stained(uint64_t p, Read rd) const {
+        uint32_t v = 1;
+        return ours && raw(p + kSaved, *defOf(kTips), v, rd) && v == 0;
+    }
+};
+// Nobody has asked the game to save, and it does not do so now: only then is a value held that must not get into its file.
+template <class Read> bool calm(uint64_t p, Read rd) {
+    uint8_t a = 1, b = 1;
+    return free(p, rd) && rd(p + kDirty, a) && rd(p + kDirty + 1, b) && !a && !b;
+}
 
 // ---- The settings file, for comparing only -------------------------------------------------------------------------------------
 // It is text from "{" on: groups in braces, names as "$0x<hash>": numbers, true and false. Finds one value; false: not in there.

@@ -83,7 +83,7 @@ int wmain(int argc, wchar_t** argv) {
         check(what + ": both tables are found", german > 8000 && spanish > 8000, loaded.empty() ? "no word about them in the log" : loaded);
         std::map<std::string, std::string> words;
         vhlang::loadFile(source / "lang" / (std::string(vhlang::kCode[c.lang]) + ".txt"), words);
-        const std::string wanted = words["MINI BAR"];
+        const std::string wanted = words["Mini bar"];
         check(what + ": the menu is there, in its language", !wanted.empty() && s.pages.find("\t" + wanted + "\t") != std::string::npos, "nowhere: \"" + wanted + "\"");
     }
     // Every part of the character editor. The clothes come from the running game (menu/clothes_live.h), and here is none: the wardrobe has

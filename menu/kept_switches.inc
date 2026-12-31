@@ -58,13 +58,15 @@ constexpr kept::Switch kKeptSwitches[] = {
     kept::switchAbout(kOfWorld, "Never wanted", &g_wish.law.noStars,
                       "No stars, whatever you do. The highest level the game allows goes down to 0 and comes back when you switch it off.")
         .atOnce([](const Ped& p) {
-            // 0 can be ours from a moment ago, and with Allow six stars on the limit is that row's: neither is the game's own
-            if (const int top = PLAYER::GET_MAX_WANTED_LEVEL(); top > 0) g_wish.law.topBefore = g_wish.law.sixStars ? -1 : top;
+            // 0 can be ours from a moment ago, and with Allow six stars on the limit is that row's: neither is the game's own.
+            // One or two is a mod that holds the stars down for the two seconds in which it gives you one: remembered, it would stay for good
+            if (const int top = PLAYER::GET_MAX_WANTED_LEVEL(); top > 0) g_wish.law.topBefore = g_wish.law.sixStars || top < 3 ? -1 : top;
             limitStars();
             if (p.valid()) dropStars();
         })
         .eachFrame([](const Ped& p) {
-            dropStars();
+            // only what is there: clearing nothing in every picture keeps the law busy with a search that is over
+            if (PLAYER::GET_PLAYER_WANTED_LEVEL(p) > 0) dropStars();
             PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, TRUE);
         })
         .eachHalfSecond([](const Ped&) { limitStars(); })
@@ -73,13 +75,15 @@ constexpr kept::Switch kKeptSwitches[] = {
             limitStars();
             g_wish.law.topBefore = -1;  // given back: it says nothing about the next time
         }),
-    kept::switchAbout(kOfYou, "Police ignore you", &g_wish.law.blindPolice, "The police do not care about you, and officers who are after you let go.")
+    kept::switchAbout(kOfYou, "Police ignore you", &g_wish.law.blindPolice, "The police do not care about you, and officers who are after you let go."
+                      " Forbidden grounds such as the air station still bring stars: only Never wanted keeps those off.")
         .eachHalfSecond([](const Ped& p) {
             setIgnore(kIgnorePolice, p, true);
             if (!g_wish.law.blindPeople) calmFighters(true);  // else the row below calms everybody
         })
         .andOff([](const Ped& p) { setIgnore(kIgnorePolice, p, false); }),
-    kept::switchAbout(kOfYou, "Everyone ignores you", &g_wish.law.blindPeople, "Nobody cares about you, the police included, and whoever fights you lets go.")
+    kept::switchAbout(kOfYou, "Everyone ignores you", &g_wish.law.blindPeople, "Nobody cares about you, the police included, and whoever fights you lets go."
+                      " Forbidden grounds such as the air station still bring stars: only Never wanted keeps those off.")
         .eachHalfSecond([](const Ped& p) {
             setIgnore(kIgnoreEveryone, p, true);
             calmFighters(false);
@@ -114,7 +118,7 @@ constexpr kept::Switch kKeptSwitches[] = {
     // ---- the world: sky ----
     kept::switchAbout(kOfWorld, "Weather stays like this", &g_wish.nature.skyStays, "Keeps the weather chosen above: when the game changes it, it is set again.")
         .eachHalfSecond([](const Ped&) { holdWeatherTick(g_wish.nature.sky); })
-        .andOff(kept::kLeavesNothing),
+        .andOff([](const Ped&) { weatherGoesOn(); }),
     // ---- the world: time ----
     kept::switchAbout(kOfWorld, "Same time as your PC", &g_wish.clock.likeThePc,
                       "The game's clock shows the time of your PC: when it is evening where you are, it is evening in the game.")
@@ -132,19 +136,32 @@ void tickHeldFrame(const Ped& p) {
     tickGravity();
     tickRainLook();
     VH_PERF_CALL("held.librarySpawns", tickPendingLibrarySpawns());
+    vhlua::tickAskedThings();                                // nothing unless a mod ended before its thing came
+    VH_PERF_CALL("held.setDown", vhdown::tick());            // nothing while nothing was made
     kept::frameStep(kKeptSwitches, p);
     VH_PERF_CALL("held.tickRun", tickRun(p));                // the push behind Fast run and Run indoors
     if (!g_wish.you.throughWalls) stopNoclip();              // also when something else than its row switched it off
     tickCrowds();
-    if (g_wish.clock.pace > 0) MISC::SET_TIME_SCALE(ofTable(kScales, g_wish.clock.pace));
+    if (g_wish.clock.pace > 0 && !vinco::viewing::worldPaced()) MISC::SET_TIME_SCALE(ofTable(kScales, g_wish.clock.pace));
     VH_PERF_CALL("held.tickPhoneGuard", tickPhoneGuard());
     VH_PERF_CALL("held.tickAimMemory", tickAimMemory());
     if (g_labsEnabled && g_more.weaponMult > 0) moreTickAimedDamage(p);
-    if (g_wish.car.push > 0)
-        if (const Vehicle v = myVehicle(); v.valid()) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, powerShaped(ofTable(kPower, g_wish.car.push), v));
+    const int push = vinco::modeldrive::g_now.of(vinco::modeldrive::power, g_wish.car.push);  // the car you sit in may have its own (model_drive.inc)
+    if (static vhheld::OnOne<Vehicle> pushOn; push > 0 || pushOn.on.valid()) {  // the car you leave has its own power again (B25)
+        const Vehicle v = myVehicle();
+        const bool want = push > 0, had = v.valid() && pushOn.on == v;
+        const auto there = [](const Vehicle& e) { return ENTITY::DOES_ENTITY_EXIST(e) != FALSE; };
+        if (pushOn.follow(v, want, there, [](const Vehicle& left) { VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(left, 1.f); }, true) && (want || had))
+            VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, want ? powerShaped(ofTable(kPower, push), v) : 1.f);
+    }
 }
 // Twice a second: what stays until a script of the game sets it back, about you and about the world around you.
-void heldPlayer(const Ped& p) { kept::halfSecondStep(kKeptSwitches, kOfYou, p); }
+void heldPlayer(const Ped& p) {
+    static Ped last;  // the other character took over: the one you leave does not stay frozen, unseen or unhurt
+    if (last.valid() && p.valid() && last != p && ENTITY::DOES_ENTITY_EXIST(last)) kept::leave(kKeptSwitches, kOfYou, last);
+    if (p.valid()) last = p;
+    kept::halfSecondStep(kKeptSwitches, kOfYou, p);
+}
 void heldWorld(const Ped& p) { kept::halfSecondStep(kKeptSwitches, kOfWorld, p); }
 
 // Switches one of them the way its row does, also from elsewhere.

@@ -14,18 +14,38 @@ return function(vh, H, S)
   local faces = vh.store.get("officers", {})
   if type(faces) ~= "table" then faces = {} end
   local function keyOf(cop) return H.area() .. "|" .. tostring(vh.model_name(vh.model_key(cop)) or "officer") end
+  -- They know a face, not a household: what Jason did is not held against Lucia. The officer has one name for both, and under it what
+  -- each of them was to him ({name, jason = {name, met, bad}, lucia = ...}). The ones written before the two were told apart ({name, met,
+  -- bad}) go to whoever is played first after that, as the record did.
+  local function who() return H.who and H.who() or "you" end
+  local function mine(f, w)
+    if type(f[w]) ~= "table" then
+      f[w] = {name = f.name, met = tonumber(f.met) or 0, bad = tonumber(f.bad) or 0}
+      f.met, f.bad = nil, nil
+    end
+    return f[w]
+  end
+  local first = vh.store.get("officers.first", nil)
+  local function sorted(w)                       -- once: the old ones are theirs
+    if first then return end
+    first = w
+    for _, f in pairs(faces) do if type(f) == "table" and f.met ~= nil then mine(f, w) end end
+    vh.store.set("officers.first", w)
+    vh.store.set("officers", faces)
+  end
   function B.officer(cop)                        -- {name, met, bad}: met before, and how often you came off badly
     if not cop or not there(cop) then return nil end
-    local key = keyOf(cop)
+    local key, w = keyOf(cop), who()
+    sorted(w)
     local f = faces[key]
     if type(f) ~= "table" then
       local c = 0
       for _ in pairs(faces) do c = c + 1 end
       if c >= 60 then faces, c = {}, 0 end
-      f = {name = NAMES[c % #NAMES + 1], met = 0, bad = 0}
+      f = {name = NAMES[c % #NAMES + 1]}
       faces[key] = f
     end
-    return f
+    return mine(f, w)
   end
   function B.meet(cop)
     local f = B.officer(cop)
@@ -43,7 +63,26 @@ return function(vh, H, S)
       vh.emit("known_add", {from = H.id, who = tostring(cop), name = "Officer " .. f.name, model = math.type(key) == "integer" and string.format("0x%X", key) or nil, note = "stopped you in " .. H.area()})
     end
   end
-  function B.names() local c = 0; for _, f in pairs(faces) do if (tonumber(f.bad) or 0) > 0 then c = c + 1 end end return c end
+  function B.kind(f)                             -- you helped them: one thing less they hold against you
+    if not f then return end
+    f.met, f.bad = (tonumber(f.met) or 0) + 1, math.max(0, (tonumber(f.bad) or 0) - 1)
+    vh.store.set("officers", faces)
+  end
+  function B.names()
+    local c, w = 0, who()
+    for _, f in pairs(faces) do
+      local v = type(f) == "table" and (type(f[w]) == "table" and f[w] or first == nil and f) or nil      -- not sorted yet: nobody else was there
+      if v and (tonumber(v.bad) or 0) > 0 then c = c + 1 end
+    end
+    return c
+  end
+
+  -- ---------------------------------------------------------------- more police, when the town meeting wanted it
+  local rule                                     -- the last day of it
+  vh.on("town_rule", function(_, v) if type(v) == "table" then rule = v.id == "patrols" and tonumber(v.till) or nil end end)
+  vh.on("town_rule_ask", function() vh.emit("town_rule_obey", {from = H.id, ids = {"patrols"}}) end)
+  vh.after(2500, function() vh.emit("town_rule_ask", {}) end)
+  function B.patrols() return rule ~= nil and S.day() <= rule end      -- twice as many checks, and a stolen car is found more often
 
   -- ---------------------------------------------------------------- the checkpoint
   local OFFICERS = {"s_m_x_vb_policeambient_00", "s_f_x_vb_policeambient_00", "s_m_x_ca_policeambient_00", "s_f_x_ca_policeambient_00"}
@@ -116,7 +155,7 @@ return function(vh, H, S)
       nextTry = now + 20000
       local hour = S.hour()
       local ped = S.me()
-      if (hour >= 22 or hour < 5) and ped and carOf(ped) and not H.busy() and S.mayCall() and math.random(100) <= 10 then B.build() end
+      if (hour >= 22 or hour < 5) and ped and carOf(ped) and not H.busy() and S.mayCall() and math.random(100) <= 10 and B.build() then nextTry = now + 2700000 end      -- one in 45 minutes: it was two in every short night
       return
     end
     local c, ped = cp, S.me()
@@ -198,6 +237,8 @@ return function(vh, H, S)
 
   function B.tick(now) tickCheckpoint(now); tickHunt(now) end
   function B.stop(why) B.strike(why); B.giveUp(why) end
-  function B.reset() cp, hunt = nil, nil end     -- after a load: what stood there is gone with the old world
+  -- After a load, a death or a change of the character. Only a load brings another world: the mark on the map, a car that was brought to a
+  -- halt and an officer who chases are still there after the other two, so everything is given back as at any other end.
+  function B.reset() B.strike("a new start"); B.giveUp("a new start") end
   return B
 end

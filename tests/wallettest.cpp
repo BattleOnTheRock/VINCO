@@ -77,6 +77,13 @@ int main() {
         if (i != 0x28 && i != 0x2C && i != 0x64 && i != 0x70 && i != 0x74 && i != 0x78) empty = empty && at(i) == 0;
     CHECK(empty);
 
+    // Topping up: what is missing up to five. A count that cannot be read (-1) is not "none": nothing is given then.
+    CHECK(missingUpTo(0, 5) == 5);
+    CHECK(missingUpTo(3, 5) == 2);
+    CHECK(missingUpTo(5, 5) == 0);
+    CHECK(missingUpTo(9, 5) == 0);
+    CHECK(missingUpTo(-1, 5) == 0);
+
     if (g_failures) {
         std::cerr << "wallettest FAILED: " << g_failures << " of " << g_checks << " checks\n";
         return 1;

@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <string_view>
 
+#include "weapon_builds.h"  // the workshop's other header without the game: its saved builds
+
 namespace vhslots {
 
 // ---- The sorter, for any names: rules are read from top to bottom, the first one that fits counts.

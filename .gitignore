@@ -3,6 +3,7 @@
 /build-*/
 /out/
 /package/
+/package-test/
 /mods/
 *.asi
 *.dll
@@ -69,4 +70,6 @@ Desktop.ini
 # a Lua mod's saved settings: the player's, never in the repository
 store.json
 store.json.bad
+settings.json
+settings.json.bad
 /studio/build/

@@ -10,6 +10,20 @@ What the mods of *Better Life* should grow into after 1.0: a record that means s
 
 Faults of what is there today are mended first. They are not on this page but in the [known issues](KNOWN-ISSUES.md#record-court-and-gun-permit).
 
+**Built since 1.0.0, in testing (2026-12-30).** Most of this plan is built and passes its tests outside the game. It is in 1.1.0, and only single parts have been
+played: whether the numbers are right, only play can show. The [release page](releases/1.1.0.md) says what it does today. Where the text below says
+*to measure first*, that is still open unless that page says otherwise.
+
+| Wave | Built | Still open |
+|---|---|---|
+| **1 Groundwork** | the citizen file, how strict life is, whole stories over 200 days in the tests | the measurements in the game |
+| **2 Law and guns** | the register with days and ways out, *Gun permits* with the ban and the way back, people who vouch for you, self-defence | play it through once |
+| **3 Work** | job centres, unemployment pay, courses, the steady job, *City careers* with five careers, evening school, the fresh start | the other careers |
+| **4 Money and offices** | the ledger, tax bands, loans with a purpose, clerks who remember you, a new name, a pardon, the post office, *Court office* | gun desk and tax office stay counters outside the door; town hall, court, lawyer, insurance and job agency have real desks since 2026-12-30 |
+| **5 Outdoors and trade** | hunting by rules, tracks and hikes, camp sites, *Car dealers* with instalments and leasing, *Neighbours*, *Camper van* | – |
+| **More ideas** | citizen file, vouching, probation officer, fresh start, small claims, jury duty, evening school, neighbours, day release, volunteering, identity theft, holidays and payday: all twelve | – |
+| **Second round** | *Two lives*, *First week*, *Strange Leonida* (a mod of its own by now), *Your channel*, *Match day* (a mod of its own by now), *Casino night*, *Stamp book*; storm chasing, treasure maps, being a passenger, a year in the city, before and after | the rest of both tables, among them parachutes, diving and race day |
+
 | [The idea](#the-idea) | [Order](#in-which-order) | [Decisions](#decided) | [Record](#record-and-justice) | [Guns](#gun-law) | [Work](#work-and-careers) | [Offices](#town-hall-and-offices) | [Money](#money-and-taxes) | [Cars](#car-dealers) | [Outdoors](#camping-and-hunting) | [More ideas](#more-ideas) | [Second round](#second-round-air-water-culture-two-lives) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 
@@ -187,6 +201,8 @@ Grows out of *City services*. **Size: M.**
 
 **There already:** counters with somebody at them and a number to wait for, a day pass, lost property.
 
+**Built after 1.0.0, in testing:** clerks with names, tempers and a memory; one list of what every part needs an office for; address, week pass, permits for camping and a street stall, objections; registration of shops and cars, licence for alcohol, instalments and audits at the counter; a change of name, a pardon, a post office with registered letters, a town meeting, and the part *Court office*.
+
 | Office | New at the counter |
 |---|---|
 | **Town hall** | register your address or a business, permits (camping, street stall, serving alcohol), a change of name, ask for a pardon, object to a decision |
@@ -208,6 +224,8 @@ Grows out of *City services*. **Size: M.**
 Grows out of *Economy & money balancer*. The dollar stays the game's dollar; we show it and keep the books.
 
 **There already:** income, sales and property tax, a tax return, loans, a credit score, insurance, bankruptcy, and displays of our own for money, gun, stars, health and map.
+
+**Built after 1.0.0, in testing:** employed or self-employed, tax bands, the audit as a talk, seizure in steps, reasons for the score, loans for a car or a business, more insurance, instalments and a trustee; one ledger with a receipt and four pots, and a comparison after loading. A home is still paid with the mortgage of *Leonida Homes*.
 
 | New | What you get | Size |
 |---|---|---|
@@ -291,8 +309,8 @@ that what it needs is there; *to measure* names what has to be tried in the game
 
 | | Idea | What you get | Needs | Size |
 |---|---|---|---|---|
-| 1 | **Two lives** | Jason and Lucia each have a name of their own in the city; home, dog, shops and friends are shared. Whoever you do not play has a day as well, told in three lines when you change. Ask the other one to pay the rent, to fetch a parcel or to speak for you in court | ready. The [record they share today](KNOWN-ISSUES.md#record-court-and-gun-permit) is mended first | M |
-| 2 | **First week** | instead of 49 switches one part a day, each with a small task, and then *keep, later* or *never*. One click skips it | ready | S to M |
+| 1 | **Two lives** | Jason and Lucia each have a name of their own in the city; home, dog, shops and friends are shared. Whoever you do not play has a day as well, told in three lines when you change. Ask the other one to pay the rent, to fetch a parcel or to speak for you in court | ready. The record they shared in 1.0.0 is [mended](KNOWN-ISSUES.md#record-court-and-gun-permit) | M |
+| 2 | **First week** | instead of all the switches one part a day, each with a small task, and then *keep, later* or *never*. One click skips it | ready | S to M |
 | 3 | **Free fall** | parachute jumps onto targets, base jumps from places you find yourself, a course, later guests who pay | to measure: giving a parachute, opening it, reading its state | M |
 | 4 | **Diving** | gear in three steps, a display for air and depth, wrecks and finds, research for the station under water. The map already has ruins and a station down there | to measure: whether the air we set counts, and the depth | M |
 | 5 | **Strange Leonida** | eight riddles at abandoned places, without arrows, and one big secret for whoever solves them all. Text files on the engine of *Cases*, so players can write their own. Our own riddles, not claimed secrets of the game | ready | M |
@@ -306,7 +324,7 @@ that what it needs is there; *to measure* names what has to be tried in the game
 | 8 | **Art and forgery** | buy pictures in the galleries, hang them, watch their price, learn to see a fake | ready | M |
 | 9 | **Casino night** | blackjack and roulette in a window of ours. The game's money only, a fixed limit for losses, off at first | ready | M |
 | 10 | **Manager** | find street musicians and bring them from the bar to the concert hall. A game of decisions, without sound | ready | M |
-| 11 | **Passport** | a stamp for each of 132 sights, seven round trips, and tours that you lead | ready | S |
+| 11 | **Stamp book** | a stamp for each of 132 sights, seven round trips, and tours that you lead | ready | S |
 | 12 | **Race day** | legal races on the two race tracks, with practice and a place on the grid; part of *Street race* | the course has to be recorded once | M |
 | 13 | **Convoy** | your people drive in formation; part of *Crew* | to measure: cars that keep a formation without ramming | M |
 | 14 | **Bodyguard** | one star, one evening, four places. Points for calm, not for shooting | the same | M |

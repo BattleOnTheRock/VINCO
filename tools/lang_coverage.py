@@ -389,6 +389,7 @@ class Reader:
         self.fixed = fixed or {}  # the texts that have a name: const char* const how = "..."
         self.plus = ".." if lua else "+"
         self.found = []
+        self.own = None  # the name whose own value is read: in words = words .. " more" the name stands for what it held before
 
     def is_split(self, t):
         if t[0] == "op":
@@ -510,6 +511,7 @@ class Reader:
                 key = keep if before != "," or not self.lua else named
             keep = key
             ends = len(value_after(seg, 0)) if self.lua else len(seg)  # mode = "follow" vh.notify(...): what comes behind the value is another statement
+            self.own = prev[-1][1] if self.lua and before == "=" and prev and prev[-1][0] == "id" else None
             got = self.text_of(seg[:ends] if before == "=" else seg) if (strs or any(t[0] == "group" for t in seg)) else []
             whole = [t for t in seg if t[0] == "op" and t[1] == self.plus]
             if got and (strs or whole) and after != "=":
@@ -599,7 +601,8 @@ class Reader:
 
     def held(self, t):
         """What the name of this token can hold where it stands: the innermost function that knows it decides."""
-        around = [(last - first, names[t[1]]) for first, last, names in self.pieces if first <= t[2] <= last and t[1] in names]
+        plain = PLAIN + t[1] if t[1] == self.own else ""  # else " more" is said once more with every round of pieces_of, and again where the line itself is read
+        around = [(last - first, names.get(plain) or names[t[1]]) for first, last, names in self.pieces if first <= t[2] <= last and t[1] in names]
         return min(around, key=lambda one: one[0])[1] if around else None
 
     def inner(self, nodes, path, key, got):
@@ -618,6 +621,7 @@ class Reader:
 
 COMPARES = ("==", "~=", "<", ">", "<=", ">=", "not")
 LIST = "list:"  # before the name of a table: the texts in it
+PLAIN = "plain:"  # before a name: what it holds without the texts that "name = name .. more" has made of it
 STOPS = {"end", "local", "if", "for", "while", "repeat", "return", "then", "do", "else", "elseif", "break", "until", "goto"}
 HELD = 24  # more texts than that and a name is a name again
 
@@ -695,13 +699,19 @@ def pieces_of(src):
     out = []
     for _ in range(3):  # a piece may hold a piece
         reader, found = Reader(True, None, out), collections.defaultdict(lambda: collections.defaultdict(list))
+        first_hand = collections.defaultdict(lambda: collections.defaultdict(list))
         for where, name, nodes in assigned:
             empty = not nodes or any(t[0] == "id" and t[1] in ("function", "nil", "false") for t in nodes[:1])
-            found[where][name] += [] if empty else reader.alternatives(nodes)
+            reader.own = name if not empty and nodes[0][:2] == ("id", name) else None  # words = words .. " more"
+            texts = [] if empty else reader.alternatives(nodes)
+            found[where][name] += texts
+            if not reader.own:
+                first_hand[where][name] += texts
         out = []
         for (first, last), names in found.items():
             texts = {name: list(dict.fromkeys(of)) for name, of in names.items()}
             texts = {name: of for name, of in texts.items() if len(of) <= HELD and any(re.search(r"[A-Za-z]{2}", one.replace(GAP, "")) for one in of)}
+            texts.update({PLAIN + name: list(dict.fromkeys(first_hand[(first, last)][name])) for name in list(texts)})
             if texts:
                 out.append((first, last, texts))
     return out
@@ -721,12 +731,16 @@ def formatted(f):
 
 # ------------------------------------------------------------------------------------------------ which of them a player sees
 SKIP_FILES = {
+    "layers.h",  # names of game layers
     # data: names of models, weapons, places, streets, natives
     "landmarks.h", "mission_starts.h", "travel_goals.h", "region_data.h", "clothes_words.h", "weaponlist.h", "MD.weapons.h", "street_names.h", "street_data.h",
     "interior_sets_data.h", "used_natives.inc", "luanatives.h", "speedo_atlas.h", "map_labels.h", "wallet_inventory.h", "key_names.h", "marker_colours.h", "compat.h",
+    "screens_scene.h",  # the words a mod names its shapes with: box, ring, wheel
+    "bag_signs.h",  # and its symbols: pistol, water, parcel
+    "bag_food.h",  # the same for food and drinks
     # what only writes the log or a file
     "hud_scene.h", "hud_scene.inc", "signal_recorder.h", "catalog_logger.cpp", "catalog_logger.h", "candidate_store.h", "candidate_store.cpp",
-    "release_test.h", "release_shot.h", "game_lists.h", "phone_check.h", "launch_files.h", "lang.h",
+    "release_test.h", "release_shot.h", "keep_round.h", "game_lists.h", "phone_check.h", "launch_files.h", "lang.h",
 }
 LOG_CALLS = re.compile(r"(?i)(^|::)(log\w*|\w*(?<!dia)log|logLine|say_?log|trace\w*|printf|fprintf|OutputDebugString\w*|GetProcAddress|GetModuleHandle\w*|LoadLibrary\w*|find|count|at|contains|"
                        r"starts?_?[wW]ith|ends?_?[wW]ith|compare|rfind|find_first_of|hash|joaat|atStringHash|key|menuFile|besideMenu|memcmp|strcmp|_stricmp|strstr|sigScan|pattern|mark|probe|"
@@ -772,11 +786,12 @@ PEOPLE = {"Mandy", "Brian Bradley", "Phil Cassidy", "Big Mike", "Debora", "Jess"
           "Grey Heron", "Mother Tide", "Nine Lanterns", "Quiet Otto", "Paper Moth", "The Ferryman", "Blue Kettle"}
 UNFIT = {"dead or gone", "under arrest", "no human", "not on foot", "belongs to the game's story", "fighting you"}  # why nobody can talk to somebody (talk.lua, for the log)
 PATROL = {"waiting", "coming", "near", "here", "taken", "refused", "a mod", "the test"}  # the states of the event suspect_state, and who asked (log)
+BAG = {"all", "in", "out", "add", "use", "drop", "pick", "take", "guns", "loot", "food", "tools", "clothes", "keys", "papers"}  # the inventory: how something came or went, and the ids of its sections
 NAME_FILES = {"service_vehicles.inc", "uniforms.inc", "weapon_info.inc", "guard_combat.h", "weapon_studio.inc", "wardrobe_studio.inc"}
 PLACES = re.compile(r"\b(?:Apts|Apartments|Motel|Hotel|Beach|Island|Bay|County|Vol(?:ume)?|Zone|Vicedale|Freeway|Gellhorn|Vice City|Airport|Casino|Park|Keys?|Mall|Marina)\b|^(?:City|Ninebanded|Research) |^City Supply$")
-ID_FILES = {"launch_ui.h", "place_icons.h", "phone_core.h", "speech.h", "game_state.inc", "mod_index.h", "update_check.h", "platform_pages.inc", "inspect_studio.inc", "catalogue_view.inc",
+ID_FILES = {"launch_ui.h", "designs.h", "widget_looks.h", "place_icons.h", "phone_core.h", "speech.h", "game_state.inc", "mod_index.h", "update_check.h", "platform_pages.inc", "inspect_studio.inc", "catalogue_view.inc",
             "launch_screen.inc", "esc_logic.h", "widget_layout.h", "more_widgets.inc", "more_widgets_core.h", "game_bridge.inc", "menu.cpp"}
-INTERNAL_FILES = {"widget_file.h", "worn_place.h", "keys_core.h", "discovery_core.h", "nearby_entity_buffer.h", "thumb_atlas.h", "phone.inc", "phone_look.inc", "prison_probe.inc", "real_mirror.inc", "items_weather_map.inc", "game_state.inc",
+INTERNAL_FILES = {"files_check.h", "files_check_view.h", "mod_split.h", "scene.inc", "scene_core.h", "foreign_served.h", "foreign_book.h", "interface_now.h", "set_down.inc", "save_core.h", "test_reports.h", "test_reports_run.h", "fault_guard.h", "air_core.h", "fault_steps.h", "fault_notes.h", "fault_report.h", "faults.inc", "account_book.h", "game_parts.h", "bag_core.h", "screens_core.h", "screens_sample.h", "widget_file.h", "worn_place.h", "keys_core.h", "discovery_core.h", "nearby_entity_buffer.h", "thumb_atlas.h", "phone.inc", "phone_look.inc", "prison_probe.inc", "real_mirror.inc", "items_weather_map.inc", "game_state.inc",
                   "launch_screen.inc", "mod_library.inc", "dialogue.lua", "crew.lua", "uniforms.inc", "run.inc", "hud_widgets.inc", "redesign_view.inc", "other_people.inc", "inspect_studio.inc", "character_studio.inc"}
 NATIVE = re.compile(r"^(?!VINCO_)(?:indicator[^:]*: )?_?[A-Z]+(?:::|_)[_A-Za-z0-9]{4,}|^[a-z ]+::")
 
@@ -785,6 +800,8 @@ def finer(kind, file, text):
     """What a player does not read, or reads as the game writes it, is counted apart: "name" (vehicles, weapons, clothing, places) and "internal" (ids, natives, errors of the
     Lua API, notes for the log). None: no text at all."""
     base = file.rsplit("/", 1)[-1]
+    if base == "row_list.h":
+        return None  # made by tools/make_row_list.py from the rows of the menu, which are counted where they stand
     if text.strip() in PEOPLE:
         return "name"
     if kind == "mod notification" and GAP in text and not re.search(r"[a-z]|[A-Z]{3}", text.replace(GAP, " ")):
@@ -799,11 +816,17 @@ def finer(kind, file, text):
         return "name"
     if kind in ("other", "drawn", "notification", "mod text") and base in INTERNAL_FILES:
         return "internal?"
+    if base == "launch_reports.h" and re.match(r"\s*[\"\[\]]|[\w.]+@", text):
+        return "internal"  # the example of a report: the same codes in every language; and the mail address
     if base == "patrol.lua" and text.strip() in PATROL or base == "talk.lua" and text.strip() in UNFIT:
+        return None
+    if "/parts/inventory/" in file and text in BAG:
         return None
     if file.endswith(".lua") and re.fullmatch(r"# (?:km|mi|yd|ft|m|s|h|min)(?:, # (?:km|mi|yd|ft|m|s|h|min))*", text):
         return None  # "400 m, 12 s": the same in every language
-    if "/parts/probe/" in file and kind == "mod text":
+    if file.endswith("mod_grants.h") and re.fullmatch(r"[a-z]+(?:-[a-z]+)*", text):
+        return "internal?"  # the folders of our own mods
+    if "scripts/probe/" in file and kind == "mod text":
         return "internal?"
     return kind
 
@@ -817,7 +840,8 @@ TABLES = {"kRenamed": None, "kNamedKeys": 2, "kHex": None, "kSkyWords": None, "k
 
 
 # Records with keys beside their texts: file and table, and which of their fields somebody reads.
-RECORDS = {("widget_layout.h", "kSets"): {1, 2}, ("widget_layout.h", "kParts"): {1, 2}, ("interface.inc", "kModParts"): {1}, ("launch_ui.h", "kProfiles"): {0, 1}}
+RECORDS = {("widget_layout.h", "kSets"): {1, 2}, ("widget_layout.h", "kParts"): {1, 2}, ("interface.inc", "kModParts"): {1}, ("launch_ui.h", "kProfiles"): {0, 1},
+           ("keyboard_shape.h", "boardNames"): set()}  # keyboards by the name each country gives its own
 
 
 def kind_cpp(path, arg, key, op, name):
@@ -920,7 +944,8 @@ LOG_REASONS = {("bleeding-out", "finish"), ("bleeding-out", "die"), ("bleeding-o
                ("bounty", "P.stop"), ("bounty", "standing.lose"), ("bounty", "collect"), ("cases", "P.stop"), ("cases", "E.stop"), ("cases", "engine.stop"),
                ("cases", "putAside"), ("collector", "person.close"),
                ("conversations", "over"), ("conversations", "quit"), ("hospital", "crews.over"), ("hospital", "arrive"), ("licence", "H.loseCard"), ("needs", "X.bad"),
-               ("police-duty", "U.over"), ("police-duty", "U.stopOver"), ("police-duty", "U.pointOver"), ("police-supremacy", "B.strike"), ("police-supremacy", "B.giveUp"),
+               ("police-duty", "U.over"), ("police-duty", "U.stopOver"), ("police-duty", "U.pointOver"), ("police-duty", "M.over"), ("police-duty", "M.away"), ("police-duty", "M.clear"), ("police-duty", "H.order.over"), ("police-duty", "let"), ("traffic-stop", "over"), ("police-supremacy", "C.over"), ("police-supremacy", "E.over"), ("police-supremacy", "G.over"), ("traffic-stop", "wrong"),
+               ("police-supremacy", "B.strike"), ("police-supremacy", "B.giveUp"),
                ("prison", "D.raise"), ("prison", "bullyOver"), ("storm", "endJob"), ("storm", "repaired"), ("traffic-stop", "aside"),
                ("court", "o.tell"), ("police-supremacy", "o.tell"), ("hospital", "tell"), ("traffic-stop", "tell"), ("traffic-stop", "go"),  # or the name of a state or an event
                ("licence", "set"),  # or a list of the game's names for vehicles
@@ -928,25 +953,38 @@ LOG_REASONS = {("bleeding-out", "finish"), ("bleeding-out", "die"), ("bleeding-o
 # The same for one argument (counted from 0) of a function that also gets a text the player reads: what a hint is about, the page a row opens and its
 # colour, the kind of a note, the reason in the log.
 ID_ARGS = {("backroom", "hint", 1), ("bounty", "H.book", 2), ("home", "ask", 0), ("home", "row", 2), ("home", "row", 3), ("licence", "say", 1), ("licence", "say", 2),
-           ("market", "note", 1), ("market", "H.note", 2), ("needs", "say", 0), ("prison", "leave", 0), ("traffic-stop", "answered", 2)}
+           ("market", "note", 1), ("market", "H.note", 2), ("needs", "say", 0), ("police-supremacy", "E.free", 0), ("prison", "leave", 0), ("traffic-stop", "answered", 2)}
 # And for what a name in a mod holds: a state, or a line for the log. A word with a number is a column: {"wanted night", "At least they ..."} in partner.
-ID_KEYS = {("city-rhythm", "line"), ("court/main.lua", "witness"), ("firefights", "line"), ("hospital", "stuck"), ("hospital", "way"), ("hospital", "who"), ("needs", "word"), ("police-duty/duty.lua", "right"), ("prison", "favour"),
+ID_KEYS = {("city-rhythm", "line"), ("court/main.lua", "witness"), ("firefights", "line"), ("hospital", "stuck"), ("hospital", "way"), ("hospital", "who"), ("needs", "word"), ("police-duty/duty.lua", "right"), ("police-duty/steps.lua", "r"), ("prison", "favour"),
            ("threat-arrows", "why"), ("partner", "LINES", 0)}
 # Single texts of a file that no player reads, by how they begin.
-LOG_TEXTS = {"bounty/pursuit.lua": ("no road", "in view"), "bounty/standing.lua": ("driving",), "cases/pursuit.lua": ("no road", "in view"), "storm/main.lua": ("you are busy", "too many people around", "nobody is near"),  # why nobody came
+LOG_TEXTS = {"recorder/main.lua": ("VINCO take 1", "steady ", "title 3 | ", "clip ", "join"), "recorder/follow.lua": ("VINCO aim 1",),  # lines of the files its program reads
+             "recorder/deck.lua": ("shape", "height", "folder", "centre"),  # names of settings, and where a word stands
+             "better-life/main.lua": ("fill service left right hazard", "talk window", "on faster slower resume", "answer know", "home sleep", "press bandage", "meal drink", "horn words kindly cheeky", "probe_yes probe_no", "yes now", "new race rec"),  # the ids of old keys
+             "partner/main.lua": ("at the wheel", "nobody with you", "a mission", "busy"), "taxi/lost.lua": ("bring",), "friends/sofa.lua": ("a home of your own", "no host, or an older save", "a week", "nobody slept there", "you moved out"), "night-out/main.lua": ("an older save", "you drive it again", "somebody moved it"),
+             "bounty/pursuit.lua": ("no road", "in view"), "bounty/standing.lua": ("driving",), "cases/pursuit.lua": ("no road", "in view"), "storm/main.lua": ("you are busy", "too many people around", "nobody is near", "warning"),  # why nobody came
              "cases/main.lua": ("the wallet is empty",), "rides/main.lua": ("{} on the roof", "{} not on"), "traffic-stop/unit.lua": ("on your half", "one direction for both"), # reasons in the log
+             "police-supremacy/gunpoint.lua": ("it is over", "something else goes first", "no scene", "you move", "you do something else", "no officer near any more", "no stars any more"), "police-duty/sober.lua": ("it does not play", "they are gone", "not loaded", "cut off"), "traffic-stop/sober.lua": ("it does not play", "they are gone", "not loaded", "cut off"),
              "firefights/nerves.lua": ("guard", "passer-by", "gave up"), "police-duty/main.lua": ("hands up",), "news/main.lua": ("left wounded", "car theft"),  # kinds, states and deeds
-             "hospital/rooms.lua": ("ground floor, ", "St. Vitus "), "police-supremacy/main.lua": ("score #, incident #",),  # places tried, and what the game keeps
+             "hospital/hall.lua": ("no room is known", "it did not work a moment ago", "trouble a moment ago", "nobody holds", "somebody is on the way", "the room was not loaded"),  # why it went on outside
+             "hospital/inside.lua": ("no floor", "too slow"), "planner/way.lua": ("consuelo", "vane"),  # and who is meant
+             "police-supremacy/measure.lua": ("score #, incident #",),  # places tried, and what the game keeps
              "cases/story.lua": ("go bar", "talk rosa", "follow nico", "search bar", "photo nico", "wait home", "fight 2 nico"),  # the language stories are written in: said as "this step is written: go bar"
+             "cases/inquiry.lua": ("examine bar", "read 2 lines", "watch bar for", "knock home", "question nico", "look floor", "line 02:05", "door old_woman", "on receipt", ", \"if not photo\"", " and \"if not photo\"", "photo + receipt", "says + receipt", "place {}: at 0 0 0"),  # the same
+             "city-traffic/after.lua": ("closed after four days", "paid without being asked"), "street-life/back.lua": ("another one is played",),  # why a matter ends, for the log
+             "friends/talks.lua": ("quiet reliable", "proud wild", "cheerful quiet", "reliable proud", "wild cheerful", "quiet proud", "cheerful wild", "the register"),  # the natures an answer suits, and a reason in the log
+             "outdoors/fireside.lua": ("drink", "stretch"), "two-lives/main.lua": ("an older menu",),  # postures; a reason in the log
+             "city-services/wheels.lua": ("frozen ", "driveable ", "it rolls, ", "still stands, "), "hospital/wheels.lua": ("frozen ", "driveable ", "it rolls, ", "still stands, "), "traffic-stop/wheels.lua": ("frozen ", "driveable ", "it rolls, ", "still stands, "),  # how a car stands, for the log
              "weather/main.lua": ("tropical storm",),  # looked for in the name of the weather
              "street-race/modes.lua": ("# Tracks of the mod ",)}  # the head of the file with the tracks
-MEASURED = "probe/measure.lua"  # what the measurements write into the log; only their rows and messages are read
+MEASURED = ("probe/measure.lua", "probe/run.lua")  # what the measurements write into the log; only their rows and messages are read
 # What a function puts before every text it is given, where the file does not say it in one line (see behind()).
-HEADS = {("photo-mode", "say", 0): "Photo: ", ("bounty", "M.drop", 0): "Bounty: ", ("bounty", "hunt.drop", 0): "Bounty: ", ("traffic-stop", "drop", 2): "Police: ", ("traffic-stop", "flee", 1): "Police: "}
+HEADS = {("photo-mode", "say", 0): "Photo: ", ("cases", "H.tell", 0): "Cases: ", ("bounty", "M.drop", 0): "Bounty: ", ("bounty", "hunt.drop", 0): "Bounty: ", ("traffic-stop", "drop", 2): "Police: ", ("traffic-stop", "flee", 1): "Police: ",
+         ("police-duty", "runs", 3): "Police duty: ", ("police-duty", "H.up", 3): "Police duty: ", ("police-supremacy", "change", 2): "Police: "}
 # Tables with names of people, firms and cars, which stay: the file and the names of the tables or fields.
-NAME_TABLES = {"bounty/hunt.lua": {"PEOPLE"}, "home/hammer.lua": {"NAMES"}, "home/keep.lua": {"K.FIRMS", "POST"}, "home/looks.lua": {"AGENTS"}, "home/people.lua": {"FIRST", "LAST"}, "home/sales.lua": {"NAMES"},
+NAME_TABLES = {"bounty/hunt.lua": {"PEOPLE"}, "city-traffic/after.lua": {"HER", "HIS"}, "home/hammer.lua": {"NAMES"}, "home/keep.lua": {"K.FIRMS", "POST"}, "home/looks.lua": {"AGENTS"}, "home/people.lua": {"FIRST", "LAST"}, "home/sales.lua": {"NAMES"},
                "home/talks.lua": {"NAMES"}, "hospital/main.lua": {"NAMES", "SURNAMES"}, "licence/wallet.lua": {"NAMES"}, "pet/life.lua": {"name"}, "photo-mode/studio.lua": {"FACES", "client"},
-               "police-duty/duty.lua": {"OTHERS"}, "prison/day.lua": {"names"}}
+               "police-duty/asks.lua": {"FRIENDS"}, "police-duty/duty.lua": {"OTHERS"}, "prison/day.lua": {"names"}, "street-life/back.lua": {"HER", "HIS"}}
 NAME_FORM = re.compile(r"[A-Z][\w'.]+(?: [A-Z][\w'.]+){0,2}")
 
 
@@ -962,7 +1000,7 @@ def kind_lua(path, arg, key, op, name):
     own = key.rsplit(".", 1)[-1]  # d.favour = "carry"
     if (mod, near) in LOG_REASONS or {(mod, own), (name, own), (mod, own, arg)} & ID_KEYS or calls and ((mod, calls[-1], arg) in ID_ARGS or calls[-1] == "vh.store.set" and not arg):
         return None
-    if name == MEASURED and not (near == "row" and arg in (0, 1, 2) or near == "vh.notify"):
+    if name in MEASURED and not (near == "row" and arg in (0, 1, 2) or near == "vh.notify"):
         return None
     if calls and (calls[-1].endswith("task_line") and not arg):  # task_line("fire", ...): the line's id
         return None
@@ -993,6 +1031,14 @@ def kind_lua(path, arg, key, op, name):
     return "mod text"
 
 
+# The mods that come with the menu, and the one that comes with the recorder: until 2026-12-31 nobody counted that, and half of it was English.
+MODS = ("mods-builtin/scripts", "tools/recorder/mod")
+
+
+def mod_files(name):
+    return [f for folder in MODS for f in sorted((ROOT / folder).rglob(name))]
+
+
 def sources():
     menu = ROOT / "menu"
     for f in sorted([*menu.glob("*.inc"), *menu.glob("*.h"), *menu.glob("*.cpp")]):
@@ -1000,19 +1046,19 @@ def sources():
             yield f, False
     for f in sorted([*menu.glob("lua/*.cpp"), *menu.glob("lua/*.inc"), *menu.glob("lua/*.h")]):
         yield f, False
-    for f in sorted((ROOT / "mods-builtin/scripts").rglob("*.lua")):
-        if not f.name.endswith("test.lua") and ".before" not in str(f):
+    for f in mod_files("*.lua"):
+        if not f.name.endswith("test.lua") and f.name != "keep.lua" and ".before" not in str(f):
             yield f, True
 
 
 def manifest_texts():
     """name, description and guide of each mod's manifest (they are shown in the mod library)."""
-    for f in sorted((ROOT / "mods-builtin/scripts").rglob("guide.txt")):
+    for f in mod_files("guide.txt"):
         for n, line in enumerate(f.read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
             m = re.fullmatch(r"\s*(title|side|auto|do [\w ]+)\s*:\s*(.+?)\s*|\s*([^#\s].*?)\s*", line)  # as guide_card.inc reads it
             if m and (m[3] or m[1] not in ("side", "auto")):
                 yield f, n, "mod label" if m[1] == "title" else "mod guide", m[3] or m[2]
-    for f in sorted((ROOT / "mods-builtin/scripts").rglob("manifest*")):
+    for f in mod_files("manifest*"):
         for n, line in enumerate(f.read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
             m = re.match(r"\s*(name|description|summary|about|guide|help|how)\w*\s*[=:]\s*(.+)", line)
             if m:
@@ -1161,9 +1207,12 @@ def main():
     p.add_argument("--files", default="")
     p.add_argument("--json")
     a = p.parse_args()
+    languages = ("de", "es")
+    if a.missing and a.missing not in languages:
+        p.error(f"--missing {a.missing}: there is no table of that language, only {', '.join(languages)}")
     sys.stdout.reconfigure(encoding="utf-8")
     texts = [t for t in collect() if (not a.kind or t.kind in a.kind.split(",")) and a.files in t.file]
-    tables = {c: Table(c) for c in ("de", "es")}
+    tables = {c: Table(c) for c in languages}
     if a.json:
         rows = [dict(t._asdict(), **{c: state(tables[c], t.text) for c in tables}) for t in texts]
         pathlib.Path(a.json).write_text(json.dumps(rows, ensure_ascii=False, indent=0), encoding="utf-8")

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <iomanip>
@@ -10,6 +11,7 @@
 #include <system_error>
 #include <utility>
 
+#include "file_core.h"
 #include "text_core.h"
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -29,6 +31,23 @@ bool isResolvedName(const std::string& name, const std::string& source) {
 }
 
 bool validIdKind(const std::string& kind) { return kind == "native_hash32" || kind == "spawn_key64"; }
+
+// A file of the player, read whole. False: it is there but cannot be read now, and nobody knows what is in it. A file that is not there
+// is an empty one.
+bool fileText(const std::filesystem::path& path, std::string& text) {
+    const filecore::Read got = filecore::readWhole(path, text);
+    return got == filecore::Read::done || got == filecore::Read::notThere;
+}
+// Each line of a text as std::getline gives the lines of a file.
+template <class Take> void eachLine(const std::string& text, Take&& take) {
+    std::string line;
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        line.assign(text, at, end - at);
+        take(line);
+        at = end + 1;
+    }
+}
 
 // Dictionary class tokens are free-form but short and plain: [a-z0-9-], at most 24 characters.
 bool plainClassToken(const std::string& value) {
@@ -180,12 +199,12 @@ void CatalogLogger::RequestFlush() {
 
 bool CatalogLogger::IsEnabled() const { return enabled_.load(); }
 
+// Asked for every model of every scan, on the game's thread: no stream is built for it.
 std::string CatalogLogger::FormatHash(const std::string& idKind, uint64_t hash) {
-    std::ostringstream out;
-    out << "0x" << std::uppercase << std::hex << std::setfill('0');
-    if (idKind == "spawn_key64") out << std::setw(16) << hash;
-    else out << std::setw(8) << static_cast<uint32_t>(hash);
-    return out.str();
+    char text[24];
+    if (idKind == "spawn_key64") std::snprintf(text, sizeof text, "0x%016llX", static_cast<unsigned long long>(hash));
+    else std::snprintf(text, sizeof text, "0x%08X", static_cast<unsigned>(static_cast<uint32_t>(hash)));
+    return text;
 }
 
 std::string CatalogLogger::TimestampUtc() {
@@ -198,9 +217,10 @@ std::string CatalogLogger::TimestampUtc() {
     gmtime_r(&raw, &tm);
 #endif
     const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
-    std::ostringstream out;
-    out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%S") << '.' << std::setw(3) << std::setfill('0') << millis << 'Z';
-    return out.str();
+    char text[40];
+    std::snprintf(text, sizeof text, "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min,
+                  tm.tm_sec, static_cast<int>(millis < 0 ? 0 : millis));
+    return text;
 }
 
 std::string CatalogLogger::EscapeJson(const std::string& value) { return textcore::escapeJson(value); }
@@ -243,41 +263,44 @@ void CatalogLogger::LoadNameMap() {
 
 // VINCO_UserNames.tsv: entity_type, model_id_kind, model_hash, user_name, class.
 // VINCO_ModelTraits.tsv: entity_type, model_id_kind, model_hash, traits.
+void CatalogLogger::ParseUserNames(const std::string& text, UserMap& out) {
+    eachLine(text, [&](const std::string& line) {
+        if (line.empty() || line[0] == '#') return;
+        const auto f = splitTabs(line);
+        if (f.size() < 4) return;
+        const std::string type = trim(f[0]), kind = trim(f[1]), hash = normalizeHash(f[2]);
+        if (!IsKnownEntityType(type) || !validIdKind(kind) || hash.empty()) return;
+        UserEntry entry;
+        entry.name = SanitizeText(unescapeTsv(f[3]), kMaxNameBytes);
+        if (f.size() >= 5) {
+            const std::string cls = trim(f[4]);
+            const auto& options = ClassOptions(type);
+            if (std::find(options.begin(), options.end(), cls) != options.end()) entry.modelClass = cls;
+        }
+        if (!entry.name.empty() || !entry.modelClass.empty()) out[MakeKey(type, kind, hash)] = entry;
+    });
+}
+void CatalogLogger::ParseTraits(const std::string& text, NameMap& out) {
+    eachLine(text, [&](const std::string& line) {
+        if (line.empty() || line[0] == '#') return;
+        const auto f = splitTabs(line);
+        if (f.size() < 4) return;
+        const std::string type = trim(f[0]), kind = trim(f[1]), hash = normalizeHash(f[2]);
+        const std::string traits = SanitizeText(unescapeTsv(f[3]), kMaxTraitBytes);
+        if (!IsKnownEntityType(type) || !validIdKind(kind) || hash.empty() || traits.empty()) return;
+        out[MakeKey(type, kind, hash)] = traits;
+    });
+}
 void CatalogLogger::LoadUserData() {
     userNames_.clear();
     traits_.clear();
+    namesCleared_.clear();
     userNamesDirty_ = traitsDirty_ = false;
-    std::string line;
-    {
-        std::ifstream in(directory_ / "VINCO_UserNames.tsv", std::ios::binary);
-        while (in && std::getline(in, line)) {
-            if (line.empty() || line[0] == '#') continue;
-            const auto f = splitTabs(line);
-            if (f.size() < 4) continue;
-            const std::string type = trim(f[0]), kind = trim(f[1]), hash = normalizeHash(f[2]);
-            if (!IsKnownEntityType(type) || !validIdKind(kind) || hash.empty()) continue;
-            UserEntry entry;
-            entry.name = SanitizeText(unescapeTsv(f[3]), kMaxNameBytes);
-            if (f.size() >= 5) {
-                const std::string cls = trim(f[4]);
-                const auto& options = ClassOptions(type);
-                if (std::find(options.begin(), options.end(), cls) != options.end()) entry.modelClass = cls;
-            }
-            if (!entry.name.empty() || !entry.modelClass.empty()) userNames_[MakeKey(type, kind, hash)] = entry;
-        }
-    }
-    {
-        std::ifstream in(directory_ / "VINCO_ModelTraits.tsv", std::ios::binary);
-        while (in && std::getline(in, line)) {
-            if (line.empty() || line[0] == '#') continue;
-            const auto f = splitTabs(line);
-            if (f.size() < 4) continue;
-            const std::string type = trim(f[0]), kind = trim(f[1]), hash = normalizeHash(f[2]);
-            const std::string text = SanitizeText(unescapeTsv(f[3]), kMaxTraitBytes);
-            if (!IsKnownEntityType(type) || !validIdKind(kind) || hash.empty() || text.empty()) continue;
-            traits_[MakeKey(type, kind, hash)] = text;
-        }
-    }
+    std::string text;
+    userNamesUnread_ = !fileText(directory_ / "VINCO_UserNames.tsv", text);
+    ParseUserNames(text, userNames_);
+    traitsUnread_ = !fileText(directory_ / "VINCO_ModelTraits.tsv", text);
+    ParseTraits(text, traits_);
 }
 
 namespace {
@@ -332,105 +355,147 @@ const std::vector<std::string>& CatalogLogger::ClassOptions(const std::string& e
 }
 
 std::string CatalogLogger::SanitizeText(const std::string& text, size_t maxBytes) { return textcore::cleanText(text, maxBytes); }
-void CatalogLogger::LoadCatalog() {
-    records_.clear();
-    baseTraits_.clear();
-    auto merge = [&](ModelRecord record) {
-        if (!IsKnownEntityType(record.entity_type)) return;
-        if (record.model_id_kind != "native_hash32" && record.model_id_kind != "spawn_key64") return;
-        if (record.model_hash.empty() || record.model_name.empty()) return;
-        record.model_hash = normalizeHash(record.model_hash);
-        const std::string key = MakeKey(record.entity_type, record.model_id_kind, record.model_hash);
-        auto it = records_.find(key);
-        if (it == records_.end()) {
-            records_.emplace(key, std::move(record));
-            return;
-        }
-        ModelRecord& old = it->second;
-        old.observations = std::max(old.observations, record.observations);
-        if (old.first_seen_utc.empty() || (!record.first_seen_utc.empty() && record.first_seen_utc < old.first_seen_utc))
-            old.first_seen_utc = record.first_seen_utc;
-        if (record.last_seen_utc > old.last_seen_utc) old.last_seen_utc = record.last_seen_utc;
-        if (isResolvedName(record.model_name, record.name_source) && !isResolvedName(old.model_name, old.name_source)) {
-            old.model_name = record.model_name;
-            old.name_source = record.name_source;
-        }
-    };
-
-    // The library every download brings (2026-12-22): models seen in the game with their spawn keys, tools/make_base_catalog.py.
-    // It is only read. A model of it that was not seen here has no time and no count, and is not written into the player's own file.
-    {
-        std::ifstream in(directory_ / "VINCO_BaseCatalog.tsv", std::ios::binary);
-        std::string line;
-        while (in && std::getline(in, line)) {
-            if (line.empty() || line[0] == '#') continue;
-            const auto f = splitTabs(line);
-            if (f.size() < 4) continue;
-            ModelRecord r;
-            r.entity_type = trim(f[0]);
-            r.model_id_kind = trim(f[1]);
-            r.model_hash = normalizeHash(f[2]);
-            r.model_name = SanitizeText(unescapeTsv(f[3]), kMaxNameBytes);
-            if (r.model_name.empty()) r.model_name = "Unresolved model " + r.model_hash;  // the table brings none: the names file has it, see below
-            r.name_source = r.model_name.rfind("Unresolved model ", 0) == 0 ? "fallback-hash" : "dictionary";
-            r.observations = 0;
-            if (r.model_id_kind != "spawn_key64" || r.model_hash.empty()) continue;
-            if (f.size() >= 5 && IsKnownEntityType(r.entity_type)) {
-                const std::string traits = SanitizeText(unescapeTsv(f[4]), kMaxTraitBytes);
-                if (!traits.empty()) baseTraits_.emplace(MakeKey(r.entity_type, r.model_id_kind, r.model_hash), traits);
-            }
-            merge(std::move(r));
-        }
+void CatalogLogger::MergeRecord(ModelRecord record) {
+    if (!IsKnownEntityType(record.entity_type)) return;
+    if (record.model_id_kind != "native_hash32" && record.model_id_kind != "spawn_key64") return;
+    if (record.model_hash.empty() || record.model_name.empty()) return;
+    record.model_hash = normalizeHash(record.model_hash);
+    const std::string key = MakeKey(record.entity_type, record.model_id_kind, record.model_hash);
+    auto it = records_.find(key);
+    if (it == records_.end()) {
+        records_.emplace(key, std::move(record));
+        return;
     }
-    // Snapshot first, then replay JSONL discoveries so a crash between the
-    // append-only event write and the next snapshot does not discard models.
-    {
-        std::ifstream in(directory_ / "VINCO_Catalog.tsv", std::ios::binary);
-        std::string line;
-        bool header = true;
-        while (std::getline(in, line)) {
-            if (header) { header = false; continue; }
-            if (line.empty() || line[0] == '#') continue;
-            const auto f = splitTabs(line);
-            if (f.size() < 8) continue;
-            ModelRecord r;
-            r.entity_type = trim(unescapeTsv(f[0]));
-            r.model_id_kind = trim(unescapeTsv(f[1]));
-            r.model_hash = trim(unescapeTsv(f[2]));
-            r.model_name = trim(unescapeTsv(f[3]));
-            r.name_source = trim(unescapeTsv(f[4]));
-            r.first_seen_utc = trim(unescapeTsv(f[5]));
-            r.last_seen_utc = trim(unescapeTsv(f[6]));
-            try { r.observations = std::stoull(trim(f[7])); } catch (...) { r.observations = 1; }
-            merge(std::move(r));
-        }
+    ModelRecord& old = it->second;
+    old.observations = std::max(old.observations, record.observations);
+    if (old.first_seen_utc.empty() || (!record.first_seen_utc.empty() && record.first_seen_utc < old.first_seen_utc))
+        old.first_seen_utc = record.first_seen_utc;
+    if (record.last_seen_utc > old.last_seen_utc) old.last_seen_utc = record.last_seen_utc;
+    if (isResolvedName(record.model_name, record.name_source) && !isResolvedName(old.model_name, old.name_source)) {
+        old.model_name = record.model_name;
+        old.name_source = record.name_source;
     }
-    {
-        std::ifstream in(directory_ / "VINCO_Discoveries.jsonl", std::ios::binary);
-        std::string line;
-        while (std::getline(in, line)) {
-            ModelRecord r;
-            uint64_t observations = 1;
-            if (!jsonStringField(line, "entity_type", r.entity_type) ||
-                !jsonStringField(line, "model_id_kind", r.model_id_kind) ||
-                !jsonStringField(line, "model_hash", r.model_hash) ||
-                !jsonStringField(line, "model_name", r.model_name) ||
-                !jsonStringField(line, "name_source", r.name_source)) continue;
-            jsonStringField(line, "first_seen_utc", r.first_seen_utc);
-            jsonStringField(line, "last_seen_utc", r.last_seen_utc);
-            jsonNumberField(line, "observations", observations);
-            r.observations = observations;
-            merge(std::move(r));
-        }
-    }
-
-    // Apply verified dictionary names to records that previously only had a hash fallback.
+}
+// VINCO_Catalog.tsv, the snapshot.
+void CatalogLogger::ParseCatalog(const std::string& text, std::vector<ModelRecord>& out) {
+    bool header = true;
+    eachLine(text, [&](const std::string& line) {
+        if (header) { header = false; return; }
+        if (line.empty() || line[0] == '#') return;
+        const auto f = splitTabs(line);
+        if (f.size() < 8) return;
+        ModelRecord r;
+        r.entity_type = trim(unescapeTsv(f[0]));
+        r.model_id_kind = trim(unescapeTsv(f[1]));
+        r.model_hash = trim(unescapeTsv(f[2]));
+        r.model_name = trim(unescapeTsv(f[3]));
+        r.name_source = trim(unescapeTsv(f[4]));
+        r.first_seen_utc = trim(unescapeTsv(f[5]));
+        r.last_seen_utc = trim(unescapeTsv(f[6]));
+        try { r.observations = std::stoull(trim(f[7])); } catch (...) { r.observations = 1; }
+        out.push_back(std::move(r));
+    });
+}
+// VINCO_Discoveries.jsonl, the journal.
+void CatalogLogger::ParseJournal(const std::string& text, std::vector<ModelRecord>& out) {
+    eachLine(text, [&](const std::string& line) {
+        ModelRecord r;
+        uint64_t observations = 1;
+        if (!jsonStringField(line, "entity_type", r.entity_type) ||
+            !jsonStringField(line, "model_id_kind", r.model_id_kind) ||
+            !jsonStringField(line, "model_hash", r.model_hash) ||
+            !jsonStringField(line, "model_name", r.model_name) ||
+            !jsonStringField(line, "name_source", r.name_source)) return;
+        jsonStringField(line, "first_seen_utc", r.first_seen_utc);
+        jsonStringField(line, "last_seen_utc", r.last_seen_utc);
+        jsonNumberField(line, "observations", observations);
+        r.observations = observations;
+        out.push_back(std::move(r));
+    });
+}
+// Apply verified dictionary names to records that previously only had a hash fallback.
+void CatalogLogger::ApplyDictionaryNames() {
     for (auto& pair : records_) {
         const auto name = names_.find(pair.first);
         if (name != names_.end() && !isResolvedName(pair.second.model_name, pair.second.name_source)) {
             pair.second.model_name = name->second;
             pair.second.name_source = "dictionary";
         }
+    }
+}
+void CatalogLogger::LoadCatalog() {
+    records_.clear();
+    baseTraits_.clear();
+    std::string text;
+
+    // The library every download brings (2026-12-22): models seen in the game with their spawn keys, tools/make_base_catalog.py.
+    // It is only read. A model of it that was not seen here has no time and no count, and is not written into the player's own file.
+    fileText(directory_ / "VINCO_BaseCatalog.tsv", text);
+    eachLine(text, [&](const std::string& line) {
+        if (line.empty() || line[0] == '#') return;
+        const auto f = splitTabs(line);
+        if (f.size() < 4) return;
+        ModelRecord r;
+        r.entity_type = trim(f[0]);
+        r.model_id_kind = trim(f[1]);
+        r.model_hash = normalizeHash(f[2]);
+        r.model_name = SanitizeText(unescapeTsv(f[3]), kMaxNameBytes);
+        if (r.model_name.empty()) r.model_name = "Unresolved model " + r.model_hash;  // the table brings none: the names file has it, see below
+        r.name_source = r.model_name.rfind("Unresolved model ", 0) == 0 ? "fallback-hash" : "dictionary";
+        r.observations = 0;
+        if (r.model_id_kind != "spawn_key64" || r.model_hash.empty()) return;
+        if (f.size() >= 5 && IsKnownEntityType(r.entity_type)) {
+            const std::string traits = SanitizeText(unescapeTsv(f[4]), kMaxTraitBytes);
+            if (!traits.empty()) baseTraits_.emplace(MakeKey(r.entity_type, r.model_id_kind, r.model_hash), traits);
+        }
+        MergeRecord(std::move(r));
+    });
+    // Snapshot first, then replay JSONL discoveries so a crash between the
+    // append-only event write and the next snapshot does not discard models.
+    // Either of them unread: the snapshot is not written and the journal not put aside until both were read (ReadAgain).
+    std::vector<ModelRecord> kept;
+    catalogUnread_ = !fileText(directory_ / "VINCO_Catalog.tsv", text);
+    ParseCatalog(text, kept);
+    if (!fileText(directory_ / "VINCO_Discoveries.jsonl", text)) catalogUnread_ = true;
+    ParseJournal(text, kept);
+    for (ModelRecord& r : kept) MergeRecord(std::move(r));
+    ApplyDictionaryNames();
+}
+
+// The worker, at the start of each of its rounds: a file that could not be read at the start may be free now. What it holds comes under
+// what was done since: a name given or taken away meanwhile stays as the player left it, counts take the higher number.
+void CatalogLogger::ReadAgain() {
+    bool names = false, traits = false, catalog = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        names = userNamesUnread_, traits = traitsUnread_, catalog = catalogUnread_;
+    }
+    std::string text;
+    if (names && fileText(directory_ / "VINCO_UserNames.tsv", text)) {
+        UserMap kept;
+        ParseUserNames(text, kept);
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto& pair : kept)
+            if (!namesCleared_.count(pair.first)) userNames_.emplace(pair.first, std::move(pair.second));
+        namesCleared_.clear();
+        userNamesUnread_ = false;
+    }
+    if (traits && fileText(directory_ / "VINCO_ModelTraits.tsv", text)) {
+        NameMap kept;
+        ParseTraits(text, kept);
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto& pair : kept) traits_.emplace(pair.first, std::move(pair.second));
+        traitsUnread_ = false;
+    }
+    if (std::string journal; catalog && fileText(directory_ / "VINCO_Catalog.tsv", text) && fileText(directory_ / "VINCO_Discoveries.jsonl", journal)) {
+        std::vector<ModelRecord> kept;
+        ParseCatalog(text, kept);
+        ParseJournal(journal, kept);
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (ModelRecord& r : kept) MergeRecord(std::move(r));
+        ApplyDictionaryNames();
+        catalogUnread_ = false;
+        flushRequested_ = true;  // the snapshots that were left out meanwhile
     }
 }
 
@@ -511,6 +576,7 @@ CatalogLogger::NameResult CatalogLogger::SetUserName(const std::string& entityTy
         if (!running_) return NameResult::NotRunning;
         if (clean.empty() && modelClass.empty()) {
             userNames_.erase(key);
+            if (userNamesUnread_) namesCleared_.insert(key);
             result = NameResult::Cleared;
         } else {
             userNames_[key] = UserEntry{clean, modelClass};
@@ -829,7 +895,20 @@ void CatalogLogger::RotateJournalIfLarge() {
                    kJournalLimit);
 }
 
+// Nothing that goes wrong in here may end the game: a thread that lets an exception out ends the whole program.
 void CatalogLogger::WorkerMain() {
+    try {
+        WorkerRounds();
+    } catch (...) {
+        try {
+            std::lock_guard<std::mutex> lock(mutex_);
+            lastStopFlushSucceeded_ = false;
+        } catch (...) {
+        }
+    }
+}
+
+void CatalogLogger::WorkerRounds() {
 #if defined(_WIN32)
     // Keep file persistence below the game's script/render workload.
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -846,104 +925,151 @@ void CatalogLogger::WorkerMain() {
         auxLoad = auxLoad_;
         auxSave = auxSave_;
     }
-    if (!auxFile.empty() && auxLoad) {
-        std::ifstream in(directory_ / auxFile, std::ios::binary);
-        if (in) {
-            std::string contents((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            auxLoad(contents);
+    // False: the file is there but cannot be read now. Then it is not written either, and the next round tries again; the reader merges
+    // what it gets into what it has (CandidateStore::Deserialize), so what was decided meanwhile stays.
+    const auto loadAux = [&] {
+        std::string contents;
+        const filecore::Read got = filecore::readWhole(directory_ / auxFile, contents);
+        if (got == filecore::Read::notThere) return true;
+        if (got != filecore::Read::done) return false;
+        auxLoad(contents);
+        return true;
+    };
+    bool auxUnread = !auxFile.empty() && auxLoad;
+    try {
+        if (auxUnread) auxUnread = !loadAux();
+    } catch (...) {
+    }
+    {
+        std::vector<std::string> held;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (userNamesUnread_) held.push_back("VINCO_UserNames.tsv");
+            if (traitsUnread_) held.push_back("VINCO_ModelTraits.tsv");
+            if (catalogUnread_) held.push_back("VINCO_Catalog.tsv or VINCO_Discoveries.jsonl");
         }
+        if (auxUnread) held.push_back(auxFile);
+        for (std::string& name : held) name = "catalogue: " + name + " is there but cannot be read now; it is left as it is until it was read";
+        try { (void)WriteDiagnostics(held); } catch (...) {}
     }
 
+    int faults = 0;  // rounds in a row that ended with an exception
     for (;;) {
         std::vector<ModelRecord> events;
-        std::vector<ModelRecord> snapshot;
-        std::vector<std::string> diagnostics;
-        std::string userNamesText, traitsText;
-        bool doSnapshot = false;
-        bool shouldStop = false;
-        {
-            std::unique_lock<std::mutex> lock(mutex_);
-            if (!enabled_.load() && !stopRequested_ && !flushRequested_ && pending_.empty() && diagnostics_.empty()) {
-                wake_.wait(lock, [&] {
-                    return stopRequested_ || flushRequested_ || enabled_.load() || !pending_.empty() || !diagnostics_.empty();
-                });
-            } else if (enabled_.load() && !stopRequested_ && !flushRequested_ && pending_.empty() && diagnostics_.empty()) {
-                wake_.wait_for(lock, std::chrono::seconds(5), [&] {
-                    return stopRequested_ || flushRequested_ || !pending_.empty() || !diagnostics_.empty() || !enabled_.load();
-                });
+        bool eventsOk = true;
+        try {
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                const bool scanning = enabled_.load();
+                const auto work = [&] {
+                    return stopRequested_ || flushRequested_ || !pending_.empty() || !diagnostics_.empty() || enabled_.load() != scanning;
+                };
+                // With the scanner on a snapshot is due once a minute; a file that waits to be read is looked at again.
+                if (scanning || auxUnread || userNamesUnread_ || traitsUnread_ || catalogUnread_) wake_.wait_for(lock, std::chrono::seconds(5), work);
+                else wake_.wait(lock, work);
+            }
+            ReadAgain();
+            if (auxUnread) auxUnread = !loadAux();
+
+            std::vector<ModelRecord> snapshot;
+            std::vector<std::string> diagnostics;
+            std::string userNamesText, traitsText;
+            bool doSnapshot = false, writeCatalog = false, shouldStop = false, unwritten = false;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                events.assign(pending_.begin(), pending_.end());
+                pending_.clear();
+                eventsOk = events.empty();
+                diagnostics.assign(diagnostics_.begin(), diagnostics_.end());
+                diagnostics_.clear();
+                const auto now = Clock::now();
+                const bool scanning = enabled_.load();
+                // A line for the log alone writes the log: the catalogue and the candidates are written when something asked for it.
+                doSnapshot = flushRequested_ || stopRequested_ || (scanning && now - lastSnapshot >= std::chrono::seconds(60));
+                writeCatalog = doSnapshot && !catalogUnread_;
+                if (writeCatalog) {
+                    snapshot.reserve(records_.size());
+                    for (const auto& pair : records_) snapshot.push_back(pair.second);
+                    std::sort(snapshot.begin(), snapshot.end(), [](const ModelRecord& a, const ModelRecord& b) {
+                        if (a.entity_type != b.entity_type) return a.entity_type < b.entity_type;
+                        return a.model_name < b.model_name;
+                    });
+                }
+                if (doSnapshot) lastSnapshot = now;
+                if (doSnapshot || !scanning) {  // while a scan runs the traits change all the time: they wait for the snapshot
+                    if (userNamesDirty_ && !userNamesUnread_) { userNamesText = UserNamesText(); userNamesDirty_ = false; }
+                    if (traitsDirty_ && !traitsUnread_) { traitsText = TraitsText(); traitsDirty_ = false; }
+                }
+                unwritten = (userNamesDirty_ && userNamesUnread_) || (traitsDirty_ && traitsUnread_) || catalogUnread_ || auxUnread;
+                flushRequested_ = false;
+                shouldStop = stopRequested_;
             }
 
-            events.assign(pending_.begin(), pending_.end());
-            pending_.clear();
-            diagnostics.assign(diagnostics_.begin(), diagnostics_.end());
-            diagnostics_.clear();
-            const auto now = Clock::now();
-            doSnapshot = flushRequested_ || stopRequested_ || !enabled_.load() ||
-                         (enabled_.load() && now - lastSnapshot >= std::chrono::seconds(60));
-            if (doSnapshot) {
-                snapshot.reserve(records_.size());
-                for (const auto& pair : records_) snapshot.push_back(pair.second);
-                std::sort(snapshot.begin(), snapshot.end(), [](const ModelRecord& a, const ModelRecord& b) {
-                    if (a.entity_type != b.entity_type) return a.entity_type < b.entity_type;
-                    return a.model_name < b.model_name;
-                });
-                lastSnapshot = now;
-                if (userNamesDirty_) { userNamesText = UserNamesText(); userNamesDirty_ = false; }
-                if (traitsDirty_) { traitsText = TraitsText(); traitsDirty_ = false; }
+            // Diagnostics are best effort: a failed write drops them rather than blocking persistence.
+            (void)WriteDiagnostics(diagnostics);
+            // User names and traits: atomic rewrites; a failure marks them dirty again for the next snapshot.
+            bool sideFilesOk = true;
+            if (!userNamesText.empty() && !WriteFileAtomic(directory_ / "VINCO_UserNames.tsv", userNamesText)) {
+                sideFilesOk = false;
+                std::lock_guard<std::mutex> lock(mutex_);
+                userNamesDirty_ = true;
             }
-            flushRequested_ = false;
-            shouldStop = stopRequested_;
-        }
-
-        // Diagnostics are best effort: a failed write drops them rather than blocking persistence.
-        (void)WriteDiagnostics(diagnostics);
-        // User names and traits: atomic rewrites; a failure marks them dirty again for the next snapshot.
-        bool sideFilesOk = true;
-        if (!userNamesText.empty() && !WriteFileAtomic(directory_ / "VINCO_UserNames.tsv", userNamesText)) {
-            sideFilesOk = false;
-            std::lock_guard<std::mutex> lock(mutex_);
-            userNamesDirty_ = true;
-        }
-        if (!traitsText.empty() && !WriteFileAtomic(directory_ / "VINCO_ModelTraits.tsv", traitsText)) {
-            sideFilesOk = false;
-            std::lock_guard<std::mutex> lock(mutex_);
-            traitsDirty_ = true;
-        }
-        std::string auxContents;
-        const bool doAux = doSnapshot && !auxFile.empty() && auxSave;
-        if (doAux) auxContents = auxSave();
-
-        bool eventsOk = events.empty();
-        bool snapshotOk = !doSnapshot;
-        if (shouldStop) {
-            // Shutdown gets a bounded number of retries. Avoid appending the same
-            // JSONL batch twice when only the snapshot write failed.
-            for (int attempt = 0; attempt < 3 && !(eventsOk && snapshotOk); ++attempt) {
-                if (!eventsOk) eventsOk = AppendEvents(events);
-                if (!snapshotOk) snapshotOk = WriteCatalogSnapshot(snapshot);
-                if (!(eventsOk && snapshotOk) && attempt < 2)
-                    std::this_thread::sleep_for(std::chrono::seconds(1));
+            if (!traitsText.empty() && !WriteFileAtomic(directory_ / "VINCO_ModelTraits.tsv", traitsText)) {
+                sideFilesOk = false;
+                std::lock_guard<std::mutex> lock(mutex_);
+                traitsDirty_ = true;
             }
-            bool auxOk = !doAux;
-            for (int attempt = 0; attempt < 3 && !auxOk; ++attempt) auxOk = WriteFileAtomic(directory_ / auxFile, auxContents);
-            if (eventsOk && snapshotOk && doSnapshot) RotateJournalIfLarge();
-            std::lock_guard<std::mutex> lock(mutex_);
-            lastStopFlushSucceeded_ = eventsOk && snapshotOk && auxOk && sideFilesOk;
-            break;
-        }
+            std::string auxContents;
+            const bool doAux = doSnapshot && !auxFile.empty() && auxSave && !auxUnread;
+            if (doAux) auxContents = auxSave();
 
-        if (!eventsOk) eventsOk = AppendEvents(events);
-        if (!snapshotOk && doSnapshot) snapshotOk = WriteCatalogSnapshot(snapshot);
-        if (doAux && !WriteFileAtomic(directory_ / auxFile, auxContents)) snapshotOk = false;
-        if (eventsOk && snapshotOk && doSnapshot) RotateJournalIfLarge();
-        if (!sideFilesOk) snapshotOk = false;  // retry them after the backoff below
-        if (!eventsOk || !snapshotOk) {
-            // Avoid a tight retry loop on a locked/full disk. Preserve pending
-            // events and retry after a five-second backoff while the worker is awake.
-            std::this_thread::sleep_for(std::chrono::seconds(5));
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (!eventsOk) pending_.insert(pending_.begin(), events.begin(), events.end());
-            if (!snapshotOk) flushRequested_ = true;
+            bool snapshotOk = !writeCatalog;
+            if (shouldStop) {
+                // Shutdown gets a bounded number of retries. Avoid appending the same
+                // JSONL batch twice when only the snapshot write failed.
+                for (int attempt = 0; attempt < 3 && !(eventsOk && snapshotOk); ++attempt) {
+                    if (!eventsOk) eventsOk = AppendEvents(events);
+                    if (!snapshotOk) snapshotOk = WriteCatalogSnapshot(snapshot);
+                    if (!(eventsOk && snapshotOk) && attempt < 2)
+                        std::this_thread::sleep_for(std::chrono::seconds(1));
+                }
+                bool auxOk = !doAux;
+                for (int attempt = 0; attempt < 3 && !auxOk; ++attempt) auxOk = WriteFileAtomic(directory_ / auxFile, auxContents);
+                if (eventsOk && snapshotOk && writeCatalog) RotateJournalIfLarge();
+                std::lock_guard<std::mutex> lock(mutex_);
+                // UNWRITTEN: a file was held from the start to the end, so what this session added to it is not on the disk.
+                lastStopFlushSucceeded_ = eventsOk && snapshotOk && auxOk && sideFilesOk && !unwritten;
+                break;
+            }
+
+            if (!eventsOk) eventsOk = AppendEvents(events);
+            if (!snapshotOk) snapshotOk = WriteCatalogSnapshot(snapshot);
+            if (doAux && !WriteFileAtomic(directory_ / auxFile, auxContents)) snapshotOk = false;
+            if (eventsOk && snapshotOk && writeCatalog) RotateJournalIfLarge();
+            if (!sideFilesOk) snapshotOk = false;  // retry them after the backoff below
+            faults = 0;
+            if (!eventsOk || !snapshotOk) {
+                // Avoid a tight retry loop on a locked/full disk. Preserve pending
+                // events and retry after a five-second backoff while the worker is awake.
+                std::this_thread::sleep_for(std::chrono::seconds(5));
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (!eventsOk) pending_.insert(pending_.begin(), events.begin(), events.end());
+                if (!snapshotOk) flushRequested_ = true;
+            }
+        } catch (...) {
+            // No memory for a copy, a part of the menu that throws: what this round had in its hands goes back, and the next one writes it.
+            bool stopping = false;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (!eventsOk) pending_.insert(pending_.begin(), events.begin(), events.end());
+                userNamesDirty_ = traitsDirty_ = flushRequested_ = true;
+                stopping = stopRequested_;
+                if (stopping && ++faults >= 3) {
+                    lastStopFlushSucceeded_ = false;
+                    break;
+                }
+            }
+            std::this_thread::sleep_for(stopping ? std::chrono::milliseconds(200) : std::chrono::milliseconds(1000));
         }
     }
 }

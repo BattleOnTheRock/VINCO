@@ -33,7 +33,7 @@ struct Range {
 struct TypeOf {  // what a kind of good offers and where it fits; many goods share one
     Range offers, fits;
 };
-struct Detail {  // of weapons, their parts, finishes, clothes and collectibles
+struct Detail {  // of weapons, their parts, finishes, clothes, cosmetics and collectibles
     uint32_t good, type;
     Range tags;
     Change change;
@@ -70,7 +70,7 @@ struct Catalogue::Facts {
     std::vector<Pair> slotTypes;     // slot -> type that fits into it
     std::vector<Pair> typeParts;     // type -> weapon part or finish
     std::vector<Pair> linked;        // vehicle part or preset -> good
-    std::vector<uint32_t> clothes, weapons, standouts, tyres;
+    std::vector<uint32_t> clothes, cosmetics, weapons, standouts, tyres;
 
     uint32_t indexOf(uint32_t hash) const {
         const auto i = std::lower_bound(goods.begin(), goods.end(), hash, [](const Good& g, uint32_t h) { return g.hash < h; });
@@ -453,7 +453,7 @@ private:
         const Good g{at<uint32_t>(entry, 0), at<uint32_t>(info, 0x10), at<uint32_t>(info, 0x0C), at<uint32_t>(info, 0x18), at<uint32_t>(info, 0x28), Group::none, false};
         const uint32_t index = static_cast<uint32_t>(f.goods.size());
         const bool gun = ofGuns(g), part = gun && g.cls != cls::weapon;
-        if (gun || g.cls == cls::clothing || g.type == type::collectible) {
+        if (gun || g.cls == cls::clothing || g.cls == cls::cosmetic || g.type == type::collectible) {
             Detail d{index, kNone, {}, {}};
             if (!copyNumbers(at<uint64_t>(info, 0x30), at<uint16_t>(info, 0x38), 8, d.tags)) return false;
             if (gun && !typeRecord(at<uint64_t>(info, 0), d.type)) return false;
@@ -465,6 +465,7 @@ private:
             f.details.push_back(d);
         }
         if (g.cls == cls::clothing) f.clothes.push_back(g.hash);
+        if (g.cls == cls::cosmetic) f.cosmetics.push_back(g.hash);
         if (g.cls == cls::weapon) f.weapons.push_back(g.hash);
         if (g.cls == cls::vehiclePart && g.linked) {
             f.linked.push_back({g.linked, index});
@@ -823,6 +824,7 @@ View<uint32_t> Catalogue::inGroup(int group) const {
     return {order_.data() + from, ends_[group] - from};
 }
 View<uint32_t> Catalogue::clothes() const { return facts_->clothes; }
+View<uint32_t> Catalogue::cosmetics() const { return facts_->cosmetics; }
 View<uint32_t> Catalogue::weapons() const { return facts_->weapons; }
 View<uint32_t> Catalogue::standouts() const { return facts_->standouts; }
 View<uint32_t> Catalogue::tyres() const { return facts_->tyres; }
@@ -853,6 +855,7 @@ bool wordsAreThere() { return g_reader.wordsAreThere(); }
 const Good* find(uint32_t hash) { return g_now ? g_now->find(hash) : nullptr; }
 View<uint32_t> inGroup(int group) { return g_now ? g_now->inGroup(group) : View<uint32_t>(); }
 View<uint32_t> clothes() { return g_now ? g_now->clothes() : View<uint32_t>(); }
+View<uint32_t> cosmetics() { return g_now ? g_now->cosmetics() : View<uint32_t>(); }
 View<uint32_t> weapons() { return g_now ? g_now->weapons() : View<uint32_t>(); }
 View<uint32_t> standouts() { return g_now ? g_now->standouts() : View<uint32_t>(); }
 View<uint32_t> tyres() { return g_now ? g_now->tyres() : View<uint32_t>(); }

@@ -46,14 +46,20 @@ return function(vh, S, P, H)                      -- H: cfg(), log(...), book(su
     local car = carName()
     return wears() ~= s.wears and (car == nil or car ~= s.car)
   end
-  function M.over() return s ~= nil and S.minute() - s.since >= DAYS * 1440 and S.free() end      -- the three days are up
+  local later, told = 0, false                    -- the money was refused: when it is tried again, and that it was said
+  function M.over() return s ~= nil and S.minute() - s.since >= DAYS * 1440 and vh.ticks() >= later and S.free() end      -- the three days are up
   function M.collect(why)
     if not s then return end
     local sum = M.sum()
     local ok, no = H.book(sum, "The price on your head")
-    if not ok then vh.notify("Bounty: not paid - " .. tostring(no)) return false end
+    if not ok then
+      local quiet = why == "three days" and told
+      if why == "three days" then later, told = vh.ticks() + 300000, true end
+      if not quiet then vh.notify("Bounty: not paid - " .. tostring(no)) end
+      return false
+    end
     P.stop("the bounty is paid")
-    s = nil
+    s, later, told = nil, 0, false
     save()
     S.undate("standing")
     H.log("$%d collected (%s)", sum, why or "by hand")
@@ -62,7 +68,7 @@ return function(vh, S, P, H)                      -- H: cfg(), log(...), book(su
   end
   function M.lose(why)
     if not s then return end
-    s = nil
+    s, later, told = nil, 0, false
     save()
     S.undate("standing")
     P.stop(why)
@@ -76,7 +82,7 @@ return function(vh, S, P, H)                      -- H: cfg(), log(...), book(su
     stats.met = stats.met + 1
     vh.store.set("hunters", stats)
     local first = P.running() and P.running().people[1]
-    local shown = vh.talk{ped = first and first.ped, name = "Bounty hunter", seconds = 20,
+    local shown = vh.talk{ped = first and first.ped, name = "Bounty hunter", urgent = true, seconds = 20,
       text = string.format("That is the face from the poster. $%d for you. Or we find another way.", M.sum()),
       options = {{id = "half", text = "Give them half", right = "$" .. half}, {id = "run", text = "Run for it"}, {id = "fight", text = "Fight them", danger = true}},
       on_answer = function(id)
@@ -89,12 +95,7 @@ return function(vh, S, P, H)                      -- H: cfg(), log(...), book(su
           P.leave(u, "left")
         elseif id == "fight" then P.fight(u)
         else                                      -- they get back in and come after you; 110 metres away for 12 seconds and they give up
-          u.state, u.chase, u.to = "driving", false, nil
-          vh.after(2500, function()
-            if P.running() ~= u or not S.there(u.car) then return end
-            for i, q in ipairs(u.people) do if S.alive(q.ped) then vh.native("TASK::TASK_ENTER_VEHICLE", q.ped, u.car, 9000, i - 2, 2.0, 1) end end
-          end)
-          vh.notify("Bounty: get away from them, further than 110 metres")
+          P.back(u)
         end
       end}
     if not shown and P.running() then P.leave(P.running(), "left") end
@@ -118,7 +119,7 @@ return function(vh, S, P, H)                      -- H: cfg(), log(...), book(su
       H.log("no hunters: %s", why)
       return false
     end
-    S.called()
+    S.called(true)
     H.log("hunters are coming")
     M.mark()
     return true
@@ -127,7 +128,7 @@ return function(vh, S, P, H)                      -- H: cfg(), log(...), book(su
     M.mark()
     if not s then return end
     if S.minute() < s.since - 60 then s.since = S.minute() save() end      -- an older save
-    if not H.cfg().hunters or P.running() or vh.ticks() - lastHunt < 1200000 or not S.mayCall(10) then return end
+    if not H.cfg().hunters or P.running() or vh.ticks() - lastHunt < 1200000 or not S.mayCall(10) or not S.mayHarm(20) then return end
     if M.hidden() then lastHunt = vh.ticks() - 600000 H.log("nobody knows you in these clothes") return end
     vh.after(0, M.hunt)
   end

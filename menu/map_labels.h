@@ -199,10 +199,22 @@ struct Placed {
     float opacity = 1;       // fades in and out over the last part of its zoom range
     float corner[4][2] = {};
 };
+// A part of the picture, in pixels of the window, where the game's map page has something of its own.
+struct Taken { float left = 0, top = 0, right = 0, bottom = 0; };
+// What always stands on that page, measured in pictures of 2560 x 1440 (2026-12-24): the bar with the tabs, the list of markers at the left, the
+// money and the key prompts at the right. The page grows with the height of the window. The box about a marker comes and goes and is not in here.
+inline std::vector<Taken> mapPage(float w, float h) {
+    const float u = h / 1440.f;
+    return {{0, 0, w, 122 * u}, {0, 140 * u, 185 * u, 832 * u}, {w - 310 * u, 165 * u, w, 272 * u}, {w - 460 * u, 1078 * u, w, 1408 * u}};
+}
+// The game writes these on its map itself, at every step of the zoom: the counties and the ocean.
+inline bool writtenByGame(const Row& r) { return r.kind == COUNTY || (r.kind == WATER && r.name == "Atlantic Ocean"); }
 struct Options {
     std::string language = "en";
     uint32_t kinds = 0xFFFFFFFFu;  // one bit for each kind
     float scale = 1.f;             // the user's text size
+    std::vector<Taken> taken;      // a name fades out before it touches one of these; it keeps its place, so no other name jumps in
+    bool gameWrites = false;       // leave out what the game writes itself
 };
 // Width of a text of this kind with a height of 1 pixel. The drawing side gives it (and keeps what it measured).
 using Measure = std::function<float(const std::string& text, const Row& row)>;
@@ -231,7 +243,7 @@ inline std::vector<Placed> layout(const std::vector<Row>& rows, const View& view
     std::unordered_map<long long, std::vector<int>> grid;  // which placed names are near, in cells of 160 pixels
     const float cell = 160.f * ui;
     for (const Row& r : rows) {
-        if (!(opt.kinds >> r.kind & 1u)) continue;
+        if (!(opt.kinds >> r.kind & 1u) || (opt.gameWrites && writtenByGame(r))) continue;
         float x, y, ex, ey, nx, ny;
         if (!view.project(r.x, r.y, winW, winH, x, y) || x < -margin || y < -margin || x > winW + margin || y > winH + margin) continue;
         constexpr float kStep = 20.f;  // metres: how the ground lies at this spot, also on a turned or tilted map
@@ -283,8 +295,13 @@ inline std::vector<Placed> layout(const std::vector<Row>& rows, const View& view
         if (!free) continue;
         for (int cy = r0; cy <= r1; ++cy)
             for (int cx = c0; cx <= c1; ++cx) grid[static_cast<long long>(cy) * 100000 + cx].push_back(static_cast<int>(out.size()));
+        for (const Taken& t0 : opt.taken) {
+            const float away = std::max({t0.left - hi[0], lo[0] - t0.right, t0.top - hi[1], lo[1] - t0.bottom});
+            p.opacity = std::min(p.opacity, std::clamp(away / (24.f * ui), 0.f, 1.f));
+        }
         out.push_back(std::move(p));
     }
+    if (!opt.taken.empty()) out.erase(std::remove_if(out.begin(), out.end(), [](const Placed& p) { return p.opacity <= 0; }), out.end());
     return out;
 }
 

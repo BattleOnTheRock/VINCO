@@ -14,6 +14,7 @@ constexpr uint16_t kNoBone = 0xFFFF;
 struct Geometry {
     std::vector<Vec3> at, normal;    // per vertex; a normal of length 0 means: use the triangle's own
     std::vector<uint8_t> part;       // per vertex: the part number (paint, bumper, glass ...)
+    std::vector<uint8_t> zone;       // per vertex: the zone of a weapon's finish, 0 to 7
     std::vector<uint16_t> bone;      // per vertex: number of the bone, or kNoBone
     std::vector<uint32_t> index;     // three per triangle
     uint32_t shader = 0;             // hash of the shader's name

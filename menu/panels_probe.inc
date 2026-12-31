@@ -2,6 +2,7 @@
 // game, with a picture each. The keys go in where onKey puts them, so the whole way is tested: who gets the key,
 // one answer and no second one, no yes without the player, nothing over the face of the person, no key kept afterwards.
 // Part of the release test, which stays for good (menu/release_test.h). Included by release_test.inc.
+const char* const kTalkLookRow = "View \xE2\x80\xBA Talk and message windows";
 struct PanelRun {
     bool set = false;
     int cards = 0, show = 0, id = 0, times = 0, used = 0;
@@ -9,12 +10,26 @@ struct PanelRun {
     vhnote::Box at, face;
     bool seen = false;
     Ped who{};
+    int talk = -1;  // the row "Talk menu" as you had it, while the talk menu is tried; -1: not touched
 } g_panelRun;
+// The talk menu shut and the row as it was. Until 2026-12-26 only the step "talk menu: end" did that: after a stop in the middle the
+// menu stayed open over a person who was deleted, and a row you had switched off stayed on.
+void talkMenuEnd() {
+    using namespace vhgs;
+    PanelRun& r = g_panelRun;
+    if (r.talk < 0) return;
+    talkClose("the release test");
+    if (r.who.valid()) talkForget(r.who);
+    if (g_tk.along == r.who) g_tk.along = Ped{};
+    g_talk = r.talk, r.talk = -1;
+}
 void panelsEnd() {
+    talkMenuEnd();
     if (!g_panelRun.set) return;
     if (g_panelRun.id) vhpanels::close(g_panelRun.id);
     clearAway(g_panelRun.who);
     vhpanels::g_cards = g_panelRun.cards, vhpanels::g_show = g_panelRun.show;
+    putBack(kTalkLookRow);
     g_panelRun = PanelRun{};
 }
 bool panelCovers(const vhnote::Box& a, const vhnote::Box& b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; }
@@ -55,6 +70,36 @@ void addQuestion(const std::string& name, vhnote::Ask a, bool person, std::vecto
     });
     wait(500);
 }
+// The row "Talk and message windows", changed while a question is open: the same question stays open in both looks, on the screen, never over the
+// person's face, and the small one never over yourself. A picture of each.
+void addTalkLooks(vhnote::Ask a) {
+    once("panels: the look: a question", [a] {
+        PanelRun& r = g_panelRun;
+        vhnote::Ask mine = a;
+        mine.answer = [](const std::string&, const std::string&) { ++g_panelRun.times; };
+        r.times = 0, r.id = vhpanels::ask(std::move(mine), r.who);
+    });
+    for (const int look : {0, 1, 0}) {
+        const std::string say = look ? "as before" : "small and see-through";
+        once("panels: the look: " + say, [look] { if (g_panelRun.id) press(kTalkLookRow, look); });
+        wait(1300, "panels: the look");
+        once("panels: the look: " + say + ", where it is", [say, look] {
+            PanelRun& r = g_panelRun;
+            const vhnote::Ask* const now = vhpanels::g_notes.current();
+            if (!now || now->id != r.id) return result(FAIL, "Panels: a question stays open, " + say, r.times ? "it was answered or closed" : "it is not open");
+            r.at = vhpanels::g_notes.panel();
+            vhnote::Box you;
+            const bool face = r.who.valid() && vhpanels::personBox(r.who, &r.face), self = !look && vhpanels::personBox(me(), &you);
+            const bool in = r.at.ok() && r.at.x >= 0.f && r.at.y >= 0.f && r.at.x + r.at.w <= 1920.f && r.at.y + r.at.h <= 1080.f;
+            const bool right = vhpanels::g_look == look && in && !(face && panelCovers(r.at, r.face)) && !(self && panelCovers(r.at, you));
+            result(right ? PASS : FAIL, "Panels: a question stays open, " + say, fmt("box %.0f %.0f %.0f x %.0f; face %.0f %.0f %.0f x %.0f; yourself %.0f %.0f %.0f x %.0f", r.at.x, r.at.y, r.at.w, r.at.h,
+                                                                                     face ? r.face.x : 0.f, face ? r.face.y : 0.f, face ? r.face.w : 0.f, face ? r.face.h : 0.f, you.x, you.y, you.w, you.h));
+        });
+        shot(look ? "panel-look-as-before" : "panel-look-small");
+    }
+    once("panels: the look: end", [] { vhpanels::close(g_panelRun.id), g_panelRun.id = 0; });
+    wait(400, "panels: the look");
+}
 // The talk menu (menu/talk_menu.inc) with the same person: each act, what it says, how they feel afterwards (-4 to 4).
 // "Give $20" is left out: it takes your money for good.
 int g_talkMood = 0;
@@ -72,7 +117,7 @@ void addTalkAct(const std::string& name, int act, bool ends, std::function<bool(
         if (t < 900) return false;
         const vhnote::Ask* a = g_tk.open ? vhpanels::g_notes.find(g_tk.panel) : nullptr;
         if (!a) return t > 6000 && (result(FAIL, "Talk menu: " + name, "the menu did not stay open"), true);
-        if (act < 0) return result(a->options.size() == T_COUNT ? PASS : FAIL, "Talk menu: " + name, fmt("%zu things to do, ", a->options.size()) + a->name + ", " + a->side), true;
+        if (act < 0) return result(a->options.size() == T_COUNT + (gameRowsFor(p) ? 2 : 0) ? PASS : FAIL, "Talk menu: " + name, fmt("%zu things to do, ", a->options.size()) + a->name + ", " + a->side), true;
         g_talkMood = talkMind(p).mood;
         talkDo(act);
         return true;
@@ -90,8 +135,7 @@ void addTalkAct(const std::string& name, int act, bool ends, std::function<bool(
 }
 void addTalkMenu() {
     using namespace vhgs;
-    static int was = 1;
-    once("talk menu: begin", [] { was = g_talk; if (g_panelRun.who.valid()) talkMind(g_panelRun.who) = {g_panelRun.who, 0, 0}; });
+    once("talk menu: begin", [] { g_panelRun.talk = g_talk; if (g_panelRun.who.valid()) talkMind(g_panelRun.who) = {g_panelRun.who, 0, 0}; });
     const auto up = [](int b, int n) { return n == b + 1; };
     const auto same = [](int b, int n) { return n == b; };
     addTalkAct("opens", -1, false, same, true);
@@ -111,12 +155,7 @@ void addTalkMenu() {
     addTalkAct("send away", T_AWAY, true, [](int b, int n) { return n == b - 1 && !g_tk.along.valid(); }, false);
     addTalkAct("insult", T_INSULT, true, [](int b, int n) { return n == b - 2; }, false);
     addTalkAct("threaten", T_THREAT, true, [](int b, int n) { return n < b; }, true);
-    once("talk menu: end", [] {
-        talkClose("the release test");
-        if (g_panelRun.who.valid()) talkForget(g_panelRun.who);
-        if (g_tk.along == g_panelRun.who) g_tk.along = Ped{};
-        g_talk = was;
-    });
+    once("talk menu: end", talkMenuEnd);
 }
 void addPanels() {
     if (rehearsal()) { once("panels", [] { result(SKIP, "Panels", "only in the game"); }); return; }
@@ -128,6 +167,7 @@ void addPanels() {
             r = PanelRun{};
             r.set = true, r.cards = vhpanels::g_cards, r.show = vhpanels::g_show;
             vhpanels::g_cards = 0, vhpanels::g_show = 0;
+            result(press(kTalkLookRow, 0) ? PASS : FAIL, "Panels: the row for their look", "small and see-through, for everything that follows");
             // The list is only filled once the people's library was open, so it is fetched here; else people of the menu's own list.
             if (g_pedRecords.empty() && g_catalogLogger) g_pedRecords = g_catalogLogger->Snapshot("ped");
             std::vector<uint64_t> keys;
@@ -202,6 +242,7 @@ void addPanels() {
     talk.options = {{"yes", "Buy a meal", "$15", "", false}, {"rob", "Take their money", "", "", true}, {"no", "Not today", "", "", false}};
     addQuestion("talk", talk, true, {'1'}, "yes", "");
     addQuestion("talk, Esc", talk, true, {VK_ESCAPE}, "", "closed");
+    addTalkLooks(talk);
     Ask call;
     call.kind = vhnote::CALL, call.name = "Kim", call.text = "Do you have time? We could meet.", call.yes = "Let's meet", call.no = "Not today", call.seconds = 8.f;
     addQuestion("call, yes", call, false, {vhpanels::keyOf(vhpanels::kYesKeys, vhpanels::g_yes)}, "yes", "");

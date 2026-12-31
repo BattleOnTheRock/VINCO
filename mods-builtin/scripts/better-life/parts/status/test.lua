@@ -11,7 +11,7 @@ local function menu(stands)                                  -- the menu's rows 
   T.fakeVh("row", function(_, row, v) m.pressed[#m.pressed + 1] = row .. " = " .. tostring(v) m.stands[row] = v return true, v end)
   local was, widget = T.need("before"), T.need("widget")
   T.set("before", {})
-  T.later(function() T.set("before", was) T.set("widget", widget) end)
+  T.later(function() T.set("before", was) T.set("widget", widget) vh.store.set("status.cfg.before", next(was) and was or nil) end)
   T.fakeVh("shown", function(v, tell) m.told = v == "values" and tell or m.told return m.theirs == true and v == "health" end)
   return m
 end
@@ -127,4 +127,8 @@ T.case("switched off, the player's own rows are back", function()
   end
   turn(true)
   T.ok("the part is on again", runs() and T.need("before")[WIDGET] == was[WIDGET])
+  T.ok("and has written down how they stood", (vh.store.get("status.cfg.before") or {})[LAYOUT] == was[LAYOUT] and was[LAYOUT] ~= nil and vh.store.get("status.before") == nil, vh.json.encode(vh.store.get("status.cfg.before") or {}))
+  turn(false) vh.store.set("status.before", {[WIDGET] = "kept"}) turn(true)      -- the game ended without a goodbye
+  T.ok("the next start knows it, also as 1.0.0 kept it", T.need("before")[WIDGET] == "kept" and vh.store.get("status.before") == nil and (vh.store.get("status.cfg.before") or {})[WIDGET] == "kept", tostring(T.need("before")[WIDGET]))      -- L6-24
+  T.need("before")[WIDGET] = was[WIDGET] vh.store.set("status.cfg.before", T.need("before"))
 end)

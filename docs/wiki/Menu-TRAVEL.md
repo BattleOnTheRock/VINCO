@@ -24,6 +24,8 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Auto-drive: cruise around | action | Stable | normal | – |
 | Auto-drive style | choice | Stable | normal | – |
 | Auto-drive speed | choice | Stable | normal | – |
+| Auto-drive: indicators | toggle | Testing | normal | – |
+| Auto-drive: park at the goal | toggle | Testing | normal | – |
 | Stop auto-drive | action | Released | normal | – |
 
 **Short moves**
@@ -43,7 +45,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Show the whole map (fog hidden) | toggle | Released | normal | – |
-| Reveal the whole map | action | Stable | risky | – |
+| Reveal the whole map | action | Stable | risky | [`world.reveal-map`](Feature-specifications#worldreveal-map) |
 
 ## Places
 
@@ -51,10 +53,10 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Save this position › WITH A NAME | row | Stable | normal | – |
-| Save this position › QUICK | row | Stable | normal | – |
-| Forget a position › Position to forget | row | Released | normal | – |
-| Forget a position › FORGET | row | Stable | normal | – |
+| Save this position › WITH A NAME | action | Stable | normal | – |
+| Save this position › QUICK | action | Stable | normal | – |
+| Forget a position › Position to forget | choice | Released | normal | – |
+| Forget a position › FORGET | action | Stable | normal | – |
 
 ---
 <sub>Generated from the repository by `tools/build_wiki.py`; edit the sources there, not this page.</sub>

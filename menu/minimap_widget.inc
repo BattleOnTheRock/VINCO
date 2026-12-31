@@ -18,11 +18,12 @@ int g_mapShape = 0;       // 0 round, 1 a square with round corners
 int g_mapTurns = 0;       // with 0 where you look, 1 where you or your vehicle point, 2 not at all: north is up
 int g_mapTilt = 1;        // 0 flat, 1 laid back while you drive, 2 always
 int g_mapZoom = 2;        // 0 the nearest .. 4 the farthest
-bool g_mapBySpeed = true;
+bool g_mapBySpeed = true, g_mapOnFoot = true, g_mapToTurn = true, g_mapInAir = true;  // what the zoom follows (minimap_follow.h)
 int g_mapPeople = 1;      // 0 nobody, 1 who matters, 2 everybody near
 bool g_mapCars = false, g_mapMarks = true, g_mapTurn = true, g_mapHeights = true, g_mapNames = true, g_mapLine = true, g_mapWater = true;
 static_assert(static_cast<int>(mm::L_VINCO) == D_VINCO && static_cast<int>(mm::L_GAME_DARK) == D_GAME_DARK && static_cast<int>(mm::L_GAME_LIGHT) == D_GAME_LIGHT &&
-              static_cast<int>(mm::L_CLEAR) == D_CLEAR && static_cast<int>(mm::L_GLASS) == D_GLASS && static_cast<int>(mm::L_PULSE) == D_PULSE && static_cast<int>(mm::kLooks) == kDesigns);
+              static_cast<int>(mm::L_CLEAR) == D_CLEAR && static_cast<int>(mm::L_GLASS) == D_GLASS && static_cast<int>(mm::L_PULSE) == D_PULSE &&
+              static_cast<int>(mm::L_MODERN) == D_MODERN && static_cast<int>(mm::kLooks) == vhwlook::looksOf(W_MINIMAP) && !vhwlook::offered(W_MINIMAP, mm::L_SLATE));  // it keeps its look: Slate is not offered
 
 // Microseconds a tick for questions about roads: until the streets next to you are known, and then. For water: a third of it.
 constexpr float kMapEarly = 160.f, kMapEach = 80.f;
@@ -50,7 +51,10 @@ struct MapState {
     mm::View view;
     mm::CalmSpot me;
     mm::Calm turn, look, body, metres;
-    float zoom = 0.f, tilt = 0.f, down = 0.f, reach = 0.f;
+    mm::Follow follow;
+    mm::Crowd crowd;                      // which of the places have room
+    std::vector<mm::CrowdMark> crowded;
+    float tilt = 0.f, down = 0.f, reach = 0.f;
     std::vector<mm::Label> labels;
     std::vector<mm::NameOf> names;
     ULONGLONG at = 0, labelsAt = 0, listedAt = 0, readAt = 0, wideUntil = 0, lightAt = 0;
@@ -173,10 +177,12 @@ void mapAdd(MapThing now) {  // keeps the way of one that was there already
     g_map.things.push_back(std::move(now));
 }
 // Sorts out who is shown, and as what.
+bool g_mapHunted = false;  // you are wanted, as the list last heard it (every 0.7 s): the blue of the map's rim asked the game in every frame
 void mapList(float reach) {
-    const Ped self = me(), other = otherCharacter();
-    const Vehicle mine = myVehicle();
+    const Ped self = meNow(), other = otherCharacter();
+    const Vehicle mine = carNow();
     const bool hunted = g_mapPeople && PLAYER::GET_PLAYER_WANTED_LEVEL(self) > 0, law = hunted || g_policeSight;
+    g_mapHunted = hunted;
     for (MapThing& t : g_map.things) t.here = false;
     std::vector<Entity> found;
     if (g_mapPeople) nearbyPeopleShared(std::min(reach, 110.f), 40, &found);
@@ -186,11 +192,11 @@ void mapList(float reach) {
         if (rides && mine.valid() && PED::GET_VEHICLE_PED_IS_USING(e, FALSE) == mine) continue;
         MapThing t;
         t.key = mapKey(e), t.on = e;
-        if (isGuard(e) || e == other) t.sign.what = mm::FRIEND, t.sign.stays = true;
+        if (isGuard(e) || e == other) t.sign.what = mm::FRIEND;
         else if (policePed(e)) {
             if (rides || (!law && g_mapPeople < 2)) continue;  // in a car: the car is shown
-            t.sign.what = mm::OFFICER, t.sign.stays = hunted;
-        } else if (PED::IS_PED_IN_COMBAT(e, self)) t.sign.what = mm::ENEMY, t.sign.stays = true;
+            t.sign.what = mm::OFFICER;
+        } else if (PED::IS_PED_IN_COMBAT(e, self)) t.sign.what = mm::ENEMY;
         else if (g_mapPeople == 2 && !rides) t.sign.what = mm::PERSON;
         else continue;
         mapAdd(std::move(t));
@@ -204,7 +210,7 @@ void mapList(float reach) {
         const bool police = driver.valid() ? policePed(driver) : hunted && hasSiren && VEHICLE::IS_VEHICLE_SIREN_ON(e) != FALSE;
         if (!g_mapCars && !(police && law)) continue;
         MapThing t;
-        t.key = mapKey(e), t.on = e, t.sign.what = police && law ? mm::POLICE_CAR : mm::VEHICLE, t.sign.stays = police && hunted;
+        t.key = mapKey(e), t.on = e, t.sign.what = police && law ? mm::POLICE_CAR : mm::VEHICLE;
         mapAdd(std::move(t));
     }
     if (g_mapMarks) {
@@ -213,10 +219,18 @@ void mapList(float reach) {
         const mm::Spot here = g_map.view.me;
         for (MapThing& t : marks) t.at.read = t.on.valid() ? spotOf(ENTITY::GET_ENTITY_COORDS(t.on, FALSE)) : t.at.read;
         std::sort(marks.begin(), marks.end(), [&](const MapThing& a, const MapThing& b) { return mm::apart(a.at.read, here) < mm::apart(b.at.read, here); });
-        for (size_t i = 0; i < marks.size() && i < 48; ++i) {
-            MapThing& t = marks[i];
+        // Only what you marked yourself waits at the edge, the nearest five of it; everything else is shown while it lies on the map.
+        std::vector<mm::Waiting> yours;
+        for (const MapThing& t : marks) {
+            const MapThing* const was = t.sign.stays ? mapThing(t.key) : nullptr;
+            if (t.sign.stays) yours.push_back({t.key, mm::apart(t.at.read, here), was && was->sign.stays});
+        }
+        mm::nearestWait(yours, 5);
+        int others = 0;
+        for (MapThing& t : marks) {
+            if (t.sign.stays) t.sign.stays = std::any_of(yours.begin(), yours.end(), [&](const mm::Waiting& w) { return w.key == t.key && w.waits; });
+            if (!t.sign.stays && ++others > 48) continue;
             if (g_nav.on && mm::apart(t.at.read, spotOf(g_nav.dest)) < 25.f) continue;  // the flag of your waypoint stands there
-            t.sign.stays = i < 6;  // only the nearest ones wait at the edge
             mapAdd(std::move(t));
         }
     }
@@ -251,7 +265,8 @@ void minimapHideTick() {
     static bool looked = false;
     static int logs = 0;
     const ULONGLONG now = GetTickCount64();
-    if (now < next || (looked && !g_minimap && !g_mapLent.lent())) return;
+    const bool hidden = g_hideGameHud || g_hideGameRadar;  // the picture of the map stands in the HUD's layer: a key prompt or a call brings it along unless it is off
+    if (now < next || (looked && !g_minimap && !hidden && !g_mapLent.lent())) return;
     next = now + 500;
     double v = -1;
     g_gameMap = vhgame::get(kSmallMap, &v) ? static_cast<int>(v + 0.5) : -1;
@@ -262,14 +277,14 @@ void minimapHideTick() {
         const filecore::Read read = filecore::readWhole(mapNote(), text);
         const size_t at = text.find("small_map=");
         if (read == filecore::Read::done && at != std::string::npos) g_mapLent.found(text[at + 10] - '0');
-        if (g_mapLent.lent()) logLine("VINCO: minimap: the game's own map was still switched off by us from the last time");
+        if (g_mapLent.lent()) ::vhfault::guard(::vhfault::Guard::gameMap), logLine("VINCO: minimap: the game's own map was still switched off by us from the last time");
     }
     const auto toLog = [](const char* what) {
         if (logs++ < 400) logLine((std::string("VINCO: gamehud: the small map: ") + what).c_str());
     };
     std::string why;
     const bool mission = missionMayRun();  // only the game's map has the markers of its missions
-    switch (g_mapLent.step(g_minimap && g_mapHides && !mission, g_gameMap)) {
+    switch (g_mapLent.step(((g_minimap && g_mapHides) || hidden) && !mission, g_gameMap)) {
         case mm::Lent::NOTE:
             if (!filecore::writeWhole(mapNote(), "; What the game's setting \"Small map\" was before VINCO hid it. VINCO gives it back and deletes this file.\nsmall_map=" + std::to_string(g_gameMap) + "\n"))
                 return toLog("not hidden, because the note with its old setting cannot be written"), void(next = now + 60000);
@@ -277,10 +292,12 @@ void minimapHideTick() {
             break;
         case mm::Lent::HIDE:
             if (!vhgame::set(kSmallMap, mm::Lent::kOff, &why)) return toLog(("not hidden: " + why).c_str()), void(next = now + 3000);
+            g_gameMap = mm::Lent::kOff;
             toLog("away, as if switched off in the game's settings");
             break;
         case mm::Lent::GIVE_BACK:
             if (!vhgame::set(kSmallMap, g_mapLent.before, &why)) return toLog(("not given back yet: " + why).c_str()), void(next = now + 1000);
+            g_gameMap = g_mapLent.before;  // on the screen from now on, not only when it is read again in four seconds: the displays make room at once
             toLog(mission ? "back, a mission or the game does not say" : "back, no longer hidden"), next = now + 4000;  // the note stays until the game has saved it
             break;
         case mm::Lent::FORGET: {
@@ -300,7 +317,7 @@ void minimapStop() {
 
 // ---- The picture ---------------------------------------------------------------------------------------------------------------------
 // The game's own is on the screen: neither the menu nor the game's settings hide it. It goes with the game's HUD.
-bool gameMapShown() { return !(((g_hideGameRadar || g_hideGameHud) && !g_gameMapUp) || g_gameMap == mm::Lent::kOff || (g_mapHides && g_mapLent.lent())); }
+bool gameMapShown() { return !(((g_hideGameRadar || g_hideGameHud) && !g_gameMapUp) || g_gameMap == mm::Lent::kOff); }
 // The street and the next turn stand here only when no other widget has them.
 bool mapLineShown() { return g_mapLine && homes().streetInMap; }
 bool mapTurnShown() { return g_mapTurn && homes().turnInMap; }
@@ -311,7 +328,7 @@ void minimapBox(float& x, float& y, float& w, float& h) {
     standAt(W_MINIMAP, w, h, x, y);
 }
 void mapRoute(mm::Scene& s) {
-    if (!g_nav.on || ridingAlong()) return;
+    if (!g_nav.on || ridingNow()) return;
     MapState& m = g_map;
     if (g_nav.haveRoute && g_nav.n >= 2) {
         if (!g_nav.offRoute) s.route.push_back(m.view.me);
@@ -330,6 +347,25 @@ void mapRoute(mm::Scene& s) {
         }
     }
 }
+// No place lies on another one: who gives way, and who stands for how many at the edge. The signs of S are those of g_map.things, then the goal.
+void mapRoom(mm::Scene& s, float dt, bool jump) {
+    MapState& m = g_map;
+    const mm::Picture picture(s);
+    m.crowded.clear();
+    const auto keyOf = [&](size_t i) { return i < m.things.size() ? m.things[i].key : 1ull; };
+    const auto place = [](const mm::Sign& g) { return g.what == mm::MARK || g.what == mm::PLACE || g.what == mm::GOAL; };
+    for (size_t i = 0; i < s.signs.size(); ++i) {
+        mm::CrowdMark one;
+        if (!place(s.signs[i]) || s.signs[i].shown < 0.5f || !picture.spotOf(s.signs[i], one)) continue;
+        one.key = keyOf(i), m.crowded.push_back(one);
+    }
+    m.crowd.settle(m.crowded, jump ? -1.f : dt);
+    for (size_t i = 0; i < s.signs.size(); ++i) {
+        if (!place(s.signs[i])) continue;
+        const mm::Crowd::Room r = m.crowd.of(keyOf(i));
+        s.signs[i].room = r.room, s.signs[i].more = r.more;
+    }
+}
 // Everything that moves the picture, once a tick.
 void mapTick(mm::Scene& s) {
     MapState& m = g_map;
@@ -337,28 +373,29 @@ void mapTick(mm::Scene& s) {
     const bool back = !m.at || now - m.at > 1500;
     const float dt = back ? 0.f : static_cast<float>(now - m.at) / 1000.f;
     m.at = now, ++m.ticks;
-    const Ped p = me();
-    const Vehicle car = myVehicle();
+    const Ped p = meNow();
+    const Vehicle car = carNow();
     const Entity body = car.valid() ? Entity(car) : Entity(p);
     const Vector3 at = ENTITY::GET_ENTITY_COORDS(body, FALSE);
     if (!vinco::finite(at)) return;
     const float speed = ENTITY::GET_ENTITY_SPEED(body), kph = std::isfinite(speed) ? speed * 3.6f : 0.f;
     const float facing = headingDeg(body), yaw = CAM::GET_GAMEPLAY_CAM_ROT(2).z * (g_rotUnits == 1 ? 1.f : 57.29578f);
     static float ground = 0.f;  // the height of the road near you, for a flight
-    const bool flies = car.valid() && at.z - ground > 30.f && ENTITY::IS_ENTITY_IN_AIR(car) != FALSE;
-    if (!flies) ground = at.z;
+    const bool air = car.valid() && ENTITY::IS_ENTITY_IN_AIR(car) != FALSE;
+    if (!air) ground = at.z;  // only while something touches it: it went up with the aircraft before, and the map never saw a flight
+    const float height = at.z - ground;
 
     // The way it lies. A trembling hand does not make it tremble: less than a third of a pixel or of a degree is no movement.
     const bool northUp = g_mapTurns == 2, drives = car.valid() && !northUp;
-    float want = mm::metresFor(kph, car.valid(), flies, at.z - ground, now < m.wideUntil ? 4 : g_mapZoom, g_mapBySpeed);
-    if (now < m.wideUntil) want = std::min(want * 1.5f, 620.f);
+    mm::FollowNow moment{kph, car.valid(), air, height, -1.f, now < m.wideUntil};
+    if (g_nav.on && g_nav.haveRoute && !g_nav.offRoute && g_nav.turn >= 0 && !ridingNow()) moment.turnIn = g_nav.turnIn;
+    const float zoom = m.follow.of(moment, {g_mapZoom, g_mapOnFoot, g_mapBySpeed, g_mapToTurn, g_mapInAir}, dt, back || !g_motion);
     const float tilt = northUp || g_mapTilt == 0 || (g_mapTilt == 1 && !car.valid()) ? 0.f : 1.f, down = drives ? 0.36f : 0.f;
-    if (back || !g_motion) m.zoom = want, m.tilt = tilt, m.down = down;
-    else m.zoom = mm::toward(m.zoom, want, 1.7f, dt), m.tilt = mm::toward(m.tilt, tilt, 3.f, dt), m.down = mm::toward(m.down, down, 3.f, dt);
+    if (back || !g_motion) m.tilt = tilt, m.down = down;
+    else m.tilt = mm::toward(m.tilt, tilt, 3.f, dt), m.down = mm::toward(m.down, down, 3.f, dt);
     if (std::fabs(m.tilt - tilt) < 0.01f) m.tilt = tilt;
     if (std::fabs(m.down - down) < 0.004f) m.down = down;
-    if (std::fabs(m.zoom - want) < 0.5f) m.zoom = want;
-    m.view.metres = m.metres.of(m.zoom, m.zoom * 0.002f), m.view.tilt = m.tilt, m.view.down = m.down;
+    m.view.metres = m.metres.of(zoom, zoom * 0.002f), m.view.tilt = m.tilt, m.view.down = m.down;
     m.view.me = m.me.of(spotOf(at), m.view.metres * 0.0022f);
     m.view.up = northUp ? mm::Spot{0.f, 1.f} : wayOf(m.turn.of(g_mapTurns == 1 ? facing : yaw, 0.3f));
     s.view = m.view, s.facing = wayOf(m.body.of(facing, 0.6f)), s.seeing = wayOf(m.look.of(yaw, 0.6f));
@@ -399,8 +436,9 @@ void mapTick(mm::Scene& s) {
         goal.text = navDistance(g_nav.haveRoute ? g_nav.route : g_nav.straight);
         s.signs.push_back(goal);
     }
+    mapRoom(s, dt, back || !g_motion);
     mapRoute(s);
-    s.blue = (g_wa.stars > 0 || (g_mapPeople && PLAYER::GET_PLAYER_WANTED_LEVEL(p) > 0)) && (now / 380) % 2;
+    s.blue = (g_wa.stars > 0 || (g_mapPeople && g_mapHunted)) && (now / 380) % 2;
 
     // Names, four times a second.
     if (g_mapNames && !s.radar) {
@@ -439,7 +477,7 @@ void mapRings(mm::Scene& s) {
 void drawMinimap(bool preview) {
     if (!preview && (!g_minimap || g_open || screen() || g_widgetsHidden || !playing())) return;
     if (!preview) g_routeWantedAt = GetTickCount64();  // the navigation reads the route also with its banner off
-    if (!appear(W_MINIMAP, preview || g_minimap == 1 || myVehicle().valid())) return;
+    if (!appear(W_MINIMAP, preview || g_minimap == 1 || carNow().valid())) return;
     if (!preview) stir(W_MINIMAP);  // a map does not step back
     VH_PERF("map");
     float x, y, w, h;
@@ -482,14 +520,17 @@ void minimapRows(std::vector<MenuRow>& add) {
                             "The map leans away from you, so you see farther ahead. Not while north stays up."));
     add.push_back(oneOf("Minimap: zoom", &g_mapZoom, {"Closest", "Closer", "Normal", "Farther", "Farthest"}).explain(
                             "How much of the surroundings you see. Give this row a key in Settings to change it while you play."));
-    add.push_back(onOff("Minimap: zoom by speed", &g_mapBySpeed).explain("The faster you are, the farther you see. In the air it goes by the height as well."));
+    add.push_back(onOff("Minimap: zoom by speed", &g_mapBySpeed).explain("The faster you are, the farther you see. It changes slowly, and a short stop does not change it."));
+    add.push_back(onOff("Minimap: closer on foot", &g_mapOnFoot).explain("On foot the map comes closer: you see less far, but everything larger. OFF: as far as in a slow car."));
+    add.push_back(onOff("Minimap: closer before a turn", &g_mapToTurn).explain("At the wheel, some seconds before the next turn of your route, the map comes closer, and goes back after it. In testing."));
+    add.push_back(onOff("Minimap: wider in the air", &g_mapInAir).explain("In an aircraft: the higher you are, the farther you see. OFF: only by your speed."));
     add.push_back(buttonFor("Minimap: look around for 8 seconds", [] { g_map.wideUntil = GetTickCount64() + 8000; }).explain(
                             "Shows much more of the surroundings for a moment and then comes back by itself. Made for a key of its own."));
     add.push_back(oneOf("Minimap: people", &g_mapPeople, {"Nobody", "Who matters", "Everybody near"}).explain(
                             "Who matters: your guards and partner, whoever attacks you, and the police while they look for you. With Police sight on you also "
                             "see officers without a star, and where they look: red means that one sees you."));
     add.push_back(onOff("Minimap: vehicles", &g_mapCars).explain("Cars near you, lying as they stand. Police cars that are after you are shown without this row too."));
-    add.push_back(onOff("Minimap: markers of the mods", &g_mapMarks).explain("Jobs, dates, shops and whatever else the mods mark. The nearest six wait at the edge of the map with their distance."));
+    add.push_back(onOff("Minimap: markers of the mods", &g_mapMarks).explain("Jobs, dates, shops and whatever else the mods mark, while they lie on the map. Only what you marked yourself waits at its edge: your waypoint and the nearest five of your own markers, with their distance."));
     add.push_back(onOff("Minimap: next turn", &g_mapTurn).explain("The next turn of your route with its distance, at the edge of the map. Not while somebody else drives, and not while the Navigation widget is on: that one has it."));
     add.push_back(onOff("Minimap: higher and lower", &g_mapHeights).explain("A small arrow beside people and markers that are a floor or more above or below you."));
     add.push_back(onOff("Minimap: street names", &g_mapNames).explain("Names along the streets on the map."));

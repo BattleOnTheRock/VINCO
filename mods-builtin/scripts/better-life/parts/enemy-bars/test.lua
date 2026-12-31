@@ -154,6 +154,29 @@ T.case("in the game: raised hands are seen", function()
   vh.native("TASK::CLEAR_PED_TASKS", who, false, false)
 end)
 
+-- L6-30: with no bar on the screen every picture asked the game who you are, and every look around asked of every passer-by whether
+-- they are dead before it asked whether they fight. The names of people nobody tells of any more stayed while the names were off.
+T.case("what it asks the game while nobody fights", function()
+  field()
+  local asked, native = {}, T.need("_ENV").vh.native
+  T.fakeVh("native", function(name, ...) local k = name:match("::(.*)") asked[k] = (asked[k] or 0) + 1 return native(name, ...) end)
+  for i = 1, 8 do person("passer-by " .. i, {fights = false, far = 5.0 + i}) end
+  T.choose("Show over", 2)
+  T.wait(500) asked = {} T.wait(2000)
+  local looks = (asked.IS_PED_IN_COMBAT or 0) / 8
+  T.ok("it looks around, some times in two seconds", looks >= 3 and looks <= 7 and bars() == "none", looks .. " looks")
+  T.ok("you are looked up with each look, not in every picture", (asked.PLAYER_PED_ID or 0) <= looks + 1, (asked.PLAYER_PED_ID or 0) .. " times in two seconds")
+  T.ok("a passer-by: does he fight, was he hurt, and no more", (asked.IS_ENTITY_DEAD or 0) == 0 and asked.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY == asked.IS_PED_IN_COMBAT, (asked.IS_ENTITY_DEAD or 0) .. " times asked whether somebody is dead")
+  W.people[1].fights, W.people[2].fights, W.people[2].dead = true, true, true look()
+  T.ok("who fights gets a bar, a dead one none", bars() == "1", bars())
+  T.set("named", {})
+  for i = 1, 30 do T.emit("marked_person", {from = "bounty", who = "gone " .. i, name = "Somebody", kind = "target"}) end T.wait(100)
+  for _, w in pairs(T.need("named")) do w.at = vh.ticks() - 13000 end
+  T.emit("marked_person", {from = "bounty", who = "here", name = "Somebody", kind = "target"}) T.wait(100)
+  local kept = 0 for _ in pairs(T.need("named")) do kept = kept + 1 end
+  T.ok("names are off: who is no longer told of is forgotten all the same", kept == 1, kept .. " kept")
+end)
+
 T.case("killed, gone and far away", function()
   field()
   local e = person("enemy")
@@ -220,4 +243,23 @@ T.case("real people", function()
   T.ok("everyone near has a bar", tonumber(bars()) ~= nil and tonumber(bars()) > 0, bars() .. " bars, " .. #near .. " people")
   T.shot("everyone-near")
   T.look("the bars lie over the heads", "see the picture everyone-near")
+end)
+
+-- The part goes off with a bar on the screen (a load does the same, the bundle starts anew): no bar is drawn any more and the game is
+-- asked nothing; on again it shows what it showed. This way out had no test until 2026-12-26.
+T.case("the part goes off with a bar on the screen", function()
+  local function runs() return T.need("running", "@better-life/main.lua")["enemy-bars"] ~= nil end
+  local function turn(on) T.need("switchPart", "@better-life/main.lua")("enemy-bars", on) T.till(2000, function() return runs() == on end) T.wait(200) end
+  T.later(function() if not runs() then turn(true) end end)
+  field() person("fighter") look()
+  T.ok("a bar shows", bars() == "1" and #W.rects > 0, bars() .. ", " .. #W.rects .. " shapes")
+  local asked, native = 0, T.need("_ENV").vh.native
+  T.fakeVh("native", function(...) asked = asked + 1 return native(...) end)
+  turn(false)
+  asked, W.rects = 0, {}
+  T.wait(1000)
+  T.ok("off: nothing drawn, nothing asked", asked == 0 and #W.rects == 0, asked .. " asked, " .. #W.rects .. " drawn")
+  turn(true)
+  field() person("fighter") look()
+  T.ok("on again: the bar is back", bars() == "1" and #W.rects > 0, bars() .. ", " .. #W.rects .. " shapes")
 end)

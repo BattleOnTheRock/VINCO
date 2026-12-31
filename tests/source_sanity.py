@@ -109,4 +109,9 @@ for f in sorted(p for p in (root/'menu').rglob('*') if p.suffix in ('.cpp', '.h'
 for f in sorted(p for d in ('menu', 'hook', 'studio/src') for p in (root/d).rglob('*') if p.suffix in ('.cpp', '.h', '.inc')):
     for n, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
         assert not re.search(r'\.(?:generic_)?string\(\)', line), f'{f.name}:{n}: a path as narrow text throws in folders with other letters'
+# Whoever keeps the pad from the game has to understand it: until 2026-12-31 a question and the phone swallowed every button and knew none.
+for name in ('notes.inc', 'phone.inc', 'screens.inc'):
+    text = (root/'menu'/name).read_text(encoding='utf-8')
+    keys = text[text.index('bool onKey(int vk'):]
+    assert 'VH_BLOCK_PAD_NAV' in text and ('padAsKey(' in keys[:keys.index('\n}\n')] or 'case VK_GAMEPAD_B' in text), f'{name}: it takes the pad from the game and knows none of its buttons'
 print('source_sanity PASS: balanced C++ delimiters, cached catalog rendering, every program has its use, every test is built, no / behind a folder, no path as narrow text')

@@ -43,13 +43,14 @@ template <class Who> class Raised {
 public:
     static constexpr uint64_t kStart = 700;       // the task may need a moment to begin
     static constexpr uint64_t kEndless = 600000;  // "until told otherwise": ten minutes
-    static constexpr int kGame = 20000;           // the task itself stops here; a longer order is given to it as "for good" and ended by tick()
+    static constexpr int kGame = 20000;           // the task itself stops here, one "for good" too (measured on 2026-12-25: the hands came down after 20 s)
+    static constexpr uint64_t kAgain = 18500;     // so whoever has to hold them up longer is told again before that
     static constexpr size_t kMost = 32;
     struct One {
         Who who{};
         HandsWay way = HANDS_TASK;
         Who towards{};
-        uint64_t since = 0, until = 0;
+        uint64_t since = 0, until = 0, told = 0;  // told: when the game got the task last
         bool ran = false;
         int left(uint64_t now) const { return now < until ? static_cast<int>(until - now) : 0; }
     };
@@ -57,24 +58,31 @@ public:
     template <class Over> void add(const Who& w, HandsWay way, const Who& towards, int ms, uint64_t now, Over over) {
         drop(w, over);
         if (all_.size() >= kMost) { const One o = all_.front(); all_.erase(all_.begin()); over(o); }
-        all_.push_back({w, way, towards, now, now + (ms < 0 ? kEndless : static_cast<uint64_t>(ms)), false});
+        all_.push_back({w, way, towards, now, now + (ms < 0 ? kEndless : static_cast<uint64_t>(ms)), now, false});
     }
     template <class Over> void drop(const Who& w, Over over) {
         for (size_t i = all_.size(); i-- > 0;)
             if (all_[i].who == w) { const One o = all_[i]; all_.erase(all_.begin() + static_cast<std::ptrdiff_t>(i)); over(o); }
     }
     // runs(one): their task runs. over(one): it is over, by the clock or because the task ended; one.ran is false when it never began.
-    template <class Runs, class Over> void tick(uint64_t now, Runs runs, Over over) {
-        std::vector<One> done;
+    // again(one): give them the task once more, the game would end it soon.
+    template <class Runs, class Over> void tick(uint64_t now, Runs runs, Over over) { tick(now, runs, over, [](const One&) {}); }
+    template <class Runs, class Over, class Again> void tick(uint64_t now, Runs runs, Over over, Again again) {
+        std::vector<One> done, more;
         for (size_t i = 0; i < all_.size();) {
             One& o = all_[i];
             const bool on = runs(o);
             o.ran |= on;
-            if (now < o.until && (on || (!o.ran && now - o.since < kStart))) { ++i; continue; }
+            if (now < o.until && (on || (!o.ran && now - o.since < kStart))) {
+                if (on && o.way == HANDS_VALUE && now - o.told >= kAgain && o.left(now) > kGame - static_cast<int>(kAgain)) o.told = now, more.push_back(o);
+                ++i;
+                continue;
+            }
             done.push_back(o);
             all_.erase(all_.begin() + static_cast<std::ptrdiff_t>(i));
         }
         for (const One& o : done) over(o);
+        for (const One& o : more) again(o);
     }
     size_t count() const { return all_.size(); }
 
@@ -112,6 +120,75 @@ public:
 
 private:
     struct One { Who who{}; uint64_t since = 0; };
+    std::vector<One> all_;
+};
+
+// Who was told to get into a vehicle and is seen in: on 2026-12-25 somebody made by a mod did not take one step for five orders in a row, and
+// twenty mods wait for such a person. Nothing happens as long as they move or are getting in. Who stands still walks up to it, who stands
+// still beside it is put onto the seat. A seat that is taken is never cleared, and a vehicle that rolls is left alone.
+template <class Who> class Boarders {
+public:
+    static constexpr uint64_t kPatience = 3500;  // standing still for so long: the order did nothing
+    static constexpr uint64_t kLongest = 30000;
+    static constexpr float kReach = 4.5f, kFar = 60.f, kStep = 0.7f;  // metres: from the middle of the vehicle, walked at most, and what counts as a step
+    static constexpr size_t kMost = 24;
+    struct One {
+        Who who{}, car{};
+        int seat = 0;
+        uint64_t since = 0, moved = 0;  // moved: the last step seen
+        float x = 0.f, y = 0.f;         // where that was
+        bool placed = false, walks = false;
+    };
+    struct Seen {
+        bool there = false, in = false;      // both exist and the person lives; they sit in a vehicle
+        bool entering = false;               // the game says they are getting in, or they lie on the ground
+        bool free = false, stands = false;   // the seat, the vehicle
+        float x = 0.f, y = 0.f, away = 0.f;  // where they are, metres to the vehicle
+    };
+    void add(const Who& w, const Who& car, int seat, uint64_t now) {
+        for (One& o : all_)
+            if (o.who == w && o.car == car && o.seat == seat) {  // said again: the walk is over with it, so it goes on at once
+                if (o.walks) o.moved = now > kPatience ? now - kPatience : 0;
+                return;
+            }
+        drop(w);
+        if (all_.size() >= kMost) all_.erase(all_.begin());
+        One o;
+        o.who = w, o.car = car, o.seat = seat, o.since = o.moved = now;
+        all_.push_back(o);
+    }
+    void drop(const Who& w) {
+        for (size_t i = all_.size(); i-- > 0;)
+            if (all_[i].who == w) all_.erase(all_.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    // look(one) -> Seen; walk(one): up to the vehicle; sit(one): onto the seat, after which they are done.
+    template <class Look, class Walk, class Sit> void tick(uint64_t now, Look look, Walk walk, Sit sit) {
+        std::vector<One> up, in;
+        for (size_t i = 0; i < all_.size();) {
+            One& o = all_[i];
+            const Seen s = look(o);
+            bool over = !s.there || s.in || now - o.since > kLongest;
+            if (!over) {
+                const float dx = s.x - o.x, dy = s.y - o.y;
+                if (!o.placed || s.entering || dx * dx + dy * dy >= kStep * kStep) {
+                    if (o.placed) o.moved = now;
+                    o.x = s.x, o.y = s.y, o.placed = true;
+                }
+                if (now - o.moved >= kPatience && s.free && s.stands) {
+                    if (s.away <= kReach) in.push_back(o), over = true;
+                    else if (s.away <= kFar) o.moved = now, o.walks = true, up.push_back(o);
+                    else over = true;
+                }
+            }
+            if (over) all_.erase(all_.begin() + static_cast<std::ptrdiff_t>(i));
+            else ++i;
+        }
+        for (const One& o : up) walk(o);
+        for (const One& o : in) sit(o);
+    }
+    size_t count() const { return all_.size(); }
+
+private:
     std::vector<One> all_;
 };
 }  // namespace vhpeds

@@ -61,11 +61,30 @@ local function fmtTime(ms)
 end
 
 local book = load(vh.read_file("logbook.lua"), "=logbook")()(vh, {n = n, cfg = cfg, dist = fmtDist, time = fmtTime})
-vh.on("player_spawned", book.drop)
+-- A load: that drive did not happen. The other one of the two: the drive is theirs and is written into their book first, without a word
+-- (until 2026-12-26 it was dropped here before the book saw who is played).
+vh.on("player_spawned", function() book.turn() book.drop() end)
 
 -- The trip: four times a second, only while moving in a vehicle.
 local last = vh.ticks()
 local speedNow, inCar = 0, false
+-- What the Simple look writes. Built here, four times a second with the speed it shows: the frame only draws it (until 2026-12-26 every
+-- picture asked the menu for its units up to five times and put the same words together anew).
+local lines
+local function words()
+  lines = nil
+  if not canDraw or riding or not simple() or not (inCar or cfg.onFoot) then return end
+  if vh.has("shown") and vh.shown("speed") then return end      -- the menu's speedometer is on: never two
+  local num, unit = fmtSpeed(speedNow)
+  lines = {num, unit}
+  if cfg.trip and inCar then
+    local avg = trip.ms > 0 and trip.m / (trip.ms / 1000) or 0
+    local a, au = fmtSpeed(avg)
+    local t, tu = fmtSpeed(trip.top)
+    lines[3] = fmtDist(trip.m) .. "   " .. fmtTime(trip.ms)
+    lines[4] = "avg " .. a .. " " .. au .. "   top " .. t .. " " .. tu
+  end
+end
 vh.every(250, function()
   local now = vh.ticks()
   local dt = math.min(now - last, 1000)
@@ -80,6 +99,7 @@ vh.every(250, function()
     trip.ms = trip.ms + dt
     if speedNow > trip.top then trip.top = speedNow end
   end
+  words()
 end)
 local kept = trip.m
 vh.every(15000, function() if trip.m ~= kept then kept = trip.m; vh.store.set("trip", trip) end end)
@@ -87,19 +107,15 @@ vh.every(15000, function() if trip.m ~= kept then kept = trip.m; vh.store.set("t
 local PLACE = {{0.985, 0.90}, {0.985, 0.08}, {0.5, 0.93}}   -- bottom right, top right, bottom centre
 if canDraw then
   vh.on_frame(function()
-    if riding or not simple() or not (inCar or cfg.onFoot) then return end
-    if vh.has("shown") and vh.shown("speed") then return end      -- the menu's speedometer is on: never two
+    local l = lines
+    if not l then return end
     local p = PLACE[cfg.place] or PLACE[1]
     local align = cfg.place == 3 and 1 or 2
-    local num, unit = fmtSpeed(speedNow)
-    vh.draw_text(num, p[1], p[2] - 0.045, 0.055, 0xF2F2F7FF, align)
-    vh.draw_text(unit, p[1], p[2] + 0.012, 0.018, 0xB8BEC9FF, align)
-    if cfg.trip and inCar then
-      local avg = trip.ms > 0 and trip.m / (trip.ms / 1000) or 0
-      local a, au = fmtSpeed(avg)
-      local t, tu = fmtSpeed(trip.top)
-      vh.draw_text(fmtDist(trip.m) .. "   " .. fmtTime(trip.ms), p[1], p[2] + 0.034, 0.016, 0x8FF0D0FF, align)
-      vh.draw_text("avg " .. a .. " " .. au .. "   top " .. t .. " " .. tu, p[1], p[2] + 0.052, 0.014, 0xB8BEC9FF, align)
+    vh.draw_text(l[1], p[1], p[2] - 0.045, 0.055, 0xF2F2F7FF, align)
+    vh.draw_text(l[2], p[1], p[2] + 0.012, 0.018, 0xB8BEC9FF, align)
+    if l[3] then
+      vh.draw_text(l[3], p[1], p[2] + 0.034, 0.016, 0x8FF0D0FF, align)
+      vh.draw_text(l[4], p[1], p[2] + 0.052, 0.014, 0xB8BEC9FF, align)
     end
   end)
 end
@@ -128,21 +144,22 @@ if page.status then
   page:status("This drive", function() local c = book.now(); return c and fmtDist(c.m) .. " from " .. c.from .. (c.work and ", work" or "") or "-" end)
   page:status("The last drive", function() local b = book.first(); return b and book.line(b) .. ", " .. fmtDist(b.m) .. ", " .. (b.work and "work" or "private") or "none yet" end)
   page:status("Today", function() return fmtDist(book.sum()) .. ", " .. fmtDist(book.sum("work")) .. " of it for work" end)
+  page:status("The last 7 days", function() local w = book.week(); return fmtDist(w.all) .. ", " .. fmtDist(w.work) .. " of it for work" end)
   page:status("This car in all", function() local v = car(); return v and fmtDist(book.total(v)) or "-" end)
 end
 page:action("The last drive: private or work", function()
   local b = book.flip(1)
   vh.notify(b and (b.work and "Written down as work: " or "Written down as private: ") .. book.line(b) or "No drive is written down yet")
 end)
-if page.help then page:help("A drive during a job is work by itself.") end
+if page.help then page:help("A drive during a job is work by itself. Work drives lower the tax in Economy.") end
 if not canDraw then page:info("This menu cannot draw for mods: only the trip values on this page work.") end
 
 if not hosted then cfg.look = 2 end
-apply()
-if vh.has("on_stop") then
+if vh.has("on_stop") then                         -- before the first row is touched
   vh.on_stop(function()
     book.stop()
     vh.store.set("trip", trip)
     menuBack()
   end)
 end
+apply()

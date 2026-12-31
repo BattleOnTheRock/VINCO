@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <deque>
 #include <unordered_map>
+#include "../fault_guard.h"
 #include "../host.h"
 #include "image.h"
 
@@ -104,7 +105,7 @@ bool ask(uint32_t hash, std::string& out) {  // false: names are off
                           sizeof buffer, &fault);
     g_spent += clockNow() - began, --g_left;
     if (got == kFault) {
-        g_off = true;
+        g_off = true, ::vhfault::guard(::vhfault::Guard::gameTexts);
         char line[160];
         snprintf(line, sizeof line, "VINCO: names from the game: fault 0x%08lX at text 0x%08X, the lock was given back - off for this session", fault, hash);
         host::logLine(line);

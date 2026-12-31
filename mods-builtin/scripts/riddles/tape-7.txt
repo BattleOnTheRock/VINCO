@@ -1,0 +1,37 @@
+# A riddle of Strange Leonida (VINCO, PolyForm Noncommercial 1.0.0). Our own invention: nothing in here is a secret of the game.
+# It gives everything away. Play first, read later. howto.txt says how to write one.
+story: Tape 7: Eighty-eight without a room
+about: Something that belongs into a parlour stands where no parlour is.
+author: VINCO
+minutes: 20
+call: dora, My mother wanted me to learn it. I learned to talk instead. Somebody else gave his up, and he gave it up very thoroughly.
+
+person dora: Dora Quill, old_woman
+
+place keys: map Piano
+
+clue word: The seventh card says: FIRST
+clue tune: On the lid stands: For Dora, who never came back. H. V.
+
+[riddle]
+find keys, 45 m
+  Eighty-eight teeth, black and white, and the crabs do the biting. The tide is the only pupil it has left. You find it where the city can be seen from the wrong side.
+  hint: Black and white teeth: you play on them.
+  hint: A piano, out in the bay between Vice City and the beach.
+  finds: word
+  next: play
+
+[play]
+choose
+  The card lies dry in a jar under the strings. One key still works. It is a low one.
+  - Press it -> tone
+  - Look at the lid -> lid, clue tune
+
+[tone]
+end
+  The note stays over the water for longer than it should. Somewhere a dog answers. On the card stands one word: FIRST.
+
+[lid]
+end
+  Somebody carved a line into the lid, carefully, with time. On the card stands one word: FIRST.
+  keep: lid

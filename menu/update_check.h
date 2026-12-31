@@ -2,6 +2,8 @@
 // public release list (api.github.com/repos/BattleOnTheRock/VINCO/releases) only when the player switched the check on
 // or asked for it; it reads the version names, says when a newer one is out and opens nothing, downloads nothing and
 // installs nothing. No data about the player is sent: a plain GET with a generic user agent.
+// What comes back is a stranger's text until it is read: a name that is not written like a version of ours is no release (plainTag), so
+// nothing else of an answer ever reaches the screen or the log.
 #pragma once
 #include <algorithm>
 #include <cstdlib>
@@ -30,6 +32,22 @@ inline long versionNumber(const std::string& tag) {
     return parts[0] << 16 | parts[1] << 8 | parts[2];
 }
 
+// "v1.0.0", "1.2.3-preview-alpha", "v0.9.2-beta.1": three numbers with dots, then at most 24 letters, digits, dots and hyphens behind a
+// hyphen. The name is shown to the player and written into the log as it comes. So nothing else is one: no blank, no sentence, no address,
+// no second line, nothing long. (versionNumber alone takes "9.9.9 is out, get it at ..." for 9.9.9.)
+inline bool plainTag(std::string_view tag) {
+    size_t at = !tag.empty() && (tag[0] == 'v' || tag[0] == 'V') ? 1 : 0;
+    for (int part = 0; part < 3; ++part) {
+        const size_t from = at;
+        while (at < tag.size() && tag[at] >= '0' && tag[at] <= '9') ++at;
+        if (at == from || at - from > 3) return false;
+        if (part < 2 && (at >= tag.size() || tag[at++] != '.')) return false;
+    }
+    if (at == tag.size()) return true;
+    if (tag[at++] != '-' || at == tag.size() || tag.size() - at > 24) return false;
+    return std::all_of(tag.begin() + static_cast<std::ptrdiff_t>(at), tag.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '-'; });
+}
+
 // One value of the release list: the first "KEY": between AT and END, then the text between the quotes, or the bare word (true, a number)
 // up to the next comma or bracket. "" when the key is not there or no quote closes before END. Tag names hold no escapes.
 inline std::string field(const std::string& json, size_t at, size_t end, const char* key) {
@@ -48,7 +66,7 @@ inline std::string field(const std::string& json, size_t at, size_t end, const c
     return std::string(word);
 }
 // GitHub's release list: each release has "tag_name", then "draft" and "prerelease". Strings in the list are escaped,
-// so a quoted key can only be a real key. Releases are taken in order, at most 30.
+// so a quoted key can only be a real key. Releases are taken in order, at most 30; one whose name is no plainTag is left out.
 inline std::vector<Release> parseReleases(const std::string& json) {
     std::vector<Release> out;
     size_t at = 0;
@@ -61,7 +79,7 @@ inline std::vector<Release> parseReleases(const std::string& json) {
         r.tag = field(json, tag, next, "tag_name");
         r.draft = field(json, tag, next, "draft") == "true";
         r.prerelease = field(json, tag, next, "prerelease") == "true";
-        if (!r.tag.empty()) out.push_back(r);
+        if (plainTag(r.tag)) out.push_back(r);
         at = next;
     }
     return out;

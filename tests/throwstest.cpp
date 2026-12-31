@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -126,6 +127,7 @@ struct World {
     float strength = 0, howLong = 0;
     std::string log, notes;
     int asked = 0;  // the function that knocks somebody over
+    std::set<uint64_t> story;  // of the story or of a mission, as the menu says it of them
 } g;
 float number(uint64_t c) {
     float f;
@@ -175,6 +177,7 @@ Ped me() { return thing(1); }
 Vehicle myVehicle() { return g.car; }
 Entity mover() { return g.car.valid() ? g.car : me(); }
 Ped otherCharacter() { return thing(2); }
+bool ofStory(const Ped& p) { return g.story.count(p.b) != 0; }
 void placeAt(Entity, Vector3) {}
 float distanceBetween(const Vector3& a, const Vector3& b) { return people::metresBetween(a, b); }
 bool alivePed(const Ped& p) { return g.all.count(p.b) && !g.all[p.b].dead; }
@@ -258,6 +261,20 @@ void inTheGame() {
     int flying = 0;
     for (uint64_t n = 0; n < 160; ++n) flying += throwEntity(thing(20 + n), at(1, 0));
     check("the menu's name: no room for one more: no", flying == 160 && !throwEntity(thing(180), at(1, 0)));
+    check("the menu's name: ... and that is the reason a mod hears", std::string(notThrown(thing(180))) == "busy");
+
+    // vh.throw leaves the story alone: somebody of it, and a car one of them sits in. The mods asked for each themselves before.
+    fresh();
+    g.story = {10, 16};
+    g.all[10].at = at(1, 0), g.all[11].at = at(2, 0), g.all[12].vehicle = true, g.all[12].driver = 16, g.all[14].vehicle = true, g.all[14].driver = 11, g.all[16].rides = true;
+    check("a mod: nobody of the story, nor the car one of them drives; a stranger and their car: yes",
+          !throwEntity(thing(10), at(1, 0)) && !throwEntity(thing(12), at(1, 0)) && throwEntity(thing(11), at(1, 0)) && throwEntity(thing(14), at(1, 0)) && !g.all[10].knocked && !g.all[12].woken);
+    check("a mod hears why not: story", std::string(notThrown(thing(10))) == "story" && std::string(notThrown(thing(12))) == "story", notThrown(thing(12)));
+    check("the menu's own throw is as it was", people::mayBeThrown(thing(10)) && people::mayBeThrown(thing(12)));
+    g.all[13].rides = true, g.all[17].human = false, g.all[18].dead = true, g.all[19].at = at(0, 90), g.all[20].vehicle = true, g.all[20].driver = 2, g.car = thing(21), g.all[21].vehicle = true;
+    const auto why = [](uint64_t n) { return std::string(notThrown(thing(n))); };
+    check("the other reasons, each in a word", why(1) == "yours" && why(21) == "yours" && why(2) == "story" && why(20) == "story" && why(13) == "seated" && why(17) == "animal" && why(18) == "dead" && why(19) == "far" && why(99) == "gone" && std::string(notThrown(Entity{})) == "gone",
+          why(1) + " " + why(21) + " " + why(2) + " " + why(20) + " " + why(13) + " " + why(17) + " " + why(18) + " " + why(19) + " " + why(99));
 
     fresh();
     g.all[10].at = at(5, 0), g.all[11].at = at(18, 0), g.all[12].at = at(3, 3), g.all[12].human = false;

@@ -8,7 +8,8 @@ struct CityRun {
     int health = 0, minute = 0;
     int64_t cash = 0;
     Vector3 from{};
-    ULONGLONG sat = 0, tried = 0;  // on a real bus since, tried to get on
+    ULONGLONG sat = 0, tried = 0, hint = 0, stood = 0;  // on a real bus since, tried to get on, the hint to get on was used, the bus stands there since
+    bool bus = false;
 } g_city;
 const char* const kCityApp = "better-life:city-services.city";
 const char* const kDocsApp = "better-life:phone.docs";
@@ -100,7 +101,7 @@ void addCity() {
         if (!why.empty()) result(why == "not on the page" ? FAIL : SKIP, "City: a ride", why);
     });
     // Since 2026-12-24 a real bus comes for you: the test gets on when it stands there. Without one the picture goes dark and you are there.
-    add("city: on the way", cityWait(215000), [](ULONGLONG ms) {
+    add("city: on the way", cityWait(335000), [](ULONGLONG ms) {
         const ULONGLONG t = ms / cityWait(1);
         if (!g_city.rode) return true;
         const Vector3 at = ENTITY::GET_ENTITY_COORDS(me(), FALSE);
@@ -110,19 +111,36 @@ void addCity() {
         if (aboard && !g_city.sat) g_city.sat = std::max<ULONGLONG>(t, 1), line(fmt("city: on the bus after %.0f s", static_cast<double>(t) / 1000.0));
         if (!aboard && !g_city.sat && t > g_city.tried + 1000) {
             g_city.tried = t;
-            std::vector<Entity> cars;
-            g_luaGame.nearbyVehicles(25.f, 32, &cars);
-            for (const Entity& v : cars) {
-                const std::string model = vehicleModelName(ENTITY::GET_ENTITY_MODEL(v));
-                if ((model == "bus2" || model == "airbus" || model == "rentalbus" || model == "coach") && ENTITY::GET_ENTITY_SPEED(v) < 0.3f) { PED::SET_PED_INTO_VEHICLE(me(), v, 1); break; }
-            }
+            // As a player does it: with the mod's own hint. Only 20 s after that has brought nothing you are put onto a seat. The bus is looked for among what
+            // Better Life has made: on 2026-12-28 it stood 12 m away for a minute, and the list of the cars nearby did not lead to it.
+            for (const vhnote::Prompt& p : vhpanels::g_notes.prompts())
+                if (!g_city.hint && p.near_ && p.use && p.text == "Get on the bus") {
+                    g_city.hint = t, line(fmt("city: the hint \"Get on the bus\" is used, %.1f m", p.dist));
+                    const auto use = p.use;
+                    use();
+                    break;
+                }
+            if (const size_t i = modNumber(kLifeFolder); i != SIZE_MAX)
+                for (const Entity& e : g_lua.mods()[i]->spawned) {
+                    if (!e.valid() || !ENTITY::DOES_ENTITY_EXIST(e) || !ENTITY::IS_ENTITY_A_VEHICLE(e)) continue;
+                    const std::string model = vehicleModelName(ENTITY::GET_ENTITY_MODEL(e));
+                    if (model != "bus2" && model != "airbus" && model != "rentalbus" && model != "coach") continue;
+                    const float away = distanceBetween(ENTITY::GET_ENTITY_COORDS(e, FALSE), at);
+                    if (away > 25.f || ENTITY::GET_ENTITY_SPEED(e) > 0.3f) break;
+                    if (!std::exchange(g_city.bus, true)) g_city.stood = t, line(fmt("city: the bus stands %.1f m away", away));
+                    if (t > std::max(g_city.hint, g_city.stood) + 20000) line("city: put onto a seat of the bus by the test"), PED::SET_PED_INTO_VEHICLE(me(), e, 1);
+                    break;
+                }
         }
-        if (t < 6000 || (t < 213000 && (off > 150.f || aboard || (!g_city.sat && moved < 3)))) return false;
-        g_z0 = at.z;
+        if (t < 6000 || (t < 333000 && (off > 150.f || aboard || (!g_city.sat && moved < 3)))) return false;
+        g_z0 = at.z;  // a reward of another part on the way (a car thief, $105) is no fault: only more than the ticket is
         const int64_t paid = g_city.cash - cashNow();
-        result(off <= 150.f && !aboard && moved <= 25 && paid >= 0 && paid <= 3 ? PASS : FAIL, "City: a ride from Downtown to the Arts Center",
+        // The short way moves the clock by a few minutes. A real ride takes as long as it takes: about a minute of the clock every two seconds
+        // (2026-12-28: 303 s, 146 minutes, and the test called it a fault).
+        const int most = 25 + (g_city.sat ? static_cast<int>(t / 2000) : 0);
+        result(off <= 150.f && !aboard && moved <= most && paid <= 3 ? PASS : FAIL, "City: a ride from Downtown to the Arts Center",
                fmt("%s, arrived %.0f m from the station at %.1f %.1f %.1f after %.1f s, the clock went on %d minutes, paid $%lld",
-                   g_city.sat ? fmt("on a real bus after %.0f s", static_cast<double>(g_city.sat) / 1000.0).c_str() : "no bus came, the short way", off, at.x, at.y, at.z,
+                   g_city.sat ? fmt("on a real bus after %.0f s", static_cast<double>(g_city.sat) / 1000.0).c_str() : g_city.bus ? "a bus came, but you did not get on" : "no bus came, the short way", off, at.x, at.y, at.z,
                    static_cast<double>(t) / 1000.0, moved, static_cast<long long>(paid)));
         return true;
     });
@@ -157,9 +175,16 @@ void addCity() {
         if (!g_city.called) return true;
         const Ped p = me();
         const int now = ENTITY::GET_ENTITY_HEALTH(p), max = std::max(1, ENTITY::GET_ENTITY_MAX_HEALTH(p, FALSE));
+        // The game heals you slowly by itself: in four minutes that alone reaches 55 %, and until 2026-12-26 it counted as the ambulance's
+        // help. A jump of more than a twentieth from one tick to the next is somebody's help (the rule of rescue_probe.inc).
+        static int last = 0;
+        static bool jump = false;
+        if (ms == 0) last = now, jump = false;
+        jump = jump || now - last > max / 20, last = now;
         const bool better = now >= max * 55 / 100;
         if (!better && t < 248000) return false;  // a real ambulance needs its time
-        result(better ? PASS : FAIL, "City: an ambulance helps", fmt("health %d of %d after %.0f s", now, max, static_cast<double>(t) / 1000.0));
+        result(!better ? FAIL : jump ? PASS : LOOK, "City: an ambulance helps",
+               fmt("health %d of %d after %.0f s", now, max, static_cast<double>(t) / 1000.0) + (better && !jump ? ": it rose slowly, as the game's own healing does; the picture says whether paramedics came" : ""));
         return true;
     });
     wait(cityWait(3500), "city: it leaves");

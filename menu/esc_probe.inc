@@ -10,6 +10,8 @@
 #define VH_IN " \xE2\x80\xBA "
 namespace vhrt {
 const char* const kEscRow = "Menu" VH_IN "VINC\xC3\x98 pause menu";
+const char* const kEscLookRow = "Menu" VH_IN "Look of the pause page";
+const char* const kEscSolidRow = "Menu" VH_IN "How solid the pause page is";
 const char* const kSilentRow = "Menu" VH_IN "Silent while loading";
 struct {
     bool set = false;
@@ -185,6 +187,18 @@ void escSession() {
     for (const int e : {static_cast<int>(E_SAVE), static_cast<int>(E_LOAD), static_cast<int>(E_MENU), static_cast<int>(E_LIBRARY), static_cast<int>(E_GAME)}) escGo(P_HOME, e), escPicture(std::string("home, ") + (e == E_MENU ? "our menu" : kEntry[e].name));
     escGo(P_SETTINGS, E_SETTINGS, GAME), escPicture("settings, the game's side");
     escGo(P_SETTINGS, E_SETTINGS, OURS), escPicture("settings, our side");
+    // the looks, and what the game draws behind the see-through one: at 0 % nothing but the patches behind the words is over it. Only
+    // the page's thread looks at the two values; the rows get their own back in putBackEscRows().
+    escGo(P_HOME, E_CONTINUE);
+    for (const int solid : {0, 4, 10}) vhesc::g_solid = solid, escWait(200), escPicture(fmt("see-through, the ground at %d %%", solid * 10));
+    vhesc::g_solid = 7, vhesc::g_look = BEFORE;
+    const bool before2 = escUntil(1500, [] { return escShown().look == BEFORE; });
+    escPicture("as before, home");
+    escGo(P_SETTINGS, E_SETTINGS, OURS), escPicture("as before, settings");
+    vhesc::g_look = OPEN_LOOK;
+    const bool open2 = escUntil(1500, [] { return escShown().look == OPEN_LOOK; });
+    escTell(before2 && open2 ? PASS : FAIL, "both looks, while the page is up", before2 && open2 ? "as before, and see-through again" : "the page did not take the look");
+    escTell(LOOK, "what the game shows behind the page", "the picture \"see-through, the ground at 0 %\": is the world there, standing still, and does the game's own pause menu show through?");
     const State s = escShown();
     std::string left;
     for (size_t i = 0; i < std::size(vhesc::kPicks); ++i)
@@ -276,12 +290,13 @@ void escWorkerStop() {
     if (g_escRun.worker.joinable()) g_escRun.worker.join();
     g_escWatchHud = 0, g_escCloseMenu = false;
 }
+void putBackEscRows() { putBack(kEscRow), putBack(kEscLookRow), putBack(kEscSolidRow); }
 void escEnd() {
     if (g_escRun.key) sendKey(static_cast<WORD>(g_escRun.key), false), g_escRun.key = 0;
     if (g_escRun.silentSet) vhsound::said(vhquiet::NONE), putBack(kSilentRow), g_escRun.silentSet = false;
     if (!g_escRun.set) return;
     escWorkerStop();
-    putBack(kEscRow);
+    putBackEscRows();
     g_escRun.set = false;
 }
 void addEsc() {
@@ -407,6 +422,8 @@ void addEsc() {
         g_escRun.minutes = CLOCK::GET_CLOCK_HOURS() * 60 + CLOCK::GET_CLOCK_MINUTES();
         g_escRun.hudTicks = g_escRun.hudUp = g_escRun.pageTicks = g_escRun.oursUp = 0;
         if (!press(kEscRow, 1)) result(FAIL, "Pause menu: its row", "not found in SETTINGS > Menu");
+        const bool look = press(kEscLookRow, vhescui::OPEN_LOOK), solid = press(kEscSolidRow, 7);
+        result(look && solid ? PASS : FAIL, "Pause menu: the rows for its look", look && solid ? "found, see-through at 70 %" : "not found in SETTINGS > Menu");
     });
     wait(3500, "the page reads its rows");
     add("pause menu: hands off, it opens by itself", 150000, [](ULONGLONG t) {
@@ -448,7 +465,7 @@ void addEsc() {
         if (!g_hideGameHud) result(SKIP, "Pause menu: the game's display stays away", "\"Hide the game's HUD\" is off");
         else result(!g_escRun.hudTicks ? SKIP : g_escRun.hudUp > 1 ? FAIL : PASS, "Pause menu: the game's display stays away", fmt("drawn in %d of %d frames after the page closed", g_escRun.hudUp, g_escRun.hudTicks));
         result(!g_escRun.pageTicks ? SKIP : g_escRun.oursUp ? FAIL : PASS, "Pause menu: no widget of ours over it", fmt("drawn in %d of %d frames while the page was up", g_escRun.oursUp, g_escRun.pageTicks));
-        putBack(kEscRow);
+        putBackEscRows();
         g_escRun.set = false;
     });
     add("pause menu: the keys are the game's again", 6000, [](ULONGLONG t) {

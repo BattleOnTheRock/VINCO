@@ -145,7 +145,7 @@ static void folders() {
     check("nothing outside the folder", refused(r, L"..\\outside.wav") != nullptr && refused(r, (t.path() / "outside.wav").native()) != nullptr);
     if (CreateSymbolicLinkW((r / "link.wav").c_str(), (t.path() / "outside.wav").c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)) {
         check("a link to a file outside is left out", Scan(r, stop).run("Mine").songs == 4 && refused(r, L"link.wav") != nullptr);
-    } else check("(this PC makes no links without rights: not tried)", true);
+    } else std::puts("not run: a link to a file outside (this PC makes no links without rights)");  // no check: what was not tried has not passed
 }
 static void plays() {
     const TempFolder t("radio-plays");
@@ -218,6 +218,50 @@ static void stations() {
     check("a better folder and it plays", until([] { return heard(700) || heard(1100); }));
     p.stop(1500);
 }
+static void goesOn() {  // where a station was left
+    const TempFolder t("radio-goes-on");
+    const fs::path r = t.path() / "radio";
+    // each second of the long one has a tone of its own: what is heard says where it is
+    std::string all = wav(0, 60);
+    for (int s = 0; s < 60; ++s) {
+        const std::string part = wav(300 + 50 * s, 1).substr(44);
+        std::copy(part.begin(), part.end(), all.begin() + 44 + static_cast<std::ptrdiff_t>(s) * static_cast<std::ptrdiff_t>(part.size()));
+    }
+    put(r / "Day" / "a.wav", wav(200, 60)), put(r / "Day" / "b.wav", all), put(r / "Night" / "c.wav", wav(250, 60));
+    const auto hz = [](int second) { return 300.0 + 50.0 * second; };
+    fresh();
+    Player p(host({}));
+    Wish w = wish(r);
+    w.station = "Day", w.song = "Day\\b.wav", w.from = 30;
+    p.start(w), p.aim(loud(false));
+    check("before a sound it says where it will go on", until([&] { return p.now().song == "Day\\b.wav" && std::fabs(p.now().at - 30) < 0.01; }), [&] { return std::to_string(p.now().at); });
+    p.aim(loud());
+    check("the song goes on at its second", until([&] { return heard(hz(30)) || heard(hz(31)); }, 1900) && p.now().at >= 30 && p.now().at < 32.5, [&] { return std::to_string(p.now().at); });
+    p.readAgain();
+    Sleep(300);
+    check("the folder read again: it goes on, too", until([&] { return p.now().doing == Doing::playing && !p.now().still && p.now().at > 30.2 && p.now().song == "Day\\b.wav"; }) && p.now().at < 40, [&] { return std::to_string(p.now().at); });
+    w.station = "Night", w.song.clear(), w.from = 0;
+    p.wish(w);
+    check("another station begins at the front", until([&] { return heard(250) && p.now().station == "Night"; }) && p.now().at < 3);
+    w.station = "Day", w.song = "Day\\b.wav", w.from = 45;
+    p.wish(w);
+    check("and back: at the second it was left", until([&] { return heard(hz(45)) || heard(hz(46)); }) && p.now().at >= 45 && p.now().at < 48, [&] { return std::to_string(p.now().at); });
+    p.step(-1);
+    check("back: the beginning of the song", until([&] { return heard(hz(0)) || heard(hz(1)); }) && p.now().at < 3, [&] { return std::to_string(p.now().at); });
+    p.step(1);
+    check("the next one begins at the front", until([&] { return heard(200); }) && p.now().at < 3, [&] { return std::to_string(p.now().at); });
+    p.stop(1500);
+    fresh();
+    w.from = 55;
+    p.start(w), p.aim(loud());
+    check("next to nothing left: from the beginning", until([&] { return heard(hz(0)) || heard(hz(1)); }));
+    p.stop(1500);
+    fresh();
+    w.song = "Day\\gone.wav", w.from = 30;
+    p.start(w), p.aim(loud());
+    check("the song is not there any more: another one, from its beginning", until([&] { return heard(200) || heard(hz(0)) || heard(hz(1)); }) && p.now().at < 3);
+    p.stop(1500);
+}
 static void suspects() {  // a song that ended the game while it was opened
     const TempFolder t("radio-suspects");
     const fs::path r = t.path() / "radio", marker = t.path() / "marker.txt";
@@ -264,6 +308,13 @@ static void codecs() {
         check(std::string(c.name) + " written by Windows is played", until([&] { return heard(c.hertz) && std::fabs(p.now().length - 3) < 0.4; }), [&] { return std::to_string(p.now().length) + " s; " + allLogged(); });
         const bool over = p.stop(1500);
         check(std::string(c.name) + ": closed", over && until([&] { return deletable(r / c.file); }, 2000), over ? "still open" : "not over in time");  // a virus scanner may look at a new file for a moment
+        if (!encode(r / c.file, c.kind, c.container, c.hertz, 30)) continue;
+        fresh();
+        Wish later = wish(r);
+        later.song = fs::path(c.file).string(), later.from = 12;
+        p.start(later), p.aim(loud());
+        check(std::string(c.name) + ": goes on in the middle, and to its end", until([&] { return heard(c.hertz) && p.now().at > 12; }) && p.now().at < 16, [&] { return std::to_string(p.now().at) + " s; " + allLogged(); });
+        p.stop(1500);
     }
 }
 static void realOutput() {  // 80 dB below full: nobody hears it
@@ -278,7 +329,7 @@ static void realOutput() {  // 80 dB below full: nobody hears it
     check("before there is something to hear no output is opened", !logged("no output"));
     p.aim(loud());
     const bool plays = until([&] { return p.now().at > 0.6; }, 5000);
-    if (!plays && logged("no output")) return void(check("(this PC has no output for sound just now: not tried)", true));
+    if (!plays && logged("no output")) return void(std::puts("not run: playing through the real output (this PC has no output for sound just now)"));
     check("the real output takes it", plays && p.now().doing == Doing::playing, std::to_string(p.now().at));
     const double at = p.now().at;
     const ULONGLONG from = GetTickCount64();
@@ -300,7 +351,7 @@ static void onThisPc() {  // only looked at
 int main() {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
-    folders(), plays(), stations(), suspects(), patience(), codecs(), realOutput(), onThisPc();
+    folders(), plays(), stations(), goesOn(), suspects(), patience(), codecs(), realOutput(), onThisPc();
     MFShutdown();
     CoUninitialize();
     return vtest::finish("radioplaytest");

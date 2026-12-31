@@ -47,7 +47,9 @@ local function givesUp(p) return n("TASK::GET_SCRIPT_TASK_STATUS", p, HANDS_UP, 
 local TINT = {target = 0xFFC26BFF, hunter = 0xFF8A7AFF, rival = 0xD6A8FFFF}
 local named = {}                                   -- key -> {name, kind, at}
 vh.on("marked_person", function(_, v)
-  if type(v) == "table" and v.who and type(v.name) == "string" then named[tostring(v.who)] = {name = v.name:sub(1, 40), kind = v.kind, at = vh.ticks()} end
+  local now = vh.ticks()
+  for key, w in pairs(named) do if now - w.at > 12000 then named[key] = nil end end      -- also while the names are off: the list never grows
+  if type(v) == "table" and v.who and type(v.name) == "string" then named[tostring(v.who)] = {name = v.name:sub(1, 40), kind = v.kind, at = now} end
 end)
 local function nameOf(key)
   if not cfg.names then return nil end
@@ -55,19 +57,26 @@ local function nameOf(key)
   if w and vh.ticks() - w.at > 12000 then named[key], w = nil, nil end
   return w
 end
+-- Who fights you: in Better Life the bundle looks once for all parts (vh.better.fighting); as a single mod this part asks the game itself.
+local shared = vh.better and vh.better.fighting
 local function scan(me, now)
   local seen, count = {}, 0
+  local fights
+  if shared then fights = select(2, shared(cfg.range, me)) end
   for _, p in ipairs(vh.nearby_people(cfg.range, 32)) do
     if count >= 12 then break end
     local key = tostring(p)
     local m = marked[key]
-    local dead = n("ENTITY::IS_ENTITY_DEAD", p)
+    local dead                                     -- asked only of those who have a bar or are to get one: a passer-by costs one question less
+    if m then dead = n("ENTITY::IS_ENTITY_DEAD", p) end
     if m and not dead then m.up = givesUp(p) end
     local want = m ~= nil and (m.hurt or m.up) or nameOf(key) ~= nil
     if not dead and not want then
-      want = cfg.who == 3 or n("PED::IS_PED_IN_COMBAT", p, me)
+      want = cfg.who == 3
+      if not want then if fights then want = fights[key] == true else want = n("PED::IS_PED_IN_COMBAT", p, me) end end
       if not want and cfg.who == 2 then want = n("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", p, me, true, false) end
     end
+    if want and dead == nil then dead = n("ENTITY::IS_ENTITY_DEAD", p) end
     if want and not dead then
       local max = n("ENTITY::GET_ENTITY_MAX_HEALTH", p, false)
       if type(max) == "number" and max > 0 then
@@ -99,9 +108,10 @@ end
 if canDraw then
   local last = vh.ticks()
   vh.on_frame(function()
+    local now = vh.ticks()
+    if now < nextScan and next(marked) == nil then last = now return end      -- no bar and no look around due: the game is asked nothing
     local me = n("PLAYER::PLAYER_PED_ID")
     if not me then return end
-    local now = vh.ticks()
     local dt = math.min(0.2, (now - last) / 1000)
     last = now
     if now >= nextScan then nextScan = now + 400; scan(me, now) end
@@ -165,7 +175,9 @@ if canDraw then
         if m.value > 0.004 then vh.draw_rect(dx, dy + s * (1 - m.value), sw, s * m.value, m.up and PALE or 0xE33434F0) end
       end
       if it.name and vh.has("draw_text") then
-        vh.draw_text(vh.translate(it.name.name) or it.name.name, it.sx, y - 0.021, 0.014, TINT[it.name.kind] or 0xF2F2F7FF, 1)
+        local w = it.name                         -- its words are looked up once: a new telling every five seconds brings a new entry
+        w.words = w.words or vh.translate(w.name) or w.name
+        vh.draw_text(w.words, it.sx, y - 0.021, 0.014, TINT[w.kind] or 0xF2F2F7FF, 1)
       end
     end
   end)

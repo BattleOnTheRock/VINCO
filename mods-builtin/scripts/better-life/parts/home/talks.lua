@@ -3,7 +3,7 @@
 --   seller    drawn once for a home and kept: why they sell, and the least they take (85 to 97 % of the price). No dice after that: a
 --             true reason of yours lowers it, a number out of thin air does not. Three offers a day, then they have heard enough
 --   price     what you agreed on holds until midnight of the next day. A deposit of 2 % holds it for three days, keeps others away and
---             counts when you buy. If you do not buy, the seller keeps it
+--             counts when you buy. If you do not buy, the seller keeps it. Now and then it is the seller who backs out (trust.lua)
 --   others    now and then somebody else wants a home you marked or haggled for. Their limit is set at that moment and never changes
 --   exchange  a home of yours in part payment: 92 % of its worth less the mortgage on it, in one booking
 return function(vh, A)
@@ -29,7 +29,17 @@ return function(vh, A)
   function R.why(h) return WHY[R.of(h).why][1] end
   local function holds(s) return s and s.deal and s.till and S.day() <= s.till end
   function R.gone(h) return h.id ~= nil and away[h.id] ~= nil and S.day() < away[h.id] end
+  local function forced(h) local l = A.hammer and A.hammer.lot() return l ~= nil and l.id == h.id and l.state ~= "over" end      -- the court sells it
+  function R.back(h)                              -- somebody else gets it by no fault of yours, or you by another way: the deposit comes back
+    local s = seller[h.id]
+    local sum = s and math.floor(tonumber(s.held) or 0) or 0
+    if sum < 1 then return end
+    s.held = nil
+    keep()
+    A.owe(sum, "Deposit back: " .. A.short(h))
+  end
   function R.leave(h, days)                       -- somebody else has it for a while
+    R.back(h)
     away[h.id], seller[h.id] = S.day() + days, nil
     if rival and rival.id == h.id then rival = nil; vh.store.delete("rival") end
     A.save("away", away)
@@ -118,7 +128,10 @@ return function(vh, A)
     for i, c in ipairs(R.CUTS) do options[i] = {id = tostring(c), text = c .. " % less", right = A.money(A.rounded(A.listed(h) * (1 - c / 100)))} end
     local s = R.of(h)
     if s.counter then options[#options + 1] = {id = "take", text = "Take what they want", right = A.money(s.counter)} end
-    vh.decide{title = "Your offer", text = A.short(h) .. ", " .. A.money(A.listed(h)) .. ". You say: " .. best.text .. ".", note = "Three offers a day.", options = options, confirm = "Offer it", cancel = "Not now",
+    local facts = {{"Price", A.money(A.listed(h))}, {"You say", best.text}, {"Offers left today", R.left(h)}}
+    if s.counter then facts[#facts + 1] = {"They want", A.money(s.counter), tone = "good"} end
+    if s.said and s.day == S.day() then facts[#facts + 1] = {"What they said last", s.said} end
+    H.W.decide{title = "Your offer", window = {icon = "home", look = "counter", sub = A.short(h), right = R.left(h) .. " of 3", facts = facts, says = false}, text = A.short(h) .. ", " .. A.money(A.listed(h)) .. ". You say: " .. best.text .. ".", note = "Three offers a day.", options = options, confirm = "Offer it", cancel = "Not now",
       on_answer = function(id)
         if id == "take" then return R.take(h) end
         if not id then return end
@@ -129,10 +142,11 @@ return function(vh, A)
   end
 
   -- ---------------------------------------------------------------- a deposit
-  function R.deposit(h) return math.max(50, math.floor(A.price(h) * HOLD)) end
+  function R.deposit(h) return math.max(50, math.floor(A.price(h) * HOLD * (A.trust and A.trust.factor() or 1))) end      -- dearer after a conviction (trust.lua)
   function R.whyNot(h)
     local s = R.state(h)
     if s and s.held then return "It is reserved already" end
+    if forced(h) then return "The court sells it, nobody can reserve it" end
     return A.busy() or R.rival(h) and "First settle it with the other buyer" or A.have() < R.deposit(h) and "Not enough money" or nil
   end
   function R.hold(h)
@@ -143,7 +157,7 @@ return function(vh, A)
   end
   function A.DONE.hold(d, ok)
     local h = A.byId(d.k)
-    if not h or H.owned()[h.id] or R.gone(h) then return "back" end
+    if not h or H.owned()[h.id] or R.gone(h) or forced(h) then return "back" end
     if not ok then return A.say("not reserved - the bank did not book the payment") end
     local s = R.of(h)
     if s.held then return "back" end
@@ -239,6 +253,10 @@ return function(vh, A)
         end
         s.deal, s.till, s.held, s.cash = nil, nil, nil, nil
         S.undate("deal-" .. id)
+      elseif s.held and A.trust and H.cfg().rivals ~= false and s.till - day <= 1 and math.random(100) <= 6 then
+        A.trust.backsOut(h, s)
+        away[id] = day + 5
+        A.save("away", away)
       elseif s.held and day == s.till then
         A.letter("your reservation ends tonight", A.short(h) .. ": buy it today, or the seller keeps " .. A.money(s.held) .. ".", "h:" .. id)
       end

@@ -92,6 +92,8 @@ public:
     std::array<std::uint64_t, kStatusCount> StatusCounts(int categoryFilter = -1) const;
     std::size_t Size() const;
     std::uint64_t DroppedForCapacity() const;
+    // True once, when the first model did not get a place any more: for the one notice the player gets about it.
+    bool FullNews();
 
     std::string Serialize() const;                // TSV with header
     std::size_t Deserialize(const std::string&);  // merges; returns rows loaded
@@ -110,6 +112,7 @@ private:
     std::unordered_map<std::uint64_t, bool> playerModels_;
     Thresholds thresholds_;
     std::uint64_t dropped_ = 0;
+    bool fullTold_ = false;
     bool dirty_ = false;
 };
 

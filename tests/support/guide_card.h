@@ -22,6 +22,16 @@ void T(const vhlang::Shown& text, float, float, float, uint32_t, int = 0) { g_dr
 void TC(const std::string& text, float, float, float, float, uint32_t, int = 0) { g_drawn += text + "|"; }
 }  // namespace vhhub
 namespace vhhud { void hintClear(int) {} }
+namespace vhpanels {  // the look of the notices (menu/notes.inc): 0 the small one, 1 the one before
+int g_look = 0;
+using Drawing = vhlang::AsItIs;
+void wear(vhnote::Scene& s) { vhnote::wear(s, true, [](uint32_t c) { return c; }, 0.3f); }
+vhnote::Canvas canvas() {
+    return {[](float, float, float, float, uint32_t) {}, [](const float*, int, uint32_t) {}, [](const char* text, float, float, float, uint32_t c, int) {
+        if (c >> 8) g_drawn += std::string(text) + "|";  // black is the shadow under a word
+    }, nullptr};
+}
+}  // namespace vhpanels
 namespace vhguide {
 struct Step { std::string title, body; float seconds; };
 std::deque<Step> g_queue;

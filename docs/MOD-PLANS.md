@@ -47,7 +47,7 @@ Six of the seven are built since 2026-12-21 (untested in game). Only the idea co
 | Crew | Up to four people with saved names, looks and guns, three moods, a second car | Driving style, non-lethal mood |
 | Come back here | Place, car, gun, time and weather after a load, on a key press | Confirm that no story load is touched |
 | City traffic (was Flash to pass) | High beams, being in the way, accidents, siren, rush hour, four traffic events | Tune how often drivers react; confirm that accidents are noticed; parking fines, a tow truck |
-| Home and sleep (was Buy a home, Sleep) | 59 homes, the app *Homes*, viewings, mortgages, a market that moves, offers; furniture, safe, burglars, rent; sleep by place; a morning report from all parts | Check every home of `homes.txt` in the game (door, guards, missions); guests, a garage spot, furniture you can see |
+| Home and sleep (was Buy a home, Sleep) | 60 homes, the app *Homes*, viewings, mortgages, a market that moves, offers; furniture, safe, burglars, rent; sleep by place; a morning report from all parts | Check every home of `homes.txt` in the game (door, guards, missions); guests, a garage spot, furniture you can see |
 | Map markers | Names, colours, guidance, places of other mods | More mods that offer their places (courier, taxi, collector) |
 | Collector | What is missing of the things the running game knows, own finds on the map | More kinds of finds once the counts are confirmed |
 | City jobs | Firefighter, paramedic, bus driver | Bus lines with names, hospital drop-off once places are known |

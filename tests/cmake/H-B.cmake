@@ -6,8 +6,8 @@ function(hb_test name)
   endif()
 endfunction()
 
-hb_test(gatetest SOURCES tests/gatetest.cpp hook/ticks.cpp)
-hb_test(scripttest SOURCES tests/scripttest.cpp hook/ticks.cpp hook/scripts.cpp hook/clock.cpp)
+hb_test(gatetest SOURCES tests/gatetest.cpp hook/ticks.cpp hook/held.cpp)
+hb_test(scripttest SOURCES tests/scripttest.cpp hook/ticks.cpp hook/held.cpp hook/scripts.cpp hook/clock.cpp)
 hb_test(keytest SOURCES tests/keytest.cpp hook/keys.cpp)
 # testplugin: also in T1.cmake, which tries it alone
 vinco_test(testplugin SHARED SOURCES tests/testplugin.cpp)
@@ -38,8 +38,8 @@ hb_startguard(startguard_otherhook OTHER_HOOK)
 vinco_test(startguard_game SHARED SOURCES tests/startguardtest.cpp)
 hb_startguard(startguard_game GAME)
 # The core of the hook as a DLL, with stand-ins for the parts that the player sees and that touch the game.
-hb_test(startguard_hook SHARED SOURCES tests/startguardtest.cpp hook/entry.cpp hook/ticks.cpp hook/scripts.cpp hook/clock.cpp hook/keys.cpp hook/plugins.cpp
-  hook/table.cpp hook/guard_start.cpp hook/takeover.cpp hook/image.cpp hook/natives.cpp hook/log.cpp hook/crash.cpp hook/detour.cpp LIBS vinco_minhook)
+hb_test(startguard_hook SHARED SOURCES tests/startguardtest.cpp hook/entry.cpp hook/ticks.cpp hook/held.cpp hook/scripts.cpp hook/clock.cpp hook/keys.cpp hook/plugins.cpp
+  hook/table.cpp hook/pad_feel.cpp hook/guard_start.cpp hook/takeover.cpp hook/image.cpp hook/natives.cpp hook/log.cpp hook/crash.cpp hook/detour.cpp LIBS vinco_minhook)
 hb_startguard(startguard_hook HOOK_PARTS)
 hb_test(startguardtest SOURCES tests/startguardtest.cpp hook/guard_start.cpp
   ARGS $<TARGET_FILE:startguard_hook> $<TARGET_FILE:startguard_oldhook> $<TARGET_FILE:startguard_oldmenu> $<TARGET_FILE:startguard_otherhook> $<TARGET_FILE:startguard_game>

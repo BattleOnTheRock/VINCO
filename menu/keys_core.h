@@ -23,6 +23,7 @@ enum Act {
     actPageBefore, actPageAfter, actGroupBefore, actGroupAfter,
     actSearch, actLauncher,             // the two windows over the menu
     actBack, actMenu,                   // one step out; the whole menu open or closed
+    actOpen,                            // the same as actMenu, for the first of its two keys: both can be changed
     actCount
 };
 }  // namespace names
@@ -30,7 +31,7 @@ using namespace names;
 
 constexpr bool isDirection(Act k) { return k >= actUp && k <= actRight; }
 
-// The keys nobody can take away; the player's own second keys come after them. kMenuKeys (Menu Keys page) names the same ones.
+// The keys nobody can take away, but F4: it opens the menu as long as it stands as the first key (opensBy). The player's own second keys come after them. kMenuKeys below names the same ones.
 struct BuiltIn { int code; Act does; };
 constexpr BuiltIn kBuiltIn[] = {
     {VK_F4, actMenu},
@@ -42,6 +43,29 @@ constexpr BuiltIn kBuiltIn[] = {
     {VK_MULTIPLY, actLauncher}, {VK_DIVIDE, actSearch},
     {VK_ADD, actPin}, {VK_SUBTRACT, actRowKey},
 };
+// Each menu key on the Menu Keys page: its name (also in VINCO_Keys.ini), its built-in key, and the second key it has at first.
+// B opens it too (2026-12-19): for keyboards without F keys or with F keys behind Fn. Free in VODKA's default bindings and in the GTA PC style
+// layout for Larp (M is the map there, P the pause menu), on every keyboard layout in the same place, away from W A S D, R, F and G. Typing
+// into a search or a name never opens or closes the menu (handled first).
+struct MenuKey { Act does; const char* name; const char* primary; int usual; };
+inline constexpr MenuKey kMenuKeys[] = {
+    {actOpen, "Open / close menu, first key", "", VK_F4},  // both can be changed since 2026-12-29 (issue #16); one of the two always stays
+    {actMenu, "Open / close menu", "", 'B'},               // its second key, asked for in issue #2
+    {actUp, "Up", "Num 8", VK_UP},           {actDown, "Down", "Num 2", VK_DOWN},
+    {actLeft, "Left", "Num 4", VK_LEFT},     {actRight, "Right", "Num 6", VK_RIGHT},
+    {actChoose, "Select", "Num 5", VK_RETURN}, {actBack, "Back", "Num 0 / Esc", VK_BACK},
+    {actGroupBefore, "Previous group", "Page Up", 0}, {actGroupAfter, "Next group", "Page Down", 0},
+    {actPageBefore, "Previous page", "Num 7", 0}, {actPageAfter, "Next page", "Num 9", 0},
+    {actNextPart, "Next control in a row", "Num .", 0}, {actLauncher, "Catalogues", "Num *", 0}, {actSearch, "Search", "Num /", 0},
+    {actPin, "Pin a row to Home", "Num +", 0},  // menu redesign 2026-12-19
+};
+// The first key of the menu is F4 again when both were taken off or the file is broken: nobody is locked out.
+inline void keepOneOpen(int& first, int second) { if (!first && !second) first = VK_F4; }
+inline constexpr std::size_t kMostRowKeys = 64;  // keys of the player's own for rows of the menu and of mods (row_keys.inc, launch_keys.h)
+// Keys that neither a row, nor a mod, nor the menu can have, whoever asks; null: free of these.
+constexpr const char* keptFrom(int code) {
+    return code == VK_F4 ? "it opens the menu" : code == VK_INSERT ? "Insert reloads the plugins" : code >= VK_F5 && code <= VK_F10 ? "F5 to F10 belong to the game layer (VODKA, Larp)" : nullptr;
+}
 // The buttons of the game pad while the menu is open. Every other button means nothing.
 constexpr BuiltIn kPadButtons[] = {
     {VK_GAMEPAD_DPAD_UP, actUp}, {VK_GAMEPAD_DPAD_DOWN, actDown}, {VK_GAMEPAD_DPAD_LEFT, actLeft}, {VK_GAMEPAD_DPAD_RIGHT, actRight},
@@ -106,12 +130,14 @@ template <class Menu>
 struct Order {
     using S = Step<Menu>;
     static constexpr S kSteps[] = {
+        {"keys on a picture", S::open, true, &Menu::keysOnPicture},  // it covers the menu and asks for its keys itself
         {"key for a row", S::open, false, &Menu::rowKeyChosen},
         {"key for a mod", S::open, true, &Menu::modKeyChosen},
         {"second key", S::open, true, &Menu::secondKeyChosen},
         {"name in a row", S::open, false, &Menu::typedIntoRow},
         {"pause menu page", S::closed, false, &Menu::pausePage},
         {"panels", S::closed, false, &Menu::panels},
+        {"screens", S::closed, false, &Menu::screens},      // a shop or a cash machine of a mod: every key but the one that opens the menu
         {"phone", S::closed, false, &Menu::phone},
         {"mods", S::closed, false, &Menu::toldToMods},      // these two only listen
         {"row keys", S::closed, false, &Menu::rowKeys},
@@ -135,11 +161,47 @@ const char* give(Menu& menu, const Press& p) {
     if (!p.up)
         for (const auto& step : Order<Menu>::kSteps) {
             if (p.menuOpen != (step.when == Step<Menu>::open) || (!p.menuOpen && p.opens)) continue;
-            if (step.f4Passes && p.code == VK_F4) continue;
+            if (step.f4Passes && p.opens && p.code >= VK_F1 && p.code <= VK_F24) continue;  // a key that types nothing
             if ((menu.*step.takes)(p)) return step.name;
         }
     return menu.menuKeys(p) ? "menu" : nullptr;
 }
+
+// ---- The pad in a question and in the phone -----------------------------------------------------------------------------
+// While one of these is open the pad's buttons are kept from the game, so they have to mean something there: until 2026-12-31 a player with
+// a pad could neither answer nor close them. The D-pad, A and B are the key that does the same; B is BACK. Any other button is nobody's (0),
+// and a key stays what it is.
+constexpr int padAsKey(int code, int back = VK_ESCAPE) {
+    if (code < VK_GAMEPAD_A || code > VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT) return code;
+    switch (code) {
+        case VK_GAMEPAD_DPAD_UP: return VK_UP;
+        case VK_GAMEPAD_DPAD_DOWN: return VK_DOWN;
+        case VK_GAMEPAD_DPAD_LEFT: return VK_LEFT;
+        case VK_GAMEPAD_DPAD_RIGHT: return VK_RIGHT;
+        case VK_GAMEPAD_A: return VK_RETURN;
+        case VK_GAMEPAD_B: return back;
+        default: return 0;
+    }
+}
+
+// ---- The key that opened a window of a mod closes it again ----------------------------------------------------------------
+// The window takes every key, so its mod never hears the second press (the inventory's row says "Open and close it"). A key that MEANS
+// something in the window keeps that meaning, except Tab, for which Q and E or the arrows stand in; while a text is typed every key is a letter.
+class OpeningKey {
+public:
+    void opened(int vk) { vk_ = vk; }  // 0: not by a key
+    enum Says { NOTHING, CLOSES, HELD };
+    Says press(int vk, bool again, bool open, bool typing, bool means) {
+        if (again) return vk && vk == shut_ ? HELD : NOTHING;  // still down from the press that closed it: the mod would open it anew
+        shut_ = 0;
+        if (!open || !vk || vk != vk_ || typing || (means && vk != VK_TAB)) return NOTHING;
+        shut_ = vk;
+        return CLOSES;
+    }
+
+private:
+    int vk_ = 0, shut_ = 0;
+};
 
 // ---- A held direction counts again ------------------------------------------------------------------------------------
 // A run begins with a press that the menu took and ends with the release. The release is heard when it happens, not at the next

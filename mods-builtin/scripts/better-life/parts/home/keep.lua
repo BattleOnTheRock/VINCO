@@ -6,7 +6,8 @@
 --   costs      0.1 % of the price a day (motel rooms: none), half of it with panels on the roof. They come off the rent first; what is
 --              left is asked for once it is $100: a bill with Economy, else from your money. Nothing is taken twice: "acct" is saved
 --   guests     by the night instead of a tenant: the price you ask and your stars decide whether somebody comes
---   garage     nothing here is a garage: "Where my car stands" is a note with a marker. The game does not keep that car
+--   a car      nothing to do here: your cars stand where you left them, that is Market's. It hears of your homes by "home_folk" and lets nobody
+--              steal one within SAFE metres (trust.lua). An older save may still have a note in "car": it is left alone
 return function(vh, A)
   local H, S, K = A.H, A.S, {}
   local state = vh.store.get("state", {})         -- home key -> {wear, up, ext = {}, build = {what, firm, till, days}, acct, insured, guests = {level, stars, stays, notes}, bought, warmed, car, post = {}}
@@ -20,11 +21,16 @@ return function(vh, A)
 
   -- ---------------------------------------------------------------- what can be built
   K.UP = {"Kitchen and bath", "Windows and cooling"}
+  K.UPLAND = {"Fence and gate", "Power and light"}      -- the two stages of land, docks and shops
+  function K.ups(h) return h.land and K.UPLAND or K.UP end
   K.EXT = {                                       -- id, name, what it does, share of the price, at least, kinds
     {"workshop", "Workshop corner", "Your own repairs cost a third less.", 0.02, 1500, {trailer = true, house = true, villa = true}},
     {"studio", "Studio to let", "A quarter more rent.", 0.12, 6000, {house = true, villa = true}},
     {"cameras", "Cameras at the door", "Burglars take half, the insurance costs half.", 0.01, 900, {room = true, trailer = true, house = true, flat = true, villa = true}},
-    {"panels", "Panels on the roof", "Running costs are cut in half.", 0.04, 1200, {trailer = true, house = true, villa = true}},
+    {"panels", "Panels on the roof", "Running costs are cut in half.", 0.04, 1200, {trailer = true, house = true, villa = true, hangar = true, boathouse = true, shop = true}},
+    {"gate", "Cameras at the gate", "You see who comes, and the insurance costs half.", 0.01, 900, {airstrip = true, helipad = true, hangar = true, dock = true, boathouse = true, shop = true, plot = true}},
+    {"second", "Room for one more", "One more plane or boat of yours stands here free of charge.", 0.15, 8000, {airstrip = true, hangar = true, dock = true, boathouse = true}},
+    {"jetty", "A jetty of your own", "One small boat of yours lies here free of charge.", 0.3, 6000, {plot = true}},
   }
   K.FIRMS = {                                     -- name, price, days, % that something goes wrong, what they say of themselves
     {"Keller and Daughter", 1, 3, 8, "Solid work, three days"},
@@ -36,7 +42,7 @@ return function(vh, A)
   local function extOf(id) for _, e in ipairs(K.EXT) do if e[1] == id then return e end end end
   function K.extCost(h, id, f) local e = extOf(id); return round10(math.max(e[5], base(h) * e[4]) * (f and K.FIRMS[f][2] or 1) * (f and of(H.keyOf(h)).coupon and 0.9 or 1)) end
   function K.has(h, id) local s = state[H.keyOf(h)]; return type(s) == "table" and type(s.ext) == "table" and s.ext[id] == true end
-  function K.fits(h, id) return h.kind ~= nil and extOf(id)[6][h.kind] == true end
+  function K.fits(h, id) return h.kind ~= nil and extOf(id)[6][h.kind] == true and (id ~= "jetty" or h.fits ~= nil) end      -- a jetty wants water
   function K.worth(h)                             -- what all of it adds to the price, and what wear and known faults take off
     local s, v = of(H.keyOf(h)), 0
     v = v + (s.up or 0) * UPWORTH * base(h)
@@ -66,10 +72,12 @@ return function(vh, A)
     keep()
     A.say(K.FIRMS[d.firm][1] .. " - at work at " .. A.short(h) .. ", done at noon in " .. days .. " days")
   end
+  function K.building(h) local s = state[H.keyOf(h)]; return type(s) == "table" and s.build or nil end
+  K.keepWorks = keep
   local function built(k, s, h)
     local b = s.build
     if S.day() < b.till then return end
-    if not b.late and math.random(100) <= K.FIRMS[b.firm][4] then
+    if not b.late and math.random(100) <= K.FIRMS[b.firm][4] // (b.coffee and 2 or 1) then      -- whoever got coffee is careful
       b.late, b.till = true, S.day() + 1
       s.wear = math.min(100, (s.wear or 0) + 5)
       return A.letter("a small mishap", A.short(h) .. ": " .. K.FIRMS[b.firm][1] .. " hit a pipe. It is done tomorrow.", "up:" .. k)
@@ -77,15 +85,15 @@ return function(vh, A)
     s.build = nil
     if b.what == "up" then s.up, s.wear = (s.up or 0) + 1, math.max(0, (s.wear or 0) - 25)
     else s.ext = s.ext or {}; s.ext[b.what] = true end
-    vh.note{kind = "receipt", title = A.short(h), text = (b.what == "up" and K.UP[s.up] or extOf(b.what)[2]) .. ": finished", amount = A.money(A.value(h))}
+    vh.note{kind = "receipt", title = A.short(h), text = (b.what == "up" and K.ups(h)[s.up] or extOf(b.what)[2]) .. ": finished", amount = A.money(A.value(h))}
   end
 
   -- ---------------------------------------------------------------- repairs
   local OWN, SHOP = 0.6, 0.4                      -- with your own hands; with a workshop corner
   function K.fixCost(h, id, own) return round10(A.looks.cost(h, id) * (own and (K.has(h, "workshop") and SHOP or OWN) or 1)) end
   function K.freshCost(h, own) return round10(base(h) * 0.06 * (of(H.keyOf(h)).wear or 0) / 100 * (own and (K.has(h, "workshop") and SHOP or OWN) or 1)) end
-  function K.here(h) local ped, p = A.me(); local at = p and H.door(h); return at ~= nil and at ~= false and A.flat(p, at) <= 30 and not S.car(ped) and not H.wanted() end
-  function K.whyNoFix(h, cost, own) return A.busy() or own and not K.here(h) and "On foot at this home only" or own and H.busy() and "One moment" or A.have() < cost and "Not enough money" or nil end
+  function K.here(h) local ped, p = A.me(); local at = p and (h.land and h or H.door(h)); return at ~= nil and at ~= false and A.flat(p, at) <= math.max(30, h.r or 0) and not S.car(ped) and not H.wanted() end
+  function K.whyNoFix(h, cost, own) return A.busy() or own and not K.here(h) and A.w(h, "On foot at this home only", "On foot at this place only") or own and H.busy() and "One moment" or A.have() < cost and "Not enough money" or nil end
   function K.fix(h, id, own)                      -- id: a fault, or "fresh" for the wear
     local cost = id == "fresh" and K.freshCost(h, own) or K.fixCost(h, id, own)
     local why = K.whyNoFix(h, cost, own) or A.pay(cost, {kind = "fix", k = H.keyOf(h), what = id, own = own, text = "Repairs: " .. A.short(h)})
@@ -116,13 +124,13 @@ return function(vh, A)
   function K.costs(h)                             -- a day: running costs, insurance
     if not on() or h.kind == "room" or not h.kind then return 0, 0 end
     local s = of(H.keyOf(h))
-    return math.ceil(base(h) * 0.001 * (K.has(h, "panels") and 0.5 or 1)), s.insured and math.max(5, math.ceil(base(h) * 0.0005 * (K.has(h, "cameras") and 0.5 or 1))) or 0
+    return math.ceil(base(h) * 0.001 * (K.has(h, "panels") and 0.5 or 1)), s.insured and math.max(5, math.ceil(base(h) * 0.0005 * ((K.has(h, "cameras") or K.has(h, "gate")) and 0.5 or 1))) or 0
   end
   function K.owe(k, sum) local s = of(k); s.acct = (s.acct or 0) + sum; keep() end      -- on the account of the home
   function K.account(k) return of(k).acct or 0 end
   function K.settle(rent)                         -- noon: the rent pays first -> what is left of it
     if not on() then return rent end
-    for _, h in ipairs(H.mine()) do
+    for _, h in ipairs(H.all()) do
       local s = of(H.keyOf(h))
       local run, insured = K.costs(h)
       s.acct = (s.acct or 0) + run + insured
@@ -215,7 +223,7 @@ return function(vh, A)
     return g.last
   end
 
-  -- ---------------------------------------------------------------- letters, the address, a housewarming, the car
+  -- ---------------------------------------------------------------- letters, the address, a housewarming
   local POST = {                                  -- sender, text, what it does
     {"Next door", "Welcome to the street! The bins go out on Monday.", nil},
     {"Building market", "For new owners: 10 % off your next work with any firm.", "coupon"},
@@ -280,33 +288,25 @@ return function(vh, A)
     A.say("a housewarming with " .. a .. (b and " and " .. b or "") .. ". They like you now")
     if A.P then A.P.guests(h) end
   end
-  function K.noteCar(k)                           -- where your car stands: a note, no garage
-    local car = vh.native("PLAYER::GET_PLAYERS_LAST_VEHICLE")
-    if not car or car == 0 or not S.there(car) then return A.say("no car of yours is near") end
-    local p, _, me = S.pos(car), A.me()
-    if me and A.flat(p, me) > 100 then return A.say("no car of yours is near") end
-    of(k).car = {x = p.x, y = p.y, z = p.z, day = S.day()}
-    keep()
-    A.say("noted where your car stands. The game does not keep it for you")
-  end
-  function K.toCar(k) local c = of(k).car; if c then vh.emit("guide_to", {name = "My car", x = c.x, y = c.y, z = c.z, from = "Homes"}) end end
-
   -- ---------------------------------------------------------------- when it comes, day by day, and goes
   function K.bought(h)
     local k = H.keyOf(h)
     state[k] = {wear = h.kind == "room" and 0 or h.worn and 40 or math.random(5, 20), bought = S.day()}
     keep()
-    if h.kind ~= "room" then K.post(k, POST[1][1], POST[1][2]) end
+    if h.kind ~= "room" and not h.land then K.post(k, POST[1][1], POST[1][2]) end
   end
   function K.again()
     local day = S.day()
     for _, s in pairs(state) do
       if s.build and s.build.till > day + s.build.days then s.build.till = day + s.build.days end
       if s.bought and s.bought > day then s.bought = day end
+      if s.ask and s.ask.till > day + 2 then s.ask.till = day + 2 end      -- grounds.lua: who asks for the place
+      if s.walked and s.walked > day then s.walked = nil end
     end
     keep()
   end
   function K.renewed(k) of(k).wear = 0; keep() end      -- the last job of a home that needed work
+  function K.noted(k, back) if back then state[k] = back; keep() end return state[k] end      -- for the receipts
   function K.forget(k)
     state[k] = nil
     if address == k then address = nil; vh.store.delete("address") end
@@ -314,14 +314,14 @@ return function(vh, A)
     keep()
   end
   function K.noon()
-    for _, h in ipairs(H.mine()) do
+    for _, h in ipairs(H.all()) do
       local k = H.keyOf(h)
       local s = of(k)
       if s.build then built(k, s, h) end
       if s.fixing then local list = s.fixing; for id in pairs(list) do fixed(k, id) end end
       if on() and h.kind and h.kind ~= "room" then
         s.wear = math.min(100, (s.wear or 0) + (A.P and A.P.tenant(k) and 1 or 0.6))
-        if s.bought and math.random(100) <= 14 then local p = POST[math.random(2, #POST)]; K.post(k, p[1], p[2], p[3]) end
+        if s.bought and not h.land and math.random(100) <= 14 then local p = POST[math.random(2, #POST)]; K.post(k, p[1], p[2], p[3]) end
       end
     end
     keep()

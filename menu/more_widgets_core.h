@@ -136,6 +136,7 @@ inline const char* bearingName(float bearing) {
 // The air you have left under water. The game's own number counts when it moves (RAW, below 0: none; whatever its unit is, full is the most
 // it has been). A build where it stands still, or where there is none: reckoned by the clock, against the game's usual 30 seconds, and
 // against what was really measured once somebody ran out of air: from then on the bar is empty at the moment it starts to hurt.
+// The number that stands still is the most this character can stay down, in seconds (2026-12-25: 30 s set, it said 20.7; 90 s set, 62.7).
 class Breath {
 public:
     static constexpr float kUsual = 30.f;
@@ -154,6 +155,7 @@ public:
                 const bool moved = rawFrom_ - raw > full_ * 0.01f;
                 if (moved) real_ = 1;
                 else if (real_ != 1) real_ = -1;
+                if (real_ == -1 && !measured_ && raw >= 5.f && raw <= 600.f) limit_ = std::max(raw, used_);
             }
         }
         raw_ = number ? raw : -1.f;
@@ -194,6 +196,8 @@ enum class Act { none, swim, dive, climb, fall, freefall, chute };
 struct Body {
     bool swimming = false, under = false, climbing = false, ladder = false, falling = false, freefall = false, chute = false, vehicle = false;
     float height = 0.f;  // over the ground
+    float sink = 0.f;    // m/s downwards. The game says "falling" 1.5 s late (measured on 2026-12-25), when most falls are over
+    bool drops() const { return !vehicle && !swimming && !under && !climbing && !ladder && (falling || sink > 6.f); }
 };
 inline Act actOf(const Body& b) {
     if (b.vehicle) return Act::none;
@@ -201,7 +205,7 @@ inline Act actOf(const Body& b) {
     if (b.freefall) return Act::freefall;
     if (b.under) return Act::dive;
     if (b.swimming) return Act::swim;
-    if (b.falling && b.height > 5.f) return Act::fall;
+    if (b.drops() && b.height > 5.f) return Act::fall;
     return b.climbing || b.ladder ? Act::climb : Act::none;
 }
 // Climbing over a wall takes a second and is no reason for a display; and nothing flickers when a wave goes over your head.

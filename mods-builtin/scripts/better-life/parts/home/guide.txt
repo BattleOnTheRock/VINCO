@@ -1,9 +1,9 @@
 title: Home and sleep
-More than fifty homes all over Leonida are for sale. The app *Homes* on your phone has them all, with prices by part of town, your *next step* and what waits for you.
-Before you buy: *meet the agent*, look around by day and in the evening, order a *survey*. Then *make an offer*: a true reason lowers the price, three offers a day.
+More than fifty homes are for sale, in the app *Homes* on your phone: prices by part of town, your *next step* and what waits for you. *Land, water and air* has airfields, docks, shops and plots. Your planes and boats stand there free.
+Before you buy: *meet the agent*, look around by day and in the evening, order a *survey*. Then *make an offer*: a true reason lowers the price, three offers a day. Once it is yours, *Furnish this home* places real furniture, one by one.
 A *key at the door* shows the offer too: pay in full, or a *mortgage* with one instalment a day. Bought by phone, the *keys* wait at the door: take them once, from then on *Go home* brings you there.
-*Furnish* it, with a *safe* for your cash. A safe without an alarm may attract *burglars*: if you are near, you can catch one at the door. Cameras, an insurance or a dog at home help.
-Homes you are not at bring in *rent* every game day at noon: let as usual, to a *tenant* you choose, or to *guests by the night*. Friendly *neighbours* drive burglars off.
-A home wears and costs a little every day. *Upkeep* in the app has repairs, builders and what they can add. *Sell* through the agent, or by yourself to buyers who come to your door.
-do event slept: Press {sleep} to sleep. The clock moves on and you wake up rested. Not while you are wanted, in a fight or driving.
-*Where* you sleep matters: at home every hour counts, in the car less, in the *rain* hardly any. In the street somebody may wake or rob you. *How long* is on the Sleep page.
+*Furnish* it, with a *safe* for your cash. The *Sandbar House* in Key Lento has seven furnishings to choose from. A safe without an alarm may attract *burglars*: if you are near, you can catch one at the door. Cameras, an insurance or a dog at home help.
+Homes you are not at earn *rent* at noon: from a *tenant* you choose or *guests by the night*. Good *neighbours* drive burglars off. *Motel rooms* at the Big Day Motel, the Easy Inn and the Velvet Palm for a day: pay at the door, sleep or shower inside.
+A home costs a little every day: *Upkeep* has repairs and builders. *Sell* through the agent or by yourself. *Who lives here* (in testing): give a key to whichever of Jason and Lucia you do not play. They come in person only when you switch it on.
+do event slept: Press {sleep} to sleep. The clock moves on and you wake up rested. Not while you are wanted, in a fight or driving. *Wait* on the same page lets the clock run while you stand there: no rest, you get hungry and tired.
+*Where* you sleep matters: at home every hour counts, in the car less, in the *rain* hardly any. In the street somebody may wake or rob you. *How long* is on the Sleep page. *Lie low*: wanted, behind your own door, the stars go one by one.

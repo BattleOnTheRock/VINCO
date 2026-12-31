@@ -7,7 +7,7 @@ sections; *A › B* is control B of the merged row A). Do not edit by hand.
 **risky** = can change the rest of the playthrough (confirmation dialog).
 A row that stands in two places of the menu is listed in both and counted once, where it comes first.
 
-Rows listed: 566. Stable: 253. Lab: 56. Risky: 25. Known gaps: 1.
+Rows listed: 641. Stable: 255. Lab: 80. Risky: 25. Known gaps: 1.
 
 ## HOME
 
@@ -26,6 +26,7 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | God mode | toggle | Stable |
 | Heal completely | action | Stable |
+| Put me right | action | Testing |
 | Fast health regeneration | toggle | Stable |
 | Revive › DOWNED | action | Lab |
 | Revive › DEAD | action | Lab |
@@ -95,6 +96,9 @@ Built at run time (catalogue, list or cards): see the menu.
 | Emote › Emote | choice | Stable |
 | Emote › PLAY | action | Stable |
 | Emote › STOP | action | Stable |
+| Dance › Style | choice | Lab |
+| Dance › Strength | choice | Lab |
+| Dance › DANCE | action | Lab |
 
 ### Wanted
 
@@ -199,6 +203,8 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Character editor | action | Testing |
 | Wardrobe studio | action | Testing |
+| Wardrobe at clothes shops | choice | Testing |
+| Key for our wardrobe and workshop | choice | Testing |
 | Clothing catalogue | opens a page | - |
 | › Select a clothing item to inspect it | action | Released |
 | Panel: Body shape | action | Released |
@@ -218,8 +224,10 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Clean recording mode | toggle | Testing |
 | Hide the game's HUD | toggle | Testing |
+| No value twice | toggle | Testing |
 | Hide the game's minimap | toggle | Testing |
-| Game prompts with the HUD hidden | row | Released |
+| Game prompts with the HUD hidden | choice | Testing |
+| Pickup hint in our look | toggle | Testing |
 | Clean recording key | choice | Released |
 
 **Crosshair**
@@ -229,27 +237,30 @@ Built at run time (catalogue, list or cards): see the menu.
 | Crosshair | choice | Testing |
 | Crosshair look | choice | Released |
 | Crosshair size | choice | Released |
-| Hit marker | row | Released |
+| Hit marker | choice | Testing |
 
 **Widgets (all in one place)**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Money widget | row | Released |
-| Compass widget | row | Released |
-| Street names | row | Released |
-| Clock widget | row | Released |
-| Finds widget | row | Released |
-| Carried weapons widget | row | Released |
-| Swim, climb and fall widget | row | Released |
-| Flight and boat widget | row | Released |
-| Cabin widget | row | Released |
-| Names on the world map | row | Released |
-| World map: what is named | row | Released |
-| World map: names pack | row | Released |
-| Rear-view widget | row | Released |
-| Rear-view picture | row | Released |
-| Real mirror: model | row | Released |
+| Money widget | choice | Testing |
+| Compass widget | choice | Testing |
+| Street names | choice | Testing |
+| Clock widget | choice | Testing |
+| Finds widget | choice | Testing |
+| Carried weapons widget | choice | Testing |
+| Swim, climb and fall widget | choice | Testing |
+| Flight and boat widget | choice | Testing |
+| Cabin widget | choice | Testing |
+| Names on the world map | choice | Testing |
+| World map: what is named | choice | Released |
+| World map: names pack | choice | Released |
+| Places on the world map | choice | Released |
+| Rear-view widget | choice | Testing |
+| Rear-view picture | choice | Testing |
+| Real mirror: model | choice | Released |
+| Real mirror: picture | choice | Lab |
+| Real mirror: steadying | choice | Lab |
 | Hide all widgets | toggle | Stable |
 | Weather widget | choice | Stable |
 | Weather widget position | choice | Stable |
@@ -263,69 +274,83 @@ Built at run time (catalogue, list or cards): see the menu.
 | Status widget | toggle | Testing |
 | Status widget layout | choice | Released |
 | Status widget: hide full values | toggle | Released |
-| Status widget: story values | row | Released |
-| Skin for all widgets | choice | Released |
-| What is shown when | row | Released |
-| Widget motion | row | Released |
-| Widgets step back when idle | row | Released |
-| Notification place | row | Released |
-| Notification style | row | Released |
-| Panel text size | row | Released |
-| Panel time | row | Released |
-| Panels shown | row | Released |
-| Answer key: yes | row | Released |
-| Answer key: no | row | Released |
-| Use key at a prompt | row | Released |
-| Phone apps | row | Released |
-| Phone apps key | row | Released |
-| Phone apps size | row | Released |
-| Speed limit sign | row | Released |
-| Warning lights in the speedometer | row | Released |
+| Status widget: story values | choice | Testing |
+| Skin for all widgets | choice | Testing |
+| What is shown when | choice | Testing |
+| Widget motion | choice | Released |
+| Widgets step back when idle | toggle | Released |
+| Notification place | choice | Released |
+| Notification style | choice | Testing |
+| Talk and message windows | choice | Testing |
+| Tips of the game | choice | Testing |
+| Hints of VINCO and its mods | choice | Testing |
+| Training results | choice | Testing |
+| Panel text size | choice | Released |
+| Panel time | choice | Released |
+| Amount of messages | choice | Released |
+| Answer key: yes | choice | Released |
+| Answer key: no | choice | Released |
+| Use key at a prompt | choice | Released |
+| Phone apps | toggle | Testing |
+| Phone apps key | choice | Released |
+| Phone size | choice | Testing |
+| Phone apps size | choice | Released |
+| Screens of the mods | toggle | Testing |
+| Screens for shops | toggle | Testing |
+| Screens for cash machines | toggle | Testing |
+| Screens for other places | toggle | Testing |
+| Shop windows | choice | Testing |
+| How solid small windows are | choice | Testing |
+| Speed limit sign | toggle | Released |
+| Warning lights in the speedometer | toggle | Testing |
 | Wanted widget | choice | Testing |
 | Police sight | choice | Lab |
 | Weapon widget | choice | Testing |
-| Radio widget | row | Released |
+| Radio widget | choice | Testing |
 | Arrange widgets on the screen | action | Testing |
 | Put all in order | action | Testing |
 | Put all widgets back | action | Stable |
-| Widget magnet | row | Released |
+| Widget magnet | toggle | Released |
 
 **Minimap**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Minimap | row | Released |
-| Minimap: hide the game's own | row | Released |
-| Minimap: ground | row | Released |
-| Minimap: shape | row | Released |
-| Minimap: turns with | row | Released |
-| Minimap: laid back | row | Released |
-| Minimap: zoom | row | Released |
-| Minimap: zoom by speed | row | Released |
-| Minimap: look around for 8 seconds | row | Released |
-| Minimap: people | row | Released |
-| Minimap: vehicles | row | Released |
-| Minimap: markers of the mods | row | Released |
-| Minimap: next turn | row | Released |
-| Minimap: higher and lower | row | Released |
-| Minimap: street names | row | Released |
-| Minimap: street and district below | row | Released |
-| Minimap: water | row | Released |
+| Minimap | choice | Testing |
+| Minimap: hide the game's own | toggle | Testing |
+| Minimap: ground | choice | Released |
+| Minimap: shape | choice | Released |
+| Minimap: turns with | choice | Released |
+| Minimap: laid back | choice | Released |
+| Minimap: zoom | choice | Released |
+| Minimap: zoom by speed | toggle | Released |
+| Minimap: closer on foot | toggle | Released |
+| Minimap: closer before a turn | toggle | Testing |
+| Minimap: wider in the air | toggle | Released |
+| Minimap: look around for 8 seconds | action | Released |
+| Minimap: people | choice | Released |
+| Minimap: vehicles | toggle | Released |
+| Minimap: markers of the mods | toggle | Released |
+| Minimap: next turn | toggle | Released |
+| Minimap: higher and lower | toggle | Released |
+| Minimap: street names | toggle | Released |
+| Minimap: street and district below | toggle | Released |
+| Minimap: water | toggle | Testing |
 
 **Reversing camera**
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Reversing camera | row | Stable |
-| Reversing camera: picture | row | Released |
-| Reversing camera: place | row | Released |
-| Reversing camera: size | row | Released |
-| Reversing camera: parking lines | row | Released |
-| Reversing camera: starts | row | Released |
-| Reversing camera: view | row | Stable |
-| Reversing camera: stays | row | Released |
-| Reversing camera: not while | row | Released |
-| Reversing camera: soft change | row | Released |
+| Reversing camera | choice | Stable |
+| Reversing camera: picture | choice | Released |
+| Reversing camera: place | choice | Released |
+| Reversing camera: size | choice | Released |
+| Reversing camera: parking lines | choice | Testing |
+| Reversing camera: starts | choice | Released |
+| Reversing camera: view | choice | Stable |
+| Reversing camera: stays | choice | Released |
+| Reversing camera: not while | choice | Released |
+| Reversing camera: soft change | toggle | Released |
 
 **Camera**
 
@@ -374,6 +399,14 @@ Built at run time (catalogue, list or cards): see the menu.
 | Explosive ammo cheat | toggle | Stable |
 | Fire ammo cheat | toggle | Stable |
 | Impact effect | choice | Stable |
+
+**Fire modes**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Fire modes | toggle | Testing |
+| Next fire mode | action | Testing |
+| Fire modes in missions too | toggle | Testing |
 
 **Damage**
 
@@ -465,6 +498,8 @@ Built at run time (catalogue, list or cards): see the menu.
 | Doors › CLOSE | action | Stable |
 | Lights › ON | action | Released |
 | Lights › NORMAL | action | Released |
+| Horn › Horn: how | choice | Released |
+| Horn › SOUND | action | Testing |
 | Blinkers › LEFT | action | Testing |
 | Blinkers › RIGHT | action | Testing |
 | Blinkers › HAZARDS | action | Testing |
@@ -473,10 +508,10 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Your own radio › ON AIR | row | Released |
-| Your own radio › BACK | row | Released |
-| Your own radio › PLAY / PAUSE | row | Released |
-| Your own radio › NEXT | row | Released |
+| Your own radio › ON AIR | toggle | Testing |
+| Your own radio › BACK | action | Testing |
+| Your own radio › PLAY / PAUSE | action | Testing |
+| Your own radio › NEXT | action | Testing |
 | Your own radio › SET UP | opens a page | built at run time |
 | Radio: next track on NUM * | toggle | Lab |
 | Radio: skip forward | action | Lab |
@@ -508,6 +543,24 @@ Built at run time (catalogue, list or cards): see the menu.
 | Speed boost | action | Stable |
 | Top speed | choice | Lab |
 
+**Keyboard**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Smooth driving with the keyboard | choice | Testing |
+| Smooth driving in missions too | toggle | Testing |
+
+**For each model**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Each model drives its own way | toggle | Lab |
+| Ready set › Ready set | choice | Lab |
+| Ready set › APPLY | action | Lab |
+| Keep for this model | action | Lab |
+| Kept models › Kept models | choice | Lab |
+| Kept models › REMOVE | action | Lab |
+
 **Speedometer, trip and navigation**
 
 | Row | Kind | Maturity |
@@ -518,7 +571,9 @@ Built at run time (catalogue, list or cards): see the menu.
 | Cruise control keys | toggle | Stable |
 | Cruise control on / off | action | Stable |
 | Trip computer (NUM 3) | toggle | Released |
+| Trip computer widget | choice | Testing |
 | Navigation widget | choice | Testing |
+| Navigation look | choice | Testing |
 | Story meters widget | choice | Released |
 | Arrange widgets on the screen | action | Testing |
 | Hide all widgets | toggle | Released |
@@ -571,6 +626,8 @@ Built at run time (catalogue, list or cards): see the menu.
 | My vehicle › REMOVE | action | Stable |
 | Add the vehicle I sit in | action | Stable |
 | Auto-add my vehicles | toggle | Lab |
+| Pictures of your cars | toggle | Lab |
+| Delete the pictures of your cars | action | Released |
 | No key needed for spawned vehicles | toggle | Released |
 | Spawn a copy of my vehicle | action | Stable |
 
@@ -588,13 +645,13 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Save this car with its parts | row | Stable |
-| Saved car › Saved car | row | Released |
-| Saved car › SPAWN + GET IN | row | Released |
-| Saved car › UPDATE | row | Released |
+| Save this car with its parts | action | Stable |
+| Saved car › Saved car | choice | Released |
+| Saved car › SPAWN + GET IN | action | Testing |
+| Saved car › UPDATE | action | Testing |
 | Saved cars list | opens a page | built at run time |
-| Forget a saved car › Car to forget | row | Released |
-| Forget a saved car › FORGET | row | Stable |
+| Forget a saved car › Car to forget | choice | Released |
+| Forget a saved car › FORGET | action | Stable |
 | Panel: Garages and cars | action | Stable |
 
 ### Hangar
@@ -617,6 +674,17 @@ Built at run time (catalogue, list or cards): see the menu.
 | Stance › UNDO | action | Stable |
 | Stance: where | choice | Testing |
 
+**Stickers**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Stickers › Stickers: place | choice | Testing |
+| Stickers › - | action | Testing |
+| Stickers › + | action | Testing |
+| Stickers › REMOVE | action | Testing |
+| Stickers › UNDO | action | Testing |
+| Stickers: live picture | action | Testing |
+
 **Parts**
 
 | Row | Kind | Maturity |
@@ -626,6 +694,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Upgrade › INSTALL | action | Stable |
 | Interior colour | choice | Lab |
 | Vehicle studio | action | Testing |
+| Workshop at repair shops | choice | Testing |
 | Vehicle workshop | opens a page | built at run time |
 
 ## TRAVEL
@@ -653,6 +722,8 @@ Built at run time (catalogue, list or cards): see the menu.
 | Auto-drive: cruise around | action | Stable |
 | Auto-drive style | choice | Stable |
 | Auto-drive speed | choice | Stable |
+| Auto-drive: indicators | toggle | Testing |
+| Auto-drive: park at the goal | toggle | Testing |
 | Stop auto-drive | action | Released |
 
 **Short moves**
@@ -681,11 +752,11 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Save this position › WITH A NAME | row | Stable |
-| Save this position › QUICK | row | Stable |
+| Save this position › WITH A NAME | action | Stable |
+| Save this position › QUICK | action | Stable |
 | Saved positions list | opens a page | built at run time |
-| Forget a position › Position to forget | row | Released |
-| Forget a position › FORGET | row | Stable |
+| Forget a position › Position to forget | choice | Released |
+| Forget a position › FORGET | action | Stable |
 
 **Landmarks**
 
@@ -702,7 +773,8 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Talk menu | row | Released |
+| Talk menu | choice | Testing |
+| The game's own talk comes first | toggle | Testing |
 
 **Who**
 
@@ -733,7 +805,7 @@ Built at run time (catalogue, list or cards): see the menu.
 | Freeze › FREEZE | row | Released |
 | Freeze › UNFREEZE | row | Released |
 | Commands › BRING | row | Stable |
-| Commands › GO TO | row | Stable |
+| Commands › GO TO | action | Stable |
 | Commands › ARM | row | Stable |
 | Commands › FLEE | row | Stable |
 | Commands › ATTACK ME | row | Stable |
@@ -776,19 +848,19 @@ Built at run time (catalogue, list or cards): see the menu.
 |---|---|---|
 | Bodyguards | row | Released |
 | Mark bodyguards on the map | toggle | Released |
-| Hire guards › Guards | row | Stable |
-| Hire guards › HIRE | row | Stable |
-| Recruit › NEAREST | row | Stable |
-| Recruit › SELECTED | row | Stable |
-| Weapon set (guards) | row | Stable |
-| Guard health | row | Stable |
-| Follow me | row | Stable |
-| Ride with me | row | Stable |
-| Defend me | row | Released |
-| Guards › ATTACK AIM | row | Released |
-| Guards › REARM | row | Stable |
-| Guards › DISMISS | row | Stable |
-| Stand your ground (no fleeing) | row | Released |
+| Hire guards › Guards | choice | Stable |
+| Hire guards › HIRE | action | Stable |
+| Recruit › NEAREST | action | Stable |
+| Recruit › SELECTED | action | Stable |
+| Weapon set (guards) | choice | Stable |
+| Guard health | choice | Stable |
+| Follow me | toggle | Stable |
+| Ride with me | toggle | Stable |
+| Defend me | toggle | Released |
+| Guards › ATTACK AIM | action | Released |
+| Guards › REARM | action | Stable |
+| Guards › DISMISS | action | Stable |
+| Stand your ground (no fleeing) | toggle | Released |
 
 ### Spawn
 
@@ -811,6 +883,8 @@ Built at run time (catalogue, list or cards): see the menu.
 | Stop the clock | toggle | Stable |
 | Same time as your PC | toggle | Stable |
 | Game speed | choice | Stable |
+| Longer sunsets | choice | Testing |
+| Longer sunrises too | toggle | Testing |
 
 **Weather**
 
@@ -823,6 +897,14 @@ Built at run time (catalogue, list or cards): see the menu.
 | Weather widget | choice | Released |
 | Widget position | choice | Released |
 | Widget units | choice | Released |
+
+**Snow**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Snow on the ground | choice | Lab |
+| Falling snow | choice | Lab |
+| Tracks in the snow | toggle | Lab |
 
 **Water and roads**
 
@@ -915,27 +997,27 @@ Built at run time (catalogue, list or cards): see the menu.
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Selected prop › Prop | row | Released |
-| Selected prop › REFRESH | row | Stable |
-| Move (map axes) › Step | row | Released |
-| Move (map axes) › +X | row | Stable |
-| Move (map axes) › −X | row | Stable |
-| Move (map axes) › +Y | row | Stable |
-| Move (map axes) › −Y | row | Stable |
-| Move (map axes) › UP | row | Released |
-| Move (map axes) › DOWN | row | Released |
-| Turn › LEFT | row | Stable |
-| Turn › RIGHT | row | Stable |
-| Turn › TILT FWD | row | Stable |
-| Turn › TILT BACK | row | Stable |
-| Turn › ROLL L | row | Stable |
-| Turn › ROLL R | row | Stable |
-| Turn › LEVEL | row | Stable |
-| Delete › THIS PROP | row | Stable |
-| Delete › ALL MINE | row | Released |
-| Prop sets › Prop set | row | Released |
-| Prop sets › LOAD | row | Stable |
-| Prop sets › SAVE ALL | row | Stable |
+| Selected prop › Prop | choice | Released |
+| Selected prop › REFRESH | action | Stable |
+| Move (map axes) › Step | choice | Released |
+| Move (map axes) › +X | action | Stable |
+| Move (map axes) › −X | action | Stable |
+| Move (map axes) › +Y | action | Stable |
+| Move (map axes) › −Y | action | Stable |
+| Move (map axes) › UP | action | Released |
+| Move (map axes) › DOWN | action | Released |
+| Turn › LEFT | action | Stable |
+| Turn › RIGHT | action | Stable |
+| Turn › TILT FWD | action | Stable |
+| Turn › TILT BACK | action | Stable |
+| Turn › ROLL L | action | Stable |
+| Turn › ROLL R | action | Stable |
+| Turn › LEVEL | action | Stable |
+| Delete › THIS PROP | action | Stable |
+| Delete › ALL MINE | action | Released |
+| Prop sets › Prop set | choice | Released |
+| Prop sets › LOAD | action | Stable |
+| Prop sets › SAVE ALL | action | Stable |
 | Prop editor page | opens a page | built at run time |
 
 ### Story
@@ -1113,14 +1195,16 @@ Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS 
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Language | row | Released |
-| Launch screen at start | row | Released |
-| Loading page until you play | row | Released |
-| Silent while loading | row | Released |
-| VINCØ pause menu | row | Released |
-| Run the setup assistant at the next start | row | Released |
-| Sharp drawing on scaled displays | row | Released |
-| Write the list of untranslated texts | row | Released |
+| Language | choice | Released |
+| Launch screen at start | toggle | Released |
+| Loading page until you play | toggle | Stable |
+| Silent while loading | toggle | Stable |
+| VINCØ pause menu | choice | Stable |
+| Look of the pause page | choice | Testing |
+| How solid the pause page is | choice | Testing |
+| Run the setup assistant at the next start | action | Released |
+| Sharp drawing on scaled displays | choice | Released |
+| Write the list of untranslated texts | action | Released |
 
 **Game pad**
 
@@ -1133,6 +1217,43 @@ Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS 
 | Row | Kind | Maturity |
 |---|---|---|
 | Keys for menu rows, second menu keys | opens a page | built at run time |
+
+### Designs
+
+
+**The displays**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Skin for all widgets | choice | Testing |
+| Speedometer look | choice | Released |
+| Navigation look | choice | Testing |
+| Crosshair look | choice | Released |
+| Pickup hint in our look | toggle | Testing |
+| One by one: arrange widgets | action | Testing |
+
+**Messages of the menu and the mods**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Notification style | choice | Testing |
+| Talk and message windows | choice | Testing |
+
+**The menu**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Menu look | choice | Testing |
+| Menu skin | choice | Testing |
+| Panel colours | choice | Released |
+| Panel style | choice | Released |
+| Look of the pause page | choice | Testing |
+
+**Changed your mind?**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Back to the designs I had | action | Released |
 
 ### Labs
 
@@ -1163,7 +1284,7 @@ Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS 
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Keep switches and choices by themselves | row | Released |
+| Keep switches and choices by themselves | toggle | Released |
 | Saved settings › SAVE | action | Stable |
 | Saved settings › LOAD | action | Stable |
 | Saved settings › FORGET | action | Released |
@@ -1180,6 +1301,7 @@ Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS 
 | Check for updates at start | toggle | Released |
 | Beta channel (pre-releases) | toggle | Released |
 | Check for updates now | action | Released |
+| Check the files again | action | Released |
 | Reset the session stats | action | Released |
 | Reset all values | action | Released |
 
@@ -1189,11 +1311,31 @@ Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS 
 |---|---|---|
 | Performance: the last minute | action | Released |
 
+**DualSense**
+
+| Row | Kind | Maturity |
+|---|---|---|
+| Light bar of the pad | toggle | Lab |
+| Light bar: your colour | choice | Lab |
+| Light bar: brightness | choice | Lab |
+| Light bar: red and blue while wanted | toggle | Lab |
+| Light bar: red when badly hurt | toggle | Lab |
+| Triggers of the pad | toggle | Lab |
+| Triggers: brake and accelerator | choice | Lab |
+| Triggers: click of a gun | choice | Lab |
+| Triggers: soft when empty | toggle | Lab |
+| What the pad says | row | Released |
+
 **Game**
 
 | Row | Kind | Maturity |
 |---|---|---|
 | Warn when the game saves with mods on | toggle | Stable |
+| Save protection | choice | Testing |
+| Mods follow your saves | toggle | Testing |
+| Where you start after loading | choice | Testing |
+| Saves: copies and what stays in them | row | Released |
+| Save builder | row | Released |
 | Quit game | action | Released |
 
 ### About
@@ -1203,10 +1345,11 @@ Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS 
 
 | Row | Kind | Maturity |
 |---|---|---|
-| Copy for bug report | row | Released |
+| Copy for bug report | action | Released |
 | Bugs and wishes (GitHub issues) | row | Released |
 | Versions, build, layer, log path | opens a page | built at run time |
 | Diagnostic centre and rollback | opens a page | built at run time |
+| Which mod crashes the game? | opens a page | built at run time |
 
 **Testing**
 
@@ -1228,7 +1371,7 @@ Built at run time (catalogue, list or cards): see the menu. Only with *SETTINGS 
 | Credits & Legal | opens a page | built at run time |
 | Special Thanks | opens a page | built at run time |
 
-### Release test
+### Mod tests
 
-Built at run time (catalogue, list or cards): see the menu. Only while Labs is on.
+Built at run time (catalogue, list or cards): see the menu. Its switch is off at every start. The test version has the tab *Release test* in this place, while Labs is on: [tests in the game](../tests-in-game/README.md).
 

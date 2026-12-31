@@ -25,7 +25,7 @@ local function people()
     local name = string.lower(key and vh.model_name(key) or "?")
     local gang = name:match(GANG)
     if gang then gangs = gangs + 1 end
-    if name:find("police") or name:find("cop") or name:find("swat") then cops = cops + 1 end
+    if name:find("police") or name:find("cop") or name:find("swat") or (n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", p) or 0) & 0xFFFFFFFF == 0xA49E591C then cops = cops + 1 end
     if #seen < 6 then seen[#seen + 1] = name end
   end
   return all, string.format("%d people, %d police, %d of a gang", all, cops, gangs), table.concat(seen, ", ")
@@ -154,6 +154,32 @@ page:action("Check now", check)
 for i, c in ipairs(CHECKS) do
   page:status(c[1], function() local r = results[i]; return r and (r.ok and "" or "! ") .. r.text or "-" end)
   if page.help then page:help("Needed by: " .. c[2] .. ".") end
+end
+-- The parts themselves (in testing): numbers the frame counted and wrote to the log only. The three limits are the menu's, for the whole bundle
+-- (menu/lua/inside.h: kTimersMost, kListenersMost, kSpawnedKept); a mod cannot ask for them, so they stand here.
+local TIMERS, LISTENERS, MADE = 1000, 8192, 1024
+local frame = rawget(_ENV, "frame")               -- the frame hands it over with the surroundings of this file; an older frame hands over nothing
+if frame then
+  if page.section then page:section("The parts themselves") end
+  page:status("Timers and listeners", function()
+    local timers, events = frame.timers, frame.listeners
+    if timers > TIMERS * 0.9 or events > LISTENERS * 0.9 then return string.format("timers %d of %d, listeners %d of %d: near the limit", timers, TIMERS, events, LISTENERS) end
+    return string.format("timers %d of %d, listeners %d of %d", timers, TIMERS, events, LISTENERS)
+  end)
+  if page.help then page:help("In testing. What all running parts hold together, and what the menu gives one mod. Near the limit a part that starts may fail: switch off parts you do not use.") end
+  page:status("People, cars and things they made", function()
+    local made = frame.made or 0
+    if frame.full then return string.format("the menu knows %d of %d, all still there: nothing new can be made", made, MADE) end
+    return string.format("the menu knows %d of %d", made, MADE)
+  end)
+  if page.help then page:help("In testing. What all parts made and have not taken away yet, against what the menu gives one mod. When it is full, what is gone leaves the list first. If all of it still stands, no part can make anything new until another one takes something away or goes off.") end
+  page:status("Costliest part of the last minute", function()
+    local c = frame.costly
+    if not c then return "not measured yet" end
+    return string.format("%s: %.2f ms and %.1f questions to the game a tick", c.name, c.ms, c.natives)
+  end)
+  page:status("Stopped after errors", function() local list = frame.halted return #list == 0 and "none" or table.concat(list, ", ") end)
+  if page.help then page:help("Parts the frame switched off in this session because they failed. The log says why.") end
 end
 if page.section then page:section("Watch for two minutes") end
 page:action("Start or stop the watch", function()

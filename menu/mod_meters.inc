@@ -49,26 +49,33 @@ void drawModMeters(bool preview) {
     modMetersBox(preview, x, y, w, h);
     WidgetScale scaled(x, y, widgetScale(4), 4);
     w = kModW; h = kModPad * 2 + kModRow * static_cast<float>(rows) - 0.004f;
-    if (styled()) wCard(x, y, w, h, 0.012f);
-    else wGlass(x, y, w, h, 0);  // wRound applies the opacity itself
     const auto& all = vhmeter::all();
     double total = 0.0;
+    float least = 1.f;
+    for (const vhmeter::ModMeter& m : all) least = std::min(least, m.value);
+    if (modern()) md::card(x, y, w, h, least < 0.10f ? md::kBad : 0);
+    else if (styled()) wCard(x, y, w, h, 0.012f);
+    else wGlass(x, y, w, h, 0);  // wRound applies the opacity itself
     for (const vhmeter::ModMeter& m : all) { total += m.value; if (m.value < 0.25f) stir(4); }
     stirOn(4, 4, total, 0.02);
     for (std::size_t i = 0; i < rows; ++i) {
         const vhmeter::ModMeter& m = all.empty() ? kSample[i] : all[i];
         const float ry = y + kModPad + kModRow * static_cast<float>(i), in = 0.0065f;
+        if (modern()) {
+            md::row(x, ry, w, {m.label, m.value, m.icon, 0x7CF0B4FF, glideKey(m.label, 4)});
+            continue;
+        }
         const bool low = m.value < 0.25f, bad = m.value < 0.10f;
         // Very low: the symbol breathes, slow and soft (no blinking in the corner of the eye).
-        const float breath = bad ? 0.65f + 0.35f * std::sin(static_cast<float>(GetTickCount64() % 2400) / 2400.f * 6.2831853f) : 1.f;
+        const float breath = bad ? breathing(2400, 0.35f) : 1.f;
         const uint32_t tone = bad ? 0xFF6B6BFF : low ? 0xFFC45AFF : 0x7CF0B4FF;
         const float tx = m.icon ? in + 0.0125f : in;
         const uint32_t slot = glideKey(m.label, 4);
         const float is = 0.0165f * (1.f + 0.30f * lossOf(slot));
         modMeterIcon(m.icon, x + in - (is - 0.0165f) * 9.f / 32.f, ry + 0.0025f - (is - 0.0165f) / 2, is, fade(low ? tone : 0xDDE4ECFF, breath));
-        wText(m.label, x + tx, ry - 0.0005f, 0.0125f, 0xF2F5F8FF, 0);
         char v[8];
         snprintf(v, sizeof(v), "%d", static_cast<int>(std::lround(m.value * 100.f)));
+        wBeside(m.label, x + tx, ry - 0.0005f, 0.0125f, 0xF2F5F8FF, 0, vhwords::roomBeside(w - tx - in, v, 0.0125f));
         wText(v, x + w - in, ry - 0.0005f, 0.0125f, low ? tone : 0xAEB6C2FF, 2);
         valueBar(slot, x + tx, ry + 0.0172f, w - tx - in, 0.0045f, m.value, tone, g_style.design == D_GAME_LIGHT ? 0xFFFFFF50 : 0xFFFFFF26);
     }

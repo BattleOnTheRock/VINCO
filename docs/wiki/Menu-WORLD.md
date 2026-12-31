@@ -16,6 +16,8 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Stop the clock | toggle | Stable | normal | – |
 | Same time as your PC | toggle | Stable | normal | – |
 | Game speed | choice | Stable | normal | – |
+| Longer sunsets | choice | Testing | normal | – |
+| Longer sunrises too | toggle | Testing | normal | – |
 
 **Weather**
 
@@ -28,6 +30,14 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Weather widget | choice | Released | normal | – |
 | Widget position | choice | Released | normal | – |
 | Widget units | choice | Released | normal | – |
+
+**Snow**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Snow on the ground | choice | Lab | normal | – |
+| Falling snow | choice | Lab | normal | – |
+| Tracks in the snow | toggle | Lab | normal | – |
 
 **Water and roads**
 
@@ -117,27 +127,27 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Selected prop › Prop | row | Released | normal | – |
-| Selected prop › REFRESH | row | Stable | normal | – |
-| Move (map axes) › Step | row | Released | normal | – |
-| Move (map axes) › +X | row | Stable | normal | – |
-| Move (map axes) › −X | row | Stable | normal | – |
-| Move (map axes) › +Y | row | Stable | normal | – |
-| Move (map axes) › −Y | row | Stable | normal | – |
-| Move (map axes) › UP | row | Released | normal | – |
-| Move (map axes) › DOWN | row | Released | normal | – |
-| Turn › LEFT | row | Stable | normal | – |
-| Turn › RIGHT | row | Stable | normal | – |
-| Turn › TILT FWD | row | Stable | normal | – |
-| Turn › TILT BACK | row | Stable | normal | – |
-| Turn › ROLL L | row | Stable | normal | – |
-| Turn › ROLL R | row | Stable | normal | – |
-| Turn › LEVEL | row | Stable | normal | – |
-| Delete › THIS PROP | row | Stable | normal | – |
-| Delete › ALL MINE | row | Released | normal | – |
-| Prop sets › Prop set | row | Released | normal | – |
-| Prop sets › LOAD | row | Stable | normal | – |
-| Prop sets › SAVE ALL | row | Stable | normal | – |
+| Selected prop › Prop | choice | Released | normal | – |
+| Selected prop › REFRESH | action | Stable | normal | – |
+| Move (map axes) › Step | choice | Released | normal | – |
+| Move (map axes) › +X | action | Stable | normal | – |
+| Move (map axes) › −X | action | Stable | normal | – |
+| Move (map axes) › +Y | action | Stable | normal | – |
+| Move (map axes) › −Y | action | Stable | normal | – |
+| Move (map axes) › UP | action | Released | normal | – |
+| Move (map axes) › DOWN | action | Released | normal | – |
+| Turn › LEFT | action | Stable | normal | – |
+| Turn › RIGHT | action | Stable | normal | – |
+| Turn › TILT FWD | action | Stable | normal | – |
+| Turn › TILT BACK | action | Stable | normal | – |
+| Turn › ROLL L | action | Stable | normal | – |
+| Turn › ROLL R | action | Stable | normal | – |
+| Turn › LEVEL | action | Stable | normal | – |
+| Delete › THIS PROP | action | Stable | normal | – |
+| Delete › ALL MINE | action | Released | normal | – |
+| Prop sets › Prop set | choice | Released | normal | – |
+| Prop sets › LOAD | action | Stable | normal | – |
+| Prop sets › SAVE ALL | action | Stable | normal | – |
 
 ## Story
 
@@ -150,12 +160,12 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Lucia criminal status now | row | Released | normal | – |
 | Fetch the other character | action | Released | normal | – |
 | Relationship › Relationship target | choice | Released | normal | – |
-| Relationship › SET | action | Stable | risky | – |
+| Relationship › SET | action | Stable | risky | [`story.relationship`](Feature-specifications#storyrelationship) |
 | Jason's criminal status › Jason target | choice | Released | normal | – |
-| Jason's criminal status › SET | action | Stable | risky | – |
+| Jason's criminal status › SET | action | Stable | risky | [`story.status-jason`](Feature-specifications#storystatus-jason) |
 | Lucia's criminal status › Lucia target | choice | Released | normal | – |
-| Lucia's criminal status › SET | action | Stable | risky | – |
-| Hold both criminal statuses at the targets | toggle | Stable | risky | – |
+| Lucia's criminal status › SET | action | Stable | risky | [`story.status-lucia`](Feature-specifications#storystatus-lucia) |
+| Hold both criminal statuses at the targets | toggle | Stable | risky | [`story.status-hold`](Feature-specifications#storystatus-hold) |
 
 **Missions**
 

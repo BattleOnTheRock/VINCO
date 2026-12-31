@@ -5,13 +5,14 @@
 #include <cstdint>
 #include <string>
 #include "../../sdk/vinco/values.h"
+#include "../film_core.h"
 #include "../host.h"
 #include "small.h"
 
 namespace vinco::viewing {
 
 // ---- The ray ----------------------------------------------------------------------------------------------------------
-constexpr int kEverything = -1, kWorld = 1, kVehicles = 2, kThings = 16;  // kinds that stop a ray, may be added up
+constexpr int kEverything = -1, kWorld = 1, kVehicles = 2, kThings = 16, kGlass = 64;  // kinds that stop a ray, may be added up
 struct Hit {
     bool any = false;
     Vector3 at{}, normal{};  // where, and which way the surface looks
@@ -62,6 +63,51 @@ void freeCameraOff(const char* why);  // null: without a word. A ghost ends with
 bool freeCameraRuns();
 bool freeCameraByYou();               // no script camera: you fly yourself
 int freeCameraHandle();               // -1: none
+
+// The same camera, lent to a mod (vh.hold_camera, 2026-12-27). It starts where the mod says, stays within `reach` of `middle`, and is given
+// back by itself when the mod does not ask again in time. Without a camera of the game's it does not run: nobody flies themselves for a mod.
+struct Lend {
+    std::string whose;             // one at a time
+    Eye from;                      // counts only when it starts
+    Vector3 middle{};
+    float reach = 30.f;            // metres
+    float speed = 3.f;             // metres a second, 10 at most; Shift four times that, Alt a quarter
+    bool move = true, turn = true; // the keys and the left stick move it; mouse and right stick turn it
+    bool jump = false;             // `from` counts now as well: it leaps there
+};
+struct Lent {
+    Eye eye;
+    float turnedPitch = 0.f, turnedYaw = 0.f;  // what mouse and right stick asked for since the last call, also while `turn` is off
+    bool shown = false;                        // it was seen that the picture comes from it
+};
+Answer lendCamera(const Lend& lend, uint64_t now, uint32_t ms, Lent* out);  // starts it, or goes on with it
+void lentCameraBack(const std::string& whose);                              // "" for whoever has it
+bool cameraLent();
+Eye keptNear(Eye eye, Vector3 middle, float reach);                         // pure
+
+// The same camera goes along a ride by itself (vh.play_camera, 2026-12-27): the way is worked out here in every tick and by the real time, so a
+// mod that is called late makes no leap. At the last point it stands until it is given back, asked for no more, or steered by its mod again
+// (lendCamera goes on from where it is). It ends with a mission, a load, another character, and when you die.
+struct Play {
+    std::string whose;
+    film::Ride ride;      // nothing further than kRideReach from you
+    int from = 0;         // it starts at this point, counted from 0
+    int wait = 0;         // ms it stands there first
+    float bars = 0.f;     // black bars for a picture of so many to 1; 0: none
+    film::Shows shows = film::Shows::asItIs;  // what is on the screen meanwhile
+};
+struct Playing {
+    Eye eye;
+    int at = 0, total = 0;               // ms along the ride
+    bool shown = false, done = false;    // its time runs only while the picture comes from it
+};
+constexpr float kRideReach = 200.f;                   // as lh::Game::kRideReach
+Answer playCamera(const Play& play, uint64_t now, uint32_t ms, Playing* out);              // starts it, also in the middle of another of the same mod
+Answer playOn(const std::string& whose, uint64_t now, uint32_t ms, Playing* out);          // goes on; refused with the reason why it ended
+film::Shows rideShows();              // asItIs without a ride. These four on any thread
+bool quietRide();                     // nothing of ours is on the screen
+float rideBars();
+bool worldPaced();                    // it sets the pace of the world: whoever else does lets go
 
 Answer ghostOn(uint64_t now);
 void ghostOff();

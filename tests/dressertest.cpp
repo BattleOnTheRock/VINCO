@@ -14,11 +14,14 @@
 #include <vector>
 #include "../menu/features/armour.h"
 #include "../menu/features/dresser.h"
+#include "../menu/features/salon.h"
+#include "../menu/features/street.h"
 #include "../menu/game/bag.h"
 #include "../menu/game/goods.h"
 #include "../menu/game/image.h"
 #include "../menu/game/ledger.h"
 #include "../menu/host.h"
+#include "../menu/look_before.h"
 #include "../menu/saved_sets.h"
 #include "support/check.h"
 #include "support/hook_table.h"
@@ -28,6 +31,8 @@
 namespace armour = vinco::armour;
 namespace dresser = vinco::dresser;
 namespace game = vinco::dresser::game;
+namespace salon = vinco::salon;
+namespace street = vinco::street;
 using dresser::Job;
 using dresser::Ours;
 using dresser::Piece;
@@ -60,10 +65,13 @@ struct Goods {
 };
 constexpr uint64_t kPolice = vinco::people::modelKey("s_m_x_ca_policeambient_00"), kPoliceWoman = vinco::people::modelKey("s_f_x_ca_policeambient_00"),
                    kSwat = vinco::people::modelKey("s_m_x_aa_armoredswat_00"), kNavy = vinco::people::modelKey("s_m_x_lx_navycombat_00"),
-                   kPilot = vinco::people::modelKey("s_m_x_aa_airplanepilot_00"), kJason = 0x1111, kLucia = 0x2222;
+                   kPilot = vinco::people::modelKey("s_m_x_aa_airplanepilot_00"),
+                   kGolfer = vinco::people::modelKey("a_m_m_aa_golfer_sport_mixed_mid_00"), kBiker = vinco::people::modelKey("a_m_m_aa_motorcycleclassic_casual_mixed_mid_00"), kJason = 0x1111, kLucia = 0x2222;
 enum : uint32_t {
     kFaceA = 1, kFaceB, kHairA, kShirt, kTrousers, kTrainers, kCap, kWatch, kJacket, kOveralls,  // yours
     kUniShirt = 100, kUniTrousers, kUniBoots, kUniBelt, kUniBadge, kUniHat, kWomanOnly, kKitVest, kSwatVest, kSwatHelmet, kNavyJacket, kNavyTrousers,
+    kGlove = 150, kRing, kSwim, kHerGlove, kGloveInShop,  // of people in the street
+    kHairB = 200, kHairC, kBeard, kChestA, kChestB, kNoWord,  // of the hairdresser and the tattooist
 };
 const std::map<uint32_t, Goods> kGoods = {
     {kFaceA, {kHead, 3}}, {kFaceB, {kHead, 3}}, {kHairA, {kHair, 3}}, {kShirt, {cat("tshirts"), 3}}, {kTrousers, {cat("pants"), 3}}, {kTrainers, {cat("shoes"), 3}},
@@ -71,6 +79,9 @@ const std::map<uint32_t, Goods> kGoods = {
     {kUniShirt, {cat("shirts"), 3, 0, "Uniform Shirt"}}, {kUniTrousers, {cat("pants"), 3}}, {kUniBoots, {cat("boots"), 3}}, {kUniBelt, {cat("beltbuckles"), 3}},
     {kUniBadge, {cat("badges"), 3}}, {kUniHat, {cat("proxyhats"), 1}}, {kWomanOnly, {cat("skirts"), 2}}, {kKitVest, {cat("vests"), 3, kPolice}},
     {kSwatVest, {cat("armortorso"), 3}}, {kSwatHelmet, {cat("helmets"), 3}}, {kNavyJacket, {cat("jackets"), 3}}, {kNavyTrousers, {cat("pants"), 3}},
+    {kGlove, {cat("gloves"), 3, kGolfer}}, {kRing, {cat("rings"), 3, kBiker}}, {kSwim, {cat("swimsuit"), 3}}, {kHerGlove, {cat("gloves"), 2}}, {kGloveInShop, {cat("gloves"), 3}},
+    {kHairB, {kHair, 3}}, {kHairC, {kHair, 3}}, {kBeard, {cat("beard"), 1}}, {kChestA, {cat("tattoochestlt"), 3}}, {kChestB, {cat("tattoochestlt"), 3}},
+    {kNoWord, {cat("a place nobody has named"), 3}},
     {armour::kVest[0], {cat("vests"), 1}}, {armour::kVest[1], {cat("vests"), 2}},
 };
 struct Model {
@@ -129,6 +140,7 @@ struct World {
     int you = 1;
     int who = 0;
     bool playing = true, loading = false, saving = false;
+    bool studio = false;  // its camera films you
     // files
     std::map<uint64_t, uint64_t> files;  // key as one number: there from
     std::map<uint64_t, uint64_t> kits, kitsFrom;  // model: known until, and from
@@ -492,7 +504,8 @@ void logForNotify(const std::string& text) { g_log += text + "\n"; }
 void tell(const Answer& answer) { if (!answer.text.empty()) notify(answer.text); }
 Ped me() { return w->people[w->you].there ? entity(w->you) : Ped{}; }
 int bodyWho() { return w->who; }
-bool playing() { return w->playing; }
+bool playing() { return w->playing && !w->studio; }
+Away away() { return awayIn({w->loading, false, playing(), w->studio, true}); }
 bool gameIsSaving() { return w->saving; }
 bool nativeExists(uint64_t) { return true; }
 bool deletePerson(Ped ped) {
@@ -575,18 +588,21 @@ void anew(bool scan = true) {
     model(kSwat, 13, 0, {{{kFaceB, 0}, {kSwatVest, 0}, {kSwatHelmet, 0}, {kUniTrousers, 0}}});
     model(kNavy, 14, 0, {{{kFaceB, 0}, {kNavyJacket, 0}, {kNavyTrousers, 0}}});
     model(kPilot, 15, 0, {{{kFaceB, 0}}});
+    model(kGolfer, 16, 0, {{{kFaceB, 0}, {kGlove, 2}, {kUniBelt, 0}, {kSwim, 0}, {kHerGlove, 0}}});
+    model(kBiker, 17, 0, {{{kFaceB, 0}, {kGlove, 2}, {kGloveInShop, 0}, {kRing, 0}, {kUniTrousers, 0}}});
     make(kJason, 1), make(kLucia, 2);
     you().worn = {{kFaceA, 0}, {kHairA, 0}, {kShirt, 5}, {kTrousers, 0}, {kTrainers, 2}, {kWatch, 0}, {kCap, 0}};
     you().at = {100, 200, 30, 0};
     put(w->list, 0, address(w->bodies)), put(w->list, 8, uint32_t{kBodySize}), put(w->list, 0xC, uint32_t{kBodies}), put(w->list, 0x28, address(w->flags)), put(w->list, 0x30, uint32_t{0x100});
     w->listCell = address(w->list);
     g_notes.clear(), g_log.clear(), g_ms += 1000000, g_calls = 0;
+    salon::startAnew([] { return g_ms; }), street::startAnew([] { return g_ms; });
     dresser::startAnew(finder, [] { return g_ms; }, scan), armour::startAnew([] { return g_ms; });
 }
 void run(uint64_t ms, const std::function<bool()>& until = {}) {
     for (const uint64_t end = g_ms + ms; g_ms < end && !(until && until());) {
         g_ms += 50;
-        dresser::tick(g_keep), armour::tick();
+        dresser::tick(g_keep), salon::tick(g_keep), street::tick(), armour::tick();
     }
 }
 void whole(uint64_t most = 60000) { run(most, [] { return !dresser::busy(); }); }
@@ -1294,6 +1310,24 @@ void setsOrigins() {
         check("origins: a place that was emptied is not in the file", sets.write(file) && !has(text(), "\n1|") && has(text(), "\n2|") && !sets.learned(0), text());
     }
 
+    // A line the reader refuses (damaged by hand, a place this version does not have) is not a line to throw away: the file is written whole,
+    // and it stays in it as it is, until a set is saved at its place.
+    {
+        keep(kPolice);
+        const std::string good = text();
+        std::ofstream(file, std::ios::binary) << good << "3|not a model|x|\n9|0000000000000002|||\n";
+        vhgear::SavedSets sets(5);
+        sets.read(file);
+        sets[1] = sets[0], sets[1].model = kLucia;
+        check("refused lines: they stay when the file is written", sets[0].model == kJason && !sets[2].model && sets.write(file) && has(text(), "\n2|") &&
+              has(text(), "\n3|not a model|x|\n") && has(text(), "\n9|0000000000000002|||\n"), text());
+        vhgear::SavedSets next(5);
+        next.read(file);
+        next[2] = next[0];
+        check("refused lines: a set saved at the place takes the line's place", next[1].model == kLucia && next.write(file) && !has(text(), "not a model") &&
+              has(text(), "\n3|") && has(text(), "\n9|0000000000000002|||\n"), text());
+    }
+
     // The right look loads slowly: it comes while another one has its turn, and is still the one that is noted.
     std::string wrong;
     for (uint64_t takes = 1550; takes <= 4000; takes += 50) {
@@ -1534,6 +1568,7 @@ void halfWay() {  // what a job that did not end leaves on you is not yours
     w->noFiles = {kUniBoots}, dresser::wearClothes(kPolice, 0, "Police"), run(60000, [] { return wears(you(), kUniShirt); });
     w->you = 2, w->who = 1, run(500);
     check("half: stopped, you are somebody else", !dresser::busy() && wears(w->people[1], kUniShirt) && wears(w->people[1], kShirt));
+    check("half: and it is said, with what to do", has(g_notes, "Uniforms: Police not finished: you changed character - choose it again\n") && has(g_log, "Police: stopped, you are somebody else now"), g_notes);
     w->you = 1, w->who = 0, w->noFiles.clear(), run(500), dresser::wearClothes(kSwat, 0, "SWAT"), whole(), back();
     check("half: your own clothes are still those from before", all() == own, written(all()));
 
@@ -1601,9 +1636,11 @@ void endings() {
     whole(), w->people[1].dead = false;
     check("end: a death does not leave anybody", !hidden() && w->deleted == 1);
     ready(), start(), run(1500), w->you = 2, w->who = 1, run(100);
-    check("end: you are somebody else", !dresser::busy() && !hidden() && clothes(w->people[1]) == kOwnClothes && g_notes.empty(), g_notes);
+    check("end: you are somebody else", !dresser::busy() && !hidden() && clothes(w->people[1]) == kOwnClothes, g_notes);
+    check("end: said once, with what to do", g_notes == "Uniforms: Police not finished: you changed character - choose it again\n", g_notes);
     ready(), start(), run(1500), put(w->bodies + kBodySize, 0x20, address(modelOf(kSwat)->record)), run(100);
     check("end: your body is another one", !dresser::busy() && !hidden());
+    check("end: said as well", g_notes == "Uniforms: Police not finished: your body changed - choose it again\n", g_notes);
     ready(), start(), run(1500), w->keepAlive = 3, w->you = 2, run(100);
     check("end: he does not go at once", hidden() == 1);
     run(2500);
@@ -1625,6 +1662,13 @@ void hiddenAndLoads() {  // the person was asked for, then a load comes
     check("load: then he does", !hidden());
     ready(), dresser::wearClothes(kPolice, 0, "Police"), run(1500), w->keepAlive = 6, w->loading = true, run(300), w->people[8] = Person{}, w->loading = false, run(4000);
     check("load: he went with the old world", !hidden() && !w->deleted);
+    // the game never takes him: he stays out of sight, and the order does not come twice a second for the rest of the session
+    ready(), dresser::wearClothes(kPolice, 0, "Police"), run(1500), w->keepAlive = 100000, run(20000);
+    const int first = w->keepAlive;
+    run(60000);
+    check("hidden: one the game never takes is asked for more seldom after five seconds", hidden() == 1 && first - w->keepAlive >= 10 && first - w->keepAlive <= 14, num(first - w->keepAlive));
+    w->keepAlive = 0, run(6000);
+    check("hidden: he still goes when the game takes him at last", !hidden() && w->deleted == 1, num(w->deleted));
 }
 void kits() {  // the game must keep knowing the pieces of a kit you wear, whatever else goes on
     const auto longest = [](uint64_t most) {
@@ -1942,6 +1986,239 @@ void neverOut() {
 
 }  // namespace
 
+// ---- Hair, beards, tattoos (features/salon.h) ----------------------------------------------------------------------------
+std::vector<uint32_t> hairs() {  // what is on you, without clothes and head
+    std::vector<uint32_t> out;
+    for (const auto& one : you().worn)
+        if (const uint32_t c = kGoods.at(one.first).category; c != kHead && !dresser::cover(c)) out.push_back(one.first);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+using Parts = std::vector<uint32_t>;
+void salonWhole() { run(70000, [] { return !salon::busy() && !dresser::busy(); }); }
+void salonRules() {
+    std::set<uint32_t> numbers;
+    for (const auto& p : salon::kPlaces) numbers.insert(cat(p.word));
+    check("salon: every place is one of its own", numbers.size() == std::size(salon::kPlaces));
+    check("salon: none of them is clothing", std::none_of(numbers.begin(), numbers.end(), [](uint32_t n) { return dresser::categoryOf(n) != nullptr; }));
+    check("salon: numbers of the game", cat("hair") == 0x864B03AE && cat("beard") == 0x44D2709F && cat("tattoochestlt") == 0x16AF092E && vinco::goods::cls::cosmetic == 0xB9B40A57);
+    check("salon: head, skin and teeth are no places", !salon::placeOf(kHead) && !salon::placeOf(cat("teeth")) && !salon::placeOf(cat("skin")) && !salon::placeOf(0));
+    check("salon: the lists", salon::listOf(0xA8D87F11) == 0 && salon::listOf(0x2282608F) == -1 && salon::listOf(0) == -1);
+    check("salon: for whom", salon::isFor(false, false, true) && salon::isFor(true, true, false) && salon::isFor(true, false, false) && !salon::isFor(true, false, true) && salon::isFor(false, true, true));
+    const std::vector<Piece> two = {dresser::pieceOf(kHairA, 0, kHair), dresser::pieceOf(kHairB, 0, kHair)}, ink = {dresser::pieceOf(kChestA, 0, cat("tattoochestlt")), dresser::pieceOf(kChestB, 0, cat("tattoochestlt"))};
+    check("salon: old hair goes, a second tattoo stays", salon::leftOver(two, kHairB) == Parts{kHairA} && salon::leftOver(ink, kChestB).empty() && salon::leftOver(two, kChestA).empty());
+    check("salon: another colour is another part", salon::without({dresser::pieceOf(1, 2, kHair)}, {dresser::pieceOf(1, 3, kHair)}).size() == 1);
+}
+void hairAndTattoos() {
+    ready();
+    check("salon: closed, nothing begins", salon::wear(kHairB, "Bob").outcome == Outcome::refused && !salon::busy() && hairs() == Parts{kHairA});
+    salon::allow(true);
+    check("salon: your own hair is known", salon::ownKnown() && !salon::changed() && salon::now()->size() == 1);
+    check("salon: on its way", salon::wear(kHairB, "Bob").outcome == Outcome::waiting && salon::busy());
+    check("salon: one at a time", salon::wear(kHairC, "Crop").outcome == Outcome::busy);
+    salonWhole();
+    check("salon: new hair, the old one is off, clothes as they were", hairs() == Parts{kHairB} && clothes(you()).size() == kOwnClothes.size() && salon::changed() && salon::last() == "Salon: Bob: on", salon::last());
+    salon::wear(kChestA, "Anchor"), salonWhole(), salon::wear(kChestB, "Rose"), salonWhole();
+    check("salon: two tattoos in one place", hairs() == Parts({kHairB, kChestA, kChestB}));
+    salon::wear(kNoWord, "Star"), salonWhole();
+    check("salon: one in a place without a word of ours counts too", hairs() == Parts({kHairB, kChestA, kChestB, kNoWord}) && salon::isIn(*salon::now(), kNoWord) && salon::steps() == 4);
+    salon::undo(), salonWhole();
+    check("salon: one step back", hairs() == Parts({kHairB, kChestA, kChestB}) && salon::steps() == 3, salon::last());
+    salon::takeOff(kHairB, "Bob"), salonWhole();
+    check("salon: hair off, your own is there again", hairs() == Parts({kHairA, kChestA, kChestB}), salon::last());
+    check("salon: what is not on does not come off", salon::takeOff(kHairC, "Crop").outcome == Outcome::nothing);
+    const std::vector<Piece> set = *salon::now();
+    salon::ownAgain(), salonWhole();
+    check("salon: all of it back", hairs() == Parts{kHairA} && !salon::changed() && !salon::steps() && salon::ownAgain().outcome == Outcome::nothing, salon::last());
+    salon::wearAll(set, "set 1"), salonWhole();
+    check("salon: a saved set", hairs() == Parts({kHairA, kChestA, kChestB}));
+    salon::allow(false), run(20000);
+    check("salon: closed, everything goes back by itself", hairs() == Parts{kHairA} && !salon::changed());
+}
+void hairThatFails() {
+    ready(), salon::allow(true);
+    w->noFiles.insert(kHairB), salon::wear(kHairB, "Bob"), salonWhole();
+    check("salon: no files, nothing was changed", hairs() == Parts{kHairA} && !salon::changed() && has(salon::last(), "its files did not come"), salon::last());
+    w->notTaken.insert(kHairC), salon::wear(kHairC, "Crop"), salonWhole();
+    check("salon: not taken, nothing was changed", hairs() == Parts{kHairA} && !salon::changed(), salon::last());
+    salon::wear(4711, "Nothing"), salonWhole();
+    check("salon: not known to the game", hairs() == Parts{kHairA} && has(salon::last(), "no such part"), salon::last());
+    w->blindFrom = w->readings + 1, w->blindTo = w->readings + 1;
+    check("salon: not readable, so nothing begins", salon::wear(kChestA, "Anchor").outcome == Outcome::unreadable);
+    you().dead = true;
+    check("salon: not while you are dead", salon::wear(kChestA, "Anchor").outcome == Outcome::refused);
+}
+void hairAndLoads() {
+    for (const bool keep : {false, true}) {
+        ready(), g_keep = keep, salon::allow(true);
+        salon::wear(kHairB, "Bob"), salonWhole();
+        w->loading = true, run(2000);
+        you().worn = {{kFaceA, 0}, {kHairA, 0}, {kShirt, 5}, {kTrousers, 0}};
+        w->loading = false, run(500);
+        check("salon: after a load it is the game's look", hairs() == Parts{kHairA} && !salon::changed());
+        run(30000);
+        check(keep ? "salon: kept after a load" : "salon: not kept after a load", hairs() == (keep ? Parts{kHairB} : Parts{kHairA}), salon::last());
+        w->loading = true, salon::wear(kChestA, "Anchor"), run(500), w->loading = false, run(100);
+        check("salon: a load ends what is under way", !salon::busy());
+    }
+}
+void hairAndClothes() {
+    ready(), salon::allow(true);
+    salon::wear(kChestA, "Anchor"), dresser::wearPiece(one(kJacket), true), salonWhole();
+    check("salon: it waits for the clothes, both are on", hairs() == Parts({kHairA, kChestA}) && wears(you(), kJacket), salon::last());
+    dresser::ownLook(), whole(), run(3000);
+    std::set<uint32_t> worn = clothes(you());
+    worn.erase(kChestA);  // the tattoo is no piece of clothing
+    check("salon: your own clothes back leave the tattoo", hairs() == Parts({kHairA, kChestA}) && worn == kOwnClothes, shownSet(worn) + " " + salon::last());
+}
+void hairFaults() {  // every call into the game faults once: it always comes to an end
+    for (int at = 1; at < 400; ++at) {
+        ready(), salon::allow(true);
+        g_calls = 0, g_faultAt = at;
+        salon::wear(kHairB, "Bob"), salonWhole();
+        const bool reached = g_calls >= at;
+        g_faultAt = 0;
+        if (salon::busy()) return void(check("salon: a fault leaves nothing hanging", false, "call " + num(at)));
+        if (!reached) return void(check("salon: a fault leaves nothing hanging", at > 5, num(at) + " calls"));
+    }
+}
+
+// ---- Clothes of people in the street ----------------------------------------------------------------------------------------
+std::vector<street::Known> library() {
+    return {{kBiker, "Biker (a_m_m_aa_motorcycleclassic_casual_mixed_mid_00)"}, {kGolfer, "a_m_m_aa_golfer_sport_mixed_mid_00"}, {0x77, "a_f_m_aa_golfer_sport_mixed_mid_00"}, {0x78, "a_m_m_aa_nudist_nude_mixed_mid_00"}};
+}
+void streetKnows() {
+    street::know(library(), [](uint32_t goods) { return goods == kGloveInShop; }, [](uint32_t goods) { return std::string(goods == kGlove ? "Leather, Black & Tan" : ""); });
+}
+void streetRead(int people) { street::more(people), run(60000, [] { return !street::reading(); }); }
+void streetRules() {
+    bool woman = false;
+    check("street: who", street::crowdOf("a_f_m_aa_golfer_sport_mixed_mid_00", &woman) == 2 && woman && street::crowdOf("a_m_y_aa_genpop_casual_mixed_mid_00", &woman) >= 0 && !woman);
+    check("street: who not", street::crowdOf("a_m_m_aa_nudist_nude_mixed_mid_00") < 0 && street::crowdOf("a_m_m_aa_tourist_swim_mixed_mid_00") < 0 && street::crowdOf("a_m_m_aa_genpop_swim_mixed_mid_00") < 0 &&
+                                    street::crowdOf("cs_dj_pretzel") < 0 && street::crowdOf("g_m_m_cashcity_00") < 0 && street::crowdOf("a_m") < 0 && street::crowdOf("") < 0);
+    std::set<std::string> words;
+    for (const auto& c : street::kCrowds) words.insert(c.word);
+    check("street: each group once", words.size() == std::size(street::kCrowds));
+    check("street: the name in the brackets", street::modelNameIn("Biker (a_b)") == "a_b" && street::modelNameIn("a_b") == "a_b" && street::modelNameIn("").empty());
+    check("street: which kinds", street::offered(cat("gloves")) && street::offered(cat("armortorso")) && street::offered(cat("altjackets")) && !street::offered(cat("swimsuit")) && !street::offered(cat("piercings")) &&
+                                     !street::offered(kHead) && !street::offered(0));
+    for (const char* const kind : street::kFirstKinds)
+        check("street: a title of the dresser", std::any_of(std::begin(dresser::kCategories), std::end(dresser::kCategories), [&](const auto& c) { return std::string(c.title) == kind; }), kind);
+    check("street: colours", std::string(street::colourIn("Leather, Black & Tan")) == "black" && std::string(street::colourIn("Gray")) == "grey" && !*street::colourIn("Titanium Shredder") && !*street::colourIn(""));
+    const auto people = street::sourcesOf({{1, "a_m_m_aa_golfer_sport_mixed_mid_00"}, {2, "a_m_o_aa_golfer_sport_mixed_mid_00"}, {3, "a_m_m_aa_hiker_casual_mixed_mid_00"}, {1, "a_m_m_aa_golfer_sport_mixed_mid_00"}},
+                                          {{"Police officer (man) 2", 10, Job::police, false}, {"Police officer (man) 3", 11, Job::police, false}, {"Bank guard (man)", 12, Job::guards, false}, {"Paramedic (woman)", 13, Job::rescue, true}}, false);
+    std::string order;
+    for (const auto& p : people) order += num(static_cast<int64_t>(p.model)) + " ";
+    check("street: everybody once, the groups in turns", order == "1 3 10 2 12 11 " && people[2].origin == "Police officer", order);
+}
+void streetClothes() {
+    ready();
+    streetKnows();
+    street::more(3), run(5000);
+    check("street: closed, nobody is read", !street::reading() && !w->spawned && street::wear({}).outcome == Outcome::refused);
+    street::allow(true), run(5000);
+    check("street: open, still nobody is read", !w->spawned && street::people() == 6 && !street::readSoFar(), num(street::people()));
+    streetRead(2);
+    const auto& found = street::found();
+    std::string names;
+    for (const auto& i : found.items()) names += street::nameOf(i) + " (" + i.origin + "); ";
+    check("street: two were read, one after the other", street::readSoFar() == 2 && w->spawned == 2 && !hidden() && clothes(you()) == kOwnClothes);
+    check("street: their pieces, without those of the shop, for women, and swimwear", names == "Gloves 1, black (Golfer); Belts 1 (Golfer); Rings 1 (Biker); Pants 1 (Biker); ", names);
+    check("street: the kinds in their order", found.kinds().size() == 4 && std::string(found.kinds()[0].title) == "Gloves" && std::string(found.kinds()[1].title) == "Rings" && std::string(found.kinds()[3].title) == "Pants");
+    check("street: nobody was told", g_notes.empty(), g_notes);
+    const street::Item glove = *found.find(kGlove), ring = *found.find(kRing);
+    check("street: on its way", street::wear(glove).outcome == Outcome::waiting), whole();
+    street::wear(ring), whole();
+    check("street: both on, with the look they came from", wears(you(), kGlove) && wears(you(), kRing) && street::isOurs(kGlove) && dresser::modelWith(kGlove) == kGolfer && dresser::modelWith(kRing) == kBiker);
+    run(20000);
+    check("street: they stay", wears(you(), kGlove) && wears(you(), kRing));
+    street::allow(false), run(20000);
+    check("street: closed, your own clothes are back", clothes(you()) == kOwnClothes && dresser::ours().empty() && !hidden());
+}
+void streetInTheStudio() {  // 2026-12-27, question 556: the page stands in a studio, and its camera kept everybody but the first from being read
+    ready(), streetKnows(), street::allow(true), w->studio = true;
+    streetRead(3);
+    check("street: read while the studio films", street::readSoFar() == 3 && !street::reading() && !hidden(), num(street::readSoFar()));
+    if (const auto* glove = street::found().find(kGlove)) street::wear(*glove), whole();
+    check("street: put on while the studio films", wears(you(), kGlove));
+    street::allow(false), run(20000);
+    check("street: closed, off again though the studio films", clothes(you()) == kOwnClothes && dresser::ours().empty());
+    check("street: nothing was in the way, the log says nothing of waiting", g_log.find("waits, ") == std::string::npos, g_log);
+
+    ready(), streetKnows(), street::allow(true), w->playing = false, street::more(1), run(4000);
+    check("street: a scene, not told at once", !w->spawned && g_log.find("waits, ") == std::string::npos, g_log);
+    run(30000);
+    const std::string told = "street clothes: waits, a scene of the game has the picture";
+    check("street: after some seconds the log says why it waits, once", !w->spawned && g_log.find(told) != std::string::npos && g_log.find(told) == g_log.rfind(told), g_log);
+    w->playing = true, run(60000, [] { return !street::reading(); });
+    check("street: then it goes on and says so", street::readSoFar() == 1 && g_log.find("street clothes: goes on after ") != std::string::npos, g_log);
+
+    ready(), streetKnows(), street::allow(true), w->keepAlive = 100000, street::more(2), run(30000);
+    check("street: a person the game does not delete is the reason in the log", w->spawned == 1 && g_log.find("waits, the person before is not deleted yet") != std::string::npos, g_log);
+}
+void streetStops() {
+    ready(), streetKnows(), street::allow(true);
+    streetRead(99);
+    check("street: everybody once, then it ends", street::readSoFar() >= 4 && !street::reading() && !hidden(), num(street::readSoFar()));
+    const int spawned = w->spawned;
+    streetRead(3);
+    check("street: nobody a second time", w->spawned == spawned);
+    ready(), streetKnows(), street::allow(true), w->spawn = 3;
+    streetRead(2);
+    check("street: nobody came, the next one is tried", !street::readSoFar() && !street::reading() && !hidden() && clothes(you()) == kOwnClothes);
+    ready(), streetKnows(), street::allow(true), street::more(5), run(400), street::allow(false), run(30000);
+    check("street: closed in the middle", !street::reading() && !hidden() && w->spawned <= 1);
+    ready(), streetKnows(), street::allow(true), streetRead(1);
+    dresser::wearPiece(one(kJacket), true), whole(), street::wear(*street::found().find(kGlove)), whole();
+    street::allow(false), run(20000);
+    check("street: closed, a jacket from elsewhere stays", wears(you(), kJacket) && !wears(you(), kGlove));
+    for (int at = 1; at < 300; ++at) {
+        ready(), streetKnows(), street::allow(true);
+        g_calls = 0, g_faultAt = at;
+        streetRead(2);
+        const bool reached = g_calls >= at;
+        g_faultAt = 0, run(20000);
+        if (street::reading() || hidden()) return void(check("street: a fault leaves nobody behind", false, "call " + num(at)));
+        if (!reached) break;
+    }
+    check("street: a fault leaves nobody behind", true);
+}
+
+// ---- The look from before, in its file --------------------------------------------------------------------------------------
+void lookBefore() {
+    using lookbefore::Do, lookbefore::todo;
+    const lookbefore::Now studio{false, true, false, true, false, false};
+    check("before: kept while a studio films", todo(studio) == Do::keep && todo({false, false, false, true, true, true}) == Do::keep);
+    check("before: not in a load, a scene or while something is put on", todo({true, true, false, true}) == Do::wait && todo({false, true, true, true}) == Do::wait);
+    check("before: offered and cleared away only while you play", todo({false, false, false, false, true, true}) == Do::compare && todo({false, true, false, false, true, true}) == Do::wait &&
+                                                                       todo({false, false, false, false, false, true}) == Do::tidy && todo({false, true, false, false, false, true}) == Do::wait && todo({}) == Do::wait);
+    lookbefore::Kept kept, back;
+    kept.model = kJason;
+    kept.own.clothes = {{kShirt, 5, cat("tshirts"), 0}, {kTrousers, 0, cat("pants"), kPolice}};
+    kept.ours.clothes = {{kGlove, 2, cat("gloves"), 0}};
+    const std::string text = lookbefore::textOf(kept);
+    check("before: written and read", lookbefore::read(text, back) && back.model == kJason && back.own.clothes.size() == 2 && back.own.clothes[0].pack == 5 && back.own.clothes[1].from == kPolice && back.ours.clothes[0].item == kGlove);
+    check("before: half a file is none", !lookbefore::read(text.substr(0, text.size() / 2), back) && !lookbefore::read("", back) && back.model == kJason);
+    const auto wearing = [](std::vector<uint32_t> goods) {
+        lookbefore::Pieces all;
+        for (const uint32_t g : goods) all.push_back(dresser::pieceOf(g, 0, kGoods.at(g).category));
+        return all;
+    };
+    check("before: your own look, nothing to offer", !lookbefore::worthOffering(back, wearing({kFaceA, kHairA, kShirt, kTrousers})) && !lookbefore::worthOffering(back, wearing({kFaceA, kJacket})));
+    check("before: still in something of the menu", lookbefore::worthOffering(back, wearing({kFaceA, kHairA, kShirt, kGlove})));
+    kept.own.looks = {{kHairA, 0, kHair, 0}}, kept.ours.looks = {{kHairB, 0, kHair, 0}};
+    lookbefore::read(lookbefore::textOf(kept), back);
+    check("before: hair counts too", back.own.looks.size() == 1 && lookbefore::worthOffering(back, wearing({kHairB, kShirt})) && lookbefore::worthOffering(back, wearing({kFaceA, kShirt})) && !lookbefore::worthOffering(back, wearing({kHairA, kShirt})));
+
+    ready();  // a new start: the game shows you in the menu's hair and gloves
+    you().worn = {{kFaceA, 0}, {kHairB, 0}, {kShirt, 5}, {kGlove, 2}};
+    dresser::rememberOwn(kJason, lookbefore::fromKept(back.own.clothes));
+    check("before: the way back begins", dresser::ownLook().ok());
+    salon::giveBack(kJason, lookbefore::fromKept(back.own.looks));
+    run(60000);
+    check("before: the old look is on again", clothes(you()) == std::set<uint32_t>{kShirt, kTrousers} && hairs() == Parts{kHairA} && !salon::changed(), shownSet(clothes(you())) + salon::last());
+}
+
 int main() {
     g_table = vtest::makeHook();
     g_table.callNative = native;
@@ -1975,5 +2252,16 @@ int main() {
     nobody();
     vest();
     neverOut();
+    salonRules();
+    hairAndTattoos();
+    hairThatFails();
+    hairAndLoads();
+    hairAndClothes();
+    hairFaults();
+    streetRules();
+    streetClothes();
+    streetInTheStudio();
+    streetStops();
+    lookBefore();
     return vtest::finish("dressertest");
 }

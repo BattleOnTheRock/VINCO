@@ -1,0 +1,13 @@
+title: Shops and counters
+Cash machines, fuel pumps, shops and desks get pages of our own. Every kind has its switch on the part's page; off means the game's own menu.
+do shop: Stand still in front of a shop, a bank or a hotel. A prompt opens the counter. Map markers has to be on, it knows the places.
+*Is it the wrong shop?* Choose "This is not right" on the page and say what it is. It is remembered.
+The people behind the counter know you after a while. Come often and be friendly, and there is something in it for you. Threaten them, and they remember that too.
+*Fuel:* stop at the pump, choose a grade, stop when you like. Pay at the pump or inside. Do not drive off without paying.
+*Bank:* loan, savings and bills need Economy. A pump and a car wash need Car care.
+*Rooms you walk into:* over 800 cafés, shops, offices, practices, hotels and flats. Stand at the front, a key takes you in. Go to the counter, and leave by the door you came through.
+*Real receptions:* the city office in the *Harrelson Building*, a lawyer at *Harper Simmons*, insurance in the *Limit Tower*, the job centre at *Cospace*, the estate agent *Caminos Associates*. Walk in from the street while somebody sits at the desk.
+*Real counters:* in about 150 banks, shops and restaurants of the game you can be served at the counter itself. Go in through the door and stand at the till while somebody works there. Where the game sells by itself, its own menu stays.
+*Souvenirs and hotels:* nine souvenir shops sell small things at the till, their clothes and sunglasses are the game's. The receptions of the *Hotel Sapphire*, *The High Life*, the *High Tide* and the *Rico Huxley* have a room for you.
+*Church, court, evening school:* each is there once, and every church, court and school of the map leads into it. In the church you can pray, give something, talk to the *pastor* or help. On *Sundays from ten to twelve* there is a service.
+In a mission every shop is the game's own.

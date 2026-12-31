@@ -11,11 +11,13 @@ local function me() return native("PLAYER::PLAYER_PED_ID") end
 -- a person or car of the test: a table in an entity's place. As the game does it, every answer is a new object.
 local ONE = {__eq = function(a, b) return a.id == b.id end}
 local function one(id) return setmetatable({id = id}, ONE) end
+local held, given = {}, {}                           -- what the mod holds with vh.adopt, and how often it was given back
 local all, state, throws, aim, shooting, look       -- id -> what it is; what was done to it; throws; what I aim at; where I look
 local ANSWER = {[PERSON] = function(w) return w.person == true end, [EXISTS] = function(w) return not w.gone end, ["ENTITY::IS_ENTITY_DEAD"] = function() return false end,
                 [CAR] = function(w) return w.car and one(w.car) or nil end, ["PED::IS_PED_A_PLAYER"] = function(w) return w.player == true end,
                 [SIDE] = function(w) return w.side or 7 end, [COORDS] = function(w) return {x = w.x or 0, y = w.y or 0, z = w.z or 0} end,
-                ["ENTITY::GET_ENTITY_HEADING"] = function(w) return w.h or 0 end, ["ENTITY::GET_ENTITY_SPEED"] = function(w) return w.speed or 0 end}
+                ["ENTITY::GET_ENTITY_HEADING"] = function(w) return w.h or 0 end, ["ENTITY::GET_ENTITY_SPEED"] = function(w) return w.speed or 0 end,
+                ["ENTITY::IS_ENTITY_A_VEHICLE"] = function(w) return not w.person and not w.thing end, ["VEHICLE::GET_PED_IN_VEHICLE_SEAT"] = function(w) return w.driver and one(w.driver) or nil end}
 local WRITE = {[FREEZE] = "frozen", [DEAF] = "deaf", [STAND] = "stands", [CLEAR] = "cleared"}
 local function stage()
   all, state, throws, aim, shooting = {}, {}, {}, nil, false
@@ -39,9 +41,15 @@ local function stage()
     return (ANSWER[name] or error("no answer for " .. name))(all[who])
   end)
   T.fakeVh("aimed_entity", function() return aim and one(aim) or nil end)
+  T.fakeVh("story_person", function(e) return getmetatable(e) == ONE and all[e.id] ~= nil and (all[e.id].story == true or all[e.id].person == true and held[e.id] == true) end)      -- the real one calls everybody one of the story whom a mod holds
+  held, given = {}, {}
+  T.fakeVh("adopt", function(e) local w = all[e.id] if w.gone then return false, "gone" elseif w.no then return false, w.no end held[e.id] = true return true end)
+  T.fakeVh("release", function(e) given[e.id] = (given[e.id] or 0) + 1 if not held[e.id] then return false, "not yours" end held[e.id] = nil return true end)
+  T.fakeVh("mission", function() return false end) T.set("storyAt", -1e9)
+  local mine = nil T.fake(CAR, function() return mine end)
   T.fakeVh("throw", function(e, x, y, z)
     if x * x + y * y + z * z > 6400 then error("throw: at most 80 m/s") end
-    if all[e.id].safe then return false end
+    if all[e.id].safe then return false, all[e.id].why end
     throws[#throws + 1] = {id = e.id, x = x, y = y, z = z, v = math.sqrt(x * x + y * y + z * z)}
     return true
   end)
@@ -119,6 +127,44 @@ T.case("the freeze gun", function()
   all.n2.gone = true
   T.press("Let go of everything frozen")
   T.ok("one that is gone does no harm", state.n33.frozen == false and T.says("Frozen") == "0")
+  aim = "p1" T.key(KEY) T.choose("Gun", GRAVITY) aim = "c1" T.key(KEY)
+  T.ok("one frozen, one in the hand", state.p1.frozen == true and T.need("hand").thing ~= nil, T.says("Frozen") .. " frozen")
+  T.mark() T.need("letAll")()
+  T.ok("the mod is switched off: nobody stays frozen, the hand is empty, nothing is said", state.p1.frozen == false and state.p1.deaf == false and T.says("Frozen") == "0" and T.need("hand").thing == nil and T.notices() == "", T.notices())
+end)
+
+T.case("what stands frozen is held, and given back", function()
+  local function ice(id) T.choose("Gun", ICE) aim = id T.mark() T.key(KEY) return state[id] and state[id].frozen == true end
+  stage() all.p1, all.c1 = {person = true}, {}
+  local ENDS = {
+    {"once more", function() T.key(KEY) end}, {"a shot", fire}, {"the row", function() T.press("Let go of everything frozen") end}, {"everything back", function() T.press("Everything back") end},
+    {"the gravity gun takes it", function() T.choose("Gun", GRAVITY) T.key(KEY) end, true}, {"alive again or a load", function() T.emit("player_spawned", {}) T.wait(100) end},
+    {"a mission", function() T.fakeVh("mission", function() return true end) T.wait(3300) T.fakeVh("mission", function() return false end) T.wait(600) end}, {"the mod is switched off", function() T.need("letAll")() end},
+    {"the game took it away", function(id) all[id].gone = true T.wait(3200) end}}
+  for _, id in ipairs({"p1", "c1"}) do
+    for _, e in ipairs(ENDS) do
+      T.need("letAll")() all[id].gone, given = nil, {}
+      local on = ice(id) T.ok("held, the game does not clear it away: " .. id .. ", " .. e[1], on and held[id] == true, T.notices())
+      e[2](id) T.ok("given back: " .. id .. ", " .. e[1], held[id] == nil and given[id] == 1 and T.says("Frozen") == "0" and (all[id].gone or state[id].frozen == false), tostring(given[id]) .. ", " .. T.notices())
+      if e[3] then T.ok("and it is in the hand: " .. id, T.says("Holding") ~= "nothing", T.notices()) T.press("Put down what I hold") end
+    end
+  end
+  for i = 1, 33 do all["n" .. i] = {} ice("n" .. i) end T.ok("the 33rd: the first one is given back", held.n1 == nil and given.n1 == 1 and held.n33 == true) T.need("letAll")() all.p1.gone, all.c1.gone = nil, nil
+  for _, x in ipairs({{"p1", "story", false, "the story needs them"}, {"c1", "story", false, "the story needs them"}, {"p1", "mission", false, "can't be stopped"}, {"p1", "taken", false, "can't be stopped"},
+    {"c1", "mission", true}, {"c1", "taken", true}, {"c1", "full", true}, {"p1", "full", true}, {"p1", "gone", false, "aim at a person or car first"}}) do
+    state, all[x[1]].no = {}, x[2] local on = ice(x[1])
+    T.ok("the menu says no (" .. x[2] .. "), " .. x[1] .. (x[3] and ": somebody else holds it, or nobody can: frozen as before" or ": left alone, and it says why"), on == x[3] and T.says("Frozen") == (on and "1" or "0") and (on or T.told(x[4]) and not (state[x[1]] or {}).deaf), T.notices())
+    T.need("letAll")() all[x[1]].no = nil
+  end
+end)
+T.case("the menu keeps something of the story, and the key says so", function()
+  stage() all.p1, all.c1 = {person = true, safe = true, why = "story"}, {safe = true, why = "story"}
+  for _, x in ipairs({{RAGDOLL, "p1"}, {GRAVITY, "p1"}, {GRAVITY, "c1"}, {ICE, "c1"}}) do
+    T.choose("Gun", x[1]) aim = x[2] T.mark() T.key(KEY) T.ok("gun " .. x[1] .. ", " .. x[2], T.told("the story needs them") and not T.told("can't be") and #throws == 0, T.notices())
+  end
+  T.choose("Gun", RAGDOLL) aim = "p1" T.mark() fire() T.ok("a shot says nothing", T.notices() == "", T.notices())
+  all.c1.safe = nil T.choose("Gun", GRAVITY) aim = "c1" T.key(KEY) all.c1.safe = true T.mark() T.need("hand").throw() T.ok("in the hand, and somebody of the story got in: the throw says so", T.told("the story needs them") and T.says("Holding") == "nothing", T.notices())
+  all.c1.why = "busy" T.mark() T.key(KEY) T.ok("any other no: as before", T.told("can't be grabbed") and not T.told("the story"), T.notices())
 end)
 
 T.case("never you, your car, the other character or your bodyguards", function()
@@ -133,6 +179,44 @@ T.case("never you, your car, the other character or your bodyguards", function()
     T.choose("Gun", RAGDOLL) T.key(KEY)
     T.ok("not thrown: " .. id, #throws == 0)
   end
+end)
+
+T.case("nobody of the story, nothing in a mission, nobody left frozen", function()
+  stage()
+  all.lead, all.car, all.p1, all.taxi, all.cab, all.box = {person = true, story = true}, {driver = "lead"}, {person = true}, {driver = "cab"}, {person = true}, {thing = true}
+  for gun, word in pairs({[RAGDOLL] = "thrown", [ICE] = "frozen", [GRAVITY] = "grabbed"}) do
+    T.choose("Gun", gun)
+    for _, id in ipairs({"lead", "car"}) do
+      aim = id T.mark() T.key(KEY)
+      T.ok("not " .. word .. ": " .. (id == "lead" and "somebody of the story" or "the car they drive"), #throws == 0 and not (state[id] or {}).frozen and T.says("Holding") == "nothing" and T.told("the story needs them"), T.notices())
+    end
+    if gun ~= GRAVITY then aim = "lead" shooting = true T.wait(300) shooting = false T.ok("nor by a shot", #throws == 0 and not (state.lead or {}).frozen) end
+  end
+  T.choose("Gun", ICE) aim = "taxi" T.key(KEY) aim = "box" T.key(KEY) T.ok("a car anybody else drives, and a thing: as before", state.taxi.frozen == true and state.box.frozen == true and T.says("Frozen") == "2", T.says("Frozen"))
+  aim = "p1" T.key(KEY) T.ok("three are frozen", T.says("Frozen") == "3")
+  all.box.gone = true T.wait(3200) T.ok("what the game takes away leaves the list", T.says("Frozen") == "2", T.says("Frozen"))
+  T.emit("player_spawned", {}) T.wait(100)
+  T.ok("alive again or a load: they are let go, the list is empty", state.p1.frozen == false and state.p1.deaf == false and state.taxi.frozen == false and T.says("Frozen") == "0", T.says("Frozen"))
+  aim = "p1" T.key(KEY) T.choose("Gun", GRAVITY) aim = "taxi" T.key(KEY) T.ok("one frozen, one in the hand", T.says("Frozen") == "1" and T.says("Holding") == "A vehicle")
+  T.fakeVh("mission", function() return true end) T.wait(3300)
+  T.ok("a mission begins: let go, the hand is empty", state.p1.frozen == false and T.says("Frozen") == "0" and T.says("Holding") == "nothing", T.says("Frozen") .. ", " .. T.says("Holding"))
+  local k = #throws aim = "p1" T.mark() T.key(KEY) shooting = true T.wait(300) shooting = false
+  T.ok("and nothing of it works in one, it says so", #throws == k and T.says("Holding") == "nothing" and T.told("not during a mission"), T.notices())
+  T.fakeVh("mission", function() return false end) T.wait(600) T.key(KEY) T.ok("afterwards it does again", T.says("Holding") == "A person", T.says("Holding"))
+  k = #throws T.emit("player_died", {}) T.wait(300)
+  T.ok("you die: nothing floats in front of you any more", T.says("Holding") == "nothing" and #throws == k + 1 and last().v < 1, #throws - k)
+  T.fake("ENTITY::SET_ENTITY_COORDS", nil) T.fake("ENTITY::SET_ENTITY_HEADING", nil) T.need("tasks").back()      -- nothing of this case is kept for the next
+end)
+
+T.case("Gun permits: a toy that is only aimed", function()
+  stage() T.choose("Gun", ICE) T.later(function() T.set("strictAt", -1e9) T.set("usedAt", -1e9) end)
+  local aiming = true T.fake("PLAYER::IS_PLAYER_FREE_AIMING", function() return aiming end) T.set("usedAt", -1e9)
+  T.mark() T.wait(3100) T.ok("aimed: no gun permit is asked for", T.sent("guns_free") >= 1 and select(2, T.sent("guns_free")).from == "sandbox-guns", T.sent("guns_free"))
+  aiming = false T.mark() T.wait(3100) T.ok("only chosen: nothing is said", T.sent("guns_free") == 0, T.sent("guns_free")) aiming = true
+  T.emit("gun_law", "x") T.emit("gun_law", {mode = "consequences"}) T.emit("gun_law", {mode = "strict", off = true}) T.mark() T.wait(3100) T.ok("the law is not strict, or goes: as before", T.sent("guns_free") >= 1, T.sent("guns_free"))
+  T.emit("gun_law", {mode = "strict"}) T.wait(50) T.mark() T.wait(3100) T.ok("strict: a toy that is only aimed frees nobody", T.sent("guns_free") == 0, T.sent("guns_free"))
+  T.set("usedAt", vh.ticks()) T.mark() T.wait(3100) T.ok("used a moment ago: it is a toy", T.sent("guns_free") >= 1, T.sent("guns_free")) T.set("usedAt", -1e9)
+  T.set("strictAt", vh.ticks() - 30001) T.mark() T.wait(3100) T.ok("30 seconds without a word of Gun permits: nobody keeps that law", T.sent("guns_free") >= 1, T.sent("guns_free"))
 end)
 
 T.case("where you look", function()
@@ -183,6 +267,8 @@ T.case("the gravity gun", function()
   T.ok("near: gently back to 10 m in front of the camera", t.x < -2 and t.v < 10 and math.abs(t.y) < 1 and math.abs(t.z) < 1, text(t))
   all.c1.x = goal.x T.wait(200)
   T.ok("there it stays", last().v < .5, text(last()))
+  T.mark() T.wait(3100)
+  T.ok("no gun permit is asked for meanwhile", T.sent("guns_free") >= 1, T.sent("guns_free"))
   for _, power in ipairs({5, 35, 999}) do                      -- 999: as far as the slider goes
     T.slide("Throw power", power)
     local r = T.row("Throw power")
@@ -291,6 +377,8 @@ T.case("everything back", function()
   T.ok("the car stands where it stood, turned as before", math.abs(all.c1.x - p.x - 3) < .01 and all.c1.h == 1.5, all.c1.x - p.x)
   T.ok("and the person; the hand is empty", math.abs(all.p1.x - p.x) < .01 and T.says("Holding") == "nothing" and T.told("put back 2"), T.notices())
   T.ok("nothing is left to put back", K.count() == 0)
+  aim = "c1" T.key(KEY) T.key(KEY) all.c1.x = p.x + 40 T.fake(CAR, function() return one("c1") end) T.press("Everything back")
+  T.ok("a car you have got into since stays where it is, with you in it", math.abs(all.c1.x - p.x - 40) < .01, all.c1.x - p.x)
 end)
 
 T.case("in the game: the camera, and one real person", function()

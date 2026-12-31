@@ -1,8 +1,10 @@
 #include "weather_care.h"
 #include <cstdio>
 #include <cstring>
+#include <utility>
 #include "../../sdk/vinco/invoke.h"
 #include "../compat.h"
+#include "../fault_guard.h"
 #include "../game/image.h"
 #include "../host.h"
 #include "../text_core.h"
@@ -153,6 +155,10 @@ struct Kept {
     bool settled = true;           // the first moment is over
     bool late = false;             // the game still named the old one after the set: it answers late, or makes the old one of it
     bool refused = false, setBroken = false;
+    // lent to something else
+    bool lent = false, lending = false;  // the weather held is one of those; it is being set right now
+    bool wanted = false, yields = false;  // somebody asks for one; the player decided otherwise meanwhile
+    uint32_t lentOver = 0;                // what was there before
     int rainKind = 0;
     RainLook look;
     int onKind = 0, onNumber = -1;  // the last look that was seen to be on, and its number
@@ -224,7 +230,7 @@ Named heldNow() {  // the weather the game says it is made to have
     if (vinco::lastCall != VINCO_CALL_DONE) return {};
     return {true, !codeOf(first.value()) && codeOf(second.value()) ? second.value() : first.value()};
 }
-void notOurs() { g.owned = g.late = false, g.settled = true, g.asked = g.made = g.named = g.before = 0, g.tries = 0; }
+void notOurs() { g.owned = g.late = g.lent = false, g.settled = true, g.asked = g.made = g.named = g.before = 0, g.tries = 0; }
 // Each tick after a set: the game may name the new weather some frames late. Until it names the one we asked for, or a second has
 // passed, its last word counts: better a script's weather taken for the player's than the player's for a script's.
 void listen(uint64_t now) {
@@ -317,14 +323,22 @@ void oneRound(const Rows& rows, image::PlayState play, uint64_t now) {
 
 }  // namespace
 
+namespace {
+bool stillHeld() {
+    int32_t forced = -1;
+    if (get(kForced, forced)) return forced >= 0;
+    return codeOf(heldNow().hash) != nullptr;
+}
+}  // namespace
 // ---- Setting a weather ------------------------------------------------------------------------------------------------
 bool set(uint32_t hash, uint64_t now) {
     if (!hash || g.setBroken) return false;
+    if (!g.lending) g.lent = false, g.yields = g.wanted;
     const Named before = heldNow();
     setAndStay(hash);
     if (vinco::lastCall != VINCO_CALL_DONE) {
         if (!g.refused) host::logLine("VINCO: weather: the game did not take " + shownName(hash));
-        if (faulted()) g.setBroken = true, host::notify("Weather: switched off for this session, the game did not take it (see the log)");
+        if (faulted()) g.setBroken = true, ::vhfault::guard(::vhfault::Guard::weather), host::notify("Weather: switched off for this session, the game did not take it (see the log)");
         g.refused = true, g.nextTry = now + 1000;
         return false;
     }
@@ -352,6 +366,47 @@ void keep(uint32_t hash, uint64_t now) {
     }
     set(hash, now);
 }
+bool once(uint32_t hash, uint64_t now) {
+    if (!set(hash, now)) return false;  // set to stay first: so the clouds come at once, and a refusal is told as ever
+    clearPersist();
+    setAndGoOn(hash);
+    notOurs();
+    return true;
+}
+void letGoOn() {
+    if (!g.owned || g.lent) return;
+    const uint32_t hash = g.asked;
+    State s;
+    const bool gone = g.settled && readState(s) && takenAway(s);  // a mission has its own by now
+    notOurs();
+    if (gone) return;
+    clearPersist();
+    if (hash) setAndGoOn(hash);
+    if (stillHeld()) setAndGoOn(nameHash("sunny"));
+}
+bool lend(uint32_t hash, uint64_t now, bool playerHolds) {
+    g.wanted = true;
+    if (playerHolds) g.lent = false;  // the same kind, but now it is the player's
+    if (playerHolds || g.yields || (g.owned && !g.lent)) return false;
+    if (!g.lent) g.lentOver = weatherNow();
+    g.lending = true;
+    keep(hash, now);
+    g.lending = false;
+    return g.lent = g.owned;
+}
+void lendBack() {
+    g.wanted = g.yields = false;
+    if (!g.lent) return;
+    State s;
+    const bool gone = readState(s) && takenAway(s);  // a mission has its own by now
+    const uint32_t before = std::exchange(g.lentOver, 0);
+    notOurs();
+    if (gone) return;
+    clearPersist();
+    if (before) setAndGoOn(before);
+    if (stillHeld()) setAndGoOn(nameHash("sunny"));
+}
+bool lent() { return g.lent; }
 bool owned() { return g.owned; }
 uint32_t held() { return g.made ? g.made : g.named; }
 
@@ -378,14 +433,8 @@ void tickRain(int nightVisionLook, uint64_t now) {
     else if (g.rainKind && !g.look.learning(now) && g.look.own(on)) g.onKind = g.rainKind, g.onNumber = on;
 }
 
-namespace {
-bool stillHeld() {
-    int32_t forced = -1;
-    if (get(kForced, forced)) return forced >= 0;
-    return codeOf(heldNow().hash) != nullptr;
-}
-}  // namespace
 void back(uint64_t now) {
+    g.yields = g.wanted;
     rain(0, now);
     vh::invoke<void>(0xD97CF029E6C203FAull, -1.f);  // SET_RAIN
     vh::invoke<void>(0x23FB56602FF3D27Dull, -1.f);  // SET_WIND_SPEED
@@ -437,15 +486,29 @@ Rows tick(Rows rows, uint64_t now) {
     return rows;
 }
 
-std::string status(const Rows& rows, uint64_t now) {
-    if (g.broken) return std::string("not available: ") + kOffNow;
-    if (const std::string why = whyNot(); !why.empty()) return "not available: " + why;
-    State s;
-    if (!readState(s)) return "the game's weather cannot be read now";
+namespace {
+// The first part of the status: the season and the story's. False: `t` says why nothing is known, and that is all there is to say.
+bool seasonPart(uint64_t now, State& s, std::string& t) {
+    if (g.broken) return t = std::string("not available: ") + kOffNow, false;
+    if (const std::string why = whyNot(); !why.empty()) return t = "not available: " + why, false;
+    if (!readState(s)) return t = "the game's weather cannot be read now", false;
     if (now >= g.nextStory) g.nextStory = now + 5000, g.story = storyRank();
+    t = std::string("season ") + kRankNames[s.rank()] + ", story " + (g.story < 0 ? "?" : kRankNames[g.story]);
+    return true;
+}
+}  // namespace
+std::string seasonText(uint64_t now) {
+    State s;
+    std::string t;
+    seasonPart(now, s, t);
+    return t;
+}
+std::string status(const Rows& rows, uint64_t now) {
+    State s;
+    std::string t;
+    if (!seasonPart(now, s, t)) return t;
     const char* const dot = kStatusDot;  // the languages know each part by itself (menu/lang.h takes such a list apart, however long)
     const image::PlayState play = image::playState();
-    std::string t = std::string("season ") + kRankNames[s.rank()] + ", story " + (g.story < 0 ? "?" : kRankNames[g.story]);
     if (rows.on && !host::labsOn()) (t += dot) += "paused: Labs is switched off";
     else if (play == image::PlayState::mission || play == image::PlayState::activity || missionHasTheWeather()) (t += dot) += "paused: the mission or activity decides the weather";
     else if (s.theirs()) (t += dot) += "a script of the game holds the weather";

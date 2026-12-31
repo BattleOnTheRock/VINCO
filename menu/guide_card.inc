@@ -29,7 +29,7 @@ float widthOf(const std::string& s, float px) {
     return w * px / 1000.f;
 }
 
-struct Word { std::string text; int kind = 0; bool space = true; };  // kind: 0 text, 1 highlighted, 2 a key cap
+using Word = vhnote::small::Word;  // kind: 0 text, 1 highlighted, 2 a key cap
 std::vector<Word> wordsOf(const std::string& text, const std::function<std::string(const std::string&)>& keyName) {
     std::vector<Word> out;
     bool bright = false;
@@ -197,16 +197,47 @@ void cardTick() {
         return cardStep(g_card.at + 1);
     if (now - g_card.idleAt > 180000) cardClose();  // nobody reads it: three minutes
 }
+// The words of the step the guide is at, with the names of the keys.
+std::vector<Word> stepWords(const CardStep& s) {
+    return wordsOf(vhlang::tr(s.text), [](const std::string& id) {
+        const auto it = g_card.keys.find(id);
+        return std::string(vhlang::tr(it == g_card.keys.end() ? std::string("its key") : it->second));
+    });
+}
+// The small look of the card (row "Talk and message windows"), drawn by notes_small.h with everything else that is said while you play.
+void drawSmallCard() {
+    using namespace vhnote;
+    const ULONGLONG now = GetTickCount64();
+    const CardStep& s = g_card.steps[g_card.at];
+    const float z = g_cardText == 2 ? 1.35f : g_cardText == 1 ? 1.15f : 1.f, in = std::min(1.f, static_cast<float>(now - g_card.shownAt) / 180.f);
+    Scene look;
+    vhpanels::wear(look);
+    small::Guide g;
+    g.title = vhlang::tr(g_card.title), g.words = stepWords(s), g.at = g_card.at, g.all = g_card.steps.size();
+    g.waits = s.wait != READ, g.done = g_card.doneAt != 0, g.next = g.waits ? "skip" : g.at + 1 == g.all ? "finish" : "next";
+    g.held = g_card.holdAt ? static_cast<float>(now - g_card.holdAt) / 800.f : 0.f;
+    const small::GuideShape o = small::guideOf(g, z);
+    const float k = small::windowScale(look.wide), width = kW / k, w = o.size.w, h = o.size.h;
+    const float x = g_cardSide == 1 ? (width - w) / 2 : g_cardSide == 2 ? width - w - 36.f : 36.f;
+    float y = vhgs::underWidgets(x * k / kW, 96.f / kH, w * k / kW, h / kH) * kH;
+    if (y + h > 1040.f) y = 96.f;
+    y -= (1.f - in) * 10.f;
+    g_cardBox = {x * k, y, w * k, h};
+    vhlaunchui::Fit f;
+    f.kx = k;
+    const vhpanels::Drawing raw;
+    const Canvas real = vhpanels::canvas();
+    const vhlaunchui::Fitting fit(real, f);
+    small::draw(small::Brush(fit.fitted, look.skin, look.solid, std::max(in, 0.05f)), g, o, x, y, z, 0.45f + 0.55f * std::fabs(std::sin(static_cast<float>(now % 2000) / 2000.f * 3.14159f)));
+}
 void drawCard() {
     if (!cardOn() || g_open || !cardMay()) return;
+    if (!vhpanels::g_look) return drawSmallCard();
     const ULONGLONG now = GetTickCount64();
     const CardStep& s = g_card.steps[g_card.at];
     const float px = g_cardText == 2 ? 30.f : g_cardText == 1 ? 25.f : 21.f;
     const float w = px * 25.f, pad = 26.f, in = std::min(1.f, static_cast<float>(now - g_card.shownAt) / 180.f);
-    const auto words = wordsOf(vhlang::tr(s.text), [](const std::string& id) {
-        const auto it = g_card.keys.find(id);
-        return std::string(vhlang::tr(it == g_card.keys.end() ? std::string("its key") : it->second));
-    });
+    const auto words = stepWords(s);
     const float body = drawWords(words, 0, 0, w - 2 * pad, px, 0.f);
     const bool waits = s.wait != READ;
     const float h = pad + 34.f + body + (waits ? 52.f : 8.f) + 52.f;

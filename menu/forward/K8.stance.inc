@@ -46,7 +46,16 @@ void stanceBack() {
 }
 // The sets when the game's list is there or has changed; the kinds of tyres also with the vehicle you sit in. That row shows the one the
 // vehicle has: also after a kit has refused one, after UNDO and after a visit to a workshop. While one is being fitted it shows that one.
+// Of both rows only what this model has not refused before (wsNoteRefused); what is refused now goes with the next vehicle you sit in.
+std::vector<care::Tyres> notRefused(std::vector<care::Tyres> list, const Vehicle& v, uint64_t model) {
+    care::Parts on;  // what the vehicle has fits it, whatever was noted
+    care::partsOf(v, on);
+    list.erase(std::remove_if(list.begin(), list.end(), [&](const care::Tyres& t) { return t.part && !care::holds(on, t.part) && wsMemory().holds(model, t.part); }), list.end());
+    return list;
+}
 void tickTyreRows() {
+    if (const care::TyresTried t = care::tyresTried(); t.part) wsNoteRefused(t.model, t.part, t.refused);
+    static uint64_t model = 0;
     static unsigned goodsAre = 0, partsAre = 0;
     static care::Kind kind = care::Kind::car;
     static ULONGLONG next = 0;
@@ -56,9 +65,11 @@ void tickTyreRows() {
     if (vinco::carparts::state() != vinco::carparts::State::ready) return;
     const Vehicle v = myVehicle();
     const care::Kind now = v.valid() ? care::kindOf(v) : kind;
-    const bool fresh = goodsAre != vinco::goods::version() || partsAre != vinco::carparts::version();
-    if (fresh) g_tyreSets = care::tyreSets(), svc::refill("Tyre set", tyreNames(), g_tyreSet);
-    if (fresh || now != kind) g_tyreKinds = care::tyreKinds(now), svc::refill("Kind of tyre", tyreKindNames(), g_tyreKind), g_tyreSteps.startAnew(), g_tyreSteps.shown = g_tyreKind;
+    const uint64_t modelNow = v.valid() ? ENTITY::GET_ENTITY_MODEL(v) : model;
+    const bool fresh = goodsAre != vinco::goods::version() || partsAre != vinco::carparts::version() || modelNow != model;
+    model = modelNow;
+    if (fresh) g_tyreSets = notRefused(care::tyreSets(), v, model), svc::refill("Tyre set", tyreNames(), g_tyreSet);
+    if (fresh || now != kind) g_tyreKinds = notRefused(care::tyreKinds(now), v, model), svc::refill("Kind of tyre", tyreKindNames(), g_tyreKind), g_tyreSteps.startAnew(), g_tyreSteps.shown = g_tyreKind;
     goodsAre = vinco::goods::version(), partsAre = vinco::carparts::version(), kind = now;
     care::Parts parts;
     if (!v.valid() || care::busy() || !care::partsOf(v, parts)) return;

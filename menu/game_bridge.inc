@@ -4,6 +4,8 @@
 //   idle camera  one byte of the game's tunables, asked by the game every frame: 0 while the row is on, its old value afterwards
 //   settings     written where the game's settings page writes them, and handed over as that page does when it is left; the game
 //                applies and saves them itself. We never write a file of the game
+//   tips         View > Tips of the game holds the setting "Tips" at off while you play (menu/tips.inc says when), without telling the game:
+//                its file keeps your own value, and the setting has it again on every page of the game, in a mission and when the menu goes
 //   pages        the game's own keys, from the layer's key file, by a thread of ours that calls no native: no call of the game that
 //                opens a page is known, and the script may stand still under a page. Only while the game is in front
 //   saves        read only. Nothing in here saves, loads or deletes a save
@@ -15,10 +17,12 @@ namespace vhgame {
 struct Rd { template <class T> bool operator()(uint64_t at, T& out) const { return vhgs::rd(at, out); } };
 struct Wr {  // data of the game that is writable as it is: no page protection is touched
     template <class T> bool operator()(uint64_t at, T v) const {
+        DWORD code = 0;
         __try {
             *reinterpret_cast<volatile T*>(at) = v;
             return true;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+            if (code == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();  // or the next one would end the game without a word
             return false;
         }
     }
@@ -68,6 +72,7 @@ void idleRow(bool on) {  // the row under View
 
 // ---- the settings ---------------------------------------------------------------------------------------------------------
 vhbridge::Teller g_teller;
+vhbridge::TipsOff g_tipsOff;
 uint32_t g_subtitlesOn = 0;  // the kind of subtitles before they were switched off
 uint64_t block(std::string* why) {  // the provider, looked up again after a tenth of a second: 0, and why not
     static uint64_t p = 0;
@@ -107,6 +112,7 @@ bool get(uint32_t key, double* value) {
     const uint64_t p = d ? block(nullptr) : 0;
     uint32_t v = 0;
     if (!p || !vhbridge::raw(p + vhbridge::kUsed, *d, v, Rd{}) || v < d->low) return false;  // "none": the game's page has no name for it
+    if (key == vhbridge::kTips && g_tipsOff.ours) v = 1;  // held off by our row: what the player has chosen is still on
     if (value) *value = vhbridge::shown(*d, v);
     return true;
 }
@@ -116,6 +122,7 @@ bool set(uint32_t key, double value, std::string* why) {
     const uint64_t p = block(why);
     uint32_t was = 0, v = 0;
     if (!p) return false;
+    if (key == vhbridge::kTips) g_tipsOff.step(p, false, Rd{}, Wr{});  // the player's own value first
     if (!vhbridge::raw(p + vhbridge::kUsed, *d, was, Rd{})) return no(why, "not readable");
     if (!vhbridge::rawFor(*d, value, was ? was : g_subtitlesOn, v)) return no(why, "not a value of this setting");
     if (v == was) return true;
@@ -125,6 +132,18 @@ bool set(uint32_t key, double value, std::string* why) {
     g_teller.changed = GetTickCount64();
     logMenu(std::string("setting \"") + d->name + "\" " + std::to_string(was) + " -> " + std::to_string(v));
     return true;
+}
+// Once a frame, before the game is told of anything: it must never save a value that is only held.
+void holdTips(bool hold) {
+    if (!hold && !g_tipsOff.ours) return;
+    const uint64_t p = block(nullptr);
+    if (!p) return;
+    const int writes = g_tipsOff.writes;
+    const bool stained = g_tipsOff.stained(p, Rd{});
+    g_tipsOff.step(p, hold && !stained && !g_teller.changed && !g_teller.hold && vhbridge::calm(p, Rd{}), Rd{}, Wr{});
+    if (stained && !g_tipsOff.ours) g_teller.changed = GetTickCount64(), logMenu("the game saved its settings while the tips were held off: it gets your own value to save again");
+    static int logs = 0;
+    if (g_tipsOff.writes != writes && logs < 40) ++logs, logMenu(g_tipsOff.ours ? "the game's tips are held off" : "the game's tips have your own setting again");
 }
 void tellStep(ULONGLONG now) {
     if (!g_teller.changed || g_teller.hold) return;
@@ -141,7 +160,7 @@ void tellStep(ULONGLONG now) {
 struct { uint32_t hash; const char* name; int page; } const kPages[] = {
     {0x8646B488, "map", PAGE_MAP}, {0x72417E17, "settings", PAGE_SETTINGS}, {0xD18A333E, "help", PAGE_HELP}, {0x40F57733, "progress", PAGE_PROGRESS}};
 const char* const kPageWord[PAGES] = {"pause menu", "map", "settings", "save", "load", "progress", "help"};
-std::thread g_keys;
+std::thread& g_keys = *new std::thread;  // never destroyed: the game may end while it presses, and a thread that still runs then ends the program with a fault
 std::atomic<bool> g_keysStop{false}, g_keysBusy{false};
 
 // Memory only, any thread may ask.
@@ -165,7 +184,7 @@ int keyOf(int page) {  // from the layer's key file, read again after ten second
     static ULONGLONG at = 0;
     if (const ULONGLONG now = GetTickCount64(); !at || now - at > 10000) {
         at = now;
-        const auto file = layerKeys().file;
+        const auto file = vhlayers::keyFile().file;
         std::ifstream a(file), b(file);
         const int wasPause = pause, wasMap = map;
         pause = vhbridge::keyFor(a, {"menu", "start", "pause", "options"});
@@ -240,6 +259,55 @@ bool open(int page, std::string* why) {
             ", " + std::to_string(GetTickCount64() - from) + " ms");
     }, why);
 }
+// From the game's pause menu on to one of its pages: the key that turns them, one at a time, with a look after each whether the wanted one is there. Nothing
+// is ever confirmed on the way, so at worst another page of the menu stands there. One that did not come is not tried again in this run.
+int keyNamed(int button) {
+    static int keys[2] = {};
+    static ULONGLONG at = 0;
+    if (const ULONGLONG now = GetTickCount64(); !at || now - at > 10000) {
+        at = now;
+        const std::vector<const char*> names[2] = {{"b", "circle", "cancel"}, {"y", "triangle"}};
+        for (int i = 0; i < 2; ++i) {
+            std::ifstream file(vhlayers::keyFile().file);
+            keys[i] = vhbridge::keyFor(file, names[i]);
+        }
+        if (!keys[0] && runsOnVodka()) keys[0] = 'E';
+    }
+    return button >= 0 && button < 2 ? keys[button] : 0;
+}
+std::atomic<int> g_leafed{2};
+int leafed() { return g_leafed; }
+bool leaf(int page, std::string* why) {
+    static std::atomic<uint32_t> never{0};
+    if (!vhgs::ready()) return no(why, "only for game build 1.0.2.1");
+    if (page <= PAGE_MAP || page >= PAGES) return no(why, "no such page");
+    if (never >> page & 1u) return no(why, "turning the pages did not lead there before");
+    if (!pageOpen()) return no(why, "the game's pause menu is not open");
+    if (asksSomething()) return no(why, "the game asks you something");
+    if (!gameInFront()) return no(why, "the game is not in front");
+    std::ifstream file(vhlayers::keyFile().file);
+    const int key = vhbridge::keyFor(file, {"rb", "r1", "rightshoulder"});
+    if (!key) return no(why, "the key that turns the pages is not in the key file");
+    uint32_t part = vhstate::partHash("saveload_menu");  // one page for both
+    if (page != PAGE_SAVE && page != PAGE_LOAD) for (const auto& p : kPages) if (p.page == page) part = p.hash;
+    g_leafed = 0;
+    if (!begin([page, key, part] {
+            const ULONGLONG from = GetTickCount64();
+            constexpr int kMost = 9;
+            int turned = 0;
+            const auto there = [part] { return vhgs::hudShown(part) == 1; };
+            Sleep(120);  // our page has just let the keys go
+            while (!there() && turned < kMost && pageOpen() && !asksSomething() && press(key)) {
+                ++turned;
+                for (const ULONGLONG at = GetTickCount64(); !g_keysStop && !there() && GetTickCount64() - at < 320; Sleep(16)) {}
+            }
+            const bool is = there();
+            if (!is && turned == kMost) never |= 1u << page;
+            logMenu(std::string("page \"") + kPageWord[page] + "\" from the pause menu: " + (is ? "there" : "did not come") + " after " + std::to_string(turned) + " times " + vkName(key) + ", " + std::to_string(GetTickCount64() - from) + " ms");
+            g_leafed = is ? 1 : 2;
+        }, why)) return g_leafed = 2, false;
+    return true;
+}
 bool close(std::string* why) {
     if (!vhgs::ready()) return no(why, "only for game build 1.0.2.1");
     if (!pageOpen()) return true;
@@ -281,6 +349,7 @@ void shutdown() {  // the plugin goes: the game has its idle camera again, no ke
     if (g_keys.joinable()) g_keys.join();
     g_idleTest = -1, g_noIdle = false;
     idleStep();
+    holdTips(false);
     if (g_teller.changed) tellStep(g_teller.changed + vhbridge::Teller::kAfter);
 }
 }  // namespace vhgame

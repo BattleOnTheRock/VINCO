@@ -1,6 +1,7 @@
 // The menu goes while it holds, hides, drives or slows down something (menu/leaving.inc), and the next one gives it back
 // (menu/lent_guards.inc), in a small stand-in for the menu and against a made-up game. Two ways: a reload, in which no native works any
 // more, and a fault of the script, after which they still do and everything goes back at once.
+#include <array>
 #include <windows.h>
 
 #include <algorithm>
@@ -14,11 +15,13 @@
 #include <vector>
 
 #include "../menu/borrowed_guard.h"
+#include "../menu/fault_guard.h"
 #include "../menu/features/autodrive.h"
 #include "../menu/features/moving.h"
 #include "../menu/features/viewing.h"
 #include "../menu/host.h"
 #include "../menu/left_behind.h"
+#include "../menu/sunset_core.h"
 #include "../menu/wishes.h"
 #include "support/check.h"
 #include "support/hook_table.h"
@@ -34,9 +37,11 @@ struct Game {
     std::map<uint64_t, Body> body;            // by the first half of the handle
     bool police = false, everyone = false;    // what the game keeps with the player, whoever that is
     float pace = 1.f;
+    int minute = 2000;                        // real ms a minute of the clock takes
     bool ownPicture = true, focusHere = true;  // the game's camera; the world loads round you
     Entity me = kMe, car;
     bool driven = false;                      // a driving task is with you
+    float power = 1.f, top = 0.f;             // of kCar, as the menu has set them
     int natives = 0;
 } game;
 
@@ -58,7 +63,8 @@ bool g_undoValid = false;
 bool groundUnder(Vector3, float* z) { return *z = 0.f, true; }
 bool groundZ(Vector3, float* z) { return *z = 0.f, true; }
 void placeAt(const Entity&, Vector3) {}
-bool removeEntity(const Entity&) { return true; }
+std::vector<Entity> g_removed;
+bool removeEntity(const Entity& e) { return g_removed.push_back(e), true; }
 void shieldVehicle(const Vehicle& v, bool on) { game.body[v.a].whole = on; }
 constexpr uint64_t kIgnorePolice = 1, kIgnoreEveryone = 2;
 void setIgnore(uint64_t who, const Ped& p, bool on) {
@@ -87,19 +93,30 @@ Vehicle g_vehGodApplied, g_vehInvisApplied;
 int g_guardHealth = 0;
 namespace vhphoneui { Entity g_hidden; }
 namespace istudio { Entity g_ent; }
-namespace vhgs { struct { Entity glass; } g_rm; }
+namespace vhx {
+vinco::sunset::Sunset g_sunset;
+Vehicle g_ownWay;  // the car that drives as it is kept for its model
+Vehicle drivesOwnWay() { return g_ownWay; }
+void driveLamps(bool) {}
+}  // namespace vhx
+int g_streetsBack = 0;  // and the four under them
+int g_skyBack = 0;  // and the sky of the snow
+int g_densityBack = 0;  // how often the two density numbers were given back to the game
+namespace vhgs { struct { Entity glass; } g_rm; void densityUnpatch(int) { ++g_densityBack; } int scaleStreets(const std::array<float, 4>& times) { g_streetsBack += times == std::array<float, 4>{1.f, 1.f, 1.f, 1.f}; return 0; } }
 
 }  // namespace
 
 namespace vinco {
 namespace moving {
 Held held() { return g_trip; }
-Answer teleportTo(Vector3 goal, const std::string&, bool) {
+Answer teleportTo(Vector3 goal, const std::string&, bool, bool) {
     if (g_goOnFails > 0) return --g_goOnFails, Answer{Outcome::refused, 0, ""};
     return g_trip = {mover(), true, goal}, Answer{Outcome::waiting, 0, ""};
 }
 }  // namespace moving
+namespace weather { void lendBack() { ++g_skyBack; } }
 namespace viewing {
+bool worldPaced() { return false; }
 Held held() { return g_camera; }
 int freeCameraHandle() { return g_freeCamera; }
 int wideViewHandle() { return g_wideView; }
@@ -130,6 +147,16 @@ namespace host { bool cameraTaken() { return g_studioCamera; } }
 namespace {
 
 #include "../menu/lent_guards.inc"
+namespace vhback { LentGuard g_hold; }  // start_place.inc: you, while the place loads
+namespace vstudio { void unpaidOffNow() {} }  // workshop_bill.inc: parts that were not paid come off
+namespace vhwhole {                     // scene.inc: who is being staged round you, and you meanwhile
+std::vector<Entity> g_made;
+LentGuard g_you, g_yours;
+void letGo() { g_yours.giveBack(), g_you.giveBack(); }
+void heldBy(std::vector<vinco::Left>& all) {
+    for (const Entity& e : g_made) { vinco::Left l; l.who = e, l.away = true, all.push_back(l); }
+}
+}  // namespace vhwhole
 #include "../menu/leaving.inc"
 
 // The ids of the natives, found out by calling each one of them, so that no number is written down twice.
@@ -140,7 +167,8 @@ struct Ids {
     uint64_t there = idOf([] { ENTITY::DOES_ENTITY_EXIST(kMe); }), still = idOf([] { ENTITY::FREEZE_ENTITY_POSITION(kMe, TRUE); }), solid = idOf([] { ENTITY::SET_ENTITY_COLLISION(kMe, TRUE, TRUE, FALSE); }),
              seen = idOf([] { ENTITY::SET_ENTITY_VISIBLE(kMe, TRUE); }), whole = idOf([] { ENTITY::SET_ENTITY_INVINCIBLE(kMe, TRUE); }), loaded = idOf([] { ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(kMe); }),
              isCar = idOf([] { ENTITY::IS_ENTITY_A_VEHICLE(kMe); }), cameras = idOf([] { CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0); }), focus = idOf([] { STREAMING::CLEAR_FOCUS(); }),
-             pace = idOf([] { MISC::SET_TIME_SCALE(1.f); });
+             pace = idOf([] { MISC::SET_TIME_SCALE(1.f); }), minuteIs = idOf([] { CLOCK::GET_MILLISECONDS_PER_GAME_MINUTE(); }), minuteTo = idOf([] { CLOCK::_SET_MILLISECONDS_PER_GAME_MINUTE(1); }),
+             power = idOf([] { VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(kCar, 1.f); }), top = idOf([] { VEHICLE::MODIFY_VEHICLE_TOP_SPEED(kCar, 0.f); });
 };
 const Ids* g_ids = nullptr;
 int native(uint64_t id, const uint64_t* cells, int, uint64_t* result, uint32_t* fault) {
@@ -159,7 +187,11 @@ int native(uint64_t id, const uint64_t* cells, int, uint64_t* result, uint32_t* 
     if (id == is.whole) game.body[cells[0]].whole = on;
     if (id == is.cameras) game.ownPicture = (cells[0] & 0xFFFFFFFFu) == 0;
     if (id == is.focus) game.focusHere = true;
+    if (id == is.minuteIs) result[0] = static_cast<uint64_t>(game.minute);
+    if (id == is.minuteTo) game.minute = static_cast<int>(cells[0] & 0xFFFFFFFFu);
     if (id == is.pace) std::memcpy(&game.pace, &cells[0], sizeof game.pace);
+    if (id == is.power && cells[0] == kCar.a) std::memcpy(&game.power, &cells[2], sizeof game.power);
+    if (id == is.top && cells[0] == kCar.a) std::memcpy(&game.top, &cells[2], sizeof game.top);
     return VINCO_CALL_DONE;
 }
 
@@ -168,10 +200,11 @@ void newMenu() {
     g_wish.you.rooted = g_wish.you.unseen = g_wish.you.unharmed = g_wish.you.throughWalls = g_wish.law.blindPolice = g_wish.law.blindPeople = false;
     g_wish.clock.pace = 0;
     g_trip = {}, g_camera = {}, g_freeCamera = g_wideView = -1, g_studioCamera = false, g_drive = {}, g_paused = false, g_takenOver = {}, g_goOnFails = 0;
+    vhx::g_sunset = {}, vhx::g_ownWay = {};
     g_modsHeld = {}, g_lastYou = kMe, g_leftBehind.list.clear(), g_leftBehind.since = 0, g_gameOutOfReach = g_whatWasHeldIsLeft = false, g_log.clear();
 }
 void fresh() {
-    for (const wchar_t* note : {vinco::leftbehind::kNote, vinco::leftbehind::kCameraNote, vinco::leftbehind::kTimeNote, vinco::leftbehind::kDriveNote}) SetEnvironmentVariableW(note, nullptr);
+    for (const wchar_t* note : {vinco::leftbehind::kNote, vinco::leftbehind::kCameraNote, vinco::leftbehind::kTimeNote, vinco::leftbehind::kClockNote, vinco::leftbehind::kPowerNote, vinco::leftbehind::kDriveNote}) SetEnvironmentVariableW(note, nullptr);
     game = Game{};
     newMenu();
 }
@@ -179,10 +212,14 @@ void fresh() {
 void goes(bool reload) {
     const int before = game.natives;
     g_gameOutOfReach = reload;
+    g_densityBack = g_streetsBack = g_skyBack = 0;
     leaveWhatIsHeld();
     leaveWhatIsHeld();  // vincoStop comes once more after a fault
+    check("the old menu goes: the weather from before the snow goes on, once, and only while the game can be asked", g_skyBack == (g_gameOutOfReach ? 0 : 1));
     if (!reload) return;
     check("reload: the old menu calls no native", game.natives == before);
+    check("the old menu goes: both density numbers go back to the game's own, once", g_densityBack == 2);
+    check("and so do the numbers of the empty test streets", g_streetsBack == 1);
     newMenu();
     takeLeftBehind();
 }
@@ -234,6 +271,34 @@ void pace() {
     goes(true);
     g_modsHeld.paced(0.f), g_modsHeld.paced(1.f), goes(true);
     check("pace: nobody of ours has changed it, or it was given back: left alone", game.pace == 0.7f);
+}
+void sunsets() {
+    const auto slower = [] {
+        vinco::sunset::Now n;
+        n.may = true, n.factor = 5, n.minute = 19 * 60, n.dusk = 19.f, n.pace = game.minute;
+        game.minute = vhx::g_sunset.step(n);
+    };
+    for (const bool reload : {true, false}) {
+        fresh(), game.minute = 2345, slower();
+        const bool held = game.minute == 2345 * 5;
+        goes(reload);
+        check(std::string("sunset: the clock has its own pace again") + way(reload), held && game.minute == 2345, std::to_string(game.minute));
+        fresh(), slower(), game.minute = 700;
+        goes(reload);
+        check(std::string("sunset: somebody else has set it meanwhile: his stays") + way(reload), game.minute == 700, std::to_string(game.minute));
+    }
+    fresh(), goes(true), goes(false);
+    check("sunset: nothing held, nothing touched", game.minute == 2000);
+}
+void ownWay() {  // a car that drives as it is kept for its model
+    for (const bool reload : {true, false}) {
+        fresh(), vhx::g_ownWay = kCar, game.power = 5.f, game.top = 50.f;
+        goes(reload);
+        check(std::string("driving by model: the car has its own power and top speed again") + way(reload), game.power == 1.f && game.top == 0.f);
+        fresh(), game.power = 5.f, game.top = 50.f;
+        goes(reload);
+        check(std::string("driving by model: a car that has none of ours is left alone") + way(reload), game.power == 5.f && game.top == 50.f);
+    }
 }
 void cameras() {
     for (const bool reload : {true, false})
@@ -304,6 +369,21 @@ void teleport() {
     check("teleport: a goal you have chosen meanwhile stays", g_trip.goal.x == 100.f && g_leftBehind.list.empty() && game.body[kMe.a].still);
 }
 
+void scene() {  // the menu goes while the scene of a save is being staged: you are free and not safe for ever, and the others go
+    for (const bool reload : {true, false}) {
+        fresh();
+        vhback::g_hold.hold(kMe, true), vhwhole::g_you.protect(kMe), vhwhole::g_yours.hold(kMe, true);
+        vhwhole::g_made = {kOther}, g_removed.clear();
+        check(std::string("scene: you stand still meanwhile") + way(reload), game.body[kMe.a].still && game.body[kMe.a].whole);
+        goes(reload);
+        vhwhole::g_made.clear();
+        if (reload) for (int i = 0; i < 3; ++i) tickLeftBehind(true);
+        check(std::string("scene: you move again and can be hurt") + way(reload), !game.body[kMe.a].still && !game.body[kMe.a].whole);
+        check(std::string("scene: who was staged and is not the game's yet is taken away") + way(reload), !g_removed.empty() && std::all_of(g_removed.begin(), g_removed.end(), [](const Entity& e) { return e == kOther; }));
+    }
+    fresh();
+}
+
 }  // namespace
 
 int main() {
@@ -314,9 +394,12 @@ int main() {
     g_ids = &ids;
     ghost();
     pace();
+    sunsets();
+    ownWay();
     cameras();
     wheel();
     teleport();
+    scene();
     fresh();
     return vtest::finish("leavingtest");
 }

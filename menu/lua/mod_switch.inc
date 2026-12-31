@@ -18,6 +18,7 @@ void tellLuaSwitch(const lh::Mod& m, LuaSwitched::How how) {
     if (m.on && m.toldRuns) return;  // the host had to say that it waits, and has said now that it runs
     if (how != LuaSwitched::SWITCH && m.switchedOff) return;  // switched off before it could be loaded again
     const std::string why = m.on ? std::string() : shorten(m.error, 80);
+    if (!m.on && !m.switchedOff && m.waits) return notify("Lua mod " + m.name + " " + shorten(m.error, 160));  // "waits for ...", "needs ...": it comes by itself
     if (how == LuaSwitched::LIVE) notify("Live reload: " + m.name + (m.on ? " reloaded" : " failed - " + why));
     else if (how == LuaSwitched::RELOAD) notify("Lua mod " + m.name + (m.on ? ": reloaded" : ": failed - " + why));
     else notify("Lua mod " + m.name + (m.switchedOff ? ": off" : m.on ? ": on" : ": could not start - " + why));

@@ -3,13 +3,13 @@
 -- that leads to you (S.approach), and stay until they are FAR away. When they do not get to you although you are not driving off, they
 -- begin once more from another side.
 --   P.send{model, car, weapon, arrived(u), over(why), again(u)} -> u, or nil and why. From a timer: the game stands still for a moment.
---   P.fight(u) they attack, P.leave(u, why) they get in and drive off, P.stop(why), P.far(u) metres
+--   P.fight(u) they attack, P.back(u) they get in and come after you, P.leave(u, why) they get in and drive off, P.stop(why), P.far(u) metres
 --   again(u): they began once more, other people in another car. over: "beaten", "lost" (you got away), "left", "gone" (they never came);
 --   called once. Not seen in the game yet: how they drive in traffic.
 return function(vh, S, ID)
   local P, u, stops = {}, nil, 0
   local FAR = 500                                -- metres; the stage takes others away at 120, and S.approach may begin beyond that
-  local STYLE = 1074528293                       -- the menu's Auto-drive "rushed"
+  local STYLE, CALM = 1074528293, 786603         -- the menu's Auto-drive "rushed"; by the rules
   local function n(name, ...) return vh.native(name, ...) end
   local function log(...) vh.log(ID .. ": pursuit: " .. string.format(...)) end
 
@@ -23,7 +23,7 @@ return function(vh, S, ID)
       if not q.over then
         if i == 1 and why ~= "beaten" and S.alive(q.ped) and S.there(was.car) and S.car(q.ped) == was.car then      -- the driver drives on
           n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", q.ped, false)
-          n("TASK::TASK_VEHICLE_DRIVE_WANDER", q.ped, was.car, 14.0, 786603, false)
+          n("TASK::TASK_VEHICLE_DRIVE_WANDER", q.ped, was.car, 14.0, CALM, false)
           S.leave(q, why, "stay")
         else S.leave(q, why, S.car(q.ped) and "stay" or "walk") end
       end
@@ -58,7 +58,7 @@ return function(vh, S, ID)
     for i = 1, 2 do
       local q = S.person{model = o.model, at = {x = at.x + 2, y = at.y + 2, z = at.z}, heading = heading, far = FAR}
       if q then
-        n("PED::SET_PED_INTO_VEHICLE", q.ped, car, i - 2)
+        n("PED::SET_PED_INTO_VEHICLE", q.ped, car, #new.people - 1)      -- the first who is there drives
         if o.weapon then vh.give_weapon(q.ped, o.weapon) end
         new.people[#new.people + 1] = q
       end
@@ -78,6 +78,15 @@ return function(vh, S, ID)
         n("TASK::TASK_COMBAT_PED", q.ped, S.me(), 0, 0, 0, 0)
       end
     end
+  end
+  function P.back(o)                             -- into the car again and after you; 110 metres away for 12 seconds and they give up
+    if not u or u ~= o then return end
+    u.state, u.chase, u.to, u.letOff = "driving", false, nil, vh.ticks() + 5000      -- you begin to run from a standstill: that is no waiting for them
+    vh.after(2500, function()
+      if u ~= o or not S.there(o.car) then return end
+      for i, q in ipairs(o.people) do if S.alive(q.ped) then n("TASK::TASK_ENTER_VEHICLE", q.ped, o.car, 9000, i - 2, 2.0, 1) end end
+    end)
+    vh.notify("Get away from them, further than 110 metres")
   end
   local function drive(me, here, now)
     local first = u.people[1]
@@ -134,7 +143,7 @@ return function(vh, S, ID)
     if gone or now - u.since > 240000 then return finish("lost") end
     if u.state == "driving" then
       drive(me, here, now)
-      if d < 16 and n("ENTITY::GET_ENTITY_SPEED", mine or me) < 3 then
+      if d < 16 and now >= (u.letOff or 0) and n("ENTITY::GET_ENTITY_SPEED", mine or me) < 3 then
         u.state, u.outAt = "walking", now
         for i, q in ipairs(u.people) do
           n("TASK::TASK_LEAVE_ANY_VEHICLE", q.ped, 0, 0)

@@ -3,6 +3,7 @@
 // (menu.cpp, phone_look.inc), the map (map_probe.inc, game_bridge_core.h) and the pause key (esc_logic.h).
 // The numbers are Windows' virtual key codes, written out: no Windows, no game. Tested by tests/keywordstest.cpp.
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -73,6 +74,28 @@ inline bool lineOf(std::string_view text, Line& out) {
     if (equals == std::string_view::npos) return false;
     out.action = plain(text.substr(0, equals)), out.keys = text.substr(equals + 1);
     return true;
+}
+
+// The actions of a whole key file that have this key, as the file writes them, in its order and each once. For whoever gives a key a
+// second job (row_keys.inc): the layer presses its own button on that key as well.
+inline std::vector<std::string> actionsOn(std::string_view file, int code) {
+    std::vector<std::string> out;
+    for (std::size_t from = 0; code && from < file.size();) {
+        const std::size_t end = std::min(file.find('\n', from), file.size());
+        std::string_view text = file.substr(from, end - from);
+        from = end + 1;
+        Line line;
+        if (!lineOf(text, line)) continue;
+        bool has = false;
+        for (const Named& key : keysOf(line.keys)) has = has || key.code == code;
+        if (!has) continue;
+        if (text.substr(0, 3) == "\xEF\xBB\xBF") text.remove_prefix(3);
+        text = text.substr(0, text.find('='));
+        while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
+        while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r')) text.remove_suffix(1);
+        if (!text.empty() && text.size() <= 40 && std::find(out.begin(), out.end(), text) == out.end()) out.emplace_back(text);
+    }
+    return out;
 }
 
 // ---- What a key does --------------------------------------------------------------------------------------------------------------

@@ -511,7 +511,23 @@ static void watcher() {
         check("a list without end is cut", w.now.apps.size() == 20);
     }
 }
+static void places() {
+    Places p;
+    check("nothing yet", !p.of("Night") && p.text().empty());
+    check("a new song is worth writing, a later second of it is not", p.put("Night", "Night\\a.wav", 3.0) && !p.put("Night", "Night\\a.wav", 93.7) && p.put("Day", "Day\\x y=1.mp3", 12.0) && p.put("Night", "Night\\b.wav", 0.4));
+    check("each station its own", p.of("Night") && p.of("Night")->song == "Night\\b.wav" && p.of("Day") && p.of("Day")->at == 12.0 && p.size() == 2);
+    Places q;
+    std::string text = p.text();
+    for (std::size_t from = 0, end; (end = text.find('\n', from)) != std::string::npos; from = end + 1) check("written and read back", text.compare(from, 6, "place=") == 0 && q.read(std::string_view(text).substr(from + 6, end - from - 6)));
+    check("the same afterwards", q.text() == text && q.of("Day")->song == "Day\\x y=1.mp3", q.text());
+    for (const char* bad : {"", "|", "||", "5|a.wav", "x|a|b", "-3|a|b", "5||b", "5|a|", "1234567|a|b", "1e3|a|b"}) check(std::string("not taken: ") + bad, !q.read(bad) && q.size() == 2);
+    check("never what cannot be written", !q.put("", "a", 1) && !q.put("s", "", 1) && !q.put("a|b", "c", 1) && !q.put("a", "b|c", 1) && !q.put("a", std::string(601, 'x'), 1));
+    check("nonsense of a clock is the beginning", q.put("N", "n", std::nan("")) && q.of("N")->at == 0.0);
+    for (int i = 0; i < 100; ++i) q.put("s" + std::to_string(i), "a", 1);
+    check("a list with an end: the newest stay", q.size() == Places::kMost && q.of("s99") && !q.of("Day"));
+    check("where it goes on", goOnAt(93, 200) == 93 && goOnAt(1, 200) == 0 && goOnAt(191, 200) == 0 && goOnAt(500, 200) == 0 && goOnAt(93, 0) == 0);
+}
 int main() {
-    names(), kinds(), order(), situations(), borrowed(), mixer(), resampler(), card(), watcher();
+    places(), names(), kinds(), order(), situations(), borrowed(), mixer(), resampler(), card(), watcher();
     return vtest::finish("radiotest");
 }

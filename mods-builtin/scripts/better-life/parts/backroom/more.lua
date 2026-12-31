@@ -3,7 +3,11 @@
 --   sellers    a field, a manner, and a history with you: good deals, bad ones, days late. It moves their trust by up to 15
 --   haggling   three steps, each with its odds; how often depends on who sells
 --   credit     15 % more, one real day of the game's clock (about two real hours) to pay it back; late: a quarter on top, twice
---   meeting    from the third good deal, at night, 15 % cheaper, and you see what you buy. A trap shows by small signs: turn back
+--   meeting    from the first deal on: by day for the full price, at night for less, 15 % from the third good deal. You see what you
+--              buy. A trap shows by small signs: turn back
+--   memory     how you treat them stays (warm): a tip, a word kept, a wait for nothing, a walk away. They greet you by it, tell you their
+--              real name, warn you of a trap, and tell you what is looked for tomorrow. Bad blood can be made good
+--   the buyer of a car stands at the marker as well, and can be asked for more
 --   wishes     some cars have to be whole, or come by night, or within minutes. A colour can't be asked for: the game gives it
 --              only through addresses, which Lua can't read
 --   the street where the police of the part Street life say a street has a bad name, somebody wants a tenth
@@ -45,7 +49,28 @@ return function(vh, S, E)
   M.hist = hist
   function M.friend(i)                             -- what is between you: -20 to 15
     local h, w = hist(i), WHO[i]
-    return clamp(h.deals * (w.punctual and 3 or 2) - h.bad * 3 - h.late * (w.punctual and 10 or 5), -20, 15)
+    return clamp(h.deals * (w.punctual and 3 or 2) - h.bad * 3 - h.late * (w.punctual and 10 or 5) + (h.warm or 0), -20, 15)
+  end
+  -- What they call themselves once they know you.
+  local REAL = {"Abel", "Ruth", "Quentin", "Otto", "Piet", "Marisol", "Sal", "Dana"}
+  M.REAL = REAL
+  function M.name(i) return hist(i).named and REAL[i] or SELLERS[i][1] end
+  -- What they remember of you: the last thing that was more than business.
+  local MEMORY = {
+    tip = "There you are. Last time you gave me more than I asked. I don't forget that.",
+    noshow = "So you do come. Last time I stood here for nothing, in the cold.",
+    walked = "You again. Do you buy today, or do you only want to talk again?",
+    hard = "Before you start: today the price is the price.",
+    sorry = "I got your envelope. We say no more about it.",
+    late = "You were late with my money. I count twice today.",
+    warned = "Good that you listened to me. Now we both sleep better.",
+    more = "Ah, the one who always wants a little on top.",
+  }
+  M.MEMORY = MEMORY
+  function M.recall(i, what, by)                   -- it stays with them, for ten days in words, for good in what is between you
+    local h = hist(i)
+    h.mem, h.memDay, h.warm = what, S.day(), clamp((h.warm or 0) + by, -8, 8)
+    log(string.format("%s remembers: %s, %d", SELLERS[i][1], what, h.warm))
   end
   function M.bond(i)                               -- the same in words, and 1 to 5 for the panel
     local f, h = M.friend(i), hist(i)
@@ -72,7 +97,7 @@ return function(vh, S, E)
       h.deals, h.last = h.deals + 1, S.day()
       if w.talks then my().heat = math.min(100, my().heat + 3) end
     elseif how == "cheat" then h.bad = h.bad + 1
-    elseif how == "late" then h.late = h.late + 1 end
+    elseif how == "late" then h.late = h.late + 1; if j.kind == "meet" and not j.trap then M.recall(j.seller, "noshow", 0) end end
     if j.credit and (how == "trap" or how == "off") then my().credit = nil; S.undate("credit") end      -- nothing came of it: nothing is owed
     if how == "trap" then
       S.deed("black_market", {points = -3, seen = "officer"})
@@ -99,7 +124,10 @@ return function(vh, S, E)
     elseif i == 3 and math.random(100) <= 40 then
       my().sold[o.id] = true
       o.said = "You want it for nothing? Then go and find it for nothing. Not today any more."
-    else o.said = pick({"No. The price stays.", "I have others who ask.", "It costs what it costs."}) end
+    else
+      if i == 3 then M.recall(o.seller, "hard", -1) end
+      o.said = pick({"No. The price stays.", "I have others who ask.", "It costs what it costs."})
+    end
     log(string.format("haggle: %s, %d %%, %s, now %d", o.id, STEPS[i][1], my().sold[o.id] and "gone" or "asked", o.price))
     E.save()
     return o.said
@@ -129,19 +157,25 @@ return function(vh, S, E)
     if not c then return say("you owe nobody anything") end
     local ok, why = vh.cash_take(c.sum)
     if not ok then return say("not paid: " .. tostring(why)) end
-    vh.emit("expense", {from = "backroom", what = "a debt, " .. SELLERS[c.seller][1], sum = c.sum})
+    vh.emit("expense", {from = "backroom", what = "a debt, " .. SELLERS[c.seller][1], sum = c.sum, kind = "dark", t = S.minute()})
     my().credit = nil
     S.undate("credit")
     local h = hist(c.seller)
-    if c.late == 0 then h.deals = h.deals + 1; E.grow(2) end      -- in time: it counts like a deal
+    if c.late == 0 then h.deals = h.deals + 1; E.grow(2) else M.recall(c.seller, "late", 0) end      -- in time: it counts like a deal
     log("credit: paid back, late " .. c.late)
     E.save()
     tell(SELLERS[c.seller][1], c.late == 0 and "All of it, and in time. I like that." or "At last. We don't talk about it again.")
   end
-  local asking
-  function M.debt()                                -- every two seconds: is it time?
+  local asking, stood
+  function M.debt(held)                            -- every two seconds: is it time? held: a mission or a cell, where you can't pay
     local c, now = my().credit, S.minute()
-    if not c then return end
+    if not c then stood = nil return end
+    if held then                                   -- their clock stands still for you: the day to pay moves on with the game's
+      if stood and now > stood then c.due = c.due + now - stood end
+      stood = now
+      return
+    end
+    if stood then stood = nil; creditDate(); E.save() end
     if c.due - now > 2 * 1440 then c.due = now + 1440; E.save() end      -- an older save: the day begins again
     if c.late == 0 and not c.warned and c.due - now < 180 then
       c.warned = true
@@ -190,50 +224,125 @@ return function(vh, S, E)
   local CALM = {"They are alone, and a little bored.", "A car drives by and does not slow down.", "Somebody sings behind a window. Nobody cares about you.", "A cat sits on the wall and washes itself."}
   local ANY_LOOK = {"a_m_y_aa_genpop_casual_mixed_mid_00", "a_f_x_aa_genpop_casual_mixed_mid_00"}      -- when nobody walks by whose look would fit
   M.BAD, M.CALM = BAD, CALM
-  function M.meetPrice(o) return tens(o.price * 0.85) end
+  -- At night they have less to fear and take less for it: a tenth and a half off for somebody they know, a little for a stranger.
+  function M.meetPrice(o) return night() and tens(o.price * (hist(o.seller).deals >= 3 and 0.85 or 0.95)) or o.price end
   function M.meetWhy(o)
     if WHO[o.seller].nervous then return "They never come in person" end
-    if hist(o.seller).deals < 3 then return "After three good deals with them" end
-    if not night() then return "Only between 21:00 and 05:00" end
+    if M.friend(o.seller) <= -12 then return "They do not want to see you" end
   end
   local function lineFor(j)
-    local w, word = WHO[j.seller], M.bond(j.seller)
+    local w, word, h = WHO[j.seller], M.bond(j.seller), hist(j.seller)
+    if MEMORY[h.mem] and S.day() - (h.memDay or -99) <= 10 then return MEMORY[h.mem] end
+    if h.deals == 0 and (h.met or 0) == 0 then return "You are the one from the phone? I thought you would be taller. " .. w.chat end
     return ({["trusts you"] = "There you are. I kept the good one for you.", ["likes you"] = "Good to see you again.", ["knows you"] = "You came. Quick, before somebody looks."})[word] or w.chat
   end
   local function talk(j, text)
     if E.job() ~= j or j.asking then return end
+    j.met = true
     if E.wanted() > 0 then return say("not with the police behind you") end
     local o, cash = j.offer, vh.cash() or 0
-    j.asking = vh.talk{name = SELLERS[j.seller][1], ped = j.q and j.q.ped, level = select(2, M.bond(j.seller)), text = text or lineFor(j),
+    local extra, i = math.max(5, tens(j.cost * 0.1)), j.seller
+    j.asking = vh.talk{name = M.name(j.seller), ped = j.q and j.q.ped, level = select(2, M.bond(j.seller)), text = text or lineFor(j),
       options = {{id = "pay", text = "Take " .. BY[j.id].short, right = money(j.cost), why = cash < j.cost and "Not enough cash in your wallet" or nil},
+                 {id = "tip", text = "Take it, and give them something on top", right = money(j.cost + extra), why = cash < j.cost + extra and "Not enough cash in your wallet" or nil},
                  {id = "less", text = "Ask for 10 % less", why = M.haggleWhy(o)},
+                 {id = "walk", text = "A quarter less, or I walk", right = M.walkOdds(j) .. " in 100", why = WHO[i].fixed and "They say a price once" or j.pushed and "You have tried that" or nil},
                  {id = "chat", text = "How is business?", why = j.chatted and "You have asked already" or nil},
+                 {id = "heard", text = "Have you heard anything?", why = j.heard and "You have asked already" or nil},
                  {id = "go", text = "Leave without it"}},
       on_answer = function(id)
         j.asking = nil
         if E.job() ~= j then return end
-        if id == "pay" then
+        if id == "pay" or id == "tip" then
+          local gives = id == "tip"
+          if gives then j.cost = j.cost + extra end
           local ok, why = vh.cash_take(j.cost)
+          if not ok and gives then j.cost = j.cost - extra end
           if not ok then return talk(j, "That is not enough. " .. tostring(why)) end
-          vh.emit("expense", {from = "backroom", what = BY[j.id].name, sum = j.cost})
+          vh.emit("expense", {from = "backroom", what = BY[j.id].name, sum = j.cost, kind = "dark", t = S.minute()})
           j.price = j.cost
           my().sold[j.id] = true
           my().heat = math.min(100, my().heat + BY[j.id].heat)
-          local i = j.seller
-          vh.emit("known_add", {from = "backroom", who = "backroom:" .. i, name = SELLERS[i][1], model = hist(i).look, note = "Sells " .. FIELDS[WHO[i].field]})
+          local h = hist(i)
+          h.met = (h.met or 0) + 1
+          if gives and not j.trap then M.recall(i, "tip", 2) end
+          if not h.named and not j.trap and h.met >= 2 and M.friend(i) >= 4 then
+            h.named = true
+            tell(SELLERS[i][1], "By the way, my name is " .. REAL[i] .. ". The other one is for people I don't know.")
+          end
+          vh.emit("known_add", {from = "backroom", who = "backroom:" .. i, name = M.name(i), model = hist(i).look, note = "Sells " .. FIELDS[WHO[i].field]})
           return E.outcome()
         elseif id == "less" then
+          local before = o.price                   -- a tenth less of what it is by now: what you talked them down to before stays
           local said = M.haggle(o, 1)
-          j.cost = M.meetPrice(o)
+          if o.price < before then j.cost = math.min(M.meetPrice(o), tens(j.cost * o.price / before)) end
           return vh.after(200, function() talk(j, said) end)
         elseif id == "chat" then
           j.chatted = true
           return vh.after(200, function() talk(j, WHO[j.seller].chat) end)
-        elseif id == "go" then return M.turnBack("nothing bought") end
+        elseif id == "walk" then
+          j.pushed = true
+          if math.random(100) <= M.walkOdds(j) then
+            j.cost = tens(j.cost * 0.75)
+            M.recall(i, "hard", -1)
+            return vh.after(200, function() talk(j, "You have no heart. Take it, before I think about it.") end)
+          end
+          M.recall(i, "walked", -1)
+          if math.random(100) <= 50 then return M.turnBack("they put it back into the bag and go") end
+          return vh.after(200, function() talk(j, "Then walk. There is the street.") end)
+        elseif id == "heard" then
+          j.heard = true
+          return vh.after(200, function() talk(j, M.heard(j)) end)
+        elseif id == "go" then
+          if not j.trap then M.recall(i, "walked", -1) end
+          return M.turnBack("nothing bought")
+        end
       end}
     if not j.asking then say("not now, come back in a moment") end
   end
   M.talk = talk
+  function M.walkOdds(j) return clamp(35 + M.friend(j.seller) * 2 + (WHO[j.seller].bold or 0), 10, 80) end
+  -- What they have heard: only what is true. Tomorrow's car, a street that is watched, a box that is often empty.
+  function M.heard(j)
+    local m, i = my(), j.seller
+    if M.friend(i) < 0 then return "Heard? I hear nothing. Not for you." end
+    if not m.next then
+      m.next = math.random(E.wanted_kinds())
+      E.save()
+      return "Tomorrow they look for something else: " .. E.kindName(m.next):lower() .. ". You did not hear it from me."
+    end
+    if m.heat >= 25 then return "They talk about you. Stay at home for a day or two, or let me bring it. A parcel by the road is what they wait at." end
+    local worst
+    for _, o in ipairs(m.offers) do if not m.sold[o.id] and o.seller ~= i and (not worst or o.trust < worst.trust) then worst = o end end
+    if worst and worst.trust < 75 then return "Don't send your money to " .. SELLERS[worst.seller][1] .. " today. " .. 100 - worst.trust .. " of 100 boxes are empty." end
+    return "It is quiet. I don't like it when it is quiet."
+  end
+  -- A parcel that is not theirs: somebody who likes you writes before you are there, and your money comes back.
+  function M.warn(j, d)
+    if j.warnAsked or d > 220 or not j.trap or not j.price and not j.credit then return end
+    j.warnAsked = true
+    if M.friend(j.seller) < 6 or math.random(100) > 60 then return end
+    M.recall(j.seller, "warned", 1)
+    tell(SELLERS[j.seller][1], "Stop! Don't go there, that is not my parcel. Turn round and drive on.")
+    return true
+  end
+  -- Bad blood is made good with an envelope.
+  function M.sorryWhy(i)
+    if M.friend(i) >= 0 then return "There is nothing to make good" end
+    if hist(i).sorry and S.day() - hist(i).sorry < 3 and S.day() >= hist(i).sorry then return "Give them some days" end
+    return (vh.cash() or 0) < 200 and "Not enough cash in your wallet" or nil
+  end
+  function M.sorry(i)
+    local why = M.sorryWhy(i)
+    if why then return say(why:sub(1, 1):lower() .. why:sub(2)) end
+    local ok, no = vh.cash_take(200)
+    if not ok then return say("not paid: " .. tostring(no)) end
+    vh.emit("expense", {from = "backroom", what = "an envelope for " .. SELLERS[i][1], sum = 200, kind = "dark", t = S.minute()})
+    M.recall(i, "sorry", 5)
+    hist(i).sorry = S.day()
+    E.save()
+    tell(SELLERS[i][1], "It came. All right. Let us start again.")
+  end
   function M.turnBack(text)
     local j = E.job()
     if not j then return end
@@ -241,10 +350,16 @@ return function(vh, S, E)
     log("meeting: turned back, trap " .. tostring(j.trap))
     E.say(text)
     if j.trap then
-      if j.kind ~= "loot" then my().sold[j.id] = true end
+      if j.kind ~= "loot" then my().sold[j.id] = true; M.recall(j.seller, "warned", 1) end
       E.grow(3)
-      tell(SELLERS[j.seller][1], "Good that you did not come closer. That was not me, somebody had my phone. Two officers sat in the car.")
+      tell(SELLERS[j.seller][1], j.met and "Good that you did not buy anything. That was not me, somebody had my phone. Two officers sat in the car." or "Good that you did not come closer. That was not me, somebody had my phone. Two officers sat in the car.")
     end
+    E.save()
+  end
+  function M.nobody(j, how)                        -- whoever stood there is gone before the deal: nothing was paid, and nothing is handed over
+    if how == "dead" then hist(j.seller).look = nil end
+    E.endJob()
+    E.say(how == "dead" and "nobody is left to deal with. Nothing is paid" or "they did not wait any longer. Nothing is paid")
     E.save()
   end
   function M.tickMeet(j, d)
@@ -253,7 +368,7 @@ return function(vh, S, E)
       vh.after(0, function()
         if E.job() ~= j then return end
         local h = hist(j.seller)
-        local q, why = S.person{model = {h.look or "", ANY_LOOK[1]}, at = j.at, heading = j.heading or 0, pose = j.trap and "phone" or pick({"arms", "wait"}), name = SELLERS[j.seller][1], gone = function() j.q = nil end}
+        local q, why = S.person{model = {h.look or "", ANY_LOOK[1]}, at = j.at, heading = j.heading or 0, pose = j.trap and "phone" or pick({"arms", "wait"}), name = M.name(j.seller), gone = function(how) j.q = nil if E.job() == j then M.nobody(j, how) end end}
         log("meeting: " .. (q and "somebody stands there" or "nobody could come: " .. tostring(why)))
         if q then j.q, h.look = q, S.keep(q.ped) else j.nobody = true end
       end)
@@ -268,8 +383,43 @@ return function(vh, S, E)
     elseif j.near and d > 140 then return M.turnBack("you turned back. Nothing is paid") end
     local ready = d < 12 and (j.q or j.nobody) and E.onFoot() and E.wanted() == 0
     if ready and not j.prompt then
-      j.prompt = vh.prompt{text = "Talk to " .. SELLERS[j.seller][1], at = j.nobody and j.at or nil, entity = j.q and j.q.ped or nil, radius = 3.5, on_use = function() if j.kind == "loot" then M.handOver(j) else talk(j) end end}
+      j.prompt = vh.prompt{text = "Talk to " .. M.name(j.seller), at = j.nobody and j.at or nil, entity = j.q and j.q.ped or nil, radius = 3.5, on_use = function() if j.kind == "loot" then M.handOver(j) else talk(j) end end}
     elseif not ready and j.prompt then vh.note_close(j.prompt); j.prompt = nil end
+  end
+  -- The one who takes the car stands at the marker, when there is room for a person. Nobody there: it goes as it always did.
+  function M.buyer(j, d)
+    if d > 110 or j.asked or not S.free() or d < 70 and S.seen(j.at) then return end
+    j.asked = true
+    vh.after(0, function()
+      if E.job() ~= j then return end
+      local h = hist(j.seller)
+      local q, why = S.person{model = {h.look or "", ANY_LOOK[1]}, at = {x = j.at.x + 2.5, y = j.at.y + 1, z = j.at.z}, heading = 0, pose = "phone", name = M.name(j.seller), gone = function() j.q = nil end}
+      log("the buyer of the car: " .. (q and "somebody stands there" or "nobody could come: " .. tostring(why)))
+      if q then j.q, h.look = q, S.keep(q.ped) end
+    end)
+  end
+  function M.carSold(j, q, sum, text)              -- the car is theirs and paid: a word, and one try for more
+    if not q or not S.alive(q.ped) then return end
+    local i, more = j.seller, tens(sum * 0.1)
+    local odds = clamp(40 + M.friend(i) * 2 + (WHO[i].bold or 0) - (WHO[i].fixed and 40 or 0), 5, 85)
+    local id = vh.talk{name = M.name(i), ped = q.ped, level = select(2, M.bond(i)), seconds = 25, text = text,
+      options = {{id = "bye", text = "Drive carefully"}, {id = "more", text = "That was worth more", right = odds .. " in 100"}},
+      on_answer = function(id)
+        if id == "more" then
+          if math.random(100) <= odds then
+            M.recall(i, "more", 0)
+            E.earn(more, "a little more for the car")
+            vh.talk{name = M.name(i), ped = q.ped, seconds = 8, text = money(more) .. ". And now I have never seen you.", options = {}}
+          else
+            M.recall(i, "more", -1)
+            vh.talk{name = M.name(i), ped = q.ped, seconds = 8, text = "It is worth what I gave you. Count it again if you like.", options = {}}
+          end
+          E.save()
+        elseif id == "bye" then hist(i).met = (hist(i).met or 0) + 1 E.save() end
+        vh.after(5000, function() S.leave(q, "sold") end)
+      end}
+    if not id then S.leave(q, "sold") end
+    return id ~= nil
   end
   function M.jobOver(j)                            -- whatever ends it
     if j.asking then vh.note_close(j.asking); j.asking = nil end
@@ -283,15 +433,16 @@ return function(vh, S, E)
     if not E.cfg().gang or j.tolled or vh.ticks() - street.at > 20000 or not street.known or street.value >= 30 or my().tollDay == S.day() then return false end
     j.tolled = true
     local sum = clamp(tens((j.price or j.cost or 200) / 10), 20, 400)
-    local id = vh.talk{name = "Somebody from the corner", level = 1, text = "Nice bag. On this street a tenth of it is ours.", seconds = 25,
+    local id = vh.talk{name = "Somebody from the corner", urgent = true, level = 1, text = "Nice bag. On this street a tenth of it is ours.", seconds = 25,
       options = {{id = "pay", text = "Pay them", right = money(sum), why = (vh.cash() or 0) < sum and "Not enough cash in your wallet" or nil}, {id = "no", text = "It is my bag", right = "one in two: they take it"}},
-      on_answer = function(id)
+      on_answer = function(id, why)
         if E.job() ~= j then return end
         my().tollDay = S.day()
-        if id == "pay" and vh.cash_take(sum) then
-          vh.emit("expense", {from = "backroom", what = "a share for the street", sum = sum})
+        if not id and why ~= "timeout" and why ~= "closed" then log("share: no answer, " .. tostring(why))      -- a scene, or the like: that was no refusal
+        elseif id == "pay" and vh.cash_take(sum) then
+          vh.emit("expense", {from = "backroom", what = "a share for the street", sum = sum, kind = "dark", t = S.minute()})
           log("share: paid " .. sum)
-        elseif math.random(100) <= 50 then j.cheat, j.trap = true, false; log("share: they took it"); say("they were faster than you")
+        elseif math.random(100) <= 50 then j.cheat, j.taken, j.trap = true, true, false; log("share: they took it"); say("they were faster than you")
         else log("share: kept"); say("they let you go, this time") end
         go()
       end}
@@ -310,6 +461,14 @@ return function(vh, S, E)
     if #m.loot >= ROOM then return "no room" end
     if value > LARGE then for _, t in ipairs(m.loot) do if t.value > LARGE then return "something large lies there already" end end end
   end
+  -- The part Inventory shows what is kept here among your things, and only shows it: selling stays with the buyers.
+  vh.on("stock_ask", function()
+    local m, list = my(), {}
+    for i, t in ipairs(m and m.loot or {}) do
+      if i <= 20 then list[i] = {id = "loot" .. i, name = M.lootName(t), type = "Loot", about = "Worth about " .. E.money(t.value) .. ". A buyer for it waits in the app Backroom.", tab = "loot", icon = "parcel", n = 1, hot = true} end
+    end
+    vh.emit("stock", {from = "backroom", list = list})
+  end)
   vh.on("loot", function(_, v)
     local value = type(v) == "table" and v.id ~= nil and math.tointeger(math.floor(tonumber(v.value) or 0))
     if not value or value < 1 or value > 200000 or not my() then return end
@@ -399,18 +558,29 @@ return function(vh, S, E)
     if before < 1 then return say("it is not in your bag any more") end
     local ok, no = vh.take_item(t.id, 1)
     if not ok then return say("not sold: " .. tostring(no)) end
-    selling, bagAt = true, -1e9
-    vh.after(1500, function()
-      selling = nil
-      local now = bagOf() == inv and count(inv, t.id) or before
-      log(string.format("fence: 0x%X, %d before, %d now, %d dollars", t.id, before, now, t.pay))
-      if now >= before then return say("the game kept it, so nothing is paid") end
-      my().fenced = fenced() + 1
-      my().heat = math.min(100, my().heat + 2)
+    selling, bagAt = {t = t, inv = inv, before = before}, -1e9
+    vh.after(1500, M.fenceDone)
+  end
+  -- A moment after the game was asked for the thing: is it gone from the bag? Then it is paid. Also called when the part ends in that
+  -- moment (QUIET): the thing would be gone and the money never come. What is earned then waits in the store ("You still get").
+  function M.fenceDone(quiet)
+    local s = selling
+    if not s then return end
+    selling = nil
+    local t = s.t
+    local now = bagOf() == s.inv and count(s.inv, t.id) or s.before
+    log(string.format("fence: 0x%X, %d before, %d now, %d dollars", t.id, s.before, now, t.pay))
+    if now >= s.before then if quiet ~= true then say("the game kept it, so nothing is paid") end return end
+    my().fenced = fenced() + 1
+    my().heat = math.min(100, my().heat + 2)
+    if quiet == true then                         -- the end of the part may be a load: nothing is booked now, it is written down and paid when the part runs again
+      local m = my()
+      m.owed, m.untold = m.owed + t.pay, (m.untold or 0) + t.pay      -- untold: told as income when it is there
+    else
       E.earn(t.pay, "the fence")
       vh.note{kind = "receipt", title = "Backroom", text = t.name .. " · sold", amount = "+ " .. money(t.pay)}
-      E.save()
-    end)
+    end
+    E.save()
   end
 
   -- ---------------------------------------------------------------- pages
@@ -439,15 +609,19 @@ return function(vh, S, E)
     end
     if path == "people" then
       local p = {title = "Who they are"}
-      for i, s in ipairs(SELLERS) do p[#p + 1] = {text = s[1], sub = "Sells " .. FIELDS[WHO[i].field], right = M.bond(i), open = "who:" .. i} end
+      for i, s in ipairs(SELLERS) do p[#p + 1] = {text = s[1], sub = "Sells " .. FIELDS[WHO[i].field], right = M.bond(i), open = "who:" .. i} if hist(i).named then p[#p].text = s[1] .. " (" .. REAL[i] .. ")" end end
       return p
     end
     local i = tonumber(path:match("^who:(%d)$"))
     if i and SELLERS[i] then
       local h = hist(i)
-      return {title = SELLERS[i][1], {kind = "head", text = M.bond(i), sub = "Sells " .. FIELDS[WHO[i].field]}, {kind = "text", text = WHO[i].about},
+      local p = {title = SELLERS[i][1], {kind = "head", text = M.bond(i), sub = "Sells " .. FIELDS[WHO[i].field]}, {kind = "text", text = WHO[i].about},
         {text = "Good deals", right = tostring(h.deals)}, {text = "Cheated you", right = tostring(h.bad)}, {text = "You were late", right = tostring(h.late)},
         {kind = "text", tone = "quiet", text = "What is between you moves the trust of the next offers by " .. (M.friend(i) >= 0 and "+" or "") .. M.friend(i) .. "."}}
+      if h.named then p[#p + 1] = {kind = "text", text = "To you it is " .. REAL[i] .. "."} end
+      if MEMORY[h.mem] and S.day() - (h.memDay or -99) <= 10 then p[#p + 1] = {kind = "text", text = "\"" .. MEMORY[h.mem] .. "\""} end
+      if M.friend(i) < 0 then p[#p + 1] = {kind = "button", text = "Send an envelope, " .. money(200), why = M.sorryWhy(i), confirm = "Pay " .. money(200) .. " to make it good?", on = function() M.sorry(i) end} end
+      return p
     end
     if path == "debt" then
       local c = my().credit
@@ -471,7 +645,7 @@ return function(vh, S, E)
     local sum = M.creditSum(o)
     p[#p + 1] = {kind = "button", text = "On credit, " .. money(sum), why = E.blocked(o, "credit") or M.creditWhy(o), confirm = "Take it now and pay " .. money(sum) .. " within one day of the game, about two real hours?", on = function() E.buy(o, "credit") end}
     if E.cfg().meet and not BY[id].service and not BY[id].car then
-      p[#p + 1] = {kind = "button", text = "Meet in person, " .. money(M.meetPrice(o)), why = E.blocked(o) or M.meetWhy(o), confirm = "They wait at a quiet place. You pay there, and you see what you buy. Look around before you go close.", on = function() E.buy(o, "meet") end}
+      p[#p + 1] = {kind = "button", text = "Meet in person, " .. money(M.meetPrice(o)), why = E.blocked(o) or M.meetWhy(o), confirm = "They wait at a quiet place. You pay there, and you see what you buy. At night it is cheaper. Look around before you go close.", on = function() E.buy(o, "meet") end}
     end
     p[#p + 1] = {text = "Who is " .. SELLERS[o.seller][1] .. "?", sub = M.bond(o.seller), open = "who:" .. o.seller}
   end

@@ -128,7 +128,7 @@ inline VincoHook makeHook() {
     };
     h.textureFree = [](int) {};
     h.image = [](int, const VincoArea*, const VincoPixels*, float) {};
-    h.directBegin = h.directEnd = [] {};
+    h.directBegin = h.directEnd = h.directStays = [] {};
     h.textFilter = [](VincoTextFn) {};
     h.sharp = h.notifyPlace = [](int) {};
     h.notify = [](const char* text) { std::printf("[notice] %s\n", text ? text : ""); };
@@ -138,6 +138,7 @@ inline VincoHook makeHook() {
     h.showPhase = [](int, int, const uint8_t*) {};
     h.mirrorGlass = h.mirrorView = [](const VincoRef*, const float*, uint32_t*) { return -1; };
     h.mirrorOff = [] {};
+    h.mirrorHold = [](const VincoRef*, const VincoRef*, const VincoMirrorHold*, VincoMirrorHeld*) { return -1; };
     h.startPed = h.startVehicle = [](uint64_t, const float*, float) -> uint32_t { return 0; };
     h.startObject = [](uint64_t, const float*) -> uint32_t { return 0; };
     h.startGive = [](const VincoRef*, uint32_t) -> uint32_t { return 0; };
@@ -150,12 +151,23 @@ inline VincoHook makeHook() {
     h.hookList = [](char* out, uint32_t size) -> uint32_t { return empty(out, size), 1; };  // an empty text needs its 0
     h.lastCrash = [](char*, uint32_t) -> uint32_t { return 0; };
     h.setDoing = [](const char*) {};
+    h.noteStep = [](const char*, const char*) {};
+    h.noteState = [](const char*) {};
+    h.steps = [](char* out, uint32_t size) -> uint32_t { return empty(out, size), 1; };
+    h.padButtons = [](uint32_t* buttons) { return buttons ? static_cast<int>(*buttons = 0) : 0; };
     h.watchNames = [](const char*, char* out, uint32_t size) { empty(out, size); };
     h.watchCount = [](int, char* out, uint32_t size) { empty(out, size); };
     h.watchStop = [](char* out, uint32_t size) { empty(out, size); };
     h.watchState = [](char* out, uint32_t size) { return empty(out, size), 0; };
     h.watchNext = [](uint64_t, char* out, uint32_t size) -> uint64_t { return empty(out, size), 0; };
     h.padStick = [](int, float* x, float* y) { return *x = *y = 0.f, 0; };
+    h.keepPicture = [] {};
+    h.holdPictures = [](const VincoHeld*, int, int, VincoHeldCount* out) { return (out ? void(*out = {}) : void()), 0; };
+    h.holdLights = [](const VincoLight*, int, int, VincoHeldCount* out) { return (out ? void(*out = {}) : void()), 0; };
+    h.answerNative = [](uint64_t, VincoAnswerFn, void*) { return 0; };
+    h.limitShots = [](const VincoRef*, int, int, int, VincoShots* out) { return (out ? void(*out = {}) : void()), 0; };
+    h.ownPixels = [](const VincoOwnPixels*, int, VincoOwnPixelsCount* out) { return (out ? void(*out = {}) : void()), 0; };
+    h.padFeel = [](const VincoPadFeel*, int, VincoPadState* out) { return (out ? void(*out = {}) : void()), 0; };
     return h;
 }
 

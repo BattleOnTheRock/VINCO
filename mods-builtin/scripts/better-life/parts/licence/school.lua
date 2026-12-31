@@ -5,10 +5,12 @@
 -- the game's counters for red lights, the pavement, the wrong side and what was hit. Seen in the game: nothing of it yet.
 
 return function(vh, S, H)
-  local n, log, cfg = H.n, H.log, H.cfg
+  local n, log, cfg, W = H.n, H.log, H.cfg, H.W
   local D = {}
   local DATA = load(vh.read_file("questions.lua"), "=questions")()
   D.book = load(vh.read_file("book.lua"), "=book")()
+  local FLIGHT = load(vh.read_file("flight.lua"), "=flight")()(vh)
+  DATA.pilot = FLIGHT.questions
   D.DRAWN, D.NEED, D.MOST = 10, 8, 3              -- questions, right ones, mistakes that end a test
   local COURSE, COURSE_NEED = 5, 4
 
@@ -20,8 +22,8 @@ return function(vh, S, H)
   local result                                    -- of the last one: {kind, class, right, total, ok, wrong = {{q, answer, why}}}
   local function draw(count, class)
     local pool, out = {}, {}
-    for i, q in ipairs(DATA.all) do pool[i] = q end
-    for _, q in ipairs(DATA[class] or {}) do out[#out + 1] = q end
+    for i, q in ipairs(class == "pilot" and DATA.pilot or DATA.all) do pool[i] = q end      -- up there no rule of the road counts
+    for _, q in ipairs(class ~= "pilot" and DATA[class] or {}) do out[#out + 1] = q end
     while #out < count and #pool > 0 do out[#out + 1] = table.remove(pool, math.random(#pool)) end
     shuffle(out)
     for i, q in ipairs(out) do out[i] = {q = q, order = shuffle({1, 2, 3})} end
@@ -39,19 +41,25 @@ return function(vh, S, H)
   function D.theory(class)
     local why = D.theoryWhy(class)
     if why then return false, why end
-    if not H.pay(H.PRICE.theory, "theory test") then return false end
+    local my = H.my()
+    if not my.sat[class] then                     -- paid: the ten questions are owed until they were answered or given up, also after a load
+      if not H.pay(H.PRICE.theory, "theory test") then return false end
+      my.sat[class] = true
+      H.save()
+    end
     result, quiz = nil, {kind = "theory", class = class, list = draw(D.DRAWN, class), at = 1, right = 0, need = D.NEED}
     return true
   end
   function D.course() result, quiz = nil, {kind = "course", list = draw(COURSE), at = 1, right = 0, need = COURSE_NEED} end
-  function D.practice()                           -- one question after the other, free of charge, each explained at once
+  function D.practice(class)                           -- one question after the other, free of charge, each explained at once
     if quiz and quiz.kind ~= "practice" then return end
-    quiz = {kind = "practice", list = draw(1), at = 1, right = 0, need = 1}
+    quiz = {kind = "practice", class = class, list = draw(1, class), at = 1, right = 0, need = 1}
   end
   function D.quit()
     if not quiz then return end
     if quiz.kind ~= "practice" then vh.notify("Driving school: broken off, that one is lost") end
-    if quiz.panel then vh.note_close(quiz.panel) end
+    if quiz.kind == "theory" and H.my() and H.my().sat[quiz.class] then H.my().sat[quiz.class] = nil; H.save() end      -- given up is given up
+    if quiz.panel then W.close(quiz.panel) end
     quiz = nil
   end
   local function finish()
@@ -78,11 +86,11 @@ return function(vh, S, H)
   end
   local TITLE = {theory = "Theory test", course = "Driving course", practice = "Practice question"}
   function D.quizTitle() return quiz and (quiz.kind == "practice" and TITLE.practice or string.format("%s, question %d of %d", TITLE[quiz.kind], quiz.at, #quiz.list)) end
-  -- The same questions as panels, for whoever plays without the phone.
+  -- The same questions as windows, for whoever plays without the phone.
   local function explain(list, i)                 -- what was wrong, one after the other
     local w = list[i]
     if not w then return end
-    vh.decide{title = "What would have been right", text = w.answer .. ". " .. w.why, note = w.q, confirm = "Next", cancel = "Enough", seconds = 60,
+    W.decide{title = "What would have been right", window = {icon = "card", sub = #list > 1 and i .. " of " .. #list or nil, facts = {{w.q, sub = w.answer, tone = "good"}, w.why}, says = false, note = false}, text = w.answer .. ". " .. w.why, note = w.q, confirm = "Next", cancel = "Enough", seconds = 60,
       on_answer = function(id) if id then vh.after(50, function() explain(list, i + 1) end) end end}
   end
   function D.ask()
@@ -90,7 +98,10 @@ return function(vh, S, H)
     local z = quiz
     local e, options = z.list[z.at], {}
     for i, a in ipairs(e.order) do options[i] = {id = tostring(i), text = e.q[1][a]} end
-    z.panel = vh.decide{title = D.quizTitle(), text = e.q.q, options = options, confirm = "That is my answer", cancel = "Later", on_answer = function(id)
+    -- The question, how far you are and how many were right. Which one was wrong stands at the end, as on the phone.
+    local facts = {{kind = "text", text = e.q.q}}
+    if z.kind ~= "practice" then facts[2] = {kind = "bar", text = string.format("Question %d of %d", z.at, #z.list), right = string.format("Right: %d", z.right), value = (z.at - 1) / #z.list} end
+    z.panel = W.decide{title = D.quizTitle(), window = {title = TITLE[z.kind], sub = z.kind ~= "practice" and string.format("Right ones you need: %d", z.need) or nil, icon = "card", facts = facts, says = false}, text = e.q.q, options = options, confirm = "That is my answer", cancel = "Later", on_answer = function(id)
       z.panel = nil
       if quiz ~= z then return end
       if not id then return vh.notify("Driving school: the questions wait for you, here and on your phone") end
@@ -210,14 +221,10 @@ return function(vh, S, H)
         t.progress = math.min(1, t.way / t.metres)
         return t.way >= t.metres and "done"
       end},
-    air = {name = "In the air", make = function() return {say = "Fly the distance without a crash", way = 0, metres = 5000, time = 220, clock = true} end, tick = function(r, t, s)
-        if H.high(r.car) > 8 then t.way = t.way + s.speed * s.dt end
-        t.progress = math.min(1, t.way / t.metres)
-        return t.way >= t.metres and "done"
-      end},
   }
   D.TASKS = TASKS
-  D.PLAN = {car = {"limit", "stop", "turn", "brake", "drive", "park"}, bike = {"limit", "stop", "turn", "brake", "drive"}, heavy = {"limit", "stop", "brake", "drive", "park"}, boat = {"water"}, pilot = {"air"}}
+  D.PLAN = {car = {"limit", "stop", "turn", "brake", "drive", "park"}, bike = {"limit", "stop", "turn", "brake", "drive"}, heavy = {"limit", "stop", "brake", "drive", "park"}, boat = {"water"}, pilot = FLIGHT.PLAN}
+  for id, t in pairs(FLIGHT.TASKS) do TASKS[id] = t end
 
   -- ---------------------------------------------------------------- a test or a lesson
   local run                                       -- {kind, class, car, plan, i, task, wrong = {}, sheet = {}, way, since, seat}
@@ -235,10 +242,10 @@ return function(vh, S, H)
       if H.heldFor(class) > 0 then return string.format("Suspended for %d more days", H.heldFor(class)) end
       if H.status(class) == "valid" then return "You have this licence" end
       if my.lic[class] then return "Renew it, there is no test for that" end
-      if H.ROAD[class] and not my.theory[class] then return "Pass the theory first" end
+      if H.THEORY[class] and not my.theory[class] then return "Pass the theory first" end
     end
     local v, need = H.wheel()
-    if class == "pilot" and v and need ~= "boat" and need ~= "bike" then return nil end      -- the game does not say what flies: the way in the air tells it
+    if class == "pilot" and v and need ~= "boat" and need ~= "bike" then return FLIGHT.why(v) end      -- the game does not say what flies: the way in the air tells it
     if not v or need ~= class then return SIT[class] or "Sit at the wheel of a car first" end
     if n("ENTITY::GET_ENTITY_SPEED", v) > 1.5 and class ~= "boat" and class ~= "pilot" then return "Stand still first" end
   end
@@ -277,7 +284,7 @@ return function(vh, S, H)
     clearMark(r)
     r.task, r.i = nil, r.i + 1
     local id = r.plan[r.i]
-    if not id then return over(true, r.kind == "test" and "Well driven" or "The lesson is over") end
+    if not id then return over(true, r.kind == "test" and (r.class == "pilot" and "Well flown" or "Well driven") or "The lesson is over") end
     r.making = true
     local t = TASKS[id].make(r)
     if run ~= r then return end                   -- over while it was looking
@@ -297,11 +304,17 @@ return function(vh, S, H)
     log("task %d of %d: %s", r.i, #r.plan, id)
   end
   local function sheet(r, id, how) r.sheet[#r.sheet + 1] = {TASKS[id].name, how} end
+  local lane = load(vh.read_file("lane.lua"), "=lane")()(vh, "licence")
   local function counters(r, now)                 -- a counter has to be quiet once before it is believed
     local player = number("PLAYER::GET_PLAYER_INDEX")
     if not player then return end
+    lane.look(r.car, now)
     for _, c in ipairs(COUNTERS) do
       local ago = number(c.name, player)
+      if c.id == "wrongway" and ago then           -- the counter alone is not enough: the lane has to say so, too (lane.lua)
+        if ago < 0 or ago >= 1000 then lane.calm()
+        elseif r.quiet[c.id] and not lane.against(r.car, now) then ago = 1000 end
+      end
       if not ago or ago < 0 or ago >= 1000 then r.quiet[c.id], r.seen[c.id] = true, nil
       elseif r.quiet[c.id] then
         r.seen[c.id] = r.seen[c.id] or now
@@ -316,7 +329,7 @@ return function(vh, S, H)
   end
   local function line(r, now)
     local t, right = r.task, nil
-    if not t then return vh.task_line("licence", {left = r.title, mid = "Drive on calmly"}) end
+    if not t then return vh.task_line("licence", {left = r.title, mid = r.class == "pilot" and "Fly on calmly" or "Drive on calmly"}) end
     right = t.right or ""
     if t.clock or t.till - now < 20000 then right = string.format("%s%d s", t.at and t.right == nil and D.metres(r.far or 0) .. ", " or right ~= "" and right .. ", " or "", math.max(0, (t.till - now) // 1000)) end
     vh.task_line("licence", {left = #r.plan > 1 and string.format("%s, %d of %d", r.title, r.i, #r.plan) or r.title, mid = t.say, right = right, progress = t.progress, warn = t.till - now < 15000})
@@ -356,7 +369,10 @@ return function(vh, S, H)
         clearMark(r)
         r.task = nil
         if how == "done" then vh.note{kind = "receipt", title = "Done", text = TASKS[t.id].name, seconds = 4}
-        else mistake(r, why) end
+        else
+          mistake(r, why)
+          if run == r and t.must and r.kind == "test" then return over(false, TASKS[t.id].name .. ": " .. why) end
+        end
         if run ~= r then return end
         vh.after(how == "done" and 1500 or 3000, function() if run == r and not r.making then nextTask(r) end end)
       end
@@ -382,12 +398,13 @@ return function(vh, S, H)
     local why = D.why(class, kind)
     if why then return false, why end
     local my, v = H.my(), (H.wheel())
-    local free = kind == "test" and my.credit[class]
-    if not free and not H.pay(kind == "test" and H.PRICE[class] or H.PRICE.lesson, kind == "test" and "driving test" or "driving lesson") then return false end
-    if free then my.credit[class] = nil; H.save() end
+    local credit = kind == "test" and class or "lesson"
+    local free = my.credit[credit]
+    if not free and not H.pay(kind == "test" and H.PRICE[class] or H.PRICE.lesson, kind == "test" and (class == "pilot" and "flight test" or "driving test") or class == "pilot" and "flying lesson" or "driving lesson") then return false end
+    if free then my.credit[credit] = nil; H.save() end
     local now = vh.ticks()
-    local r = {kind = kind, class = class, car = v, plan = task and {task} or D.PLAN[class], i = 0, left = 0, wrong = {}, sheet = {}, way = 0, since = now, at = now, speed = n("ENTITY::GET_ENTITY_SPEED", v) or 0,
-               fast = 0, looked = 0, quiet = {}, seen = {}, title = kind == "test" and "Driving test" or "Lesson"}
+    local r = {kind = kind, class = class, car = v, plan = task and (class == "pilot" and FLIGHT.lesson(task) or {task}) or D.PLAN[class], base = S.pos(v), i = 0, left = 0, wrong = {}, sheet = {}, way = 0, since = now, at = now, speed = n("ENTITY::GET_ENTITY_SPEED", v) or 0,
+               fast = 0, looked = 0, quiet = {}, seen = {}, title = kind ~= "test" and "Lesson" or class == "pilot" and "Flight test" or "Driving test"}
     run = r
     r.timer = vh.every(250, tick)
     H.tell()
@@ -396,7 +413,7 @@ return function(vh, S, H)
       if run ~= r then return end
       seat(r)
       if run ~= r then return end
-      vh.note{kind = "info", title = r.title, text = kind == "test" and "Drive as you always should. The third mistake ends it, a crash at once." or "Take your time. Nobody fails a lesson.", seconds = 8}
+      vh.note{kind = "info", title = r.title, text = kind == "test" and (class == "pilot" and "Fly calmly. The third mistake ends it, a crash at once." or "Drive as you always should. The third mistake ends it, a crash at once.") or "Take your time. Nobody fails a lesson.", seconds = 8}
       nextTask(r)
     end)
     return true
@@ -414,7 +431,12 @@ return function(vh, S, H)
     vh.task_line("licence")
     clearMark(r)
     if r.seat then S.leave(r.seat, "done") end
-    if r.kind == "test" then H.my().credit[r.class] = true end
+    if H.my() then H.my().credit[r.kind == "test" and r.class or "lesson"] = true end
+  end
+  function D.leave()                              -- somebody else is played from now on: the drive ends as above, the questions wait for nobody
+    D.halt()
+    if quiz and quiz.panel then W.close(quiz.panel) end
+    quiz, result = nil, nil
   end
 
   -- ---------------------------------------------------------------- the arrow and the box in the world

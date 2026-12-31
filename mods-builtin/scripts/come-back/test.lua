@@ -8,6 +8,7 @@ local YES, NOTE, BACK = "Yes, take me back", "Remember this place now", "Go to t
 local cfg = T.need("cfg")
 local function me() return vh.native("PLAYER::PLAYER_PED_ID") end
 
+local start = "ask"                                           -- SETTINGS > System > Where you start after loading: here the mod asks
 local at, wanted, car, driver, water, height, dark, switch, face, char, made, parts, dims   -- the world of the test
 local function key() return "spot_" .. string.format("%X", char) end
 local function stage()
@@ -23,7 +24,7 @@ local function stage()
   T.fake(HEIGHT, function() return height end)
   T.fake(DARK, function() return dark end)
   T.fake(SWITCH, function() return switch end)
-  T.fake("CLOCK::GET_CLOCK_HOURS", 21) T.fake("CLOCK::GET_CLOCK_MINUTES", 35) T.fake("MISC::GET_PREV_WEATHER_TYPE_HASH_NAME", 777)
+  T.fake("CLOCK::GET_CLOCK_HOURS", 21) T.fake("CLOCK::GET_CLOCK_MINUTES", 35) T.fakeVh("weather", function() return nil end) T.fake("MISC::GET_PREV_WEATHER_TYPE_HASH_NAME", 777)
   T.fake("ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY", true) T.fake("WEAPON::HAS_PED_GOT_WEAPON", true)
   for _, name in ipairs({TURN, HOLD, CLOCK, SKY, SIT, OUT, GUN, "STREAMING::REQUEST_COLLISION_AT_COORD"}) do T.fake(name, nil) end
   T.fakeVh("model_key", function() return char end)
@@ -34,12 +35,15 @@ local function stage()
   T.fakeVh("remove_part", function(_, id) parts[#parts + 1] = "-" .. id return true end)
   T.fakeVh("dim", function(a) dims[#dims + 1] = a end)
   for name, v in pairs({spot = false, died = false, settledAt = vh.ticks() + 999999, nextSave = 0}) do T.set(name, v) end
-  T.set("offer", nil) T.set("waitFrom", nil) T.set("lastWho", string.format("%X", char))
+  T.fakeVh("nearby_vehicles", function() return {} end) T.fakeVh("nearby_people", function() return {} end) T.fake("MISC::IS_POSITION_OCCUPIED", false)
+  T.set("copy", nil) T.set("cell", false) T.set("offer", nil) T.set("waitFrom", nil) T.set("lastWho", string.format("%X", char))
+  T.set("askedAt", -1e9) T.set("writtenAt", -1e9) T.set("unknown", false) T.fakeVh("mission", function() return false end)
+  start = "ask" T.fakeVh("save_state", function() return {on = true, matched = true, start = start} end)
   for _, k in ipairs(vh.store.keys()) do if k:sub(1, 5) == "spot_" then vh.store.delete(k) end end
 end
 local function noted() return vh.store.get(key()) end
 local function due() T.set("settledAt", 0) T.set("nextSave", 0) T.wait(700) end        -- calm for long enough: the next look notes
-local function away() at = {x = 5000, y = 2000, z = 30} end                            -- the safehouse
+local function away() at = {x = 5000, y = 2000, z = 30} T.set("copy", nil) end         -- the safehouse; the car from before is gone
 local function load(slow)                                      -- the game put you there; it asks four seconds later
   T.mark() T.emit("player_spawned", {}) T.wait(slow and 3000 or 200)
   if not slow then local from = T.get("waitFrom") if from then T.set("waitFrom", from - 4000) end T.wait(700) end
@@ -54,10 +58,10 @@ T.case("what it notes, and how often", function()
   due()
   local s = noted()
   T.ok("the place, the time, the sky and the gun", s and s.x == 1000 and s.y == 2000 and s.hour == 21 and s.minute == 35 and s.weather == 777 and s.weapon == 4242 and math.abs(s.h - 2.2) < .001 and not s.car, s and vh.json.encode(s))
-  T.ok("the panel", T.says("Remembered") == "just now" and T.says("With") == "no car, 21:35" and T.says("Distance") == "0 m", T.says("With"))
+  T.ok("the panel", T.says("Remembered") == "just now" and T.says("With") == "no car, 21:35" and (T.says("Distance") == "0 m" or T.says("Distance") == "0 yd"), T.says("With"))
   at.x = 1300
   T.wait(3500)
-  T.ok("not before the 5 s are over", noted().x == 1000 and T.says("Distance") == "300 m", T.says("Distance"))
+  T.ok("not before the 5 s are over", noted().x == 1000 and (T.says("Distance") == "300 m" or T.says("Distance") == "328 yd"), T.says("Distance"))
   T.wait(2200)
   T.ok("again after 5 s", noted().x == 1300, "x " .. noted().x)
   car = me() T.fakeVh("model_key", function(e) return char end) due()
@@ -68,6 +72,20 @@ T.case("what it notes, and how often", function()
     vh.store.set(key(), s)
     T.ok(w[2], T.says("Remembered") == w[2], T.says("Remembered"))
   end
+end)
+
+T.case("standing still: the store is not written at every look", function()
+  stage() T.slide("Remembers every", 5)
+  local writes, set = 0, vh.store.set
+  vh.store.set = function(k, v) if tostring(k):sub(1, 5) == "spot_" then writes = writes + 1 end return set(k, v) end
+  T.later(function() vh.store.set = set end)
+  due() T.ok("the first look is written", writes == 1 and noted() ~= nil, writes)
+  for _ = 1, 4 do T.set("nextSave", 0) T.wait(700) end
+  T.ok("four more looks at the same place with the same things: no write to the disk", writes == 1, writes .. " writes")
+  T.set("writtenAt", vh.ticks() - 61000) T.set("nextSave", 0) T.wait(700) T.ok("once a minute all the same, for the clock", writes == 2, writes)
+  at.x = 1010 T.set("nextSave", 0) T.wait(700) T.ok("ten metres on: written", writes == 3 and noted().x == 1010, writes)
+  T.fakeVh("weapon", function() return 5151 end) T.set("nextSave", 0) T.wait(700) T.ok("another gun in the hand: written", writes == 4 and noted().weapon == 5151, writes)
+  T.mark() T.press(NOTE) T.ok("the row always writes", writes == 5 and T.told("noted"), writes)
 end)
 
 T.case("only calm moments", function()
@@ -84,6 +102,7 @@ T.case("only calm moments", function()
   water = true not_at("in the water", 1200) water = false
   height = 9 not_at("in the air", 1300) height = 1
   car, driver = me(), false not_at("in a passenger seat", 1400) car, driver = nil, true
+  T.fakeVh("mission", function() return true end) not_at("in a mission", 1400) T.fakeVh("mission", function() return false end)
   dark = true T.set("nextSave", 0) T.set("settledAt", 0) T.wait(700)
   T.ok("not on a dark screen, and not for 20 s after it", noted().x == 1000 and T.need("settledAt") - vh.ticks() > 18000, (T.need("settledAt") - vh.ticks()) // 1000 .. " s to go")
   dark = false
@@ -111,10 +130,15 @@ T.case("after a load it asks, and everything comes back", function()
   local n, a = T.called(CLOCK)
   T.ok("the time of day", n == 1 and a[1] == 21 and a[2] == 35, n .. " times")
   T.ok("the weather", T.called(SKY) == 1 and T.last(SKY, 1) == 777, T.called(SKY) .. " times")
+  T.ok("... and it goes on from there: the game is not told to keep it", T.last(SKY, 3) == 0, T.last(SKY, 3))
   T.ok("the gun in my hand", T.called(GUN) == 1 and T.last(GUN, 2) == 4242, T.called(GUN) .. " times")
   T.ok("a copy of my car, facing as it did", #made == 1 and made[1].model == char and made[1].x == 1000 and math.abs(made[1].h - 2.2) < .001 and T.called(SIT) == 1 and T.last(SIT) == -1, #made .. " cars")
   T.ok("with its parts, not others; the one that is there is left alone", table.concat(parts, " ") == "-22 +33", table.concat(parts, " "))
   T.ok("the place stays noted for a while", T.need("settledAt") - vh.ticks() > 10000)
+  local let T.fakeVh("release", function(e) let = e return true end)
+  T.ok("the mod holds the copy", T.get("copy") ~= nil)
+  T.need("unmark")() T.need("letCopy")()
+  T.ok("the mod is switched off: the copy is the game's from now on, nothing is held", let ~= nil and T.get("copy") == nil and T.get("wayMark") == nil, tostring(let))
 end)
 
 T.case("the parts of the copy", function()
@@ -142,6 +166,22 @@ T.case("the parts of the copy", function()
   T.ok("nothing refused: no line", #told == 0 and #parts == 2, table.concat(told, "|"))
   back(nil)
   T.ok("the list was not complete: the car stays as it is built", #parts == 0 and sat == 0 and #made == 1, table.concat(parts, " "))
+end)
+
+T.case("somebody parks where my car stood", function()
+  stage() car = me() due() car = nil
+  local F = T.need("F") local at0, near0, taken = F.at, F.near, nil T.later(function() F.at, F.near = at0, near0 end)
+  F.at = function(p, _, room, mine) if room then taken = {room, mine} end return room == nil and math.abs(p.x - 1000) + math.abs(p.y - 2000) > 10, "a vehicle" end
+  away() dims = {} T.mark() T.press(BACK) took()
+  T.ok("the car goes to the next free place in its line, and I sit in it", #made == 1 and math.abs(math.sqrt((made[1].x - 1000) ^ 2 + (made[1].y - 2000) ^ 2) - 14) < .1 and T.called(SIT) == 1 and T.told("a little further on"), T.notices())
+  T.ok("its own bay may be narrow, and I do not count myself", taken and taken[1] == 2.3 and taken[2] == true, "")
+  F.at, F.near = function() return false, "a vehicle" end, function() return nil, nil, nil, "none" end T.fakeVh("road_near", function(p) return {x = p.x + 5, y = p.y, z = p.z}, 90 end)
+  away() dims = {} made = {} T.mark() T.press(BACK) took() T.ok("no room at all: I am there without it, and it says why", #made == 0 and at.x == 1000 and T.called(SIT) == 0 and T.told("other cars take all the room"), T.notices())
+  F.at, F.near = at0, near0 local let = 0 T.fakeVh("release", function() let = let + 1 return true end)
+  away() dims = {} T.press(BACK) took() T.ok("room again: one car", #made == 1, #made) dims = {} T.mark() T.press(BACK) took()
+  T.ok("the car from before stands there still: no second one, I sit in it", #made == 1 and T.called(SIT) == 1 and let == 0, #made .. " cars")
+  T.need("copy").model = 1 dims = {} T.press(BACK) took() T.ok("the car from before was another one: that one is given back, a new one comes", #made == 2 and let == 1, #made .. " cars, " .. let .. " given back")
+  T.emit("custody", {on = true}) T.wait(50) away() dims = {} T.mark() T.press(BACK) T.wait(300) T.ok("not out of a cell", at.x == 5000 and T.told("not out of a cell"), T.notices()) T.emit("custody", {on = false}) T.wait(50)
 end)
 
 T.case("each thing has its own switch", function()
@@ -200,7 +240,7 @@ T.case("no answer, already there, the police, without asking", function()
   T.ok("the row takes you back and the question goes", at.x == 1000 and T.panel() == nil, T.notices())
   at.x = 1030 load()
   T.ok("30 m away: it does not ask", not asks(), T.notices())
-  away() T.choose("After a load", 2) dims = {} load() took()
+  away() T.choose("When this mod asks", 2) dims = {} load() took()
   T.ok("without asking it takes me back", at.x == 1000 and T.panel() == nil and T.told("where you were"), T.notices())
   vh.store.delete(key()) away() load()
   T.ok("nothing noted: nothing happens", at.x == 5000 and T.notices() == "", T.notices())
@@ -208,6 +248,75 @@ T.case("no answer, already there, the police, without asking", function()
   T.ok("nor with the row, and it says so", T.told("no place noted yet") and at.x == 5000, T.notices())
 end)
 
+T.case("the menu says that a save was loaded", function()
+  stage() due() away()
+  local function told(v)                                      -- "save_loaded", and the four seconds after it
+    T.mark() T.emit("save_loaded", v or {matched = true, older = false, asked = false, day = 3, from = "autosave"}) T.wait(200)
+    local from = T.get("waitFrom") if from then T.set("waitFrom", from - 4000) end T.wait(700)
+  end
+  told()
+  T.ok("the mod was started again with the stores of the save and saw no player_spawned: it asks", asks(), T.notices())
+  told() T.ok("told again within the minute: one question, not two", asks() and select(2, T.panel()) == 1, select(2, T.panel()))
+  T.answer("no") T.wait(300)
+  T.set("askedAt", -1e9) load() T.ok("a load the mod saw itself", asks()) told()
+  T.ok("and the menu's word after it: still one question", asks() and select(2, T.panel()) == 1, select(2, T.panel())) T.answer("no") T.wait(300)
+  T.set("askedAt", -1e9) T.emit("player_died", {}) T.wait(300) load()
+  T.ok("after dying the hospital is right", not asks())
+  T.emit("player_died", {}) T.wait(300) T.emit("player_spawned", {}) T.wait(300) told()
+  T.ok("you died and then loaded a save: it asks", asks(), T.notices()) T.answer("no") T.wait(300)
+  T.wait(1800) T.set("askedAt", -1e9) T.fakeVh("mission", function() return true end) told()
+  T.ok("the save is in the middle of a mission: nothing is asked and no card comes", not asks() and T.need("offer") == nil and not T.told("What happened so far"), T.notices())
+  T.wait(1800) T.ok("but the page has it", T.says("Money") ~= "-", T.says("Money"))
+  T.fakeVh("mission", function() return false end)
+end)
+
+T.case("the menu takes you back by itself: the mod does not ask", function()
+  stage() due() away()
+  local guns = {}
+  local function told() local times, v = T.sent("came_back") return times, v or {} end
+  T.fake(GUN, function(_, w) guns[#guns + 1] = w end)
+  T.set("with", {partner = {kind = "partner", at = vh.ticks(), n = 1, names = {"Ana"}}}) due()
+  at = {x = 1000, y = 2000, z = 30} due() away() guns = {}
+  start = "saved" load()
+  T.ok("where you saved: no question, and it moves nobody", not asks() and T.need("offer") == nil and at.x == 5000 and #dims == 0, T.notices())
+  T.mark()
+  T.emit("start_place", {done = true, known = true, x = 1003.0, y = 2001.0, z = 30.0, car = false, why = ""}) T.wait(400)
+  local times, v = told()
+  T.ok("the menu has put you there: the gun, and the others hear of it", guns[1] == 4242 and times == 1 and v.x == 1003 and at.x == 5000 and #dims == 0, vh.json.encode(v))
+  T.mark()
+  T.emit("start_place", {done = true, known = true, x = 3000.0, y = 2001.0, z = 30.0, car = false, why = ""}) T.wait(400)
+  times, v = told()
+  T.ok("the save is of another place than the last note: only the place counts", #guns == 1 and times == 1 and v.x == 3000 and v.with == nil, vh.json.encode(v))
+  T.mark()
+  T.set("askedAt", -1e9) load() T.emit("start_place", {done = false, known = true, x = 1.0, y = 1.0, z = 1.0, car = false, why = "a mission runs"}) T.wait(400)
+  T.ok("the menu had a reason to leave you: no question either", not asks() and told() == 0, T.notices())
+  T.set("askedAt", -1e9) load() T.emit("start_place", {done = false, known = false, x = 0.0, y = 0.0, z = 0.0, car = false, why = "no place"}) T.wait(400)
+  T.ok("the menu has no place for this save: asked as before", asks(), T.notices()) T.answer("no") T.wait(300)
+  start = "game" T.set("askedAt", -1e9) load()
+  T.ok("where the game puts you: nothing at all", not asks() and at.x == 5000 and #dims == 0, T.notices())
+  start = "ask" T.set("askedAt", -1e9) load()
+  T.ok("ask me: it asks", asks(), T.notices()) T.answer("no") T.wait(300)
+end)
+
+T.case("the menu says why you are back: load, death or switch", function()
+  stage() due()
+  local function back(why)                                    -- as load() above, with the word of the menu
+    T.mark() T.emit("player_spawned", {why = why}) T.wait(200)
+    local from = T.get("waitFrom") if from then T.set("waitFrom", from - 4000) end T.wait(700)
+    local on = asks() if on then T.answer("no") T.wait(200) end
+    T.set("waitFrom", nil) T.set("askedAt", vh.ticks()) away()
+    return on
+  end
+  away() T.emit("player_died", {}) T.wait(100)
+  T.ok("load, though you had died before it: it asks", back("load"), T.notices())
+  T.ok("death that the mod did not see itself: the hospital is right", not back("death"), T.notices())
+  dark = true T.wait(700) dark = false                        -- a black screen just before: by its own signs this would be a load
+  char = 0xB2 at = {x = 3000, y = 0, z = 30} due() away() char = 0xA1 T.set("lastWho", "B2") T.set("darkAt", vh.ticks())
+  T.ok("switch, with a black screen before it: it does not ask", not back("switch"), T.notices())
+  T.set("lastWho", "B2") T.set("darkAt", -math.huge)
+  T.ok("load with the other character, and no black screen seen: it asks", back("load"), T.notices())
+  T.set("darkAt", vh.ticks()) T.ok("no word: its own signs count as before", back(nil), T.notices())
+end)
 T.case("not after dying or a character switch", function()
   stage()
   due()
@@ -262,6 +371,11 @@ T.case("home, and a place of your own", function()
   T.fakeVh("mission", function() return true end) T.mark() T.press("Go to my own place") T.wait(300)
   T.ok("not during a mission", at.x == 7000 and T.told("not during a mission"), T.notices())
 end)
+T.case("two mods speak of a friend: the one who has nobody does not send the other one's away", function()
+  stage() quiet() T.set("with", {})
+  T.emit("with", {from = "night-out", kind = "friend", n = 1, names = {"Zoe"}}) T.emit("with", {from = "friends", kind = "friend", n = 0, names = {}}) T.wait(50) due()
+  T.ok("Zoe of the night out is noted", noted().with == "Zoe", tostring(noted().with))
+end)
 T.case("what happened so far: every value written, loaded and compared", function()
   stage() quiet() T.purse(1200, 5400)
   T.fake("HUD::IS_WAYPOINT_ACTIVE", true) T.fake("MAP::_GET_WAYPOINT_COORDS", function() return {x = 1500, y = 2500, z = 5} end)
@@ -279,9 +393,20 @@ T.case("what happened so far: every value written, loaded and compared", functio
   local times, v = T.sent("guide_to")
   T.ok("the waypoint comes along", times == 1 and v.x == 1500 and v.y == 2500, times)
   T.ok("what was running is told", select(2, T.sent("came_back")).running == "city-jobs")
+  do local w = select(2, T.sent("came_back")).with T.ok("and who was with you, for their mods: the partner and the dog", type(w) == "table" and #w == 2 and w[1] == "partner" and w[2] == "pet" and s.who[1] == "partner", vh.json.encode(w or {})) end
   at = {x = 1500, y = 2500, z = 5} T.wait(700) T.ok("there: the mark is gone", T.sent("guide_off") >= 1)
   T.toggle("What happened so far, after a load", false) away() load() T.wait(1700)
   T.ok("switched off: no card", not T.told("Wallet"), T.notices())
+  T.toggle("Who was with me", false) T.mark() T.answer("yes") took()
+  T.ok("company switched off: the others are not asked to come", T.sent("came_back") == 1 and select(2, T.sent("came_back")).with == nil, T.effects())
+end)
+
+T.case("the game does not say who you are", function()       -- the last one made up: until 2026-12-26 the mod went off here
+  stage() due()
+  T.fakeVh("model_key", function() return nil end) at.x = 1050 T.set("nextSave", 0) T.set("trailDirty", true) T.wait(1600)
+  T.ok("nothing is noted, the rows stand, nothing breaks", vh.store.get("spot_0") == nil and T.says("Remembered") == "no place yet" and T.says("Distance") == "-", T.says("Remembered"))
+  T.press("Remember this as my own place") T.ok("and no place of nobody's own", vh.store.get("own_0") == nil)
+  T.fakeVh("model_key", function() return char end) at.x = 1100 T.set("nextSave", 0) T.wait(700) T.ok("the mod goes on", noted().x == 1100, noted().x)
 end)
 
 T.case("in the game: back to where you stand", function()

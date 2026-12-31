@@ -1,0 +1,198 @@
+# The quiet ransom. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+# You are the one who frees him. He is a grown man, nobody hurts him in this story, and he lives at every end.
+story: The quiet ransom
+about: A small shop does not pay for its protection. Now somebody who works there is missing.
+author: VINCØ
+minutes: 15
+call: amira, They have taken Leon, who works for me. Fifty thousand until tonight, and no police. I do not have fifty thousand. Can you come to the shop?
+
+person amira: Amira Sadek, office_woman
+person leon: Leon Baptiste, man
+person rhys: Rhys Calder, crook
+person bag: Somebody with a sports bag, street
+person victor: Victor Hahn, old_man
+
+place shop: shop food, 200 to 3000
+place drop: sight train church, 300 to 4000
+place hide: garage parking service, 500 to 4500
+
+clue paper: The letter is written on the back of a flyer: Calder Security, we look after your shop.
+clue hour: The bag is to be fetched at the meeting point. Nobody is to wait there.
+clue debts: Rhys Calder has debts himself. He needs the money by the end of the week.
+clue road: The one with the bag talked on the phone: he is in the old place, and he has eaten.
+clue warned: They know that somebody is following them.
+
+fact paper: found at shop, certain, about rhys
+fact hour: found at shop, certain, about drop
+fact debts: said by victor, likely, about rhys
+fact road: seen at drop, likely, about hide leon
+
+fit: paper + debts = needs_it: Calder is behind the letter, and he is in a hurry. He can be talked to.
+
+[meet]
+talk amira at shop
+  Every month they want money, so that nothing happens. This month I said no. Leon is thirty-four, he has two cats, and he only opened the shop.
+  - Show me the letter. -> letter
+  - Who else has a shop here? -> victor
+
+[victor]
+talk victor at shop
+  I pay, I am too old for this. But I hear things. Young Calder owes money to people who do not send letters. He is not a brave man.
+  - That helps. Show me the letter now. -> letter, clue debts
+
+[letter]
+read 2 lines
+  Amira lays out what came this morning. A customer is waiting at the till, so there is time for two things.
+  line The letter: put the bag there tonight and go away -> clue hour
+  line The back of the letter: half a flyer -> clue paper
+  line A photo: Leon with today's newspaper. More bored than afraid
+  line The bill of the electricity company
+  next: plan
+
+[plan]
+choose
+  Amira fills a bag with old newspapers. She will put it down at {drop} and go. What do you do?
+  - Watch who fetches the bag -> watch
+  - Ask Victor first -> victor2, if not debts
+
+[victor2]
+talk victor at shop
+  Calder? He was in here yesterday to change coins for the parking meter. Coins! The man is broke, and somebody is waiting for his money.
+  - Good to know. -> plan, clue debts
+
+[watch]
+watch drop for bag, 60 s, with victor
+  The bag stands there. Stay across the street and keep your eyes on it. Whoever takes it knows where Leon is.
+  next: tail
+  missed: missed
+
+[missed]
+choose
+  The bag is gone, and you did not see who has it. Amira has a second one, and she writes that there was a mistake.
+  - Watch it once more -> watch
+
+[tail]
+follow bag at drop, 180 m, wary
+  Not too close. When he stops and looks round, stand still. Get near enough to hear what he says on the phone.
+  finds: road
+  next: find
+  seen: noticed
+  lost: lost
+
+[noticed]
+choose
+  He looks at you, a second too long, and walks faster. Now they know that somebody is coming.
+  - Go on after him -> find, clue warned
+
+[lost]
+choose
+  He is round the corner, and the street is empty. He will be back at the same place: there were only newspapers in the bag.
+  - Wait for him there -> watch
+
+[find]
+find hide, 40 m
+  He went towards {hide}. An old place for cars, and somebody pays for the light in there.
+  hint: It is near {hide}. Look for the name on your map.
+  hint: Go round it on foot. A window has cardboard behind the glass.
+  next: decide
+
+[decide]
+choose
+  Through a gap in the cardboard you see Leon. He is playing patience, and somebody walks up and down beside him.
+  - Go in, before they notice you -> inside, if not warned
+  - Go in, they are waiting for you -> inside2, if warned
+  - Call the police and stay near -> sirens
+  - Ask for Rhys Calder by his name -> bargain, if paper
+
+[inside]
+fight 1 rhys at hide
+  Only one of them is there, and he has his back to the door.
+  won: loose
+  lost: beaten
+
+[inside2]
+fight 2 rhys at hide
+  They heard you coming. Two of them, right behind the door.
+  won: loose
+  lost: beaten
+
+[beaten]
+choose
+  You sit on the kerb and count your teeth. All there. The light behind the cardboard is still on.
+  - Once more -> inside2
+  - Call the police now -> sirens
+
+[sirens]
+wait hide, 40 s
+  They come quietly, as you asked. Stay where you can see the door, and let nobody leave.
+  next: loose_law
+
+[bargain]
+talk rhys at hide
+  How do you know my name? The flyer. Of course, the flyer. Listen, nobody was going to hurt him. I only need the money.
+  - Let him go, and leave the shops alone. -> loose_deal, if debts
+  - Open the door. I will not say it twice. -> inside2
+  - I will think about it. -> decide
+
+[loose]
+talk leon at hide
+  You are not the one with the pizza. Oh. Oh, good! Has anybody fed my cats?
+  - Amira has. Come, I drive you. -> home
+
+[loose_law]
+talk leon at hide
+  The officer asked if I was all right. I said I was winning. Has anybody fed my cats?
+  - Amira has. Come, I drive you. -> home_law
+
+[loose_deal]
+talk leon at hide
+  He said sorry. He really did. Then he asked if I could lend him bus money. Has anybody fed my cats?
+  - Amira has. Come, I drive you. -> home_deal
+
+[home]
+drive shop with leon, quiet
+  He talks about his cats the whole way. Drive gently, he gets sick in cars.
+  next: brave
+  failed: brave
+  dead: buried
+
+[home_law]
+drive shop with leon, quiet
+  He has to be at the station tomorrow at ten, and he wants to wear a tie. Drive gently, he gets sick in cars.
+  next: law
+  failed: law
+  dead: buried
+
+[home_deal]
+drive shop with leon, quiet
+  He is not even angry, and that surprises him. Drive gently, he gets sick in cars.
+  next: peace
+  failed: peace
+  dead: buried
+
+[buried]
+end
+  Leon does not come home. Amira locks the shop, and in this street nobody asks you for help again.
+  deed: -4
+
+[brave]
+end
+  Amira locks the door, puts the kettle on and cries a little. In this street nobody pays any more, and everybody knows why.
+  pay: 500
+  deed: 6
+  later: amira, 3 days, Somebody painted our front for nothing. The whole street has been in here. Leon wants to know when you come for coffee.
+
+[law]
+end
+  Rhys Calder is in custody, and six shops in the street say what they have paid. Some of them get it back.
+  pay: 400
+  deed: 5
+  news: A man taken from a shop is free again. Six shop owners speak about protection money.
+  later: victor, 3 days, I have told the police everything, at my age! I slept like a stone. You should have seen their faces.
+
+[peace]
+end
+  The flyers are gone from the street. A week later there is an envelope in Amira's letter box, with a part of the money in it.
+  pay: 300
+  deed: 3
+  later: rhys, 4 days, I have work now, real work. I still owe most of them. You could have done that differently, so: thank you.

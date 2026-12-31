@@ -4,4 +4,4 @@ Three toys for your weapon: *ragdoll*, *freeze* and *gravity*. Pick one on the m
 *Freeze:* the person or car stops where it is. Once more lets it go.
 *Gravity:* {use} grabs what you aim at and it floats in front of you. {use} again throws it where you look.
 *Small tasks* on the panel: a car into a circle, somebody floating for 30 seconds, cars on top of each other. *Everything back* tidies up.
-You, your car and the other character are never touched. Experimental: switch the mod off if anything misbehaves.
+You, your car, the other character and people the story needs are never touched, and in a mission the toys rest. Experimental: switch the mod off if anything misbehaves.

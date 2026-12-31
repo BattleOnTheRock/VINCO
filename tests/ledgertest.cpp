@@ -19,6 +19,7 @@
 #include "../menu/game/ledger.h"
 #include "../menu/host.h"
 #include "../menu/money_queue.h"
+#include "../menu/save_guard.h"
 #include "support/check.h"
 #include "support/hook_table.h"
 #include "support/stand_in.h"
@@ -381,10 +382,11 @@ ledger::Room room(int64_t free, uint32_t slot = 0x33, Guid owner = {0x11, 0x22})
     ledger::Room r{};
     return r.owner = owner, r.free = free, r.slot = slot, r;
 }
+fs::path copiesIn() { return g_work / "mods" / "VINCO" / ledger::kCopiesFolder; }  // VINCO's own folder: nothing is made beside the saves
 int savesMade() {
     int n = 0;
     std::error_code e;
-    for (const auto& one : fs::directory_iterator(g_work / "data" / "title", e)) n += one.path().filename().wstring().rfind(L"saves.before-vinco-", 0) == 0;
+    for (const auto& one : fs::directory_iterator(copiesIn(), e)) n += one.path().filename().wstring().rfind(L"saves.before-vinco-", 0) == 0;
     return n;
 }
 // A fresh game and a fresh session.
@@ -412,7 +414,7 @@ std::unique_ptr<Game> fresh(bool copied = true) {
         std::string where;
         check("saves: copied for the test", ledger::copySaves(&where, L"test").empty(), g_log);
         std::error_code e;
-        fs::remove_all(g_work / "data" / "title" / fs::u8path(where), e);
+        fs::remove_all(copiesIn() / fs::u8path(where), e);
     }
     g_notes.clear(), g_log.clear();
     return game;
@@ -1060,7 +1062,7 @@ void bytes() {
             std::string where;
             ledger::copySaves(&where, L"test");
             std::error_code e;
-            fs::remove_all(g_work / "data" / "title" / fs::u8path(where), e);
+            fs::remove_all(copiesIn() / fs::u8path(where), e);
             g->pages->at[id] ^= 1;
             const auto r = book();  // reaching the first call would fault: the pages cannot run
             g->pages->at[id] ^= 1;
@@ -1172,6 +1174,80 @@ void walletWays() {
         g_saving = false, g_who = 1;
         pass(1000);
         check("mod: money for Jason does not go to Lucia", i->wallet == 1000);
+    }
+    {  // for the account book: what really came of a booking that waited
+        std::map<uint32_t, int64_t> came;
+        static std::map<uint32_t, int64_t>* to;
+        to = &came;
+        ledger::setSettled([](uint32_t ticket, int64_t sum) { (*to)[ticket] = sum; });
+        const auto g = fresh();
+        ledger::walletForMod(300, ledger::kModCashIn, 1), ledger::walletForMod(-100, ledger::kModCashIn, 2), ledger::walletForMod(50);
+        check("settled: at once is in the answer, not here", came.empty() && g->wallet == 1300);
+        pass(12000);
+        check("settled: the one that waited, the one without a number not", came.size() == 1 && came[2] == -100 && g->wallet == 1250, num(g->wallet));
+        ledger::holdMods(true);
+        ledger::walletForMod(10, ledger::kModCashIn, 3), ledger::walletForMod(20, ledger::kModCashIn, 4);
+        pass(30000);
+        check("held: nothing of a mod is booked and nothing is given up", came.size() == 1 && g->wallet == 1260, num(g->wallet));
+        ledger::holdMods(false);
+        pass(200);
+        check("held: and then it is", came[4] == 20 && g->wallet == 1280, num(g->wallet));
+        const auto h = fresh();
+        g_saving = true;
+        ledger::walletForMod(100, ledger::kModCashIn, 5);
+        pass(20100);
+        g_saving = false;
+        pass(200);
+        check("settled: given up is nothing", came.count(5) && came[5] == 0 && h->wallet == 1000);
+        const auto i = fresh();
+        ledger::accountForMod(-2000, 6), ledger::accountForMod(2000, 7);
+        pass(30000);
+        check("settled: the account", !came.count(6) && came.count(7) && came[7] == 2000 && i->account == 50000, num(came[7]) + " " + num(i->account));
+        // What the menu itself held back has not waited for the game: its 20 seconds begin when the menu lets it go.
+        const auto j = fresh();
+        ledger::walletForMod(100), ledger::walletForMod(40, ledger::kModCashIn, 8);
+        ledger::holdMods(true);
+        pass(30000);
+        g_saving = true;  // and right then the game saves for a moment
+        ledger::holdMods(false);
+        pass(1000);
+        g_saving = false;
+        pass(500);
+        check("held: a payment is not given up in the first moment after", came.count(8) && came[8] == 40 && j->wallet == 1140 && !has(g_log, "given up"), num(j->wallet) + " " + g_log);
+        const auto k = fresh();
+        ledger::accountForMod(-2000, 9), ledger::accountForMod(2000, 10);
+        k->opens = false;  // its turn comes, and the game makes no transaction
+        pass(8000);
+        check("held: an amount for the account was tried once", !came.count(10) && has(g_log, "for the account of a mod: Bank:"), g_log);
+        ledger::holdMods(true);
+        pass(30000);
+        ledger::holdMods(false);
+        pass(1500);
+        k->opens = true;
+        pass(15000);
+        check("held: nor is an amount for the account", came.count(10) && came[10] == 2000 && k->account == 50000 && !has(g_log, "given up"), num(k->account) + " " + g_log);
+        // A payment for Jason while Lucia is played: it waits 20 seconds for him, is his when he is back in time, and else is given up,
+        // with a word to the player and a 0 for whoever keeps a book.
+        const auto l = fresh();
+        g_saving = true;
+        ledger::walletForMod(100, ledger::kModCashIn, 11);
+        g_saving = false, g_who = 1;
+        pass(10000);
+        check("other person: nothing is booked into her wallet and nothing is given up yet", l->wallet == 1000 && !came.count(11) && g_notes.empty(), g_notes);
+        g_who = 0;
+        pass(500);
+        check("other person: back in time, it is paid", l->wallet == 1100 && came.count(11) && came[11] == 100 && !has(g_log, "given up"), num(l->wallet) + " " + g_log);
+        const auto m = fresh();
+        g_saving = true;
+        ledger::walletForMod(100, ledger::kModCashIn, 12);
+        g_saving = false, g_who = 1;
+        pass(20100);
+        check("other person: after 20 s it is given up, told and settled with nothing", m->wallet == 1000 && came.count(12) && came[12] == 0 && has(g_log, "was given up: its person was not played") &&
+                                                                                              g_notes == "Wallet: $100 could not be paid in (see the VINCOHook log)\n", g_notes + g_log);
+        g_who = 0;
+        pass(5000);
+        check("other person: and it does not come later after all", m->wallet == 1000 && !ledger::busy(), num(m->wallet));
+        ledger::setSettled(nullptr);
     }
 }
 
@@ -2111,11 +2187,13 @@ void copies() {
     const fs::path title = g_work / "data" / "title", saves = title / "saves";
     const auto clean = [&] {
         std::error_code e;
-        for (const auto& one : fs::directory_iterator(title, e))
-            if (one.path() != saves) fs::remove_all(one.path(), e);
+        fs::remove_all(copiesIn(), e);
     };
     clean();
     {
+        std::error_code e;
+        fs::create_directories(saves / "SARC0001" / "deep" / "deeper", e), fs::create_directory(saves / "empty", e);  // for this copy only
+        std::ofstream(saves / "SARC0001" / "deep" / "deeper" / "c.bin", std::ios::binary) << "deep";
         const auto g = fresh(false);
         ledger::cash(), ledger::open("Wallet"), ledger::balancesText();
         check("R16: reading copies nothing", savesMade() == 0);
@@ -2126,10 +2204,27 @@ void copies() {
         ledger::accountIn(5), pass(6000), ledger::wardrobeIn(1), pass(2000);
         std::string where;
         check("R16: once a session", ledger::copySaves(&where, L"garage").empty() && savesMade() == 1 && where.rfind("saves.before-vinco-wallet-", 0) == 0 && g->committed == 1, where);
-        std::ifstream f(title / fs::u8path(where) / "SARC0001" / "a.bin", std::ios::binary);
+        std::ifstream f(copiesIn() / fs::u8path(where) / "SARC0001" / "a.bin", std::ios::binary);
         std::stringstream text;
         text << f.rdbuf(), f.close();
-        check("R16: every file as it was", text.str() == std::string(5000, 'a') && fs::file_size(title / fs::u8path(where) / "b.bin") == 3);
+        check("R16: every file as it was", text.str() == std::string(5000, 'a') && fs::file_size(copiesIn() / fs::u8path(where) / "b.bin") == 3);
+        check("R16: folders in folders as well, and one without a file", fs::file_size(copiesIn() / fs::u8path(where) / "SARC0001" / "deep" / "deeper" / "c.bin", e) == 4 && fs::is_directory(copiesIn() / fs::u8path(where) / "empty", e));
+        fs::remove_all(saves / "SARC0001" / "deep", e), fs::remove(saves / "empty", e);
+        clean();
+        const auto after = fresh(false);
+        std::string early;
+        check("R16: the setup makes its copy, once", ledger::anySaves() && ledger::backUp(&early, vhsave::kSetupCopy).empty() && ledger::backUp(&early, vhsave::kSetupCopy).empty() && savesMade() == 1, g_log);
+        // The copy of an old setup that is whole and could not get its name, and what a game that ended in the middle left.
+        const fs::path held = copiesIn() / "saves.before-vinco-setup-20200101-000000-incomplete", broken = copiesIn() / "saves.before-vinco-bank-20200102-000000-incomplete";
+        fs::create_directories(held, e), fs::create_directories(broken, e);
+        std::ofstream(held / "a.bin") << "first";
+        std::ofstream(held.native() + vhsave::kWhole) << "x";
+        const auto booked = ledger::wallet(5);
+        check("R16: a whole copy that had no name yet gets it, one that is broken goes", fs::exists(copiesIn() / "saves.before-vinco-setup-20200101-000000" / "a.bin") && !fs::exists(held) && !fs::exists(held.native() + vhsave::kWhole) && !fs::exists(broken), g_log);
+        fs::remove_all(copiesIn() / "saves.before-vinco-setup-20200101-000000", e);
+        check("R16: the first booking after the setup is made", booked.ok(), g_log);
+        check("R16: ... and gets a copy of its own", savesMade() == 2, g_log);
+        check("R16: ... only one", ledger::copySaves(&where, L"garage").empty() && savesMade() == 2 && where != early, where);
         clean();
     }
     for (const char* const way : {"account", "goods", "clothes", "raw", "second", "mod"}) {
@@ -2189,8 +2284,8 @@ void copies() {
         HANDLE part = INVALID_HANDLE_VALUE;
         g_onLog = [&](const std::string&) {
             std::error_code e;
-            for (const auto& one : fs::directory_iterator(title, e))
-                if (part == INVALID_HANDLE_VALUE && one.path() != saves) part = hold(one.path(), FILE_SHARE_READ | FILE_SHARE_WRITE);
+            for (const auto& one : fs::directory_iterator(copiesIn(), e))
+                if (part == INVALID_HANDLE_VALUE && one.is_directory()) part = hold(one.path(), FILE_SHARE_READ | FILE_SHARE_WRITE);
         };
         ledger::wallet(5);
         g_onLog = nullptr;
@@ -2199,14 +2294,14 @@ void copies() {
         for (int i = 0; i < 120; ++i) pass(1000), ledger::wallet(5), most = std::max(most, savesMade());
         std::error_code e;
         std::string name;
-        for (const auto& one : fs::directory_iterator(title, e))
-            if (one.path() != saves) name = one.path().filename().u8string();
+        for (const auto& one : fs::directory_iterator(copiesIn(), e))
+            if (one.is_directory()) name = one.path().filename().u8string();
         check("R16: one that cannot be removed stays the only one, with a name nobody takes for a good copy", part != INVALID_HANDLE_VALUE && most == 1 && has(name, "-incomplete") && booksNothing(*g), num(most) + " " + name);
         CloseHandle(part);
         pass(120000);
         check("R16: and goes as soon as it can", ledger::wallet(5).ok() && savesMade() == 1 && !has(ledger::copySaves(nullptr, L"test"), "failed"), g_log);
-        for (const auto& one : fs::directory_iterator(title, e))
-            if (one.path() != saves) name = one.path().filename().u8string();
+        for (const auto& one : fs::directory_iterator(copiesIn(), e))
+            if (one.is_directory()) name = one.path().filename().u8string();
         check("R16: a whole one has the name of a whole one", !has(name, "incomplete"), name);
         clean();
     }
@@ -2219,7 +2314,7 @@ void copies() {
         check("copy beside the saves: none yet", same(0, 0, 0, 0));
         std::string where;
         ledger::copySaves(&where, L"test");
-        const fs::path copy = title / fs::u8path(where);
+        const fs::path copy = copiesIn() / fs::u8path(where);
         check("copy beside the saves: as it was", same(2, 0, 0, 0));
         const auto write = [](const fs::path& file, const std::string& text, int hours) {  // hours: 0 leaves the time as it was
             std::error_code e;
@@ -2241,6 +2336,34 @@ void copies() {
         CloseHandle(locked);
         clean();
     }
+    {  // Bounded, beside nothing, and only names of ours go
+        std::error_code e;
+        fs::create_directories(copiesIn() / "mine", e);
+        for (int i = 10; i < 25; ++i) fs::create_directories(copiesIn() / ("saves.before-vinco-bank-202001" + std::to_string(i) + "-120000") / "x", e);
+        fs::create_directories(copiesIn() / "saves.before-vinco-bank-20200101-120000-incomplete" / "x", e);
+        const auto g = fresh(false);
+        int beside = 0;
+        const bool good = ledger::wallet(5).ok();
+        for (const auto& one : fs::directory_iterator(title, e)) beside += one.path() != saves;
+        check("copies: ten at most, the oldest go, what is not ours stays", good && savesMade() == 10 && fs::exists(copiesIn() / "mine") && fs::exists(copiesIn() / "saves.before-vinco-bank-20200124-120000") &&
+                                                                               !fs::exists(copiesIn() / "saves.before-vinco-bank-20200115-120000"), num(savesMade()));
+        check("copies: nothing is made in the game's folder", beside == 0 && fs::exists(copiesIn() / "WHERE-THEY-BELONG.txt"));
+        clean();
+    }
+    {  // The save protection of the player: asked right before the first change, also for what waits
+        const auto g = fresh(false);
+        static bool open = false;
+        static std::wstring asked;
+        ledger::setGuard([](const wchar_t* what, std::string* why) { return asked = what, open || (*why = "Save protection: no", false); });
+        const Answer no = ledger::wallet(5);
+        check("protection: nothing is booked and nothing copied", !no.ok() && has(no.text, "Save protection: no") && booksNothing(*g) && savesMade() == 0 && asked == L"wallet", no.text);
+        open = true;
+        check("protection: with a yes at once", ledger::wallet(5).ok() && savesMade() == 1);
+        pass(5000), open = false;
+        check("protection: and asked every time, not only before the copy", !ledger::accountIn(5).ok() && asked == L"bank");
+        ledger::setGuard(nullptr);
+        clean();
+    }
     {  // The folder that was written last
         fs::create_directories(g_work / "roaming" / "app.skuza.vodka" / "data" / "title" / "saves");
         const fs::path newer = g_work / "roaming" / "app.skuza.vodka" / "data" / "title" / "saves" / "c.bin";
@@ -2250,7 +2373,7 @@ void copies() {
         const auto g = fresh(false);
         std::string where;
         const std::string why = ledger::copySaves(&where, L"garage");
-        check("R16: of several folders the one written last", why.empty() && fs::exists(newer.parent_path().parent_path() / fs::u8path(where) / "c.bin") && savesMade() == 0, why + where);
+        check("R16: of several folders the one written last", why.empty() && fs::exists(copiesIn() / fs::u8path(where) / "c.bin") && savesMade() == 1, why + where);
         fs::remove_all(g_work / "roaming", e);
         clean();
     }

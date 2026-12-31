@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include "../../sdk/vinco/invoke.h"
+#include "../fault_guard.h"
 #include "../game/image.h"
 #include "../game/ledger_rules.h"  // the list of bodies
 #include "../host.h"
@@ -85,6 +86,7 @@ bool same(int& compared, const uint32_t (&ids)[N], const char* what) {
 void fault(const char* where, unsigned long code) {
     if (g.off) return;
     g.off = true;
+    ::vhfault::guard(::vhfault::Guard::uniforms);
     log(std::string("FAULT ") + hex(code) + " in " + where + " - switched off for this session");
     host::notify("Uniforms: switched off for this session after a fault (see the VINCOHook log)");
 }

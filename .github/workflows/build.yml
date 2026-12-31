@@ -1,5 +1,6 @@
 # Builds VINCO on every push and pull request and runs all tests (ROADMAP.md, P0 quality).
 # No step uses an action of somebody else: an action named by a tag runs whatever that tag points to that day.
+# The package of a release is made by release-package.yml, and only when somebody starts it.
 name: Build and test
 
 on:
@@ -7,6 +8,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Only this one test program, for example paintertest. Empty: everything"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -14,10 +20,11 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    # 1.0.0 with 251 tests: 12 minutes for the build and 26 for the tests. The version after it has more than 380 tests.
+    timeout-minutes: 150
     steps:
-      # The repository uses SHA-256 object names; actions/checkout cannot fetch such a commit by its id, so the ref
-      # (refs/heads/main, refs/pull/N/merge) is fetched by name. Public repository: no token needed.
+      # The repository uses SHA-256 object names. Every actions/checkout before 6.0.3 failed on that, so the ref (refs/heads/main,
+      # refs/pull/N/merge) is fetched by name. Public repository: no token needed.
       - name: Check out
         shell: bash
         run: |
@@ -26,17 +33,37 @@ jobs:
           git fetch -q --depth 1 --no-tags origin "${GITHUB_REF}"
           git checkout -q FETCH_HEAD
           git log -1 --format='%H %s'
+      - name: The machine
+        shell: pwsh
+        run: .\.github\machine.ps1
       # Python comes with the runner. The feature specs are TOML: 3.11 is the first version that reads it.
       - name: Python of the runner
         shell: pwsh
         run: python -c "import sys; print(sys.version); sys.exit(sys.version_info < (3, 11))"
+      # By hand only: one test program, built and run alone, says in a few minutes what the whole run says after an hour.
+      - name: One test
+        if: ${{ inputs.only }}
+        shell: pwsh
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if ($env:ONLY -notmatch '^[A-Za-z0-9_]+$') { 'the name of a test program: letters, digits and _'; exit 1 }
+          cmake -S . -B build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release --parallel --target $env:ONLY
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir build -C Release -R "^$($env:ONLY)$" --no-tests=error -V
+          exit $LASTEXITCODE
       # Prints every line of its log here; it also builds the 3D module (studio) and runs its tests.
       - name: Build, CTest and package (tools/build-windows.ps1)
+        if: ${{ !inputs.only }}
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-windows.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not (Test-Path package\bin\VINCO\VincoStudio.dll)) { 'the package has no VincoStudio.dll'; exit 1 }
+      # Also after a failed test: a run of an hour shall say everything it can.
       - name: Release gate (tests, feature list, specs and wiki, privacy)
+        if: ${{ !cancelled() && !inputs.only }}
         shell: pwsh
         run: python -I tools\release_gate.py

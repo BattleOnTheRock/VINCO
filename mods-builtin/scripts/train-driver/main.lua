@@ -5,7 +5,8 @@
 -- SET_TRAIN_CRUISE_SPEED are corroborated in the native table; the station, whistle and destruction natives are guide
 -- names. In testing: whether trains run in the open world of this build is the first thing to check (the page's "Look
 -- for trains" row writes what it finds into the log).
--- timetable.lua beside this file: runs between real stations, with a wage.
+-- timetable.lua beside this file: runs between real stations, with a wage. control.lua: what the control room says on the way.
+-- ride.lua: you as a passenger; the train is the game's then.
 
 -- the vehicles the model catalogue files under "train" (VINCO_ModelNames.tsv)
 local TRAIN_HEX = {"0x0D9CA116D9C1B64A", "0x36D5B35F2DB4DECF", "0x64784D26585B4C19", "0x9C1EF98E53D915CF",
@@ -21,6 +22,8 @@ local train, target, current, lastSeen = nil, 0, 0, 0
 local seenModels = vh.store.get("seen", {})
 local S = load(vh.read_file("stage.lua"), "=stage")()(vh, "train-driver")
 local timetable                   -- timetable.lua, further down
+local O = load(vh.read_file("onejob.lua"), "=onejob")()(vh, "train-driver")      -- one job at a time: "job_on"
+local ride                        -- ride.lua
 
 local function n(name, ...) return vh.native(name, ...) end
 local function me() return n("PLAYER::PLAYER_PED_ID") end
@@ -46,21 +49,29 @@ local function faster() if train then target = math.min(max(), target + cfg.step
 local function slower() if train then target = math.max(0, target - cfg.step / 3.6) end end
 local function whistle() if train then n("VEHICLE::_TRIGGER_TRAIN_WHISTLE", train, 0, false, false) end end
 
-local function giveBack()   -- the train is the game's again
+local function giveBack(why)   -- the train is the game's again; why: "mission", else you got off
   local t = train
-  timetable.off()
-  train = nil
+  timetable.off(why)
+  train, lastSeen = nil, 0
   if not n("ENTITY::DOES_ENTITY_EXIST", t) then return end
   n("VEHICLE::SET_TRAIN_STOPS_FOR_STATIONS", t, true)
   if cfg.strong then n("VEHICLE::_SET_TRAIN_DESTRUCTION_ENABLED", t, true) end
 end
+local lookAt, story, lineAt = 0, false, 0        -- the next look whether you sit in a train; a mission runs; the next line at the top
 vh.on_frame(function()
+  local now = vh.ticks()
+  if not train and now < lookAt then return end      -- not at the controls: ten looks a second, not one in every frame
+  if now >= lookAt then lookAt, story = now + 100, vh.has("mission") and vh.mission() == true end
   local p = me()
   local v = p and n("PED::GET_VEHICLE_PED_IS_USING", p, false)
-  if not isTrain(v) then
-    if train then giveBack() end
+  if story or not isTrain(v) then                -- in a mission every train is the game's: nothing is set on it
+    if train then
+      giveBack(story and "mission" or nil)
+      if story then vh.notify("Train driver: a mission has begun - the train is the game's again") end
+    end
     return
   end
+  if ride.on() then return end    -- a passenger touches nothing
   if train ~= v then
     train = v
     current = n("ENTITY::GET_ENTITY_SPEED", v)
@@ -71,7 +82,6 @@ vh.on_frame(function()
     vh.emit("train_on", {})
   end
   -- ease to the set speed: 1.2 m/s^2 up, 2 m/s^2 down (a train is heavy)
-  local now = vh.ticks()
   local dt = math.min(0.5, (now - (lastSeen > 0 and lastSeen or now)) / 1000)
   lastSeen = now
   if current < target then current = math.min(target, current + 1.2 * cfg.pull / 100 * dt)
@@ -81,12 +91,30 @@ vh.on_frame(function()
   local real = n("ENTITY::GET_ENTITY_SPEED", v)
   driven = driven + real * dt
   if now >= nextSave then nextSave = now + 30000; vh.store.set("metres", math.floor(driven)) end
+  if now < lineAt then return end                -- the line stands for a second: five times a second is enough
+  lineAt = now + 200
   local run = timetable.line()
   if not cfg.bar and not run then return end
   vh.task_line("train", {left = run or "Train", mid = speedText(real), right = "Set " .. speedText(target), progress = math.min(1, real / max())})
 end)
 
-timetable = load(vh.read_file("timetable.lua"), "=timetable")()(vh, {S = S, n = function(...) return n(...) end, cfg = function() return cfg end, train = function() return train end, max = max, imperial = imperial})
+-- A match has just ended (the part Match day, "match_over"): for 90 minutes more people get on at the stations within 1.5 km of the stadium.
+local crowd                                      -- {x, y, till = game minute}
+vh.on("match_over", function(_, v)
+  if type(v) == "table" and v.just == true and type(v.x) == "number" and type(v.y) == "number" then crowd = {x = v.x, y = v.y, till = S.minute() + 90} end
+end)
+local function crowdAt(t)                        -- t: a station
+  if not crowd or not cfg.match then return false end
+  if S.minute() > crowd.till then crowd = nil return false end
+  return S.far(t, crowd) < 1500
+end
+timetable = load(vh.read_file("timetable.lua"), "=timetable")()(vh, {S = S, crowd = function(t) return crowdAt(t) end, n = function(...) return n(...) end, cfg = function() return cfg end, train = function() return train end, at = function() return lastSeen end, max = max, imperial = imperial, other = function() return O.why() end, look = function() O.look() end})
+O.watch(function() return timetable.running() end, "run")
+ride = load(vh.read_file("ride.lua"), "=ride")()(vh, {S = S, n = function(...) return n(...) end, stations = timetable.stations, nearest = timetable.nearest, short = timetable.short, announce = timetable.announce,
+  say = function(text) vh.notify("Train driver: " .. text) end, talk = function() return cfg.meet end, driving = function() return timetable.running() end, giveBack = function() if train then giveBack() end end,
+  train = function() local p = me() local v = p and n("PED::GET_VEHICLE_PED_IS_USING", p, false) return isTrain(v) and v or nil end})
+vh.every(500, function() if ride.on() and not vh.paused() then ride.tick(vh.ticks()) end end)
+vh.on("player_spawned", function() ride.over("off") end)
 local page = vh.page("Train driver")
 page:section("Status")
 page:status("Train", function() return train and "You have the controls" or "Not on a train" end)
@@ -94,6 +122,7 @@ page:status("Speed", function() return train and (speedText(n("ENTITY::GET_ENTIT
 page:status("Driven", function() return imperial() and string.format("%.1f mi", driven / 1609.344) or string.format("%.1f km", driven / 1000) end)
 page:section("On the train")
 page:action("Take me to the nearest train", function()
+  if vh.has("mission") and vh.mission() == true then return vh.notify("Train driver: not during a mission") end
   local cars = vh.nearby_vehicles and vh.nearby_vehicles(120, 32) or {}
   for _, c in ipairs(cars) do
     if isTrain(c) then
@@ -124,6 +153,7 @@ page:action("Stop the train", function()
   target = 0
 end)
 timetable.page(page)
+ride.page(page)
 cfg = page:settings({
   {id = "stops", label = "Stop at stations", section = "Settings", default = true, was = old.stops},
   {id = "strong", label = "Indestructible train", default = false, was = old.strong},
@@ -133,6 +163,9 @@ cfg = page:settings({
   {id = "bar", label = "Show the speed bar", default = true},
   {id = "run", label = "Stops of a run", section = "Timetable", min = 2, max = 10, step = 1, default = 3},
   {id = "voice", label = "Announcements as text", default = true},
+  {id = "meet", label = "People talk to me when I ride along", default = true},
+  {id = "control", label = "The control room calls", default = false, help = "In testing. Slow stretches, signals at danger, somebody on the track. $20 more when you keep to it, $20 less when not."},
+  {id = "match", label = "Full platforms after a match", default = true, help = "In testing. For 90 minutes after a match twelve more people get on at the stations within 1.5 km of the stadium. Needs the part Match day: without it nothing changes."},
   {id = "people", label = "People wait at the platform", default = false, help = "In testing. Up to two people stand at the next station. This needs SETTINGS > Labs > experimental spawning."},
 }, function(id, on)
   if not train then return end
@@ -143,4 +176,13 @@ page:key("faster", "Faster", "PAGEUP", faster)
 page:key("slower", "Slower", "PAGEDOWN", slower)
 page:key("whistle", "Whistle", "END", whistle)
 page:info("The keys do something only while you are on a train.")
-vh.on_stop(function() timetable.unlead(); if train then giveBack() end end)
+-- The mod ends. "load", "undo", "fresh": another save is there already. Until 2026-12-26 a run was closed as ever: the wage was told and lost,
+-- and "job_over" went into the record of the save that had just been loaded.
+local function ended(why)
+  local loaded = why == "load" or why == "undo" or why == "fresh"
+  ride.over(loaded and "loaded" or "off")
+  timetable.unlead()
+  if loaded then timetable.off("loaded") end
+  if train then giveBack("switched off") end
+end
+vh.on_stop(function(why) ended(why) end)

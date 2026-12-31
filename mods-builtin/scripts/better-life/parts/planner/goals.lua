@@ -33,6 +33,8 @@ return function(vh, S, H)                        -- H: ID, log(...), metres(m), 
   M.WAYS = WAYS
   local function value(s) return s.set and size(s[2]) or get(s[2]) end
   local function words(s) return s.unit == "m" and "Drive " .. H.metres(s[3]) .. " in all" or s[1] end
+  function M.have(k) return type(c[k]) == "table" and size(k) or get(k) end      -- for the long way (way.lua)
+  M.more = function() return {} end              -- titles from there
   function M.steps(w) return math.min(5, tonumber(reached[w.id]) or 0) end
   function M.next(w)                             -- the step that comes now: its words, how far (0 to 1); nil: the way is done
     local s = w[M.steps(w) + 1]
@@ -47,6 +49,7 @@ return function(vh, S, H)                        -- H: ID, log(...), metres(m), 
       if M.steps(w) >= 3 then out[#out + 1] = w.titles[1] end
       if M.steps(w) >= 5 then out[#out + 1] = w.titles[2] end
     end
+    for _, t in ipairs(M.more()) do out[#out + 1] = t end
     return out
   end
   function M.title() for _, t in ipairs(M.titles()) do if t == title then return t end end return nil end

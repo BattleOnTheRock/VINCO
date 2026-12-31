@@ -26,7 +26,8 @@ import picture_walk_test  # noqa: E402
 # of the uniforms: for those you would have to walk through every look. "pieces" are those of the look the walk goes to.
 UNIFORMS = [("uniforms", 3, False), ("pieces", 3, False)]
 LISTS = {"uniforms": UNIFORMS, "short": UNIFORMS, "clothes": [("clothes", 8, True)], "wardrobe": [("clothes", 8, True)], "weapon": [("weapon", 8, True)], "vehicle": [("vehicle", 12, True)]}
-STUDIO = ("at", 1212, 38)  # in the menu's header, at the same place in every language
+# The studio button and where the title of a page stands, by look: at the same place in every language
+STUDIO, TITLE = {1: ("at", 1212, 38), 2: ("at", 110, 812)}, {1: (270, 80, 800, 130), 2: (20, 112, 900, 172)}
 
 
 def jobs(g, words, short):
@@ -35,22 +36,22 @@ def jobs(g, words, short):
     lab, car = {"labs": 1}, {"VH_RENDER_VEHICLE": g.CAR}
     for lang in ("en", "de", "es"):
         steps = list(g.WORLD)
-        for group, tab in g.TABS:
+        for group, tab in [(a, "Mod tests" if b == "Release test" else b) for a, b in g.TABS]:  # the last tab of the settings: its name in the version for players
             steps += g.go(words, lang, group, tab) + [("shot", g.name_of(group, tab))]
-        steps += g.go(words, lang, "MODS") + [("settle", 40), ("shot", "mods.png")]
         # Home, with more switches on than its first line can hold
         for tab, rows in (("Moves", ["Super jump", "Silent footsteps"]), ("Wanted", ["Never wanted"]), ("Vitals", ["Fast health regeneration"])):
             steps += g.go(words, lang, "ME", tab)
             for row in rows:
                 steps += [("right", words.text(lang, row), 1), ("key", "NUM5"), ("settle", 5)]
         steps += g.go(words, lang, "HOME") + [("settle", 40), ("shot", "home.png")]
+        steps += g.go(words, lang, "MODS") + [("settle", 40), ("shot", "mods.png")]  # last: the mod manager has no way to another group on it
         out[f"tabs_{lang}"] = (lang, lab, {}, steps)
         steps = list(g.WORLD)
         for group, tab in g.CAR_TABS:
             steps += g.go(words, lang, group, tab) + [("shot", g.name_of(group, tab))]
-        steps += [("key", "NUM7"), ("settle", 20), ("shot", "hangar_num7.png"), ("clickin", 270, 80, 800, 130, words.text(lang, "Garage"))]
+        steps += [("key", "NUM7"), ("settle", 20), ("shot", "hangar_num7.png"), ("clickin", *TITLE[g.LOOK], words.text(lang, "Garage"))]
         steps += g.go(words, lang, "VEHICLE", "Hangar") + [("key", "NUM9"), ("settle", 20), ("shot", "hangar_num9.png"),
-                                                           ("clickin", 270, 80, 800, 130, words.text(lang, "Workshop"))]
+                                                           ("clickin", *TITLE[g.LOOK], words.text(lang, "Workshop"))]
         out[f"car_{lang}"] = (lang, lab, car, steps)
         out[f"arrange_{lang}"] = (lang, {}, {"backdrop": 1, "VINCO_STUDIO_START": "status00"},
                                   g.go(words, lang, "VEHICLE", "Workshop") +
@@ -91,14 +92,14 @@ def list_jobs(g, words, lang, real=False):
     steps += [s for i in range(6) for s in (("key", "PGDN"), ("settle", 25), ("shot", f"category_{i + 1}.png"))]
     steps += [("key", "PGUP", 6), ("settle", 10), ("key", "NUM/"), ("longest", "clothes"), ("settle", 25), ("shot", "longest.png")]
     out["clothes"] = (lang, lab, {}, steps)
-    steps = g.WORLD + [STUDIO, ("settle", 20), ("click", say("CHARACTER")), ("settle", 20), ("click", words.text(lang, "Wardrobe")), ("settle", 80), *read]
+    steps = g.WORLD + [STUDIO[g.LOOK], ("settle", 20), ("click", say("CHARACTER")), ("settle", 20), ("click", words.text(lang, "Wardrobe")), ("settle", 80), *read]
     places = [s for i in range(7) for s in (("settle", 15), ("shot", f"place_{i + 1}.png"), ("key", "PGDN"))]
     searched = [s for i in range(7) for s in (("settle", 15), ("shot", f"longest_{i + 1}.png"), ("key", "PGDN"))]
     out["wardrobe"] = (lang, lab, {}, steps + places + [("key", "NUM/"), ("longest", "clothes"), ("settle", 15), ("key", "ENTER")] + searched)
     steps = [("weapon", 0), ("settle", 60)] + g.go(words, lang, "INVENTORY", "Workshop") + [("click", say("OPEN")), ("settle", 20), ("shot", "empty.png"), ("weapon", g.RIFLE), ("settle", 70)]
     steps += tabs("tab", 14, ("key", "NUM6", 3), ("settle", 5)) + [("click", say("PICTURES")), ("settle", 30), ("shot", "pictures.png")]
     out["weapon"] = (lang, {}, {"VH_RENDER_WEAPON": g.RIFLE}, steps)
-    steps = g.WORLD + [STUDIO, ("settle", 70)] + tabs("group", 7, ("key", "NUM2"), ("settle", 10))
+    steps = g.WORLD + [STUDIO[g.LOOK], ("settle", 70)] + tabs("group", 7, ("key", "NUM2"), ("settle", 10))
     steps += [("key", "NUM/"), ("longest", "vehicle"), ("settle", 20), ("shot", "longest.png"), ("key", "ENTER"), ("key", "NUM5"), ("settle", 40), ("shot", "fitted.png")]
     out["vehicle"] = (lang, {}, {"VH_RENDER_VEHICLE": g.CAR}, steps)
     return out
@@ -134,6 +135,7 @@ def main():
     ap.add_argument("--keep", type=pathlib.Path, help="keep the pictures and logs here (a new folder)")
     ap.add_argument("--game-lists", type=pathlib.Path, help="game-lists.tsv of a release test, for the lists of the real game")
     ap.add_argument("--only", help="only the walks whose name matches this regular expression, and no render_gallery.py")
+    ap.add_argument("--look", type=int, choices=(1, 2), default=2, help="the look of the menu: 2 Modern, which the menu starts with, 1 Studio")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # the texts of three languages, also into a pipe
     if a.game_lists and not a.game_lists.is_file():
@@ -147,6 +149,7 @@ def main():
     if sys.platform != "win32" or missing:
         print(f"page_fit_test: SKIPPED (missing: {missing[0] if missing else 'Windows'})")
         return 0
+    g.LOOK = a.look
     if a.game_lists:  # the real list holds the parts of every gun: its longest name need not belong to the one of this walk
         LISTS["weapon"] = [("weapon", 8, False)]
     with tempfile.TemporaryDirectory(prefix="vinco_fit_", ignore_cleanup_errors=True) as tmp:

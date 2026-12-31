@@ -7,6 +7,23 @@
 
 namespace studioview {
 
+// The game takes over: a loading screen, or your death. A studio that stays open then puts its camera and the lists of the save before over
+// what comes (the hospital, the next save), so it closes. A death counts once it was seen for kDeadFor: one look at a body that is being
+// exchanged is none. A scene of the game is not in here: what the game reports while one runs is not measured yet.
+class TakenOver {
+public:
+    static constexpr unsigned long long kDeadFor = 500;  // ms
+    bool look(bool loadingScreen, bool dead, unsigned long long now) {
+        if (!dead) deadSince_ = 0, isDead_ = false;
+        else if (!isDead_) deadSince_ = now, isDead_ = true;
+        return loadingScreen || (isDead_ && now - deadSince_ >= kDeadFor);
+    }
+
+private:
+    unsigned long long deadSince_ = 0;
+    bool isDead_ = false;
+};
+
 // Metres in front of the character; height of the camera and of the point it looks at above the character's middle; lens in degrees.
 struct View { float dist, up, look, fov; };
 struct Shot { float dist, up, look, fov, turn; };  // turn: degrees round the character, 0 in front, 180 behind

@@ -177,10 +177,15 @@ const VincoHook* tableForPlugins() {
 }
 
 // ---- copies ---------------------------------------------------------------------------------------------------------------------
-std::wstring copiesFolder() {  // TMP and TEMP are asked
+std::wstring tempCopies() {  // where they were until 2026-12-30. TMP and TEMP are asked
     wchar_t temp[MAX_PATH + 2];
     const DWORD length = GetTempPathW(static_cast<DWORD>(std::size(temp)), temp);
     return length && length < std::size(temp) ? std::wstring(temp, length) + L"VINCO" : std::wstring();
+}
+std::wstring copiesFolder() {  // the user's own folder for the data of programs; without one the folder for temporary files
+    wchar_t local[MAX_PATH + 2];
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", local, static_cast<DWORD>(std::size(local)));
+    return length && length < std::size(local) ? std::wstring(local, length) + L"\\VINCO" : tempCopies();
 }
 
 struct File {
@@ -216,8 +221,7 @@ void removeFolder(const std::wstring& folder, Turn turn = Turn::kStart) {  // of
     }
 }
 
-void sweepCopies() {  // of runs that are over: <process id>-<number>
-    const std::wstring all = copiesFolder();
+void sweepCopiesIn(const std::wstring& all) {  // of runs that are over: <process id>-<number>
     if (all.empty()) return;
     for (const File& f : namesLike(all + L"\\*-*")) {
         const size_t dash = f.name.find(L'-');
@@ -227,6 +231,11 @@ void sweepCopies() {  // of runs that are over: <process id>-<number>
         const unsigned long long process = std::wcstoull(f.name.c_str(), nullptr, 10);
         if (process <= MAXDWORD && !isRunning(static_cast<DWORD>(process))) removeFolder(all + L"\\" + f.name);
     }
+}
+void sweepCopies() {
+    const std::wstring now = copiesFolder(), before = tempCopies();
+    sweepCopiesIn(now);
+    if (before != now) sweepCopiesIn(before);
 }
 
 bool copyOf(const std::wstring& file, const std::wstring& name, std::wstring& folder, DWORD& error) {
@@ -635,10 +644,8 @@ Kind look(const std::wstring& file, const std::wstring& name) {  // reads it and
     const std::string shown = utf8Of(name);
     const DllNames names = namesOf(file);
     if (names.takesFrom(kOtherHook)) {
-        say("plugin: %s was made for another hook (it asks for %s): not loaded", shown.c_str(), kOtherHook);
-        overlay::notify(inLanguage((shown + " was made for ViceHook and does not run with VINCØ.").c_str(),
-                                   (shown + " wurde für ViceHook gemacht und läuft nicht mit VINCØ.").c_str(),
-                                   (shown + " se hizo para ViceHook y no funciona con VINCØ.").c_str()));
+        // The menu tells the player, once, and loads it when they switch it on (menu/foreign_host.cpp, hook/foreign/).
+        say("plugin: %s was made for another hook (it asks for %s): not loaded here. MODS > Library has a list of such files", shown.c_str(), kOtherHook);
         return Kind::kForOther;
     }
     if (names.readable && (!names.gives("vincoStart") || !names.gives("vincoStop"))) {

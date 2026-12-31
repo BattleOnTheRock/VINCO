@@ -1,6 +1,7 @@
 // The table every plugin gets (sdk/vinco/hook.h): what is true for the whole run, and for each function the one of the hook that does it.
 #include <vinco_version.h>
 
+#include "held.h"
 #include "inner.h"
 
 namespace vinco {
@@ -30,7 +31,7 @@ VincoHook filled() {
 
     h.freezeClock = clock::freeze;
     h.hidePhase = phases::hide, h.showPhase = phases::show;
-    h.mirrorGlass = mirror::glass, h.mirrorView = mirror::view, h.mirrorOff = mirror::off;
+    h.mirrorGlass = mirror::glass, h.mirrorView = mirror::view, h.mirrorOff = mirror::off, h.mirrorHold = mirror::hold;
     h.startPed = tasks::startPed, h.startVehicle = tasks::startVehicle, h.startObject = tasks::startObject;
     h.startGive = tasks::startGive, h.taskState = tasks::state;
     h.vehicleParts = parts::list, h.addVehiclePart = parts::add, h.dropVehiclePart = parts::drop;
@@ -38,6 +39,15 @@ VincoHook filled() {
     h.log = sayText, h.logPath = logPath, h.hookList = hookList, h.lastCrash = lastCrash, h.setDoing = setDoing;
     h.watchNames = watchNames, h.watchCount = watchCount, h.watchStop = watchStop, h.watchState = watchText, h.watchNext = watchNext;
     h.padStick = padStick;
+    h.keepPicture = overlay::keepPicture;
+    h.holdPictures = onhold::hold, h.holdLights = onhold::light;
+    h.answerNative = answerNative;
+    h.limitShots = onhold::limitShots;
+    h.ownPixels = ownpixels::hold;
+    h.padFeel = feel::set;
+    h.noteStep = noteStep, h.noteState = noteState, h.steps = stepList;
+    h.padButtons = input::padButtons;
+    h.directStays = overlay::directStays;
     return h;
 }
 

@@ -114,7 +114,7 @@ void widths() {
     check("widths: measured in capitals", textWidth("Repair", 20.f, true) == textWidth("REPAIR", 20.f));
     const std::string texts[] = {"Never wanted", "Cash & Banking", "W", "iiiiiiiiiiiiiiii", "a b c d e f g h i j", "Unresolved model 0x3D45E1E69EC09232",
                                  "Stra\xC3\x9F" "enk\xC3\xA4mpfer \xC3\xBC" "ber \xC3\x9C" "bung  \xE2\x80\xBA  \xC2\xBFQu\xC3\xA9?"};
-    for (const int look : {vhtheme::CLASSIC, vhtheme::STUDIO}) {
+    for (const int look : {vhtheme::CLASSIC, vhtheme::STUDIO, vhtheme::MODERN}) {
         vhtheme::look() = look;
         size_t cuts = 0;
         std::string wrong;
@@ -137,10 +137,13 @@ void widths() {
                     }
                     if (mark.empty() || textWidth(cut, px) > most + 0.01f || kept != best) wrong = "[" + cut + "] in place of [" + best + mark + "], " + std::to_string(px) + " px, room for " + std::to_string(most);
                 }
-        check(look ? "widths: a cut text fits and is the longest that does (Studio, nothing under 12 px)" : "widths: a cut text fits and is the longest that does (Classic)",
+        check(std::string("widths: a cut text fits and is the longest that does (") + vhtheme::lookName(look) + ")",
               wrong.empty() && cuts > 200, wrong);
     }
-    check("widths: small texts count as 12 px in the Studio look", textWidth("OL", 10.f) == textWidth("OL", 12.f));
+    for (const int look : {vhtheme::STUDIO, vhtheme::MODERN}) {
+        vhtheme::look() = look;
+        check(std::string("widths: small texts count as 12 px in the look ") + vhtheme::lookName(look), textWidth("OL", 10.f) == textWidth("OL", 12.f));
+    }
     vhtheme::look() = vhtheme::CLASSIC;
     check("widths: small texts as they are in the Classic look", textWidth("OL", 10.f) < textWidth("OL", 12.f));
 
@@ -211,14 +214,22 @@ void switches() {
             check(with + s.what, same(base, track) && same(knob, s.on ? knobRight : knobLeft) && !others, "track " + said(base) + ", knob " + said(knob));
         }
     }
+    vhtheme::look() = vhtheme::MODERN;  // the mod manager's: green, the knob always light
+    for (const bool on : {true, false}) {
+        clean();
+        vhhub::switchGraphic(right, middle, on);
+        const Rect track = areaOf(on ? vhhub::kGreen : vhhub::trackOff()), knob = areaOf(0xF7FAFCFF);
+        check(std::string("switch, Modern look: ") + (on ? "on: green, the knob on the right" : "off: grey, the knob on the left"),
+              same(track, {right - 40, middle - 11, 40, 22}) && same(knob, {on ? right - 21 : right - 38, middle - 9, 18, 18}), "track " + said(track) + ", knob " + said(knob));
+    }
     vhtheme::look() = vhtheme::CLASSIC;
 }
 
 // A text in a button: as asked for where it fits, else smaller, but never under 80 %, and what still sticks out is cut off.
 void buttonTexts() {
-    for (const int look : {vhtheme::CLASSIC, vhtheme::STUDIO}) {
+    for (const int look : {vhtheme::CLASSIC, vhtheme::STUDIO, vhtheme::MODERN}) {
         vhtheme::look() = look;
-        const std::string with = look == vhtheme::STUDIO ? "button text, Studio look: " : "button text, Classic look: ", text = "Reset the whole page";
+        const std::string with = std::string("button text, ") + vhtheme::lookName(look) + " look: ", text = "Reset the whole page";
         const float px = 14, full = vhhub::textWidth(text, px);
         const auto draw = [&](float most, float size) -> Word {
             clean();
@@ -233,7 +244,7 @@ void buttonTexts() {
         check(with + "far too wide: 80 % and cut off", alike(cut.size, px * 0.8f) && placed(cut) && bare(cut.text) != cut.text && bare(cut.text).size() > 4 && text.rfind(bare(cut.text), 0) == 0 &&
                          vhfont::width(cut.text, cut.size) <= full * 0.5f + 0.51f, cut.text + ", " + std::to_string(cut.size) + " px");
         const float small = draw(500, 9).size;
-        check(with + (look == vhtheme::STUDIO ? "nothing under 12 px" : "small ones stay small"), alike(small, look == vhtheme::STUDIO ? 12.f : 9.f), std::to_string(small));
+        check(with + (look != vhtheme::CLASSIC ? "nothing under 12 px" : "small ones stay small"), alike(small, look != vhtheme::CLASSIC ? 12.f : 9.f), std::to_string(small));
     }
     vhtheme::look() = vhtheme::CLASSIC;
     vhlang::current() = vhlang::DE;  // widths() has put a German word in
@@ -245,9 +256,9 @@ void buttonTexts() {
 
 // Keys in a row at the bottom of a page: each says where the next one starts.
 void keys() {
-    for (const int look : {vhtheme::CLASSIC, vhtheme::STUDIO}) {
+    for (const int look : {vhtheme::CLASSIC, vhtheme::STUDIO, vhtheme::MODERN}) {
         vhtheme::look() = look;
-        const std::string with = look == vhtheme::STUDIO ? "keys, Studio look: " : "keys, Classic look: ";
+        const std::string with = std::string("keys, ") + vhtheme::lookName(look) + " look: ";
         for (const auto& [key, label] : {std::pair("5", "Run"), std::pair("PGUP/PGDN", "Next group of pages")}) {
             clean();
             const float next = vhhub::keycap(100, 900, key, vhhub::kMint, label);

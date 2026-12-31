@@ -217,9 +217,11 @@ std::vector<uint32_t> g_orphans;  // hidden cars that were still being made when
 struct Leaving {
     Vehicle car;
     uint64_t since = 0, next = 0;  // the first tick after the order, and when it is given again
+    bool late = false;             // the game keeps it: said once, and asked for more seldom
 };
 std::vector<Leaving> g_leaving;
 constexpr uint64_t kOrderAgain = 250, kGoneWithin = 1000;  // ms
+constexpr uint64_t kOrderFor = 5000, kOrderLate = 5000;    // ms: after so long the order comes only this often
 std::unordered_map<uint64_t, std::size_t> g_round;  // which preset of a version is next
 Vehicle g_signCar;
 uint32_t g_sign = 0;
@@ -248,7 +250,10 @@ void tickLeaving(uint64_t now) {
             host::logLine(text("VINCO: a car that was to go is gone, %d ms after the order", static_cast<int>(now - it.since)));
             g_leaving.erase(g_leaving.begin() + static_cast<std::ptrdiff_t>(n));
         } else if (now >= it.next) {
-            it.next = now + kOrderAgain, orderAway(it.car);
+            // A car the game does not take stays unseen and is asked for again, but not four times a second for the rest of the session.
+            const bool late = now - it.since >= kOrderFor;
+            if (late && !it.late) it.late = true, host::logLine(text("VINCO: a car that was to go is still there after %d s: it stays unseen, the order comes every %d s now", static_cast<int>(kOrderFor / 1000), static_cast<int>(kOrderLate / 1000)));
+            it.next = now + (late ? kOrderLate : kOrderAgain), orderAway(it.car);
         }
     }
 }
@@ -511,7 +516,6 @@ void tickJob(uint64_t now) {
 
 // ---- The siren --------------------------------------------------------------------------------------------------------
 struct Siren {
-    Vehicle car;
     Parts came, went;      // what the game fitted along with it, and what had to make room
     bool partly = false;  // the last press left it without all four parts
 };
@@ -522,13 +526,13 @@ struct {
     uint64_t due = 0;
 } g_sirenAsk;
 constexpr uint64_t kSirenLook = 300;  // ms until the parts are read back
-std::vector<Siren> g_sirens;
+ByThing<Siren> g_sirens(8);  // by the car's number, with its model (small.h)
+// After a load the number of a car that is gone may belong to another one: what came and went on the old one is not this one's.
 Siren& sirenOf(const Vehicle& v) {
-    for (Siren& s : g_sirens)
-        if (s.car == v) return s;
-    if (g_sirens.size() >= 8) g_sirens.erase(g_sirens.begin());
-    g_sirens.push_back({v, {}, {}, false});
-    return g_sirens.back();
+    bool forgot = false;
+    Siren& s = g_sirens.take(v, modelOf(v), &forgot);
+    if (forgot) host::logLine("VINCO: Police siren: this car is another model than the one remembered under its number - forgotten");
+    return s;
 }
 // After the siren went on. It may take several presses until all of it is on, so this adds to what is known of the car, less what has
 // changed since: parts that came and are gone, parts that went and are back.
@@ -555,7 +559,7 @@ void takeOff(const Vehicle& v, const Parts& parts, uint64_t now) {
     for (const uint32_t part : s.came)
         if (carcare::holds(parts, part)) carcare::take(v, part);
     for (const uint32_t part : s.went) carcare::put(v, part);
-    s = {v, {}, {}, false};
+    s = {};
 }
 void tickSiren(uint64_t now) {
     if (!g_sirenAsk.open || now < g_sirenAsk.due) return;
@@ -569,7 +573,7 @@ void tickSiren(uint64_t now) {
         Siren& s = sirenOf(g_sirenAsk.car);
         host::logLine(text("VINCO: Police siren: %d of 4 parts are on, %d more came along", on, static_cast<int>(s.came.size())));
         // Some kits never take one of the four. The press before said so, and this one added nothing: it was meant to take the siren off.
-        if (s.partly && on && on < 4 && on <= sirenParts(g_sirenAsk.before)) return takeOff(s.car, parts, now);
+        if (s.partly && on && on < 4 && on <= sirenParts(g_sirenAsk.before)) return takeOff(g_sirenAsk.car, parts, now);
         s.partly = on < 4;
         return say(on == 4 ? "Police siren on: press the horn to switch it on and off" : text("Police siren: %d of 4 parts are on (log)", on));
     }
@@ -581,23 +585,11 @@ void tickSiren(uint64_t now) {
 // The game may lock a vehicle again shortly after it has appeared. So a new one stays on this list for its first seconds and is opened in turns.
 constexpr uint64_t kOpenEvery = 600, kOpenFor = 4500;  // ms
 constexpr std::size_t kMostFresh = 40;
-struct Fresh {  // a place; free without a car
-    Vehicle car;
+struct Fresh {
     uint64_t turn = 0, end = 0;  // when it is opened next, and after when no more
-    uint64_t number = 0;         // counts the calls: of two that end in the same millisecond the earlier one goes
 };
-std::array<Fresh, kMostFresh> g_fresh{};
-uint64_t g_freshCalls = 0;
-// Where this vehicle is noted: the place it has, else a free one, else the one whose time ends first.
-Fresh& freshPlace(const Vehicle& v) {
-    Fresh *open = nullptr, *first = nullptr;
-    for (Fresh& f : g_fresh) {
-        if (f.car == v) return f;
-        if (!f.car.valid()) open = open ? open : &f;
-        else if (!first || f.end < first->end || (f.end == first->end && f.number < first->number)) first = &f;
-    }
-    return open ? *open : *first;
-}
+// By the vehicle's number, with its model (small.h). When all places are taken the one that was noted first goes: its time ends first.
+ByThing<Fresh> g_fresh(kMostFresh);
 
 struct {
     Vehicle car;
@@ -749,21 +741,34 @@ void unlock(const Vehicle& v) {
 void keepOpen(const Vehicle& v, uint64_t now) {
     if (!exists(v)) return;
     unlock(v);
-    freshPlace(v) = {v, now + kOpenEvery, now + kOpenFor, ++g_freshCalls};
+    g_fresh.take(v, modelOf(v)) = {now + kOpenEvery, now + kOpenFor};
 }
 void tickOpen(uint64_t now) {
-    for (Fresh& f : g_fresh) {
-        if (!f.car.valid() || now < f.turn) continue;
-        const bool there = exists(f.car);
-        if (there) unlock(f.car);
+    if (g_fresh.empty()) return;
+    for (auto& one : g_fresh.all()) {
+        Fresh& f = one.kept;
+        if (now < f.turn) continue;
+        const bool there = exists(one.thing) && stillThatModel(one.model, modelOf(one.thing));  // another model under its number is another car
+        if (there) unlock(one.thing);
         f.turn = now + kOpenEvery;  // after a long halt it is opened once, not for every turn it missed
-        if (!there || f.turn > f.end) f = {};
+        if (!there || f.turn > f.end) f.end = 0;
     }
+    g_fresh.forgetIf([](const auto& one) { return !one.kept.end; });
 }
+namespace {
+// After a load the cars of before are gone and their numbers may name others: nothing of what was kept under them is this world's. A car
+// that was to go went with its world; whoever has its number now is not asked to leave.
+void forgetCars() {
+    const std::size_t leaving = g_leaving.size(), sirens = g_sirens.size(), fresh = g_fresh.size();
+    g_leaving.clear(), g_sirens.clear(), g_fresh.clear(), g_sirenAsk = {};
+    if (leaving || sirens) host::logLine(text("VINCO: a load: %d car(s) that were to go, %d siren note(s) and %d car(s) to keep open are forgotten", static_cast<int>(leaving), static_cast<int>(sirens), static_cast<int>(fresh)));
+}
+const bool g_forgetsAtLoad = forgetAtLoad(&forgetCars);
+}  // namespace
 
 void startAnew() {
     g_lists = {}, g_job = {}, g_orphans.clear(), g_leaving.clear(), g_round.clear(), g_signCar = {}, g_sign = 0;
-    g_sirenAsk = {}, g_sirens.clear(), g_fresh = {}, g_prepared = {};
+    g_sirenAsk = {}, g_sirens.clear(), g_fresh.clear(), g_prepared = {};
 }
 
 }  // namespace vinco::fleet

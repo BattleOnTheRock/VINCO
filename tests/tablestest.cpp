@@ -40,13 +40,13 @@ int main() {
             if (!names.insert(p.name).second) printf("  twice: %s\n", p.name);
         }
     }
-    check("landmarks: four groups, 178 places on the map", std::size(vhup::kLandmarkGroups) == 4 && places == 178 && good);
+    check("landmarks: four groups, 179 places on the map", std::size(vhup::kLandmarkGroups) == 4 && places == 179 && good);
     for (const auto& p : vhup::kMissionStarts) {
         good = good && onTheMap(p.x, p.y, p.z);
         if (!names.insert(p.name).second) printf("  twice: %s\n", p.name);
     }
     check("mission starts: 149, on the map", std::size(vhup::kMissionStarts) == 149 && good);
-    check("no name twice on the page: a pin finds its row by the name", names.size() == 178 + 149);
+    check("no name twice on the page: a pin finds its row by the name", names.size() == 179 + 149);
     // ---- the row "Place"
     std::set<std::string> goals;
     for (const auto& g : kTravelGoals) good = good && onTheMap(g.x, g.y, g.z) && std::strlen(g.name) <= 40 && goals.insert(g.name).second;

@@ -435,7 +435,7 @@ void oneHelper(const std::string& source) {
             if ((line.find("clip(") != std::string::npos || line.find("shorten(") != std::string::npos) && hits(line, guessed)) guesses += at;
             if (line.find("substr(0") != std::string::npos && hits(line, bytes)) halves += at;
             if (line.find("? \"|\"") != std::string::npos && line.find("Shown{") == std::string::npos && line.find("shown.text +=") == std::string::npos && line.find("if (caret)") == std::string::npos) carets += at;
-            if (line.find(" fit(const std::string& ") != std::string::npos && line.find("vhfont::cut(") == std::string::npos && line.find("vhui::cutTo(") == std::string::npos) own += at;
+            if (line.find(" fit(const std::string& ") != std::string::npos && line.find("vhfont::cut(") == std::string::npos && line.find("vhui::cutTo(") == std::string::npos && line.find("return fitShown(") == std::string::npos) own += at;
         }
     }
     check("one helper: nobody guesses a width from the number of letters", files > 100 && guesses.empty(), guesses);

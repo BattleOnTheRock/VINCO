@@ -18,7 +18,7 @@ from pathlib import Path
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 ROOT = Path(ARGS[0]).resolve() if ARGS else Path(__file__).resolve().parents[1]
 SCRIPTS, PAGE = ROOT / "mods-builtin" / "scripts", ROOT / "docs" / "lua-api.md"
-STAGE = {"deed": "deed", "news": "news", "date": "date_add", "undate": "date_drop", "called": "uninvited", "person": "stage_people"}  # stage.lua sends these for a mod
+STAGE = {"deed": "deed", "news": "news", "date": "date_add", "undate": "date_drop", "called": "uninvited", "person": "stage_people", "approach": "stage_begins", "claim": "person_held", "borrow": "person_held"}  # stage.lua sends these for a mod
 FREE = {("better-life/main.lua", "name"),                        # hands the calls of the parts on
         ("better-life/parts/conversations/dialogue.lua", "s.emit"), ("better-life/parts/conversations/talk.lua", "fx.event")}  # names out of an author's text
 TEXT = r'"(?:[^"\\\n]|\\.)*"' + r"|'(?:[^'\\\n]|\\.)*'"
@@ -67,6 +67,7 @@ def mods() -> dict[str, dict[str, str]]:
     for path in sorted(SCRIPTS.rglob("*.lua")):
         if path.name.endswith("test.lua"): continue
         way = path.relative_to(SCRIPTS).parts
+        if way[0] == "probe": continue  # Game probe is of the test version only: no page for players names it
         found[way[2] if way[1] == "parts" else way[0]]["/".join(way)] = code(path.read_text(encoding="utf-8-sig"))
     return found
 
@@ -99,7 +100,7 @@ def named(page: str) -> tuple[set, set]:
 def filled(page: str, sent: dict, heard: dict) -> str:
     """The page with the last two columns as the code has them: up to eight mods by their folder, above that only how many."""
     def who(mods): return ", ".join(sorted(mods)) if 0 < len(mods) <= 8 else f"{len(mods)} mods" if mods else "for your own mods"
-    def row(m): return f"| `{m[1]}` | {m[2]} | {who(sent.get(m[1], ()))} | {'every mod with a scene' if m[1] in ('uninvited', 'stage_people') else who(heard.get(m[1], ()))} |"
+    def row(m): return f"| `{m[1]}` | {m[2]} | {who(sent.get(m[1], ()))} | {'every mod with a scene' if m[1] in ('uninvited', 'stage_people', 'person_held', 'stage_begins') else who(heard.get(m[1], ()))} |"
     return re.sub(r"(?s)<!-- events:start -->.*?<!-- events:end -->", lambda t: re.sub(r"(?m)^\| `(\w+)` \| ([^|]*) \|[^|]*\|[^|]*\|$", row, t[0]), page)
 
 

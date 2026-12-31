@@ -56,6 +56,10 @@ struct World {
     float jolt = 0;                            // the speed upwards that being put somewhere leaves behind
     int frozen = 0, freed = 0;                 // how often something was made still, and let go
     bool waypoint = false, crooked = false, flagTaken = true;
+    std::vector<Vector3> roads;                // the middles of the streets
+    float roadHeading = 0;
+    std::function<bool(const Vector3&, Vector3*)> pavement = [](const Vector3&, Vector3*) { return false; };
+    int roadAsked = 0;
     Vector3 way;
     int interior = 0, health = 100, most = 200, healthSet = 0;
     float rate = 0, stickX = 0, stickY = 0;  // the left stick, as the hook tells it
@@ -125,6 +129,19 @@ int native(uint64_t id, const uint64_t* c, int, uint64_t* r, uint32_t*) {
         g.waterFrom.push_back(at.z);
         r[0] = g.water(at.x, at.y, &h[0]) && at.z > h[0] && at.z - h[0] < g.waterReach;  // it finds what lies below the place it is asked from
         std::memcpy(reinterpret_cast<void*>(c[2]), h, sizeof h);
+        break;
+    }
+    case 0x34DBCCABDC3002B3ull: {
+        const Vector3 from = vector(c), *best = nullptr;
+        ++g.roadAsked;
+        for (const Vector3& p : g.roads) if (!best || std::hypot(p.x - from.x, p.y - from.y) < std::hypot(best->x - from.x, best->y - from.y)) best = &p;
+        if (best) r[0] = 1, std::memcpy(reinterpret_cast<void*>(c[2]), best, 12), std::memcpy(reinterpret_cast<void*>(c[3]), &g.roadHeading, 4);
+        break;
+    }
+    case 0x75BE663549E37178ull: {
+        Vector3 to;
+        g.crooked = g.crooked || c[2] != 1 || c[3] % 16 != 0;
+        if (g.pavement(vector(c), &to)) r[0] = 1, std::memcpy(reinterpret_cast<void*>(c[3]), &to, 12);
         break;
     }
     default: printf("a native the test does not know: 0x%016llX\n", static_cast<unsigned long long>(id)); return VINCO_CALL_UNKNOWN;
@@ -473,6 +490,19 @@ void sticks() {
         check("stick: its directions", down() == s.want, say(s.x) + " " + say(s.y) + ": " + down());
     }
     check("stick: no press of a button", !vhpad::g_held);
+    g.stickX = g.stickY = 0.f;
+    vhpad::note('W', false);
+    check("pad or keys: a key was last", !vhpad::inUse());
+    vhpad::note(VK_GAMEPAD_A, false), vhpad::note(VK_GAMEPAD_A, true);
+    check("pad or keys: the pad's button was last", vhpad::inUse());
+    vhpad::note('W', true);
+    check("pad or keys: letting go of a key says nothing", vhpad::inUse());
+    vhpad::note('W', false);
+    check("pad or keys: back to the keys", !vhpad::inUse());
+    g.stickX = 0.9f;
+    check("pad or keys: a pushed stick is the pad", vhpad::inUse());
+    g.stickX = 0.f;
+    check("pad or keys: and stays so until a key", vhpad::inUse());
     const uint32_t size = g_table.size;
     g_table.size = offsetof(VincoHook, padStick);
     check("stick: a hook that cannot tell: none", down() == "00000000");
@@ -998,6 +1028,66 @@ void late(uint64_t ms) {  // under way, and no ground yet
     groundFrom(ms, 5.f);
 }
 const char* const kChanged = "Teleport stopped: you changed vehicle or character\n";
+// A house of 40 m round (300, 400) on ground at 5, its roof at 41; streets where the test says so.
+void roofs() {
+    const auto house = [](float x, float y) { return std::hypot(x - 300.f, y - 400.f) < 40.f; };
+    const auto begin = [&](std::vector<Vector3> roads, Vector3 to = {300, 400, 5}) {
+        fresh();
+        g.ground = [=](float x, float y, float* z) { return *z = house(x, y) ? 41.f : 5.f, true; };
+        g.roads = std::move(roads);
+        g.now = g_start = GetTickCount64();
+        move::teleportTo(to, "the arena", true, true);
+        untilThere();
+    };
+    begin({{360, 400, 5}, {300, 540, 5}});
+    check("roof: to the nearest street, beside it", near2(at().x, 366.f) && near2(at().y, 400.f) && near2(at().z, 6.f) && move::lastLanding().street && !move::lastLanding().roof && !g.still[kYou.b] && !g.crooked, say(at()) + g.log);
+    check("roof: says so", said("Teleported to the arena (nearest street, 66 m)") && logged("a roof, 36.0 m over the goal's height"), g.notes + g.log);
+    fresh();
+    g.pavement = [](const Vector3& p, Vector3* out) { return *out = {p.x + 9, p.y + 3, 5}, true; };
+    const auto pavement = g.pavement;
+    begin({{360, 400, 5}});
+    g.pavement = pavement;
+    move::startAnew();
+    move::teleportTo({300, 400, 5}, "the arena", true, true), untilThere();
+    check("roof: onto the pavement where the game names one", near2(at().x, 369.f) && near2(at().y, 403.f), say(at()));
+    begin({{300, 560, 5}});
+    check("roof: no street within 150 m: onto open ground beside the building", near2(at().z, 6.f) && std::hypot(at().x - 300.f, at().y - 400.f) >= 40.f && std::hypot(at().x - 300.f, at().y - 400.f) < 55.f &&
+              !move::lastLanding().roof && !move::lastLanding().street && said("nearest open ground"), say(at()) + g.notes + g.log);
+    const auto alone = [&](std::function<float(float)> height) {  // no street at all, the ground by how far it is from the goal
+        fresh();
+        g.ground = [=](float x, float y, float* z) { return *z = height(std::hypot(x - 300.f, y - 400.f)), true; };
+        g.now = g_start = GetTickCount64();
+        move::teleportTo({300, 400, 5}, "the arena", true, true);
+        untilThere();
+    };
+    alone([](float) { return 41.f; });
+    check("roof: a roof as far as one can see: it stays, and is called a roof", near2(at().z, 42.f) && at().x == 300.f && move::lastLanding().roof && said("Teleported to the arena\n"), say(at()) + g.notes);
+    alone([](float away) { return std::max(5.f, 17.f - 0.2f * away); });
+    check("roof: the ground falls gently: a hill, it stays", near2(at().z, 18.f) && at().x == 300.f && !move::lastLanding().roof && logged("a hill"), say(at()) + g.log);
+    begin({{360, 400, 39}});
+    check("roof: a street as high: that is a hill and no roof", near2(at().z, 42.f) && at().x == 300.f && !move::lastLanding().roof, say(at()));
+    begin({{360, 400, -6}, {300, 500, 5}});
+    check("roof: a street under something: the next one", near2(at().y, 500.f) && near2(at().z, 6.f), say(at()));
+    begin({{360, 400, 5}}, {300, 400, 40});
+    check("roof: a goal that is up there stays, and no street is asked for", near2(at().z, 42.f) && at().x == 300.f && !g.roadAsked, say(at()));
+    begin({{390, 400, 5}}, {345, 400, 5});
+    check("roof: a goal on the ground stays", at().x == 345.f && !g.roadAsked, say(at()));
+    fresh();
+    g.ground = [=](float x, float y, float* z) { return *z = house(x, y) ? 41.f : 5.f, true; };
+    g.roads = {{360, 400, 5}};
+    go({300, 400, 5}), untilThere();
+    check("roof: a waypoint or a place of yours is left alone", near2(at().z, 42.f) && at().x == 300.f && !g.roadAsked, say(at()));
+    fresh();
+    g.water = [](float x, float y, float* h) { return *h = 5.2f, std::hypot(x - 300.f, y - 400.f) < 20.f; };
+    g.roads = {{360, 400, 5}};
+    g.now = g_start = GetTickCount64(), move::teleportTo({300, 400, 5}, "the speedway", true, true), untilThere();
+    check("roof: shallow water at the goal: to the street as well", near2(at().x, 366.f) && move::lastLanding().street, say(at()) + g.log);
+    fresh();
+    g.car = kCar, g.ground = [=](float x, float y, float* z) { return *z = house(x, y) ? 41.f : 5.f, true; };
+    g.roads = {{360, 400, 5}};
+    g.now = g_start = GetTickCount64(), move::teleportTo({300, 400, 5}, "the arena", true, true), untilThere();
+    check("roof: a vehicle stands on the street itself", near2(at(kCar).x, 360.f) && near2(at(kCar).z, 6.5f), say(at(kCar)));
+}
 void interrupted() {
     late(4000);
     go({300, 400, 0});
@@ -1302,6 +1392,7 @@ int main() {
     estimate();
     teleports();
     lakes();
+    roofs();
     interrupted();
     waypoints();
     heldAtTheEnd();

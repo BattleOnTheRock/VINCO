@@ -1,0 +1,141 @@
+# What everybody in the street knows: the day, the storm, the match, your followers, the paper, and what somebody saw you do. Written like
+# the other talk_ files (lines.lua explains them); city.lua says when it is true.
+
+@hello
+storm_on | Are you mad? There's a storm! Get inside!
+storm_on hot | Not now! Do you see the sky?!
+storm_on nervous | I have to get home. I have to get home right now | do=leave end
+storm_near | Have you got water at home? They say it's coming tonight
+storm_near nervous | I boarded up every window. Twice
+storm_past | We're still here. That's the main thing, isn't it?
+holiday easy | Happy {holiday}! No work, no boss, no plan | mood+1
+holiday chatty | {holiday}! My whole family is at my place. That's why I'm here
+payday easy | Payday! Today I'm rich. Until about six o'clock
+match_won | {match}! Did you see it?! | mood+1
+match_lost | {match}. Don't talk to me about it
+followed | Wait, I know you! From the phone! You're much smaller in real life | mood+1 say=greet_friendly
+followed hot | You're that one from the internet. Do me a favour, leave me out of it
+paper_good | I know that face! You were in the paper. That was a good thing you did | mood+1 say=greet_friendly
+paper_bad | You're the one from the paper, aren't you? | fear+1
+
+@weather
+storm_near | Forget the weather. That thing out there has a name of its own
+storm_on | You call this weather?! This is the sky falling down!
+storm_past | My neighbour's chair is in my tree. His chair, my tree, nobody's problem
+storm_week | It's that time of the year. I look at the sky more than at my phone
+
+@late
+music_week | It's music week. Nobody sleeps, so nobody has to get up
+
+@city
+race_week | This week it belongs to the cars. Look left, right, and left again
+music_week | This week? A stage on every corner and an ear plug in every ear
+storm_past | It gets up again every time. That's what I like about it
+match_today | Today? Ask me after the match
+
+@saw_bad
+* | I saw that! Everybody saw that!
+nervous | Oh no. Did you see what they did?
+hot | Hey! That was you! I'm not blind!
+old | And nobody is ashamed any more
+tourist | That wasn't in the brochure
+street/gang/crook | Smooth. Next time look around first
+@saw_good
+* | That was a good thing to do
+chatty | Did you all see that? That's how you do it!
+nervous | I wanted to help, too. I just didn't dare
+old | So there are still people like that
+hot | Finally somebody who does something!
+
+@saw_bad_talk
+> It's not what it looked like | -> saw_excuse
+> You're right. I'm not proud of it | what=sorry mood+2 forgive -> saw_sorry
+> [cash>=20] Have a coffee on me, and forget it | do=give:20 right=$20 -> saw_paid / no_money
+> You saw nothing | danger what=threaten say=taunt mood-2 fear+1 -> saw_threat
+* | I saw what you did back there
+easy | I don't want any part of it. But I did see it, you know
+nervous | I didn't see anything! I mean ... I did. But I didn't
+hot | You've got some nerve, standing here after that | do=arms
+old | I've got eyes, young one. They're the only thing that still works
+tourist | We don't do that where I come from. Not in the street, anyway
+street/gang/crook | Relax. I've seen worse, and I never see anything
+@saw_excuse
+* | It never is
+easy | If you say so. I wasn't there. Well, I was
+hot | It looked exactly like what it was!
+nervous | Of course. Yes. I believe you. Can I go? | do=leave end
+@saw_sorry
+* | Hm. Then don't do it again
+chatty | You know what? Most people don't even say that much | mood+1
+old | That's a start. Now go and make it right
+@saw_paid
+* | What was I going to say? I forgot | forgive end
+hot | You think I'm that cheap? ...Fine. With cake | forgive end
+rich | I could buy the whole café. But I like the gesture | forgive end
+@saw_threat
+!scared hot police_calls | We'll see about that. Hello? Police? | do=call end
+scared | Nothing. I saw nothing. I wasn't even here | do=leave end
+!scared | Fine. But I'll remember your face | do=leave end
+
+@saw_good_talk
+> Anybody would have done it | mood+1 -> saw_modest
+> Somebody had to | -> saw_proud
+> Were you there the whole time? | -> saw_watched
+* | That was you just now, wasn't it? That was good of you | mood+1
+easy | I saw that. I'd like to think I'd have done the same | mood+1
+chatty | I've already told three people about it! And you've only just finished! | mood+1
+hot | At last somebody who doesn't just film it | mood+1
+old | Your mother did something right, you can tell her that from me | mood+1
+@saw_modest
+* | No. They wouldn't. I was here, I know
+@saw_proud
+* | True. And it was you
+@saw_watched
+* | Yes. And I'm not proud of it, now that you ask
+hot | I was about to do something! You were faster
+
+@rumour
+> [rumour_good/rumour_bad] That was me, by the way | once do=heard -> rumour_me
+rumour_good | {rumour}. Hold on ... that was you! | mood+1
+rumour_bad | {rumour}. Hold on ... that was you, wasn't it? | fear+1
+@rumour_me
+rumour_bad | I thought so. I'd rather not know any more | fear+1
+* | Really? You should have said so! | mood+1
+@news
+rumour_good | I read about you! {rumour} | mood+1
+rumour_bad | It's in the paper. {rumour}. And now you stand here
+
+@bloody
+* | Is that blood? Is that YOUR blood?
+nervous | Blood. That's blood. Oh no
+hot | Go to a hospital or go home, but don't stand here like that!
+old | Child, sit down. Somebody should look at that
+@tipsy
+* | You've had a few, haven't you?
+hot | Breathe the other way, will you?
+old | Water. Drink water. You'll thank me tomorrow
+party | Where's the party, and why wasn't I invited?
+@filthy
+* | Did you sleep in a bin?
+rich | There are showers. Even public ones
+poor | Rough day? I know those
+
+# A day or two later in the same street (Street life, echo.lua).
+@there_bad
+* | That's the one. From the other day
+nervous | Oh no. Not again. Not here
+hot | You've got some nerve, coming back here!
+old | I told you they'd come back. I told you
+street/gang/crook | Look who's back at the scene
+@there_good
+* | Hey! You're the one from the other day!
+chatty | That's the one I told you about! Right here it was!
+old | There you are again. This street hasn't forgotten you
+hot | You again! The good kind of again
+
+# The dog may be petted (People answer, Pet).
+@dog_yes
+* | Oh, who's a good dog? You are! Yes, you are!
+nervous | It's soft! I thought it would be ... pointier
+hot | All right. I admit it. That's a nice dog
+old | I had one like that. Forty years ago

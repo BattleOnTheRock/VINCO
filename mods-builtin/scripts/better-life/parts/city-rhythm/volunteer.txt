@@ -1,0 +1,11 @@
+# Where City rhythm has work for nothing: kind|name|x|y (metres). bank: food bank, shelter: animals, beach: cleaning up.
+# Places: "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6) and "GTA VI Landmarks Data" by
+# gtadb.org and its contributors (https://map.gtadb.org, heights from https://api.gtadb.org), both licensed CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). Changed: 6 places picked, only name and position kept (from Map markers' places.txt).
+# This file stays under CC BY 4.0; the mod around it has its own licence.
+bank|Church, Vice City|-1382.8|-990.0
+bank|The Grace Community Church|-2540.5|-3186.5
+bank|Church, Millport|-1064.9|6440.4
+bank|Church, Capri|-7142.3|304.0
+shelter|Animal Hospital|-3048.5|-6584.6
+beach|Beach Volleyball|2023.9|337.8

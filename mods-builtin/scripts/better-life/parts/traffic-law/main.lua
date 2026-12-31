@@ -17,6 +17,8 @@
 --                    PLAYER::_0x7BEA0023BBB4007C  drove against the traffic     PLAYER::_0x1AD78A0216DC5A93  ran a red light
 --                    PLAYER::_0x67F00F0822E9711A  drove on the pavement         PLAYER::_0x344BA8917949F47F  hit a vehicle
 --                    PLAYER::_0xA165B007F6008060  hit a person                  PLAYER::_0x2914A92283CD0C67  near miss
+--                  "Against the traffic" also reads "just now" for somebody who drives as they should: it only counts when our own look
+--                  at the lane and the side of the road says the same (lane.lua, also in Licence and Economy)
 --   alcohol        PED::_GET_PED_DRUNKNESS, 0 to 1: from 0.4 the game calls you drunk
 --   cameras        30 fixed ones and three that move each day (cameras.lua, cameras.txt). The letter comes an hour or two of the game later
 --   points         seven clean days of the game take three off, the course four (event "points_gone")
@@ -24,7 +26,10 @@
 --   lights         no function of the game says whether your lights or an indicator are on. Turning without one is only judged when another
 --                  mod tells it with the event "indicators" {side = "left", "right" or nothing}; driving without lights is not judged at all
 --   the record     every ticket and letter goes out as "offence"; the part Traffic stop is asked first when it is there ("stop_ask")
---   an officer     a person whose model name says police (police.lua), within 50 m, with a clear line of sight
+--   the ticket     tickets.lua keeps it: the fine is paid at once, the points wait until it is over, and it can be objected to
+--   per person     points, mark, letters and tickets are kept for Jason and for Lucia
+--   an officer     a person whose model name says police (police.lua), within 50 m, with a clear line of sight; 80 m when you are too
+--                  fast: they measure you, and the officer at your window says the number
 -- Hardcore has speeding fines of its own: switch them off there when you use this part.
 
 local page = vh.page("Traffic rules")
@@ -52,7 +57,7 @@ local cfg = vh.store.get("cfg", {})
 local function def(k, v) if cfg[k] == nil then cfg[k] = v end end
 def("source", 1); def("fixed", 25.0); def("slack", 10); def("sign", true); def("place", 2); def("measure", true); def("on_drunk", true)
 for _, c in ipairs(COUNTERS) do def("on_" .. c[1], c[5]) end
-def("cameras", true); def("flash", true); def("camera_map", false); def("on_turn", false)
+def("cameras", true); def("flash", true); def("camera_map", false); def("on_turn", false); def("on_papers", true); def("object", true)
 local function save() vh.store.set("cfg", cfg) end
 local function me() local p = n("PLAYER::PLAYER_PED_ID"); return p and p ~= 0 and p or nil end
 local function imperial() return vh.has("units") and vh.units() == "imperial" end
@@ -62,8 +67,11 @@ local function unit() return imperial() and "mph" or "kph" end
 local limit, road, speed, driving = nil, nil, 0, false
 local overSince, lastTicket, tickets, recent = nil, -99999, 0, {}
 local since, counts, last = {}, {}, {}             -- per counter: going on since, how often this session, the last reading
-local economyAt, economyPoints = -99999, nil
-vh.on("economy", function(_, v) economyAt = vh.ticks(); if type(v) == "table" then economyPoints = tonumber(v.points) end end)
+local economyAt, economyPoints, economyPapers = -99999, nil, nil
+vh.on("economy", function(_, v)
+  economyAt = vh.ticks()
+  if type(v) == "table" then economyPoints, economyPapers = tonumber(v.points), type(v.papers) == "table" and v.papers or nil end
+end)
 local licence, licenceAt = nil, -99999            -- from the part Licence and wallet
 vh.on("licence", function(_, v) if type(v) == "table" and type(v.kinds) == "table" then licence, licenceAt = v, vh.ticks() end end)
 local function hasLicence() return vh.ticks() - licenceAt < 25000 end
@@ -79,8 +87,8 @@ do                                                 -- without its second file th
     isPolice = function() return false end
   end
 end
-local function copSees(ped)
-  for _, p in ipairs(vh.nearby_people(50, 24)) do
+local function copSees(ped, far)                  -- far: too fast is measured, not only seen, so it reaches further
+  for _, p in ipairs(vh.nearby_people(far and 80 or 50, far and 32 or 24)) do
     if isPolice(p) and n("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY", p, ped, true, false) then return true end
   end
   return false
@@ -91,13 +99,11 @@ local function read(name, ...)
 end
 
 -- What counts for longer: the points of this part while nobody else keeps them, the last offence, the course the court ordered.
-local my = vh.store.get("points", {})
-if type(my) ~= "table" then my = {} end
-my.points = tonumber(my.points) or 0
-local function saveMy() vh.store.set("points", my) end
+local my, whose = {points = 0}, nil
+local function saveMy() if whose then vh.store.set("points_" .. whose, my) end end
 local function points() return hasLicence() and tonumber(licence.points) or hasEconomy() and economyPoints or my.points end
 local function addPoints(count, why)
-  my.points, my.last = math.min(99, my.points + count), S.day()
+  my.points = math.min(99, my.points + count)
   saveMy()
   vh.emit("points", {points = count})
   vh.emit("licence_set", {points = count, why = why})
@@ -107,16 +113,25 @@ local function lessPoints(count)              -- licence_set only ever adds: tak
   saveMy()
   vh.emit("points_gone", {points = count})
 end
+local file = load(vh.read_file("tickets.lua"), "=tickets")()(vh, ID, S, {on = function() return cfg.object end, points = addPoints, gone = lessPoints})
 local offences = 0
-local function offend(what, fine, o)              -- for the record, and the court
-  if inMission() then return end
+local function offend(what, fine, o)              -- for the record, and the court. o.due: what of the fine is still open, o.paid: what was paid at once
   offences = offences + 1
+  local id = ID .. ":" .. S.minute() .. ":" .. offences
+  if inMission() then return id end
+  my.last = S.day()                               -- the clean days begin anew
+  saveMy()
   local heavy = what == "fast" or what == "hitcar" or what == "hitped" or what == "drunk"
   local text = (o.words or WORD[what]) .. (o.camera and ", a camera" or "")
-  vh.emit("offence", {id = ID .. ":" .. S.minute() .. ":" .. offences, from = ID, key = what, what = text, grade = heavy and not o.camera and 2 or 1, seen = o.camera and "camera" or "officer", evidence = o.camera and 60 or 70, fine = fine,
-                      due = o.due, area = o.area or S.area(), day = S.day(), photo = o.photo})
+  vh.emit("offence", {id = id, from = ID, key = what, what = text, grade = heavy and not o.camera and 2 or 1, seen = o.camera and "camera" or "officer", evidence = o.camera and 60 or 70, fine = fine,
+                      due = o.due, paid = o.paid, area = o.area or S.area(), day = S.day(), photo = o.photo})
   S.deed("traffic", {seen = o.camera and "camera" or "officer", area = o.area})
+  return id
 end
+local function spent(sum, what) vh.emit("expense", {from = ID, what = what, sum = sum, kind = "law", t = S.minute()}) end
+local function bill(from, sum, what, id) vh.emit("bill", {from = from, what = what, amount = sum, kind = "fine", offence = id, t = S.minute()}) end
+local function night() local h = S.hour(); return h >= 21 or h < 6 end
+local checked                                     -- the day the papers of a car were last looked up by its plate
 
 local function ticket(ped, what, now)
   lastTicket = now
@@ -132,22 +147,38 @@ local function ticket(ped, what, now)
   local none = hasLicence() and licence.kinds.car ~= "valid" and not forged
   if none then amount = amount + 300 end
   if none then text = text .. ", no valid licence" end
+  local extra = {}
+  if cfg.on_papers and economyPapers and hasEconomy() and checked ~= S.day() and (economyPapers.kind or "car") == "car" then      -- the plate says it
+    if economyPapers.registered == false then amount, extra[1] = amount + 100, "car not registered" end
+    if economyPapers.insured == false then amount, extra[#extra + 1] = amount + 150, "no insurance" end
+  end
+  if #extra > 0 then text = text .. ", " .. table.concat(extra, ", ") end
+  amount = S.cost(amount)
   if what == "speed" or what == "fast" then text = string.format("%s, %d %s where %d is the limit", text, shown(speed), unit(), limit and shown(limit) or 0) end
   vh.log(string.format("traffic-law: an officer saw %s (%.1f m/s, limit %s), ticket %d in ten minutes", WORD[what], speed, limit and string.format("%.1f", limit) or "none", #recent))
   if #recent >= 3 then
-    offend(what, 0, {words = text})
+    offend(what, 0, {words = text, due = 0})
     n("PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL", ped, 1)
     return vh.notify("Police: " .. text .. ", for the third time. They want a word")
   end
-  addPoints(POINTS[what], WORD[what])
-  offend(what, amount, {words = none and WORD[what] .. ", no valid licence" or nil})
-  if hasEconomy() then
-    vh.emit("bill", {from = "Police", what = WORD[what], amount = amount, kind = "fine"})
-    return vh.notify(string.format("Ticket: %s. $%d, on your bills", text, amount))
+  if #extra > 0 then checked = S.day() end
+  local eco = hasEconomy()
+  local took = not eco and vh.cash_take(amount, "A ticket") == true
+  local id = offend(what, amount, {words = none and WORD[what] .. ", no valid licence" or nil, due = took and 0 or amount})
+  local place, fast = file.place(S.pos(ped)), what == "speed" or what == "fast"
+  local paid = false
+  if eco then
+    bill("Police", amount, WORD[what], id)
+    paid = true
+    vh.notify(string.format("Ticket: %s. $%d, on your bills", text, amount))
+  elseif took then
+    paid = true
+    spent(amount, "a ticket, " .. WORD[what])
+    vh.emit("record_set", {id = id, state = "paid"})      -- paid is settled, a heavy one as well
+    vh.notify(string.format("Ticket: %s. $%d", text, amount))
   end
-  local ok = vh.cash_take(amount)
-  if ok then vh.notify(string.format("Ticket: %s. $%d", text, amount))
-  else
+  file.add{id = id, key = what, what = WORD[what], fine = paid and amount or 0, billed = eco or nil, points = POINTS[what], grade = 1, place = place, speed = fast and speed or nil, limit = fast and limit or nil, officer = "a patrol", dark = night()}
+  if not paid then
     n("PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL", ped, 1)
     vh.notify("Police: " .. text .. ", and you can't pay the ticket")
   end
@@ -160,7 +191,7 @@ local function seen(ped, what, now)
   if not stopPart() then return ticket(ped, what, now) end
   offences = offences + 1
   asked = {id = ID .. ":" .. now .. ":" .. offences, what = what, till = now + 1000, since = now}
-  vh.emit("stop_ask", {id = asked.id, from = ID, what = WORD[what], key = what, fine = FINE[what], grade = (what == "speed" or what == "redlight" or what == "wrongway" or what == "pavement") and 1 or 2})
+  vh.emit("stop_ask", {id = asked.id, from = ID, what = WORD[what], key = what, fine = FINE[what], speed = speed, limit = limit, place = file.place(S.pos(ped)), grade = (what == "speed" or what == "redlight" or what == "wrongway" or what == "pavement") and 1 or 2})
 end
 vh.on("stop_state", function(_, v)
   local a = asked
@@ -182,15 +213,22 @@ local function tickAsked(now)
   if now < a.till then return end
   asked = nil
   local ped = me()
-  if ped and driving then ticket(ped, a.what, now) end
+  if ped and driving and not inMission() then ticket(ped, a.what, now) end      -- a mission began meanwhile: nothing comes of it
 end
 
 -- ---------------------------------------------------------------------------------------------------- cameras, the mark, the course
 local style, cameras
 local COURSE = 300
 local H = {n = n, cfg = cfg, shown = shown, unit = unit, word = WORD}
-function H.courseOver(passed, c, why)             -- passed: true, false or nil (broken off)
+-- passed: true, false or nil (broken off). Broken off by something you did not choose (why "kept": a mission, your death, the part
+-- switched off) the fee stays paid for the next try (my.paid, written when it was paid: a save made in the course knows it, too).
+function H.courseOver(passed, c, why)
   if c.test then return vh.notify("Driving course: " .. (passed and "passed. It was only a trial" or passed == false and "failed: " .. tostring(why) or "broken off")) end
+  if passed == nil and why == "kept" then
+    if my.paid then return vh.note{kind = "info", title = "Driving course", text = "Broken off. Your fee counts for the next try"} end
+    return vh.notify("Driving course: broken off")
+  end
+  if my.paid then my.paid = nil; saveMy() end
   if passed then
     lessPoints(4)
     style.my.score = math.min(100, style.my.score + 10)
@@ -208,30 +246,40 @@ local function startCourse(test)
   if not driving then return vh.notify("Driving course: sit at the wheel of a car first") end
   if not S.free() then return vh.notify("Driving course: not now") end
   if not test then
-    local price = my.course and 0 or S.cost(COURSE)      -- the one of the court is paid with the verdict
-    if price > 0 and not vh.cash_take(price) then return vh.notify("Driving course: you do not have $" .. price) end
-    if price > 0 then vh.emit("expense", {from = ID, what = "a driving course", sum = price}) end
+    local price = (my.course or my.paid) and 0 or S.cost(COURSE)      -- the one of the court is paid with the verdict; one that was broken off is paid already
+    if price > 0 and not vh.cash_take(price, "A driving course") then return vh.notify("Driving course: you do not have $" .. price) end
+    if price > 0 then spent(price, "a driving course"); my.paid = true; saveMy() end
   end
   style.start(test)
 end
 local function letter(m)                          -- the fine for a flash: now it costs money
   local allowed = m.limit and shown(m.limit) or 0
   local text = string.format("On the way %s you drove %d %s where %d is the limit.", tostring(m.name), shown(tonumber(m.speed) or 0), unit(), allowed)
-  local fine, due, how = S.cost(math.floor(m.fine * style.factor())), nil, nil
-  if hasEconomy() then vh.emit("bill", {from = "Traffic office", what = WORD[m.what] or "speeding", amount = fine, kind = "fine"}); how = "The fine of $" .. fine .. " is on your bills."
-  elseif supreme() then due = fine; how = "The fine is $" .. fine .. ". Pay it in Documents, Police record."
-  elseif (vh.bank() or 0) >= fine and vh.bank_take(fine) then how = "The fine of $" .. fine .. " was taken from your account."
-  elseif (vh.cash() or 0) >= fine and vh.cash_take(fine) then how = "The fine of $" .. fine .. " is paid."
-  else how = "You have no money for the fine of $" .. fine .. ". This time it stays at the points." end
-  addPoints(POINTS[m.what] or 3, WORD[m.what] or "speeding")
-  offend(m.what, fine, {camera = true, due = due, photo = m.photo, area = m.area})
+  local word = WORD[m.what] or "speeding"
+  local fine, how = S.cost(math.floor((tonumber(m.fine) or 150) * style.factor())), nil
+  local paid, eco = fine, hasEconomy()
+  if eco then how = "The fine of $" .. fine .. " is on your bills."
+  elseif (vh.bank() or 0) >= fine and vh.bank_take(fine, "A fine by letter") then spent(fine, "a letter, " .. word); how = "The fine of $" .. fine .. " was taken from your account."
+  elseif (vh.cash() or 0) >= fine and vh.cash_take(fine, "A fine by letter") then spent(fine, "a letter, " .. word); how = "The fine of $" .. fine .. " is paid."
+  else paid = 0; how = "You have no money for the fine of $" .. fine .. ". This time it stays at the points." end
+  local id = offend(WORD[m.what] and m.what or "speed", fine, {camera = true, photo = m.photo, area = m.area, due = eco and fine or 0, paid = eco and 0 or paid})
+  if eco then bill("Traffic office", fine, word, id) end
+  local t = file.add{id = id, key = WORD[m.what] and m.what or "speed", what = word, fine = paid, billed = eco or nil, points = POINTS[m.what] or 3, grade = 1, place = "on the way " .. tostring(m.name), speed = m.speed, limit = m.limit, camera = true, photo = m.photo}
+  if t then how = how .. " You can object in Documents until tomorrow night." end
   vh.emit("mail", {from = ID, sender = "Traffic office", subject = "Speed camera", text = text .. " " .. how .. (m.photo and " The photo shows your face." or "")})
   vh.notify("Traffic office: a letter about a speed camera, $" .. fine)
 end
-local indicator, indicatorAt, turnFrom = nil, -1e9, nil      -- which one blinks, told by another mod; the turn that goes on
-vh.on("indicators", function(_, v) if type(v) == "table" then indicator, indicatorAt = v.side, vh.ticks() end end)
+local indicator, indicatorAt, turnFrom, blinker = nil, -1e9, nil, nil      -- which one blinks, told by another mod; the turn that goes on
+vh.on("indicators", function(_, v) 
+  if type(v) ~= "table" then return end
+  indicator, blinker = v.side, v.from
+  indicatorAt = v.off and -1e9 or vh.ticks()      -- off: its switch is off, so nothing blinks any more, and nothing is held against you
+end)
+local function blinks(now)                        -- can we hear of an indicator at all? Only while whoever tells it runs
+  return now - indicatorAt < 600000 or indicatorAt > 0 and blinker == "car-care" and vh.better ~= nil and vh.better.running ~= nil and vh.better.running("car-care") == true
+end
 local function tickTurn(now, car)                 -- 60 degrees within five seconds, and nothing blinked
-  if not cfg.on_turn or now - indicatorAt > 600000 then turnFrom = nil; return nil end
+  if not cfg.on_turn or not blinks(now) then turnFrom = nil; return nil end
   local h = math.deg(n("ENTITY::GET_ENTITY_HEADING", car) or 0)
   if speed < 3 or speed > 18 then turnFrom = nil; return nil end
   if indicator then turnFrom = {h = h, at = now, lit = true} return nil end
@@ -246,13 +294,43 @@ vh.on("verdict", function(_, v)                   -- the court ordered the cours
   vh.notify("Traffic rules: the court wants you to take the driving course. It costs you nothing")
 end)
 vh.on("course_done", function(_, v)               -- the course of the driving school counts for the court as well
-  if type(v) == "table" and v.from ~= ID and my.course then my.course = nil; saveMy() end
+  if type(v) == "table" and v.from ~= ID and my.course and (v.id == nil or v.id == "drive") then my.course = nil; saveMy() end
 end)
 local dayDone
+local function turn()                             -- somebody else is played now: their points, their mark
+  local now = file.who()
+  if not now or now == whose then return end
+  if whose then my.on = S.day(); saveMy(); style.save() end      -- from today on their days wait
+  whose, dayDone, checked = now, nil, nil
+  local function kept(name)                       -- before 0.6 both shared one: it goes to the one who is played first
+    local v = vh.store.get(name .. "_" .. now, nil)
+    if type(v) == "table" then return v end
+    local old = vh.store.get(name, nil)
+    if type(old) ~= "table" or old.moved then return {} end
+    v = {}
+    for k, x in pairs(old) do v[k] = x end
+    old.moved = now
+    vh.store.set(name, old)
+    return v
+  end
+  local v = kept("points")
+  my.points, my.last, my.course, my.paid = math.max(0, math.min(99, tonumber(v.points) or 0)), tonumber(v.last), type(v.course) == "table" and v.course or nil, v.paid == true or nil
+  -- So many days nobody played this one: the day by which the court wants the course waited as long, and so did the clean days.
+  local today = S.day()
+  local away = tonumber(v.on) and today - v.on or 0
+  if away > 0 and away < 2000 then
+    if my.course and tonumber(my.course.till) then my.course.till = my.course.till + away end
+    if my.last then my.last = my.last + away end
+  end
+  my.on = today
+  saveMy()
+  style.turn(now, kept("style"))
+end
 local function newDay()                           -- once a day of the game
   local today = S.day()
   if dayDone == today then return end
   dayDone = today
+  if my.on ~= today then my.on = today; saveMy() end
   if my.last and my.last > today then my.last = today end      -- an older save was loaded
   my.last = my.last or today
   if today - my.last >= 7 then
@@ -267,9 +345,11 @@ local function newDay()                           -- once a day of the game
   if my.course and today > (tonumber(my.course.till) or 0) then
     my.course = nil
     saveMy()
-    local fine = S.cost(400)
-    if hasEconomy() then vh.emit("bill", {from = "Court", what = "course not taken", amount = fine, kind = "fine"}) elseif (vh.bank() or 0) >= fine then vh.bank_take(fine) end
-    vh.notify("Traffic rules: you did not take the course in time. $" .. fine)
+    local fine, how = S.cost(400), nil
+    if hasEconomy() then bill("Court", fine, "course not taken"); how = "$" .. fine .. " more on your bills"
+    elseif (vh.bank() or 0) >= fine and vh.bank_take(fine, "A course not taken") or (vh.cash() or 0) >= fine and vh.cash_take(fine, "A course not taken") then spent(fine, "a course not taken"); how = "$" .. fine .. " are gone for it"
+    else addPoints(2, "a course not taken"); how = "You have no money for the fine, so it is two points" end
+    vh.notify("Traffic rules: you did not take the course in time. " .. how)
   end
   cameras.today(today)
   if cfg.cameras and #cameras.list > cameras.count() then
@@ -278,16 +358,21 @@ local function newDay()                           -- once a day of the game
   end
 end
 vh.every(1000, function()
-  if vh.paused() or not me() or inMission() then return end
+  if vh.paused() or not me() then return end
+  turn()
+  if inMission() then return end
   newDay()
-  for _, m in ipairs(cameras.due()) do letter(m) end
+  for _, m in ipairs(cameras.due(whose)) do letter(m) end
+  file.tick()
 end)
 
 -- ---------------------------------------------------------------------------------------------------- twice a second
 local nextTick, nextLine, nextTell = 0, 0, 0
+local untold                                      -- an offence between two tellings: a turn is over in one look, and every second one was never heard (until 2026-12-31)
 local course_left = 0                             -- seconds out of the car during a course
 local quiet, ticks = {}, 0                        -- counters that have been seen quiet; looks at a wheel so far
 local lastAt
+local lane = load(vh.read_file("lane.lua"), "=lane")()(vh, ID)      -- do you really drive against the lane
 local function tick(now)
   local dt = lastAt and math.min(1, (now - lastAt) / 1000) or 0
   lastAt = now
@@ -297,7 +382,8 @@ local function tick(now)
   car = car and car ~= 0 and car or nil
   driving = car ~= nil and n("VEHICLE::GET_PED_IN_VEHICLE_SEAT", car, -1) == ped
   if not driving then
-    limit, overSince, since = nil, nil, {}
+    limit, overSince, since, untold = nil, nil, {}, nil
+    lane.look(nil, now)
     style.rest()
     if style.course() then
       course_left = (course_left or 0) + dt
@@ -317,6 +403,7 @@ local function tick(now)
   local player = n("PLAYER::GET_PLAYER_INDEX")
   local fired
   ticks = ticks + 1
+  lane.look(car, now)
   for _, c in ipairs(COUNTERS) do
     local key = c[1]
     local v = read(c[2], player)
@@ -326,6 +413,9 @@ local function tick(now)
       vh.log(string.format("traffic-law: the counter read as '%s' has read under a second (%d ms) for the first 20 seconds at a wheel: not used until it has been quiet once", c[3], v))
     end
     local hot = now0 and quiet[key] == true and speed > 3
+    if key == "wrongway" then                       -- two witnesses: the counter alone is not enough (lane.lua)
+      if not hot then lane.calm() elseif not lane.against(car, now) then hot = false end
+    end
     if hot and not since[key] then
       since[key] = now
       counts[key] = (counts[key] or 0) + 1
@@ -335,30 +425,35 @@ local function tick(now)
     last[key] = v
     if hot and cfg["on_" .. key] and FINE[key] and now - since[key] >= c[4] then fired = fired or key end
   end
-  if not inMission() then
+  if inMission() then                             -- a mission: the course ends, no line of it stays on the screen, and nobody writes a ticket
+    if style.course() then style.stop(nil, "kept") end
+  else
     local p = n("ENTITY::GET_ENTITY_COORDS", ped, true)
     style.tick(now, dt, speed, overSince ~= nil)
     if style.course() then style.tickCourse(now, {speed = speed, limit = limit, allowed = allowed, pos = p, dt = dt, heading = n("ENTITY::GET_ENTITY_HEADING", car) or 0})
-    elseif p and (n("PLAYER::GET_PLAYER_WANTED_LEVEL", ped) or 0) == 0 then cameras.tick(now, p, speed, limit, allowed, function(what) return FINE[what] end) end
+    elseif p and (n("PLAYER::GET_PLAYER_WANTED_LEVEL", ped) or 0) == 0 then cameras.tick(now, p, speed, limit, allowed, function(what) return FINE[what] end, whose) end
     fired = fired or tickTurn(now, car)
   end
   if cfg.measure and now >= nextLine and speed > 3 then
     nextLine = now + 30000
     local parts = {}
     for _, c in ipairs(COUNTERS) do parts[#parts + 1] = c[1] .. " " .. tostring(last[c[1]]) end
+    parts[#parts + 1] = "lane: " .. select(2, lane.read(car, now))
     vh.log(string.format("traffic-law: road limit %s m/s (the game said %s), you drive %.1f, the limit used is %.1f; counters in ms: %s",
       road and string.format("%.1f", road) or "none", tostring(r), speed, limit, table.concat(parts, ", ")))
   end
+  untold = fired or untold
   if now >= nextTell then                           -- the limit is for everybody: Cruise control and others hear it, too
     nextTell = now + 1000
     vh.emit("road_limit", {limit = allowed, road = limit})      -- with the tolerance, and what the sign says
-    if fired and supreme() then vh.emit("traffic_offence", {what = fired}) end
+    if untold and supreme() then vh.emit("traffic_offence", {what = untold}) end
+    untold = nil
   end
   if supreme() then return end                      -- its officers deal with it
   local what = overSince and now - overSince >= 3000 and (speed > allowed * 1.35 and "fast" or "speed") or fired
   if not what and cfg.on_drunk and speed > 4 and (read("PED::_GET_PED_DRUNKNESS", ped) or 0) >= 0.4 then what = "drunk" end
-  if style.course() then return end               -- the course has its own way with mistakes
-  if what and not asked and now - lastTicket > 60000 and (n("PLAYER::GET_PLAYER_WANTED_LEVEL", ped) or 0) == 0 and copSees(ped) then
+  if style.course() or inMission() then return end      -- the course has its own way with mistakes; a mission is the game's own business
+  if what and not asked and now - lastTicket > 60000 and (n("PLAYER::GET_PLAYER_WANTED_LEVEL", ped) or 0) == 0 and copSees(ped, what == "speed" or what == "fast") then
     seen(ped, what, now)
     overSince = nil
   end
@@ -376,8 +471,15 @@ vh.on_frame(function()
     vh.draw_text(tostring(shown(limit)), at[2], at[3] + 0.022, 0.026, 0xFFFFFFFF, 1)
   end
 end)
-vh.on("player_spawned", function() overSince, since, asked, lastAt = nil, {}, nil, nil; style.stop(nil); cameras.hide() end)
-vh.on_stop(function() style.stop(nil); style.save(); cameras.hide() end)
+vh.on("player_spawned", function() overSince, since, asked, lastAt = nil, {}, nil, nil; style.stop(nil, "kept"); cameras.hide() end)
+vh.on_stop(function() style.stop(nil, "kept"); style.save(); cameras.hide() end)
+function file.changed()                           -- the tickets as papers on the phone
+  local list = {}
+  file.docs(list)
+  vh.emit("docs", {from = ID, list = list})
+end
+vh.on("docs_ask", file.changed)
+vh.on("doc_do", function(_, v) if type(v) == "table" and v.from == ID then file.doc(v) end end)
 local shownAt = nil
 vh.every(5000, function()                         -- the markers follow you
   local ped = me()
@@ -418,6 +520,8 @@ build = function()
   end
   page:toggle("Driving drunk", cfg.on_drunk, function(v) set("on_drunk", v) end)
   page:help("The game keeps count of these itself, and it knows when you are drunk. If a ticket names the wrong thing, switch that row off and send the log.")
+  page:toggle("The papers of the car", cfg.on_papers, function(v) set("on_papers", v) end)
+  page:help("With Economy: a ticket also names a car that is not registered ($100) or not insured ($150), once a day of the game. The plate tells them.")
   page:status("Counted this session", function()
     local parts = {}
     for _, c in ipairs(COUNTERS) do if (counts[c[1]] or 0) > 0 then parts[#parts + 1] = c[3]:lower() .. " " .. counts[c[1]] end end
@@ -430,6 +534,9 @@ build = function()
   page:toggle("The nearest cameras on the map", cfg.camera_map, function(v) set("camera_map", v); shownAt = nil end)
   page:help("Four of the fixed ones, in orange. The moving ones are never shown.")
   page:status("Letters on their way", function() return tostring(#cameras.letters) end)
+  file.rows(page)
+  page:toggle("Tickets can be objected to", cfg.object, function(v) set("object", v) end)
+  page:help("In testing. The points of a ticket wait until you accept it, until the next day is over, or until your objection is lost. Off: they count at once.")
   page:section("Points and how you drive")
   page:status("Your points", function() return tostring(points()) end)
   page:status("Without an offence", function() local d = math.max(0, S.day() - (my.last or S.day())); return d .. " of 7 days" end)
@@ -442,7 +549,7 @@ build = function()
   page:action("Leave the driving course", function() style.stop(nil) end)
   page:action("Try it: the course without fee and points", function() startCourse(true) end)
   page:toggle("Turning without an indicator", cfg.on_turn, function(v) set("on_turn", v) end)
-  page:help("In testing. The game does not say whether an indicator is on, so this counts only while another mod tells it.")
+  page:help("In testing. Give the indicators of Car care two keys: it tells when one is on. Without that part this does not count.")
   page:section("On the screen")
   page:toggle("Show the limit while driving", cfg.sign, function(v) set("sign", v) end)
   local places = {}

@@ -5,9 +5,11 @@
 --   words(text)      -> {[English] = translation}, faults         the file of a language beside the story
 --   walk(story)      -> {ends, steps, longest, stuck}              every way, with every mix of clues
 --   open(step, has)  -> the answers that are there now             has: set of clue names
+-- The same file lies in Cases and in Strange Leonida, which plays riddles with it; tests/culture_test.py keeps them equal.
+-- What a program sets: PLACES, the kinds of places there are; NAMED, the places that can be called by their name ("map Old Church").
 
 local M = {}
-local KINDS = {go = 1, talk = 1, follow = 1, search = 1, photo = 1, wait = 1, choose = 1, drive = 1, fight = 1, ["end"] = 1}
+local KINDS = {find = 1, go = 1, talk = 1, follow = 1, search = 1, photo = 1, wait = 1, choose = 1, drive = 1, fight = 1, ["end"] = 1}
 -- Who somebody is, by the models of the base list: all of them were seen in the game.
 M.LOOKS = {
   woman = {"a_f_x_aa_genpop_casual_mixed_mid_00", "a_f_y_aa_nightlife_casual_mixed_mid_00"}, man = {"a_m_y_aa_genpop_casual_mixed_mid_00"},
@@ -18,14 +20,18 @@ M.LOOKS = {
   street = {"a_m_y_aa_streetwear_casual_mixed_mid_00"}, crook = {"a_m_x_aa_criminalcity_casual_mixed_mid_00", "a_m_y_aa_streetwear_casual_mixed_mid_00"},
   passer = {},                                    -- somebody like the people in this street
 }
-local MOST = {file = 65536, steps = 60, text = 250, answer = 70, answers = 6, clue = 110, title = 40, name = 40, people = 8, places = 8, facts = 24, pay = 5000}
+local MOST = {file = 65536, steps = 60, text = 250, answer = 70, answers = 6, clue = 110, title = 40, name = 40, people = 8, places = 8, facts = 24, pay = 5000, hints = 3, marks = 4}
+local COMPASS = {north = 0, northeast = 45, east = 90, southeast = 135, south = 180, southwest = 225, west = 270, northwest = 315}
+M.COMPASS = COMPASS
 M.MOST = MOST
 -- the lines "word: value" of a step, and in which kinds of steps they may stand
 local FIELDS = {
-  next = {go = 1, follow = 1, search = 1, photo = 1, wait = 1, drive = 1}, seen = {follow = 1}, lost = {follow = 1, fight = 1}, won = {fight = 1}, failed = {drive = 1},
-  finds = {go = 1, follow = 1, search = 1, photo = 1, wait = 1, drive = 1, fight = 1}, pay = {["end"] = 1}, cost = {["end"] = 1}, deed = {["end"] = 1}, news = {["end"] = 1}, record = {["end"] = 1},
+  next = {find = 1, go = 1, follow = 1, search = 1, photo = 1, wait = 1, drive = 1}, seen = {follow = 1}, lost = {follow = 1, fight = 1}, won = {fight = 1}, failed = {drive = 1}, dead = {drive = 1},
+  hint = {find = 1}, hours = {find = 1}, facing = {find = 1}, only = {find = 1}, keep = {["end"] = 1},
+  finds = {find = 1, go = 1, follow = 1, search = 1, photo = 1, wait = 1, drive = 1, fight = 1}, pay = {["end"] = 1}, cost = {["end"] = 1}, deed = {["end"] = 1}, news = {["end"] = 1}, record = {["end"] = 1},
 }
-local NEEDS = {go = {"next"}, follow = {"next", "seen", "lost"}, search = {"next"}, photo = {"next"}, wait = {"next"}, drive = {"next", "failed"}, fight = {"won", "lost"}, talk = {}, choose = {}, ["end"] = {}}
+local ONLY = {foot = 1, rain = 1, boat = 1, unarmed = 1}      -- "only: foot, rain"
+local NEEDS = {find = {"next"}, go = {"next"}, follow = {"next", "seen", "lost"}, search = {"next"}, photo = {"next"}, wait = {"next"}, drive = {"next", "failed"}, fight = {"won", "lost"}, talk = {}, choose = {}, ["end"] = {}}
 
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 local function quote(s) return '"' .. (#s > 40 and s:sub(1, 37) .. "..." or s) .. '"' end
@@ -49,7 +55,7 @@ local function near(word, list)                   -- a likely slip of the pen: "
 end
 
 function M.read(text)
-  local faults, story = {}, {people = {}, places = {}, clues = {}, odds = {}, steps = {}, order = {}, texts = {}}
+  local faults, story = {}, {people = {}, places = {}, clues = {}, odds = {}, steps = {}, order = {}, texts = {}, known = {}, after = 0}
   local function bad(line, ...) faults[#faults + 1] = {line = line, text = string.format(...)} end
   if type(text) ~= "string" or text == "" then return nil, {{line = 0, text = "the file is empty or cannot be read"}} end
   if #text > MOST.file then return nil, {{line = 0, text = "the file is larger than 64 KB"}} end
@@ -105,7 +111,17 @@ function M.read(text)
       elseif kind == "place" then
         local kinds, from, to = rest:match("^([%a ]+),%s*(%d+)%s+to%s+(%d+)%s*m?$")
         from, to = tonumber(from), tonumber(to)
-        if not kinds then bad(no, "a place is written: place bar: bar food, 300 to 2500")
+        local map, x, y, z, shown = rest:match("^map%s+(.+)$"), rest:match("^at%s+(%-?[%d%.]+)%s+(%-?[%d%.]+)%s+(%-?[%d%.]+)%s*,%s*(.+)$")
+        if map or x then                          -- one place and no other: by its name on the map, or by its position
+          local fixed = map and M.NAMED and M.NAMED[map] or not map and {x = tonumber(x), y = tonumber(y), z = tonumber(z), name = shown}
+          if map and M.NAMED and not fixed then bad(no, "no place on the map is called %s%s", quote(map), near(map, M.NAMED))
+          elseif not map and not (fixed.x and fixed.y and fixed.z and math.abs(fixed.x) < 12000 and math.abs(fixed.y) < 12000) then bad(no, "that is not on the map: place hut: at -120.5 340 12, The hut") end
+          if story.places[name] then bad(no, 'the place "%s" is there twice', name) end
+          if not map then say(no, shown, MOST.name, "the name of the place") end
+          story.places[name] = {name = name, kinds = {}, from = 0, to = 20000, line = no, map = map, fixed = fixed or nil}
+          count.places = count.places + 1
+          if count.places > MOST.places then bad(no, "more than %d places", MOST.places) end
+        elseif not kinds then bad(no, "a place is written: place bar: bar food, 300 to 2500")
         elseif from >= to or to > 9000 then bad(no, "the distance goes from the smaller to the larger number, at most 9000 m")
         else
           local list = {}
@@ -118,6 +134,11 @@ function M.read(text)
           count.places = count.places + 1
           if count.places > MOST.places then bad(no, "more than %d places", MOST.places) end
         end
+      elseif kind == "known" then                 -- a mark another story left behind; the player may have it from the start
+        fact(no, name)
+        story.clues[name] = {text = say(no, rest, MOST.clue, "what is known"), line = no, known = true}
+        story.known[#story.known + 1] = name
+        if #story.known == MOST.marks + 1 then bad(no, "more than %d marks of other stories", MOST.marks) end
       elseif kind == "clue" then
         fact(no, name)
         story.clues[name] = {text = say(no, rest, MOST.clue, "the clue"), line = no}
@@ -128,23 +149,26 @@ function M.read(text)
       elseif word == "story" then story.title = say(no, value, MOST.title, "the title")
       elseif word == "about" then story.about = say(no, value, 120, "the sentence about the story")
       elseif word == "author" then story.author = value:sub(1, 60)
+      elseif word == "after" then
+        story.after = math.tointeger(tonumber(value)) or -1
+        if story.after < 0 or story.after > 40 then bad(no, "after is a whole number from 0 to 40: so many others have to be solved first") story.after = 0 end
       elseif word == "minutes" then
         story.minutes = tonumber(value)
         if not story.minutes or story.minutes < 1 or story.minutes > 60 then bad(no, "minutes is a number from 1 to 60") end
       elseif word == "call" then
         local who, t = value:match("^([%w_]+)%s*,%s*(.+)$")
         if not who then bad(no, "the call is written: call: rosa, I need your help.") else story.call = {who = who, text = say(no, t, MOST.text, "the call"), line = no} end
-      else bad(no, 'before the first step there are only story, about, author, minutes, call, person, place, clue and odd, not %s', quote(line)) end
+      else bad(no, 'before the first step there are only story, about, author, minutes, after, call, person, place, clue, known and odd, not %s', quote(line)) end
       goto on
     end
     if not step.kind then                         -- the first line of a step says what it is
       local words = {}
       for w in line:gmatch("[%w_]+") do words[#words + 1] = w end
       local kind = words[1] or ""
-      if not KINDS[kind] then bad(no, 'a step begins with go, talk, follow, search, photo, wait, choose, drive, fight or end, not with "%s"%s', kind, near(kind, KINDS)); kind = "?" end
+      if not KINDS[kind] then bad(no, 'a step begins with find, go, talk, follow, search, photo, wait, choose, drive, fight or end, not with "%s"%s', kind, near(kind, KINDS)); kind = "?" end
       step.kind, step.kindLine = kind, no
       local shape = {
-        go = "^go%s+([%w_]+)$", talk = "^talk%s+([%w_]+)%s+at%s+([%w_]+)$", follow = "^follow%s+([%w_]+)%s+at%s+([%w_]+)%s*,%s*(%d+)%s*m$", search = "^search%s+([%w_]+)$",
+        find = "^find%s+([%w_]+)%s*,%s*(%d+)%s*m(.*)$", go = "^go%s+([%w_]+)$", talk = "^talk%s+([%w_]+)%s+at%s+([%w_]+)$", follow = "^follow%s+([%w_]+)%s+at%s+([%w_]+)%s*,%s*(%d+)%s*m$", search = "^search%s+([%w_]+)$",
         photo = "^photo%s+([%w_]+)%s+at%s+([%w_]+)$", wait = "^wait%s+([%w_]+)%s*,%s*(%d+)%s*s$", choose = "^choose$", ["end"] = "^end$",
         fight = "^fight%s+(%d)%s+([%w_]+)%s+at%s+([%w_]+)$",
       }
@@ -152,11 +176,17 @@ function M.read(text)
       if shape[kind] then
         a, b, c = line:match(shape[kind])
         if not a then
-          bad(no, "this step is written: %s", ({go = "go bar", talk = "talk rosa at bar", follow = "follow nico at bar, 150 m", search = "search bar", photo = "photo nico at bar",
+          bad(no, "this step is written: %s", ({find = "find church, 25 m", go = "go bar", talk = "talk rosa at bar", follow = "follow nico at bar, 150 m", search = "search bar", photo = "photo nico at bar",
             wait = "wait home, 40 s", choose = "choose", ["end"] = "end", fight = "fight 2 nico at bar"})[kind])
         end
       end
-      if kind == "go" or kind == "search" then step.place = a
+      if kind == "find" then
+        step.place, step.metres = a, tonumber(b)
+        step.stay = tonumber((c or ""):match("^%s*,%s*stay%s+(%d+)%s*s$"))
+        if a and c ~= "" and not step.stay then bad(no, "behind the metres there may only be the seconds to stay: find church, 25 m, stay 10 s") end
+        if step.metres and (step.metres < 8 or step.metres > 150) then bad(no, "a place is found from 8 to 150 m away") end
+        if step.stay and (step.stay < 1 or step.stay > 120) then bad(no, "stay 1 to 120 seconds") end
+      elseif kind == "go" or kind == "search" then step.place = a
       elseif kind == "talk" or kind == "photo" then step.who, step.place = a, b
       elseif kind == "follow" then
         step.who, step.place, step.metres = a, b, tonumber(c)
@@ -207,7 +237,23 @@ function M.read(text)
         flush()
         if step.kind == "?" then step[word] = value      -- the wrong word above is fault enough
         elseif not FIELDS[word][step.kind] then bad(no, '"%s" has no place in the step "%s"', word, step.kind)
+        elseif word == "hint" then
+          step.hint = step.hint or {}
+          step.hint[#step.hint + 1] = say(no, value, MOST.text, "the hint")
+          if #step.hint == MOST.hints + 1 then bad(no, "more than %d hints", MOST.hints) end
         elseif step[word] ~= nil then bad(no, '"%s" is there twice in this step', word)
+        elseif word == "hours" then
+          local a, b = value:match("^(%d+)%s+to%s+(%d+)$")
+          a, b = tonumber(a), tonumber(b)
+          step.hours = {a or 0, b or 24}
+          if not a or a > 24 or b > 24 or a == b then bad(no, "hours are written: hours: 22 to 4") end
+        elseif word == "facing" then
+          step.facing = COMPASS[value]
+          if not step.facing then bad(no, 'nobody can look "%s": north, northeast, east, southeast, south, southwest, west or northwest', value) end
+        elseif word == "only" then
+          step.only = {}
+          for w in value:gmatch("%a+") do step.only[w] = true if not ONLY[w] then bad(no, 'only can be foot, boat, rain and unarmed, not "%s"', w) end end
+          if step.only.foot and step.only.boat then bad(no, "on foot or in a boat, not both") end
         elseif word == "pay" or word == "cost" then
           step[word] = math.tointeger(tonumber(value))
           if not step[word] or step[word] < 1 or step[word] > MOST.pay then bad(no, "%s is a whole number from 1 to %d", word, MOST.pay) end
@@ -248,7 +294,7 @@ function M.read(text)
     if s.who and not story.people[s.who] and not (s.kind == "photo" and s.who == "place") then bad(line, 'nobody is called "%s"%s', s.who, near(s.who, story.people)) end
     if s.kind and s.kind ~= "?" and not s.text then bad(line, 'the step "%s" says nothing: write what the player reads', s.label) end
     for _, k in ipairs(NEEDS[s.kind] or {}) do if not s[k] then bad(line, 'the step "%s" needs a line "%s:"', s.label, k) end end
-    for _, k in ipairs({"next", "seen", "lost", "won", "failed"}) do target(line, s[k]) end
+    for _, k in ipairs({"next", "seen", "lost", "won", "failed", "dead"}) do target(line, s[k]) end
     if s.finds then if not story.clues[s.finds] then bad(line, 'there is no clue "%s"', s.finds) else given[s.finds] = true end end
     if s.kind == "talk" or s.kind == "choose" then
       local free = false
@@ -264,7 +310,7 @@ function M.read(text)
     for name in (s.text or ""):gmatch("{([^}]*)}") do if not story.places[name] then bad(s.textLine, "{%s} is no place of this story", name) end end
   end
   for _, s in ipairs(story.order) do if s.kind == "?" and s.finds then given[s.finds] = true end end
-  for name, c in pairs(story.clues) do if not given[name] then bad(c.line, 'nobody ever finds the clue "%s"', name) end end
+  for name, c in pairs(story.clues) do if not given[name] and not c.known then bad(c.line, 'nobody ever finds the clue "%s"', name) end end
   if #faults == 0 then                            -- only a story that holds together can be walked
     local w = M.walk(story)
     for _, s in ipairs(story.order) do
@@ -304,14 +350,19 @@ function M.ways(step, has)                        -- {{go, gives = {clue, ...}},
     return out
   end
   local out = {{go = step.next or step.won, gives = {step.finds}}}
-  for _, k in ipairs({"seen", "lost", "failed"}) do if step[k] then out[#out + 1] = {go = step[k], gives = {}} end end
+  for _, k in ipairs({"seen", "lost", "failed", "dead"}) do if step[k] then out[#out + 1] = {go = step[k], gives = {}} end end
   return out
 end
 function M.walk(story)
   local out = {ends = {}, steps = {}, stuck = {}, longest = 0, states = 0}
   local function key(label, has) local l = {}; for k in pairs(has) do l[#l + 1] = k end; table.sort(l); return label .. "|" .. table.concat(l, ",") end
-  local first = {label = story.order[1].label, has = {}, far = 1}
-  local list, seen, from = {first}, {[key(first.label, {})] = first}, {}      -- from: key -> the keys that lead to it
+  local list, seen, from = {}, {}, {}             -- from: key -> the keys that lead to it
+  for mix = 0, 2 ^ #story.known - 1 do            -- with every mix of what may be known from before
+    local first = {label = story.order[1].label, has = {}, far = 1}
+    for i, name in ipairs(story.known) do if mix // 2 ^ (i - 1) % 2 == 1 then M.add(story, first.has, name) end end
+    local k = key(first.label, first.has)
+    if not seen[k] then list[#list + 1] = first; seen[k] = first end
+  end
   local at = 1
   while list[at] do
     local s = list[at]

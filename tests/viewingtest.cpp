@@ -28,7 +28,7 @@ namespace {
 
 VincoHook g_table;
 constexpr Entity kYou{1, 0x100}, kCar{2, 0x200}, kOther{3, 0x300}, kOthersCar{4, 0x400}, kStranger{5, 0x500}, kPlayer{6, 0x600};
-constexpr uint64_t kNoShots = 0x2A060376D68F6D60ull;
+constexpr uint64_t kNoShots = 0xF863094301664992ull;
 
 struct Camera {
     uint32_t type = 0;
@@ -76,6 +76,12 @@ struct World {
     std::vector<uint64_t> order, askedPlayer;
     std::map<uint64_t, bool> missing, faulty;
     uint32_t blocked = 0;
+    float pace = 1.f;  // of the world
+    int paces = 0;     // how often it was set
+    int travels = 0, travelMs = 0, puts = 0;  // SET_CAM_PARAMS, how long, and how often a camera was put somewhere
+    bool travelArgs = true;
+    host::Away away = host::Away::no;
+    int mission = 0;
 } g;
 
 // What the menu checks at its start (menu/used_natives.inc): everything that is called has to be in it.
@@ -137,7 +143,10 @@ int native(uint64_t id, const uint64_t* c, int, uint64_t* r, uint32_t* fault) {
     case 0x2802AEBAB1981F49ull: g.cameras.erase(static_cast<int>(c[0])); break;
     case 0x89B028FBEAC52BA8ull: answer(r, camera() != nullptr); break;
     case 0x3AC92C60BBEA0759ull: answer(r, camera() && camera() == shownCamera()); break;
-    case 0x611B6219061182BEull: if (Camera* k = camera()) k->at = vector(c + 1); break;
+    case 0x611B6219061182BEull: if (Camera* k = camera()) k->at = vector(c + 1), ++g.puts; break;
+    case 0x47C2B2F55B844000ull:  // there at once: the way is the game's
+        if (Camera* k = camera()) k->at = vector(c + 1), k->turn = vector(c + 3), k->lens = number(c[5]), g.travelMs = static_cast<int>(c[6]), ++g.travels;
+        break;
     case 0xF52878E69C20597Eull: if (Camera* k = camera()) k->turn = vector(c + 1); break;
     case 0x77262BD6D89991A6ull: if (Camera* k = camera()) k->lens = number(c[1]); break;
     case 0xF467A691A6ACDFDFull: give(r, g.eye); break;
@@ -180,9 +189,10 @@ int native(uint64_t id, const uint64_t* c, int, uint64_t* r, uint32_t* fault) {
         g.order.push_back(g.deleted.b + 1);
         break;
     case 0xCCC0F63B0EA170A2ull: g.pushed = {c[0], c[1]}, g.force = vector(c + 3); break;
+    case 0xAF7AB7A9697D509Full: g.pace = number(c[0]), ++g.paces; break;
     case 0x2E86A683986BCAC8ull: ++g.bolts, g.effect = vector(c); break;
     case 0x26A8372BB81C7A4Full: r[0] = 0; break;
-    case 0x2A060376D68F6D60ull: g.noShots += c[1] == 1; break;
+    case kNoShots: g.noShots += static_cast<uint32_t>(c[1]) == 0x07CE1E61u && c[2] == 1; break;
     default: printf("a native the test does not know: 0x%016llX\n", static_cast<unsigned long long>(id)); return VINCO_CALL_UNKNOWN;
     }
     return VINCO_CALL_DONE;
@@ -208,6 +218,8 @@ void stopFlying() { g.flying = false; }
 bool playing() { return g.playing; }
 bool menuOpen() { return g.menu; }
 bool gameIsSaving() { return false; }
+Away away() { return g.away; }
+int mission() { return g.mission; }
 bool cameraTaken() { return g.taken; }
 bool keyHeld(int vk) { return g.keys[vk]; }
 bool nativeExists(uint64_t id) { return !g.missing.count(id); }
@@ -557,6 +569,226 @@ void freeCamera() {
     check("ghost: not there either, no row is touched", view::ghostOn(g_now).outcome == Outcome::notHere && g.rowsSet == 0 && !view::ghostRuns());
 }
 
+// ---- The camera of a mod ----------------------------------------------------------------------------------------------
+void lentCamera() {
+    fresh();
+    g.flying = true;
+    view::Lend lend;
+    lend.whose = "home", lend.from = {{0, 0, 2}, 0.f, 0.f, 60.f}, lend.middle = {0, 0, 2}, lend.reach = 5, lend.speed = 2;
+    view::Lent now;
+    const auto ask = [&](int count, uint64_t ms = 100) {  // the mod asks in each tick
+        for (int i = 0; i < count; ++i) view::lendCamera(lend, g_now, static_cast<uint32_t>(ms), &now), tick();
+    };
+    check("lent: on, and you stand still", view::lendCamera(lend, g_now, 100, &now).ok() && view::cameraLent() && view::freeCameraRuns() && !g.flying && g.still[kYou.b]);
+    const Camera& c = g.cameras.begin()->second;
+    check("lent: starts where the mod says", g.script && near3(c.at, {0, 0, 2}) && c.lens == 60.f && !now.shown);
+    ask(50);
+    check("lent: it is told that the camera is seen, and the player nothing", now.shown && g.notes.empty(), g.notes);
+    g.keys['W'] = true, ask(100);
+    check("lent: as fast as the mod wants", near3(now.eye.at, {0, 2, 2}, 0.05f), say(now.eye.at));
+    ask(1000);
+    check("lent: and not further than it wants", near3(now.eye.at, {0, 5, 2}, 0.03f), say(now.eye.at));
+    check("lent: the keys do not reach the game", (g.blocked & VINCO_BLOCK_KEYBOARD) != 0);
+    g.keys.clear();
+    for (const int vk : {static_cast<int>(VK_CONTROL), static_cast<int>('X'), static_cast<int>('Z'), static_cast<int>('E'), VK_GAMEPAD_DPAD_UP, VK_GAMEPAD_DPAD_LEFT}) g.keys[vk] = true;
+    const view::Eye before = now.eye;
+    ask(50);
+    check("lent: these keys are the mod's", near3(now.eye.at, before.at) && now.eye.lens == before.lens, say(now.eye.at));
+    g.keys.clear(), g.keys['S'] = true, lend.move = false, ask(50);
+    check("lent: it can be told to stay", near3(now.eye.at, before.at));
+    g.keys.clear(), lend.move = true, lend.turn = false;
+    ask(2), g.turn = {0.1f, 0, 0.3f}, ask(1), view::lendCamera(lend, g_now, 100, &now);
+    check("lent: what the mouse turned goes to the mod instead", near2(now.turnedYaw, 0.3f) && near2(now.turnedPitch, 0.1f) && near2(now.eye.yaw, 0.f), std::to_string(now.turnedYaw));
+    view::lendCamera(lend, g_now, 100, &now);
+    check("lent: once", now.turnedYaw == 0.f);
+    lend.turn = true, g.turn = {0.1f, 0, 0.5f}, ask(2);
+    check("lent: else it turns the camera", near2(now.eye.yaw, 0.2f) || near2(view::held().thing.valid() ? c.turn.z : 9.f, 0.2f), std::to_string(c.turn.z));
+    view::Lend other = lend;
+    other.whose = "somebody";
+    check("lent: to one at a time", !view::lendCamera(other, g_now, 100, &now).ok());
+    view::lentCameraBack("somebody");
+    check("lent: only who has it gives it back", view::cameraLent());
+    ticks(11);
+    check("lent: it ends when nobody asks any more", !view::freeCameraRuns() && g.cameras.empty() && !g.script && !g.focused && !g.still[kYou.b] && g.notes.empty(), g.notes);
+    view::lendCamera(lend, g_now, 1000, &now), view::lentCameraBack("home");
+    check("lent: or at once", !view::freeCameraRuns() && !g.still[kYou.b] && g.cameras.empty());
+
+    fresh();
+    view::freeCameraOn(g_now);
+    check("lent: not while Freecam is on", !view::lendCamera(lend, g_now, 100, &now).ok() && !view::cameraLent() && view::freeCameraRuns());
+    view::freeCameraOff("off");
+    g.taken = true;
+    check("lent: nor another camera of ours", !view::lendCamera(lend, g_now, 100, &now).ok() && g.cameras.empty() && !g.still[kYou.b]);
+    g.taken = false;
+    view::lendCamera(lend, g_now, 100, &now);
+    check("lent: the player's own row goes first", view::freeCameraOn(g_now).ok() && !view::cameraLent() && view::freeCameraRuns() && g.cameras.size() == 1);
+
+    fresh();
+    g.shown[type(0)] = g.shown[type(1)] = false, g.lens = 100, lend.from.lens = 60;
+    view::lendCamera(lend, g_now, 100, &now), g.lens = 50;
+    for (int i = 0; i < 120 && view::cameraLent(); ++i) view::lendCamera(lend, g_now, 100, &now), tick();
+    check("lent: no camera is shown: it ends, and nobody flies themselves", !view::freeCameraRuns() && g.cameras.empty() && !g.soft[kYou.b] && !g.still[kYou.b] && !g.script);
+
+    fresh();
+    lend.move = lend.turn = true;
+    view::lendCamera(lend, g_now, 100, &now), g.dead = true, tick();
+    check("lent: ends when you die, and does not start then", !view::freeCameraRuns() && !g.still[kYou.b] && !view::lendCamera(lend, g_now, 100, &now).ok());
+    const view::Eye cut = view::keptNear({{30, 40, 0}, 0, 0, 50}, {0, 0, 0}, 5);
+    check("lent: cut to the edge, inside untouched", near3(cut.at, {3, 4, 0}) && near3(view::keptNear({{1, 1, 1}, 0, 0, 50}, {0, 0, 0}, 5).at, {1, 1, 1}));
+}
+
+// ---- The camera of a mod along a ride (the way itself: filmtest) ---------------------------------------------------------
+void ridingCamera() {
+    namespace film = vinco::film;
+    const auto at = [](float x, float y, int ms, float lens = 50.f, float world = 1.f) {
+        film::Point p;
+        p.at = {x, y, 2}, p.ms = ms, p.lens = lens, p.world = world;
+        return p;
+    };
+    view::Play play;
+    play.whose = "film", play.ride.soft = false, play.ride.points = {at(0, 0, 1000, 60), at(0, 10, 1000, 60, 0.5f), at(0, 20, 1000, 40)};
+    view::Playing now;
+    const auto ask = [&](int count) {
+        for (int i = 0; i < count; ++i) view::playOn("film", g_now, 100, &now), tick();
+    };
+    fresh();
+    check("ride: starts at its first point", view::playCamera(play, g_now, 100, &now).ok() && view::cameraLent() && near3(now.eye.at, {0, 0, 2}) && now.total == 2000 && !now.shown && !now.done);
+    check("ride: neither quiet nor barred unless asked for", !view::quietRide() && view::rideShows() == vinco::film::Shows::asItIs && view::rideBars() == 0.f);
+    const auto cam = [] { return g.cameras.empty() ? Camera{} : g.cameras.begin()->second; };
+    ask(5);
+    check("ride: its time stands until the camera is seen", now.at == 0 && !now.shown && near3(cam().at, {0, 0, 2}));
+    ask(400);
+    check("ride: it goes to the last point and stands there", now.shown && now.done && now.at == 2000 && near3(cam().at, {0, 20, 2}, 0.01f) && near2(cam().lens, 40.f), say(cam().at));
+    check("ride: the pace of the world went along", g.paces > 50 && view::worldPaced() && near2(g.pace, 1.f), std::to_string(g.pace));
+    check("ride: the player stands still, the keys do not reach the game, no word", g.still[kYou.b] && (g.blocked & VINCO_BLOCK_KEYBOARD) && g.notes.empty(), g.notes);
+    view::lentCameraBack("film");
+    check("ride: all back", !view::freeCameraRuns() && g.cameras.empty() && !g.script && !g.still[kYou.b] && g.pace == 1.f && !view::worldPaced());
+
+    // from a point, after a wait, quiet; a hitch is no leap; keys do not steer it
+    fresh();
+    play.from = 1, play.wait = 200, play.shows = vinco::film::Shows::nothing, play.bars = 2.39f;
+    view::playCamera(play, g_now, 100, &now), ask(1);
+    check("ride: from the second point, quiet and barred", now.at == 1000 && view::quietRide() && view::rideBars() == 2.39f && near2(g.pace, 0.5f));
+    for (int i = 0; i < 100 && !now.shown; ++i) ask(1);
+    ask(10);
+    check("ride: it waits at its start", now.shown && now.at == 1000);
+    ask(30);
+    const int before = now.at;
+    view::playOn("film", g_now, 1000, &now), tick({}, 800), view::playOn("film", g_now, 100, &now);
+    check("ride: a hitch of the game is no leap", now.at > before && now.at <= before + 120, std::to_string(now.at - before));
+    g.keys['W'] = true, ask(200);
+    check("ride: no key steers it", now.done && near3(cam().at, {0, 20, 2}, 0.01f), say(cam().at));
+    // steered again by the same mod: from where it is, without a cut
+    view::Lend lend;
+    lend.whose = "film", lend.middle = {0, 0, 2}, lend.reach = 50, lend.from = {{0, 3, 2}, 0.f, 0.f, 70.f}, lend.move = false;
+    g.keys.clear();
+    view::Lent held;
+    check("ride: the mod steers again, from there", view::lendCamera(lend, g_now, 100, &held).ok() && near3(held.eye.at, {0, 20, 2}, 0.01f) && held.shown && !view::quietRide() && view::rideBars() == 0.f && g.pace == 1.f && g.cameras.size() == 1);
+    lend.jump = true, view::lendCamera(lend, g_now, 100, &held), tick();
+    check("lent: a jump, and the lens goes along", near3(held.eye.at, {0, 3, 2}) && near3(g.cameras.begin()->second.at, {0, 3, 2}, 0.01f) && near2(g.cameras.begin()->second.lens, 70.f));
+    for (const auto shows : {vinco::film::Shows::displays, vinco::film::Shows::all}) {
+        play.shows = shows;
+        view::playCamera(play, g_now, 100, &now);
+        check("ride: one that keeps displays is not a quiet one", view::rideShows() == shows && !view::quietRide());
+    }
+    view::lendCamera(lend, g_now, 100, &held);
+    check("ride: nothing of it is left when the mod steers", view::rideShows() == vinco::film::Shows::asItIs);
+    check("ride: over the camera it holds, seen at once", view::playCamera(play, g_now, 100, &now).ok() && now.shown && g.cameras.size() == 1);
+    view::lentCameraBack({});
+
+    // what ends it
+    const auto ends = [&](const char* name, const char* why, auto disturb) {
+        fresh();
+        play.wait = play.from = 0;
+        view::playCamera(play, g_now, 1000, &now), tick();
+        disturb();
+        for (int i = 0; i < 12 && view::freeCameraRuns(); ++i) tick();
+        view::Playing none;
+        const vinco::Answer a = view::playOn("film", g_now, 100, &none);
+        check(std::string("ride: ends with ") + name, !view::freeCameraRuns() && !view::quietRide() && !view::worldPaced() && view::rideBars() == 0.f && g.pace == 1.f && !g.still[kYou.b] && !a.ok() && (!*why || a.text == why), a.text);
+    };
+    ends("a mission", "a mission", [] { g.mission = 1; });
+    ends("a game that does not say", "a mission", [] { g.mission = -1; });
+    ends("a load", "a load", [] { g.away = host::Away::loading; });
+    ends("your death", "", [] { g.dead = true; });
+    ends("the row Freecam", "", [] { view::freeCameraOn(g_now), view::freeCameraOff("off"); });
+
+    // refusals
+    fresh();
+    g.mission = 1;
+    check("ride: not in a mission", !view::playCamera(play, g_now, 100, &now).ok() && g.cameras.empty() && !g.still[kYou.b]);
+    g.mission = 0;
+    view::Play bad = play;
+    bad.ride.points[2].at.x = 5000;
+    check("ride: nothing far away", view::playCamera(bad, g_now, 100, &now).text == "too far away" && g.cameras.empty());
+    check("ride: none runs", !view::playOn("film", g_now, 100, &now).ok());
+    lend.whose = "somebody", view::lendCamera(lend, g_now, 100, &held);
+    check("ride: not over the camera of another mod", !view::playCamera(play, g_now, 100, &now).ok() && view::cameraLent());
+    view::lentCameraBack({});
+    for (auto& p : play.ride.points) p.world = 1.f;
+    g.paces = 0, view::playCamera(play, g_now, 100, &now), ask(60), view::lentCameraBack("film");
+    check("ride: hardly begun, and in pieces already", g.travels > 0);
+
+    // A curve and a gentle start: the game goes along in short lines
+    for (const bool soft : {false, true}) {
+        const std::string name = soft ? "ride, gentle: " : "ride, three points: ";
+        fresh();
+        play.wait = play.from = 0, play.ride.soft = soft;
+        view::playCamera(play, g_now, 100, &now);
+        for (int i = 0; i < 100 && !g.travels; ++i) ask(1);
+        const int first = g.puts;
+        bool brief = true, forward = true;
+        float y = 0.f;
+        for (int i = 0; i < 400 && !now.done; ++i) ask(1), brief = brief && g.travelMs >= 1 && g.travelMs <= 320, forward = forward && cam().at.y >= y - 0.001f, y = cam().at.y;
+        check(name + "the game has it, a quarter of a second at a time", now.done && g.travels >= 6 && g.travels <= 9 && brief, std::to_string(g.travels));
+        check(name + "always forward, to the last point, and the menu puts it nowhere", forward && g.puts == first && near3(cam().at, {0, 20, 2}, 0.01f) && near2(cam().lens, 40.f), say(cam().at));
+        view::lentCameraBack("film");
+    }
+    play.ride.soft = false;
+    fresh();
+    play.ride.points[0].yaw = 2.8f, play.ride.points[1].yaw = 3.4f, play.ride.points[2].yaw = 4.0f;
+    view::playCamera(play, g_now, 100, &now), ask(20);
+    const int beforeSouth = g.puts;
+    bool small = true;
+    for (int i = 0; i < 400 && !now.done; ++i) ask(1), small = small && std::fabs(cam().turn.z) < 4.1f;
+    check("ride: over the south the menu puts it, then the game has it again", now.done && g.puts > beforeSouth && g.puts < beforeSouth + 60 && g.travels > 4 && small && near2(cam().turn.z, 4.0f - 6.2831853f),
+          std::to_string(g.puts - beforeSouth) + ", " + std::to_string(g.travels) + ", " + std::to_string(cam().turn.z));
+    view::lentCameraBack("film");
+    fresh();
+    for (auto& p : play.ride.points) p.yaw = 0.f;
+    play.ride.points[1].world = 0.5f, view::playCamera(play, g_now, 100, &now), ask(400);
+    check("ride: a slow world stays with the menu", now.done && g.travels == 0);
+    view::lentCameraBack("film");
+    fresh();
+    play.ride.points[1].world = 1.f, play.ride.hand = 0.5f, view::playCamera(play, g_now, 100, &now), ask(400);
+    check("ride: so does a camera held by hand", now.done && g.travels == 0);
+    view::lentCameraBack("film"), play.ride.hand = 0.f;
+
+    // Two points at one speed: the game goes along by itself
+    fresh();
+    play.wait = play.from = 0, play.ride.points = {at(0, 0, 2000, 60), at(0, 10, 1000, 40)};
+    view::playCamera(play, g_now, 100, &now);
+    for (int i = 0; i < 100 && !g.travels; ++i) ask(1);
+    const int puts = g.puts;
+    check("ride: the game takes it to the last point, in the time that is left", g.travels == 1 && near3(cam().at, {0, 10, 2}) && near2(cam().lens, 40.f) && g.travelMs > 1900 && g.travelMs <= 2000, std::to_string(g.travelMs));
+    ask(20);
+    check("ride: and the mod hears where it is", now.at > 0 && !now.done && now.eye.at.y > 0.f && now.eye.at.y < 10.f, say(now.eye.at));
+    ask(300);
+    check("ride: nobody puts it anywhere meanwhile or afterwards", now.done && g.travels == 1 && g.puts == puts);
+    lend.whose = "film", lend.jump = false;
+    check("ride: steered again from there, with a camera of its own", view::lendCamera(lend, g_now, 100, &held).ok() && near3(held.eye.at, {0, 10, 2}, 0.01f) && g.cameras.size() == 1);
+    view::lentCameraBack({});
+    fresh();
+    g.missing[0x47C2B2F55B844000ull] = true;
+    view::playCamera(play, g_now, 100, &now), ask(400);
+    check("ride: a game without it: the menu puts the camera", now.done && g.travels == 0 && near3(cam().at, {0, 10, 2}, 0.01f), say(cam().at));
+    view::lentCameraBack({});
+    fresh();
+    for (auto& p : play.ride.points) p.world = 1.f;
+    g.paces = 0, view::playCamera(play, g_now, 100, &now), ask(60), view::lentCameraBack("film");
+    check("ride: the pace is not touched when no point asks for it", g.paces == 0);
+}
+
 // ---- Ghost ------------------------------------------------------------------------------------------------------------
 void ghost() {
     const auto all = [](const host::OwnRows& r) { return r.still && r.unseen && r.police && r.everyone; };
@@ -798,6 +1030,8 @@ int main() {
     impacts();
     arithmetic();
     freeCamera();
+    lentCamera();
+    ridingCamera();
     ghost();
     wideView();
     lens();

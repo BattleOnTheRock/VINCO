@@ -12,10 +12,13 @@
 --   looks       dirty or bloody (Needs, event "body"): less pay, and people make way for blood
 --   choices     a panel asks: hand the mugger the money, give the stranger a meal, keep the wallet
 --   coming back whom you helped or caught looks for you a day or two later (back.lua, with stage.lua)
+--   panic       somebody runs away from danger, and a few around them run too (panic.lua). In testing
+--   clips       somebody may film what you do, and for some days people know you from it (film.lua). In testing
 --   ranks       jobs for a gang and a rank there, and two gangs that clash (ranks.lua): two switches, both off when you start
+--   you there   call the police, see to it yourself or walk on; a robbery can be reported (civil.lua). In testing
 -- Rewards go through the game's own pay-in (vh.cash_add). Events to other mods: "reputation" {value}, "area_name" {area, value,
--- known}, "deed", "offence", "income", "event_running" {id}; from other mods: "deed" {points, seen, area}. Traffic events are in
--- City traffic.
+-- known}, "deed", "offence", "income", "event_running" {id, kind, at, who}, "event_given"; from other mods: "event_take"
+-- (Police duty), "deed" {points, seen, area}. Traffic events are in City traffic.
 
 local ID = "street-life"
 local ALL = {                                    -- id, name, what to do
@@ -55,21 +58,15 @@ local function onFoot(p) return n("PED::IS_PED_ON_FOOT", p) or not (carOf(p) or 
 local function wanted(p) return n("PLAYER::GET_PLAYER_WANTED_LEVEL", p) > 0 end
 local function money(low, high) return math.random(low, high) end
 local S = load(vh.read_file("stage.lua"), "=stage-street")()(vh, ID)
-local function stolen(sum) vh.emit("untaxed", {amount = -sum, what = "stolen"}); vh.emit("expense", {from = ID, what = "stolen from you", sum = sum, kind = "lost", free = true}) end      -- no purchase: no sales tax on it
-local function income(what, sum, kind) vh.emit("income", {from = ID, what = what, sum = sum, kind = kind}) end      -- every dollar we pay you
+local whose = load(vh.read_file("whose.lua"), "=street-whose")()(vh)
+local function busyStory() return vh.has("mission") and vh.mission() ~= false end      -- nil: it cannot be told, so it counts as one
+local function stolen(sum) vh.emit("untaxed", {amount = -sum, what = "stolen", t = S.minute()}); vh.emit("expense", {from = ID, what = "stolen from you", sum = sum, kind = "lost", free = true, t = S.minute()}) end      -- no purchase: no sales tax on it
+local function income(what, sum, kind) vh.emit("income", {from = ID, what = what, sum = sum, kind = kind, t = S.minute()}) end      -- every dollar we pay you
 
-local copModel = {}                              -- model key -> is it a police model
-local function isCop(p)
-  local key = vh.model_key(p)
-  if key == nil then return false end
-  if copModel[key] == nil then
-    local name = string.lower(vh.model_name(key) or "")
-    copModel[key] = not name:find("dispatch") and (name:find("police") ~= nil or name:find("copsc") ~= nil or name:find("mmcops") ~= nil)
-  end
-  return copModel[key]
-end
+local isCop = load(vh.read_file("police.lua"), "=police")()(vh)      -- by the model and by the group COP
 
-local name = vh.store.get("name", {value = 50, streak = 0, best = 0})
+local function stranger() return {value = 50, streak = 0, best = 0} end
+local name = whose.get("name", stranger)         -- Jason and Lucia have a name of their own each
 local TITLES = {{85, "Loved"}, {65, "Respected"}, {40, "Unknown"}, {20, "Disliked"}, {0, "Feared"}}
 local function title() for _, t in ipairs(TITLES) do if name.value >= t[1] then return t[2] end end end
 local looks = {look = 100, blood = 0, at = -99999}  -- from Needs
@@ -81,13 +78,23 @@ local function bonus()                           -- with Reputation off: as for 
 end
 local nameBefore = name.value
 local areas = load(vh.read_file("areas.lua"), "=street-areas")()({vh = vh, S = S, name = function() return name end,
-  before = function(v) if v then nameBefore = v end return nameBefore end})
+  before = function(v) if v then nameBefore = v end return nameBefore end,
+  get = whose.get, set = whose.set})
 local function tellName()                        -- the same number twice: older mods hear "reputation"
   local value = cfg.reputation and name.value or 50
-  vh.emit("reputation", {value = value})
+  vh.emit("reputation", {value = value, who = whose.now()})
   vh.emit("area_name", {area = areas.here(), value = value, known = cfg.reputation and areas.known() or false})
 end
-local function saveName() areas.changed(); vh.store.set("name", name); tellName() end
+local function saveName() areas.changed(); whose.set("name", name); tellName() end
+local turned = {}                                -- what else is loaded anew when the other one of the two is played
+whose.turn(function(who, was)
+  name = whose.get("name", stranger)
+  areas.turn()
+  nameBefore = name.value
+  for _, fn in ipairs(turned) do fn() end
+  vh.log("street-life: now the name of " .. who .. ", before that of " .. tostring(was) .. ", " .. name.value .. " of 100")
+  tellName()
+end)
 -- Honest work of the other built-in mods is seen, too (City jobs, Police duty, Courier, Taxi). One that tells of the same thing with
 -- a deed of its own within a second counts once.
 local HONEST = {city_job_done = {3, "city-jobs"}, police_arrest = {2, "police-duty"}, courier_delivered = {1, "courier"}, taxi_boarded = {1, "taxi"}}
@@ -125,17 +132,31 @@ vh.on("day_ask", function(_, v)                   -- the morning report of Home 
   if not (type(v) == "table" and v.peek) then nameBefore = name.value end
   vh.emit("day_line", {from = "Street", text = string.format("%s, %d of 100%s", title():lower(), name.value, by ~= 0 and string.format(" (%+d)", by) or "")})
 end)
+local robbedAt = -1e9                            -- a mugger went for you: what follows is self-defence, for your name and for a clip
 vh.on("wanted_changed", function(_, v)
-  if type(v) == "table" and (v.level or 0) > (v.was or 0) then S.deed("wanted", {points = -3 * (v.level - (v.was or 0)), seen = "officer"}) end
+  if vh.has("mission") and vh.mission() == true then return end      -- what the story makes you do is not held against your name
+  if vh.ticks() - robbedAt < 60000 then return end
+  local level, was = type(v) == "table" and tonumber(v.level) or 0, type(v) == "table" and tonumber(v.was) or 0
+  if level > was then S.deed("wanted", {points = -3 * (level - was), seen = "officer"}) end
 end)
 vh.every(5000, function()
   local was = areas.here()
   areas.look()
-  if areas.here() ~= was then vh.store.set("name", name) end
+  if areas.here() ~= was then whose.set("name", name) end
   tellName()
 end)
-local function first(order)                      -- a bad name: more often than not a mugger comes first
-  if cfg.reputation and name.value < 25 and cfg.ev_mugger and #order > 1 and math.random(100) <= 40 then table.insert(order, 1, "mugger") end
+local H                                           -- what the other files of this mod need from this one, below
+local recent = {}                                -- the last kinds that came by themselves: they are at the end of the line
+local function first(order)                      -- the mugger draws no lots with the others: his own clock says whether it is he (mugger.lua)
+  local out, again, mugs = {}, {}, false
+  for _, k in ipairs(order) do
+    local late = false
+    for _, r in ipairs(recent) do late = late or r == k end
+    if k == "mugger" then mugs = true elseif late then again[#again + 1] = k else out[#out + 1] = k end
+  end
+  for _, k in ipairs(again) do out[#out + 1] = k end
+  if mugs and H.mug.roll(me()) then table.insert(out, 1, "mugger") end
+  return out
 end
 
 -- ---------------------------------------------------------------------------------------------------- an event and its people
@@ -148,11 +169,13 @@ local otherAt = -99999                           -- another mod's event is on: o
 vh.on("event_running", function(_, v) if type(v) == "table" and v.id ~= ID then otherAt = vh.ticks() end end)
 local function schedule() nextAt = vh.ticks() + math.floor(cfg.every * 60000 * (0.7 + math.random() * 0.6)) end
 local function hold(p)
+  S.claim(p)                                       -- the other mods leave them alone
   n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", p, true)
   n("PED::SET_PED_KEEP_TASK", p, true)
 end
 local function voice(p, what) if p and vh.has("say") and alive(p) then vh.say(p, what) end end    -- the game's own street lines
 local function release(p)
+  S.claim(p, false)
   if not alive(p) then return end
   n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", p, false)
   n("PED::SET_PED_KEEP_TASK", p, false)
@@ -160,10 +183,26 @@ local function release(p)
   n("TASK::CLEAR_PED_TASKS", p, false, false)
   n("TASK::TASK_WANDER_STANDARD", p, 10.0, 0)
 end
+-- Somebody who is let go a while later. A timer alone is not enough: it ends with the part, and after a load its person is another
+-- one. So everybody who waits is in this list: the part going off lets them go at once, a load forgets them.
+local waiting = {}
+local function later(ms, ...)
+  local o = {...}
+  waiting[o] = true
+  vh.after(ms, function() if waiting[o] then waiting[o] = nil; for _, p in ipairs(o) do release(p) end end end)
+end
+local angry = {}                                 -- gang people who were sent after you: {ped, till}
+local function mine(p)                           -- in a scene of this part, or just out of it: S.taken only knows the other mods
+  for _, q in ipairs(ev and ev.people or {}) do if q == p then return true end end
+  for o in pairs(waiting) do for _, q in ipairs(o) do if q == p then return true end end end
+  for _, a in ipairs(angry) do if a.ped == p then return true end end
+  return false
+end
+local function letAllGo() for o in pairs(waiting) do for _, p in ipairs(o) do release(p) end end waiting = {} end
 local function flee(p, from)                     -- runs off, and is let go a while later
   for i, q in ipairs(ev.people) do if q == p then table.remove(ev.people, i); break end end
   n("TASK::TASK_FLEE_PED", p, from, 0, 0)
-  vh.after(15000, function() release(p) end)
+  later(15000, p)
 end
 local function mark(e, colour)
   local id = e and vh.marker_add_for(e, colour == "red" and "objective" or "friendly")
@@ -184,11 +223,12 @@ local back                                       -- whoever comes back later (ba
 local function finish(text, reward, deed)
   if not ev then return end
   for _, m in ipairs(ev.marks) do vh.marker_remove(m) end
-  if deed and deed > 0 then voice(ev.people[1], "thanks") end
+  if deed and deed > 0 and ev.kind ~= "mugger" then voice(ev.people[1], "thanks") end
   if back then back.after(ev, deed) end
   for _, p in ipairs(ev.people) do if ev.posed then S.still(p) end release(p) end
   local kind, dirty, wage, over = ev.kind, ev.dirty, ev.wage, ev.over
   if ev.panel then vh.note_close(ev.panel) end
+  H.civil.over(ev)
   ev = nil
   if over then over() end
   vh.emit("guide_off", {from = ID})
@@ -201,6 +241,7 @@ local function finish(text, reward, deed)
   if reward and reward > 0 then
     reward = math.max(1, math.min(5000, S.wage(math.floor(reward * cfg.pay / 100 * bonus()))))
     local ok, why = vh.cash_add(reward)
+    if not ok then ok, why = vh.bank_add(reward) end      -- a full wallet
     if ok then stats.earned = stats.earned + reward; income(kind, reward, dirty and "dirty" or wage and "wage" or "prize") end
     if ok then vh.note{title = "Street life", text = text, amount = "+ $" .. reward}; text = nil
     else text = text .. " (not paid: " .. tostring(why) .. ")" end
@@ -212,7 +253,7 @@ local function candidates(from, to)              -- people on foot who are not b
   local out, p = {}, me()
   local here = pos(p)
   for _, q in ipairs(vh.nearby_people(to or 60, 24)) do
-    if n("PED::IS_PED_HUMAN", q) and onFoot(q) and not isCop(q) and not (vh.story_person and vh.story_person(q)) and not n("PED::IS_PED_IN_COMBAT", q, p) and dist(pos(q), here) >= (from or 0) then out[#out + 1] = q end
+    if n("PED::IS_PED_HUMAN", q) and onFoot(q) and not isCop(q) and not S.taken(q) and not mine(q) and not (vh.story_person and vh.story_person(q)) and not n("PED::IS_PED_IN_COMBAT", q, p) and dist(pos(q), here) >= (from or 0) then out[#out + 1] = q end
   end
   return out
 end
@@ -235,7 +276,7 @@ local function arrested(who)
   local c = officerNear(who)
   n("TASK::TASK_HANDS_UP", who, 15000, c, -1, 0)
   n("TASK::TASK_ARREST_PED", c, who)
-  if not arrest.take(who, {cops = {c}, back = release}) then vh.after(25000, function() release(who); release(c) end) end
+  if not arrest.take(who, {cops = {c}, back = release}) then later(25000, who, c) end
 end
 local function handOver(thief)
   if officerNear(thief) then
@@ -253,40 +294,121 @@ local function inPrison(p)
   for _, z in ipairs(PRISONS) do if (at.x - z[1]) ^ 2 + (at.y - z[2]) ^ 2 < z[3] ^ 2 then return true end end
   return false
 end
+-- What suits the hour: in a storm nobody plays music or proposes, but people need help; around a stadium after the match it gets loud.
+local moods = {}                                   -- part of town -> {fear, at}: what was in the paper ("mood_of_area" of City news)
+local sky, matchAt, greed = nil, nil, nil          -- "warning" or "on"; {x, y, at}: a match just ended there; a mugger who knows what you won
+vh.on("storm_state", function(_, v) if type(v) == "table" then sky = (v.state == "warning" or v.state == "on") and v.state or nil end end)
+vh.on("match_over", function(_, v) if type(v) == "table" and v.just and tonumber(v.x) and tonumber(v.y) then matchAt = {x = v.x, y = v.y, at = vh.ticks()} end end)
+vh.on("mood_of_area", function(_, v) if type(v) == "table" and type(v.area) == "string" then local fear = tonumber(v.fear) or 0 moods[v.area] = fear > 0 and {fear = fear, at = vh.ticks()} or nil end end)
+local function afraid()                          -- the people here have read what happened, and look over their shoulder
+  if next(moods) == nil or not me() then return false end
+  local m = moods[S.area(pos(me()))]
+  return m ~= nil and m.fear >= 30 and vh.ticks() - m.at < 180000
+end
+vh.on("save_loaded", function() sky, matchAt, greed, moods = nil, nil, nil, {} end)
+local MERRY = {music = true, proposal = true, hungry = true}
+local DRY = {music = true, proposal = true, charity = true, hungry = true, parcel = true, quarrel = true}
+local function suits(order)
+  local first = {}
+  if sky then
+    for i = #order, 1, -1 do if DRY[order[i]] then table.remove(order, i) end end
+    first = {faint = true, lost = true, dog = true}
+  elseif matchAt and vh.ticks() - matchAt.at < 600000 and me() and S.far(pos(me()), matchAt) < 400 then first = {drunk = true, quarrel = true, fight = true}
+  elseif afraid() then                           -- nobody plays or celebrates in the street; they quarrel sooner, and ask for company
+    for i = #order, 1, -1 do if MERRY[order[i]] then table.remove(order, i) end end
+    first = {lost = true, quarrel = true}
+  end
+  local out = {}
+  for _, k in ipairs(order) do if first[k] then out[#out + 1] = k end end
+  for _, k in ipairs(order) do if not first[k] then out[#out + 1] = k end end
+  return out
+end
 local function startEvent(forced, only)
   local p = me()
   if ev or not p or n("ENTITY::IS_ENTITY_DEAD", p) then return false end
-  if not forced and (wanted(p) or vh.ticks() - otherAt < 8000 or inPrison(p) or vh.has("mission") and vh.mission() == true) then return false end
+  if not forced and (wanted(p) or vh.ticks() - otherAt < 8000 or inPrison(p) or busyStory()) then return false end
+  local engaged = S.engaged()                      -- nothing happens by itself in a cell or a hospital bed; no gang job beside the job you do
+  if not forced and (engaged == "custody" or engaged == "hospital" or S.down()) then return false end
   local order = only and {only} or {}
   for _, k in ipairs(only and {} or ALL) do if cfg["ev_" .. k[1]] then order[#order + 1] = k[1] end end
-  if not only and cfg.ranks and cfg.gangs then for _, k in ipairs(JOBS) do order[#order + 1] = k[1] end end
+  if not only and cfg.ranks and cfg.gangs and (forced or engaged ~= "work") then for _, k in ipairs(JOBS) do order[#order + 1] = k[1] end end
   for i = #order, 2, -1 do local j = math.random(i); order[i], order[j] = order[j], order[i] end
-  if first then first(order) end
+  if not forced and not only then order = first(suits(order)) end
   for _, k in ipairs(order) do
-    ev = {kind = k, people = {}, marks = {}, limit = cfg.limit, started = vh.ticks()}
+    ev = {kind = k, people = {}, marks = {}, limit = cfg.limit, started = vh.ticks(), wished = forced}
     if KINDS[k](p) then
       vh.log("event: " .. k)
+      if not forced then
+        table.insert(recent, 1, k)
+        recent[5] = nil
+        if k == "mugger" then H.mug.came(pos(p)) end
+      end
       return true
     end
     ev = nil
   end
   return false
 end
+-- Is this a moment for something to happen by itself? Not at work (on police duty it is the work), not from a car on the move, not right after a load, an
+-- arrest or a chase, and not while somebody else is with you or has just gone: four minutes, or half of your own "One about every" when that is less.
+local function moment(p)
+  local job = S.working()
+  if job == "police-duty" then return true end
+  local car = carOf(p)
+  if job or car and (n("ENTITY::GET_ENTITY_SPEED", car) or 0) > 8 then return false end
+  return S.settled() and S.lately() >= math.min(240000, cfg.every * 30000)
+end
+-- Somebody who only plays music, asks the way or quarrels is held by the scene and does not hear a gun by themselves. So it is looked at here: they
+-- run from it, and the scene is over. The bad ones (thief, fighters, mugger) have their own answer to a gun.
+local PEACE = {wallet = true, tourist = true, hungry = true, music = true, dog = true, drunk = true, lost = true, quarrel = true, charity = true, proposal = true, key = true}
+local function harmed(p, here, now)
+  if not PEACE[ev.kind] or ev.runs or now < (ev.lookAt or 0) then return false end
+  ev.lookAt = now + 400
+  local gun, hit = false, false
+  ev.before = ev.before or {}
+  for _, q in ipairs(ev.people) do
+    if alive(q) and dist(pos(q), here) < 25 then
+      local key, had = tostring(q), n("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", q, p, true, false) == true
+      if ev.before[key] == nil then ev.before[key] = had end      -- something you did to them earlier is another story
+      hit = hit or had and not ev.before[key]
+      gun = gun or aimedAt(q) == true
+    end
+  end
+  local twice = gun and ev.gun                     -- a look over the sights is not a threat
+  ev.gun = gun
+  if not hit and not twice then return false end
+  local list = {table.unpack(ev.people)}
+  voice(list[1], "scared_loud")
+  for _, q in ipairs(list) do if alive(q) then if ev.posed then S.still(q) end flee(q, p) end end
+  finish(hit and "You hit somebody who did nothing to you" or "They run from your gun", nil, hit and -6 or -3)
+  return true
+end
 local nextTell = 0
 local function eventFrame(now)
   if not ev then
     if nextAt == 0 then schedule() end
     if now >= nextAt and not menuOpen and cfg.events then
-      if not startEvent(false) then nextAt = now + 20000 end   -- nobody suitable around: again in 20 s
+      local p = me()
+      if not p or not moment(p) or not startEvent(false) then nextAt = now + 20000 end   -- not now, or nobody suitable around: again in 20 s
     end
     return
   end
-  if now >= nextTell then nextTell = now + 3000; vh.emit("event_running", {id = ID}) end
+  if now >= nextTell then nextTell = now + 3000; vh.emit("event_running", H.facts()) end
   local p = me()
   if not p or n("ENTITY::IS_ENTITY_DEAD", p) then return finish("The event is over") end
+  if now >= (ev.checked or 0) then                  -- a mission begins, or you are led away: it ends without a word and costs nothing
+    ev.checked = now + 1000
+    if not ev.wished and vh.has("mission") and vh.mission() == true then vh.log("street-life: a mission began, the event is dropped") return finish() end
+    if not ev.wished and (S.engaged() == "custody" or S.down()) then vh.log("street-life: you are held or down, the event is dropped: " .. ev.kind) return finish() end      -- a mugger came for somebody in cuffs (2026-12-31)
+  end
+  if H.civil.tick(now) then return end
   local left = ev.limit * 1000 - (now - ev.started)
   if left < 0 then return finish(ev.late or "Too late, the event is over", nil, ev.lateDeed) end
-  vh.task_line("event", {left = ev.line, right = math.ceil(left / 1000) .. " s", warn = left < 15000})
+  if now >= (ev.lineAt or 0) or ev.line ~= ev.lineWas then      -- four times a second, and at once when its words change: the menu keeps a line for a second
+    ev.lineAt, ev.lineWas = now + 250, ev.line
+    vh.task_line("event", {left = ev.line, right = math.ceil(left / 1000) .. " s", warn = left < 15000})
+  end
+  if harmed(p, pos(p), now) then return end
   return STEP[ev.kind](p, pos(p), now)
 end
 vh.on("menu_opened", function() menuOpen = true end)
@@ -320,14 +442,30 @@ local function ask(spec)                         -- a question with more than tw
   ev.told, ev.panel = true, vh.talk(copy)
 end
 -- What the other files of this mod need from this one.
-local H = {vh = vh, S = S, n = n, KINDS = KINDS, STEP = STEP, pos = pos, dist = dist, alive = alive, onFoot = onFoot, finish = finish, mark = mark, markSpot = markSpot,
-           hold = hold, release = release, flee = flee, money = money, candidates = candidates, stood = near, question = question, ask = ask, handOver = handOver,
-           officerNear = officerNear, arrested = arrested, income = income, ev = function() return ev end, cfg = function() return cfg end}
+H = {vh = vh, S = S, n = n, KINDS = KINDS, STEP = STEP, pos = pos, dist = dist, alive = alive, onFoot = onFoot, finish = finish, mark = mark, markSpot = markSpot,
+           hold = hold, release = release, later = later, flee = flee, money = money, candidates = candidates, stood = near, question = question, ask = ask, handOver = handOver,
+           officerNear = officerNear, arrested = arrested, income = income, ev = function() return ev end, cfg = function() return cfg end, get = whose.get, set = whose.set}
 function H.some(e) return e ~= nil and e ~= 0 and e or nil end
 function H.offence(what, grade, evidence)        -- you did something the police write down when Police supremacy is on
   vh.emit("offence", {id = ID .. "-" .. vh.ticks(), from = ID, what = what, grade = grade, seen = "witness", evidence = evidence, area = S.area(), day = S.day()})
 end
+function H.facts()                                 -- "event_running": what it is, where, and who it is about
+  local who = ev.people[1]
+  local at = alive(who) and pos(who) or pos(me())
+  return {id = ID, kind = ev.kind, at = {x = at.x, y = at.y, z = at.z}, who = who and tostring(who) or nil}
+end
+-- On duty it is your work: Police duty takes whoever did it, and the rest of the event ends without a word ("event_take" -> "event_given").
+local GIVES = {snatch = true, fight = true, mugger = true}
+vh.on("event_take", function(_, v)
+  if type(v) ~= "table" or v.id ~= ID or not ev or v.kind ~= ev.kind or not GIVES[ev.kind] or not alive(ev.people[1]) then return end
+  local who, kind = table.remove(ev.people, 1), ev.kind
+  S.claim(who, false)
+  finish()
+  vh.log("event: " .. kind .. " goes to " .. tostring(v.from))
+  vh.emit("event_given", {id = ID, kind = kind, who = tostring(who)})
+end)
 load(vh.read_file("more.lua"), "=street-more")()(H)
+H.civil = load(vh.read_file("civil.lua"), "=street-civil")()(H)
 
 -- ---------------------------------------------------------------------------------------------------- the events
 KINDS.snatch = function(p)
@@ -335,8 +473,10 @@ KINDS.snatch = function(p)
   if #list < 2 then return false end
   local victim, thief = list[1], list[#list]
   if dist(pos(thief), pos(p)) < 15 then return false end
-  ev.people, ev.line = {thief, victim}, "A purse snatcher runs: catch them on foot"
-  hold(thief)
+  ev.people, ev.saved, ev.line = {thief, victim}, victim, "A purse snatcher runs: catch them on foot"
+  hold(thief) hold(victim)
+  voice(victim, "shocked_loud")                    -- whoever was robbed looks after them, and does not walk on as if nothing had been
+  n("TASK::TASK_TURN_PED_TO_FACE_ENTITY", victim, thief, 8000, 0.0, 0.0, 0.0)
   n("TASK::TASK_FLEE_PED", thief, victim, 0, 0)
   mark(thief, "red")
   return true
@@ -390,6 +530,8 @@ KINDS.mugger = function(p)
 end
 STEP.mugger = function(p, here, now)
   local m = ev.people[1]
+  robbedAt = now
+  if alive(m) and now - (ev.toldAt or -1e9) > 1000 then ev.toldAt = now vh.emit("attacker", {from = ID, who = tostring(m)}) end
   if not alive(m) or n("PED::IS_PED_RAGDOLL", m) then return finish("The mugger is down", 50, 1) end
   local d = dist(pos(m), here)
   if d < 30 and aimedAt(m) then
@@ -398,17 +540,18 @@ STEP.mugger = function(p, here, now)
     return finish("You scared the mugger off", 50, 2)
   end
   if d > 120 then return finish("You lost the mugger") end
-  if d < 12 then question("call", {name = "A mugger", text = "Your cash, right now!", yes = "Hand over $60", no = "No way", seconds = 12}) end
+  local want = ev.greed or 60                      -- one who saw you win asks for more
+  if d < 12 then question("call", {name = "A mugger", urgent = true, text = ev.greed and "Nice evening in there, wasn't it? Hand it over!" or "Your cash, right now!", yes = "Hand over $" .. want, no = "No way", seconds = 12}) end
   if ev.yes and d < 10 then
-    local ok = vh.cash_take(60)
-    if ok then stolen(60) end
+    local ok = vh.cash_take(want)
+    if ok then stolen(want) end
     flee(m, p, 150)
-    return finish(ok and "You hand over $60, nobody gets hurt" or "Your pockets are empty: the mugger leaves")
+    return finish(ok and "You hand over $" .. want .. ", nobody gets hurt" or "Your pockets are empty: the mugger leaves")
   end
   if d < 9 and not ev.helped then                -- a good name: somebody steps in
     ev.helped = true
     if cfg.reputation and name.value >= 65 and math.random(100) <= 40 then
-      local friend = candidates(0, 30)[2]
+      local friend = candidates(0, 30)[1]
       if friend and friend ~= m then
         ev.people[2] = friend
         hold(friend)
@@ -423,11 +566,12 @@ STEP.mugger = function(p, here, now)
     return finish("The mugger runs from the two of you", nil, 1)
   end
   if not ev.friend and near(pos(m), here, 2.5, 4000, now) then
-    local sum = math.min(math.random(8, 20) * 10, vh.cash() or 0)
+    local sum = math.min(ev.greed and ev.greed * 2 or math.random(8, 20) * 10, vh.cash() or 0)
     local ok = sum > 0 and vh.cash_take(sum)
     if ok then stolen(sum) end
     flee(m, p, 150)
     finish(ok and "You were mugged: $" .. sum .. " gone" or "The mugger found nothing and ran")
+    if ok then H.civil.robbed(sum) end
   end
 end
 KINDS.wallet = function()
@@ -467,19 +611,50 @@ local function layDown(who, here)
   n("TASK::TASK_KNOCKED_OUT", who, KNOCKED, false)
   return true
 end
+-- The hospital is asked for them (Hospital answers with "hospital_state"); nobody answers: you have to help them yourself.
+local function helpers() return vh.better ~= nil and vh.better.running("hospital") == true end
+local rides = 0
+local function callHospital(who)
+  rides = rides + 1
+  local this, id, at = ev, ID .. ":" .. rides, pos(who)
+  ev.called, ev.line, ev.limit = id, "The ambulance is on its way: stay with them", ev.limit + 180
+  vh.emit("hospital_ask", {id = id, from = ID, who = "person", ped = tostring(who), ours = true, hurt = 70, at = {x = at.x, y = at.y, z = at.z}})
+  vh.after(1500, function() if ev == this and not this.answered then this.hard, this.line = nil, "Nobody comes. Look after them: stand by them for 6 s" end end)
+end
+vh.on("hospital_state", function(_, v)
+  if not ev or type(v) ~= "table" or not ev.called or v.id ~= ev.called then return end
+  ev.answered = true
+  if v.state == "none" then ev.hard, ev.line = nil, "Nobody comes. Look after them: stand by them for 6 s"
+  elseif v.state == "driving" or v.state == "arrived" or v.state == "treated" or v.state == "over" then
+    ev.people = {}                               -- they lie in the ambulance: the hospital looks after them now
+    finish("They are on the way to the hospital, thanks to you", money(60, 180), 7)
+  end
+end)
 KINDS.faint = function()
   local p = candidates(12)[1]
   if not p then return false end
   ev.people, ev.line, ev.late, ev.lateDeed, ev.nextDown = {p}, "Somebody fainted: stand by them for 6 s", "Nobody helped. They got up on their own", 0, 0
+  ev.hard = helpers() and math.random(100) > 60 or nil      -- they do not come round by themselves: a doctor has to look at them
+  if ev.hard then ev.line, ev.late, ev.lateDeed = "Somebody fainted and does not come round: go to them", "Nobody helped. An ambulance came in the end", -1 end
   hold(p)
   mark(p, "green")
   return true
 end
+H.byYou = function(q) return there(q) and n("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", q, me(), true, false) == true end      -- else it is nobody's fault that they died
 STEP.faint = function(p, here, now)
   local who = ev.people[1]
-  if not alive(who) then return finish("Nobody can help them any more", nil, -5) end
+  if not alive(who) then return finish("Nobody can help them any more", nil, H.byYou(who) and -5 or nil) end
   if dist(pos(who), here) > 90 then return finish("Somebody else looked after them", nil, 0) end
   if now >= ev.nextDown then ev.nextDown = now + 6000; layDown(who, here) end
+  if ev.hard then
+    if ev.pick == "self" then ev.hard, ev.line = nil, "Look after them: stand by them for 6 s"
+    elseif ev.pick == "call" and not ev.called then callHospital(who)
+    elseif onFoot(p) and dist(pos(who), here) < 3.5 then
+      ask{ped = who, name = "Somebody", seconds = 30, text = "They breathe, but they do not open their eyes.", options = {{id = "call", text = "Call an ambulance"}, {id = "self", text = "Look after them myself"}}}
+    elseif not ev.called and not ev.panel and dist(pos(who), here) > 6 then ev.told = nil      -- not answered: asked again when you come back to them
+    end
+    return
+  end
   if onFoot(p) and near(pos(who), here, 3, 6000, now) then finish("They are back on their feet, thanks to you", money(60, 180), 6) end
 end
 KINDS.tourist = function(p)
@@ -517,7 +692,7 @@ KINDS.hungry = function(p)
 end
 STEP.hungry = function(p, here, now)
   local h = ev.people[1]
-  if not alive(h) then return finish("The stranger is gone", nil, -5) end
+  if not alive(h) then return finish("The stranger is gone", nil, H.byYou(h) and -5 or nil) end
   if dist(pos(h), here) > 80 then return finish() end
   if now >= ev.nextStep then ev.nextStep = now + 6000; n("TASK::TASK_TURN_PED_TO_FACE_ENTITY", h, p, -1, 0.0, 0.0, 0.0) end
   if dist(pos(h), here) < 3.5 and onFoot(p) then
@@ -528,18 +703,18 @@ STEP.hungry = function(p, here, now)
   if dist(pos(h), here) > 4 then ev.yes, ev.told = nil, nil; return vh.notify("Stand next to them") end   -- there they ask again
   local ok, why = vh.cash_take(15)
   if not ok then return finish("No meal: " .. tostring(why)) end
-  vh.emit("expense", {from = ID, what = "a meal for somebody", sum = 15})
+  vh.emit("expense", {from = ID, what = "a meal for somebody", sum = 15, t = S.minute()})
   finish("A warm meal. They won't forget it", nil, 7)
 end
 
 -- ---------------------------------------------------------------------------------------------------- gangs
 local GANGS = {san4san = "San4San", polillanegra = "Polilla Negra", m7mara = "M7 Mara", koltandassoc = "Kolt & Associates", guardia = "Guardia",
                italian = "The Italians", kingfishers = "Kingfishers", finalchapter = "Final Chapter", coa = "The Cartel"}
-local gangs = vh.store.get("gangs", {})          -- id -> {v = 0 to 100, x, y, z, day}
+local gangs = whose.get("gangs") or {}           -- id -> {v = 0 to 100, x, y, z, day}
 local gangModel, near, hurtOnes, hurtCount = {}, nil, {}, 0
 local watched = {}                               -- gang people of the last look: the dead are no longer among the people nearby
 local nextGang, nextAnger, nextHelp, nextStare, nextWord = 0, 0, 0, 0, 0
-local angry = {}                                 -- who was sent after you: {ped, till}
+turned[#turned + 1] = function() gangs, near = whose.get("gangs") or {}, nil end
 local function gangOf(p)
   local key = vh.model_key(p)
   if key == nil then return nil end
@@ -556,7 +731,7 @@ local function opinion(id, by, why)
   if not g then g = {v = 50}; gangs[id] = g end
   local was = mood(g.v)
   g.v = math.max(0, math.min(100, g.v + by))
-  vh.store.set("gangs", gangs)
+  whose.set("gangs", gangs)
   if by ~= 0 then vh.log(string.format("gang %s: %+d (%s), now %d", id, by, why, g.v)) end
   if mood(g.v) ~= was then vh.notify(GANGS[id] .. ": " .. mood(g.v)) end
 end
@@ -572,9 +747,10 @@ local function gangTick(now)
   if not p or n("ENTITY::IS_ENTITY_DEAD", p) then near = nil; return end
   if not cfg.gangs then near = nil; return end
   local here, found, foes = pos(p), {}, {}
+  local story = vh.has("mission") and vh.mission() == true      -- a mission of the story against a gang is not your quarrel with them
   if hurtCount > 60 then hurtOnes, hurtCount = {}, 0 end
   for _, w in ipairs(watched) do
-    if there(w.ped) and n("ENTITY::IS_ENTITY_DEAD", w.ped) and n("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", w.ped, p, true, false) then
+    if not story and there(w.ped) and n("ENTITY::IS_ENTITY_DEAD", w.ped) and n("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", w.ped, p, true, false) then
       opinion(w.id, hurtOnes[tostring(w.ped)] and -8 or -20, "one of them was killed")   -- twenty in all
     end
   end
@@ -587,7 +763,7 @@ local function gangTick(now)
       if not hurtOnes[tostring(q)] and n("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", q, p, true, false) then
         hurtOnes[tostring(q)] = true
         hurtCount = hurtCount + 1
-        opinion(id, -12, "one of them was hurt")
+        if not story then opinion(id, -12, "one of them was hurt") end
       end
     elseif there(q) and not isCop(q) and n("PED::IS_PED_IN_COMBAT", q, p) then foes[#foes + 1] = q end
   end
@@ -602,17 +778,17 @@ local function gangTick(now)
     g.day = today()
     local at = pos(near.ped)
     g.x, g.y, g.z = at.x, at.y, at.z
-    vh.store.set("gangs", gangs)
+    whose.set("gangs", gangs)
   end
   if was ~= id and now >= nextWord then             -- what they think of you, out loud
     nextWord = now + 30000
     voice(near.ped, g.v <= 35 and "insult" or g.v >= 60 and "greet_friendly" or "greet")
   end
   if was ~= id and g.v <= 35 and now >= nextAnger - 30000 then vh.notify(GANGS[id] .. " don't want you here") end
-  if vh.has("mission") and vh.mission() == true then return end
+  if busyStory() then return end
   local function able(q) return alive(q) and onFoot(q) and not n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", q) end
-  if g.v <= 20 and now >= nextAnger and not wanted(p) then
-    nextAnger = now + 60000
+  if g.v <= 20 and now >= nextAnger and not wanted(p) and S.settled() then
+    nextAnger = now + math.max(30, math.min(300, tonumber(cfg.calm) or 60)) * 1000
     if math.random(100) <= cfg.anger then
       local sent = 0
       for _, f in ipairs(found) do
@@ -644,7 +820,7 @@ local function gift()
   local sum = 200                                 -- it stands in the row: the same in every balance
   local ok, why = vh.cash_take(sum)
   if not ok then return vh.notify("Not given: " .. tostring(why)) end
-  vh.emit("expense", {from = ID, what = "a present for " .. GANGS[id], sum = sum, kind = "dark"})
+  vh.emit("expense", {from = ID, what = "a present for " .. GANGS[id], sum = sum, kind = "dark", t = S.minute()})
   gangs[id].gift = today()
   opinion(id, 10, "a present")
   voice(near.ped, "thanks")
@@ -704,17 +880,62 @@ function H.errand(work)
   return true
 end
 H.GANGS, H.gangOf, H.opinion, H.near, H.gangs = GANGS, gangOf, opinion, function() return near end, function() return gangs end
+-- Somebody saw you walk out with a lot of money ("rich_walk" {sum}, from Casino night): a mugger, a minute or two later, on foot and in the dark.
+vh.on("rich_walk", function(_, v)
+  local sum = type(v) == "table" and tonumber(v.sum)
+  if sum and sum >= 500 then greed = {sum = math.floor(math.max(100, math.min(2000, sum / 5)) / 10) * 10, at = vh.ticks() + math.random(45, 110) * 1000} end
+end)
+vh.every(2000, function()
+  if not greed or vh.ticks() < greed.at then return end
+  local g, p = greed, me()
+  if vh.ticks() - g.at > 180000 or not cfg.events or not cfg.ev_mugger then greed = nil return end
+  if ev or not p or not onFoot(p) or not S.free() or S.engaged() or H.mug.kept().quiet < H.mug.QUIET or H.mug.why(p) then return end
+  if startEvent(false, "mugger") then ev.greed, greed = g.sum, nil end
+end)
+function H.passer(p)                               -- an ordinary one who stands or walks here, and whom nobody else has
+  local kind = string.lower(vh.model_name(vh.model_key(p) or 0) or "")
+  return alive(p) and n("PED::IS_PED_HUMAN", p) and onFoot(p) and not isCop(p) and not S.taken(p) and not mine(p) and not kind:find("^g_") and not (vh.story_person and vh.story_person(p)) and not n("PED::IS_PED_IN_COMBAT", p, me())
+end
+H.echo = load(vh.read_file("echo.lua"), "=street-echo")()(H)
+turned[#turned + 1] = H.echo.reload
+H.story, H.isCop, H.afraid, H.name, H.mine = busyStory, isCop, afraid, function() return name.value end, mine
+H.mug = load(vh.read_file("mugger.lua"), "=street-mugger")()(H)
+local lieAt = -1e9
+vh.on("bleeding_out", function(_, v) if type(v) == "table" then lieAt = v.down and vh.ticks() or -1e9 end end)
+function H.lying() return vh.ticks() - lieAt < 3000 end
+function H.robbed() return vh.ticks() - robbedAt < 60000 end
+local panic = load(vh.read_file("panic.lua"), "=street-panic")()(H)
+H.helper = panic.helper
+local film = load(vh.read_file("film.lua"), "=street-film")()(H)
+turned[#turned + 1] = film.reload
+vh.on("save_loaded", function() panic.forget() film.forget() end)
 local ranks = load(vh.read_file("ranks.lua"), "=street-ranks")()(H)
+-- You dance in the street (ME > Emotes, or any mod), and passers-by join in (dance.lua). Where another mod dances with you it asks them itself.
+local D = load(vh.read_file("dance.lua"), "=street-dance")()(vh, S, load(vh.read_file("dances.lua"), "=street-dances")(), {
+  on = function() return cfg.dance == true and ev == nil end, most = function() return cfg.dance_most end, name = function() return cfg.reputation and name.value or nil end})
+local danceElse, danceTold = -1e9, false         -- when another mod last began to dance with you; whether we said that you dance
+vh.on("dancing", function(_, v) if type(v) == "table" and v.from ~= ID then danceElse = v.on == true and vh.ticks() or -1e9 end end)
+local function danceStep(now)
+  local d = cfg.dance == true and now - danceElse > 60000 and D.yours() or nil      -- a mod that ended in the middle says no end
+  if (d ~= nil) ~= danceTold then
+    danceTold = d ~= nil
+    vh.emit("dancing", {from = ID, on = danceTold, style = d and d.style, strength = d and d.strength})
+  end
+  D.tick(now, d)
+end
+vh.every(500, function() danceStep(vh.ticks()) end)
 back = load(vh.read_file("back.lua"), "=street-back")()(H)
+turned[#turned + 1] = back.turn
 local function stare(now)                        -- blood on you: somebody close by gets away from you
   if not cfg.looks or now < nextStare or now - looks.at > 6000 or looks.blood < 40 then return end
   nextStare = now + 45000
-  if ev or vh.has("mission") and vh.mission() == true then return end
+  local engaged = S.engaged()
+  if ev or busyStory() or H.lying() or S.down() or engaged == "custody" or engaged == "hospital" then return end      -- whoever helps you does not run from your blood
   local p = me()
   for _, q in ipairs(p and vh.nearby_people(7, 8) or {}) do
-    if alive(q) and onFoot(q) and not isCop(q) and not gangOf(q) and not n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", q) and n("PED::IS_PED_HUMAN", q) then
+    if H.passer(q) and not H.helper(q) and not n("ENTITY::IS_ENTITY_A_MISSION_ENTITY", q) then
       n("TASK::TASK_FLEE_PED", q, p, 0, 0)
-      vh.after(12000, function() release(q) end)
+      later(12000, q)
       return vh.notify("They see the blood on you and get away")
     end
   end
@@ -726,9 +947,18 @@ vh.on("places_ask", function()                   -- Map markers: where each gang
   if #list > 0 then vh.emit("places", {from = "Gangs", list = list}) end
 end)
 
-vh.on_frame(function() local now = vh.ticks(); eventFrame(now); gangTick(now); stare(now) end)
-vh.on("player_spawned", function() areas.jump(); arrest.stop("the game was loaded") end)
-vh.on_stop(function() finish(); calmDown(); ranks.stop(); back.stop(); arrest.stop() end)              -- markers and people of a running event
+-- Ten times a second, by a timer. It was a frame handler: the step of a running event (about ten game functions) ran in every frame,
+-- 60 to 140 times a second, to notice what a tenth of a second notices as well. This part draws nothing itself.
+vh.every(100, function() local now = vh.ticks(); eventFrame(now); gangTick(now); stare(now) end)
+vh.on("player_spawned", function()               -- after a load nobody of before stands here any more
+  if ev then finish() end
+  back.stop()
+  areas.jump()
+  arrest.stop("the game was loaded")
+  waiting, angry, watched, hurtOnes, hurtCount, near = {}, {}, {}, {}, 0, nil      -- their numbers belong to other people now: nobody is touched
+  panic.forget() film.forget()
+end)
+vh.on_stop(function() finish(); calmDown(); letAllGo(); ranks.stop(); back.stop(); arrest.stop(); panic.stop(); film.stop() end)              -- markers and people of a running event
 local page
 
 page = vh.page("Street life")
@@ -760,6 +990,10 @@ page:help("Each part of town has its own opinion. Only what somebody sees counts
 page:status("Good deeds in a row / best", function() return name.streak .. " / " .. name.best end)
 page:status("Rewards now", function() return string.format("%d %%", math.floor(bonus() * cfg.pay + 0.5)) end)
 page:action("Start over as a stranger", function() name = {value = 50, streak = 0, best = name.best}; areas.reset(); nameBefore = 50; saveName(); vh.notify("Nobody knows you") end)
+page:section("Panic and clips (in testing)")
+page:status("Running along now", function() return cfg.panic and tostring(panic.running()) or "off" end)
+page:status("The clip of you", function() return cfg.film and film.text() or "off" end)
+page:help("Somebody films what you do for 8 s. Aim at them or walk up to them, and there is no clip. Otherwise people know you from it: they wave, step aside or ring the police. Half as many know it a day later, and a third of them in other clothes.")
 page:section("People who come back")
 page:status("They still think of you", function() return cfg.back and tostring(back.count()) or "off" end)
 page:action("See the next one now", back.now)
@@ -779,7 +1013,7 @@ page:action("Give the gang near you $200", gift)
 page:help("Once a day, ten points of friendship. Hurting one of them costs twelve, killing one twenty.")
 page:action("Ask them for a favour", favour)
 page:help("Friends (75 and more) lend you $300, less while Economy balances the money, once a day. At 20 or less they attack you on sight, unless a mission runs.")
-page:action("Make peace with all gangs", function() gangs = {}; near = nil; calmDown(); vh.store.set("gangs", gangs); vh.notify("The gangs forget you") end)
+page:action("Make peace with all gangs", function() gangs = {}; near = nil; calmDown(); whose.set("gangs", gangs); vh.notify("The gangs forget you") end)
 page:section("Work for the gangs (in testing)")
 page:status("Your ranks", ranks.text)
 for _, k in ipairs(JOBS) do
@@ -791,15 +1025,16 @@ page:help("Two gangs in one street go for each other, and an officer who is ther
 cfg = page:settings({
   {id = "events", label = "Events happen by themselves", section = "Settings", default = true},
   {id = "reputation", label = "Reputation", default = true, help = "Better pay and help with a good name, more muggers with a bad one. Wanted stars lower it."},
-  {id = "every", label = "One about every", min = 0.5, max = 15, step = 0.5, default = 3, unit = "min"},
+  {id = "every", label = "One about every", min = 0.5, max = 30, step = 0.5, default = 8, unit = "min", help = "Never at work, right after an arrest or a load, or beside something else that happens."},
   {id = "limit", label = "Time you have", min = 30, max = 240, step = 10, default = 90, unit = "s"},
   {id = "pay", label = "Reward", min = 25, max = 300, step = 25, default = 100, unit = "%", help = "100 % is $50 to $500, through the game's own pay-in."},
   {id = "looks", label = "My looks matter", default = true, help = "With Needs: dirty or bloody you earn a quarter less, and people get away from blood."},
   {id = "gangs", label = "Gangs remember me", section = "Gangs' memory", default = true},
   {id = "anger", label = "Hostile gangs attack", min = 0, max = 100, step = 10, default = 50, unit = "%", help = "The chance each minute you are near them. 0: they only grumble."},
+  {id = "calm", label = "Hostile gangs try again after", min = 30, max = 300, step = 30, default = 120, unit = "s", help = "How long they leave you alone between two tries."},
   {id = "ev_snatch", label = "Purse snatchers", section = "Which ones", default = true},
   {id = "ev_fight", label = "Street fights", default = true},
-  {id = "ev_mugger", label = "Muggers", default = true},
+  {id = "ev_mugger", label = "Muggers", default = true, help = "By themselves at most once in about two hours of play, rather by night, and never twice in one place."},
   {id = "ev_wallet", label = "Lost wallets", default = true},
   {id = "ev_faint", label = "Somebody fainted", default = true},
   {id = "ev_tourist", label = "Lost tourists", default = true},
@@ -813,9 +1048,20 @@ cfg = page:settings({
   {id = "ev_charity", label = "Fake charity collectors", default = true},
   {id = "ev_proposal", label = "Proposals", default = true},
   {id = "ev_key", label = "Open cars with the key in", default = true},
+  {id = "civil", label = "Ask me what I do", default = true, help = "In testing. A thief or a fight in front of you: call the police, see to it yourself or walk on. Walking on costs nothing. At most every five minutes."},
   {id = "back", label = "People come back", section = "Later", default = true, help = "At most one visitor of all mods in ten minutes, never during a mission."},
+  {id = "back_duty", label = "People from your shifts", default = true, help = "In testing. With Police duty: whom you gave a ticket, arrested or shot, somebody of the family, or whom you let go. Listen first, then explain. Walking away costs nothing."},
+  {id = "back_harm", label = "How far they go", options = {"Only words", "Without weapons", "Everything"}, default = 2, help = "Never more than words for a ticket. Days lie between two fights, and a warning comes before a weapon."},
+  {id = "foes", label = "Old enemies", default = true, help = "In testing. Whoever fought you and got away may stand before you days later: say sorry, pay $150, run or hit. Not settled, and somebody comes once more, in twos. Then it is over."},
+  {id = "echo", label = "The street remembers", default = true, help = "For three days those who stand where you did something good or bad turn to you, film or wave."},
+  {id = "panic", label = "Panic is catching", section = "Panic and clips", default = true, help = "Somebody runs away from danger, and a few around them run too. Whom the game sent running is left alone. In testing."},
+  {id = "panic_how", label = "How catching", min = 25, max = 200, step = 25, default = 100, unit = "%"},
+  {id = "film", label = "Passers-by film me", default = true, help = "Shots, a fight, a good deed or a long jump: somebody with a clear view may film it. In testing."},
+  {id = "film_how", label = "How often, and how many know me", min = 25, max = 200, step = 25, default = 100, unit = "%"},
   {id = "ranks", label = "Ranks in the gangs", section = "In testing", default = false, help = "Jobs for a gang and six ranks. What helps one gang harms its neighbour."},
   {id = "clash", label = "Gangs clash", default = false, help = "Two gangs in one street go for each other. Never seen in the game yet."},
+  {id = "dance", label = "Passers-by join your dance", default = false, help = "Dance in the street (ME > Moves > Emotes), and some of the people around you may dance along. They go on with their own day afterwards, and at once when there is trouble."},
+  {id = "dance_most", label = "Passers-by at most", min = 2, max = 8, step = 1, default = 4},
 }, function(id) if id == "every" then schedule() end end)
 page:section("Keys")
 page:key("yes", "Say yes in an event", nil, answer)

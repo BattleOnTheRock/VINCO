@@ -18,14 +18,15 @@ static void cBlend(const float*, int n, uint32_t, uint32_t, float, float, float,
 #endif
 
 int main(int argc, char** argv) {
-    const int frames = argc > 1 ? std::atoi(argv[1]) : 20000;
+    const int frames = argc > 1 && std::atoi(argv[1]) > 0 ? std::atoi(argv[1]) : 20000;  // "0" or a word: it divided by zero
     Canvas c{cRect, cPoly, cText, cImage, false, nullptr};
 #if __has_include("../menu/launch_look.h")
     c.blend = cBlend;
 #endif
-    static const char* const names[] = {"language", "home", "welcome", "see", "place", "profile", "mods", "tour", "settings", "summary", "loading"};
+    static const char* const names[] = {"language", "home", "welcome", "how", "see", "place", "profile", "life", "mods", "tour", "keysask", "keysboard", "keys", "settings", "saves", "summary", "loading"};
     double all = 0;
     long long allDraws = 0;
+    int pages = 0;
     for (int page = LANG; page <= COVER; ++page) {
         State s;
         s.version = "1.0";
@@ -44,8 +45,8 @@ int main(int argc, char** argv) {
         const long long draws = (g_rects + g_polys + g_texts + g_blends) / frames;
         std::printf("%-9s %7.2f us a frame, %4lld draws (%lld rectangles, %lld shapes, %lld blends, %lld texts), %5lld corners\n", names[page], us, draws,
                     g_rects / frames, g_polys / frames, g_blends / frames, g_texts / frames, g_corners / frames);
-        all += us, allDraws += draws;
+        all += us, allDraws += draws, ++pages;
     }
-    std::printf("mean      %7.2f us a frame, %4lld draws\n", all / 9, allDraws / 9);
+    std::printf("mean      %7.2f us a frame, %4lld draws\n", all / pages, allDraws / pages);  // it divided the sum of 11 pages by 9
     return 0;
 }

@@ -1,0 +1,28 @@
+# Polish: a small sample for the tests, not a translation of the menu.
+# language: Polski
+Back => Wstecz
+Settings => Ustawienia
+Language => Język
+Continue => Dalej
+World => Świat
+Player => Gracz
+Vehicles => Pojazdy
+Money => Pieniądze
+Weather => Pogoda
+On => Włącz
+Off => Wyłącz
+\# days => # dni
+1 day => 1 dzień
+{} is with you => {} jest z tobą
+Menu look => Wygląd menu
+Save current settings => Zapisz bieżące ustawienia
+Panel colours => Kolory paneli
+Dark => Ciemne
+Light => Jasne
+High contrast => Wysoki kontrast
+Menu size => Wielkość menu
+Full screen => Pełny ekran
+Welcome to VINCØ => Witaj w VINCØ
+Next => Dalej
+Start => Start
+3 days => trzy dni

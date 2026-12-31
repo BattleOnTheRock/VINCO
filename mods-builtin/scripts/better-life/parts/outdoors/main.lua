@@ -5,9 +5,12 @@
 --              where people do business (Map markers, "place_find"); one camp at a time
 --   the camp   up to eight things (S.things) set on the ground; the glow of the fire is a light of the game, drawn while you are near
 --   nights     sleeping turns the clock on and tells "slept"; now and then somebody sneaks around the tent (switch)
+--   fireside   talks by the fire, somebody on foot who asks for a seat, the first light: fireside.lua
 --   a park     in an area whose name says park or preserve a ranger comes along
 --   animals    whoever is around you and known by the name of the model: animals.lua. A list with place, hour, how often, and photo
--- Events: "slept", "fed", "calm", "offence", "bill"; hears "with" (company), "photo" (Photo mode), "place_found".
+--   hunting    seasons, a licence, rangers (switch, off): hunt.lua, course.lua. Without a shot: trail.lua. Camp sites, neighbours, a hike,
+--              mosquitoes, fishing: site.lua. The phone: app.lua
+-- Events: "slept", "fed", "calm", "offence", "bill", "hunt", "course_done"; hears "with" (company), "photo" (Photo mode), "place_found".
 
 local ID = "outdoors"
 local S = load(vh.read_file("stage.lua"), "=stage")()(vh, ID)
@@ -32,13 +35,20 @@ local seen = vh.store.get("seen", {})            -- [word] = {count, day, place,
 local camp                                       -- {at, set, fire, since, ...}: see pitch()
 local company = {}                               -- [from] = {n, names, kind, at}
 local shops, busy = {}, false
+local restTill = 0                               -- until when you are in a short posture of ours away from the camp menu (coffee, a stretch, a seat on a hike)
 local function save() vh.store.set("my", my) end
+local hunt, course, trail, site          -- hunt.lua, course.lua, trail.lua, site.lua
+local range                                      -- the nearest shooting range the map knows
+local receipts                                    -- receipts.lua: an older save gives the money back, so what it paid for is asked about
 local function raining() return (tonumber(n("MISC::GET_RAIN_LEVEL")) or 0) > 0.15 end
 local function isNight() local h = S.hour() return h >= 21 or h < 5 end
 
-vh.on("place_found", function(_, v) if type(v) == "table" and v["for"] == ID and type(v.list) == "table" then shops = v.list end end)
+vh.on("place_found", function(_, v) if type(v) == "table" and v["for"] == ID and type(v.list) == "table" then
+  shops, range = {}, nil
+  for _, s in ipairs(v.list) do if s.kind == "range" then range = range or s else shops[#shops + 1] = s end end
+end end)
 vh.on("with", function(_, v)
-  if type(v) ~= "table" or type(v.from) ~= "string" then return end
+  if type(v) ~= "table" or type(v.from) ~= "string" or v.kind == "fare" then return end
   company[v.from] = (tonumber(v.n) or 0) > 0 and {n = v.n, names = type(v.names) == "table" and v.names or {}, kind = v.kind, at = vh.ticks()} or nil
 end)
 local function with()                            -- who is with you: how many, the first name, is there a dog
@@ -50,16 +60,29 @@ local function with()                            -- who is with you: how many, t
 end
 
 -- ---------------------------------------------------------------------------------------------------- where a camp may stand
+-- Why nothing of this part can begin now, in words (S.free says only no; "not now" stood here until 2026-12-26). nil: you are free.
+local function held(capital)
+  local me, why = S.me(), nil
+  if not me or not S.alive(me) then why = "not while you are down"
+  elseif vh.has("mission") and vh.mission() ~= false then why = "not during a mission"
+  elseif (n("PLAYER::GET_PLAYER_WANTED_LEVEL", me) or 0) ~= 0 then why = "not while the police are after you"
+  elseif vh.paused() then why = "not while the game is paused"
+  elseif not S.free() then why = "not now" end
+  return why and capital and (why:gsub("^%l", string.upper)) or why
+end
 local function where()                           -- nil: here; or the reason
   local me = S.me()
   if not my.gear then return "you have no gear yet" end
   if my.wear <= 0 then return "the gear is torn. Mend it or buy new" end
-  if not S.free() then return "not now" end
+  local no = held()
+  if no then return no end
   if S.car(me) then return "get out of the vehicle first" end
   if n("ENTITY::IS_ENTITY_IN_WATER", me) then return "not in the water" end
   if (n("INTERIOR::GET_INTERIOR_FROM_ENTITY", me) or 0) ~= 0 then return "not under a roof" end
+  if site and site.storm() then return "not in this storm" end
   local p = S.pos(me)
   local road = vh.road_near(p)
+  if site and site.at(p) then return road and S.far(road, p) < 12 and "that is the way in. A few steps further" or nil end      -- a camp site
   if road and S.far(road, p) < 60 then return string.format("too close to a road, %d m. It takes 60", math.floor(S.far(road, p))) end
   for _, s in ipairs(shops) do if S.far(s, p) < 120 then return "too close to the city: " .. tostring(s.name) end end
   return nil
@@ -71,7 +94,7 @@ local function park(at)
 end
 
 -- ---------------------------------------------------------------------------------------------------- the camp
-local menu
+local menu, F
 local function strike(packed, text)              -- everything gone; left behind it costs gear
   local c = camp
   if not c then return end
@@ -80,7 +103,9 @@ local function strike(packed, text)              -- everything gone; left behind
   if c.panel then vh.note_close(c.panel) end
   if c.mark then vh.marker_remove(c.mark) end
   if c.flames then n("FIRE::STOP_FIRE_IN_RANGE", c.fireAt, 3.0) end
-  if c.sit and S.me() then S.still(S.me()) end
+  if F then F.over(c) end
+  if site then site.over(c) end
+  if (c.sit or busy) and S.me() then S.still(S.me()) end      -- busy: you cook or sleep, and the timer that would get you up may never come
   for _, k in ipairs({"ranger", "thief"}) do if c[k] then S.leave(c[k], "over") end end
   if c.set then
     if packed then for _, e in ipairs(c.set) do if S.there(e) then vh.delete(e) end end end
@@ -110,7 +135,7 @@ local function pitch()
   end
   camp = {at = {x = p.x, y = p.y, z = p.z}, h = h, fireAt = list.fire, since = vh.ticks(), park = park(p), building = true}
   local this = camp
-  if camp.park then say("this is " .. camp.park .. ". A ranger may come by") end
+  if camp.park and not site.permit() then say("this is " .. camp.park .. ". A ranger may come by") end
   vh.after(0, function()
     local set = S.things(list)
     if camp ~= this then                          -- struck while it went up
@@ -128,6 +153,7 @@ local function pitch()
     this.prompt = vh.prompt{text = "At the camp", at = this.fireAt, radius = 3.5, on_use = function() menu() end}
     log("%s, %d of %d things, %s", g.name, #set, #list, S.area())
     say("your camp stands" .. (this.fire and ", the fire burns" or ". Too wet for a fire"))
+    site.pitched(this)
     build()
   end)
   build()
@@ -141,7 +167,8 @@ local function threatened()
 end
 local function cook()
   if not near() or busy then return end
-  if my.food <= 0 then return say("nothing left to cook. Provisions are on the page") end
+  local game = hunt.portions() > 0
+  if my.food <= 0 and not game then return say("nothing left to cook. Provisions are on the page") end
   if not camp.fire and raining() and my.gear < 3 then return say("too wet to cook") end
   local this, me = camp, S.me()
   busy = true
@@ -152,11 +179,12 @@ local function cook()
     local mine = S.me()
     if mine then S.still(mine) end
     if camp ~= this or not near() then return end
-    my.food = my.food - 1
+    local meat = hunt.eat()
+    if not meat then my.food = math.max(0, my.food - 1) end
     save()
-    vh.emit("fed", {food = 0.55, drink = 0.2})
+    vh.emit("fed", {food = meat and 0.7 or 0.55, drink = 0.2, what = meat})
     vh.emit("calm", {by = 0.1 + 0.05 * math.min(2, (with()))})
-    say(camp.fire and "warm food from the fire" or "warm food from the stove")
+    say((meat and meat .. " in the pan, " or "") .. (camp.fire and "warm food from the fire" or "warm food from the stove"))
     build()
   end)
 end
@@ -171,6 +199,7 @@ local STORIES = {"about the night the lights went out in the whole city", "about
 local function story()
   if not near() then return end
   local count, name = with()
+  if F.talk() then return end
   if count == 0 then return say("you tell the fire " .. STORIES[math.random(#STORIES)]) end
   if camp.told and vh.ticks() - camp.told < 300000 then return say("one story after the other") end
   camp.told = vh.ticks()
@@ -196,7 +225,7 @@ local function sleep()
   local minutes = isNight() and ((6 - hour) % 24) * 60 or 120
   if minutes == 0 then minutes = 120 end
   local count, _, dog = with()
-  local visit = isNight() and cfg.sneak ~= false and S.room() > 0 and math.random(100) <= (dog and 15 or 30)
+  local visit = isNight() and cfg.sneak ~= false and not this.watched and S.room() > 0 and math.random(100) <= (dog and 15 or 30)
   if visit then minutes = math.max(60, math.floor(minutes * (0.3 + math.random() * 0.4))) end
   if this.sit then this.sit = nil end
   S.pose(me, "sleep")
@@ -207,7 +236,7 @@ local function sleep()
     passTime(minutes)
     local wet = raining()
     local good = (wet and g.rain or g.good) + (count > 0 and 0.1 or 0)
-    vh.emit("slept", {hours = minutes / 60 * good, good = good, place = "camp"})
+    vh.emit("slept", {from = "outdoors", hours = minutes / 60 * good, good = good, place = wet and my.gear == 1 and "rain" or "camp"})      -- "rain": Needs knows what that does to you
     my.nights = my.nights + (minutes >= 180 and 1 or 0)
     save()
     log("slept %d minutes, good %.2f, visit %s", minutes, good, tostring(visit))
@@ -221,11 +250,12 @@ local function sleep()
     local friends = {}
     for _, c in pairs(company) do if c.kind == "friend" then for _, x in ipairs(c.names) do friends[#friends + 1] = x end end end
     if #friends > 0 and minutes >= 180 and not this.toldFriends then this.toldFriends = true; vh.emit("night_over", {names = friends, good = true, what = "we slept in a tent and nobody complained"}) end
+    if minutes >= 180 then vh.wait(1500) if camp == this then F.morning(wet) end end
   end)
 end
 function menu()
   if not near() or camp.panel or busy then return end
-  local options = {{id = "cook", text = "Cook something", right = my.food .. " left", why = my.food <= 0 and "Buy provisions on the page" or nil}, {id = "sit", text = camp.sit and "Get up" or "Sit by the fire"},
+  local options = {{id = "cook", text = "Cook something", right = my.food + hunt.portions() .. " left", why = my.food + hunt.portions() <= 0 and "Buy provisions on the page" or nil}, {id = "sit", text = camp.sit and "Get up" or "Sit by the fire"},
     {id = "story", text = (with()) > 0 and "Tell a story" or "Talk to the fire"}, {id = "sleep", text = isNight() and "Sleep until six" or "Lie down for two hours"}}
   if not camp.fire then options[#options + 1] = {id = "light", text = "Light the fire", why = raining() and "Not while it rains" or nil} end
   options[#options + 1] = {id = "pack", text = "Pack up"}
@@ -236,6 +266,29 @@ function menu()
     if id == "cook" then cook() elseif id == "sit" then sit() elseif id == "story" then story() elseif id == "sleep" then sleep()
     elseif id == "light" and not raining() then light(true) elseif id == "pack" then strike(true, "packed. Nothing is left behind") end
   end}
+end
+
+F = load(vh.read_file("fireside.lua"), "=fireside")()(vh, {S = S, n = n, camp = function() return camp end, with = with, near = near, say = say, log = log, food = function() return my.food end, rest = function(ms) restTill = vh.ticks() + ms end,
+  eat = function() my.food = math.max(0, my.food - 1) save() build() end, cfg = function() return cfg end})
+
+-- ---------------------------------------------------------------------------------------------------- hunting, tracks, sites
+local economyAt = -1e9
+vh.on("economy", function() economyAt = vh.ticks() end)
+do
+  local H = {S = S, n = n, A = A, cfg = function() return cfg end, say = say, log = log, held = held, camp = function() return camp end, near = near, park = park, shops = function() return shops end, range = function() return range end,
+    seen = function() return seen end, saveSeen = function() vh.store.set("seen", seen) end, food = function() return my.food end, eat = function() my.food = math.max(0, my.food - 1) save() build() end,
+    wear = function(by) my.wear = math.max(0, my.wear - by) save() build() end, rest = function(ms) restTill = vh.ticks() + ms end, receipts = function() return receipts end, busy = function() return busy or camp ~= nil and camp.panel ~= nil end,
+    bill = function(what, sum, offence)          -- to Economy; without it from the wallet, as far as it goes
+      if vh.ticks() - economyAt < 60000 then return vh.emit("bill", {from = "Rangers of Leonida", what = what, amount = sum, kind = "fine", offence = offence}) end
+      local take = math.min(sum, math.floor(vh.cash() or 0))
+      if take > 0 and vh.cash_take(take) then vh.emit("expense", {from = ID, what = what, sum = take, kind = "law"}) end
+    end}
+  local function file(name) return load(vh.read_file(name .. ".lua"), "=" .. name)()(vh, H) end
+  hunt = file("hunt") H.hunt = hunt
+  course = file("course") H.course = course
+  trail = file("trail") H.trail = trail
+  site = file("site") H.site = site
+  H.app = file("app")
 end
 
 -- ---------------------------------------------------------------------------------------------------- who comes by
@@ -255,9 +308,10 @@ function thief(dog)                              -- somebody in the dark; called
   log("a visitor at the tent")
   local answered
   this.panel = vh.talk{ped = q.ped, name = "Somebody at the tent", text = "Something rustles. Somebody goes through your things.", seconds = 25, options = {
-    {id = "shout", text = "Hey! Get away from there"}, {id = "food", text = "Are you hungry? Take something", why = my.food <= 0 and "You have nothing left" or nil}, {id = "still", text = "Lie still and wait"}}, on_answer = function(id)
+    {id = "shout", text = "Hey! Get away from there"}, {id = "food", text = "Are you hungry? Take something", why = my.food <= 0 and "You have nothing left" or nil}, {id = "still", text = "Lie still and wait"}}, on_answer = function(id, why)
     if camp ~= this then return end
     answered, this.panel, this.thief = true, nil, nil
+    if not id and why ~= "timeout" and why ~= "closed" then return S.leave(q, "over", "walk") end      -- a scene, or they are gone: no answer of yours
     if id == "shout" then S.leave(q, "over", "flee"); say("gone, faster than they came")
     elseif id == "food" then my.food = math.max(0, my.food - 1); S.leave(q, "over", "walk"); S.deed("shared_food", {points = 1, seen = "nobody"}); say("they thank you and walk off into the dark")
     else
@@ -283,12 +337,13 @@ local function ranger()
     vh.wait(9000)
     if camp ~= this or q.over then return end
     if S.far(S.pos(S.me()), this.at) > 40 then S.leave(q, "over"); this.ranger = nil return end
-    local permit = S.cost(40)
+    local permit = S.cost(tonumber(cfg.permit) or 40)
     this.panel = vh.talk{ped = q.ped, name = "The ranger", text = "Nice camp. This is " .. this.park:sub(1, 80) .. ", though. You need a permit for the night.", seconds = 60, options = {
-      {id = "pay", text = "One night, please", right = "$" .. permit}, {id = "pack", text = "I'll pack up"}, {id = "no", text = "I am not moving"}}, on_answer = function(id)
+      {id = "pay", text = "One night, please", right = "$" .. permit}, {id = "pack", text = "I'll pack up"}, {id = "no", text = "I am not moving"}}, on_answer = function(id, why)
       if camp ~= this then return end
       this.panel, this.ranger = nil, nil
       S.leave(q, "over", "walk")
+      if not id and why ~= "timeout" and why ~= "closed" then return end      -- a scene, or the ranger is gone: you have refused nothing
       if id == "pay" then
         local ok, no = vh.cash_take(permit)
         if ok then vh.emit("expense", {from = ID, what = "a permit", sum = permit}); this.permit = true return say("the ranger wishes you a quiet night") end
@@ -327,13 +382,13 @@ local function watch()
   for _, p in ipairs(vh.nearby_people(70, 48)) do
     if not n("PED::IS_PED_HUMAN", p) and S.alive(p) then
       local a = A.of(vh.model_name(vh.model_key(p) or 0))
-      if a and S.far(S.pos(p), here) < 70 then note(a) end
+      if a and S.far(S.pos(p), here) < 70 then note(a) trail.saw(p, a) end
     end
   end
 end
 vh.on("photo", function(_, v)
   if type(v) ~= "table" or v.what ~= "animal" then return end
-  for _, a in ipairs(A.list) do if a[2] == v.name then return note(a, tonumber(v.mark) or 1) end end
+  for _, a in ipairs(A.list) do if a[2] == v.name then trail.photo(v.mark) return note(a, tonumber(v.mark) or 1) end end
 end)
 
 -- ---------------------------------------------------------------------------------------------------- once a second
@@ -342,11 +397,15 @@ local function tick(now)
   local me = S.me()
   if not me then return end
   if now - watchAt > 6000 then watchAt = now; watch() end
-  if my.gear and not camp and now - findAt > 60000 then findAt = now; vh.emit("place_find", {["for"] = ID, kinds = {"food", "shop", "bar", "gas", "hotel", "service", "snack"}, from = 0, to = 200, most = 10}) end
+  if (my.gear and not camp or cfg.hunt) and now - findAt > 60000 then findAt = now; vh.emit("place_find", {["for"] = ID, kinds = {"food", "shop", "bar", "gas", "hotel", "service", "snack", "range"}, from = 0, to = 200, most = 12}) end
+  site.ask(now) hunt.tick(now) trail.tick(now) site.walk() site.neighbour() site.bites(now, raining())
   if not camp or camp.building then return end
   if vh.has("mission") and vh.mission() == true then return strike(true, "packed: you have something else to do") end
   local here, far = S.pos(me), 0
   far = S.far(here, camp.at)
+  -- An arrest takes you away, and from the start that is "left standing" below: a quarter of the gear. With the setting the officers let
+  -- you pack first, as a death does. Off unless you switch it on (the decision is yours, 2026-12-26).
+  if cfg.arrest and vh.has("scene") and vh.scene() == "arrested" then return strike(true, "packed: the officers let you take your things") end
   if far > 150 then return strike(false, "you left it standing. Not everything was still there") end
   if not S.alive(me) then return strike(true) end
   if raining() then
@@ -360,17 +419,21 @@ local function tick(now)
     vh.emit("calm", {by = 0.04 + 0.02 * math.min(3, (with()))})
   end
   if camp.park and not camp.permit and not camp.rangerDone and now - camp.since > 150000 and far < 25 and not busy and not camp.panel then ranger() end
+  if not busy then F.hiker() end
   if camp.leaveBy and now > camp.leaveBy then
     my.wear = math.max(0, my.wear - 15)
     return strike(true, "the ranger had it cleared away. That was not good for the gear")
   end
 end
+local GLOW = 250                                 -- strength of the light
 vh.on_frame(function()                           -- the glow of the fire
   local c = camp
   if not c or not c.fire or cfg.glow == false or not c.near then return end
   local t = vh.ticks() / 1000
   local f = 1 + 0.12 * math.sin(t * 9) + 0.08 * math.sin(t * 23)
-  n("GRAPHICS::DRAW_LIGHT_WITH_RANGE", c.glow, 255, 140, 50, 7.0, 3.0 * f)
+  local power = GLOW * f                         -- measured at night on 2026-12-25: 3 is not to be seen, 300 is a fire, 30000 blinds
+  if not vh.has("hold_lights") then return n("GRAPHICS::DRAW_LIGHT_WITH_RANGE", c.glow, 255, 140, 50, 7.0, power) end
+  vh.hold_lights({{x = c.glow.x, y = c.glow.y, z = c.glow.z, r = 255, g = 140, b = 50, range = 7.0, intensity = power}}, 300)      -- also in the frames without a tick
 end)
 
 -- ---------------------------------------------------------------------------------------------------- the pages
@@ -380,14 +443,26 @@ local function buy(i)
   local ok, no = vh.cash_take(sum)
   if not ok then return say("not bought: " .. tostring(no)) end
   vh.emit("expense", {from = ID, what = g.name, sum = sum})
+  receipts.bought("gear", sum, g.name, {now = i, gear = my.gear, wear = my.wear})
   my.gear, my.wear = i, 100
   save()
   say(g.name .. " for $" .. sum)
   build()
 end
+receipts = load(vh.read_file("receipts.lua"), "=receipts")()(vh, ID, S, {
+  gear = {has = function(d) return my.gear ~= nil and my.gear == d.now end, undo = function(d)
+    if camp then return false end                 -- it stands in it
+    my.gear, my.wear = GEAR[d.gear] and d.gear or nil, tonumber(d.wear) or 0
+    save(); build()
+  end},
+  course = {has = function() local m = hunt.my() return m.paid == true or m.course ~= nil end, undo = function() local m = hunt.my(); m.paid, m.theory, m.course = nil, nil, nil; hunt.save() end},
+  food = {has = function() return my.food > 0 end, undo = function(d) my.food = math.max(0, my.food - (tonumber(d.meals) or 0)); save(); build() end},
+})
 page = vh.page("Outdoors")
 journal = vh.page("Animals I have seen")
+local priced                                     -- S.cost(1000) when the rows were written
 build = function()
+  priced = S.cost(1000)
   page:clear()
   page:section("Camp")
   page:status("Your camp", function() if camp then return camp.building and "going up" or camp.fire and "stands, the fire burns" or "stands, no fire" end return where() or "this is a good place" end)
@@ -412,6 +487,7 @@ build = function()
       local ok, no = vh.cash_take(sum)
       if not ok then return say("not mended: " .. tostring(no)) end
       vh.emit("expense", {from = ID, what = "mending the gear", sum = sum})
+      receipts.bought("gear", sum, "Mending the gear", {now = my.gear, gear = my.gear, wear = my.wear})
       my.wear = 100; save(); say("as good as new for $" .. sum); build()
     end)
   end
@@ -420,17 +496,25 @@ build = function()
     local ok, no = vh.cash_take(S.cost(24))
     if not ok then return say("not bought: " .. tostring(no)) end
     vh.emit("expense", {from = ID, what = "provisions", sum = S.cost(24), kind = "food"})
+    receipts.bought("food", S.cost(24), "Provisions", {meals = 3})
     my.food = my.food + 3; save(); build()
   end)
   page:link("Animals I have seen", journal)
   cfg = page:settings({
     {id = "sneak", label = "Somebody may sneak around at night", section = "Settings", default = true, help = "Sometimes, only while you sleep at a camp at night. Nobody is violent. A dog chases them off."},
+    {id = "hiker", label = "Somebody may ask for a seat at the fire", default = true, help = "In testing. Once a camp at most, while the fire burns and you are there. You can say no."},
     {id = "watch", label = "Keep a list of animals", default = true, help = "Wild animals within 70 m of you, camp or not."},
+    {id = "neighbours", label = "Neighbours at a camp site", default = true, help = "In testing. Somebody at the next tent in the evening. They wait until you say hello."},
+    {id = "bites", label = "Mosquitoes", default = true, help = "By water in the evening, when no fire burns. They only cost nerves (Needs)."},
+    {id = "hunt", label = "Hunting has rules", default = false, help = "In testing. Seasons, a number a day, protected animals, a licence (class J of Gun permits, or the course of the rangers) and two rangers who remember you. Off: nobody asks you for anything. A kill that is not clearly yours is never held against you."},
     {id = "tell", label = "Say when an animal is new", default = true},
     {id = "glow", label = "The fire lights the camp", default = true},
+    {id = "arrest", label = "An arrest packs the camp", default = false, help = "In testing. Off, as ever: the camp stays where it is when you are taken away, and that costs a quarter of the gear. On: it is packed, as when you die."},
+    {id = "fee", label = "Fee at a camp site", min = 6, max = 90, step = 6, default = 18, unit = "$", help = "In testing. For one night, into the box at the post. The price level of Economy still counts on top."},
+    {id = "permit", label = "Permit of the ranger for a night", min = 10, max = 200, step = 10, default = 40, unit = "$", help = "In testing. What a ranger asks for a night in a park."},
     {id = "flames", label = "Real flames (in testing)", default = false, help = "A real fire of the game. It can spread and burn you. Untried."},
   }, function() if camp and camp.flames and not cfg.flames then camp.flames = nil; n("FIRE::STOP_FIRE_IN_RANGE", camp.fireAt, 3.0) end end)
-  page:info("In testing: no camp has been put up in the game yet. Fishing is the game's own.")
+  page:info("In testing: no camp has been put up in the game yet. Tracks, the hike, hunting and the logbook are in the app Outdoors on the phone.")
   journal:clear()
   journal:status("Kinds seen", function() return count() .. " of " .. #A.list end)
   journal:section("Seen")
@@ -450,6 +534,8 @@ build = function()
   for _, a in ipairs(A.list) do if not seen[a[1]] then journal:info(string.format("%s: %s, best from %02d:00 to %02d:00", a[2], a[3], a[4], a[5])) end end
 end
 build()
+-- Economy says what life costs, and that changes: a price on a row is written anew then, or the row says one sum and takes another
+vh.every(1000, function() if S.cost(1000) ~= priced then build() end end)
 vh.every(1000, function()
   tick(vh.ticks())
   if camp and S.me() then
@@ -460,5 +546,17 @@ end)
 local shown = count()
 vh.every(30000, function() if count() ~= shown then shown = count(); build() end end)
 vh.on("day_ask", function() if camp then vh.emit("day_line", {from = "Outdoors", text = "you woke up at the camp"}) end end)
-vh.on("player_spawned", function() if camp then strike(true) end busy = false end)
-vh.on_stop(function() if busy then vh.dim(0, 300) end strike(true) end)
+vh.every(200, function() hunt.shot() course.shot(vh.ticks()) end)
+local function letGo() hunt.forget() course.stop() trail.over() site.stopHike() end
+vh.on("player_spawned", function() if camp then strike(true) end busy, restTill = false, 0 letGo() end)
+local function taken() if cfg.arrest and camp and not camp.building then strike(true, "packed: the officers let you take your things") end end      -- you gave up, or a cell door closes
+vh.on("own_arrest", taken)
+vh.on("custody", function(_, v) if type(v) == "table" and v.on == true then taken() end end)
+-- Off: the dark goes, the camp is packed, and you get up. Until 2026-12-26 a part that went off while you cooked, slept, drank your coffee or
+-- sat down on a hike left you in that posture: the timer that ends it went with the part.
+vh.on_stop(function()
+  if busy then vh.dim(0, 300) end
+  local me = S.me()
+  if me and (busy or vh.ticks() < restTill) then S.still(me) end
+  strike(true) letGo()
+end)

@@ -1,0 +1,27 @@
+# What is not finished, a line for each part that has something to say: id|state|what is missing
+# state: testing (works, but few have seen it in the game) or experimental (its main scene is a stand-in or was never seen in the game).
+# A part without a line is in testing and has nothing known missing. A part can say it itself in its manifest.ini: status = experimental.
+# Read by main.lua (the help of each switch) and by tools/mod_map.py (docs/BETTER-LIFE.md).
+injuries|testing|The clinic is a marker and a panel outside the building, and the way there is a dark screen.
+home|testing|Sleep and shower are a dark screen. Many homes have no door that opens, and a garage is not proven.
+business|testing|There is no shop to walk into: the building stays as it is, and the goods are on paper.
+backroom|testing|The person who sells comes to the road, never into a room. Few have seen it in the game.
+friends|testing|A talk on the phone is text, and drinks and dinner cannot be seen.
+rides|testing|A cab can fail to reach you beside a divided road. Then you pay nothing.
+market|testing|There are no pictures of the cars. That each stands where you left it has been tested outside the game only.
+body-feel|testing|The swaying view did not show in the tests.
+city-traffic|testing|A driver who is annoyed does not honk.
+street-life|testing|Most of what people say is text. The voice has a greeting, a thank you and an insult.
+people-talk|testing|Whether your own horn is heard has not been seen in the game.
+conversations|testing|New sentences are text. The voice only says short recorded lines.
+prison|experimental|The cell, the canteen and the workshop have not been seen in the game yet.
+court|experimental|The hearing in the court room has not been seen in the game yet.
+storm|experimental|Boards and broken windows cannot be seen, and the sandbags are off and not seen in the game yet. You see the work and the bill.
+hospital|experimental|The rooms. The doctor stands outside the building, and going in is unproven and off.
+city-services|testing|No water comes from the hose, the railway is a dark screen, and the clerks stand outside the offices.
+car-care|testing|Worn brakes, breakdowns, cold starts and the hazard lights were not seen in the game yet. All but the hazard lights are off.
+car-trade|testing|That your cars stand where you left them has been tested outside the game only.
+car-dealer|testing|Nobody stands inside the houses, and the cars on their yards are the game's. The one you look at stands at the road.
+gamehud|testing|Whether hints and subtitles go away with the game's display is not known.
+camper|testing|You never see its inside: a night is a dark screen. Tested outside the game only.
+inventory|testing|There is no boot and no store at home yet, and the game's own weapon wheel stays. Tested outside the game only.

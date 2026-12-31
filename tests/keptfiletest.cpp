@@ -39,6 +39,10 @@ void source(const fs::path& menu) {
     }
     check("a held one is left alone: Stats.ini", all.find("g_file.read(statsPath(), ") != std::string::npos && all.find("g_file.write(statsPath(), ") != std::string::npos &&
                                                      all.find("in(statsPath())") == std::string::npos);
+    // A list with a most (500 saved cars): the lines beyond it are not known to the menu, so the file is not written short, and the menu
+    // itself saves no car beyond the most.
+    check("a list with a most is not written short: Cars.txt", all.find("if (g_cars.size() >= kMostCars) return g_carsFile.leftOut();") != std::string::npos &&
+                                                                   all.find("if (g_cars.size() >= kMostCars) return notify(kCarsFull);") != std::string::npos);
     std::string narrow;  // a folder with letters the code page does not know: as narrow text its path throws
     auto lines = textcore::Lines::of(all);
     for (std::string_view line; lines.next(line);)
@@ -67,6 +71,20 @@ int main(int argc, char** argv) {
         check("the next start has them again", count(next.read(path)) == 2 && !next.unread() && next.write(path, "new\n") && folder.read(path.filename()) == "new\n");
         folder.put(path.filename(), "");
         check("an empty file was read", count(next.read(path)) == 0 && !next.unread());
+    }
+    {  // a list with a most: what the reader left out stays in the file
+        const fs::path cars = folder.path() / "VINCO_Cars.txt";
+        const std::string three = "one|0x1|\ntwo|0x2|\nthree|0x3|\n";
+        folder.put(cars.filename(), three);
+        KeptFile file;
+        int taken = 0;
+        const auto two = [&](std::string_view) { taken < 2 ? void(++taken) : file.leftOut(); };
+        check("a list with a most: read, two of three taken", file.readNamed(cars, two) && taken == 2 && file.cut());
+        check("a list with a most: the third line is not written away", !file.write(cars, "one|0x1|\ntwo|0x2|\n") && folder.read(cars.filename()) == three, folder.read(cars.filename()));
+        KeptFile whole;
+        int all3 = 0;
+        check("a list with a most: all lines taken, so it may be written", whole.readNamed(cars, [&](std::string_view) { ++all3; }) && all3 == 3 && !whole.cut() && whole.write(cars, "one|0x1|\n") &&
+                                                                               folder.read(cars.filename()) == "one|0x1|\n");
     }
     {  // the mod library's file, as menu/mod_library.inc reads and writes it
         const fs::path ini = folder.path() / "VINCO_ModLibrary.ini";

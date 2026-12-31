@@ -65,27 +65,12 @@ void addStreets() {
                    r.nodes, r.named, r.none, r.known.size(), r.unknown.size()));
         return true;
     });
-    // Whether the game would tell the part of town itself: its zones of a type at a spot. The names of the types are guesses
-    // (nobody knows them yet); a wrong one gives an empty list. The list has room for all the 1,024 the game would write.
-    once("streets: the game's own zones", [] {
-        constexpr uint64_t kZones = 0x5741C9BD35C97D02ull;
-        if (!nativeExists(kZones)) return result(SKIP, "Street names: the game's own zones", "the native is not there");
-        static uint64_t list[1040];
+    // Whether the game would tell the part of town itself is answered (2026-12-26): its call 0x5741C9BD35C97D02 with guessed names of the
+    // types gave nothing 28 times and read a wrong address three times. It is not called any more; our own map says where you are.
+    once("streets: our map's part of town", [] {
         const Vector3 at = ENTITY::GET_ENTITY_COORDS(me(), FALSE);
-        int found = 0;
-        for (const char* type : {"state", "states", "county", "counties", "district", "districts", "city", "town", "city_town_rural", "neighborhood", "neighborhoods",
-                                 "neighbourhood", "subneighborhood", "subneighborhoods", "region", "regions", "map_region", "map_regions", "zone", "world", "water",
-                                 "10_states", "20_counties", "30_districts", "40_city_town_rural", "50_neighborhoods", "90_subneighborhoods", "97_water"}) {
-            memset(list, 0, sizeof(list));
-            list[0] = 1024;  // a script's list begins with its length
-            vh::invoke<void>(kZones, at, static_cast<Hash>(joaat(type)), reinterpret_cast<Any>(list));
-            if (!list[1] && list[0] == 1024) continue;
-            ++found;
-            line(fmt("streets: zones of the type %s: %016llX %016llX %016llX %016llX", type, static_cast<unsigned long long>(list[0]), static_cast<unsigned long long>(list[1]),
-                     static_cast<unsigned long long>(list[2]), static_cast<unsigned long long>(list[3])));
-        }
         const int place = vhstreet::placeAt(at.x, at.y);
-        result(found ? LOOK : SKIP, "Street names: the game's own zones", fmt("%d of 28 guessed types gave something; our map says %s", found, vhstreet::placeName(place) ? vhstreet::placeName(place) : "nothing"));
+        result(vhstreet::placeName(place) ? PASS : LOOK, "Street names: the part of town", fmt("our map says %s", vhstreet::placeName(place) ? vhstreet::placeName(place) : "nothing"));
     });
     static const struct { const char* name; int names, tape; } kLooks[] = {{"alone", 2, 0}, {"compass", 2, 1}};
     for (const auto& look : kLooks) {

@@ -13,7 +13,7 @@ end
 
 local EYE = {x = 100, y = -50, z = 12}
 local function world(stored)
-  local w = {now = 5000, pitch = 0, heading = 0, thing = {x = 100, y = -10, z = 10, vx = 0, vy = 0, vz = 0, there = true}, pushes = 0, fastest = 0, keys = {}, rows = {}, status = {}, notes = {}, log = {}}
+  local w = {now = 5000, pitch = 0, heading = 0, thing = {x = 100, y = -10, z = 10, vx = 0, vy = 0, vz = 0, there = true}, pushes = 0, fastest = 0, keys = {}, rows = {}, status = {}, notes = {}, log = {}, heard = {}}
   local thing = w.thing
   local answers = {
     ["PLAYER::PLAYER_PED_ID"] = function() return w end,
@@ -21,6 +21,8 @@ local function world(stored)
     ["CAM::GET_GAMEPLAY_CAM_ROT"] = function(order) assert(order == 2, "rotation order 2") return {x = w.pitch, y = 0, z = w.heading} end,
     ["ENTITY::DOES_ENTITY_EXIST"] = function(e) return e.there end,
     ["ENTITY::IS_ENTITY_A_PED"] = function() return false end,
+    ["ENTITY::IS_ENTITY_A_VEHICLE"] = function() return true end,
+    ["VEHICLE::GET_PED_IN_VEHICLE_SEAT"] = function(_, seat) assert(seat == -1, "the driver's seat") return nil end,
     ["ENTITY::GET_ENTITY_COORDS"] = function(e) return {x = e.x, y = e.y, z = e.z} end,
   }
   local page = {}
@@ -33,6 +35,8 @@ local function world(stored)
   local vh = {
     page = function() return page end, ticks = function() return w.now end, on_frame = function(fn) w.frame = fn end, on_stop = function(fn) w.stop = fn end,
     notify = function(t) w.notes[#w.notes + 1] = t end, log = function(t) w.log[#w.log + 1] = t end, aimed_entity = function() return w.aim end,
+    every = function(_, fn) w.every = fn end, has = function() return false end, emit = function(e) w.sent = e end,
+    on = function(name, fn) w.heard[name] = fn end,
     store = {get = function(k, d) if stored and stored[k] ~= nil then return stored[k] end return d end, set = function() end},
     native = function(name, ...) return assert(answers[name], "not expected: " .. name)(...) end,
     throw = function(e, x, y, z)
@@ -63,6 +67,12 @@ local function world(stored)
 end
 local function took(stored) local w = world(stored) w.rows.Gun(4) w.aim = w.thing w.keys.use() w.pushes, w.fastest = 0, 0 return w end
 
+do
+  local w = took() w.run(1, 30) w.every() expect(w.sent == "guns_free", "while you hold something no gun permit is asked for")
+  expect(w.status.Holding() == "A vehicle" and type(w.heard.player_died) == "function" and type(w.heard.player_spawned) == "function", "it holds, and hears when you die and when you are back")
+  w.pushes = 0 w.heard.player_died() expect(w.status.Holding() == "nothing" and w.pushes == 1 and w.last < 1, "you die: it is put down, with the smallest push")
+  w.pushes = 0 w.run(1, 30) expect(w.pushes == 0, "and nothing carries it any more")
+end
 local after = {}
 for _, fps in ipairs({15, 30, 60, 144}) do
   local w = took()

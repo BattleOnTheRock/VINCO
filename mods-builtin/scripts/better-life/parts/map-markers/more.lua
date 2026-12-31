@@ -16,6 +16,7 @@ return function(vh, S, app)
     hair = {9, 19}, tattoo = {12, 24}, gym = {6, 23}, food = {8, 24}, bar = {16, 28}, snack = {10, 22}, club = {21, 29}, fun = {12, 24}, church = {8, 19},
     service = {8, 18},
   }
+  function M.usual(kind) local h = HOURS[kind] if h then return h[1], h[2] end end      -- from, to; nothing: always
   function M.open(kind, hour)                    -- true or false, and when that changes; nil: always open
     local h = HOURS[kind]
     if not h then return nil end

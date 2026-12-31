@@ -1,0 +1,27 @@
+# Where the water is deep enough at the marinas of quays.txt: name|x|y|metres deep, and for a lake |how high its water lies. Measured in the game by Game probe on 2026-12-25.
+Bayside Marina|-183.2|934.4|3.6
+Boat Ramp, Abismo Key|-4904.5|-7154.4|2.0
+Boat Ramp|-2533.5|5047.6|2.4|19.9
+Brian's Boat Works & Marina|-2553.6|-5804.2|2.3
+Captain O'Malley Marina|-2296.1|3974.6|3.4|19.9
+Dalton Island Ferry Terminal|1839.2|-921.6|9.7
+Dalton Island Marina|1547.0|-1233.0|3.1
+Docks|-1923.0|718.3|3.9
+Flamingo Island Boat Ramp|1156.0|3088.0|2.4
+Gloriana Key Marina|341.0|-1950.0|3.4
+Goose Key Marina|-6247.2|-6560.0|4.0
+Key Lento Marina Club|-2561.2|-5761.2|3.4
+Key Lento Marina|-3330.1|-6658.1|2.4
+Manatee Bay Marina|744.7|-1726.6|4.2
+Mariana Marina|-5163.5|-3383.5|5.3
+Marina|-2576.8|-4674.1|2.9
+Overkeel Boatyard & Marina|-1135.6|7658.4|1.6
+Peacock Bay Marina|-909.6|-2358.4|5.5
+Shoreline Marina|-139.7|145.1|6.2
+The Keys Marina|-1874.0|-5485.0|1.9
+Vanaro Shipping Terminal|-1475.4|589.7|2.5
+Vice Beach Marina (Ocean Beach)|1348.3|-120.5|6.1
+Vice Beach Marina|960.0|1746.4|5.0
+Waning Sands Marina|331.0|3859.0|2.3
+Washington Beach Marina|1717.6|1888.0|4.4
+Waxman Island|660.3|4.3|10.7

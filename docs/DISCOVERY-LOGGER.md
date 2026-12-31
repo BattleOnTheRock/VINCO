@@ -88,8 +88,8 @@ list. They keep their key as name; you can name them yourself in the library.
 
 The libraries' pictures come from one atlas: `VINCO_Thumbs.tsv` (the index) and the picture pages in
 `thumbs/`. Both ship with the repository and are installed into `mods\VINCO`. The pictures belong to their makers and are not under VINCØ's licence: [NOTICE.md](../NOTICE.md). The
-SHA-256 of every page is in `LIBRARY-SHA256SUMS.txt`. Current state: 325 vehicles, 256 animals,
-1,839 peds, 13,532 props, 70 weapons and 4,709 clothing items on 731 pages.
+SHA-256 of every page is in `LIBRARY-SHA256SUMS.txt`. Current state: 325 vehicles, 296 animals,
+2,060 peds, 18,786 props, 70 weapons and 4,709 clothing items on 927 pages.
 
 Rules for a tile (checked by `tools/build_thumb_atlas.py`, nothing is guessed):
 
@@ -114,6 +114,10 @@ python -I tools\build_thumb_atlas.py --archive <gta6.house cache> --explorer <si
   --index <six.mics.dev index cache> --clothing-map <clothing picture map> --out package\bin
 ```
 
+Single pictures, such as the renders of gta6.gg, are added or exchanged with `tools/append_thumbs.py`; the other pages stay as they are.
+The pages of the goods (`thumbs/goods_*`) are made after `tools/goods_pictures.tsv`: `tools/draw_goods.py --out <folder>` draws our own pictures, `tools/append_thumbs.py --goods <folder>`
+puts them together with copies of the tiles the table names.
+
 Pillow with WebP support is needed (`python -m pip install pillow`).
 
 ### Import an exact name table
@@ -128,10 +132,10 @@ python tools/import_model_names.py `
   --vehicles path\to\vehicles.tsv `
   --peds path\to\ped_models.tsv `
   --props path\to\prop_models.tsv `
-  --out VINCO_ModelNames.tsv
+  --out my-names.tsv
 ```
 
-Copy the resulting file into `mods\VINCO`. Then open the menu and
+Copy the resulting file into `mods\VINCO` as `VINCO_ModelNames.tsv`. Then open the menu and
 use **Discovery Logger → Reload model-name dictionary**. Existing fallback records with exact keys
 are upgraded and queued for persistence. The importer skips ambiguous duplicate keys and reports
 them rather than arbitrarily selecting one name.

@@ -22,10 +22,11 @@ says and can be trusted with your save.
 | 0.6.0 to 0.8.0 | 2026-12-19 and 20 | **widgets**: speedometer, weather, navigation, route arrows on the road |
 | 0.9.0 | 2026-12-20 | a **mod loader** that can be cared for: script manager, permissions, live reload, diagnostics, rollback, a wiki |
 | 0.10.0 | 2026-12-20 | a test build, withdrawn |
-| **1.0 Preview Alpha** (1.0.0) | December 2026 | the **platform**: menu, mod loader and Lua platform, on a hook of its own, with a [licence](LICENSE.md) of its own. *The newest version and the one to use, but not finished* |
+| 1.0 Preview Alpha (1.0.0) | December 2026 | the **platform**: menu, mod loader and Lua platform, on a hook of its own, with a [licence](LICENSE.md) of its own. |
+| **1.1** (1.1.0) | December 2026 | **everyday life and the law**: record, permits, steady jobs, offices, things of your own that stay, mods that follow your saves, police work, first aid, real places of the game, a mod manager, one look for all windows. *The newest version and the one to use. Partly stable: some of what is new is untested* |
 
-**Every version before 1.0 Preview Alpha is outdated and superseded.** They get no more fixes, and we clearly advise against using them any longer:
-[why, and what to do](docs/releases/1.0.0.md#older-versions-are-outdated).
+**Every version before 1.1 is outdated and superseded.** They get no more fixes, and we clearly advise against using them any longer:
+[why, and what to do](docs/releases/1.1.0.md#older-versions-are-outdated).
 
 ## What 1.0.0 is
 
@@ -59,9 +60,32 @@ there yet. As of 2026-12-24; the numbers of rows are in [docs/FEATURES.md](docs/
 
 ## After 1.0.0
 
+### Built since 1.0.0, out with 1.1.0
+
+As of 2026-12-30. All of it is in the source and passes its tests outside the game; **it is in 1.1.0. Each mod went through its own test in the game and single parts were tried by hand, a complete run has not been made**.
+What each point does today, and what the game has shown: [the release page](docs/releases/1.1.0.md).
+
+| Built | What it is | What the game still has to show |
+|---|---|---|
+| **Everyday life and the law** | the plan of [docs/ROADMAP.md](docs/ROADMAP.md): the register with ways out, *Gun permits*, a steady job, *City careers*, offices, a ledger, *Car dealers*, hunting, *Neighbours* | each part played from beginning to end, without a trace when it is switched off |
+| **Things of your own** | cars, planes and boats that stay where you leave them, land, docks and airfields, *Doors* | planes that stand straight, a pass that keeps the guards quiet, a restart of the game in between |
+| **Things to do** | *City hack*, *Strange Leonida*, *Casino night*, *Your channel*, *Match day*, *Stamp book*, *Two lives*, *First week* | everything |
+| **Police, injuries and real places** | stops in steps, a sobriety test, a strip and a half roadblock, first aid, the ambulance, a hospital, a police station and a cell block of the game, counters where you are served | the ambulance after an arrest that hurt you, and each piece played for longer |
+| **A mod manager** | the mod library with pictures, needs, order, profiles and a check | whether it is quick to use with many mods of others |
+| **Outbreak**, **Hits and falls**, **Film**, *Camper van*, *Inventory* | new mods and parts, off at first | longer play |
+| **Your saves** | a copy before anything changes, mods that go back with an older save, a protection you can switch on, a page for the copies | loading an older and a later save in play |
+| **For people who write mods** | Lua interface 1.1 with a [list of changes](docs/lua-changes.md), needs and conflicts between mods, permissions with reasons, screens, places, a ledger, templates, a [first mod step by step](docs/first-mod.md) | mods of other people |
+| **Mods made for other loaders** | which ones run is in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | a real one in the game |
+| **One style for all widgets** | weather, speedometer, navigation and the story's values in the same design, in all six looks | whether they can be read in the sun and at night |
+| **The minimap follows what you do** | only your goals at the edge, no sign on top of another, a zoom for each situation | a soft zoom at high speed |
+| **Route arrows, finer** | on your side of the road, with bend and slope, an early sign and a mark at the goal | bends, bridges and crossings, by day and at night |
+| **The phone** | pictures in the apps, four more apps | the change to the game's phone when a call of the story comes |
+| **Your car as it is** | a part the game refused is not offered again, real paint in the 3D picture | that no part in the list is refused |
+| **More languages** | another language from a [text file](docs/TRANSLATING.md) | somebody who adds one |
+
 ### 1.0.x · Confirm and fix
 
-No large new features until this is done. It is reached when every box is ticked:
+It is reached when every box is ticked. A box that is met in the source, like the last one, stays open until a release has it:
 
 - [ ] The new hook has been used on VODKA in long sessions: menu, plugins, reload with Insert, no stop of the game and no lost setting
 - [ ] The update from 0.10.0 has been watched, by script and by hand: settings are there, the old version is off, going back works
@@ -78,7 +102,7 @@ No large new features until this is done. It is reached when every box is ticked
 
 The version that reaches this drops the words *Preview Alpha* from its name.
 
-### 1.1 · Online protection 0.1
+### Online protection 0.1
 
 Online mods appear in growing numbers; VINCØ stays single-player. The first version has to do this:
 
@@ -91,7 +115,7 @@ Online mods appear in growing numbers; VINCØ stays single-player. The first ver
 
 How it works in detail is decided while it is built.
 
-### 1.2 and after · Deeper, not wider
+### After that · Deeper, not wider
 
 In this order of importance, not in fixed versions. Each point starts when what it needs is confirmed in the game.
 
@@ -117,7 +141,7 @@ Ideas, not promises. More of them, sorted by mod: [docs/MOD-PLANS.md](docs/MOD-P
 | **Face, hair and height** | body and height can be changed in Labs. The face would need a change to the running code of the game |
 | **Models that are not in the game** | open question, needs research and a clear warning |
 | **VINCOHook on other builds** | the hook of our own is in 1.0.0, for one build of the game. A layer that hides the differences between builds is an idea |
-| **Plugins made for ViceHook** | do not run with 1.0.0. A small bridge is possible; it will be looked at again when somebody asks for a certain plugin |
+| **Mods made for other loaders** | [built, in testing](#built-since-100-out-with-110). Next: try real ones in the game, and add the functions they miss most |
 
 ### Left out of the mods so far
 
@@ -125,13 +149,14 @@ Looked at while the mods grew, and not built. Most of it waits for proof of what
 
 | Left out | Why |
 |---|---|
-| Rooms you can walk into: cells, a hospital, the hall of the court, your home, your shop | nobody has proven rooms for these places |
-| A garage of your own for bought cars | cars come to the road; no safe way into a garage is known |
-| Horns, hazard lights, water from the fire engine, worn brakes that brake worse | no function of the game is known for it |
-| The box in the courier's hands, boards and branches in a storm, a stretcher | attaching things and the models are not measured |
+| Rooms you can walk into: cells, a hospital, the hall of the court, your home, your shop | the mods stay at the door until the game has shown for each room that you get in and out again |
+| A garage of your own for bought cars | no safe way into a garage is known. A car stays where you park it instead |
+| Horns, water from the fire engine | no function of the game is known for it |
+| Both sides of the hazard lights at once | the game shows one indicator at a time, so the two sides take turns |
+| Boards on the windows in a storm, a stretcher | boards, sandbags and rubbish are built and off, until the game has shown them; for a stretcher nothing is measured |
 | Effects and sound of the game for *Chaos* | no names of effects or sounds are known |
 | Pictures saved by *Photo mode* | a Lua mod cannot save one yet |
-| Friends who work in your shops or visit you in prison | the mods need events for it |
+| Parachutes, diving, cars in formation | it has to be tried in the game first; the plan for them is in [docs/ROADMAP.md](docs/ROADMAP.md#second-round-air-water-culture-two-lives) |
 | The name of a rare weapon version in a mod, the colour of paint | the Lua API needs a function for it |
 
 ## Decided: not to be done
@@ -140,7 +165,7 @@ Looked at while the mods grew, and not built. Most of it waits for proof of what
 |---|---|
 | Anything for online play, aimbots, advantages over other players | VINCØ is for single-player only |
 | Selling it, paid extras, early access for money | it is free for everybody who earns no money with it; commercial use needs permission ([the licence in plain words](LICENSE-EXPLAINED.md)) |
-| Telemetry, accounts, automatic downloads | the only network access is the update check, which is off by default |
+| Telemetry without asking, accounts, automatic downloads | the menu goes online only for the update check and for test reports, both only if you want them |
 | Control by Twitch or TikTok, AI voice chat | needs the network |
 | Replacing the game's phone, own contacts in it | calls start story missions; our apps take its place only while they are open and close when a call comes |
 | Choosing missions or chapters | it can break a save |
@@ -188,6 +213,12 @@ every new function from now on. In 1.0.0.
 **2026-12-24** – *Content:* the events between the mods as one table in [docs/lua-api.md](docs/lua-api.md). *Mod:* five new single mods
 (Air service, Arena, Big jobs, Cases, Harbour jobs) and twelve new parts of Better Life, and nearly all the others extended. Tested outside
 the game, not played there yet. *Planning:* what was left out, see [above](#left-out-of-the-mods-so-far). In 1.0.0.
+
+**2026-12-25** – *Content:* mods that follow your saves, a protection for the save, profiles and an order for the mods, permissions with
+reasons, screens of the mods, one design for all widgets, a finer minimap, mods made for other loaders, 20 game layers. *Mod:* five new single mods (City
+careers, City hack, Doors, My boat, My plane) and twelve new parts of Better Life, and nearly all the others extended; a short run in the game showed that kept cars and
+anchored boats stay. *Planning:* most of [the plan for everyday life and the law](docs/ROADMAP.md) is built and waits for the game, see [above](#built-since-100-out-with-110).
+In 1.1.0.
 
 **Release 1.0.0 (2026-12-24)** – *Content:* widgets for status, wanted level and weapon, a crosshair of the menu's own, the game's HUD
 hidden without losing the pause menu. *Mod:* Better Life, a bundle whose parts have their own switches. *Planning:* a roadmap with

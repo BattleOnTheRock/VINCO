@@ -1,0 +1,9 @@
+# The three casinos of the map: kind|x|y|z|name. Chosen from places.txt of Map markers, which was made
+# from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Placed by people on a map, so some are a little off.
+fun|-4061.6|683.2|3|Kowaachobee Hotel & Casino
+fun|-2447.2|385.5|2|Merlin's Palace Casino
+fun|-113.9|3103.4|2|Vice City Casino

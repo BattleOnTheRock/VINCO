@@ -37,6 +37,11 @@ OtherHook otherHook(std::wstring* path = nullptr);
 const char* otherHookText(OtherHook which, bool stillThere = false);
 void tellOtherHook(OtherHook which, const std::wstring& path);  // log, and a window of its own thread; not during an automatic test. Looks whether the
                                                                 // file is still at `path`
+// Our tick hangs on one function of the game. Another program has it already, so we stay off: the same kind of window says so, and names the
+// layer's own switch for it when the layer is known to have one. `layer` and `frees` may be empty.
+std::string tickTakenText(const std::string& layer, const std::string& frees);
+void tellTickTaken(const std::string& layer, const std::string& frees);
+bool startScreenWished();  // show=2 in VINCO_Launch.ini: the player wants our start screen on every layer
 void lookForLateHook();                                          // first tick: ours runs already, so only a line and a notice
 
 // ---- the player's language ----------------------------------------------------------------------------------------------------

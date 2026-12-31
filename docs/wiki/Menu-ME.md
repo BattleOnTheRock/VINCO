@@ -10,6 +10,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | God mode | toggle | Stable | normal | – |
 | Heal completely | action | Stable | normal | – |
+| Put me right | action | Testing | normal | – |
 | Fast health regeneration | toggle | Stable | normal | – |
 | Revive › DOWNED | action | Lab | normal | – |
 | Revive › DEAD | action | Lab | normal | – |
@@ -35,10 +36,10 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Train › Training of | choice | Released | normal | – |
 | Train › Skill | choice | Released | normal | – |
 | Training level › Level | choice | Released | normal | – |
-| Training level › SET | action | Stable | normal | – |
-| Training level › MAX | action | Stable | normal | – |
-| Training level › LOW | action | Stable | normal | – |
-| Freeze training (never drops) | toggle | Stable | normal | – |
+| Training level › SET | action | Stable | normal | [`me.training-set`](Feature-specifications#metraining-set) |
+| Training level › MAX | action | Stable | normal | [`me.training-max`](Feature-specifications#metraining-max) |
+| Training level › LOW | action | Stable | normal | [`me.training-low`](Feature-specifications#metraining-low) |
+| Freeze training (never drops) | toggle | Stable | normal | [`me.training-freeze`](Feature-specifications#metraining-freeze) |
 | Panel: Current values | action | Released | normal | – |
 | Panel: How training works | action | Released | normal | – |
 
@@ -78,6 +79,9 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Emote › Emote | choice | Stable | normal | – |
 | Emote › PLAY | action | Stable | normal | – |
 | Emote › STOP | action | Stable | normal | – |
+| Dance › Style | choice | Lab | normal | – |
+| Dance › Strength | choice | Lab | normal | – |
+| Dance › DANCE | action | Lab | normal | – |
 
 ## Wanted
 
@@ -91,7 +95,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Wanted level › CLEAR | action | Stable | normal | – |
 | Allow six stars | toggle | Stable | normal | – |
 | Lock wanted level | toggle | Lab | normal | – |
-| Clear my crime record | action | Lab | normal | – |
+| Clear my crime record | action | Lab | normal | [`wanted.crime-record`](Feature-specifications#wantedcrime-record) |
 
 **Police**
 
@@ -161,7 +165,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Uniform piece › Uniform pieces | choice | Released | normal | – |
 | Uniform piece › Uniform piece | choice | Released | normal | – |
 | Uniform piece › PUT ON | action | Stable | normal | – |
-| Unlock the uniform pieces in your wardrobe | action | Released | risky | – |
+| Unlock the uniform pieces in your wardrobe | action | Released | risky | [`me.uniform-pieces`](Feature-specifications#meuniform-pieces) |
 | Uniform: undo › PIECES OFF | action | Stable | normal | – |
 | Uniform: undo › OWN LOOK | action | Stable | normal | – |
 | Keep after loads | toggle | Released | normal | – |
@@ -180,6 +184,8 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | Character editor | action | Testing | normal | – |
 | Wardrobe studio | action | Testing | normal | – |
+| Wardrobe at clothes shops | choice | Testing | normal | – |
+| Key for our wardrobe and workshop | choice | Testing | normal | – |
 | › Select a clothing item to inspect it | action | Released | normal | – |
 | Panel: Body shape | action | Released | normal | – |
 
@@ -197,8 +203,10 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | Clean recording mode | toggle | Testing | normal | – |
 | Hide the game's HUD | toggle | Testing | normal | – |
+| No value twice | toggle | Testing | normal | – |
 | Hide the game's minimap | toggle | Testing | normal | – |
-| Game prompts with the HUD hidden | row | Released | normal | – |
+| Game prompts with the HUD hidden | choice | Testing | normal | – |
+| Pickup hint in our look | toggle | Testing | normal | – |
 | Clean recording key | choice | Released | normal | – |
 
 **Crosshair**
@@ -208,27 +216,30 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Crosshair | choice | Testing | normal | – |
 | Crosshair look | choice | Released | normal | – |
 | Crosshair size | choice | Released | normal | – |
-| Hit marker | row | Released | normal | – |
+| Hit marker | choice | Testing | normal | – |
 
 **Widgets (all in one place)**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Money widget | row | Released | normal | – |
-| Compass widget | row | Released | normal | – |
-| Street names | row | Released | normal | – |
-| Clock widget | row | Released | normal | – |
-| Finds widget | row | Released | normal | – |
-| Carried weapons widget | row | Released | normal | – |
-| Swim, climb and fall widget | row | Released | normal | – |
-| Flight and boat widget | row | Released | normal | – |
-| Cabin widget | row | Released | normal | – |
-| Names on the world map | row | Released | normal | – |
-| World map: what is named | row | Released | normal | – |
-| World map: names pack | row | Released | normal | – |
-| Rear-view widget | row | Released | normal | – |
-| Rear-view picture | row | Released | normal | – |
-| Real mirror: model | row | Released | normal | – |
+| Money widget | choice | Testing | normal | – |
+| Compass widget | choice | Testing | normal | – |
+| Street names | choice | Testing | normal | – |
+| Clock widget | choice | Testing | normal | – |
+| Finds widget | choice | Testing | normal | – |
+| Carried weapons widget | choice | Testing | normal | – |
+| Swim, climb and fall widget | choice | Testing | normal | – |
+| Flight and boat widget | choice | Testing | normal | – |
+| Cabin widget | choice | Testing | normal | – |
+| Names on the world map | choice | Testing | normal | – |
+| World map: what is named | choice | Released | normal | – |
+| World map: names pack | choice | Released | normal | – |
+| Places on the world map | choice | Released | normal | – |
+| Rear-view widget | choice | Testing | normal | – |
+| Rear-view picture | choice | Testing | normal | – |
+| Real mirror: model | choice | Released | normal | – |
+| Real mirror: picture | choice | Lab | normal | – |
+| Real mirror: steadying | choice | Lab | normal | – |
 | Hide all widgets | toggle | Stable | normal | – |
 | Weather widget | choice | Stable | normal | – |
 | Weather widget position | choice | Stable | normal | – |
@@ -242,69 +253,83 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Status widget | toggle | Testing | normal | – |
 | Status widget layout | choice | Released | normal | – |
 | Status widget: hide full values | toggle | Released | normal | – |
-| Status widget: story values | row | Released | normal | – |
-| Skin for all widgets | choice | Released | normal | – |
-| What is shown when | row | Released | normal | – |
-| Widget motion | row | Released | normal | – |
-| Widgets step back when idle | row | Released | normal | – |
-| Notification place | row | Released | normal | – |
-| Notification style | row | Released | normal | – |
-| Panel text size | row | Released | normal | – |
-| Panel time | row | Released | normal | – |
-| Panels shown | row | Released | normal | – |
-| Answer key: yes | row | Released | normal | – |
-| Answer key: no | row | Released | normal | – |
-| Use key at a prompt | row | Released | normal | – |
-| Phone apps | row | Released | normal | – |
-| Phone apps key | row | Released | normal | – |
-| Phone apps size | row | Released | normal | – |
-| Speed limit sign | row | Released | normal | – |
-| Warning lights in the speedometer | row | Released | normal | – |
+| Status widget: story values | choice | Testing | normal | – |
+| Skin for all widgets | choice | Testing | normal | – |
+| What is shown when | choice | Testing | normal | – |
+| Widget motion | choice | Released | normal | – |
+| Widgets step back when idle | toggle | Released | normal | – |
+| Notification place | choice | Released | normal | – |
+| Notification style | choice | Testing | normal | – |
+| Talk and message windows | choice | Testing | normal | – |
+| Tips of the game | choice | Testing | normal | – |
+| Hints of VINCO and its mods | choice | Testing | normal | – |
+| Training results | choice | Testing | normal | – |
+| Panel text size | choice | Released | normal | – |
+| Panel time | choice | Released | normal | – |
+| Amount of messages | choice | Released | normal | – |
+| Answer key: yes | choice | Released | normal | – |
+| Answer key: no | choice | Released | normal | – |
+| Use key at a prompt | choice | Released | normal | – |
+| Phone apps | toggle | Testing | normal | – |
+| Phone apps key | choice | Released | normal | – |
+| Phone size | choice | Testing | normal | – |
+| Phone apps size | choice | Released | normal | – |
+| Screens of the mods | toggle | Testing | normal | – |
+| Screens for shops | toggle | Testing | normal | – |
+| Screens for cash machines | toggle | Testing | normal | – |
+| Screens for other places | toggle | Testing | normal | – |
+| Shop windows | choice | Testing | normal | – |
+| How solid small windows are | choice | Testing | normal | – |
+| Speed limit sign | toggle | Released | normal | – |
+| Warning lights in the speedometer | toggle | Testing | normal | – |
 | Wanted widget | choice | Testing | normal | – |
 | Police sight | choice | Lab | normal | – |
 | Weapon widget | choice | Testing | normal | – |
-| Radio widget | row | Released | normal | – |
+| Radio widget | choice | Testing | normal | – |
 | Arrange widgets on the screen | action | Testing | normal | – |
 | Put all in order | action | Testing | normal | – |
 | Put all widgets back | action | Stable | normal | – |
-| Widget magnet | row | Released | normal | – |
+| Widget magnet | toggle | Released | normal | – |
 
 **Minimap**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Minimap | row | Released | normal | – |
-| Minimap: hide the game's own | row | Released | normal | – |
-| Minimap: ground | row | Released | normal | – |
-| Minimap: shape | row | Released | normal | – |
-| Minimap: turns with | row | Released | normal | – |
-| Minimap: laid back | row | Released | normal | – |
-| Minimap: zoom | row | Released | normal | – |
-| Minimap: zoom by speed | row | Released | normal | – |
-| Minimap: look around for 8 seconds | row | Released | normal | – |
-| Minimap: people | row | Released | normal | – |
-| Minimap: vehicles | row | Released | normal | – |
-| Minimap: markers of the mods | row | Released | normal | – |
-| Minimap: next turn | row | Released | normal | – |
-| Minimap: higher and lower | row | Released | normal | – |
-| Minimap: street names | row | Released | normal | – |
-| Minimap: street and district below | row | Released | normal | – |
-| Minimap: water | row | Released | normal | – |
+| Minimap | choice | Testing | normal | – |
+| Minimap: hide the game's own | toggle | Testing | normal | – |
+| Minimap: ground | choice | Released | normal | – |
+| Minimap: shape | choice | Released | normal | – |
+| Minimap: turns with | choice | Released | normal | – |
+| Minimap: laid back | choice | Released | normal | – |
+| Minimap: zoom | choice | Released | normal | – |
+| Minimap: zoom by speed | toggle | Released | normal | – |
+| Minimap: closer on foot | toggle | Released | normal | – |
+| Minimap: closer before a turn | toggle | Testing | normal | – |
+| Minimap: wider in the air | toggle | Released | normal | – |
+| Minimap: look around for 8 seconds | action | Released | normal | – |
+| Minimap: people | choice | Released | normal | – |
+| Minimap: vehicles | toggle | Released | normal | – |
+| Minimap: markers of the mods | toggle | Released | normal | – |
+| Minimap: next turn | toggle | Released | normal | – |
+| Minimap: higher and lower | toggle | Released | normal | – |
+| Minimap: street names | toggle | Released | normal | – |
+| Minimap: street and district below | toggle | Released | normal | – |
+| Minimap: water | toggle | Testing | normal | – |
 
 **Reversing camera**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Reversing camera | row | Stable | normal | – |
-| Reversing camera: picture | row | Released | normal | – |
-| Reversing camera: place | row | Released | normal | – |
-| Reversing camera: size | row | Released | normal | – |
-| Reversing camera: parking lines | row | Released | normal | – |
-| Reversing camera: starts | row | Released | normal | – |
-| Reversing camera: view | row | Stable | normal | – |
-| Reversing camera: stays | row | Released | normal | – |
-| Reversing camera: not while | row | Released | normal | – |
-| Reversing camera: soft change | row | Released | normal | – |
+| Reversing camera | choice | Stable | normal | – |
+| Reversing camera: picture | choice | Released | normal | – |
+| Reversing camera: place | choice | Released | normal | – |
+| Reversing camera: size | choice | Released | normal | – |
+| Reversing camera: parking lines | choice | Testing | normal | – |
+| Reversing camera: starts | choice | Released | normal | – |
+| Reversing camera: view | choice | Stable | normal | – |
+| Reversing camera: stays | choice | Released | normal | – |
+| Reversing camera: not while | choice | Released | normal | – |
+| Reversing camera: soft change | toggle | Released | normal | – |
 
 **Camera**
 

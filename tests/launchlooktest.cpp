@@ -11,6 +11,7 @@
 //   - without the blend and without shapes every page still draws the same texts
 // It also prints what a frame costs here (time on this canvas, number of calls). What it cannot see: the real overlay.
 #include "../menu/launch_ui.h"
+#include "support/key_example.h"
 
 #include <chrono>
 #include <cstdio>
@@ -123,6 +124,7 @@ static std::string g_worstText;
 static void measure(const char* where) {
     for (const Text& t : g_texts) {
         if (t.rgba == kText3) continue;  // only marks that are switched off are drawn in it
+        if (t.rgba == 0x000000B0) continue;  // the dark edge round the words of a look, drawn before the words themselves
         const float w = textWidth(t.text.c_str(), t.size), left = t.align == 1 ? t.x - w / 2 : t.align == 2 ? t.x - w : t.x;
         const Rgb ink{static_cast<float>((t.rgba >> 24) & 0xFF), static_cast<float>((t.rgba >> 16) & 0xFF), static_cast<float>((t.rgba >> 8) & 0xFF)};
         for (const float part : {0.2f, 0.5f, 0.8f}) {
@@ -141,11 +143,12 @@ static State fresh(int own = 0) {
     s.tour = nextTour(s, 0, 1);
     return s;
 }
-static const char* const kPageNames[] = {"language", "home", "welcome", "see", "place", "profile", "mods", "tour", "settings", "summary", "loading"};
+static const char* const kPageNames[] = {"language", "home", "welcome", "how", "see", "place", "profile", "life", "mods", "tour", "keys: the question", "keys: the keyboard", "keys", "settings", "saves", "summary", "loading"};
 // Every page in the states that change what lies under a text: focus, pointer, held, notes, the calm screen.
 template <class Each>
 static void everyState(const Canvas& c, float wide, Each each) {
     static const float points[][2] = {{-1.f, -1.f}, {0.5f, 0.5f}, {0.70f, 0.60f}, {0.30f, 0.33f}, {0.5f, 0.84f}, {0.80f, 0.84f}, {0.20f, 0.84f}, {0.83f, 0.04f}};
+    static_assert(std::size(kPageNames) == COVER + 1, "a name for each page");
     for (int page = LANG; page <= COVER; ++page)
         for (int calm = 0; calm < 2; ++calm)
             for (int done = 0; done < (page == HOME ? 2 : 1); ++done)
@@ -156,7 +159,20 @@ static void everyState(const Canvas& c, float wide, Each each) {
                             s.page = page, s.sel = sel, s.calm = calm != 0, s.wide = wide, s.setupDone = done != 0;
                             s.saved = sel == 1, s.newVersion = sel == 2, s.saveFailed = sel == 3, s.modsLate = sel == 4;
                             if (page == SEE) s.hud.choice = vhlayout::choiceOf(sel % 4), s.sel = sel < 3 ? sel : 100 * (sel - 2) + sel;  // a set, or a part
+                            if (page == LIFE) s.profile = calm ? kRolePlay : kCreators, s.life.own = calm * 7, s.life.start = sel == 1;
                             if (page == PLACE) s.hud.choice = vhlayout::choiceOf(sel == 2 ? vhlayout::ALL : sel % 2), s.hudPick = sel * 4, s.hudNote = sel == 1;
+                            if (page == KEYS_ASK || page == KEYS_BOARD || page == KEYS) {  // chosen, waiting, taken, sure, the pad's cursor
+                                static const vhkeyset::Model model = vtest::exampleKeys({});
+                                s.keys.model = model, s.keys.board = sel, s.keys.tab = sel ? KeyPage::OF_GAME : KeyPage::OF_MENU;
+                                const int horn = vtest::keyFunc(model, vhkeyset::GAME, "Horn");
+                                const auto caps = vhboard::capsOf(sel);
+                                if (page == KEYS && (sel == 1 || sel == 2)) s.keys.top = 12, keyWait(s, horn, 0);
+                                if (page == KEYS && sel == 2) keyTake(s, 'F', caps);
+                                if (page == KEYS && sel == 3) s.keys.phase = KeyPage::SURE;
+                                if (page == KEYS && !sel && calm) s.keys.open.insert("t:ME / Vitals"), s.keys.top = 14;  // rows: Lab, asks first, none
+                                if (page == KEYS && !sel && !calm && held) s.keys.query = "re", s.keys.phase = KeyPage::TYPING;
+                                if (page == KEYS && sel == 4) keyWait(s, horn, 0), s.keys.cap = 40;
+                            }
                             s.coverWaits = sel % 2 == 1, s.coverLine = "Press any key to play", s.coverKey = "Backspace", s.t = 0.3f * static_cast<float>(sel);
                             Input in;
                             in.mouse = pt[0] >= 0, in.mx = pt[0], in.my = pt[1], in.held = held != 0;
@@ -295,9 +311,9 @@ int main() {
         run(s);
         check("motion: after a fifth of a second everything stands where it belongs", places() == rest && !moving(s) && look::kTurn <= 0.25f);
         s.t += 1.f;
-        run(s, enter);  // on to the profile
+        run(s, enter);  // on to the first question
         run(s);
-        check("motion: forwards the next page comes from the right", s.page == SEE && s.comes == 1);
+        check("motion: forwards the next page comes from the right", s.page == HOW && s.comes == 1);
         Input esc;
         esc.esc = true;
         s.t += 1.f;

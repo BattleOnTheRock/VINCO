@@ -1,14 +1,20 @@
 -- Cases, the engine: plays one story of story.lua, a step at a time. What happens to the player here is only what a step can be: go
 -- somewhere, talk, follow, search, photograph, wait, choose, drive, fight, end. If somebody cannot be made (three people of all mods are
 -- there, a model is missing), the step goes on without them: by phone, or as if it had gone well. So no story ever stands still.
-return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...), save(state), clue(name, odds), over(step), dog()
+-- The same file lies in Cases and in Strange Leonida, see story.lua. H is what the mod around it does:
+--   tr(text), cfg(), log(...), save(state), clue(name, odds), over(story, step, text), dog(); P: pursuit.lua, or a stand-in without cars
+--   name     how it calls itself, "Cases" when left out; line: the id of its line at the top
+--   blind    true: no marker, no way, no name and no distance is ever shown. The player finds the places alone
+return function(vh, S, M, P, H)
   local E = {}
+  local NAME, LINE = H.name or "Cases", H.line or "case"
   local run                                      -- {story, step, has, places, cast = {name -> person}, s = what this step is at}
   local go, enter
   local function n(name, ...) return vh.native(name, ...) end
   local function fill(text) return (H.tr(text):gsub("{([%w_]+)}", function(k) return run.places[k] and run.places[k].name or k end)) end
   E.fill = fill
   local function metres(m) return vh.units() == "imperial" and (m < 300 and string.format("%d yd", math.floor(m * 1.0936)) or string.format("%.1f mi", m / 1609.344)) or m < 1000 and string.format("%d m", math.floor(m)) or string.format("%.1f km", m / 1000) end
+  local function tell(text) vh.notify(NAME .. ": " .. text) end
   local function person(name) return run.story.people[name] end
 
   -- A place of the list is a point on a map, often inside a house. People stand between it and the road, off the lane.
@@ -16,19 +22,18 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
     if pl.spot then return pl.spot end
     local r, deg = vh.road_near({x = pl.x, y = pl.y, z = pl.z})
     if not r or S.far(r, pl) > 90 then return {x = pl.x, y = pl.y, z = pl.z} end
-    local d = S.far(r, pl)
-    if d > 7 then pl.spot = {x = r.x + (pl.x - r.x) / d * 6.5, y = r.y + (pl.y - r.y) / d * 6.5, z = r.z}
-    else local h = math.rad(deg or 0); pl.spot = {x = r.x + math.cos(h) * 6.5, y = r.y + math.sin(h) * 6.5, z = r.z} end
+    pl.spot = S.beside(r, pl, deg, 6.5)
     return pl.spot
   end
 
   -- ---------------------------------------------------------------- marks, prompts, people
   local function mark(at, name)
     if run.mark then vh.marker_remove(run.mark); run.mark = nil end
-    if not at then vh.emit("guide_off", {from = "Cases"}) return end
+    if H.blind then return end
+    if not at then vh.emit("guide_off", {from = NAME}) return end
     run.mark = vh.marker_add(at, "objective")
     if run.mark then vh.marker_colour(run.mark, "gold") end
-    vh.emit("guide_to", {name = name, x = at.x, y = at.y, z = at.z, from = "Cases"})
+    vh.emit("guide_to", {name = name, x = at.x, y = at.y, z = at.z, from = NAME})
   end
   local function unask()
     if not run then return end
@@ -49,7 +54,8 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
     local look = person(name).look
     local model = look == "passer" and S.passer() or M.LOOKS[look][1] and M.LOOKS[look] or M.LOOKS.man
     local r = vh.road_near(at)
-    local heading = r and math.atan(-(r.x - at.x), r.y - at.y) or 0      -- they look at the road
+    if H.blind then r = S.pos(S.me()) end
+    local heading = r and math.atan(-(r.x - at.x), r.y - at.y) or 0      -- they look at the road, or at you where there may be none
     local mine = run
     local q, why = S.person{model = model, at = at, heading = heading, pose = pose, name = person(name).name, gone = function(how, q)
       if run == mine and run.cast[tag] == q then run.cast[tag] = nil; run.s.gone = how; H.log("%s is gone: %s", name, how) end
@@ -80,8 +86,70 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
   local DO = {}
   local function near(d, most, text)             -- on the way there: the line at the top
     if d <= most then return true end
-    vh.task_line("case", {left = text or run.places[run.step.place].name, right = metres(d)})
+    if H.blind and not run.places[run.step.place].found then vh.task_line(LINE) return false end
+    vh.task_line(LINE, {left = text or run.places[run.step.place].name, right = metres(d)})
     return false
+  end
+  -- Nobody leads there: the text is all there is. Whoever stands in the right place at the wrong time is told what is wrong, once a minute.
+  function E.wrong(st)                            -- why it is not yet found, or nil
+    local me, only = S.me(), st.only or {}
+    local car = S.car(me)
+    if st.hours then
+      local h, a, b = S.hour(), st.hours[1], st.hours[2]
+      if not (a < b and h >= a and h < b or a > b and (h >= a or h < b)) then return "Something is here, but not at this hour" end
+    end
+    if only.foot and car then return "You see nothing from in here. Get out" end
+    if only.boat and not (vh.scene and select(2, vh.scene()) == "boat") then return "It wants to be looked at from the water" end
+    if only.rain and (n("MISC::GET_RAIN_LEVEL") or 0) < 0.1 then return "Everything is dry. It has to rain" end
+    if only.unarmed and vh.weapon and ((vh.weapon(me) or 0) & 0xFFFFFFFF) ~= 0 and (vh.weapon(me) & 0xFFFFFFFF) ~= 0x5595784F then return "Put the gun away" end
+    if st.facing then
+      local cam = n("CAM::GET_GAMEPLAY_CAM_ROT", 2)
+      local at = -math.deg(cam and cam.z or 0) % 360                        -- clockwise from north; the game counts the other way round
+      if math.abs((at - st.facing + 180) % 360 - 180) > 35 then return "You are looking the wrong way" end
+    end
+  end
+  function DO.find(st, s, here, to, now)
+    local pl = run.places[st.place]
+    if not S.car(S.me()) and S.far(here, pl) < st.metres + 60 then      -- the way they came: where feet have been, somebody can stand later
+      s.trail = s.trail or {}
+      local last = s.trail[#s.trail]
+      if not last or S.far(last, here) > 2 then s.trail[#s.trail + 1] = {x = here.x, y = here.y, z = here.z} end
+    end
+    if S.far(here, pl) > st.metres then s.stayed = nil vh.task_line(LINE) return end
+    local why = E.wrong(st)
+    if why then
+      if s.why ~= why or now - (s.whyAt or -1e9) > 60000 then s.why, s.whyAt = why, now tell(why) end
+      s.stayed = nil
+      return vh.task_line(LINE)
+    end
+    if st.stay then
+      local still = (n("ENTITY::GET_ENTITY_SPEED", S.me()) or 0) < 0.6
+      s.stayed = still and (s.stayed or 0) + 0.5 or 0
+      if s.stayed < st.stay then return vh.task_line(LINE, {left = still and "Something is here" or "Stand still", progress = s.stayed / st.stay}) end
+    end
+    pl.found = true
+    for i = #(s.trail or {}), 1, -1 do local t = s.trail[i]; if S.far(t, here) >= 6 and S.far(t, here) < 30 then pl.spot = t break end end
+    local kept = run.kept[st.place]
+    if kept then kept.found, kept.spot = true, pl.spot end
+    done("next")
+  end
+  function E.hint()                               -- the next one, or nil; the last says which part of the map
+    local st = run and run.step
+    if not st or st.kind ~= "find" then return nil end
+    local list, had = st.hint or {}, run.hints[st.label] or 0
+    if had > #list then return nil end
+    had = had + 1
+    run.hints[st.label] = had
+    H.save(E.state())
+    return E.hints()[had]
+  end
+  function E.hints()                              -- those that were asked for
+    local st, out = run and run.step, {}
+    if not st or st.kind ~= "find" then return out end
+    for i = 1, run.hints[st.label] or 0 do
+      out[i] = st.hint and st.hint[i] and fill(st.hint[i]) or (H.tr("Look in this part of the map:") .. " " .. S.area(run.places[st.place]))
+    end
+    return out, #(st.hint or {}) + 1
   end
   function DO.go(st, s, here, to) if near(S.far(here, to), 12) then done("next") end end
 
@@ -98,7 +166,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
       H.log("step %s: answer %s", st.label, id)
       go(a.go)
     end
-    if st.kind == "choose" then s.asking = vh.decide{title = H.tr(run.story.title), text = fill(st.text), options = options, confirm = "That is it", cancel = "Let me think", on_answer = answer}
+    if st.kind == "choose" then s.asking = H.window.decide{window = {icon = "note", look = "counter", facts = H.known}, title = H.tr(run.story.title), text = fill(st.text), options = options, confirm = "That is it", cancel = "Let me think", on_answer = answer}
     else
       local q = run.cast[st.who]
       s.asking = vh.talk{ped = q and q.ped or nil, name = H.tr(person(st.who).name), text = fill(st.text), options = options, seconds = 90, on_answer = answer}
@@ -108,7 +176,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
   end
   local function start(st, s)
     unask()
-    if vh.native("PLAYER::GET_PLAYER_WANTED_LEVEL", S.me()) > 0 then s.offered = nil return vh.notify("Cases: not with the police behind you") end
+    if vh.native("PLAYER::GET_PLAYER_WANTED_LEVEL", S.me()) > 0 then s.offered = nil return tell("not with the police behind you") end
     s.begun = true
     ask(st, s)
   end
@@ -147,7 +215,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
         id = prompt{text = "Look here", at = at, radius = 4, on_use = function()
           if run.s ~= s then return end
           vh.note_close(id)
-          if i == s.right then done("next") else vh.notify("Cases: nothing here") end
+          if i == s.right then done("next") else tell("nothing here") end
         end}
         s.looks[i] = id
       end
@@ -164,7 +232,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
     end
     if d < 25 then s.near = s.near + 0.5 end
     if s.near > 60 then H.log("search: found by staying a minute") return done("next") end      -- a spot may lie behind a wall
-    vh.task_line("case", {left = "Look around", mid = s.open == 1 and "one place" or "three places", right = d > 25 and metres(d) or nil})
+    vh.task_line(LINE, {left = "Look around", mid = s.open == 1 and "one place" or "three places", right = d > 25 and metres(d) or nil})
   end
 
   vh.on("dog_trail_done", function(_, v)           -- ok: the dog is there; not ok: no dog, you sit in a car, or the trail is lost
@@ -172,10 +240,10 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
     local s = run.s
     s.trail = v.ok and "there" or "no"
     H.log("search: the dog: %s", s.trail)
-    if not v.ok then return vh.notify("Cases: the dog has no trail here. Look for yourself") end
+    if not v.ok then return tell("the dog has no trail here. Look for yourself") end
     s.open = 1
     for i, id in ipairs(s.looks) do if i ~= s.right then vh.note_close(id) end end
-    vh.notify("Cases: the dog has picked up something. Look where the dog is")
+    tell("the dog has picked up something. Look where the dog is")
   end)
 
   function DO.photo(st, s, here, to, now)
@@ -192,14 +260,14 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
         if run.s ~= s or s.taken then return end
         local me = S.me()
         local p, at = S.pos(me), q and S.there(q.ped) and S.pos(q.ped) or to
-        if S.far(p, at) < (q and 6 or 3) then return vh.notify("Cases: too close, they would notice") end
-        if not S.seen(at) then return vh.notify("Cases: that is not in the picture. Look there first") end
+        if S.far(p, at) < (q and 6 or 3) then return tell("too close, they would notice") end
+        if not S.seen(at) then return tell("that is not in the picture. Look there first") end
         s.taken = true
         vh.dim(0.85, 60)
         vh.after(150, function() vh.dim(0, 250); if run and run.s == s then done("next") end end)
       end}
     end
-    vh.task_line("case", {left = "Take a photo", mid = d < 6 and "too close" or "from here", right = metres(d), warn = d < 6})
+    vh.task_line(LINE, {left = "Take a photo", mid = d < 6 and "too close" or "from here", right = metres(d), warn = d < 6})
   end
 
   function DO.wait(st, s, here, to)
@@ -208,7 +276,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
     s.here, s.waitedFor = true, s.waitedFor or 0
     if d < 45 then s.waitedFor = s.waitedFor + 0.5 end
     if s.waitedFor >= st.seconds then return done("next") end
-    vh.task_line("case", {left = "Wait and watch", mid = d >= 45 and "too far away" or nil, right = string.format("%d s", math.ceil(st.seconds - s.waitedFor)), progress = s.waitedFor / st.seconds, warn = d >= 45})
+    vh.task_line(LINE, {left = "Wait and watch", mid = d >= 45 and "too far away" or nil, right = string.format("%d s", math.ceil(st.seconds - s.waitedFor)), progress = s.waitedFor / st.seconds, warn = d >= 45})
   end
 
   local function walkOn(q, st, s, here)           -- they walk away from you, along the streets
@@ -222,7 +290,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
       if r and S.far(r, p) > far * 0.5 and S.far(r, here) > S.far(p, here) then s.to = r break end
     end
     s.to = s.to or {x = p.x + math.sin(away) * st.metres, y = p.y + math.cos(away) * st.metres, z = p.z}
-    n("TASK::TASK_GO_TO_COORD_ANY_MEANS", q.ped, s.to, 1.0, nil, false, 0, -1.0)
+    n("TASK::TASK_GO_TO_COORD_ANY_MEANS_EXTRA_PARAMS", q.ped, s.to, 1.0, nil, false, 0, -1.0, 9999.0, 20.0, 0, -1.0)
     s.taskAt = vh.ticks()
   end
   function DO.follow(st, s, here, to, now)
@@ -239,7 +307,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
       if not near(d, 45) then return end
       s.walking, s.walked, s.last, s.doubt, s.farFor, s.still, s.startAt = true, 0, p, 0, 0, 0, now
       if run.mark then vh.marker_remove(run.mark); run.mark = nil end
-      vh.emit("guide_off", {from = "Cases"})
+      vh.emit("guide_off", {from = NAME})
       S.still(q.ped)
       walkOn(q, st, s, here)
       return
@@ -260,12 +328,13 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
       if s.turns > 3 then H.log("follow: they do not get on, %.0f m so far", s.walked) return done("next") end
       walkOn(q, st, s, here)
     elseif now - s.taskAt > 20000 then walkOn(q, st, s, here) end
-    vh.task_line("case", {left = H.tr(person(st.who).name), mid = d < low and "too close" or d > high and "too far away" or "good distance", right = metres(d), progress = s.doubt, warn = d < low or d > high})
+    vh.task_line(LINE, {left = H.tr(person(st.who).name), mid = d < low and "too close" or d > high and "too far away" or "good distance", right = metres(d), progress = s.doubt, warn = d < low or d > high})
   end
 
   function DO.drive(st, s, here, to, now)
     local me, d = S.me(), S.far(here, to)
     local car = S.car(me)
+    if st.who and st.dead and s.gone == "dead" then return done("dead") end      -- nobody brings them home any more
     if st.who and not s.riding and not s.alone then
       local q = run.cast[st.who]
       if not q then
@@ -280,7 +349,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
       if car and slow and gap < 25 then
         if not s.boardAt then
           for seat = 0, 2 do if n("VEHICLE::IS_VEHICLE_SEAT_FREE", car, seat) then s.seat = seat break end end
-          if not s.seat then if not s.told then s.told = true; vh.notify("Cases: this car has no free seat") end return end
+          if not s.seat then if not s.told then s.told = true; tell("this car has no free seat") end return end
           s.boardAt = now
           S.still(q.ped)
           n("TASK::TASK_ENTER_VEHICLE", q.ped, car, 15000, s.seat, 1.5, 1)
@@ -289,7 +358,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
         s.boardAt, s.seat = nil, nil
         if gap > 6 and now - (s.taskAt or -1e9) > 3000 then s.taskAt = now; n("TASK::TASK_GO_TO_ENTITY", q.ped, me, -1, 3.0, 2.0) end
       end
-      vh.task_line("case", {left = car and "Stop and let them in" or "Get a car with a free seat", right = metres(d)})
+      vh.task_line(LINE, {left = car and "Stop and let them in" or "Get a car with a free seat", right = metres(d)})
       return
     end
     s.first, s.rideAt = s.first or d, s.rideAt or now
@@ -326,9 +395,9 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
         s.sent = true
         vh.after(0, function()
           if not run or run.s ~= s then return end
-          local u, why = P.send{model = M.LOOKS.crook, arrived = function() if run and run.s == s then vh.notify("Cases: they have caught up with you. Drive!") s.caught = vh.ticks() end end,
+          local u, why = P.send{model = M.LOOKS.crook, arrived = function() if run and run.s == s then tell("they have caught up with you. Drive!") s.caught = vh.ticks() end end,
             over = function(how) if run and run.s == s then s.free = how; H.log("the chase: %s", how) end end}
-          if u then vh.notify("Cases: a car is following you") else                                   -- no good place just now: three tries, ten seconds apart
+          if u then tell("a car is following you") else                                   -- no good place just now: three tries, ten seconds apart
             H.log("no chase: %s", why)
             s.noCar = (s.noCar or 0) + 1
             if s.noCar < 3 then s.sent, s.chaseAt = nil, vh.ticks() + 10000 end
@@ -340,7 +409,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
       end
       if P.running() then mid, warn = "somebody is behind you", true end
     end
-    vh.task_line("case", {left = run.places[st.place].name, mid = mid, right = metres(d), progress = part, warn = warn})
+    vh.task_line(LINE, {left = run.places[st.place].name, mid = mid, right = metres(d), progress = part, warn = warn})
   end
 
   function DO.fight(st, s, here, to, now)
@@ -371,7 +440,7 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
       for _, q in ipairs(s.men) do if not q.over and S.alive(q.ped) then S.still(q.ped); n("TASK::TASK_COMBAT_PED", q.ped, S.me(), 0, 0, 0, 0) end end
     end
     if s.on and d > 100 then return done("lost") end
-    vh.task_line("case", {left = "Fight them off, or get away", mid = string.format("%d of them", up), right = metres(d), warn = s.on})
+    vh.task_line(LINE, {left = "Fight them off, or get away", mid = string.format("%d of them", up), right = metres(d), warn = s.on})
   end
   DO["end"] = function(st, s)
     if s.told then return end
@@ -393,14 +462,15 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
     P.stop("the next step")
     run.s = {since = vh.ticks(), kept = keep ~= nil and st.kind == "talk"}
     run.entered = true
-    vh.task_line("case")
+    vh.task_line(LINE)
     local pl = st.place and run.places[st.place]
-    if pl and not (keep and st.kind == "talk") then mark(pl, pl.name) else mark(nil) end
-    if st.kind ~= "talk" and st.kind ~= "choose" and st.kind ~= "end" then vh.note{kind = "info", title = H.tr(run.story.title), text = fill(st.text), seconds = 12} end
+    if pl and st.kind ~= "find" and not (keep and st.kind == "talk") then mark(pl, pl.name) else mark(nil) end
+    if st.kind ~= "talk" and st.kind ~= "choose" and st.kind ~= "end" then vh.note{kind = "info", title = H.tr(run.story.title), text = fill(st.text), seconds = H.blind and 25 or 12} end
   end
+  function E.state() return {id = run.id, step = run.step.label, has = run.has, places = run.kept, hints = run.hints} end
   function go(label)
     run.step = run.story.steps[label]
-    H.save({id = run.id, step = label, has = run.has, places = run.kept})
+    H.save(E.state())
     H.log("step %s (%s)", label, run.step.kind)
     enter()
   end
@@ -408,17 +478,17 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
     E.stop("another case")
     local has, open = {}, {}
     for k in pairs(state and state.has or {}) do has[k] = true end
-    for k, p in pairs(places) do open[k] = {x = p.x, y = p.y, z = p.z, name = p.name} end      -- with room for the spot at the kerb
-    run = {id = id, story = story, has = has, places = open, kept = places, cast = {}, prompts = {}, s = {}}
+    for k, p in pairs(places) do open[k] = {x = p.x, y = p.y, z = p.z, name = p.name, found = p.found, spot = p.spot} end      -- with room for the spot at the kerb
+    run = {id = id, story = story, has = has, places = open, kept = places, cast = {}, prompts = {}, s = {}, hints = type(state and state.hints) == "table" and state.hints or {}}
     go(state and story.steps[state.step or ""] and state.step or story.order[1].label)
   end
   function E.stop(why, quiet)
     if not run then return end
     unask()
-    if run.s.asking then vh.note_close(run.s.asking) end
+    if run.s.asking then H.window.close(run.s.asking) end
     P.stop(why)
     mark(nil)
-    vh.task_line("case")
+    vh.task_line(LINE)
     for name, q in pairs(run.cast) do run.cast[name] = nil; q.gone = nil; S.leave(q, why, why == "the game was loaded" and "stay" or "walk") end
     if not quiet then H.log("the case stops: %s", why) end
     run = nil
@@ -426,16 +496,18 @@ return function(vh, S, M, P, H)                  -- H: tr(text), cfg(), log(...)
   function E.running() return run end
   function E.go(label) if run and run.story.steps[label] then go(label) end end      -- for the tests
   function E.done(way) if run and run.step[way] then done(way) end end
-  function E.again() if run and run.entered and run.s then run.s.askAt = 0; local pl = run.step.place and run.places[run.step.place]; if pl then mark(pl, pl.name) end end end
+  function E.read() if run and run.step.text then vh.note{kind = "info", title = H.tr(run.story.title), text = fill(run.step.text), seconds = 25} end end
+  function E.text() return run and run.step.text and fill(run.step.text) or "" end
+  function E.again() if run and run.entered and run.s then run.s.askAt = 0; local pl = run.step.place and run.places[run.step.place]; if pl and run.step.kind ~= "find" then mark(pl, pl.name) end end end
   function E.pause(why)                          -- a mission began: everybody goes, the step begins again afterwards
     if not run or not run.entered then return end
     run.entered = false
     unask()
-    if run.s.asking then vh.note_close(run.s.asking) end
+    if run.s.asking then H.window.close(run.s.asking) end
     dismiss()
     P.stop(why)
     mark(nil)
-    vh.task_line("case")
+    vh.task_line(LINE)
     H.log("pause: %s", why)
   end
   function E.died() if run and run.step.kind == "fight" then run.s.died = true end end

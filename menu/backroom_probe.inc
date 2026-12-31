@@ -21,7 +21,9 @@ uint64_t backroomModel(const char* name) {
     return it == g_luaModelByName.end() ? 0 : it->second.first;
 }
 float headingApart(float a, float b) { return std::fabs(std::remainder(a - b, 6.2831853f)); }
+void quietPlace();  // release_test.inc
 void addBackroom() {
+    quietPlace();  // beside a road, wherever the save begins (2026-12-28: after an arrest none was near)
     once("backroom: a parcel and a car beside the road", [] {
         BackroomRun& r = g_backroomRun;
         r = BackroomRun{};

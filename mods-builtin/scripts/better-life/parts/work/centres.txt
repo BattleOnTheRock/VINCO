@@ -1,0 +1,11 @@
+# Where Work has its job centres: kind|x|y|z|name (z: the ground there, metres, a little off), taken from Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+centre|-2123.9|-5359.9|4|Donovan Roeder Jr. Community Center
+centre|-955.1|-1510.5|3|Harrison B. Copeland Community Center
+centre|-2753.1|-6207.2|3|Key Lento Community Center
+centre|-558.7|-865.5|2|Shaw Community Hall
+centre|-2856.0|-3208.2|6|The Harvest Community Center
+centre|-2097.5|-1999.8|4|WLC Community Centre

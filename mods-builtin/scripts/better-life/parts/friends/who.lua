@@ -58,7 +58,7 @@ return function(vh, S, C)
     local job, me = W.JOBS[f.job][1], S.me()
     if f.v < 35 then return say(f.name .. " does not know you well enough (35 of 100)") end
     if (f.favour or -9) > S.day() - 3 then return say(f.name .. " did you a favour a short while ago") end
-    if not me or not S.free() then return say("not now") end
+    if not me or not S.free() then return say(C.notNow and C.notNow() or "not now") end
     local text
     if job == "mechanic" then
       local car = S.car(me)
@@ -94,6 +94,7 @@ return function(vh, S, C)
     {id = "money", text = "I need $150 until the day after tomorrow. You get $170 back.", yes = "Here you are", done = "you lent me money", price = 150},
   }
   local asked, police, nextAsk, nextPolice = nil, {}, 0, 0
+  local function loan() return math.max(50, math.min(500, math.tointeger(tonumber(C.cfg() and C.cfg().loan)) or 150)) end      -- the setting; $20 more comes back
   vh.on("place_found", function(_, v)
     if type(v) == "table" and v["for"] == "friends-police" and type(v.list) == "table" then police = v.list end
     if type(v) == "table" and v["for"] == "friends-more" and type(v.list) == "table" then W.more = v.list end
@@ -106,12 +107,46 @@ return function(vh, S, C)
       if r and S.far(r, from) > far * 0.6 and S.far(r, from) < far * 1.6 then return r end
     end
   end
-  function W.agree(f, a)                          -- you said yes
+  W.road = road
+  local function back(f)                          -- what you lent comes back
+    local sum = f.owes.sum
+    if not vh.cash_add(sum) then return false end
+    f.owes = nil
+    vh.emit("untaxed", {amount = sum, what = "back from " .. f.name})
+    say(f.name .. " brings back the money, $" .. sum)
+    return true
+  end
+  -- What a friend owes you does not leave with them: when the name goes from the list (no friendship left, the number deleted, hired
+  -- for the crew), the sum waits here until it fits into the wallet of the one of the two who lent it.
+  local debts, nextDebt = vh.store.get("debts", {}), 0      -- {{name, sum, who, day}}
+  if type(debts) ~= "table" then debts = {} end
+  local function settle()
+    for i = #debts, 1, -1 do
+      local d = debts[i]
+      local sum = type(d) == "table" and tonumber(d.sum)
+      if not sum or sum <= 0 then table.remove(debts, i) vh.store.set("debts", debts)
+      elseif (not d.who or d.who == S.keep(S.me()) or (tonumber(d.day) or 0) + 14 <= S.day()) and vh.cash_add(sum) then
+        table.remove(debts, i)
+        vh.store.set("debts", debts)
+        vh.emit("untaxed", {amount = sum, what = "back from " .. tostring(d.name)})
+        say(tostring(d.name) .. " brings back the money, $" .. sum)
+      end
+    end
+  end
+  function W.leaves(f)                            -- main.lua says it before the name goes
+    if type(f.owes) ~= "table" then return end
+    debts[#debts + 1] = {name = f.name, sum = f.owes.sum, who = f.owes.who, day = f.owes.day}
+    f.owes = nil
+    vh.store.set("debts", debts)
+    nextDebt = 0
+  end
+  function W.agree(f, a, sum)                     -- you said yes; sum: what they named when they asked
     if a.price then
-      local ok, why = vh.cash_take(a.price)
+      sum = sum or loan()
+      local ok, why = vh.cash_take(sum)
       if not ok then C.grow(f, -1); return say("not paid: " .. tostring(why)) end
-      vh.emit("untaxed", {amount = -a.price, what = "lent to " .. f.name})      -- it comes back
-      f.owes = {sum = 170, day = S.day() + 2}
+      vh.emit("untaxed", {amount = -sum, what = "lent to " .. f.name})      -- it comes back
+      f.owes = {sum = sum + 20, day = S.day() + 2, who = S.keep(S.me())}
       W.remember(f, a.done)
       return C.grow(f, 6)
     end
@@ -122,16 +157,18 @@ return function(vh, S, C)
       if r and S.far(r, police[1]) < 90 then spot, place = r, police[1].name end
     end
     spot = spot or road(here, 350)
-    local to = spot and road(spot, 700)
+    local to = spot and (road(spot, 700) or road(spot, 400) or road(spot, 330))      -- the game knows roads about 400 m around you
     if not to then return say("no road to it from here") end
     C.start(f, spot, place, {ask = a, to = {x = to.x, y = to.y, z = to.z}, load = a.load}, 600000)
   end
   function W.ask(f, a)
     asked = {f = f, ask = a}
-    asked.panel = vh.call{name = f.name, text = a.text, yes = a.yes, no = "Not today", seconds = 25, on_answer = function(id, why)
+    local sum = a.price and loan()
+    local text = sum and "I need $" .. sum .. " until the day after tomorrow. You get $" .. sum + 20 .. " back." or a.text
+    asked.panel = vh.call{name = f.name, text = text, yes = a.yes, no = "Not today", seconds = 25, on_answer = function(id, why)
       asked = nil
       if not C.index(f) then return end
-      if id == "yes" then return W.agree(f, a) end
+      if id == "yes" then return W.agree(f, a, sum) end
       if id == "no" then C.grow(f, -1); say(f.name .. ": \"I understand\"") end
     end}
     if not asked.panel then asked = nil return false end
@@ -232,47 +269,36 @@ return function(vh, S, C)
     if type(v) ~= "table" or not hire or v.who ~= hire.who then return end
     local f = hire.f
     hire = nil
+    if v.ok and f.owes then back(f) end           -- the list of the crew knows no debts; a full wallet: it waits (W.leaves)
     if v.ok then C.forget(f, "works for you now: see the mod Crew") else say(f.name .. " cannot join: " .. tostring(v.why)) end
   end)
 
-  -- ---------------------------------------------------------------- An evening out, the police station, the day
+  -- ---------------------------------------------------------------- An evening out, the day
   local night = false
   function W.night() return night end
   vh.on("night_ask", function()
-    local list = {}
-    for _, f in ipairs(C.friends()) do W.fit(f); if f.v >= 25 then list[#list + 1] = {name = f.name, model = f.model, v = f.v, job = W.JOBS[f.job][1], likes = {W.LIKES[f.likes[1]][1], W.LIKES[f.likes[2]][1]}} end end
+    local list, m = {}, C.meet()                  -- in a storm nobody goes out; here: with the player already
+    if C.storm() then return vh.emit("night_friends", {list = list}) end
+    for _, f in ipairs(C.friends()) do W.fit(f); if f.v >= 25 then list[#list + 1] = {here = m and m.met and m.f == f or nil, name = f.name, model = f.model, v = f.v, job = W.JOBS[f.job][1], likes = {W.LIKES[f.likes[1]][1], W.LIKES[f.likes[2]][1]}} end end
     table.sort(list, function(a, b) return a.v > b.v end)
     vh.emit("night_friends", {list = list})
   end)
   vh.on("night_on", function(_, v) night = type(v) == "table" and v.on == true end)
   vh.on("night_over", function(_, v)
-    night = false
+    if type(v) ~= "table" or v.from ~= "home" then night = false end      -- a party at your home is no evening out
     if type(v) ~= "table" or type(v.names) ~= "table" then return end
+    if type(v.dead) == "string" then for _, f in ipairs(C.friends()) do if f.name == v.dead then C.died(f, v.you == true) break end end end
     for _, name in ipairs(v.names) do
       for _, f in ipairs(C.friends()) do
+        if f.name == name and v.hurt == name then C.hurt(f) break end
         if f.name == name then
           f.times, f.day = (f.times or 0) + 1, C.day()
           W.remember(f, type(v.what) == "string" and v.what:sub(1, 80) or "we were out all night")
-          C.grow(f, v.good == false and -3 or 8)
+          if v.excused == true then C.save() else C.grow(f, v.good == false and -3 or 8) end      -- hospital, a cell: they know why
           break
         end
       end
     end
-  end)
-  vh.on("own_arrest_end", function()              -- they come to the station for you
-    vh.after(20000, function()
-      local best
-      for _, f in ipairs(C.friends()) do if f.v >= 50 and (not best or f.v > best.v) then best = f end end
-      if not best or C.meet() or not S.free() or S.car(S.me()) then return end
-      vh.call{name = best.name, text = "I heard about it. Shall I come and get you?", yes = "Please", no = "I manage", seconds = 25, on_answer = function(id)
-        if id ~= "yes" or C.meet() then return end
-        local here = S.pos(S.me())
-        local r = vh.road_near(here) or here
-        W.remember(best, "I got you from the station")
-        vh.emit("calm", {by = 0.2})
-        C.start(best, r, nil, nil, 300000)
-      end}
-    end)
   end)
   local lastDay
   function W.step(now)                            -- once a second
@@ -282,22 +308,22 @@ return function(vh, S, C)
       for _, f in ipairs(C.friends()) do
         W.fit(f)
         if f.birthday == today - 1 and f.wished ~= today - 1 then f.wished = today - 1; C.grow(f, -3); say(f.name .. " had a birthday yesterday, and you said nothing") break end
-        if f.owes and f.owes.day <= today then
-          local sum = f.owes.sum
-          if vh.cash_add(sum) then f.owes = nil; vh.emit("untaxed", {amount = sum, what = "back from " .. f.name}); say(f.name .. " brings back the money, $" .. sum) end
-        end
+        local o = f.owes                          -- to the one of the two who lent it; after two weeks to whoever is there (you may look different now)
+        if o and o.day <= today and (not o.who or o.who == S.keep(S.me()) or o.day + 14 <= today) then back(f) end
       end
       C.save()
       W.dates()
     end
+    if #debts > 0 and now >= nextDebt and S.me() and S.free() then nextDebt = now + 10000 settle() end
     if nextAsk == 0 then nextAsk, nextPolice = now + 1500000, now + 60000 end
     if now >= nextPolice then nextPolice = now + 300000; vh.emit("place_find", {["for"] = "friends-police", kinds = {"police"}, from = 0, to = 2500, most = 1}) end
-    if now < nextAsk or C.cfg().asks == false or night or asked or C.meet() or C.calling() or #C.friends() == 0 or S.hour() < 9 or not S.mayCall() then return end
+    if now < nextAsk or C.cfg().asks == false or night or asked or C.meet() or C.calling() or C.storm() or #C.friends() == 0 or S.hour() < 9 or not S.mayCall(15) then return end
     nextAsk = now + 1500000 + math.random(0, 900) * 1000
     local f = C.friends()[math.random(#C.friends())]
+    if C.sore(f) then return end                  -- nobody asks a favour of whoever hit them
     W.fit(f)
     local a = W.ASKS[math.random(#W.ASKS)]
-    if a.price and (f.owes or (vh.cash() or 0) < a.price) then a = W.ASKS[2] end
+    if a.price and (f.owes or (vh.cash() or 0) < loan()) then a = W.ASKS[2] end
     if W.ask(f, a) then S.called() end
   end
   -- What to do when you meet: the places of the two extra kinds come with their own question to Map markers.

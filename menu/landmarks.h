@@ -190,6 +190,7 @@ inline constexpr Landmark kPlaces3[] = {
     {"U.S. National Mail Service, Grayson", -5649.4f, 6788.1f, 7.0f},
     {"U.S. National Mail Service, Vice Beach", 1665.7f, 542.3f, 2.0f},
     {"U.S. National Mail Service, Vice City", -236.5f, 2117.8f, 2.0f},
+    {"Vice City Courthouse & Chambers", -735.2f, -108.7f, 2.0f},
     {"Vice City Hall", -958.5f, -2187.7f, 2.0f},
     {"Vice-Dale County Courthouse", -732.9f, -6.5f, 4.0f},
     {"WLC Community Centre", -2097.5f, -1999.8f, 4.0f},
@@ -198,5 +199,5 @@ inline constexpr LandmarkGroup kLandmarkGroups[] = {
     {"Sights", kPlaces0, 131},
     {"Stadiums and race tracks", kPlaces1, 8},
     {"Airfields", kPlaces2, 12},
-    {"Public buildings", kPlaces3, 27},
+    {"Public buildings", kPlaces3, 28},
 };

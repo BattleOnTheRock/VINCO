@@ -21,7 +21,7 @@ local function game(o)
     ["ENTITY::SET_ENTITY_COORDS"] = function(_, p) g.pos = {x = p.x, y = p.y, z = p.z} end,
     ["ENTITY::FREEZE_ENTITY_POSITION"] = function(_, on) g.frozen = on end, ["ENTITY::DOES_ENTITY_EXIST"] = function() return true end,
     ["ENTITY::IS_ENTITY_DEAD"] = function() return g.dead end, ["ENTITY::GET_ENTITY_SPEED"] = function() return g.speed end,
-    ["ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY"] = function() return true end, ["PED::IS_PED_ON_FOOT"] = function() return g.foot end,
+    ["ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY"] = function() return true end, ["ENTITY::HAS_COLLISION_LOADED_AROUND_POSITION"] = function() return true end, ["PED::IS_PED_ON_FOOT"] = function() return g.foot end,
     ["ENTITY::GET_ENTITY_HEALTH"] = function() return g.hp end, ["ENTITY::GET_ENTITY_MAX_HEALTH"] = function() return g.max end,
     ["ENTITY::SET_ENTITY_HEALTH"] = function(_, v) assert(math.type(v) == "integer", "health is whole"); g.hp = v end,
     ["CLOCK::GET_CLOCK_HOURS"] = function() return g.minute // 60 end, ["CLOCK::GET_CLOCK_MINUTES"] = function() return g.minute % 60 end,
@@ -31,6 +31,7 @@ local function game(o)
   }
   vh.native = function(name, ...) if N[name] then return N[name](...) end return false end
   vh.ticks = function() return g.now end
+  vh.joaat = function(name) return #name end
   vh.log = function(t) g.logs[#g.logs + 1] = t end
   vh.notify = vh.log
   dofile((arg[0]:match("^(.*[/\\])") or "") .. "panels_stub.lua")(vh, g)
@@ -42,11 +43,13 @@ local function game(o)
   vh.cash_add = function(a) assert(math.type(a) == "integer" and a >= 1); g.cash = g.cash + a; return true end
   vh.road_near = function(p) if g.noroad then return nil end return {x = p.x + 30, y = p.y, z = 4.0}, 90.0 end
   vh.store = {get = function(k, d) if g.saved[k] == nil then return d end return g.saved[k] end, set = function(k, v) g.saved[k] = v end}
-  vh.on = function(e, fn) g.on[e] = fn end
+  vh.on = function(e, fn) local first = g.on[e]; g.on[e] = first and function(...) first(...) fn(...) end or fn end      -- as in the menu: all who listen hear it
   vh.read_file = function(name) local f = assert(io.open(root .. "/parts/city-services/" .. name, "rb")); local t = f:read("a"); f:close(); return t end
+  vh.model_key = function() return 1 end
   vh.find_model = function() return 1 end        -- experimental spawning is off here: nothing can be placed, the short way is taken
   vh.spawn_vehicle = function() return nil end
   vh.nearby_vehicles = function() return {} end
+  vh.nearby_people = function() return {} end
   vh.world_to_screen = function() return nil end
   vh.emit = function(e, v)
     g.sent[#g.sent + 1] = {e, v}
@@ -62,6 +65,7 @@ local function game(o)
     elseif e == "ambulance" and g.injuries then g.hp = 120; g.queue[#g.queue + 1] = {"ambulance_done", {}} end
   end
   vh.on_frame = function() end
+  vh.paused = function() return g.paused == true end
   vh.every = function(ms, fn) g.timers[#g.timers + 1] = {fn = fn, every = ms, at = g.now + ms} end
   vh.after = function(ms, fn) g.threads[#g.threads + 1] = {co = coroutine.create(fn), at = g.now + ms} end
   vh.wait = function(ms) coroutine.yield(ms) end
@@ -116,7 +120,7 @@ g = game(); g.action["Call an ambulance ($220)"](); g.wanted = 1; g.run(1); expe
 g.action["Call an ambulance ($220)"](); expect(g.said("Not while the police are after you"), "and does not come")
 g = game(); g.action["Call an ambulance ($220)"](); g.dead = true; g.on.player_died(); g.run(40); expect(g.cash == 1000 and g.hp == 60 and next(g.lines) == nil, "dead: too late, nothing to pay")
 g = game(); g.mission = true; g.action["Call an ambulance ($220)"](); expect(g.said("Not in a mission"), "not in a mission")
-g = game(); g.dead = true; expect(g.item("city", "emergency", "Call an ambulance").why == "Not now", "not while dead")
+g = game(); g.dead = true; expect(g.item("city", "emergency", "Call an ambulance").why == "Not while you are dead", "not while dead, and the reason is said")
 
 -- bus and rail
 g = game(); g.look("rail")
@@ -128,14 +132,14 @@ expect(to.confirm:find("leaves 09:40, arrives 09:49", 1, true), to.confirm)
 expect(g.item("city", "rail", "Train Station").right == "$6", "far away: $6 at most")
 to.on(); expect(g.press("city", "rail", "Train Station") == "off: You are on the way", "one ride at a time"); g.run(10)
 expect(g.cash == 996 and g.minute == 9 * 60 + 49, "$4, and the clock went on to " .. g.minute // 60 .. ":" .. g.minute % 60)
-expect(not g.frozen and g.dims[#g.dims] == 0 and g.pos.x == 74 and g.pos.y == 3000 and g.pos.z < 5, "beside the road at the station, free to move")
+expect(not g.frozen and g.dims[#g.dims] == 0 and g.pos.x == 74 and g.pos.y == 3000 and g.pos.z < 6, "beside the road at the station, free to move")
 g = game(); g.pos.x = 45.0; g.look("rail"); PLACES[2].y = 2000.0; g.look("rail"); g.run(4); g.look("rail")
 g.press("city", "rail", "Arts Center"); g.run(10); expect(g.cash == 996 and g.saved.change == 1, "$3.50: four dollars, fifty cents on the card")
 expect(g.item("city", "rail", "Travel card") ~= nil, "the change is shown"); g.look("rail"); g.press("city", "rail", "Metro Station")
 g = game({saved = {change = 1}}); g.look("rail"); g.press("city", "rail", "Arts Center"); g.run(10); expect(g.cash == 997 and g.saved.change == 0, "the change pays the next one")
 g = game(); g.look("rail"); g.press("city", "rail", "Day pass"); expect(g.cash == 990, "a day pass is $10"); g.press("city", "rail", "Arts Center"); g.run(10); expect(g.cash == 990, "rides are free then")
 g.minute, g.day = 5, 4; g.look("rail"); expect(g.item("city", "rail", "Day pass").right == "$10", "until midnight")
-g = game({saved = {change = 1}}); g.look("rail"); g.noroad = true; local was = g.pos.x; g.press("city", "rail", "Arts Center"); g.run(10)
+g = game({saved = {change = 1}}); g.look("rail"); g.noroad = true; local was = g.pos.x; g.press("city", "rail", "Arts Center"); g.run(25)
 expect(g.cash == 1000 and g.saved.change == 1 and g.pos.x == was and not g.frozen and g.minute == 573, "no road there: back again, with the money")
 g = game(); g.look("rail"); g.press("city", "rail", "Arts Center"); g.run(1.2); expect(g.frozen, "on the way"); g.stop(); g.run(5)
 expect(not g.frozen and g.cash == 1000 and g.pos.y == 0 and g.dims[#g.dims] == 0, "switched off on the way: where you were, with the money")

@@ -2,6 +2,39 @@
 // and what else is on the screen. Included by game_state.inc inside vhgs, right after the widget sizes. Every widget says how large it is
 // and gets its place here (standAt); homes() says who shows the time, the street and the other values that several of them know.
 bool widgetChosen(int i);
+// ---- Who you are and what you sit in, asked once a round of the script for all displays (2026-12-26) --------------------------------
+// me(), myVehicle(), ridingAlong() and seated() ask the game anew each time, and every display asked by itself: with all of them on that
+// were some thirty questions for the player and the vehicle in every frame at the wheel. Within one round of the script the game does
+// not go on, so the answers cannot differ: they are kept for that round, and for about 30 ms at most where a loop of its own draws
+// without the rounds counting on. Only for what the displays read and draw: whoever has just put you into a car asks the game itself.
+struct SeatNow {
+    uint32_t round = 0;
+    ULONGLONG at = 0;
+    unsigned have = 0;  // 1 the player, 2 the vehicle, 4 riding along, 8 seated
+    Ped me{};
+    Vehicle car{};
+    bool riding = false, seated = false;
+} g_seatNow;
+SeatNow& seatNow() {
+    const uint32_t round = ::vhlaunch::g_ticks.load(std::memory_order_relaxed);
+    const ULONGLONG now = GetTickCount64();
+    if (round != g_seatNow.round || now - g_seatNow.at >= 20) g_seatNow.round = round, g_seatNow.at = now, g_seatNow.have = 0;
+    return g_seatNow;
+}
+Ped meNow() { SeatNow& s = seatNow(); if (!(s.have & 1)) s.me = me(), s.have |= 1; return s.me; }
+Vehicle carNow() { SeatNow& s = seatNow(); if (!(s.have & 2)) s.car = myVehicle(), s.have |= 2; return s.car; }
+bool ridingNow() { SeatNow& s = seatNow(); if (!(s.have & 4)) s.riding = ridingAlong(), s.have |= 4; return s.riding; }
+Vehicle wheelNow() { return ridingNow() ? Vehicle{} : carNow(); }  // wheelVehicle()
+bool seatedNow() { SeatNow& s = seatNow(); if (!(s.have & 8)) s.seated = seated(), s.have |= 8; return s.seated; }
+// The game's time of day, asked twice a second as the clock widget does it: the compass and the mirror asked in every frame, the phone
+// in every frame it was open. What is shown is half a second old at most.
+struct ClockNow { int hours = 12, minutes = 0; };
+ClockNow clockNow() {
+    static ULONGLONG at = 0;
+    static ClockNow is;
+    if (const ULONGLONG now = GetTickCount64(); !at || now - at >= 500) at = now, is = {CLOCK::GET_CLOCK_HOURS(), CLOCK::GET_CLOCK_MINUTES()};
+    return is;
+}
 bool widgetWanted(int i);
 void widgetBox(int i, float& x, float& y, float& w, float& h);
 bool gameMapShown();     // minimap_widget.inc: the game's own minimap is on the screen
@@ -9,8 +42,9 @@ void moneyNow();         // hud_widgets.inc: the money widget is to be seen for 
 float roomOf(int i);     // more_widgets.inc: how high this one can get, 0: as high as it is now
 bool storyInStatus();    // below: the story values are part of the status
 bool missionMayRun();    // hud_scene.inc: a mission runs, or the game does not say
-extern bool g_status, g_widgetsHidden;
-extern int g_wantedWidget, g_compassWidget, g_streetNames, g_speedoPos, g_speedoLook;
+extern bool g_status, g_widgetsHidden, g_gameHudUp;
+extern bool g_onceOnly;
+extern int g_wantedWidget, g_compassWidget, g_streetNames, g_speedoPos, g_speedoLook, g_navLook;
 extern bool g_mapLine, g_mapTurn, g_limitSign, g_warnLights;
 struct Stands {
     vhlayout::On on{}, stacks{}, own{};  // what is drawn over the game; of that what stands by itself; and what stands where you put it
@@ -20,7 +54,7 @@ struct Stands {
     vhlayout::Spots aside{};  // how far it stands from its usual place, because another has that
     ULONGLONG at = 0, looked = 0;
 } g_stands;
-static_assert(static_cast<int>(vhlayout::kCount) == kWidgets && static_cast<int>(vhlayout::MINIMAP) == W_MINIMAP && static_cast<int>(vhlayout::RADIO) == W_RADIO, "widget_layout.h counts as the menu does");
+static_assert(static_cast<int>(vhlayout::kCount) == kWidgets && static_cast<int>(vhlayout::MINIMAP) == W_MINIMAP && static_cast<int>(vhlayout::RADIO) == W_RADIO && static_cast<int>(vhlayout::TRIP) == W_TRIP, "widget_layout.h counts as the menu does");
 bool g_measuring = false;  // only the sizes are asked: a place would ask for the sizes again
 void standsAgain() {  // something was moved or switched: the next one who asks gets the new places
     if (!::g_arrange || ::g_arrangeHeld < 0) g_stands.at = g_stands.looked = 0;
@@ -28,6 +62,47 @@ void standsAgain() {  // something was moved or switched: the next one who asks 
 ULONGLONG g_mapGoes = 0;  // until then the game's own minimap counts as gone: the mod that hides it has been asked to, or is just starting
 vhlayout::Spot ownSpot(int i, float w) { return {g_place[i].mid ? vhlayout::midX(w) : g_place[i].x, g_place[i].y, g_place[i].mid}; }
 
+// The game's own HUD is up, and the player wants no value twice (the user, 2026-12-26: "the old elements are still shown"): health, stamina, focus,
+// armour, the stars and the gun are the game's then. Not while the widgets are arranged.
+bool g_onceOnly = true;
+bool gameHudAway() { return (g_hideGameHud || ::rideHidesGame()) && !g_gameHudUp; }  // by its row, or in a take of a camera ride
+bool gameHasIt() { return g_onceOnly && !::g_arrange && !gameHudAway(); }
+
+// The game draws the gun in your hand and its rounds at the top right, with the rest of its HUD. On 2026-12-25 the money lay on them.
+bool gameGunShown(ULONGLONG now) {
+    static ULONGLONG readAt = 0, heldAt = 0;
+    static bool logged = false;
+    if (::g_arrange || gameHudAway() || !playing()) return false;
+    if (now - readAt >= 250) {
+        readAt = now;
+        const Ped p = me();
+        if (p.valid() && WEAPON::IS_PED_ARMED(p, 6)) heldAt = now;  // 2: thrown, 4: guns; a bare hand and a knife have no rounds
+    }
+    const bool yes = heldAt && now - heldAt < 1500;  // it goes a moment later than the gun
+    if (yes && !logged) logged = true, logLine("VINCO: widgets: the top right makes room for the game's own gun and rounds");
+    return yes;
+}
+// Its bar of your health at the top left comes when that changes and stays while it is low: at 60 percent for minutes it was not there. The
+// weather lay on it (pictures of 2026-12-25).
+bool gameHealthShown(ULONGLONG now) {
+    static ULONGLONG readAt = 0, changedAt = 0;
+    static float last = -1.f;
+    static bool low = false, logged = false;
+    if (::g_arrange || gameHudAway() || !playing()) return false;
+    if (now - readAt >= 250) {
+        readAt = now;
+        const Ped p = me();
+        const float most = p.valid() ? static_cast<float>(ENTITY::GET_ENTITY_MAX_HEALTH(p, FALSE)) : 0.f;
+        if (most > 0.f) {
+            const float share = static_cast<float>(ENTITY::GET_ENTITY_HEALTH(p)) / most;
+            if (last >= 0.f && std::fabs(share - last) > 0.004f) changedAt = now;
+            last = share, low = share < 0.3f;
+        }
+    }
+    const bool yes = low || (changedAt && now - changedAt < 7000);
+    if (yes && !logged) logged = true, logLine("VINCO: widgets: the top left makes room for the game's own bar of your health");
+    return yes;
+}
 const Stands& standsNow() {
     Stands& s = g_stands;
     const ULONGLONG now = GetTickCount64();
@@ -45,10 +120,8 @@ const Stands& standsNow() {
     if (!any && ::g_arrange) on.fill(true);  // the arrange screen shows all of them then
     else if (!::g_arrange) on[vhlayout::WEATHER] = inGame();
     const bool mission = missionMayRun(), map = gameMapShown() && (mission || now >= g_mapGoes);
-    static vhlayout::MapBack back;
-    const bool mapBack = back.step(map, mission, now) && !::g_arrange;
-    const vhlayout::Ground ground{map, g_widgetPos, g_speedoPos};
-    if (s.at && now - s.at < 250 && on == s.on && ground.gameMap == s.ground.gameMap && ground.weather == s.ground.weather && ground.speedo == s.ground.speedo && !::g_arrange) return s;
+    const vhlayout::Ground ground{map, g_widgetPos, g_speedoPos, gameGunShown(now), gameHealthShown(now), g_navLook};
+    if (s.at && now - s.at < 250 && on == s.on && ground.gameMap == s.ground.gameMap && ground.weather == s.ground.weather && ground.speedo == s.ground.speedo && ground.gameGun == s.ground.gameGun && ground.gameHealth == s.ground.gameHealth && ground.nav == s.ground.nav && !::g_arrange) return s;
     s.at = now, s.on = on, s.ground = ground;
     vhlayout::On shows = chosen;  // who has a value: what is on by its row, in the game
     shows[vhlayout::WEATHER] = inGame();
@@ -64,7 +137,7 @@ const Stands& standsNow() {
         s.size[k] = {w, std::max(h, roomOf(i))};
         if (!own[k]) continue;
         places[k] = vhlayout::whole(ownSpot(i, w), s.size[k]);
-        if (mapBack && !places[k].mid && vhlayout::onGameMap(places[k].x, places[k].y, w, s.size[k].h)) own[k] = false;
+        if (!::g_arrange && vhlayout::makesRoom(places[k], s.size[k], ground)) own[k] = false;
     }
     g_measuring = false;
     s.own = own;
@@ -117,6 +190,16 @@ float underWidgets(float x, float y, float w, float h, int but = -1) {
 // A mod can say two things the menu does not know by itself. They count for two seconds, so nothing stays behind when the mod goes.
 struct Told { bool yes = false; ULONGLONG at = 0; bool now() const { return yes && at && GetTickCount64() - at < 2000; } };
 Told g_beltOpen, g_ownValues;  // the belt is not fastened; a mod shows the values of the mods itself
+// What the police know about the player, also without a star (2026-12-26, Police Supremacy, known.lua). A mod says it again each second. While
+// somebody says it, yes or no, the Wanted widget has a row of four symbols; when nobody does (no such mod, or its row "Show what they know"
+// is off) the row is not there.
+struct PoliceKnows {
+    Told known[4], fits[4];  // face, clothes, car, camera; fits: an officer would see it on you right now (a camera has none)
+    static bool fresh(const Told& t) { return t.at && GetTickCount64() - t.at < 2000; }
+    bool told() const { return fresh(known[0]) || fresh(known[1]) || fresh(known[2]) || fresh(known[3]); }
+    bool any() const { return known[0].now() || known[1].now() || known[2].now() || known[3].now(); }
+} g_knows;
+constexpr const char* kKnows[4] = {"known_face", "known_clothes", "known_car", "known_camera"};
 // 1: the menu shows it, 0: it does not, -1: there is no such value. AT: the widget that does, or -1. TELL: 0, 1, or -1 for only asked.
 int valueShown(const std::string& what, int tell, int* at) {
     if (what == "belt" && tell >= 0) g_beltOpen = {tell == 1, GetTickCount64()};
@@ -139,6 +222,13 @@ int valueShown(const std::string& what, int tell, int* at) {
     else if (what == "turn") first(on(vhlayout::NAV), vhlayout::NAV), first(map && g_mapTurn, vhlayout::MINIMAP);
     else if (what == "health" || what == "stamina") first(on(vhlayout::STATUS), vhlayout::STATUS);
     else if (what == "values") first(on(vhlayout::STATUS), vhlayout::STATUS), first(on(vhlayout::MOD_METERS), vhlayout::MOD_METERS);
-    else return *at = -1, -1;
+    else {
+        int k = -1;
+        const bool fits = what.rfind("fits_", 0) == 0;
+        for (int i = 0; i < (fits ? 3 : 4); ++i) if (what == (fits ? std::string("fits_") + (kKnows[i] + 6) : std::string(kKnows[i]))) k = i;
+        if (k < 0) return *at = -1, -1;
+        if (tell >= 0) (fits ? g_knows.fits : g_knows.known)[k] = {tell == 1, GetTickCount64()};
+        first(g_wantedWidget != 0, vhlayout::WANTED);
+    }
     return *at = who, who >= 0 ? 1 : 0;
 }

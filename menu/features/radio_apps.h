@@ -46,6 +46,5 @@ struct AppsLook { bool answers = false; int apps = 0, sliders = 0; };
 AppsLook lookOnce();
 
 std::filesystem::path musicFolder();                  // the one of Windows; empty: there is none
-void showFolder(const std::filesystem::path& folder);  // in Explorer
 
 }  // namespace vinco::radio

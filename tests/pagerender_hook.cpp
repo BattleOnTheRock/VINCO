@@ -170,6 +170,8 @@ struct Painter {
             std::filesystem::create_directories(lists = path, e);
         }
         stage.home = g_dir;
+        wchar_t size[24] = {};  // VH_RENDER_SIZE=2560x1080: another window
+        if (UINT w = 0, h = 0; GetEnvironmentVariableW(L"VH_RENDER_SIZE", size, 24) && swscanf_s(size, L"%ux%u", &w, &h) == 2 && w >= 640 && h >= 360 && w <= 7680 && h <= 4320) return stage.size(w, h);
         return stage.size(large ? 3840 : 1920, large ? 2160 : 1080);
     }
 
@@ -316,6 +318,7 @@ bool clickText(const wchar_t* text) {
         }
     return false;
 }
+bool clickEither(const wchar_t* text, const wchar_t* modern) { return clickText(text) || clickText(modern); }  // the look Modern has no capitals there
 // Clicks a point given in 1920 x 1080 pixels (the same place in every language).
 void clickAt(float x, float y) {
     g_mouseX = x / 1920.f, g_mouseY = y / 1080.f;
@@ -806,6 +809,7 @@ int callNative(uint64_t id, const uint64_t* cells, int count, uint64_t result[16
         return VINCO_CALL_NOT_HERE;
     }
     if (std::exchange(renderscript::g_fault, false)) RaiseException(static_cast<DWORD>(EXCEPTION_ACCESS_VIOLATION), 0, 0, nullptr);
+    if (renderscript::g_counts) ++renderscript::g_asked[id];
     answerNative(id, cells, count, result);
     return VINCO_CALL_DONE;
 }
@@ -1020,7 +1024,7 @@ int licenceWalk(const Shots& shot) {
     const auto until = [](const auto& there) { for (int i = 0; i < 600 && !there(); ++i) settle(1); };
     const auto ready = [] { return g_menuReady; };
     const auto window = [] { return frameHas(L"I have read and accept the licence"); };
-    const auto menu = [] { return frameHas(L"MINI BAR") || frameHas(L"FULL SCREEN"); };
+    const auto menu = [] { return (frameHas(L"MINI BAR") || frameHas(L"Mini bar")) || frameHas(L"FULL SCREEN"); };
     if (!wcscmp(mode, L"later")) {
         until(ready), settle(40);
         if (!menu()) press(VK_F4), settle(40);  // the first press can come before the thread has read the yes, and is forgotten then
@@ -1067,7 +1071,7 @@ int walk(const Shots& shot) {
         wchar_t st[16] = L"status00", at[32] = L"";
         GetEnvironmentVariableW(L"VINCO_STUDIO_START", st, 16);
         if (frameHas(L"FULL SCREEN") && !frameHas(L"MAIN NAVIGATION")) press(VK_MULTIPLY), settle(10);
-        bool there = clickText(L"VEHICLE") && clickText(L"WORKSHOP") && clickText(L"Vehicle workshop");
+        bool there = clickText(L"VEHICLE") && clickEither(L"WORKSHOP", L"Workshop") && clickText(L"Vehicle workshop");
         if (there) press(VK_NUMPAD5), settle(25), there = clickText(L"Open the workshop studio");
         if (there) press(VK_NUMPAD5), settle(30), there = frameHas(L"Arrange widgets");
         shot((std::wstring(L"widgets_") + st + L".png").c_str());
@@ -1080,7 +1084,7 @@ int walk(const Shots& shot) {
     }
     if (GetEnvironmentVariableW(L"VH_RENDER_STYLES", nullptr, 0)) {
         auto isBar = [] { return frameHas(L"FULL SCREEN") && !frameHas(L"MAIN NAVIGATION"); };
-        auto isFull = [] { return frameHas(L"MINI BAR") && !frameHas(L"FULL SCREEN"); };
+        auto isFull = [] { return (frameHas(L"MINI BAR") || frameHas(L"Mini bar")) && !frameHas(L"FULL SCREEN"); };
         bool ok = isBar();
         logf("style test: bar at start %d", isBar());
         shot(L"style_1_bar.png");
@@ -1089,7 +1093,7 @@ int walk(const Shots& shot) {
         logf("style test: NUM * -> full %d", isFull());
         ok = ok && isFull();
         shot(L"style_2_full.png");
-        ok = clickText(L"MINI BAR") && isBar() && ok;
+        ok = clickEither(L"MINI BAR", L"Mini bar") && isBar() && ok;
         logf("style test: MINI BAR -> bar %d", isBar());
         shot(L"style_3_bar.png");
         ok = clickText(L"FULL SCREEN") && isFull() && ok;
@@ -1152,11 +1156,11 @@ int walk(const Shots& shot) {
     }
     // VH_RENDER_LIBRARY=1: MODS > Library as the real menu draws it (2026-12-22): the list, a mod's details, the mod
     // switched on and opened, one of its pages, a bundle with its parts and a part's settings, every part by itself, the
-    // sets and the check. Exit 8 when the library, a mod's view or the bundle's parts did not show.
+    // profiles and the check. Exit 8 when the library, a mod's view or the bundle's parts did not show.
     if (GetEnvironmentVariableW(L"VH_RENDER_LIBRARY", nullptr, 0)) {
         clickText(L"MODS");
         settle(30);
-        const bool list = frameHas(L"All mods") && frameHas(L"Every category");
+        const bool list = frameHas(L"All mods") && frameHas(L"Categories");
         shot(L"lib_01_list.png");
         press(VK_DIVIDE);  // the library's own search field
         for (wchar_t c : std::wstring(L"TAXI")) press(c);
@@ -1164,12 +1168,13 @@ int walk(const Shots& shot) {
         shot(L"lib_02_search.png");
         press(VK_RETURN);
         const bool row = frameHas(L"Taxi fares") && frameHas(L"1 mod");
-        const bool on = clickText(L"SWITCH ON");
+        press(VK_NUMPAD6);  // switched on
         settle(40);
         shot(L"lib_03_details_on.png");
         press(VK_NUMPAD5);  // open the mod
         settle(20);
         const bool mod = frameHas(L"Overview") && frameHas(L"HOW IT WORKS");
+        const bool on = !frameHas(L"It is switched off");
         shot(L"lib_04_mod.png");
         for (int i = 0; i < 3; ++i) press(VK_NUMPAD9);  // its third section: the settings
         settle(20);
@@ -1206,14 +1211,14 @@ int walk(const Shots& shot) {
         press(VK_NUMPAD0);
         press(VK_NUMPAD0);
         settle(10);
-        clickText(L"Every part by itself");
+        clickText(L"Every part");
         settle(20);
         shot(L"lib_11_single.png");
         clickText(L"As one mod");
-        clickText(L"Sets");
+        clickText(L"Profiles");
         settle(10);
         shot(L"lib_12_sets.png");
-        clickText(L"Check and tools");
+        clickText(L"Check mods");
         settle(10);
         shot(L"lib_13_check.png");
         clickText(L"Built-in mods, the page so far");  // the older page is still there, as a sub-page
@@ -1348,6 +1353,12 @@ int walk(const Shots& shot) {
         settle(10);
         want(frameHas(L"Find a part"), "search cleared", true);
         if (car) {
+            press(VK_DIVIDE);
+            for (wchar_t c : std::wstring(L"RACE WING")) press(c);
+            settle(10);
+            want(frameHas(L"No part of that name in any list."), "a part it refused is not offered any more once the menu was closed");
+            press(VK_ESCAPE);
+            settle(10);
             clickText(L"UNDO ALL");
             settle(60);
             want(g_car.slots == before, "undo all: every slot as it was", true);
@@ -1376,7 +1387,7 @@ int walk(const Shots& shot) {
         const bool embed = GetEnvironmentVariableW(L"VINCO_WARDROBE_EMBED", nullptr, 0) != 0;
         // With VINCO_STUDIO_START=wardrobe the screen of its own (kept for tests), with VINCO_WARDROBE_EMBED=1 the way players
         // take: the character editor, first tab.
-        bool ok = clickText(L"STUDIO  \x203A");
+        bool ok = clickEither(L"STUDIO  \x203A", L"Studio");
         if (embed) {
             settle(10);
             ok = ok && (clickText(L"CHARACTER") || clickText(L"CHARAKTER") || clickText(L"FIGUR") || clickText(L"PERSONAJE"));
@@ -1474,7 +1485,7 @@ int walk(const Shots& shot) {
     if (GetEnvironmentVariableW(L"VH_RENDER_INSPECT", nullptr, 0)) {
         auto rest = [] { settle(20); Sleep(300); settle(20); };  // the wall asks for pictures once a page has rested
         auto times = [](int n, DWORD key) { for (int i = 0; i < n; ++i) press(key); };
-        clickText(L"STUDIO  \x203A");
+        clickEither(L"STUDIO  \x203A", L"Studio");
         settle(20);
         clickText(L"INSPECT") || clickText(L"ANSEHEN") || clickText(L"INSPECCIONAR");
         rest();
@@ -1533,7 +1544,7 @@ int walk(const Shots& shot) {
         clickText(L"LIVE");
         rest();
         shot(L"inspect_12_live.png");
-        press(VK_NUMPAD0);  // out of LIVE, back to the list
+        if (!frameHas(L"NUM 8/2")) press(VK_NUMPAD0);  // out of LIVE, back to the list; without Labs it never went there, and the key would leave the inspector
         press(VK_MULTIPLY);
         settle(10);
         clickText(L"Seen today") || clickText(L"Heute gesehen") || clickText(L"Vistos hoy");
@@ -1756,9 +1767,9 @@ int walk(const Shots& shot) {
     // (menu/release_test.inc): every step begins and ends, and the menu is as before afterwards. With VH_RENDER_WEAPON the gun is in your
     // hands, with VH_RENDER_VEHICLE you sit in that vehicle once it runs: then game-lists.tsv of the run has them as well.
     if (rehearses) {
-        const auto open = [&] { clickText(L"SETTINGS") || clickText(L"OPTIONEN"), settle(25); return clickText(L"RELEASE TEST") || clickText(L"RELEASE-TEST"); };
+        const auto open = [&] { clickText(L"SETTINGS") || clickText(L"OPTIONEN"), settle(25); return clickEither(L"RELEASE TEST", L"Release test") || clickEither(L"RELEASE-TEST", L"Release-Test"); };
         const auto banner = [&] { return signature(g_frame).find(L"RELEASE TEST  ") != std::wstring::npos; };
-        for (int i = 0; g_testByItself && i < 1500 && !banner(); ++i) settle(1);
+        for (int i = 0; g_testByItself && i < 6000 && !banner() && !g_testOver; ++i) settle(1);  // after an abort it begins later
         const bool tab = g_testByItself || open();
         if (!g_testByItself) {
             settle(25);
@@ -1766,7 +1777,7 @@ int walk(const Shots& shot) {
             press(VK_NUMPAD5), settle(20);
         }
         shot(L"release_2_running.png");
-        const bool ran = banner();
+        const bool ran = banner() || g_testOver;
         g_car.on = ran && g_car.key;  // it starts on foot only
         int frames = 0;
         for (; ran && frames < 60000 && !g_testOver; ++frames) settle(1);  // the cab, the voices and the map run here as well since 2026-12-22
@@ -1780,7 +1791,7 @@ int walk(const Shots& shot) {
     }
     for (int group = 0; group < 14; ++group) {
         std::set<std::wstring> inGroup;
-        for (int page = 0; page < 10; ++page) {
+        for (int page = 0; page < 24; ++page) {  // MODS has eleven since 2026-12-25; a page seen before ends it
             const std::wstring sig = signature(g_frame);
             if (inGroup.count(sig)) break;
             if (group > 0 && page == 0 && all.count(sig)) {  // Page Down came round to a group already rendered
@@ -1810,7 +1821,7 @@ int walk(const Shots& shot) {
         settle(25);
     }
     // STUDIO in the header, then the tabs from one studio to the next (WEAPON and CHARACTER once they are connected).
-    if (clickText(L"STUDIO  \x203A")) {
+    if (clickEither(L"STUDIO  \x203A", L"Studio")) {
         settle(20);
         if (shot(L"studio_header_1.png")) ++written;
         const bool c = clickText(L"CHARACTER") || clickText(L"CHARACTER  \x00B7  coming");
@@ -1824,7 +1835,7 @@ int walk(const Shots& shot) {
         settle(20);
     } else logf("studio tabs: no button");
     // The vehicle workshop studio (2026-12-21): VEHICLE > Workshop > Vehicle workshop > Open the workshop studio.
-    if (clickText(L"VEHICLE") && clickText(L"WORKSHOP") && clickText(L"Vehicle workshop")) {
+    if (clickText(L"VEHICLE") && clickEither(L"WORKSHOP", L"Workshop") && clickText(L"Vehicle workshop")) {
         press(VK_NUMPAD5);
         settle(25);
         if (clickText(L"Open the workshop studio")) {
@@ -1890,7 +1901,7 @@ int render(const wchar_t* asi, const wchar_t* outFolder, bool (*load)(const wcha
     static Painter* const painter = new Painter;  // never ends: a thread of the menu may still ask for a picture while the program does
     if (!painter->init(asBefore)) return logf("Direct2D/WIC unavailable"), 2;
     g_painter = painter;
-    g_window = CreateWindowExW(0, L"STATIC", L"VINCO page renderer", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, nullptr, nullptr);
+    g_window = CreateWindowExW(0, L"STATIC", L"VINCO page renderer", WS_POPUP, 0, 0, painter->stage.w, painter->stage.h, nullptr, nullptr, nullptr, nullptr);
     g_mainFiber = ConvertThreadToFiber(nullptr);
     loadMadeUpGame();
     g_testByItself = std::filesystem::exists(std::filesystem::path(g_dir) / L"VINCO_ReleaseTest.txt");

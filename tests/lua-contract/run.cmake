@@ -5,6 +5,7 @@ file(REMOVE_RECURSE ${WORK})
 file(MAKE_DIRECTORY ${WORK})
 if(WHAT STREQUAL "bundle")
   file(COPY ${BUNDLE}/ DESTINATION ${WORK}/mods/better-life)
+  file(REMOVE ${WORK}/mods/better-life/test.lua)  # with the same time on both files CMake would keep the old one
   file(COPY ${CMAKE_CURRENT_LIST_DIR}/bundle-limits/test.lua DESTINATION ${WORK}/mods/better-life)
   execute_process(COMMAND ${MODTEST} ${WORK}/mods ${WORK}/work better-life -v RESULT_VARIABLE code OUTPUT_VARIABLE said ERROR_VARIABLE said)
   string(REGEX MATCHALL "[^\n]*(pass|FAIL|modtest)[^\n]*" said "${said}")

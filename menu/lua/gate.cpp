@@ -2,6 +2,7 @@
 #include "inside.h"
 
 #include <cassert>
+#include <utility>
 #include <windows.h>
 
 namespace lh {
@@ -58,6 +59,10 @@ Tap* purse(lua_State* L) {
     Tap& tap = m.host.tap;
     return tap.of(m.mod) ? &tap : nullptr;
 }
+Tap* pretended(lua_State* L) {
+    Tap* const tap = purse(L);
+    return tap && !tap->gameMoney ? tap : nullptr;
+}
 
 namespace {
 
@@ -66,16 +71,19 @@ namespace {
 struct Entry {
     ModState& m;
     lua_State* const before;
-    const uint64_t from;
-    explicit Entry(ModState& s) : m(s), before(s.running), from(s.depth ? 0 : nowNs()) {
+    const uint64_t from, waited;  // waited: by the game's count of what the script waited inside of calls; that time is not the mod's
+    explicit Entry(ModState& s) : m(s), before(s.running), from(s.depth ? 0 : nowNs()), waited(s.depth ? 0 : s.host.inside().game.waitedNs()) {
         ++m.host.inside().depth;
-        if (!m.depth++) freshSteps(m);
+        if (!m.depth++) {
+            freshSteps(m);
+            if (const Host::Inside& in = m.host.inside(); !in.held.empty()) in.game.enters(m.mod.folder);
+        }
     }
     ~Entry() {
         --m.host.inside().depth;
         m.running = before;
         if (--m.depth) return;
-        const uint64_t took = nowNs() - from;
+        const uint64_t all = nowNs() - from, took = all - std::min(all, m.host.inside().game.waitedNs() - waited);
         m.costs.ns += took, m.costs.tickNs += took, m.costs.testNs += took;
     }
     Entry(const Entry&) = delete;
@@ -200,6 +208,17 @@ void runLeg(lua_State* L, void* with) {
     lua_closethread(co, L);
     lua_error(L);
 }
+// An error that nobody in the mod caught ends it. One kind does not: a call the player has not allowed. Only what was running breaks off,
+// the player hears of each such call once, and a mod that does nothing but run into it ends after all.
+void failed(ModState& m, const std::string& why) {
+    if (m.refusal.empty() || m.starting || m.cleaning || !m.mod.on || why.find(m.refusal) == std::string::npos || ++m.refused > kRefusalsMost) return turnOff(m, why);
+    const std::string refusal = std::exchange(m.refusal, {});
+    if (std::find(m.refusals.begin(), m.refusals.end(), refusal) != m.refusals.end()) return;
+    m.refusals.push_back(refusal);
+    const std::string text = "Lua mod " + m.mod.folder + " goes on without it: " + why;
+    remember(m.mod, text), m.host.inside().game.log(text);
+    m.host.inside().game.notify("Lua mod " + m.mod.name + " wants something you have not allowed. Its page in MODS > Library says what");
+}
 void letRun(ModState& m, Timed one, const Kept* begins) {
     struct Now {  // the record of the function that runs; behind it that of the one before is the right one again
         ModState& m;
@@ -217,7 +236,7 @@ void letRun(ModState& m, Timed one, const Kept* begins) {
         const Now now(m, &one);
         good = protect(m, {nullptr, 0, runLeg, nullptr, &leg}, bare, forMod, &why);
     }
-    if (!good) turnOff(m, why);
+    if (!good) failed(m, why);
     else if (leg.pauses) m.waits.push_back(std::move(one));
 }
 
@@ -230,7 +249,7 @@ bool enter(ModState& m, const Kept& fn, int results, OnStack push, OnStack take,
         const Entry entry(m);
         good = protect(m, {&fn, results, push, take, with}, withWay, m.cleaning ? forStop : forMod, &why);
     }
-    if (!good) turnOff(m, why);
+    if (!good) failed(m, why);
     return good;
 }
 bool guarded(ModState& m, OnStack work, void* with, std::string* why) {
@@ -253,7 +272,12 @@ void takeBack(Host::Inside& in, const Mod& mod) {
     if (asked < in.mods.size() && in.mods[asked].get() == &mod) in.wishes.openMod = in.wishes.openPage = -1;
 }
 
-void endMod(ModState& m, bool failed) {
+// vh.on_stop(function(why) ... end): why the mod ends. "off" the player switched it off, "reload" it or all mods are loaded again,
+// "load" a save was loaded and the store of that save comes, "undo" the player took a load back, "fresh" the stores are emptied for a
+// new game, "needs" a mod it needs is gone or one it cannot run beside came, "error" it was stopped by an error. With "load", "undo"
+// and "fresh" what it writes into its store in there is not kept: the store of the other state takes its place.
+static void pushStopWhy(lua_State* L, void* with) { lua_pushstring(L, static_cast<const char*>(with)); }
+void endMod(ModState& m, bool failed, const char* why) {
     Mod& mod = m.mod;
     Host::Inside& in = m.host.inside();
     Game& game = in.game;
@@ -265,13 +289,13 @@ void endMod(ModState& m, bool failed) {
     if (failed) m.memoryMost = kMemoryMost + kMemoryToCleanUp;
     std::vector<Kept> last;
     last.swap(m.onStop);
-    for (const Kept& fn : last)
-        if (!enter(m, fn)) break;
+    for (const Kept& fn : last) (void)enter(m, fn, 0, pushStopWhy, nullptr, const_cast<char*>(why));  // one that fails does not keep the others from giving back
     last.clear();
     m.memoryMost = kMemoryMost;
     m.stepsLeft = steps, m.overran = ran;  // the call that brought it here does not begin anew
     if (m.dimmed) game.dim(0.f, 300, ""), m.dimmed = false;
     if (storeWaits(m.store)) storeWrite(m, !failed);  // after an error the state stays, and frame() tries again
+    settingsWrite(m, !failed);
     mod.on = false;
     m.cleaning = false;
     takeBack(in, mod);
@@ -280,6 +304,7 @@ void endMod(ModState& m, bool failed) {
     m.timers.clear(), m.timersOver = 0, m.waits.clear(), m.listeners.clear(), m.onFrame.clear(), m.onStop.clear();
     m.onTalk = {};
     dropThings(m);
+    in.linksDue = true;
 }
 
 void turnOff(ModState& m, const std::string& why) {
@@ -292,7 +317,8 @@ void turnOff(ModState& m, const std::string& why) {
     }
     const std::string text = "Lua mod " + mod.folder + " turned off: " + why;
     remember(mod, text), in.game.log(text);
-    endMod(m, true);
+    in.game.modFailed(mod.folder, why);
+    endMod(m, true, "error");
     mod.error = cutText(why.substr(0, why.find('\n')), kErrorMost);
     in.wishes.rebuild = true;
     in.game.notify("Lua mod " + mod.name + " turned off: " + mod.error);  // the language files know these words

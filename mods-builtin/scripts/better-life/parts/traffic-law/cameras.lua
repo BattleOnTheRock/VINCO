@@ -44,11 +44,11 @@ return function(vh, H, S)
   local flashTill = 0
   function C.flash() return cfg.flash and vh.ticks() < flashTill end
   -- You passed one. speed, limit and allowed in m/s; price: what it costs. Answers the letter to come, or nil.
-  function C.pass(c, speed, limit, allowed, price)
+  function C.pass(c, speed, limit, allowed, price, who)
     if speed <= allowed then return nil end
     local by = speed > allowed * 1.35
     local hour = S.hour()
-    local m = {what = by and "fast" or "speed", speed = speed, limit = limit, fine = price(by and "fast" or "speed"), at = S.minute(), photo = hour >= 6 and hour < 20 or nil, name = c.name, area = S.area(c.at or c)}
+    local m = {what = by and "fast" or "speed", speed = speed, limit = limit, fine = price(by and "fast" or "speed"), at = S.minute(), photo = hour >= 6 and hour < 20 or nil, name = c.name, area = S.area(c.at or c), who = who}
     letters[#letters + 1] = m
     while #letters > 12 do table.remove(letters, 1) end
     save()
@@ -57,7 +57,7 @@ return function(vh, H, S)
     return m
   end
   -- Twice a second at the wheel.
-  function C.tick(now, p, speed, limit, allowed, price)
+  function C.tick(now, p, speed, limit, allowed, price, who)
     if not cfg.cameras or #list == 0 then return end
     move(S.day())
     for _, c in ipairs(list) do
@@ -68,19 +68,20 @@ return function(vh, H, S)
           if d < REACH and math.abs(p.z - at.z) < 9 then
             if not c.next or now >= c.next then
               c.next = now + 180000
-              C.pass(c, speed, limit, allowed, price)
+              C.pass(c, speed, limit, allowed, price, who)
             end
           elseif d > 200 then c.next = nil end
         end
       end
     end
   end
-  function C.due()                               -- the letters whose time has come, out of the list
+  function C.due(who)                            -- the letters to this one whose time has come, out of the list
     local out, now = {}, S.minute()
     for i = #letters, 1, -1 do
       local m = letters[i]
-      if (tonumber(m.at) or 0) > now then m.at = now end      -- an older save was loaded
-      if now - (tonumber(m.at) or 0) >= WAIT then table.insert(out, 1, table.remove(letters, i)) end
+      if type(m) ~= "table" then table.remove(letters, i)
+      elseif (tonumber(m.at) or 0) > now then table.remove(letters, i); save()      -- an older save was loaded: that has not happened
+      elseif (not m.who or m.who == who) and now - (tonumber(m.at) or 0) >= WAIT then table.insert(out, 1, table.remove(letters, i)) end
     end
     if #out > 0 then save() end
     return out

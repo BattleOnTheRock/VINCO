@@ -16,17 +16,21 @@ cfg.missing = cfg.missing == true
 cfg.signs = cfg.signs ~= false
 local function save() vh.store.set("cfg", cfg) end
 
-local before = {}
+-- It tells of the menu, not of a save: kept as "cfg.before", which a loaded save leaves alone ("before" until 2026-12-26).
+local before = vh.store.get("cfg.before", nil) or vh.store.get("before", {})      -- how the rows stood; kept, for when the game ends without a goodbye
+if type(before) ~= "table" then before = {} end
+if vh.store.get("before", nil) ~= nil then vh.store.delete("before") if next(before) then vh.store.set("cfg.before", before) end end
 local function menuRow(row, value)
   local ok, was = vh.row_state("View", row)
   if not ok then vh.log("status: View > " .. row .. ": " .. tostring(was)); return false end
-  if before[row] == nil then before[row] = was end
+  if before[row] == nil then before[row] = was; vh.store.set("cfg.before", before) end
   if was ~= value then vh.row("View", row, value) end
   return true
 end
 local function menuBack()
   for row, was in pairs(before) do vh.row("View", row, was) end
   before = {}
+  vh.store.delete("cfg.before")
 end
 local widget = false
 local function apply()

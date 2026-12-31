@@ -91,7 +91,7 @@ void mapPicture(const std::string& name) {
 // The key the game layer has for the pad's View button, which opens the map: from the same file as the phone's key.
 int mapOpenKey() {
     if (rehearsal()) return 'V';
-    std::ifstream in(layerKeys().file);
+    std::ifstream in(vhlayers::keyFile().file);
     static const char* const kNames[] = {"map", "openmap", "view", "back", "select", "touchpad"};
     int best = static_cast<int>(std::size(kNames)), key = 0;
     std::string text, from;
@@ -160,6 +160,18 @@ void mapShut(MapLook& look, const MapPlan& plan) {
     look.until(30000, mapIsShut);
     g_mapAsk = 0;
 }
+void mapZoomTo(MapLook& look, float want) {  // metres to a pixel; 0: the whole state
+    if (want <= 0.f) return mapWheel(-34), void(mapWait(900));
+    for (int i = 0; i < 40 && !g_mapStop; ++i) {
+        const float now = look.scale();
+        if (now <= 0.f) return;
+        const bool in = now > want * 1.2f, out = now < want * 0.8f;
+        if (!in && !out) break;
+        mapWheel(in ? 1 : -1);
+        mapWait(90);
+    }
+    mapWait(800);
+}
 // ---- measuring
 bool mapGrab(vhmapcheck::Image& img) {
     if (rehearsal()) { img = g_mapFake.picture(g_marksStand, GetTickCount()); return true; }
@@ -202,9 +214,13 @@ void mapMeasure(MapLook& look, const char* when, bool scripts, MapMeasured& m) {
     const float w = static_cast<float>(with.w), h = static_cast<float>(with.h);
     std::vector<Spot> all, spots;
     std::vector<int> which;
+    // The markers stand at your height, the names lie on the map's plane. Close in the map is tilted, and 4 m were 18 pixels (2026-12-27):
+    // so each marker is looked for where one at its height belongs
+    auto view = seen.view;
+    if (!rehearsal()) view.z = g_mapRun.height;
     for (const auto& p : places) {
         Spot s{-1e6f, -1e6f};
-        if (!seen.view.project(p.x, p.y, w, h, s.x, s.y)) s = {-1e6f, -1e6f};
+        if (!view.project(p.x, p.y, w, h, s.x, s.y)) s = {-1e6f, -1e6f};
         all.push_back(s);
     }
     const int reach = std::clamp(with.h * 44 / 1080, 30, 80);
@@ -237,6 +253,135 @@ void mapMeasuredTell(const MapMeasured& m) {
             (a.apart ? fmt("%.1f px off on the closest level (%.1f m right, %.1f m down of the real place); the marker's own middle is %.1f right %.1f down of its place", a.offPixels, a.east, a.south, a.iconX, a.iconY)
                      : fmt("only one zoom level: %.1f px right, %.1f px down, the marker's own shape is in that", a.iconX, a.iconY)) +
                 fmt("; a single one at most %.1f px from the rest%s. In the picture's pixels, %.0f high", a.worst, each.c_str(), m.height));
+}
+// ---- the places of the mods (map_places.inc): pictures of the whole state, the city and the streets, and the mouse is led to one of them. That
+// the number read as the map's pointer follows the mouse is measured by it
+vhmap::PlacesSeen mapPlacesNow() {
+    std::lock_guard<std::mutex> lock(vhmap::g_placesLock);
+    return vhmap::g_placesSeen;
+}
+void mapMouse(float dx, float dy) {
+    if (g_mapStop || !gameInFront()) return;
+    INPUT in{};
+    in.type = INPUT_MOUSE;
+    in.mi.dx = std::lround(dx), in.mi.dy = std::lround(dy), in.mi.dwFlags = MOUSEEVENTF_MOVE;
+    SendInput(1, &in, sizeof(in));
+}
+bool mapPointAt(MapLook& look, const float (&aim)[2], float& off) {  // parts of the window; the pointer is led there by small moves
+    float gain = 1.f;  // pixels of the pointer for one of the mouse, found out on the way
+    for (int i = 0; i < 90 && !g_mapStop; ++i) {
+        const auto s = look.now();
+        if (!s.usable) return false;
+        const float dx = aim[0] * s.view.w - s.cursor[0], dy = aim[1] * s.view.h - s.cursor[1];
+        off = std::hypot(dx, dy) * 1440.f / s.view.h;
+        if (off < 6.f) return true;
+        const float share = std::min(1.f, 160.f / std::max(1.f, std::hypot(dx, dy)));
+        const float mx = std::clamp(dx * share / gain, -200.f, 200.f), my = std::clamp(dy * share / gain, -200.f, 200.f);
+        mapMouse(mx, my);
+        mapWait(60);
+        const auto after = look.now();
+        const float went = std::hypot(after.cursor[0] - s.cursor[0], after.cursor[1] - s.cursor[1]), sent = std::hypot(std::round(mx), std::round(my));
+        if (sent >= 4.f && went >= 2.f) gain = std::clamp(went / sent, 0.2f, 8.f);
+        if (i == 3) line(fmt("map: places: the mouse went %.0f, the pointer %.0f pixels", sent, went));
+    }
+    return false;
+}
+bool mapClickAt(MapLook& look, const float (&aim)[2]) {
+    float off = 0;
+    if (!(aim[0] > 0) || !mapPointAt(look, aim, off)) return false;
+    mapWait(300);  // the menu's tick has taken the button by now
+    if (g_mapStop || !gameInFront()) return false;  // never a click into another window
+    INPUT in{};
+    in.type = INPUT_MOUSE, in.mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+    SendInput(1, &in, sizeof(in));
+    mapWait(90);
+    in.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    SendInput(1, &in, sizeof(in));
+    mapWait(500);
+    return true;
+}
+// Our own list in place of the game's: every click by the mouse, as a player does it.
+void mapListSession(MapLook& look) {
+    vhmap::g_placesForce = 2;
+    mapWait(600);
+    const auto a = mapPlacesNow();
+    mapPicture("list, as it comes");
+    const bool one = mapClickAt(look, a.kind);
+    const auto b = mapPlacesNow();
+    mapPicture("list, one kind clicked");
+    const bool two = mapClickAt(look, a.kind);
+    const auto c = mapPlacesNow();
+    mapTell(!one || !two ? SKIP : std::abs(b.hidden - a.hidden) == 1 && c.hidden == a.hidden && look.now().open ? PASS : FAIL, "our list: a click hides a kind, a second one brings it back",
+            fmt("hidden: %d, %d, %d; the pointer counts as on the list: %d", a.hidden, b.hidden, c.hidden, b.over ? 1 : 0));
+    const auto was = look.now();
+    if (mapClickAt(look, a.open)) {
+        const auto d = mapPlacesNow();
+        mapPicture("list, the places of a kind");
+        mapTell(d.listed >= 0 ? PASS : FAIL, "our list: the places of a kind", fmt("kind %d", d.listed));
+        if (d.listed >= 0 && mapClickAt(look, d.place)) {
+            mapWait(1500);
+            const auto s = look.now();
+            const float from = std::hypot(was.centre[0] - d.to[0], was.centre[1] - d.to[1]), left = std::hypot(s.centre[0] - d.to[0], s.centre[1] - d.to[1]);
+            mapPicture("list, the map sent to a place");
+            mapTell(left < 60.f || left < from * 0.2f ? PASS : FAIL, "our list: the map goes to the place you click", fmt("its middle was %.0f m away, now %.0f m", from, left));
+        }
+        mapClickAt(look, mapPlacesNow().up);
+    }
+    if (mapClickAt(look, mapPlacesNow().game)) {
+        const auto e = mapPlacesNow();
+        const float gyms[2] = {0.029f, 0.287f};
+        mapClickAt(look, gyms);
+        mapWait(800);
+        mapPicture("list, the game's own back");
+        mapTell(e.theirs ? LOOK : FAIL, "our list: the game's own can be had back", "picture \"list, the game's own back\": its list is open, none of our symbols on it, our small tab under its symbols");
+        mapClickAt(look, mapPlacesNow().game);
+        mapPicture("list, ours again");
+        mapTell(!mapPlacesNow().theirs ? PASS : FAIL, "our list: and ours comes back", "");
+    }
+}
+void mapPlacesSession(MapLook& look) {
+    if (rehearsal()) return;
+    vhmap::g_placesForce = 3;
+    std::string each;
+    static constexpr struct { const char* name; float scale; } kViews[] = {{"whole state", 0.f}, {"city", 3.f}, {"streets", 0.9f}};
+    vhmap::g_layoutUs = 0;
+    int most = 0;
+    for (const auto& v : kViews) {
+        if (g_mapStop || !look.now().open) return;
+        mapZoomTo(look, v.scale);
+        const auto s = mapPlacesNow();
+        mapPicture(std::string("places, ") + v.name);
+        most = std::max(most, s.symbols);
+        const std::string row = fmt("%s: %d places in the picture, %d symbols, %d dots, %d names, %d kinds in the legend and %d more", v.name, s.places, s.symbols, s.dots, s.names, s.rows, s.more);
+        line("map: places, " + row + fmt("; legend %.0f %.0f %.0f %.0f, layout up to %.1f ms", s.legend[0], s.legend[1], s.legend[2], s.legend[3], vhmap::g_layoutUs / 1000.0));
+        each += (each.empty() ? "" : "; ") + row;
+    }
+    mapTell(most ? LOOK : FAIL, "the places of the mods", each + ". Pictures \"places, ...\": no heap of symbols, the legend free and readable, nothing over the game's own panels");
+    const auto to = mapPlacesNow();
+    if (to.aimed.empty()) return mapTell(SKIP, "a place says its name when you point at it", "no symbol near the middle");
+    float off = 0;
+    const bool there = mapPointAt(look, to.aim, off);
+    mapWait(400);
+    const auto now = mapPlacesNow();
+    mapPicture("places, the pointer on one");
+    line(fmt("map: places: aimed at %s at %.3f %.3f, the pointer came to %.0f px of it, the card says %s and lies at %.0f %.0f %.0f %.0f", to.aimed.c_str(), to.aim[0], to.aim[1], off, now.pointed.empty() ? "nothing" : now.pointed.c_str(),
+             now.card[0], now.card[1], now.card[2], now.card[3]));
+    mapTell(!there ? SKIP : now.pointed == to.aimed ? PASS : FAIL, "a place says its name when you point at it",
+            there ? fmt("%.0f px beside it: %s", off, now.pointed.empty() ? "no card" : now.pointed.c_str()) : fmt("the mouse did not bring the map's pointer there, it stayed %.0f px away", off));
+    if (there) mapTell(LOOK, "the game's ring is where the card thinks", "picture \"places, the pointer on one\": the ring of the game lies round the symbol with the white edge, the card beside it");
+    // what they cost while the map moves
+    vhmap::g_layoutUs = 0;
+    const int before = vhmap::g_frames;
+    const ULONGLONG from = GetTickCount64();
+    mapKey('D', false);
+    mapWait(500);
+    mapPicture("places, moving");
+    mapWait(400);
+    mapKey('D', true);
+    const double rate = (vhmap::g_frames - before) * 1000.0 / static_cast<double>(std::max<ULONGLONG>(1, GetTickCount64() - from));
+    mapTell(vhmap::g_layoutUs < 12000 && rate > 15 ? PASS : FAIL, "what the places cost", fmt("%.0f times a second while it moved, the slowest layout %.1f ms", rate, vhmap::g_layoutUs / 1000.0));
+    mapListSession(look);
+    vhmap::g_placesForce = 0;
 }
 void mapSession(const MapPlan& plan) {
     using namespace vhmaplabels;
@@ -281,7 +426,7 @@ void mapSession(const MapPlan& plan) {
     MapMeasured measured;
     const bool scripts = ran > 0;
     mapMeasure(look, "as it opened", scripts, measured);
-    mapTell(PASS, "scripts under the open map", fmt("%d ticks in 2 s%s; the names were handed in %d times", ran, ran ? "" : ": they stand still, so the names need their own thread", vhmap::g_frames - frames));
+    mapTell(LOOK, "scripts under the open map", fmt("%d ticks in 2 s%s; the names were handed in %d times", ran, ran ? "" : ": they stand still, so the names need their own thread", vhmap::g_frames - frames));
     // the middle
     s = look.now();
     const float offX = s.middle[0] * 2 - s.view.w, offY = s.middle[1] * 2 - s.view.h;
@@ -349,7 +494,7 @@ void mapSession(const MapPlan& plan) {
         if (a.usable && b.usable) moved = std::max(moved, std::hypot(b.centre[0] - a.centre[0], b.centre[1] - a.centre[1]));
         mapWait(400);
     }
-    vhmap::g_delayMs = 40;
+    vhmap::g_delayMs = vhmap::kDelayMs;
     const double rate = spent ? handed * 1000.0 / static_cast<double>(spent) : 0;
     if (rehearsal()) mapTell(moved > 5.f ? PASS : FAIL, "it moves with A and D", fmt("%.0f m", moved));
     else if (moved > 5.f) {
@@ -357,6 +502,7 @@ void mapSession(const MapPlan& plan) {
         mapTell(vhmap::g_layoutUs < 8000 && rate > 15 ? PASS : FAIL, "what the names cost", fmt("%.0f times a second while it moved, the slowest layout %.1f ms; painting: the \"overlay: ... repaints\" lines of the log", rate, vhmap::g_layoutUs / 1000.0));
     } else mapTell(SKIP, "the names stay with the moving map", fmt("A and D did not move it (%.1f m)", moved));
     mapTell(LOOK, "the game's own panels", "do names lie over the legend, the filter list or the key prompts? If so they need a margin there");
+    mapPlacesSession(look);
     // close it: how long the names stay behind
     if (plan.key) {
         mapKey(plan.key, false);
@@ -414,7 +560,7 @@ void mapWorkerStop() {
     g_mapStop = true;
     if (g_mapRun.worker.joinable()) g_mapRun.worker.join();
     g_mapAsk = 0;
-    vhmap::g_delayMs = 40, vhmap::g_blank = false;
+    vhmap::g_delayMs = vhmap::kDelayMs, vhmap::g_blank = false;
     std::lock_guard<std::mutex> lock(vhmap::g_lock);
     vhmap::g_crosses.clear();
 }
@@ -438,6 +584,7 @@ void mapGoal(const std::string& name) {  // the step: afterwards there is a wayp
         if (!there && t < 25000 && g_mapGoal > 0) return false;  // it may take a moment
         g_mapRun.goal = there;
         line(fmt("map: a destination: the key was pressed %s, a waypoint is %s", g_mapGoal > 0 ? "on the open map" : "NOT, the map did not open", there ? "set" : "NOT there"));
+        g_mapGoal = 0;
         return true;
     });
 }
@@ -486,9 +633,12 @@ int mapMarkersAway() {  // how many are still there
 void mapEnd() {
     if (!g_mapRun.set) return;
     mapWorkerStop();
+    // A stop between the key on the map and the end of that step: the waypoint is the test's own (the step begins only when you have none).
+    if (g_mapGoal.exchange(0) > 0 && HUD::IS_WAYPOINT_ACTIVE()) g_mapRun.goal = true;
     mapGoalAway();
     mapMarkersAway();
-    vhmap::g_probe = false;
+    vhmap::g_probe = false, vhmap::g_placesForce = -1;
+    vhmap::placesSet("release test", {});
     g_mapRun.set = false;
 }
 void mapNote(int what) {
@@ -505,11 +655,21 @@ void addMap() {
     once("world map: ready", [] {
         setMenuOpen(false);
         mapEnd();
-        g_mapRun.set = true, vhmap::g_probe = true;
+        g_mapRun.set = true, vhmap::g_probe = true, vhmap::g_placesForce = 0;  // first the names by themselves
         const Vector3 at = ENTITY::GET_ENTITY_COORDS(me(), FALSE);
         // three markers that carry the game's own text of a street: the other way to a name on the map
         std::ifstream in(dataFolder() / L"mapnames" / L"10-leonida.tsv", std::ios::binary);
         const auto pack = vhmaplabels::readPack(std::string(std::istreambuf_iterator<char>(in), {}));
+        if (vhmap::g_placesOf.empty()) {  // no mod gives any: some of the names have to do
+            std::vector<vhmapplaces::Place> some;
+            static const char* const kinds[] = {"Towns", "Districts", "Bays and rivers", "Streets"};
+            for (const auto& r : pack) {
+                const int k = r.kind == vhmaplabels::TOWN ? 0 : r.kind == vhmaplabels::STREET ? 3 : r.kind == vhmaplabels::WATER ? 2 : 1;
+                some.push_back({r.name, kinds[k], "for the release test", r.x, r.y, std::max(0, vhplace::find(k == 0 ? "pin" : k == 1 ? "bag" : k == 2 ? "drop" : "car")), k * 2, k == 1});
+            }
+            vhmap::placesSet("release test", std::move(some));
+        }
+        line(fmt("map: places from %zu lists", vhmap::g_placesOf.size()));
         std::set<uint32_t> used;
         for (const auto& r : pack) {
             if (r.kind != vhmaplabels::STREET || !r.label || used.size() >= 3 || !used.insert(r.label).second) continue;
@@ -532,6 +692,8 @@ void addMap() {
     add("world map: hands off, it opens by itself", 240000ull * static_cast<ULONGLONG>(std::max(1, rehearsal())), [](ULONGLONG t) {
         g_quiet = true;  // no banner over the map
         ++g_mapTicks;
+        // A mod has handed its own in after the start: ours only lay over them, and over the game's names (2026-12-26).
+        if (vhmap::g_placesOf.size() > 1 && vhmap::g_placesOf.count("release test")) vhmap::placesSet("release test", {});
         if (t) mapMarksStep(g_marksWanted);
         if (t == 0) {
             const Vector3 at = ENTITY::GET_ENTITY_COORDS(me(), FALSE);

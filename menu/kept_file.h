@@ -26,8 +26,12 @@ public:
     template <class Take> bool readNamed(const std::filesystem::path& path, Take take) { return readBy(&textcore::Lines::nextNamed, path, take); }
     bool known() const { return known_; }  // read by one of the two above
     bool asked() const { return known_ || unread_; }  // it was tried at least once: for whoever shows the list in every frame
-    bool write(const std::filesystem::path& path, const std::string& text) const { return !unread_ && filecore::writeSoon(path, text); }
+    bool write(const std::filesystem::path& path, const std::string& text) const { return !unread_ && !cut_ && filecore::writeSoon(path, text); }
     bool unread() const { return unread_; }
+    // A list with a most: the reader took fewer lines than the file holds. To write would take the others away, as with a file that
+    // was held, so it is left alone until the next start finds it shorter.
+    void leftOut() { cut_ = true; }
+    bool cut() const { return cut_; }
 
 private:
     template <class Take> bool readBy(bool (textcore::Lines::*next)(std::string_view&), const std::filesystem::path& path, Take& take) {
@@ -39,7 +43,7 @@ private:
         return true;
     }
 
-    bool unread_ = false, known_ = false;
+    bool unread_ = false, known_ = false, cut_ = false;
 };
 
 // The copy of such a file from before a test that writes into it as well. Is it there at the next start, the test did not come to its end and

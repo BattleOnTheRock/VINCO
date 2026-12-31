@@ -82,6 +82,12 @@ const Surface& surface(int look) { return kSurfaces[look >= 0 && look < kLookCou
 
 std::vector<uint8_t> evenLook(const Geometry& g, uint8_t look) { return std::vector<uint8_t>(g.index.size() / 3, look); }
 
+std::vector<uint8_t> zoneLook(const Geometry& g, const uint8_t (&looks)[8]) {
+    std::vector<uint8_t> out(g.index.size() / 3);
+    for (size_t t = 0; t < out.size(); ++t) out[t] = looks[g.zone[g.index[3 * t]] & 7];
+    return out;
+}
+
 bool lensesAreGuards(const Drawable& body) {
     size_t all = 0, odd = 0;
     const std::vector<uint8_t> strange = perBone(body.bones, [](std::string_view bone) { return static_cast<uint8_t>(!isPane(bone) && !isLampBone(bone)); });

@@ -30,10 +30,16 @@ local function begin()
   s = {me = me, my = {x = 0, y = 0, z = 0}, car = {x = 0, y = 160, z = 0}, seat = nil, wheel = DRIVER, speed = 14.0, stars = 0, way = {x = 2000, y = 0, z = 0}}
   for _, k in ipairs({"rides", "owed", "banned"}) do local was = T.need(k) T.later(function() T.set(k, was) end) end
   T.later(function() T.need("saveRides")() end)
-  local real = T.need("n") T.set("n", answer(real)) T.later(function() T.set("n", real) end)
+  -- put back only while the part is the one this case began with: after a case that switched it off and on, the old way to the natives
+  -- belongs to a run that is over (the frame makes one for each run), and through it T.need would find the old run's variables first
+  local real = T.need("n") local mine = answer(real) T.set("n", mine) T.later(function() if T.get("n") == mine then T.set("n", real) end end)
   T.later(function() if ride() then T.need("over")() end end)      -- undone in reverse: this first
   answers, calls = {}, {}
+  for k, v in pairs({open = false, owedFor = false, met = {}, rating = {stars = 5, n = 0}}) do
+    local was = T.get(k) T.set(k, v or nil) T.later(function() T.set(k, was) end)
+  end
   T.set("rides", {}) T.set("owed", 0) T.set("banned", 0)
+  if T.get("owedBy") then local was = T.get("owedBy") T.set("owedBy", {jason = 0, lucia = 0, you = 0, any = 0}) T.later(function() T.set("owedBy", was) T.need("_ENV").vh.store.set("owed_by", was) end) end
   fake("CLOCK::GET_CLOCK_HOURS", 10) fake("MISC::GET_RAIN_LEVEL", 0.0)
   fake("ENTITY::GET_ENTITY_COORDS", function(e) if e == CAR or e == DRIVER or s.seat then return s.car end return s.my end)
   fake("ENTITY::DOES_ENTITY_EXIST", true)
@@ -187,6 +193,27 @@ T.case("a cab on the other side of a divided road", function()
   s.car = {x = -14, y = 21, z = 0}
   T.ok("it does not drive past you", T.till(4000, function() return state() == "waiting" end), state())
 end)
+local function blocked()                                      -- it was put nearer once already, and is stuck again 90 m away
+  order() s.car, s.speed = {x = 0, y = 90, z = 0}, 0.0
+  T.fakeVh("road_near", function() return nil end)             -- and there is no better place
+  local r = ride() r.nearer, r.first = nil, 90 r.since = vh.ticks() - 160000
+  return T.till(3000, function() return state() == "kerb" end)
+end
+T.case("no way through: it waits, and you walk", function()
+  T.ok("it stops and asks", blocked() and T.till(2000, T.panel) ~= nil and T.panel().text:find("no way through", 1, true) ~= nil, state())
+  T.ok("the page has a way out, too", row("I walk to it") ~= nil and row("Send another cab") ~= nil and row("Call off the cab") ~= nil)
+  T.answer("yes") run()
+  T.ok("you walk: a fifth cheaper, and three minutes", state() == "waiting" and ride().price == 28 and T.told("$28"), state() .. " $" .. tostring(ride() and ride().price))
+  T.wait(1200) T.ok("90 m away is not walking away", state() == "waiting" and ride().away == nil, state())
+  s.my = {x = 0, y = 86, z = 0} T.press("Get in") T.till(4000, function() return state() == "riding" end)
+  T.ok("and off you go for $28", state() == "riding" and vh.cash() == 972, "$" .. vh.cash())
+  T.need("over")()
+  blocked() T.till(2000, T.panel) T.answer("no") run() T.ok("no: called off, nothing paid", state() == "none" and T.told("No cab gets through to you") and vh.cash() == 1000, T.notices())
+  blocked() ride().since = vh.ticks() - 26000 run() T.ok("no answer: the same", state() == "none" and T.told("You paid nothing"), T.notices())
+  blocked() local how = {from = {x = 0, y = 0, z = 0}, way = 0, leads = 1, at = {x = 0, y = 0, z = 0}} ride().how = how
+  T.fakeVh("road_near", function(p) return {x = p.x, y = p.y, z = 0}, 90 end) row("Send another cab").on() T.till(3000, function() return state() == "coming" end)
+  T.ok("another cab, and it looks for another way", state() == "coming" and ride().how ~= nil and s.released >= 2, state())
+end)
 T.case("a goal on the other side of a divided road", function()
   if not riding() then return T.fail("on the way", state()) end
   s.car = {x = 1960, y = 28, z = 0} T.wait(600)
@@ -202,6 +229,47 @@ T.case("getting out half way", function()
   gone("out early", "You got out early")
   T.till(3000, function() return vh.cash() > 970 end)
   T.near("half of the way comes back, the base does not", vh.cash(), 977, 2)
+end)
+T.case("the fare is never lost", function()
+  local S = T.need("S") local clock = 5000 T.keep(S) S.minute = function() return clock end
+  local function half() riding() s.car = {x = 1000, y = 0, z = 0} run() end
+  local function back() T.set("quietSince", vh.ticks() - 6000) T.need("settle")() T.wait(60) end
+  half() T.ok("written down while you ride", T.get("open") ~= nil and T.get("open").sum == 36 and T.get("open").at == 5000, tostring(T.get("open") and T.get("open").sum))
+  T.emit("player_died", {}) T.wait(60) T.ok("you die: nothing yet", state() == "none" and vh.cash() == 964 and T.get("open").sum == 13, T.get("open") and T.get("open").sum)
+  back() T.ok("back on your feet: the way not driven is paid back", vh.cash() == 977 and T.get("open") == nil and T.told("cut short"), "$" .. vh.cash())
+  T.ok("no income", select(2, T.sent("untaxed")).amount == 13)
+  half() T.emit("player_spawned", {}) T.wait(60) clock = 4000 back() T.ok("an older save: it was never paid", vh.cash() == 964 and T.get("open") == nil and not T.told("cut short"), "$" .. vh.cash()) clock = 5000
+  half() T.emit("player_spawned", {}) T.wait(60) T.get("open").who = "lucia" back() T.ok("Lucia's fare waits for Lucia", vh.cash() == 964 and T.get("open") ~= nil, "$" .. vh.cash())
+  half() s.stars = 1 gone("the police: out", "no trouble with the police") T.ok("and the rest comes back", vh.cash() == 977 and T.get("open") == nil, "$" .. vh.cash())
+  half() s.car = {x = 1990, y = 0, z = 0} gone("arrived") T.ok("over: nothing is open", T.get("open") == nil and vh.cash() == 964, "$" .. vh.cash())
+  T.set("owed", 40) T.set("owedFor", "lucia") T.need("payBack")() T.ok("money owed to Lucia is not given to you", vh.cash() == 964 and T.need("owed") == 40, "$" .. vh.cash()) T.set("owedFor", nil)
+end)
+T.case("another goal, another pace, a wrong turn", function()
+  riding() s.car = {x = 1000, y = 0, z = 0} run()
+  T.ok("on the way to the waypoint there is nothing to change", row("To my new waypoint") == nil)
+  s.way = {x = 3000, y = 0, z = 0} local b = row("To my new waypoint") T.ok("a new one, a kilometre further: $13", b and b.right == "+ $13" and b.why == nil, b and b.right)
+  b.on() run() T.ok("paid, and the cab turns to it", vh.cash() == 951 and ride().paid == 49 and ride().drop.x == 3000 and T.get("open").sum == 49 and T.told("$13 more"), "$" .. vh.cash())
+  s.way = {x = 1500, y = 0, z = 0} row("To my new waypoint").on() run() T.ok("nearer: the difference comes back", vh.cash() == 970 and ride().paid == 30 and ride().drop.x == 1500, "$" .. vh.cash())
+  s.way = {x = 9000, y = 0, z = 0} T.purse(5, 0) T.ok("not without the money", row("To my new waypoint").why == "Not enough in your wallet", tostring(row("To my new waypoint").why)) T.purse(970, 0)
+  row("A bit faster, please").on() T.ok("faster, and it says so", ride().pace == 1.25 and T.told("hold on"), T.notices())
+  row("Take your time").on() T.ok("and slower again", ride().pace == 1)
+  T.need("over")() riding() s.car = {x = 1000, y = 0, z = 0} run() s.car = {x = 1000, y = 1200, z = 0} T.wait(900)
+  T.ok("more than 400 m further away than before: sorry, 15 % off", T.told("the wrong turn") and vh.cash() == 969 and ride().paid == 31, "$" .. vh.cash())
+  T.wait(900) T.ok("once", vh.cash() == 969, "$" .. vh.cash())
+end)
+T.case("the driver remembers you, and rates you", function()
+  T.set("regular", false) riding() local name = ride().who s.car = {x = 1990, y = 0, z = 0} gone("arrived", "Here we are")
+  local m = T.need("met")[name] T.ok("kept: the goal", m and m.n == 1 and m.goal == "your waypoint", m and tostring(m.goal))
+  T.ok("five stars for you", T.need("rating").stars == 5 and T.need("rating").n == 1 and T.told("gives you 5 of 5 stars"), T.notices())
+  m.goal = "The Spot" T.ok("the next time: where you went", T.need("hello")(name) == "You again! Last time it was The Spot, am I right?", tostring(T.need("hello")(name)))
+  m.tip = 20 T.ok("a tip", T.need("hello")(name):find("remember the tip", 1, true) ~= nil) T.need("met")[name] = "rubbish" T.ok("rubbish is a stranger", T.need("hello")(name) == nil)
+  waiting() ride().waits = vh.ticks() - 80000 T.press("Get in") T.till(4000, function() return state() == "riding" end) s.car = {x = 1990, y = 0, z = 0} gone("kept waiting", "Here we are")
+  T.ok("four stars", T.told("gives you 4 of 5 stars"), T.notices())
+  T.set("regular", name) riding() name = ride().who s.aim = true gone("scared", "You scared your driver")
+  T.ok("one star, and your own driver is gone", T.need("rating").stars == 1 and T.need("regular") == false and T.need("met")[name].bad == true and T.told("does not drive you any more"), T.need("rating").stars)
+  T.ok("they do not forget it", T.need("hello")(name):find("No trouble today", 1, true) ~= nil) s.aim = nil
+  begin() T.set("rating", {stars = 3.0, n = 5}) T.ok("under 3.2: 10 % more", T.need("priceOf")(T.need("CLASSES")[1], {x = 0, y = 0}, {x = 2000, y = 0}) == 39, T.need("priceOf")(T.need("CLASSES")[1], {x = 0, y = 0}, {x = 2000, y = 0}))
+  T.ok("and the app says why", row("What the drivers think of you").right == "3.0 of 5" and row("What the drivers think of you").sub ~= nil)
 end)
 T.case("why nobody comes", function()
   for what, set in pairs({["Not while the police are after you"] = function() s.stars = 1 end, ["Not in a mission"] = function() s.mission = true end,
@@ -300,7 +368,8 @@ T.case("rain and the rush hour", function()
   for _, v in ipairs({{10, .8, 45, "It rains: 25 %"}, {17, 0.0, 43, "rush hour: 20 %"}, {8, .8, 54, "50 % more"}, {19, 0.0, 36}, {9, .2, 36}}) do
     fake("CLOCK::GET_CLOCK_HOURS", v[1]) fake("MISC::GET_RAIN_LEVEL", v[2])
     T.near(string.format("%d o'clock, rain %.1f", v[1], v[2]), price(), v[3], 1)
-    T.ok("the page says why", not v[4] or text("way", v[4]) ~= nil, v[4] or "nothing to say")
+    if v[4] then T.ok("the page says why", text("way", v[4]) ~= nil, v[4])
+    else T.ok("and the page says nothing about a surcharge", text("way", "25 %") == nil and text("way", "20 %") == nil and text("way", "50 % more") == nil, "nothing to say") end
   end
   fake("CLOCK::GET_CLOCK_HOURS", 17) T.toggle("Dearer in the rain and in the rush hour", false) T.near("switched off", price(), 36, 0)
 end)
@@ -372,6 +441,47 @@ T.case("a shared ride", function()
   T.need("over")() T.set("others", {}) s.released = 0 go() T.press("Call off the cab, or get out here") T.ok("called off: all three let go", s.released == 3 and ride() == nil, tostring(s.released))
 end)
 
+-- Somebody is with you: MATE is in the seat s.mate, or in none.
+local MATE = 900005
+local function mated()
+  fresh() T.toggle("The driver talks", false)
+  fake("VEHICLE::GET_PED_IN_VEHICLE_SEAT", function(_, i) if i == -1 then return s.wheel end if i == s.seat then return s.me end return i == s.mate and MATE or nil end)
+  fake("VEHICLE::IS_VEHICLE_SEAT_FREE", function(_, i) return i ~= s.seat and i ~= s.mate and i <= (s.last or 2) end)
+  T.set("crowd", {}) T.later(function() T.set("crowd", {}) end)
+end
+local function rosa(kind) T.emit("with", {from = "friends", kind = kind or "friend", n = 1, seats = 1, names = {"Rosa"}}) T.wait(60) end
+local function aboardNow() T.press("A cab to my waypoint") T.till(3000, function() return state() == "coming" end) s.car = {x = 4, y = 0, z = 0} T.till(4000, function() return state() == "waiting" end) rosa(s.kind) T.mark() T.press("Get in") run() end
+
+T.case("the cab waits for who is with you", function()
+  mated() aboardNow()
+  T.ok("you sit, Rosa does not: it stands and says so", state() == "boarding" and (T.task("ride") or ""):find("Waiting for Rosa", 1, true) ~= nil and T.told("somebody else coming"), tostring(T.task("ride")))
+  T.near("nothing paid yet", vh.cash(), 1000, 0)
+  s.mate = 0 T.ok("she sits: off", T.till(2000, function() return state() == "riding" end), state()) T.near("paid now", 1000 - vh.cash(), 36, 1)
+  s.speed, s.car = 14.0, {x = 1990, y = 0, z = 0} T.till(3000, function() return state() == "out" and s.seat == nil end) run()
+  T.ok("there: it does not drive off with her", ride() ~= nil and (T.task("ride") or ""):find("still getting out", 1, true) ~= nil and count(WANDER) == 0, tostring(T.task("ride")))
+  s.mate = nil gone("she is out: it goes")
+  mated() aboardNow() local from = vh.ticks() T.till(16000, function() return state() == "riding" end)
+  T.ok("she does not come: after 12 s it goes without her", state() == "riding" and vh.ticks() - from > 9000 and vh.ticks() - from < 13500 and T.told("the next one"), vh.ticks() - from .. " ms, " .. T.notices())
+  T.need("over")()
+  mated() aboardNow() s.seat = nil run() T.ok("you get out again meanwhile: it waits as before, nothing paid", state() == "waiting" and vh.cash() == 1000, state()) T.need("over")()
+  mated() s.last = 0 s.seat = nil aboardNow() T.till(3000, function() return state() == "riding" end) T.ok("one seat only: it says so and does not wait", state() == "riding" and T.told("no seat left for Rosa"), T.notices()) T.need("over")()
+  for _, k in ipairs({"pet", "fare"}) do mated() s.kind = k aboardNow() T.till(2000, function() return state() == "riding" end) T.ok("not for a " .. k, state() == "riding" and not T.told("somebody else"), state()) T.need("over")() end
+  mated() T.toggle("The cab waits for who is with you", false) aboardNow() T.till(2000, function() return state() == "riding" end) T.ok("switched off: as before", state() == "riding", state()) T.need("over")()
+end)
+
+T.case("a cab in a storm", function()
+  fresh() T.toggle("The driver talks", false) T.set("storm", nil) T.later(function() T.set("storm", nil) end)
+  local function blow(state_, level) T.emit("storm_state", {state = state_, name = "storm", level = level}) T.wait(60) end
+  blow("warning", 2) T.near("a warning changes nothing", price(), 36, 0)
+  blow("on", 2) T.near("75 % more", price(), 63, 1) T.ok("the page says why", text("way", "75 % more") ~= nil)
+  T.press("A cab to my waypoint") T.wait(3000) T.ok("and it takes longer", state() == "making" and (T.task("ride") or ""):find("Slow going", 1, true) ~= nil, tostring(T.task("ride")))
+  T.ok("but it comes", T.till(50000, function() return state() == "coming" end), state()) T.need("over")()
+  blow("on", 3) T.mark() T.press("A cab to my waypoint") run() T.ok("nobody drives in a hurricane", ride() == nil and T.told("hurricane"), T.notices())
+  T.emit("contacts", {from = "friends", list = {{id = "a", name = "Benny", acts = {}}}}) T.wait(60) T.ok("nor for somebody else", tostring((row("Benny", "for") or {}).why):find("hurricane", 1, true) ~= nil)
+  T.toggle("Storms slow the cabs down", false) T.near("switched off: as ever", price(), 36, 0) T.toggle("Storms slow the cabs down", true)
+  blow("over", 3) T.near("over: as before", price(), 36, 0) T.press("A cab to my waypoint") T.ok("and at once", T.till(3000, function() return state() == "coming" end), state())
+end)
+
 T.case("a car of your own firm, and the moving van", function()
   fresh() local full = price()
   T.emit("taxi_firm", {open = true, drivers = 1}) T.wait(100) T.near("your own firm: half the price", price(), full / 2, 1) T.ok("the page says so", text("way", "your own firm") ~= nil)
@@ -382,4 +492,57 @@ T.case("a car of your own firm, and the moving van", function()
   local home = row("My flat", "places") local van = row("Moving van", home.open)
   T.near("to a home there is one: $40 and $3 for 100 m", tonumber(van.right:match("%d+")), 118, 1)
   van.on() T.ok("and it comes", T.till(3000, function() return state() == "coming" end) and ride().class.id == "moving", state())
+end)
+
+-- ---- the audit of 2026-12: a cell, a mission, and a part that goes off while a paid cab is on its way
+T.case("not out of a cell, and no question about a friend's cab in a mission", function()
+  begin() T.later(function() T.emit("custody", {on = false}) T.wait(60) end)
+  T.emit("custody", {on = true, place = "x"}) T.wait(60) T.mark() T.press("A cab to my waypoint")
+  T.ok("held by the police: nobody comes, and it says why", T.told("Not while the police hold you") and ride() == nil, T.notices())
+  T.emit("custody", {on = false}) T.wait(60) s.mission = true T.mark() T.emit("ride_ask", {who = "Kim", name = "the beach", x = 1500, y = 0, z = 0}) run()
+  local k, e = T.sent("ride") T.ok("a mission: nobody asks you, whoever asked hears no", T.panel() == nil and k >= 1 and e.state == "off" and T.told("Not in a mission"), T.notices())
+end)
+T.case("the part goes off while a friend's cab is on its way", function()
+  fresh() T.toggle("The driver talks", false)
+  T.emit("known", {list = {{id = "1", name = "Rosa"}}}) T.wait(100)
+  row("Rosa", "for").on() T.wait(60) T.ok("paid", vh.cash() < 1000 and row("Rosa", "for").why == "On the way", vh.cash())
+  T.mark() T.need("switchPart", BUNDLE)(ID, false) T.till(2000, function() return T.need("running", BUNDLE)[ID] == nil end) T.wait(200)
+  local k, e = T.sent("ride_for") T.ok("the cab was paid: Rosa arrives all the same", k == 1 and e.name == "Rosa" and e.home == true, k)
+  T.need("switchPart", BUNDLE)(ID, true) T.till(2000, function() return T.need("running", BUNDLE)[ID] ~= nil end) T.wait(200)
+end)
+
+T.case("two full wallets: what Jason is owed never reaches Lucia", function()
+  begin() local who = "player_jason" T.fakeVh("model_name", function() return who, "ped" end)
+  local turn, give, pay = T.need("turn"), T.need("giveBack"), T.need("payBack")
+  T.later(function() who = nil T.fakeVh("model_name", nil) turn() end)
+  turn() T.fakeVh("cash_add", function() return false, "your wallet is full" end)
+  give(30) who = "player_lucia" turn() give(50)                        -- both rides cut short, both wallets full
+  T.fakeVh("cash_add", nil) T.purse(1000, 0) pay() pay() T.ok("Lucia gets her 50, not 80", vh.cash() == 1050, "$" .. vh.cash())
+  who = "player_jason" turn() T.purse(1000, 0) pay() pay() T.ok("and Jason his 30", vh.cash() == 1030, "$" .. vh.cash())
+  pay() T.ok("nothing twice", vh.cash() == 1030, "$" .. vh.cash())
+end)
+T.case("each of the two has rides and drivers of their own, kept the way Street life keeps its lists", function()
+  begin() local who = "player_jason" T.fakeVh("model_name", function() return who, "ped" end)
+  local turn, store = T.need("turn"), T.need("_ENV").vh.store
+  local keys = {"rides_jason", "rides_lucia", "regular_jason", "regular_lucia"} local was = {} for _, k in ipairs(keys) do was[k] = store.get(k, nil) end
+  T.later(function() for _, k in ipairs(keys) do store.set(k, was[k]) end who = nil T.fakeVh("model_name", nil) turn() end)
+  store.set("rides_jason", {{name = "The pier", x = 10, y = 20, who = "Otis"}}) store.set("regular_jason", "Otis") store.set("rides_lucia", nil) store.set("regular_lucia", nil)
+  T.set("who", nil, "=whose") turn() T.ok("Jason's", #T.get("rides") == 1 and T.get("rides")[1].name == "The pier" and T.get("regular") == "Otis", #T.get("rides"))
+  who = "player_lucia" turn() T.ok("Lucia has none of it", #T.get("rides") == 0 and T.get("regular") == false, #T.get("rides"))
+  who = "a_c_dog_01" turn() T.ok("an animal or a costume is no third person", #T.get("rides") == 0 and T.need("who")() == "lucia", tostring(T.need("who")()))
+  who = "player_jason" T.emit("player_spawned", {}) T.wait(60) T.ok("at a change, as the menu tells it: at once", #T.get("rides") == 1, #T.get("rides"))
+end)
+T.case("your own driver offers their number", function()
+  begin() local went, met, good = T.need("wentWell"), T.need("met"), T.need("good") local regular = T.get("regular")
+  T.later(function() T.set("regular", regular) good.Otis = nil met.Otis = nil T.need("saveDrivers")() end)
+  local friends = true T.fakeVh("better", {running = function(id) return id == "friends" and friends end})
+  T.set("regular", false) good.Otis = 2 met.Otis = {n = 3, model = 0x1234} T.mark() went("Otis") T.wait(2800)
+  T.ok("the third good ride: your own driver, and a question", T.get("regular") == "Otis" and T.panel() ~= nil and T.panel().name == "Otis" and T.panel().text:find("my number", 1, true) ~= nil, T.panel() and T.panel().text)
+  T.answer("yes") T.wait(100) local k, e = T.sent("friend_add")
+  T.ok("yes: Friends hears it, with what they look like", k == 1 and e.name == "Otis" and e.model == "0x1234" and e.who == "rides:Otis", k)
+  T.mark() T.emit("friend_added", {who = "rides:Otis", ok = false}) T.wait(60) T.ok("six friends already: it says so", T.told("six friends already"), T.notices())
+  T.set("regular", false) good.Otis = 2 T.mark() went("Otis") T.wait(2800) T.ok("asked once", T.panel() == nil)
+  T.set("regular", false) good.Ines = 2 met.Ines = {n = 3, model = 0x1235} friends = false went("Ines") T.wait(2800) T.ok("without the part Friends: nothing", T.panel() == nil) good.Ines = nil met.Ines = nil
+  friends = true T.toggle("Your own driver may become a friend", false) T.set("regular", false) good.Dee = 2 met.Dee = {n = 3, model = 0x1236} went("Dee") T.wait(2800) T.ok("switched off: nothing", T.panel() == nil)
+  good.Dee = nil met.Dee = nil T.toggle("Your own driver may become a friend", true)
 end)

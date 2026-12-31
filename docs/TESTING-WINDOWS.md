@@ -8,4 +8,4 @@ Everything about building is in one place: [BUILDING.md](BUILDING.md). What the 
 3. It stops at the first step that fails and keeps the exit code. The window stays open. The log is `logs\build-<date>-<time>-<pid>.log`;
    `OPEN-LATEST-LOG.bat` opens the newest one.
 
-None of these tests needs the game. What only the game can show is tried there by the *Release test*: [BETA.md](BETA.md).
+None of these tests needs the game. What only the game can show is tried there by the *Release test* of the test version, a build of its own: [Tests in the game](../tests-in-game/README.md).

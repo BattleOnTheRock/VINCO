@@ -185,6 +185,51 @@ private:
     uint64_t seed_ = 1;
 };
 
+// ---- where each station was left -----------------------------------------------------------------------------------------------------------
+// The song and the second, so that a station goes on there. Written as "place=93|song's file|station": no name of a file has a "|" in it.
+class Places {
+public:
+    struct Place { std::string station, song; double at = 0.0; };
+    static constexpr std::size_t kMost = 60;  // as many as there are stations
+    const Place* of(std::string_view station) const {
+        const auto it = std::find_if(all_.begin(), all_.end(), [&](const Place& p) { return p.station == station; });
+        return it == all_.end() ? nullptr : &*it;
+    }
+    // True: another song than before, worth writing down at once.
+    bool put(const std::string& station, const std::string& song, double at) {
+        if (station.empty() || song.empty() || song.size() > 600 || station.find('|') != std::string::npos || song.find('|') != std::string::npos) return false;
+        at = std::isfinite(at) ? std::clamp(at, 0.0, 86400.0) : 0.0;
+        for (Place& p : all_)
+            if (p.station == station) {
+                const bool other = p.song != song;
+                return p.song = song, p.at = at, other;
+            }
+        if (all_.size() >= kMost) all_.erase(all_.begin());
+        return all_.push_back({station, song, at}), true;
+    }
+    bool read(std::string_view line) {  // what stands behind "place="
+        const std::size_t one = line.find('|'), two = line.rfind('|');
+        if (one == std::string_view::npos || one == two || !one || one > 6) return false;
+        double at = 0.0;
+        for (const char c : line.substr(0, one)) {
+            if (c < '0' || c > '9') return false;
+            at = at * 10 + (c - '0');
+        }
+        return put(std::string(line.substr(two + 1)), std::string(line.substr(one + 1, two - one - 1)), at);
+    }
+    std::string text() const {
+        std::string out;
+        for (const Place& p : all_) out += "place=" + std::to_string(static_cast<long>(p.at)) + "|" + p.song + "|" + p.station + "\n";
+        return out;
+    }
+    std::size_t size() const { return all_.size(); }
+
+private:
+    std::vector<Place> all_;
+};
+// Where to begin in a song that was left at AT: at its beginning when there is next to nothing left of it, or nobody knows how long it is.
+inline double goOnAt(double at, double length) { return at >= 2.0 && length > 0.0 && at < length - 10.0 ? at : 0.0; }
+
 // ---- how loud, for what goes on in the game -----------------------------------------------------------------------------------------------
 enum class Where { gone, loading, paused, scene, dead, arrested, inVehicle, onFoot };  // gone: no player, or the menu goes
 enum class Talk { down, pause, leave };

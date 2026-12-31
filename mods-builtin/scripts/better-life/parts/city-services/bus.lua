@@ -14,6 +14,24 @@ return function(vh, H)
   local F = {}
 
   local function prompt(id) if b and b.prompt then vh.note_close(b.prompt); b.prompt = nil end if b then b.prompt = id end end
+  -- Up from the seat is not out: in a bus you can stand in the aisle, the game says "in no vehicle", and the bus drives off with you
+  -- (seen in the ambulance on 2026-12-25). So the place decides. Or it puts you out through the windscreen: 7.5 m ahead of its middle, 1.4 m up, and you
+  -- fell on your face (2026-12-26). So the strip before and behind it counts as well.
+  local function aisle(p, car)
+    if not alive(p) or not there(car) or carOf(p) then return false end
+    local o = n("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS", car, pos(p))
+    return type(o) == "table" and math.abs(o.x) < 1.6 and math.abs(o.y) < 9.5 and o.z > -1.5 and o.z < 2.5
+  end
+  local function setDown(p, car)                 -- on the side of the kerb
+    local to = n("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", car, {x = 2.8, y = 2.0, z = 0.0})
+    if type(to) ~= "table" then return end
+    n("TASK::CLEAR_PED_TASKS_IMMEDIATELY", p, true, false)      -- also up again, if it threw you
+    local way = n("ENTITY::GET_ENTITY_HEADING", p)              -- setting somebody down seems to turn them to the north
+    n("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", p, to, false, false, false, 0.0)
+    if type(way) == "number" then n("ENTITY::SET_ENTITY_HEADING", p, way) end
+    n("PHYSICS::ACTIVATE_PHYSICS", p) n("ENTITY::SET_ENTITY_VELOCITY", p, {x = 0.0, y = 0.0, z = -0.5})
+    log("you still stood in the bus: set down beside it")
+  end
   local function finish(how, why)
     local r = b
     if not r then return end
@@ -24,6 +42,7 @@ return function(vh, H)
     log("bus to %s: %s%s", r.to.name, how, why and ", " .. why or "")
     if r.unit then
       if how ~= "arrived" and alive(r.me) and there(r.unit.car) and carOf(r.me) == r.unit.car then n("PED::_WARP_PED_OUT_OF_VEHICLE", r.me) end
+      if how ~= "dark" and aisle(r.me, r.unit.car) then setDown(r.me, r.unit.car) end
       crews.over(r.unit, how)
     end
     r.done(how, why)
@@ -38,8 +57,8 @@ return function(vh, H)
     local inside = carOf(r.me) == u.car
     if r.step == "coming" then
       crews.halt(u)
-      r.step, r.since = "waits", now
-      prompt(vh.prompt{text = "Get on the bus", entity = u.car, radius = 9, on_use = function()
+      r.step, r.since = "waits", now             -- it stops up to 16 m from you, measured to its middle: with 9 m there was no hint where you stood (12 m, 2026-12-28)
+      prompt(vh.prompt{text = "Get on the bus", entity = u.car, radius = 16, on_use = function()
         if b ~= r or r.step ~= "waits" then return end
         for _, seat in ipairs({1, 2, 0, 3, 4}) do
           if n("VEHICLE::IS_VEHICLE_SEAT_FREE", u.car, seat) then
@@ -88,7 +107,7 @@ return function(vh, H)
       if r.stood and now - r.stood > STAND or now - r.bestAt > SLOW then finish("dark", "stuck") end
     elseif r.step == "leaves" then
       crews.halt(u)
-      if not inside and now - r.since > 800 then return finish("arrived") end
+      if not inside and now - r.since > 800 and (not aisle(r.me, u.car) or now - r.since > 6000) then return finish("arrived") end
       if now - r.since > 8000 then n("PED::_WARP_PED_OUT_OF_VEHICLE", r.me); finish("arrived", "helped out") end
     end
   end
@@ -97,7 +116,7 @@ return function(vh, H)
     local r = {me = me, to = to, done = done, step = "coming", at = pos(me), start = vh.ticks()}
     b = r
     vh.emit("stage_people", {from = "city-services.bus", n = 1})
-    r.unit = crews.send{name = "Bus", cars = CARS, people = DRIVERS, count = 0, near = 90, away = 190, park = 16, speed = 13.0, colour = "light_blue", siren = "off", calm = true, patience = 75, tries = 1,
+    r.unit = crews.send{name = "Bus", cars = CARS, people = DRIVERS, count = 0, roads = 90, near = 90, away = 190, park = 16, speed = 13.0, colour = "light_blue", siren = "off", calm = true, patience = 75, tries = 1,
       goal = function() return b == r and pos(r.me) or r.at end, place = function() end, aboard = aboard,
       ended = function(_, why) if b == r then r.unit = nil; finish(r.step == "coming" and "dark" or "off", why) end end}
   end

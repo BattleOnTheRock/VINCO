@@ -139,10 +139,12 @@ struct Known {
 };
 std::map<uint64_t, Known> g_known;  // by the first number, as natives spell it
 int g_asked = 0, g_count = 3, g_answer = VINCO_CALL_DONE;
-bool g_aligned = true;
+bool g_aligned = true, g_noNumber = false;  // g_noNumber: the game names no inventory for the body you have
+uint64_t g_cutOff = 0;                      // this native is not asked any more (it faulted three times in a row)
 int native(uint64_t id, const uint64_t* cells, int count, uint64_t* result, uint32_t* fault) {
     std::memset(result, 0, 16 * sizeof(uint64_t));
     if (fault) *fault = 0;
+    if (id == g_cutOff) return VINCO_CALL_CUT_OFF;
     const auto known = [&](uint64_t cell) -> Known* {
         g_aligned = g_aligned && (cell & 15) == 0;
         const auto it = g_known.find(*reinterpret_cast<const uint64_t*>(cell));
@@ -150,7 +152,7 @@ int native(uint64_t id, const uint64_t* cells, int count, uint64_t* result, uint
     };
     const auto answer = [&](uint64_t cell, const vinco::bag::Record& r) { g_aligned = g_aligned && (cell & 15) == 0, std::memcpy(reinterpret_cast<void*>(cell), &r, sizeof r), result[0] = 1; };
     switch (id) {
-    case 0x5C09919CEC2DCB5Dull: result[0] = count == 2 && cells[0] == g_you.a ? 77 : 0; break;
+    case 0x5C09919CEC2DCB5Dull: result[0] = count == 2 && cells[0] == g_you.a && !g_noNumber ? 77 : 0; break;
     case 0x3B546F7668FF1710ull:
         ++g_asked;
         if (const Known* const k = known(cells[1]); k && cells[0] == 77 && count == 4) answer(cells[2], k->record);
@@ -210,7 +212,22 @@ void natives() {
     check("natives: a count that is none", count(0xF7680B7A) == -1);
     g_count = 3, g_answer = VINCO_CALL_FAULT;
     check("natives: a count that faulted", count(0xF7680B7A) == -1);
-    g_answer = VINCO_CALL_DONE, g_you = {};
+    g_answer = VINCO_CALL_DONE, g_noNumber = true;
+    check("natives: a body without an inventory: no count, and not the 0 of \"you have none\"", count(0xF7680B7A) == -1 && inventoryId() == 0);
+    g_noNumber = false;
+    check("natives: and counted again when it has one", count(0xF7680B7A) == 3);
+    // A native the hook does not ask any more answers nothing at all. Nothing is read out of that: no count, no "not worn", nothing put on.
+    const auto faultsBefore = faults().count;
+    g_cutOff = 0x0368842118780FA2ull;
+    check("natives: a count that is not answered", count(0xF7680B7A) == -1);
+    g_cutOff = 0x5C09919CEC2DCB5Dull;
+    check("natives: a number of the inventory that is not answered: no count", count(0xF7680B7A) == -1);
+    g_cutOff = 0x3B546F7668FF1710ull;
+    check("natives: a thing that is not answered is not known, and not \"not worn\"", wornBy(77, gun) == Word::unknown && !worn(77, gun) && wear(77, gun, true, 0) == 0 && g_known[a.guid.a].wearCalls == 0);
+    g_cutOff = 0;
+    check("natives: and all of it again when the game answers", count(0xF7680B7A) == 3 && wornBy(77, gun) == Word::no && wear(77, gun, true, 0x31) == 1 && g_known[a.guid.a].wearCalls == 0x31);
+    check("natives: only what faulted is counted as a fault", faults().count == faultsBefore && faults().count >= 1 && faults().native == 0x0368842118780FA2ull, std::to_string(faults().count));
+    g_you = {};
     check("natives: no body, no count", count(0xF7680B7A) == -1 && inventoryId() == 0);
 }
 

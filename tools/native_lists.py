@@ -4,7 +4,10 @@ Usage: python -I tools/native_lists.py [--check] [--out FOLDER]
 
 Reads   data/natives-<build>.json            the database, never changed by us
         data/natives-compat-<build>.json     old names (_0x...) of natives that have a name today
-        data/natives-corrections.tsv         what we know better: name, id, place ("ret" or number of the parameter), type, seen
+        data/natives-corrections.tsv         what we know better: name, id, place ("ret" or number of the parameter), type, seen.
+                                             name is always the database's. With the place "name" the type is a name of our own for a
+                                             native whose name says something else than it does: it begins with VINCO_, so that nobody
+                                             takes it for one of the game's makers, and the database's goes on as an old name
 Writes  sdk/vinco/natives.h                  a C++ function for each native
         hook/native_table.inc                names and kinds of values for the hook's name table
         menu/luanatives.h                    what vh.native of the Lua mods can call
@@ -48,6 +51,10 @@ KINDS = {
     "uint64": Kind(1, "uint64_t", "a", ""),     # only as a result, only in corrections
 }
 NOTHING = Kind(0, "void", "v", "")
+
+
+OURS = "VINCO_"         # how a name of our own begins
+OURS_SURE = {"in the game": "ours-seen", "not confirmed": "ours-unconfirmed"}  # how "seen" begins, and the word for it in the lists
 
 
 class Fault(Exception):
@@ -127,7 +134,7 @@ def native_of(name, row):
 
 
 def correct(natives, path):
-    """Lays our corrections over the natives (name -> Native)."""
+    """Lays our corrections over the natives (name -> Native). Gives back the natives under the names that ours took the place of."""
     try:
         with open(path, encoding="utf-8", newline="") as f:
             rows = list(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
@@ -135,17 +142,29 @@ def correct(natives, path):
         raise Fault(f"{path}: cannot be read: {e}") from e
     if not rows or rows[0] != ["name", "id", "place", "type", "seen"]:
         raise Fault(f"{path.name}: the first line has to name the columns name, id, place, type, seen")
-    done = set()
+    done, before_ours = set(), []
     for number, row in enumerate(rows[1:], 2):
         at = f"{path.name}, line {number}"
         if len(row) != 5 or not all(c.strip() for c in row):
             raise Fault(f"{at}: five filled columns are needed")
-        name, id_text, place, word, _ = row
+        name, id_text, place, word, seen = row
         if name not in natives:
             raise Fault(f"{at}: the database has no native {name}")
         native = natives[name]
         if read_id(id_text, at) != native.id:
             raise Fault(f"{at}: {name} has the id 0x{native.id:016X}, not {id_text}")
+        if place == "name":
+            if native.name != name:
+                raise Fault(f"{at}: {name} is named twice")
+            if not re.fullmatch(OURS + r"[A-Z0-9]+(_[A-Z0-9]+)*", word):
+                raise Fault(f"{at}: a name of ours is written as {OURS}SET_SOMETHING, not {word!r}")
+            if (sure := OURS_SURE.get(seen.split(":")[0])) is None:
+                raise Fault(f"{at}: what was seen has to begin with {' or '.join(repr(s + ':') for s in OURS_SURE)}")
+            if any(word == n.name for n in natives.values()):   # the hook's table has names without their namespace
+                raise Fault(f"{at}: two natives with one name: {word}")
+            before_ours.append(name)
+            native.name, native.confidence = word, sure
+            continue
         if word not in KINDS:
             raise Fault(f"{at}: unknown type {word!r}")
         # One way to write a number: with "01" beside "1" two rows could correct the same parameter.
@@ -163,6 +182,11 @@ def correct(natives, path):
         if KINDS[before].cells != KINDS[word].cells:
             raise Fault(f"{at}: {name}, parameter {place}: {word} takes another number of cells than {before}")
         native.params[int(place)] = word
+    return before_ours
+
+
+def old_name(native, space, name):
+    return dataclasses.replace(native, space=space, name=name, params=list(native.params), now=native.full)
 
 
 def read_natives(folder=ROOT / "data"):
@@ -179,8 +203,7 @@ def read_natives(folder=ROOT / "data"):
     for n in natives.values():
         if ids.setdefault(n.id, n.name) != n.name:
             raise Fault(f"{n.name} and {ids[n.id]} have the same id 0x{n.id:016X}")
-    correct(natives, folder / CORRECTIONS)
-    renamed = []
+    renamed = [old_name(natives[name], natives[name].space, name) for name in correct(natives, folder / CORRECTIONS)]
     for name, (id_text, space, now) in aliases.items():
         if now not in natives:
             raise Fault(f"old name {name}: the database has no native {now}")
@@ -188,7 +211,7 @@ def read_natives(folder=ROOT / "data"):
             raise Fault(f"old name {name}: {now} has another id")
         if not is_word(name) or not is_word(space):
             raise Fault(f"{space}::{name}: this is no name for C++")
-        renamed.append(dataclasses.replace(natives[now], space=space, name=name, params=list(natives[now].params), now=natives[now].full))
+        renamed.append(old_name(natives[now], space, name))
     seen = set()
     for n in [*natives.values(), *renamed]:
         if n.full in seen:
@@ -207,10 +230,12 @@ def cpp_header(data):
     out = [
         "// Every native of the game as a C++ function. Made by tools/native_lists.py: do not edit.",
         f"// Source: {CREDIT};",
-        "// changed: put into the form of C++ functions, types corrected (data/natives-corrections.tsv). This file stays under CC BY 4.0.",
+        "// changed: put into the form of C++ functions, types and some names corrected (data/natives-corrections.tsv). This file stays under CC BY 4.0.",
         "// How sure a name is stands above each function. verified: tried in the game. corroborated, inferred: the name follows from where the",
         "// function lies in the game's code. guide, scout, vi-natives: named by somebody else and not checked; guide-order-conflict: its place in",
         "// the code even speaks against the name. unnamed: _0x and the id. An old name goes on working beside the one of today.",
+        "// VINCO_: a name of ours, not one of the game's makers, where the one it had says something else than the function does. ours-seen:",
+        "// what it does was seen in the game; ours-unconfirmed: read in the game's code, not tried.",
         f"// Build: {b['exe']} {b['version']}, time stamp {b['pe_timestamp']}.",
         "#pragma once",
         '#include "invoke.h"',
@@ -229,7 +254,7 @@ def cpp_header(data):
 
 
 def hook_table(data):
-    out = [f"// Made by tools/native_lists.py: do not edit. Source: {CREDIT}; changed: only names, kinds of values and confidence, some types corrected. This file stays under CC BY 4.0."]
+    out = [f"// Made by tools/native_lists.py: do not edit. Source: {CREDIT}; changed: only names, kinds of values and confidence, some types and names corrected. This file stays under CC BY 4.0."]
     for n in sorted(data.today, key=lambda n: n.name):
         # There is no letter for uint64: the watcher shows a value that does not fit its letter raw and whole.
         letters, ret = "".join(KINDS[p].table for p in n.params), n.ret_in_database if n.ret == "uint64" else n.ret
@@ -241,7 +266,7 @@ def lua_list(data):
     rows = sorted((n for n in [*data.today, *data.old] if not n.deny), key=lambda n: n.full.encode())
     out = ["// What vh.native of the Lua mods can call. Made by tools/native_lists.py: do not edit.",
            f"// Source: {CREDIT};",
-           "// changed: only names, ids and kinds of values, types corrected (data/natives-corrections.tsv), without those that end the game. This file stays under CC BY 4.0.",
+           "// changed: only names, ids and kinds of values, types and some names corrected (data/natives-corrections.tsv), without those that end the game. This file stays under CC BY 4.0.",
            "// Sorted by the bytes of the name, for a search by halving. kinds: the result, then the arguments, one letter each: v nothing,",
            "// E entity, V vector, i int, h unsigned int, f float, b bool, a 64 bits as they are (of a longer result the first 64).",
            "#pragma once", "#include <cstdint>", "",

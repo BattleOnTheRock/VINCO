@@ -27,9 +27,24 @@ int vhHas(lua_State* L) {
         if (end == at || !lua_istable(L, -1)) return lua_pushboolean(L, 0), 1;
         lua_pushlstring(L, path.data() + at, end - at);
         lua_rawget(L, -2);
+        lua_remove(L, -2);  // the table it was in: a path may be long, the stack of a C function is not
         at = end + 1;
     }
     return lua_pushboolean(L, !lua_isnil(L, -1)), 1;
+}
+// vh.api() -> "1.1": the version of this interface, which grows with what is new in it (docs/lua-api.md, "Versions of the interface")
+int vhApi(lua_State* L) { return gameFor(L), giveValue(L, vhmods::apiText()), 1; }
+// vh.allowed(group): may this mod use the functions of the group now? The player can change it while the mod runs.
+int vhAllowed(lua_State* L) {
+    const Mod& mod = running(L).mod;
+    const std::string group = textArg(L, 1);
+    const uint32_t bit = permissionBit(group.c_str());
+    if (!bit) {
+        std::string names;
+        for (const Permission& p : permissions()) names += std::string(names.empty() ? "" : ", ") + p.name;
+        refuse(L, "there is no permission \"%s\"; there are: %s", group.c_str(), names.c_str());
+    }
+    return lua_pushboolean(L, (mod.allowed & bit) != 0), 1;
 }
 int vhLog(lua_State* L) {  // the only one that works for a mod that is off, and while its state is closed
     ModState& m = stateOf(L);
@@ -51,13 +66,22 @@ int vhNotify(lua_State* L) {
     Game& game = gameFor(L);
     const std::string text = textArg(L, 1);
     if (Tap* tap = purse(L)) tap->told.push_back(text), tap->line("notice", text);
-    return game.notify(text), 0;
+    vhnote::Note n;
+    n.text = text, n.plain = true, n.from = modIn(L).folder;
+    if (!game.phoneTold(n.from, n)) game.notifyFrom(n.from, text);
+    return 0;
 }
 
 // vh.translate(text): the text in the menu's language (lang/*.txt), or the text itself. A sentence with a name in it is not in the
 // table once the name is filled in: translate "Hi {name}" first, then fill in (2026-12-22).
+constexpr size_t kTranslateMost = 4096;
 int vhTranslate(lua_State* L) {
-    const std::string text = textArg(L, 1);
+    size_t length = 0;
+    const char* const given = textArg(L, 1, &length);
+    // A longer one is no line of the language files: the table would keep it, outside of the mod's memory, and the search for its parts
+    // is work that the count of steps does not see.
+    if (length > kTranslateMost) return lua_pushvalue(L, 1), 1;
+    const std::string text(given, length);
     return lua_pushstring(L, vhlang::tr(text).c_str()), 1;
 }
 
@@ -121,10 +145,11 @@ int vhWait(lua_State* L) {
 }
 
 int vhTicks(lua_State* L) { return lua_pushinteger(L, static_cast<lua_Integer>(gameFor(L).ticks())), 1; }
-int vhClock(lua_State* L) {  // vh.clock() -> milliseconds with fractions, natives this mod called: to measure with
+int vhClock(lua_State* L) {  // vh.clock() -> milliseconds with fractions, natives this mod called, milliseconds waited for the game inside of calls
     lua_pushnumber(L, static_cast<lua_Number>(nowNs() / 100) / 10000.0);
     lua_pushinteger(L, static_cast<lua_Integer>(stateOf(L).costs.natives));
-    return 2;
+    lua_pushnumber(L, static_cast<lua_Number>(gameFor(L).waitedNs() / 100) / 10000.0);
+    return 3;
 }
 int vhPaused(lua_State* L) { return lua_pushboolean(L, gameFor(L).paused()), 1; }
 int vhGameTime(lua_State* L) {
@@ -181,6 +206,8 @@ int vhEmit(lua_State* L) {
 
 const ApiEntry entries[] = {
     // the mod, its words and its version
+    {"allowed", vhAllowed, nullptr, "group", "bool"},
+    {"api", vhApi, nullptr, "", "text a.b"},
     {"has", vhHas, nullptr, "path", "bool"},
     {"log", vhLog, nullptr, "...", "nothing"},
     {"notify", vhNotify, nullptr, "text", "nothing"},
@@ -198,7 +225,7 @@ const ApiEntry entries[] = {
     {"after", vhAfter, nullptr, "ms, fn", "id"},
     {"cancel", vhCancel, nullptr, "id", "bool"},
     {"cancel_all", vhCancelAll, nullptr, "", "count"},
-    {"clock", vhClock, nullptr, "", "ms with fractions, natives called"},
+    {"clock", vhClock, nullptr, "", "ms with fractions, natives called, ms waited"},
     {"every", vhEvery, nullptr, "ms, fn", "id"},
     {"game_time", vhGameTime, nullptr, "", "integer ms"},
     {"paused", vhPaused, nullptr, "", "bool"},

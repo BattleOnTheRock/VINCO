@@ -26,12 +26,26 @@ local function state(tab, label)
   if ok then return s end
 end
 
+local function recover()                         -- what an earlier run could not give back
+  local lent = vh.store.get("cfg.lent", nil)
+  if active or lent == nil then return end
+  if type(lent) == "table" then
+    if type(lent.speed) == "number" then row("Time & weather", "Game speed", lent.speed) end
+    if type(lent.clock) == "boolean" then row("Time & weather", "Stop the clock", lent.clock) end
+    if type(lent.filter) == "number" then row("View", "Vision filter", lent.filter) end
+  end
+  vh.store.delete("cfg.lent")
+end
+vh.after(0, recover)
+
 local function start()
+  recover()
   before = {
     clean = state("View", "Clean recording mode"), freecam = state("View", "Freecam"),
     clock = state("Time & weather", "Stop the clock"), speed = state("Time & weather", "Game speed"),
     filter = state("View", "Vision filter"),
   }
+  vh.store.set("cfg.lent", {clock = before.clock, speed = before.speed, filter = before.filter})      -- the menu keeps these three: should the game close now, the next start gives them back
   active, timerAt = true, nil                   -- a self-timer still running must not start it a second time
   shots = shots + 1
   vh.store.set("shots", shots)
@@ -53,6 +67,7 @@ local function stop()
   if b.freecam ~= nil then row("View", "Freecam", b.freecam) end
   if b.filter then row("View", "Vision filter", b.filter) end
   if b.clean ~= nil then row("View", "Clean recording mode", b.clean) end
+  vh.store.delete("cfg.lent")
   vh.log("photo mode: off")
   vh.notify("Photo mode off")
   for i = math.max(1, #later - 3), #later do vh.notify(later[i]) end
@@ -82,7 +97,9 @@ vh.on_frame(function()
   if cfg.world == 1 and not menuOpen then vh.native("MISC::SET_TIME_SCALE", 0.0) end  -- every frame: nothing else sets it back
 end)
 vh.on("player_died", function() timerAt = nil; stop() end)
-vh.on_stop(function() P.stop(); stop() end)   -- switched off while it is on: the world runs again and every row is as before
+-- A save loaded while it was on: the world of that save stood still, without anything of the menu on the screen, until the key was pressed.
+vh.on("player_spawned", function() timerAt = nil; stop() end)
+vh.on_stop(function(why) P.stop(why); stop() end)   -- switched off while it is on: the world runs again and every row is as before
 vh.on("menu_opened", function()
   menuOpen = true
   if active and cfg.world == 1 then vh.native("MISC::SET_TIME_SCALE", 1.0) end  -- the menu needs a running game
@@ -113,10 +130,21 @@ local function build()
     local what = album[i].what
     studio:status(what, function() local a = P.album()[i] return a and P.line(a) or "-" end)
   end
+  studio:section("Before and after")
+  local again = P.again()
+  if again then
+    studio:status("Once more", function() local a = P.again() return a and a.what or "none" end)
+    studio:action("Leave it", P.stopAgain)
+  else
+    for i = 1, math.min(5, #album) do studio:action("Once more: " .. i .. ". " .. album[i].what, function() P.goAgain(i) end) end
+  end
+  studio:info("The same place, the same view, three hours later, on another day or in the rain. The shutter tells you how far away you stand.")
+  for _, p in ipairs(P.sides()) do studio:status(p.what .. ", " .. tostring(p.area), function() return P.side(p) end) end
 end
 P = load(vh.read_file("studio.lua"), "=photo-studio")()(vh, S, {say = say, build = function() build() end, active = function() return active end, free = function() return active and cfg.freecam end,
   seen = function() vh.after(200, build) end})
 vh.every(1000, function() P.step(vh.ticks()) end)
+vh.every(400, function() P.retell() end)        -- the lines at the top: the menu takes one away a second after it was told
 page:section("Status")
 page:status("Photo mode", function() return active and "ON" or timerAt and "in a moment" or "off" end)
 page:status("Used", function() return shots .. " times" end)
@@ -141,6 +169,7 @@ page:key("photo", "Photo mode on / off", photoKey, toggle)
 page:key("filter", "Next screen filter", photoKey == "PAGEDOWN" and "END" or "PAGEDOWN", nextFilter)
 page:help("Only while photo mode is on; otherwise the key does nothing.")
 page:key("timer", "Self-timer", nil, timer)
+page:info("A moving picture? Film makes camera rides for clips: MODS > Library > Film.")
 page:info("Everything goes back as it was when you press the key again or when you die. With the menu open the world runs.")
 build()
 vh.every(300000, build)                         -- the orders of a new day

@@ -31,6 +31,7 @@ Ped me();
 Vehicle myVehicle();      // the one you use, at the wheel or not; also while you get in
 Entity mover();           // what has to be moved to move you: your vehicle or you
 Ped otherCharacter();     // the other story person
+bool ofStory(const Ped& who);  // somebody of the story, of a mission or in a scene of the game; never somebody a mod made or adopted
 int bodyWho();            // 0 Jason, 1 Lucia, -1 another body
 void placeAt(Entity thing, Vector3 at);   // sets a place, no test for collision
 void teleport(Entity thing, Vector3 at);  // the same, and "back to where you were" knows the old place
@@ -63,11 +64,13 @@ constexpr Away awayIn(const Moment& m) {
     return m.began ? Away::scene : Away::loading;
 }
 bool onlyFilmed();        // not playing(), but only because the idle or the cinema camera films you: the world goes on and you are in it
+int mission();             // a mission or an activity runs: 1 yes, 0 no, -1 not known
 bool worldStands();       // the game's own pause (its menu, its map): the keys are that screen's
 bool menuOpen();
 bool labsOn();
 bool gameInFront();       // the game's window has the keyboard
 bool gameIsSaving();
+bool mapLine(const Vector3& to, std::vector<Vector3>* out);  // the line the map draws to that waypoint, from about where you are; false: not readable, or over 256 points
 bool cameraTaken();       // a camera of a studio, of the reversing camera or of a test is on
 bool weatherHeld();       // the menu has set a weather or holds one: it is not to be touched
 

@@ -1,0 +1,11 @@
+# Whatever the mods sell: bought, saved, loaded, sold (mods-builtin/scripts/better-life/keep.lua is the list). In four parts, so that none takes long.
+set(KEEPTEST tests/keeptest.cpp menu/save_states.cpp menu/late_writer.cpp menu/game/goods.cpp menu/game/goods_memory.cpp menu/game/image.cpp menu/game/texts.cpp menu/features/weather_names.cpp)
+vinco_test(keeptest SOURCES ${KEEPTEST} ARGS ${S}/mods-builtin/scripts ${S}/mods-builtin/scripts/better-life/keep.lua @WORK@ -part 1/4 LIBS ${LUA_HOST} EHA)
+if(TEST keeptest)
+  set_tests_properties(keeptest PROPERTIES TIMEOUT 1800)
+  foreach(n 2 3 4)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/work/keeptest-${n})
+    add_test(NAME keeptest-${n} COMMAND keeptest ${S}/mods-builtin/scripts ${S}/mods-builtin/scripts/better-life/keep.lua ${CMAKE_BINARY_DIR}/work/keeptest-${n} -part ${n}/4)
+    set_tests_properties(keeptest-${n} PROPERTIES TIMEOUT 1800)
+  endforeach()
+endif()

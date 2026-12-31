@@ -8,4 +8,5 @@
 #include "../mod_text.h"
 namespace {
 #include "../lua/game_side.inc"
+#include "../lua/carried.inc"
 #include "../lua/menu_rows.inc"

@@ -86,7 +86,7 @@ void doors() {
     if (!check("the loaded doors in reach", is && d.size() == 3, std::to_string(d.size()))) return;
     check("the nearest first", d[0].id == 0xAAA2 && d[1].id == 0xAAA3 && d[2].id == 0xAAA1 && d[0].away == 4.f && d[2].away == 10.f && d[2].x == 10.f && d[2].z == 2.f);
     check("open and locked", !d[0].locked() && d[0].open == 1.f && d[2].locked() && d[2].lockable() && d[2].open == 0.f);
-    check("one that never opens is no lock to open", !d[1].lockable());
+    check("one that never opens is no lock to open", !d[1].lockable() && d[1].fixed() && !d[0].fixed() && !d[2].fixed());
     check("a smaller circle", found(m, nullptr, 5.f).size() == 1);
     check("the edge belongs to it", found(m, nullptr, 4.f).size() == 1);
     {

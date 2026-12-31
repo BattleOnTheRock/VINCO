@@ -7,6 +7,7 @@
 // layout offline. Designed in 1920x1080 reference pixels, converted to the overlay's 0..1 fractions.
 #pragma once
 
+#include "deck_parts.h"
 #include "foot_line.h"
 #include "hub_ui.h"
 #include "lang.h"
@@ -14,6 +15,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -21,6 +23,7 @@ namespace vhui {
 
 using vhhub::alpha;
 using vhhub::frame;
+using vhhub::hairline;
 using vhhub::hit;
 using vhhub::HitFn;
 using vhhub::R;
@@ -81,11 +84,8 @@ inline float textW(const vhlang::Shown& s, float px, bool caps = false) { return
 using vhhub::TCin;
 using vhhub::cutTo;
 using vhhub::wrapTo;
-inline std::string upper(std::string s) {
-    for (char& c : s) c = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 32) : c;
-    return s;
-}
-// 27114 -> "27,114", in German and Spanish "27.114".
+inline std::string upper(const std::string& s) { return vhlang::detail::capitals(s); }
+// 27114 -> "27,114", in every language but English "27.114".
 inline std::string grouped(uint64_t n) { return vhshown::grouped(n, vhlang::current() == vhlang::EN ? ',' : '.'); }
 // What was typed into a field, letter for letter and never translated, in MOST px; the caret has its room there whether it shows or not.
 inline vhlang::Shown typedText(const std::string& typed, float px, float most, bool caret) {
@@ -111,16 +111,49 @@ inline std::string stripLab(const std::string& label) {
         return label.substr(0, label.size() - tag.size());
     return label;
 }
+// The same as a look into the label, for comparing: no copy. The tabs look every row up by its label, several times a frame.
+inline std::string_view stripLabView(std::string_view label) {
+    constexpr std::string_view tag = "  [Lab]";
+    if (label.size() >= tag.size() && label.compare(label.size() - tag.size(), tag.size(), tag) == 0) label.remove_suffix(tag.size());
+    return label;
+}
 
 // Corner radii (round 21, soft corners): small = chips and badges, control = buttons/fields/rows, card = tiles
 // and panels, window = workspace windows and dialogs.
 constexpr float kRadSmall = 4.f, kRadControl = 6.f, kRadCard = 8.f, kRadWindow = 10.f;
+
+// ---------------------------------------------------------------- the grounds of the looks
+// A column or a box of a page. Modern: the glass panel of the mod manager.
+inline void panelBox(const Rect& r) { vhtheme::modern() ? vhdeck::panel(r) : softR(r, kCard, kRadCard); }
+// A small card in it: a tile, a row, an entry.
+inline void cardBox(const Rect& r, bool chosen, bool hot = false) {
+    if (vhtheme::modern()) return vhdeck::field(r, chosen, hot || vhdeck::over(r), kRadCard);
+    softR(r, chosen ? kSelected : hot ? kCardAlt : kCard, kRadCard);
+}
+// The whole window under a page that hides the game (the studios). Modern lets it shine through, as the mod manager does.
+inline void ground() { vhtheme::modern() ? vhdeck::ground() : R(0, 0, kRefW, kRefH, kBack); }
+// The line under the bar at the top, its lower edge on Y: Studio's stripe from pink to orange in 48 steps, Modern's light.
+inline void brandStripe(float y) {
+    if (vhtheme::modern()) return R(0, y - 2, kRefW, 2, alpha(vhdeck::kGlow, 0x90));
+    const float step = kRefW / 48.f;
+    for (int i = 0; i < 48; ++i) {
+        const float t = i / 47.f;
+        const uint32_t g = static_cast<uint32_t>(0x4F + (0x9A - 0x4F) * t), b = static_cast<uint32_t>(0x9A + (0x4C - 0x9A) * t);
+        vinco::draw::fill({vhhub::fx(i * step), vhhub::fy(y - 2), vhhub::fx(step + 0.5f), vhhub::fy(2)}, 0xFF0000FFu | (g << 16) | (b << 8));
+    }
+}
 
 // ---------------------------------------------------------------- small widgets
 inline void kicker(const std::string& s, float x, float y, uint32_t c = kDimText) { T(upper(s), x, y, 11.f, c); }
 template <class Text>
 inline void chipAt(float x, float y, float h, uint32_t c, const Text& s, float px = 11.f) {
     const float w = textW(s, px, true) + 22.f;
+    if (vhtheme::modern()) {  // the plate of the mod manager: the colour around it, the word itself easy to read
+        softR({x, y, w, h}, alpha(c, 0x24), kRadControl);
+        softFrame({x, y, w, h}, alpha(c, 0x90), kRadControl);
+        TC(s, x + w / 2, y, h, px, kText, 1);
+        return;
+    }
     softR({x, y, w, h}, alpha(c, 0x2E), kRadControl);
     TC(s, x + w / 2, y, h, px, c, 1);
 }
@@ -129,6 +162,18 @@ inline void button(const Rect& r, const vhlang::Shown& label, int style, float p
     const auto TC = [&](const vhlang::Shown& s, float x, float y, float h, float size, uint32_t c, int align) {
         TCin(s, x, y, h, size, r.w - 10.f, c, align);  // the label never leaves the button
     };
+    if (vhtheme::modern()) {
+        const bool hot = vhdeck::over(r);
+        uint32_t ink = kText;
+        switch (style) {
+            case kPrimary: vhdeck::action(r, hot), ink = vhdeck::actionInk(); break;
+            case kLocked: softR(r, alpha(kAmber, 0x1C), kRadControl), softFrame(r, alpha(kAmber, 0x70), kRadControl), ink = kAmber; break;
+            case kDanger: softR(r, alpha(kRed, hot ? 0x48 : 0x2C), kRadControl), softFrame(r, alpha(kRed, 0xC0), kRadControl); break;
+            case kOutline: vhdeck::plate(r, vhdeck::kGlassAlt, hot ? vhdeck::kGlow : vhdeck::kEdge, kRadControl); break;
+            default: vhdeck::plate(r, vhdeck::kGlassAlt, alpha(vhdeck::kEdge, hot ? 0xFF : 0x90), kRadControl), ink = kSoft; break;
+        }
+        return TC(label, r.x + r.w / 2, r.y, r.h, px, ink, 1);
+    }
     switch (style) {
         case kPrimary: softR(r, kMint, kRadControl); TC(label, r.x + r.w / 2, r.y, r.h, px, kInk, 1); break;
         case kOutline:
@@ -147,8 +192,14 @@ inline void button(const Rect& r, const vhlang::Shown& label, int style, float p
     }
 }
 inline void button(const Rect& r, const std::string& label, int style, float px = 13.f) { button(r, vhlang::shown(label), style, px); }
+inline void closeBox(const Rect& r) {  // closes what it stands in
+    if (!vhtheme::modern()) return button(r, "X", kQuiet, 15);
+    vhdeck::box(r, vhdeck::over(r));
+    vhdeck::sign(vhdeck::S_CROSS, r.x + r.w / 2, r.y + r.h / 2, 18, kText, 2.2f);
+}
 // Four small squares: the workspace launcher icon.
 inline void launcherIcon(float x, float y, float s, uint32_t c) {
+    if (vhtheme::modern()) return vhdeck::sign(vhdeck::S_GRID, x + s / 2, y + s / 2, s, c);
     const float g = s * 0.16f, q = (s - g) / 2;
     R(x, y, q, q, c);
     R(x + q + g, y, q, q, c);
@@ -159,6 +210,7 @@ inline void launcherIcon(float x, float y, float s, uint32_t c) {
 // ---------------------------------------------------------------- frame: backdrop, header, sidebar, footer
 struct HitKinds {
     int group = 0, pageTab = 0, logger = 0, launcher = 0, search = 0, labs = 0, mini = 0, studio = 0;
+    int close = 0;  // closes the menu; Modern has a cross for it
 };
 
 // The hints of a foot line (key, what it does), their middle on CY. Which ones have room in the chosen language, and where, is
@@ -184,8 +236,11 @@ struct FrameView {
     bool labsOn = false;
     int labsActive = 0, labRows = 0;
     std::vector<std::pair<std::string, std::string>> hints;  // footer: key, label
+    std::string openKey = "F4";  // the first key that opens and closes the menu
     const char* const* captions = nullptr;  // menu redesign (2026-12-19): caption above a group ("Play", ...), may be ""
     float pulse = 1.f;                      // logger dot brightness while the logger runs (0.35 .. 1)
+    std::vector<int> signs;                 // Modern: the sign of each group (vhdeck::Sign)
+    int active = 0, pinned = 0;             // Modern, the overview: switches on beyond the defaults, rows pinned to Home
 };
 // Sidebar group button i with the captions above it (they push the groups below them down).
 inline Rect groupRectWith(const FrameView& v, int i) {
@@ -197,19 +252,100 @@ inline Rect groupRectWith(const FrameView& v, int i) {
     return r;
 }
 
+// ---------------------------------------------------------------- the look Modern: the frame of the mod manager around every page
+// The groups are the slanted tabs, the pages of the open one stand in the column on the left, under the overview; what used to be buttons
+// in the header (quick switch, studio, mini bar, logger) stands below them. The column in the middle and the one on the right keep their
+// places, so every page fits both frames.
+namespace deck {
+constexpr Rect kColumn{24.f, kPanelY, kSidebarW - 16.f, kPanelH};
+constexpr float kTabsX = 330.f, kTabsRoom = 1478.f, kPagesTop = kPanelY + 128.f, kPagePitch = 42.f;
+inline Rect search() { return {1188, 122, 700, 46}; }
+inline Rect number(int i) { return {kColumn.x + 10 + i * (kColumn.w - 20) / 2, kColumn.y + 42, (kColumn.w - 20) / 2, 58}; }
+inline Rect labs() { return {kColumn.x + 10, kColumn.y + kColumn.h - 96, kColumn.w - 20, 86}; }
+constexpr int kTools = 4;  // quick switch, studio, mini bar, logger
+inline Rect tool(int i) { return {kColumn.x + 10, labs().y - 14 - (kTools - i) * 38.f, kColumn.w - 20, 35}; }
+inline Rect page(int i, int count) {  // the pages end above the heading of the tools
+    const float room = tool(0).y - 36 - (kPagesTop + 26), pitch = std::min(kPagePitch, room / std::max(1, count));
+    return {kColumn.x + 10, kPagesTop + 26 + i * pitch, kColumn.w - 20, pitch - 4};
+}
+inline void rule(float y) { hairline(kColumn.x + 16, y, kColumn.w - 32, 1, alpha(vhdeck::kEdge, 0x90)); }
+inline void entryRow(const Rect& r, int sign, const std::string& name, const std::string& right, bool on, uint32_t rightColour) {
+    vhdeck::entry(r, on, vhdeck::over(r));
+    vhdeck::sign(sign, r.x + 20, r.y + r.h / 2, 17, on ? vhdeck::kGlow : kSoft, 1.8f);
+    const float end = r.x + r.w - 12 - (right.empty() ? 0.f : textW(right, 13) + 8);
+    TCin(name, r.x + 40, r.y, r.h, 14, end - r.x - 40, on ? kText : kSoft, 0);
+    if (!right.empty()) TC(right, r.x + r.w - 12, r.y, r.h, 13, rightColour, 2);
+}
 inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
+    using namespace vhdeck;
+    vhdeck::ground();
+    wordmark(kBrandName, upper(kBrandTagline), kTabsX - 54 - 14);
+    if (v.groups && !v.signs.empty())
+        slantTabs(*v.groups, v.signs.data(), static_cast<int>(v.signs.size()), v.activeGroup, kTabsX, kTabsRoom, true, {15.f, 21.f, 28.f, 46.f, 14.f},
+                  [&](const Rect& r, int i) { hit(onHit, r, k.group, i); });
+    if (k.close) {
+        closeButton();
+        hit(onHit, kCloseButton, k.close, 0);
+    }
+    // the search over everything
+    const Rect sf = search();
+    const std::string kKeep = "ENTER keep  \xC2\xB7  ESC clear";
+    plate(sf, kGlassAlt, v.searchActive || over(sf) ? kGlow : kEdge, kRadField);
+    sign(S_SEARCH, sf.x + 26, sf.y + sf.h / 2, 20, v.searchActive ? kGlow : kSoft);
+    if (v.searchText.empty() && !v.searchActive) TCin(std::string("Search in ") + kBrandName + "...   (click or NUM /)", sf.x + 50, sf.y, sf.h, 15, sf.w - 64, kMuted, 0);
+    else TC(typedText(v.searchText, 15, sf.w - 64 - (v.searchActive ? textW(kKeep, 12) + 16 : 0), v.searchActive && v.caret), sf.x + 50, sf.y, sf.h, 15, kText);
+    if (v.searchActive) TC(kKeep, sf.x + sf.w - 14, sf.y, sf.h, 12, kMuted, 2);
+    hit(onHit, sf, k.search, 0);
+    TC(v.build, kContentR, 176, 24, 12.5f, kDimText, 2);
+    // the column: overview, then the pages (drawPageHeader), the tools, Labs
+    panel(kColumn);
+    T("Overview", kColumn.x + 16, kColumn.y + 12, 17, kText);
+    const int numbers[2] = {v.active, v.pinned};
+    static const char* const kWords[2] = {"switched on", "pinned"};
+    for (int i = 0; i < 2; ++i) {
+        const Rect r = number(i);
+        if (over(r)) softR(r, alpha(kGlow, 0x12), kRadField);
+        TC(std::to_string(numbers[i]), r.x + r.w / 2, r.y, 36, 26, numbers[i] ? kGlow : kSoft, 1);
+        TCin(kWords[i], r.x + r.w / 2, r.y + 34, 20, 12.5f, r.w - 6, kSoft, 1);
+        if (i) hairline(r.x, r.y + 8, 1, 42, alpha(kEdge, 0x90));
+        hit(onHit, r, k.group, 0);  // both stand on Home
+    }
+    rule(kColumn.y + 112);
+    rule(tool(0).y - 34);
+    T("Tools", kColumn.x + 16, tool(0).y - 26, 14, kText);
+    entryRow(tool(0), S_GRID, "Quick switch", "", false, kMuted), hit(onHit, tool(0), k.launcher, 0);
+    if (k.studio) entryRow(tool(1), S_WRENCH, "Studio", "", false, kMuted), hit(onHit, tool(1), k.studio, 0);
+    if (k.mini) entryRow(tool(2), S_LIST, "Mini bar", "", false, kMuted), hit(onHit, tool(2), k.mini, 0);
+    const uint32_t lamp = v.loggerState == 0 ? kAmber : v.loggerState == 2 ? kGreen : kMuted;
+    const Rect lg = tool(3);
+    entryRow(lg, S_SCREEN, "Logger", v.loggerState == 0 ? "N/A" : v.loggerState == 2 ? "ON" : "OFF", false, lamp);
+    hit(onHit, lg, k.logger, 0);
+    const Rect lb = labs();
+    softR(lb, alpha(kAmber, v.labsOn ? 0x1C : 0x0A), kRadField);
+    softFrame(lb, v.labsOn || over(lb) ? alpha(kAmber, 0x90) : alpha(kEdge, 0xC0), kRadField);
+    sign(S_FLASK, lb.x + 20, lb.y + 21, 17, v.labsOn ? kAmber : kSoft, 1.8f);
+    TC("Labs", lb.x + 40, lb.y + 8, 26, 14, kText);
+    const std::string state = v.labsOn ? "ON" : "OFF";
+    TC(state, lb.x + lb.w - 12, lb.y + 8, 26, 13, v.labsOn ? kAmber : kMuted, 2);
+    TCin(!v.labsOn ? "ALL SAFE" : v.labsActive > 0 ? std::to_string(v.labsActive) + " ACTIVE" : "UNLOCKED", lb.x + 12, lb.y + 36, 22, 14, lb.w - 24, v.labsOn ? kAmber : kGreen, 0);
+    TCin(std::to_string(v.labRows) + (v.labsOn ? " lab rows unlocked" : " lab rows locked"), lb.x + 12, lb.y + 58, 20, 12, lb.w - 24, kMuted, 0);
+    hit(onHit, lb, k.labs, 0);
+    // the foot
+    foot(kFooterY);
+    const float cy = kFooterY + (kRefH - kFooterY) / 2;
+    const float words = textW("CLOSE MENU", 12.5f, true), keyW = std::max(34.f, textW(v.openKey, 12.5f, true) + 18);
+    footerHints(v.hints, {kColumn.x + 10, kContentR - words - 10 - keyW - 16}, cy);
+    closeKey(v.openKey, kContentR, cy);
+}
+}  // namespace deck
+
+inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
+    if (vhtheme::modern()) return deck::drawFrame(v, k, onHit);
     R(0, 0, kRefW, kRefH, kBack);
     // Header.
     R(0, 0, kRefW, kHeaderH, kTop);
-    R(0, kHeaderH - 1, kRefW, 1, kLine);
-    if (vhtheme::studio()) {  // the brand stripe: sunset pink to orange, 48 steps (the overlay has no gradient)
-        const float step = kRefW / 48.f;
-        for (int i = 0; i < 48; ++i) {
-            const float t = i / 47.f;
-            const uint32_t g = static_cast<uint32_t>(0x4F + (0x9A - 0x4F) * t), b = static_cast<uint32_t>(0x9A + (0x4C - 0x9A) * t);
-            vinco::draw::fill({vhhub::fx(i * step), vhhub::fy(kHeaderH - 2), vhhub::fx(step + 0.5f), vhhub::fy(2)}, 0xFF0000FFu | (g << 16) | (b << 8));
-        }
-    }
+    hairline(0, kHeaderH - 1, kRefW, 1, kLine);
+    if (vhtheme::studio()) brandStripe(kHeaderH);  // sunset pink to orange
     // Brand (2026-12-11): VINCØ, mod menu and mod loader. With the logo image the menu draws it into
     // brandLogoRect(); without it (file missing, tests) the mint chip stands in.
     if (!v.logo) {
@@ -218,7 +354,7 @@ inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
     }
     TC(kBrandName, v.logo ? 92.f : 60.f, 4, 44, 22, kText);
     TCin(kBrandTagline, 20, 50, 16, 10.5f, kSidebarW - 32, kMuted, 0);
-    R(kSidebarW, 0, 1, kHeaderH, kLine);
+    hairline(kSidebarW, 0, 1, kHeaderH, kLine);
     const Rect lb = launcherButton();
     softR(lb, kCardAlt, kRadControl);
     launcherIcon(lb.x + 12, lb.y + 12, 20, kMint);
@@ -254,12 +390,12 @@ inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
         TCin("STUDIO  \xE2\x80\xBA", st.x + st.w / 2, st.y, st.h, 12.5f, st.w - 10, kMint);
         hit(onHit, st, k.studio, 0);
     }
-    R(1652, 18, 1, 40, kLine);
+    hairline(1652, 18, 1, 40, kLine);
     TCin(v.build, kRefW - 24, 0, kHeaderH, 12.5f, kRefW - 24 - 1664, kMuted, 2);
 
     // Sidebar.
     R(0, kHeaderH, kSidebarW, kRefH - kHeaderH, kSidebar);
-    R(kSidebarW - 1, kHeaderH, 1, kRefH - kHeaderH, kLine);
+    hairline(kSidebarW - 1, kHeaderH, 1, kRefH - kHeaderH, kLine);
     kicker(v.captions && v.captions[0] ? v.captions[0] : "Main navigation", 24, 96);
     if (v.groups) {
         for (size_t i = 0; i < v.groups->size(); ++i) {
@@ -296,12 +432,13 @@ inline void drawFrame(const FrameView& v, const HitKinds& k, HitFn onHit) {
 
     // Footer: key hints left, F4 right.
     R(kSidebarW, kFooterY, kRefW - kSidebarW, kRefH - kFooterY, kTop);
-    R(kSidebarW, kFooterY, kRefW - kSidebarW, 1, kLine);
+    hairline(kSidebarW, kFooterY, kRefW - kSidebarW, 1, kLine);
     const float cy = kFooterY + (kRefH - kFooterY) / 2;
     const float f4 = kRefW - 24 - textW("CLOSE MENU", 12.5f, true);
-    footerHints(v.hints, {kContentX, f4 - 44 - 16}, cy);
-    softR({f4 - 44, cy - 13, 34, 26}, 0x222B38FF, 5);
-    TC("F4", f4 - 27, cy - 13, 26, 12.5f, kMint, 1);
+    const float keyW = std::max(34.f, textW(v.openKey.c_str(), 12.5f, true) + 18);
+    footerHints(v.hints, {kContentX, f4 - 10 - keyW - 16}, cy);
+    softR({f4 - 10 - keyW, cy - 13, keyW, 26}, 0x222B38FF, 5);
+    TC(v.openKey.c_str(), f4 - 10 - keyW / 2, cy - 13, 26, 12.5f, kMint, 1);
     TC("CLOSE MENU", f4, cy - 13, 26, 12.5f, kText);
 }
 
@@ -311,6 +448,8 @@ struct PageHeader {
     std::vector<std::string> tabs;
     std::vector<int> tabArgs;
     int activeTab = -1;
+    std::string group;                // Modern: the heading above the pages of the group,
+    std::vector<int> signs, counts;   // their signs, and how many functions each has (-1: not told)
 };
 inline Rect tabRect(const std::vector<std::string>& tabs, int index) {
     const float px = vhtheme::studio() ? 12.5f : 11.5f;  // as large as drawPageHeader writes them
@@ -319,9 +458,23 @@ inline Rect tabRect(const std::vector<std::string>& tabs, int index) {
     return {x, kTabsY, textW(upper(tabs[static_cast<size_t>(index)]), px, true) + 30.f, kTabsH};
 }
 inline void drawPageHeader(const PageHeader& h, HitFn onHit, int tabKind) {
+    if (vhtheme::modern()) {  // the title over the columns, the pages of the group in the one on the left
+        T(cutTo(h.title, 28, deck::search().x - 60), 28, 120, 28, kText);
+        TCin(h.subtitle, 28, 174, 24, 14, 1480, kSoft, 0);
+        TCin(h.group, deck::kColumn.x + 16, deck::kPagesTop - 2, 22, 14, deck::kColumn.w - 32, kText, 0);
+        const int count = static_cast<int>(h.tabs.size());
+        for (int i = 0; i < count; ++i) {
+            const size_t at = static_cast<size_t>(i);
+            const Rect r = deck::page(i, count);
+            deck::entryRow(r, at < h.signs.size() ? h.signs[at] : vhdeck::S_LIST, h.tabs[at], at < h.counts.size() && h.counts[at] >= 0 ? std::to_string(h.counts[at]) : "",
+                           i == h.activeTab, i == h.activeTab ? kText : kMuted);
+            if (at < h.tabArgs.size()) hit(onHit, r, tabKind, h.tabArgs[at]);
+        }
+        return;
+    }
     T(h.title, kContentX, kTitleY, 30, kText);
     T(h.subtitle, kContentX, kSubtitleY, 14, kMuted);
-    if (vhtheme::studio() && !h.tabs.empty()) R(kContentX, kTabsY + kTabsH + 3, kContentW, 1, kLine);  // the tab strip's line
+    if (vhtheme::studio() && !h.tabs.empty()) hairline(kContentX, kTabsY + kTabsH + 3, kContentW, 1, kLine);  // the tab strip's line
     for (size_t i = 0; i < h.tabs.size(); ++i) {
         const Rect r = tabRect(h.tabs, static_cast<int>(i));
         const bool on = static_cast<int>(i) == h.activeTab;
@@ -368,11 +521,12 @@ inline Rect rowControlRect(const Rect& row, int kind, bool info = false) {
 inline void drawRow(const Rect& r, const RowView& v) {
     if (v.header) {  // section heading (round 20): caption in the accent colour on a hairline
         T(upper(v.label), r.x + 4, r.y + r.h - 24, 12.f, kMint);
-        R(r.x + 4 + textW(upper(v.label), 12.f, true) + 14, r.y + r.h - 17, r.w - textW(upper(v.label), 12.f, true) - 22, 1, kLine);
+        hairline(r.x + 4 + textW(upper(v.label), 12.f, true) + 14, r.y + r.h - 17, r.w - textW(upper(v.label), 12.f, true) - 22, 1, kLine);
         return;
     }
-    softR(r, v.selected ? kSelected : kCardAlt, kRadControl);
-    if (v.selected) {  // active row: soft mint outline and a rounded accent bar on the left
+    if (vhtheme::modern()) vhdeck::field(r, v.selected, vhdeck::over(r), kRadCard);
+    else softR(r, v.selected ? kSelected : kCardAlt, kRadControl);
+    if (v.selected && !vhtheme::modern()) {  // active row: soft mint outline and a rounded accent bar on the left
         softFrame(r, alpha(kMint, 0x50), kRadControl);
         softR({r.x, r.y + 10, 4, r.h - 20}, kMint, 2);
     }
@@ -396,6 +550,10 @@ inline void drawRow(const Rect& r, const RowView& v) {
     const float cy = c.y + c.h / 2;
     switch (v.kind) {
         case 1:
+            if (vhtheme::modern()) {
+                vhdeck::pill(c.x + c.w, cy, v.on ? "On" : "Off", v.on ? kGreen : kMuted, v.on, v.on, v.disabled);
+                break;
+            }
             TC(v.on ? "ON" : "OFF", c.x + 4, c.y, c.h, 12, v.on ? kMint : kMuted);
             vhhub::switchGraphic(c.x + c.w, cy, v.on, !v.disabled);
             break;
@@ -470,7 +628,7 @@ inline void drawScrollBar(int first, int shown, int count, HitFn onHit = nullptr
 }
 inline void drawListPanel(const std::string& kick, const std::string& footer) {
     const Rect p = listPanel();
-    softR(p, kCard, kRadCard);
+    panelBox(p);
     kicker(kick, p.x + 18, p.y + 16, kMint);
     T(footer, p.x + 18, p.y + p.h - 32, 11.5f, kDimText);
 }
@@ -506,8 +664,8 @@ inline float inspectorChips(const Rect& r, float y, const InspectorView& v) {
     return y + 26;
 }
 inline void drawInspector(const Rect& r, const InspectorView& v) {
-    softR(r, kCard, kRadCard);
-    R(r.x + kRadCard, r.y, r.w - 2 * kRadCard, 3, kMint);  // accent line, clear of the round corners
+    panelBox(r);
+    if (!vhtheme::modern()) R(r.x + kRadCard, r.y, r.w - 2 * kRadCard, 3, kMint);  // accent line, clear of the round corners
     const float x = r.x + 24;
     const size_t chars22 = static_cast<size_t>((r.w - 48) / (22 * 0.52f));
     const size_t chars14 = static_cast<size_t>((r.w - 48) / (14 * 0.50f));
@@ -519,7 +677,7 @@ inline void drawInspector(const Rect& r, const InspectorView& v) {
         y += 30;
     }
     y = inspectorChips(r, y + 6, v) + 18;
-    R(x, y, r.w - 48, 1, kLine);
+    hairline(x, y, r.w - 48, 1, kLine);
     y += 18;
     if (!v.value.empty()) {
         kicker("Current value", x, y);
@@ -562,8 +720,9 @@ inline void drawInspector(const Rect& r, const InspectorView& v) {
         y += 20;
     }
     if (!v.footer.empty()) {
-        R(x, r.y + r.h - 48, r.w - 48, 1, kLine);
-        T(v.footer, x, r.y + r.h - 34, 11.5f, kDimText);
+        const bool modern = vhtheme::modern();  // there the line is above the button of the search as well
+        hairline(x, r.y + r.h - (modern ? 78 : 48), r.w - 48, 1, kLine);
+        T(v.footer, x, r.y + r.h - (modern ? 52 : 34), 11.5f, kDimText);
     }
 }
 
@@ -615,7 +774,7 @@ struct Metric {
 };
 inline void focusRing(const Rect& r, float radius = kRadCard) { softRing(r, kMint, radius); }
 inline void drawMetric(const Rect& r, const Metric& m, bool focused) {
-    softR(r, kCard, kRadCard);
+    panelBox(r);
     softR({r.x, r.y + 14, 4, r.h - 28}, m.accent, 2);
     kicker(m.label, r.x + 18, r.y + 14, kDimText);
     T(cutTo(m.value, 22, r.w - 36), r.x + 18, r.y + 36, 22, kText);
@@ -632,7 +791,7 @@ inline void drawToggleTile(const Rect& r, const std::string& title, const std::s
 }
 inline void drawQuickTile(const Rect& r, const std::string& badge, const std::string& title, const std::string& sub,
                           bool focused) {
-    softR(r, kCard, kRadCard);
+    panelBox(r);
     const Rect b{r.x + 16, r.y + (r.h - 48) / 2, 48, 48};
     softR(b, alpha(kMint, 0x1E), kRadCard);
     TC(badge, b.x + b.w / 2, b.y, b.h, badge.size() > 2 ? 13.f : 17.f, kMint, 1);
@@ -644,7 +803,7 @@ struct ActivityLine {
     std::string stamp, text;
 };
 inline void drawActivity(const Rect& r, const std::vector<ActivityLine>& lines) {
-    softR(r, kCard, kRadCard);
+    panelBox(r);
     kicker("Recent activity", r.x + 18, r.y + 16, kMint);
     if (lines.empty()) {
         T("No actions yet in this session. Results of actions and toggles appear here.", r.x + 18, r.y + 46, 13, kMuted);
@@ -664,7 +823,7 @@ inline Rect previewOpenButton() { return {kContentX + 48, kPanelY + 300, 300, 50
 inline void drawWorkspacePreview(const std::string& title, const std::string& desc, const std::vector<std::string>& facts,
                                  HitFn onHit, int openKind, int openArg) {
     const Rect p = contentPanel();
-    softR(p, kCard, kRadCard);
+    panelBox(p);
     kicker("Workspace", p.x + 48, p.y + 48, kMint);
     T(title, p.x + 48, p.y + 74, 28, kText);
     float y = p.y + 124;
@@ -678,7 +837,8 @@ inline void drawWorkspacePreview(const std::string& title, const std::string& de
     T("ENTER / NUM 5 opens it  \xC2\xB7  NUM * opens all workspaces", b.x, b.y + b.h + 16, 12, kDimText);
     // Right half: what the workspace shows.
     const Rect side{p.x + p.w * 0.52f, p.y + 48, p.w * 0.48f - 48, p.h - 96};
-    softR(side, kCardAlt, kRadCard);
+    if (vhtheme::modern()) vhdeck::field(side, false, false);
+    else softR(side, kCardAlt, kRadCard);
     kicker("Workspace preview", side.x + 20, side.y + 18, kDimText);
     float fy = side.y + 50;
     for (const auto& f : facts) {
@@ -704,22 +864,22 @@ inline void drawWorkspaceHub(const std::vector<HubTile>& tiles, int focus, HitFn
     hit(onHit, {0, 0, kRefW, kRefH}, backdropKind, -1);
     R(0, 0, kRefW, kRefH, 0x030509C8);
     const Rect w = kHubWindow;
-    softR(w, 0x0E1520FF, kRadWindow);
-    softFrame(w, kLine, kRadWindow);
-    R(w.x + kRadWindow, w.y + 1, w.w - 2 * kRadWindow, 2, kMint);  // accent line, kept clear of the corners
+    softR(w, 0x0E1520FF, vhtheme::modern() ? vhdeck::kRadPanel : kRadWindow);
+    softFrame(w, kLine, vhtheme::modern() ? vhdeck::kRadPanel : kRadWindow);
+    if (!vhtheme::modern()) R(w.x + kRadWindow, w.y + 1, w.w - 2 * kRadWindow, 2, kMint);  // accent line, kept clear of the corners
     launcherIcon(w.x + 36, w.y + 30, 24, kMint);
     T("Quick switch", w.x + 76, w.y + 24, 26, kText);
     T("The five catalogues and the research tools. They open in the content area, the menu stays around them.",
       w.x + 76, w.y + 64, 13.5f, kMuted);
     const Rect cb = hubCloseButton();
-    button(cb, "X", kQuiet, 15);
+    closeBox(cb);
     hit(onHit, cb, closeKind, 0);
     for (size_t i = 0; i < tiles.size(); ++i) {
         const Rect r = hubTileRect(static_cast<int>(i));
         const HubTile& t = tiles[i];
         const bool on = static_cast<int>(i) == focus;
-        softR(r, on ? kSelected : kCard, kRadCard);
-        R(r.x + kRadCard, r.y, r.w - 2 * kRadCard, 3, t.accent);
+        cardBox(r, on);
+        if (!vhtheme::modern()) R(r.x + kRadCard, r.y, r.w - 2 * kRadCard, 3, t.accent);
         const Rect b{r.x + 22, r.y + 26, 56, 56};
         softR(b, alpha(t.accent, 0x22), kRadCard);
         TC(t.badge, b.x + b.w / 2, b.y, b.h, 17, t.accent, 1);
@@ -731,7 +891,7 @@ inline void drawWorkspaceHub(const std::vector<HubTile>& tiles, int focus, HitFn
             y += 21;
         }
         T("OPEN  \xE2\x80\xBA", r.x + r.w - 22, r.y + r.h - 36, 12.5f, on ? kMint : kMuted, 2);
-        if (on) focusRing(r);
+        if (on && !vhtheme::modern()) focusRing(r);
         hit(onHit, r, tileKind, static_cast<int>(i));
     }
     T("CLICK a tile  \xC2\xB7  NUM 4/6/8/2 move  \xC2\xB7  NUM 5 open  \xC2\xB7  ESC / NUM * close", w.x + 46,
@@ -746,10 +906,11 @@ constexpr float kWsTitleH = 60.f, kWsFooterH = 0.f;
 inline Rect workspaceBody() {
     return {kWorkspace.x, kWorkspace.y + kWsTitleH, kWorkspace.w, kWorkspace.h - kWsTitleH - kWsFooterH};
 }
-inline Rect workspaceSearch() { return {kWorkspace.x + kWorkspace.w - 576, kWorkspace.y + 8, 500, 44}; }
-inline Rect workspaceClose() { return {kWorkspace.x + kWorkspace.w - 56, kWorkspace.y + 8, 44, 44}; }
-inline Rect workspaceBack() { return {kWorkspace.x + 64, kWorkspace.y + 8, 44, 44}; }
-inline Rect workspaceLauncher() { return {kWorkspace.x + 12, kWorkspace.y + 8, 44, 44}; }
+inline float workspaceTop() { return kWorkspace.y + (vhtheme::modern() ? 12.f : 8.f); }  // Modern: the panel starts as high as the column beside it
+inline Rect workspaceSearch() { return {kWorkspace.x + kWorkspace.w - 576, workspaceTop(), 500, 44}; }
+inline Rect workspaceClose() { return {kWorkspace.x + kWorkspace.w - 56, workspaceTop(), 44, 44}; }
+inline Rect workspaceBack() { return {kWorkspace.x + 64, workspaceTop(), 44, 44}; }
+inline Rect workspaceLauncher() { return {kWorkspace.x + 12, workspaceTop(), 44, 44}; }
 struct WorkspaceKinds {
     int close = 0, search = 0, launcher = 0, backdrop = 0;
 };
@@ -762,31 +923,38 @@ struct WorkspaceView {
 inline void drawWorkspaceFrame(const WorkspaceView& v, const WorkspaceKinds& k, HitFn onHit) {
     const Rect w = kWorkspace;
     hit(onHit, w, k.backdrop, -1);  // clicks inside the workspace never reach the page under it
-    softR(w, kTop, kRadWindow);
-    R(w.x, w.y + kWsTitleH, w.w, w.h - kWsTitleH, 0x0E1520FF);
-    softFrame(w, kLine, kRadWindow);
-    R(w.x + 1, w.y + kWsTitleH - 1, w.w - 2, 1, kLine);
+    if (vhtheme::modern()) vhdeck::panel({w.x, kPanelY, w.w, kPanelBottom - kPanelY});
+    else {
+        softR(w, kTop, kRadWindow);
+        R(w.x, w.y + kWsTitleH, w.w, w.h - kWsTitleH, 0x0E1520FF);
+        softFrame(w, kLine, kRadWindow);
+    }
+    hairline(w.x + 1, w.y + kWsTitleH - 1, w.w - 2, 1, kLine);
     const Rect lb = workspaceLauncher();
-    softR(lb, kCardAlt, kRadControl);
+    if (vhtheme::modern()) vhdeck::box(lb, vhdeck::over(lb));
+    else softR(lb, kCardAlt, kRadControl);
     launcherIcon(lb.x + 12, lb.y + 12, 20, kMint);
     hit(onHit, lb, k.launcher, 0);
     const Rect bb = workspaceBack();
     button(bb, "\xE2\x80\xB9", kQuiet, 22);
     hit(onHit, bb, k.close, 0);
-    TC(upper(v.title), w.x + 124, w.y + 8, 22, 15, kText);
-    TC(cutTo(v.subtitle, 12, (v.search ? workspaceSearch() : workspaceClose()).x - w.x - 124 - 14), w.x + 124, w.y + 30, 22, 12, kMuted);
+    TC(upper(v.title), w.x + 124, workspaceTop(), 22, 15, kText);
+    TC(cutTo(v.subtitle, 12, (v.search ? workspaceSearch() : workspaceClose()).x - w.x - 124 - 14), w.x + 124, workspaceTop() + 22, 22, 12, kMuted);
     if (v.search) {
         const Rect s = workspaceSearch();
-        softR(s, v.searchActive ? kSelected : kCard, kRadControl);
-        softFrame(s, v.searchActive ? kMint : kLine, kRadControl);
+        if (vhtheme::modern()) vhdeck::plate(s, vhdeck::kGlassAlt, v.searchActive || vhdeck::over(s) ? vhdeck::kGlow : vhdeck::kEdge, vhdeck::kRadField);
+        else {
+            softR(s, v.searchActive ? kSelected : kCard, kRadControl);
+            softFrame(s, v.searchActive ? kMint : kLine, kRadControl);
+        }
         if (v.searchText.empty() && !v.searchActive)
-            TC(v.searchHint, s.x + 18, s.y, s.h, 14, kDimText);
+            TCin(v.searchHint, s.x + 18, s.y, s.h, 14, s.w - 28, kDimText, 0);
         else
             TC(typedText(v.searchText, 14, s.w - 32, v.searchActive && v.caret), s.x + 18, s.y, s.h, 14, kText);
         hit(onHit, s, k.search, 0);
     }
     const Rect cb = workspaceClose();
-    button(cb, "X", kQuiet, 15);
+    closeBox(cb);
     hit(onHit, cb, k.close, 0);
 }
 
@@ -804,8 +972,8 @@ inline Rect categoryColumn() {
 }
 inline void drawCategories(const std::vector<Category>& cats, HitFn onHit) {
     const Rect c = categoryColumn();
-    R(c, kSidebar);
-    R(c.x + c.w - 1, c.y, 1, c.h, kLine);
+    if (!vhtheme::modern()) R(c, kSidebar);
+    hairline(c.x + c.w - 1, c.y, 1, c.h, kLine);
     // Long lists (Clothing Library, 30+ categories) shrink the rows so every entry fits; short lists keep 46 px.
     int headers = 0, entries = 0;
     for (const auto& cat : cats) (cat.kind == 0 ? headers : entries)++;
@@ -819,10 +987,12 @@ inline void drawCategories(const std::vector<Category>& cats, HitFn onHit) {
             continue;
         }
         const Rect r{c.x + 10, y, c.w - 20, rowH};
-        if (cat.active) softR(r, kMint, kRadControl);
+        const uint32_t lit = vhtheme::modern() ? kText : kInk;
+        if (vhtheme::modern()) vhdeck::entry(r, cat.active, vhdeck::over(r));
+        else if (cat.active) softR(r, kMint, kRadControl);
         const float end = r.x + r.w - (cat.count.empty() ? 10.f : 14.f + textW(cat.count, font - 0.5f) + 8.f);  // the row, or its number
-        TCin(upper(cat.label), r.x + 18, r.y, r.h, font, end - r.x - 18, cat.active ? kInk : kSoft, 0);
-        if (!cat.count.empty()) TC(cat.count, r.x + r.w - 14, r.y, r.h, font - 0.5f, cat.active ? kInk : kDimText, 2);
+        TCin(upper(cat.label), r.x + 18, r.y, r.h, font, end - r.x - 18, cat.active ? lit : kSoft, 0);
+        if (!cat.count.empty()) TC(cat.count, r.x + r.w - 14, r.y, r.h, font - 0.5f, cat.active ? lit : kDimText, 2);
         hit(onHit, r, cat.kind, cat.arg);
         y += pitch;
     }
@@ -856,8 +1026,8 @@ struct CardView {
 };
 // Card background and text; the menu then draws the image into cardImageRect and the badge on top.
 inline void drawCard(const Rect& r, const CardView& v) {
-    softR(r, v.selected ? kSelected : kCard, kRadCard);
-    if (v.selected) {
+    cardBox(r, v.selected);
+    if (v.selected && !vhtheme::modern()) {
         softFrame(r, kMint, kRadCard);
         softFrame({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, kMint, kRadCard - 1);
     }
@@ -911,8 +1081,8 @@ inline Rect catalogButtonRect(int i) {
 }
 inline void drawCatalogInspector(const CatalogInspectorView& v, HitFn onHit) {
     const Rect c = catalogInspector();
-    R(c, kSidebar);
-    R(c.x, c.y, 1, c.h, kLine);
+    if (!vhtheme::modern()) R(c, kSidebar);
+    hairline(c.x, c.y, 1, c.h, kLine);
     const Rect img = catalogImageRect();
     float y = img.y + img.h + 16;
     const size_t chars = static_cast<size_t>((c.w - 32) / (21 * 0.52f));
@@ -961,24 +1131,26 @@ inline void drawCatalogInspector(const CatalogInspectorView& v, HitFn onHit) {
 
 // ---------------------------------------------------------------- confirm dialog
 constexpr Rect kConfirmCard{560, 370, 800, 320};
-inline Rect confirmButton(int i) {  // 0 cancel, 1 confirm
-    return {kConfirmCard.x + kConfirmCard.w - 32 - (2 - i) * 196.f + 16, kConfirmCard.y + kConfirmCard.h - 32 - 50, 180, 50};
+inline Rect confirmButton(int i, int count = 2) {  // 0 cancel, 1 confirm, 2 yes for the whole session (only with three)
+    return {kConfirmCard.x + kConfirmCard.w - 32 - (count - i) * 196.f + 16, kConfirmCard.y + kConfirmCard.h - 32 - 50, 180, 50};
 }
 struct ConfirmView {
     std::string title, question, detail;
     std::string risk;  // non-empty: red warning lines between question and detail
     bool destructive = false;
-    int focus = 0;  // 0 cancel, 1 confirm
+    int focus = 0;  // 0 cancel, 1 confirm, 2 confirm for this session
+    std::string stays;  // non-empty: what stays in the save; then there are three buttons
 };
 inline void drawConfirm(const ConfirmView& v, HitFn onHit, int kind) {
     hit(onHit, {0, 0, kRefW, kRefH}, kind, -1);
     R(0, 0, kRefW, kRefH, 0x030509C8);
     const Rect c = kConfirmCard;
     const uint32_t accent = v.destructive ? kRed : kAmber;
-    softR(c, 0x111A26FF, kRadWindow);
-    softFrame(c, alpha(accent, 0xA0), kRadWindow);
-    R(c.x + kRadWindow, c.y + 1, c.w - 2 * kRadWindow, 2, accent);
-    kicker(!v.risk.empty()    ? "Warning - can change the rest of the game"
+    softR(c, 0x111A26FF, vhtheme::modern() ? vhdeck::kRadPanel : kRadWindow);
+    softFrame(c, alpha(accent, 0xA0), vhtheme::modern() ? vhdeck::kRadPanel : kRadWindow);
+    if (!vhtheme::modern()) R(c.x + kRadWindow, c.y + 1, c.w - 2 * kRadWindow, 2, accent);
+    kicker(!v.stays.empty()  ? "Save protection - this stays in your save"
+           : !v.risk.empty()    ? "Warning - can change the rest of the game"
            : v.destructive ? "Confirm - changes cannot be undone from the menu"
                            : "Confirm action",
            c.x + 32, c.y + 26, accent);
@@ -986,12 +1158,16 @@ inline void drawConfirm(const ConfirmView& v, HitFn onHit, int kind) {
     float y = c.y + 96;
     // The card holds about 134 px of text above the buttons: with a risk text the question gets 2 lines,
     // the risk 2 and the detail 1.
-    const bool risky = !v.risk.empty();
-    for (const auto& line : wrapText(v.question, 86, risky ? 2 : 3)) {
+    const bool risky = !v.risk.empty(), three = !v.stays.empty();
+    if (three) {
+        T(cutTo(v.stays, 14.5f, c.w - 64), c.x + 32, y, 14.5f, kText);
+        y += 25;
+    }
+    for (const auto& line : wrapText(v.question, 86, risky || three ? 2 : 3)) {
         T(line, c.x + 32, y, 14.5f, kSoft);
         y += 23;
     }
-    for (const auto& line : wrapText(v.risk, 92, 2)) {
+    for (const auto& line : wrapText(v.risk, 92, three ? 1 : 2)) {
         T(line, c.x + 32, y + 4, 12.5f, kRed);
         y += 20;
     }
@@ -999,14 +1175,15 @@ inline void drawConfirm(const ConfirmView& v, HitFn onHit, int kind) {
         T(line, c.x + 32, y + 4, 12.5f, kMuted);
         y += 20;
     }
-    const char* labels[] = {"CANCEL", "CONFIRM"};
-    for (int i = 0; i < 2; ++i) {
-        const Rect b = confirmButton(i);
+    const char* labels[] = {"CANCEL", three ? "YES" : "CONFIRM", "YES, THIS SESSION"};
+    const int count = three ? 3 : 2;
+    for (int i = 0; i < count; ++i) {
+        const Rect b = confirmButton(i, count);
         button(b, labels[i], i == 0 ? kQuiet : v.destructive ? kDanger : kPrimary, 14);
         if (v.focus == i) focusRing(b, kRadControl);
         hit(onHit, b, kind, i);
     }
-    TC("NUM 4/6 choose  \xC2\xB7  NUM 5 press  \xC2\xB7  ESC cancel", c.x + 32, confirmButton(0).y, 50, 12, kDimText);
+    if (!three) TC("NUM 4/6 choose  \xC2\xB7  NUM 5 press  \xC2\xB7  ESC cancel", c.x + 32, confirmButton(0).y, 50, 12, kDimText);
 }
 
 }  // namespace vhui

@@ -54,9 +54,12 @@ private:
     std::atomic<int> chosen_{0};
     std::atomic<int64_t> chosenIn_{0};        // the frame the chosen thread was seen in last
     std::atomic<bool> ticking_{false};
+    std::atomic<bool> borrowed_{false};       // another thread carried on while the counter stood. It may be one that calls rarely and is never
+                                              // silent long enough to lose its place: once the counter runs, all are counted, it as well
     // The tallies. Their lock is only tried: a call that does not get it is not counted.
     std::atomic<bool> counting_{false};
     int threads_ = 0;
+    bool recount_ = false;                    // the count for borrowed_ has begun
     int64_t window_ = 0, countedIn_ = 0;      // the frames of the window so far; the frame somebody was counted in last
     int64_t silentSince_ = 0;                 // chosenIn_ when the window began: another value now means that the chosen thread was here meanwhile
     Tally tallies_[kMostThreads] = {};
@@ -65,6 +68,8 @@ private:
 // Start thread, after startNatives(): the detour of PLAYER_PED_ID, prepared and wished for the next commit. False: without it nothing of ours
 // can run, the log says why.
 bool prepareTicks();
+bool tickTaken();  // after prepareTicks said no: another program sits on the function our tick needs
+void prepareHeldWays();  // the same for the calls that only draw what is held; one that is refused is only missing
 bool ticksOn();    // after the commit
 void openTicks();  // start thread, the last step: from now on a call of the game may carry a tick. None does before, so no plugin has a turn while
                    // the others are still being started. startPlugins() waits only a few seconds for each to be loaded and started, so none can keep the ticks away
@@ -72,6 +77,7 @@ void openTicks();  // start thread, the last step: from now on a call of the gam
 enum class Way { kPlayerPed, kGameTimer };
 void mayTick(Way way);  // from both detours, in every call of a game script that wants an answer: runs a tick when the gate says so
 uint64_t sinceLastTick();  // ms, 0 before the first one
+int32_t frameNow();        // the number of the game's frame, on a script thread of the game
 
 // The game's frame counter without a native call: the number that the handler of GET_FRAME_COUNT gives back through one small function.
 // Null: that code looks different here, so the native has to be asked.

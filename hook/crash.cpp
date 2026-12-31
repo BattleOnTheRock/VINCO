@@ -13,6 +13,8 @@
 #include "inner.h"
 #include "log.h"
 
+extern "C" IMAGE_DOS_HEADER __ImageBase;  // where the hook itself lies, by the linker
+
 namespace vinco {
 namespace {
 
@@ -78,6 +80,57 @@ char g_doing[kPlaces][kDoing];  // the first one stays empty
 std::atomic<uint32_t> g_places{0};
 std::atomic<const char*> g_shown{g_doing[0]};
 
+// ---- the last steps, and how things stand ----------------------------------------------------------------------------------------------
+// A place is written like this: its number becomes kWriting, the words come, then its new number. A reader that finds the same number
+// before and after has read a whole one. A place somebody still writes is taken by nobody else: a thread that was halted in the middle
+// of its words would go on in those of the next one. That step is left out; nobody waits, also not in a crash.
+
+constexpr uint32_t kSteps = 64, kStepsShown = 30, kWriting = UINT32_MAX;
+struct Step {
+    std::atomic<uint32_t> number{0};
+    ULONGLONG at = 0;
+    char word[64] = "", shown[64] = "";
+};
+Step g_steps[kSteps];
+std::atomic<uint32_t> g_stepsDone{0};
+
+constexpr size_t kState = 3072;
+char g_states[4][kState];  // the first one stays empty
+std::atomic<uint32_t> g_stateTurns{0};
+std::atomic<const char*> g_state{g_states[0]};
+
+// Cut before a letter, not inside one; a line break would look like a line of the report.
+void copyLine(char* to, const char* from, size_t room) {
+    size_t length = from ? strnlen(from, room) : 0;
+    if (length == room)
+        for (--length; length && (static_cast<uint8_t>(from[length]) & 0xC0) == 0x80;) --length;
+    for (size_t i = 0; i < length; ++i) to[i] = static_cast<uint8_t>(from[i]) < 0x20 ? ' ' : from[i];
+    to[length] = 0;
+}
+
+void tellSteps(PlainText& out) {
+    const uint32_t last = g_stepsDone.load(std::memory_order_acquire);
+    const ULONGLONG now = GetTickCount64();
+    uint32_t whole[kStepsShown], found = 0;  // the newest ones that are written, newest first
+    for (uint32_t back = 0; back < kSteps && back < last && found < kStepsShown; ++back)
+        if (g_steps[(last - back) % kSteps].number.load(std::memory_order_acquire) == last - back) whole[found++] = last - back;
+    while (found) {
+        const uint32_t n = whole[--found];
+        const Step& from = g_steps[n % kSteps];
+        if (from.number.load(std::memory_order_acquire) != n) continue;
+        char word[sizeof from.word], shown[sizeof from.shown];
+        std::memcpy(word, from.word, sizeof word), std::memcpy(shown, from.shown, sizeof shown);
+        const ULONGLONG at = from.at;
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (from.number.load(std::memory_order_relaxed) != n) continue;
+        word[sizeof word - 1] = shown[sizeof shown - 1] = 0;
+        const ULONGLONG age = now > at ? now - at : 0;
+        out.add("  ").number(age / 1000).add('.').number(age % 1000, 3).add(" s  ").add(word);
+        if (*shown) out.add("  (").add(shown).add(')');
+        out.add("\r\n");
+    }
+}
+
 // ---- the detours, as text that can be read at any moment -----------------------------------------------------------------------------------
 
 char g_detours[2][1024];
@@ -139,10 +192,78 @@ const Code* codeAt(uint64_t address) {
     return nullptr;
 }
 
+// ---- a place in one word, for the fault report: "menu+1a2b30" (server/test-reports/FORMAT.md) ---------------------------------------------
+// Which program it is, and nothing about one that is neither ours nor the game's, the layer's or Windows'.
+
+const uint8_t* g_layer = nullptr;  // the program itself; these two are asked while the report is armed
+wchar_t g_windows[300];            // "\\Windows\\", its folder without the drive
+
+wchar_t small(wchar_t c) { return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c + 32) : c; }
+bool begins(const wchar_t* text, const wchar_t* with) {
+    while (*with)
+        if (small(*text++) != small(*with++)) return false;
+    return true;
+}
+void preparePlaces() {
+    g_layer = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
+    wchar_t folder[MAX_PATH];
+    const UINT length = GetSystemWindowsDirectoryW(folder, MAX_PATH);
+    if (length < 4 || length >= MAX_PATH || folder[1] != L':') return;
+    wcscpy_s(g_windows, folder + 2);
+    if (folder[length - 1] != L'\\') wcscat_s(g_windows, L"\\");
+}
+const char* ownerOf(const uint8_t* module) {
+    if (module == reinterpret_cast<const uint8_t*>(&__ImageBase)) return "hook";
+    if (module == g_layer) return "layer";
+    wchar_t file[512];  // "\Device\HarddiskVolume3\Windows\System32\ntdll.dll"
+    if (!K32GetMappedFileNameW(GetCurrentProcess(), const_cast<uint8_t*>(module), file, static_cast<DWORD>(std::size(file)))) return "other";
+    const wchar_t *name = file, *folder = file;
+    int cuts = 0;
+    bool driver = false;  // of a maker of hardware, though it lies below Windows
+    for (const wchar_t* at = file; *at; ++at) {
+        if (*at != L'\\') continue;
+        name = at + 1;
+        if (++cuts == 3) folder = at;
+        driver = driver || begins(at, L"\\DriverStore\\");
+    }
+    if (begins(name, L"VINCO.asi") && !name[9]) return "menu";
+    if (begins(name, L"VincoStudio.dll") && !name[15]) return "studio";
+    return cuts > 3 && *g_windows && begins(folder, g_windows) && !driver ? "windows" : "other";
+}
+// MODULE null: it is looked up.
+void placeInWord(uint64_t address, const uint8_t* module, PlainText& out) {
+    const auto base = reinterpret_cast<uintptr_t>(gameBase());
+    const char* owner = "other";
+    if (base && address >= base && address - base < gameSize()) {
+        owner = "game", module = gameBase();
+    } else {
+        MEMORY_BASIC_INFORMATION m;
+        if (!module && VirtualQuery(reinterpret_cast<const void*>(address), &m, sizeof m) && m.State == MEM_COMMIT && m.Type == MEM_IMAGE) module = static_cast<const uint8_t*>(m.AllocationBase);
+        if (module) owner = ownerOf(module);
+    }
+    const uint64_t distance = address - reinterpret_cast<uintptr_t>(module);
+    if (owner[0] == 'o' || distance > 0xFFFFFFFFull) {
+        out.add("other");
+        return;
+    }
+    out.add(owner).add('+');
+    int digits = 8;
+    while (digits > 1 && !(distance >> (4 * (digits - 1)))) --digits;
+    while (digits--) out.add("0123456789abcdef"[distance >> (4 * digits) & 15]);
+}
+
 // The return addresses are among the numbers on the stack; what else looks like code is shown, too.
+struct Found {
+    uint64_t address;
+    const uint8_t* module;
+};
+Found g_found[16];
+int g_founds = 0;
+
 void tellStack(uint64_t stack, PlainText& out) {
-    constexpr int kMost = 16, kLook = 128;
-    int found = 0;
+    constexpr int kMost = static_cast<int>(std::size(g_found)), kLook = 128;
+    int& found = g_founds;
+    found = 0;
     findCode();
     for (int block = 0; block < kLook && found < kMost; ++block) {
         uint64_t numbers[16];
@@ -157,7 +278,7 @@ void tellStack(uint64_t stack, PlainText& out) {
             const auto* const at = reinterpret_cast<const void*>(n);
             code->module == gameBase() ? placeOf(at, out) : placeInFile(code->module, at, out);
             out.add("\r\n");
-            ++found;
+            g_found[found++] = {n, code->module};
         }
     }
 }
@@ -167,7 +288,7 @@ void tellVersion(uint32_t v, PlainText& out) { out.number(v >> 16).add('.').numb
 // In two parts: another thread may crash meanwhile, and the layer ends the game then. What matters most is in the file before the stack is
 // looked at.
 void writeReport(const Crash& crash) {
-    static char text[6144];
+    static char text[16384];
     PlainText out(text, sizeof text);
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -192,6 +313,20 @@ void writeReport(const Crash& crash) {
     out.add("\r\nLast action: ").add(*doing() ? doing() : "-").add("\r\nDetours: ").add(g_detours[g_detoursShown.load(std::memory_order_acquire)]).add("\r\n");
     const CONTEXT* const c = crash.context;
     if (c) out.add("Registers: rip 0x").hex(c->Rip).add(" rsp 0x").hex(c->Rsp).add(" rcx 0x").hex(c->Rcx).add(" rdx 0x").hex(c->Rdx).add("\r\n");
+    // The next three are what the menu reads for a fault report. The words of the steps: menu/fault_steps.h.
+    out.add("Fault: ");
+    const uint32_t code = crash.record ? crash.record->ExceptionCode : 0;
+    for (int i = 7; i >= 0; --i) out.add("0123456789abcdef"[code >> (4 * i) & 15]);
+    out.add(' ');
+    placeInWord(crash.record ? reinterpret_cast<uintptr_t>(crash.record->ExceptionAddress) : 0, nullptr, out);
+    out.add(' ');
+    if (const uint64_t id = runningNative())
+        for (int i = 15; i >= 0; --i) out.add("0123456789abcdef"[id >> (4 * i) & 15]);
+    else out.add("none");
+    out.add(crash.thread == tickThread() ? " menu\r\n" : " other\r\n");
+    const char* const state = g_state.load(std::memory_order_acquire);
+    out.add("Situation: ").add(*state ? state : "-").add("\r\nSteps before it, the newest last:\r\n");
+    tellSteps(out);
 
     const HANDLE file = openReport();
     size_t written = 0;
@@ -211,6 +346,9 @@ void writeReport(const Crash& crash) {
     if (c) {
         out.add("Code addresses on the stack, the newest first:\r\n");
         tellStack(c->Rsp, out);
+        out.add("Places:");
+        for (int i = 0; i < std::min(g_founds, 11); ++i) out.add(' '), placeInWord(g_found[i].address, g_found[i].module, out);
+        out.add("\r\n");
     }
     out.add("Please attach this file and the logs of the same time to a bug report.\r\n");
     writeOn();
@@ -233,6 +371,7 @@ void writeOnce(EXCEPTION_POINTERS* e) {
         for (DWORD waited = 0; !g_written.load(std::memory_order_acquire) && waited < kWaitForReport; waited += 10) Sleep(10);
         return;
     }
+    const auto letGo = [] { if (const auto pad = feel::letGo.load()) pad(150); };  // the triggers of a pad must not stay stiff
     static Crash crash;
     crash = {e ? e->ExceptionRecord : nullptr, e ? e->ContextRecord : nullptr, GetCurrentThreadId()};
     if (crash.record && crash.record->ExceptionCode == static_cast<DWORD>(EXCEPTION_STACK_OVERFLOW)) {
@@ -240,10 +379,11 @@ void writeOnce(EXCEPTION_POINTERS* e) {
         if (const HANDLE other = CreateThread(nullptr, 0, writeGuarded, &crash, 0, nullptr)) {
             WaitForSingleObject(other, kWaitForReport);
             CloseHandle(other);
-            return;
+            return letGo();
         }
     }
     writeGuarded(&crash);
+    letGo();
 }
 
 LONG WINAPI filter(EXCEPTION_POINTERS* e) {
@@ -265,7 +405,7 @@ bool arm() {
     if (failed) return say("crash report: off, there is no folder for it"), false;
     wcscpy_s(g_path, path.c_str());
     g_name = wcsrchr(g_path, L'\\') + 1;
-    prepareFile();
+    prepareFile(), preparePlaces();
     if (const VincoHook* table = hookTable()) g_hookVersion = table->hookVersion;
     g_next = g_first = SetUnhandledExceptionFilter(&filter);
     g_armed.store(true, std::memory_order_release);
@@ -308,6 +448,37 @@ void setDoing(const char* utf8) {
 
 const char* doing() { return g_shown.load(std::memory_order_acquire); }
 
+void noteStep(const char* word, const char* shown) {
+    size_t length = 0;
+    for (; word && word[length]; ++length) {
+        const char c = word[length];
+        if (length + 1 >= sizeof Step::word || !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == ':')) return;
+    }
+    if (!length) return;
+    const uint32_t n = g_stepsDone.fetch_add(1, std::memory_order_acq_rel) + 1;
+    Step& to = g_steps[n % kSteps];
+    uint32_t was = to.number.load(std::memory_order_relaxed);
+    if (was == kWriting || was > n || !to.number.compare_exchange_strong(was, kWriting, std::memory_order_acq_rel)) return;
+    std::atomic_thread_fence(std::memory_order_release);
+    to.at = GetTickCount64();
+    std::memcpy(to.word, word, length + 1);
+    copyLine(to.shown, shown, sizeof to.shown);
+    to.number.store(n, std::memory_order_release);
+}
+
+void noteState(const char* words) {
+    char* const to = g_states[1 + g_stateTurns.fetch_add(1, std::memory_order_relaxed) % (std::size(g_states) - 1)];
+    copyLine(to, words, kState);
+    g_state.store(to, std::memory_order_release);
+}
+
+uint32_t stepList(char* out, uint32_t size) {
+    char text[kStepsShown * 160];
+    PlainText lines(text, sizeof text);
+    tellSteps(lines);
+    return giveText({text, lines.size()}, out, size);
+}
+
 uint32_t lastCrash(char* out, uint32_t size) {
     constexpr wchar_t kStart[] = L"VINCO_crash_", kEnd[] = L".log";
     const std::wstring& folder = logFolder();
@@ -328,7 +499,7 @@ uint32_t lastCrash(char* out, uint32_t size) {
     const HANDLE report = CreateFileW((folder + L"\\" + best).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                                       OPEN_EXISTING, 0, nullptr);
     if (report == INVALID_HANDLE_VALUE) return 0;
-    std::string text(8192, '\0');
+    std::string text(16384, '\0');
     DWORD done = 0;
     if (!ReadFile(report, text.data(), static_cast<DWORD>(text.size()), &done, nullptr)) done = 0;
     CloseHandle(report);

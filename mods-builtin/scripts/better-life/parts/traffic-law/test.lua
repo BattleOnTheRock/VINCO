@@ -11,9 +11,11 @@ local function as(who) return who and setmetatable({who = who}, BODY) or nil end
 local ASK = {
   GET_PED_IN_VEHICLE_SEAT = function() if W.passenger then return as({name = "somebody else"}) end return ME end,
   GET_ENTITY_SPEED = function() return W.speed end,
+  GET_PED_RELATIONSHIP_GROUP_HASH = function(e) return e.cop and vh.joaat("COP") or 1 end,
   _0x0E2EAF351DD42328 = function() return W.road end,
   HAS_ENTITY_CLEAR_LOS_TO_ENTITY = function(e) return not e.blind end,
   GET_ENTITY_HEADING = function() return W.heading or 0 end,
+  GET_ENTITY_COORDS = function() return W.at or {x = 0.0, y = 0.0, z = 5.0} end,
 }
 local function native(name, ...)
   for i = 1, select("#", ...) do
@@ -45,6 +47,7 @@ local function road(more)
   T.fake(RAISE, function(_, n) W.stars = math.max(W.stars, n) end)
   for k, name in pairs(COUNTER) do T.fake(name, function() return W.ms[k] or 60000 end) end
   T.fakeVh("native", native)
+  T.fakeVh("road_near", function(p) if W.lane == false then return nil end return {x = W.laneX or 0.0, y = p.y, z = 5.0}, W.lane or 180.0 end)      -- you drive north, the lane under you runs south
   T.fakeVh("nearby_people", function(radius) return W.officer and W.officer.metres <= radius and {as(W.officer)} or {} end)
   T.fakeVh("model_key", function(e) return e.who.model or "s_m_x_vc_policeambient_00" end)
   T.fakeVh("model_name", function(key) return key, "ped" end)
@@ -55,16 +58,23 @@ local function road(more)
   T.fakeVh("draw_text", function(text, ...) W.texts[#W.texts + 1] = text vh.draw_text(text, ...) end)
   T.fakeVh("shown", function(v) return W.dial == true and v == "speed_limit" end)      -- the menu's speedometer with its own sign
   T.keep(T.need("cfg"))
+  local file = T.need("file")
+  local who = file.who
+  file.who = function() return W.who or "you" end
+  T.need("turn")() file.turn()
+  local held = {} for i, t in ipairs(file.list) do held[i] = t end
+  for i = #file.list, 1, -1 do file.list[i] = nil end
+  T.later(function() file.who = who for i = #file.list, 1, -1 do file.list[i] = nil end for i, t in ipairs(held) do file.list[i] = t end end)
   -- your own points, your mark and the letters on their way come back after the case
   local my, mark, letters = T.need("my"), T.need("style").my, T.need("cameras").letters
   local was, drove, waiting = {}, {}, {}
   for k, v in pairs(my) do was[k] = v end for k, v in pairs(mark) do drove[k] = v end for i, l in ipairs(letters) do waiting[i] = l end
   T.later(function()
     T.need("style").stop(nil)
-    for k in pairs(my) do my[k] = nil end for k, v in pairs(was) do my[k] = v end vh.store.set("points", my)
+    for k in pairs(my) do my[k] = nil end for k, v in pairs(was) do my[k] = v end T.need("saveMy")()
     for k in pairs(mark) do mark[k] = nil end for k, v in pairs(drove) do mark[k] = v end T.need("style").save()
     for i = #letters, 1, -1 do letters[i] = nil end for i, l in ipairs(waiting) do letters[i] = l end vh.store.set("letters", letters)
-    T.set("asked", nil) T.set("licence", nil) T.set("licenceAt", -99999) T.set("stopKnown", false) T.set("dayDone", nil)
+    T.set("asked", nil) T.set("licence", nil) T.set("licenceAt", -99999) T.set("stopKnown", false) T.set("dayDone", nil) T.set("checked", nil) T.set("economyPapers", nil)
   end)
   for i = #letters, 1, -1 do letters[i] = nil end
   my.points, my.course, my.last = 0, nil, nil
@@ -97,11 +107,11 @@ end)
 T.case("who is police", function()
   road()
   local sees = T.need("copSees")
-  for _, name in ipairs({"s_f_x_ca_policeambient_00", "s_m_x_vb_policebeach_00", "s_m_x_vd_policeairporttacticallight_00", "s_m_x_kc_tacticalheavy_00", "s_m_x_aa_armoredswat_00",
+  for _, name in ipairs({"s_f_x_ca_policeambient_00", "s_f_x_mc_policedispatch_00", "s_m_x_vb_policebeach_00", "s_m_x_vd_policeairporttacticallight_00", "s_m_x_kc_tacticalheavy_00", "s_m_x_aa_armoredswat_00",
                          "s_m_x_aa_lightarmoredswat_00", "ci_up_mmcops_f_00", "ie_copsc_m_01", "cs_deputy_preci", "s_f_m_dirtycops_00"}) do
     W.officer.model = name T.ok(name, sees(ME))
   end
-  for _, name in ipairs({"s_f_x_mc_policedispatch_00", "ex_discopa_m_00", "s_m_x_aa_coastguardtacticallight_00", "s_m_x_aa_armoredtruckdriver_00", "cs_fire_marshal", "a_m_y_beach_01", ""}) do
+  for _, name in ipairs({"ex_discopa_m_00", "s_m_x_aa_coastguardtacticallight_00", "s_m_x_aa_armoredtruckdriver_00", "cs_fire_marshal", "a_m_y_beach_01", ""}) do
     W.officer.model = name T.ok("not " .. (name ~= "" and name or "a model without a name"), not sees(ME))
   end
   W.officer.model = nil T.ok("the officer again", sees(ME))
@@ -161,6 +171,34 @@ T.case("every offence and its price", function()
   T.ok("standing at the light is no offence", paid() == 0, "$" .. paid())
 end)
 
+T.case("against the traffic: the counter alone is not enough", function()
+  road()
+  local lane = T.need("lane")
+  local function drives(what)                                 -- the counter says "just now" for four seconds: is it an offence
+    fresh() for k, v in pairs({laneX = false, lane = 180.0, heading = 0, at = {x = 0.0, y = 0.0, z = 5.0}}) do W[k] = v or nil end
+    for k, v in pairs(what) do W[k] = v end
+    lane.look(nil, 0) lane.look({who = W.car}, vh.ticks() - 60000)
+    W.ms.wrongway = 100 tick()
+    if T.get("since").wrongway then T.get("since").wrongway = vh.ticks() - 3100 end
+    tick()
+    return paid() == 200
+  end
+  T.ok("against the lane, in the middle of it", drives({}), "$" .. paid())
+  T.ok("against the lane, on the left side", drives({laneX = 3.0}), "$" .. paid())
+  T.ok("with the lane: nothing", not drives({lane = 0.0}) and paid() == 0, "$" .. paid())
+  T.ok("one point for both ways, and you keep to the right: nothing", not drives({laneX = -3.0}), "$" .. paid())
+  T.ok("across it: nothing", not drives({lane = 90.0}), "$" .. paid())
+  T.ok("no lane near: nothing", not drives({lane = false}) and not drives({laneX = 20.0}), "$" .. paid())
+  T.ok("the lane on the bridge above: nothing", not drives({at = {x = 0.0, y = 0.0, z = -3.0}}), "$" .. paid())
+  T.ok("standing: nothing", not drives({speed = 0.5}), "$" .. paid())
+  W.logs = {} drives({lane = 0.0}) local said = table.concat(W.logs, "\n")
+  T.ok("the log says what the two say", said:find("the game counts 'against the traffic', the look at the road says no: with lane=0", 1, true) ~= nil, said)
+  T.fakeVh("road_near", function(p) return {x = 0.0, y = p.y, z = 5.0}, p.y > 5 and 90.0 or 180.0 end)
+  T.ok("a crossing right ahead: nothing", not drives({}), "$" .. paid())
+  T.fakeVh("road_near", function(p) return {x = 0.0, y = p.y, z = 5.0}, 180.0 end)
+  drives({}) fresh() W.heading = math.pi tick() W.heading = 0 W.ms.wrongway = 100 tick() T.ok("just turned round: a moment of grace", T.get("since").wrongway == nil, "nothing counts yet")
+end)
+
 T.case("driving drunk", function()
   road()
   W.drunk = .39 tick(2)
@@ -173,13 +211,14 @@ end)
 
 T.case("an officer has to see it", function()
   road()
-  for _, o in ipairs({{"nobody there", function() W.officer = nil end}, {"behind a wall", function() W.officer = {name = "officer", metres = 30, blind = true} end}, {"60 m away", function() W.officer = {name = "officer", metres = 60} end},
+  for _, o in ipairs({{"nobody there", function() W.officer = nil end}, {"behind a wall", function() W.officer = {name = "officer", metres = 30, blind = true} end}, {"90 m away", function() W.officer = {name = "officer", metres = 90} end},
                       {"only a passer-by", function() W.officer = {name = "somebody", metres = 10, model = "a_m_y_someone"} end}}) do
     fresh() o[2]() W.speed = 25.0 over()
     T.ok(o[1] .. ": no ticket", paid() == 0 and T.says("Tickets") == "0 this session", T.says("Tickets"))
   end
   W.officer = {name = "officer", metres = 50} fresh() W.speed = 25.0 over()
   T.ok("50 m away he sees it", paid() == 400, "$" .. paid())
+  W.officer = {name = "officer", metres = 75} fresh() W.speed = 25.0 over() T.ok("75 m away the radar still measures it", paid() == 400, "$" .. paid())
   fresh() W.speed, W.stars = 25.0, 1 over()
   T.ok("with a star they have other things to do", paid() == 0, "$" .. paid())
 end)
@@ -201,8 +240,11 @@ T.case("with Economy", function()
   road()
   T.emit("economy", {owe = 0}) T.wait(60) W.speed = 25.0 over()
   local bills, bill = T.sent("bill")
-  local _, points = T.sent("points")
-  T.ok("a bill of $400 and four points, the wallet is left alone", bills == 1 and bill.amount == 400 and bill.kind == "fine" and points and points.points == 4 and paid() == 0, bill and "$" .. bill.amount .. ", " .. T.notices() or "no bill")
+  local _, o = T.sent("offence")
+  T.ok("a bill of $400, the wallet is left alone, and the bill knows its entry", bills == 1 and bill.amount == 400 and bill.kind == "fine" and bill.offence == o.id and type(bill.t) == "number" and paid() == 0, bill and "$" .. bill.amount .. ", " .. T.notices() or "no bill")
+  T.ok("the four points wait", T.sent("points") == 0 and T.says("Tickets that wait") == "1, with 4 points", T.says("Tickets that wait"))
+  T.press("Accept the newest ticket") T.wait(60)
+  T.ok("accepted: now they count", select(2, T.sent("points")).points == 4 and T.says("Tickets that wait") == "none", T.says("Tickets that wait"))
 end)
 
 T.case("with Police Supremacy", function()
@@ -215,8 +257,14 @@ T.case("with Police Supremacy", function()
   T.ok("and the offence", what and what.what == "redlight", what and tostring(what.what) or "nothing")
   tick(6)
   T.ok("once a second, not each time", T.sent("road_limit") <= 2, T.sent("road_limit") .. " times")
+  W.speed, W.ms.redlight = 10.0, 60000 tick() T.toggle("Turning without an indicator", true) T.emit("indicators", {}) T.wait(60) T.set("turnFrom", nil)
+  W.heading = 0 tick() T.set("nextTell", vh.ticks() + 700) T.mark() W.heading = math.rad(75) tick()      -- the turn falls between two tellings
+  T.ok("a turn between two tellings is not said at once", T.sent("traffic_offence") == 0)
+  T.set("nextTell", 0) tick() _, what = T.sent("traffic_offence")
+  T.ok("but with the next one, and once", what and what.what == "turn" and T.sent("traffic_offence") == 1, what and tostring(what.what) or "nothing")
+  T.set("nextTell", 0) tick() T.ok("not a second time", T.sent("traffic_offence") == 1) T.toggle("Turning without an indicator", false) T.emit("indicators", {off = true}) T.wait(60) T.set("indicatorAt", -1e9)
   T.ok("no ticket of its own", paid() == 0 and T.says("Tickets") == "0 this session", T.says("Tickets"))
-  W.police, W.speed = false, 10.0 tick()
+  W.police, W.speed, W.ms.redlight = false, 10.0, 100 tick()
   T.ok("without it the ticket is from here", T.says("Who deals with it") == "a ticket from this part" and paid() == 250, "$" .. paid())
 end)
 
@@ -297,8 +345,9 @@ T.case("a speed camera, and its letter", function()
   at{x = c.x + 20, y = c.y + 5, z = c.z}
   W.speed = 14.7 tick()
   T.ok("just under what is allowed: nothing", #cams.letters == 0, "14.7 of 14.74 m/s")
+  local flashed = false T.fakeVh("draw_rect", function() flashed = true end)      -- it is gone after 0.18 s
   c.next = nil W.speed = 14.8 tick()
-  T.ok("just over it: a flash and a letter on its way", #cams.letters == 1 and T.says("Letters on their way") == "1" and cams.flash(), #cams.letters)
+  T.ok("just over it: a flash and a letter on its way", #cams.letters == 1 and T.says("Letters on their way") == "1" and flashed, #cams.letters .. ", flash " .. tostring(flashed))
   T.shot("flash")
   tick(3) T.ok("once each time you pass", #cams.letters == 1, #cams.letters)
   T.ok("it costs nothing yet", paid() == 0 and T.sent("offence") == 0, "$" .. paid())
@@ -309,7 +358,10 @@ T.case("a speed camera, and its letter", function()
   T.ok("then the letter", n == 1 and mail.subject == "Speed camera" and mail.text:find("53 kph where 48 is the limit", 1, true) ~= nil and mail.text:find("$150", 1, true) ~= nil, mail and mail.text)
   T.ok("paid from the account", select(2, T.purse()) == 4850 and paid() == 0, "$" .. select(2, T.purse()))
   T.ok("an offence seen by a camera, with your photo by day", o and o.seen == "camera" and o.photo == true and o.evidence == 60 and o.fine == 150 and o.grade == 1, o and o.what)
-  T.ok("three points", T.says("Your points") == "3" and select(2, T.sent("licence_set")).points == 3, T.says("Your points"))
+  T.ok("the money is told", select(2, T.sent("expense")).sum == 150 and select(2, T.sent("expense")).kind == "law")
+  T.ok("three points wait", T.says("Your points") == "0" and T.says("Tickets that wait") == "1, with 3 points", T.says("Tickets that wait"))
+  T.press("Accept the newest ticket") T.wait(60)
+  T.ok("and count when you accept", T.says("Your points") == "3" and select(2, T.sent("licence_set")).points == 3, T.says("Your points"))
   T.toggle("Speed cameras", false) c.next = nil W.speed = 25.0 tick()
   T.ok("switched off: no flash", #cams.letters == 0, #cams.letters)
 end)
@@ -333,10 +385,96 @@ T.case("a camera by night, by far, with bills, and in a mission", function()
   cams.today(T.need("S").day() + 1) T.ok("and others tomorrow", cams.list[31].x ~= a[31] or cams.list[32].x ~= a[32])
 end)
 
+local function newest() return T.need("file").list[1] end
+local function dice(value)                                   -- the throw of the ticket office
+  local env = T.need("_ENV", "=tickets") local was = rawget(env, "math")
+  env.math = setmetatable({random = function() return value end}, {__index = math})
+  T.later(function() env.math = was end)
+end
+T.case("a ticket, objected to by phone", function()
+  road() days() W.speed = 15.5 over()
+  local t = newest()
+  T.ok("it is in the file with speed, limit and place", t and t.speed == 15.5 and t.limit == 13.4 and t.place ~= nil and t.fine == 150 and t.points == 3, t and tostring(t.place))
+  T.ok("the record: paid is settled", select(2, T.sent("record_set")).state == "paid")
+  T.emit("docs_ask", {}) T.wait(60)
+  local doc = select(2, T.sent("docs")).list[1]
+  T.ok("a paper on the phone", doc and doc.id == t.id and doc.name == "Ticket: speeding" and doc.items[1].fields[2][2] == "56 kph where 48 is the limit", doc and doc.items[1].fields[2][2])
+  T.ok("close to the limit: 50 % that it stands", T.need("file").chance(t) == 50, T.need("file").chance(t))
+  dice(51) W.speed = 5.0 T.mark()
+  T.emit("doc_do", {from = "traffic-law", id = t.id, act = "object"}) T.wait(60)
+  T.ok("it costs $40, and the law shelf of Economy hears it", paid() == 190 and select(2, T.sent("expense")).sum == 40 and t.state == "objected", "$" .. paid())
+  T.emit("doc_do", {from = "traffic-law", id = t.id, act = "object"}) T.emit("doc_do", {from = "traffic-law", id = t.id, act = "accept"}) T.wait(60)
+  T.ok("once is enough, and it cannot be accepted meanwhile", paid() == 190 and t.state == "objected" and T.told("look at it already"), T.notices())
+  clock.h = 19 T.wait(1200) T.ok("seven hours: not yet", t.state == "objected")
+  clock.h, clock.m = 20, 1 T.wait(1200)
+  T.ok("eight hours: it falls, the fine comes back, no points", t.state == "over" and t.result == "fallen" and paid() == 40 and T.sent("points") == 0 and T.sent("licence_set") == 0, tostring(t.result) .. " $" .. paid())
+  T.ok("the money is no income", select(2, T.sent("untaxed")).amount == 150)
+  T.ok("the entry is closed, and a letter comes", select(2, T.sent("record_set")).state == "closed" and select(2, T.sent("mail")).subject == "Your ticket is taken back", select(2, T.sent("mail")).subject)
+end)
+
+T.case("a ticket at the counter, and in court", function()
+  road() days() W.speed = 25.0 over() W.speed = 5.0
+  local t = newest() local _, c = T.sent("office_case")
+  T.ok("a matter for the counter", c and c.id == t.id and c.office == "police" and #c.acts == 2 and c.due == t.day + 1 and #c.text < 260, c and c.text)
+  dice(60) T.mark()
+  T.emit("office_do", {from = "traffic-law", id = t.id, act = "object", kind = true}) T.wait(60)
+  local _, said = T.sent("office_said")
+  T.ok("$15 there, and an answer", paid() == 415 and said and said.ok == true and said.id == t.id, "$" .. paid())
+  T.ok("the matter is gone from the counter", T.sent("office_case_drop") == 1)
+  T.ok("a friendly clerk helps: 60 %", T.need("file").chance(t) == 60, T.need("file").chance(t))
+  clock.h, clock.m = 14, 1 T.wait(2300)
+  T.ok("two hours: it stands, and four points count", t.result == "lost" and select(2, T.sent("points")).points == 4 and T.says("Your points") == "4", tostring(t.result))
+  T.emit("verdict", {id = t.id, what = t.what, result = "free", sum = 0, days = 0}) T.wait(60)
+  T.ok("the judge sees it differently: the points go again", select(2, T.sent("points_gone")).points == 4 and T.says("Your points") == "0" and t.result == "free", T.says("Your points"))
+  fresh() W.speed = 25.0 over() W.speed = 5.0 t = newest()
+  T.emit("record_set", {id = t.id, state = "court"}) T.wait(60)
+  T.press("Object to the newest ticket") T.ok("before the court nothing can be done here", t.state == "court" and T.told("no ticket is open"), T.notices())
+  T.emit("office_do", {from = "traffic-law", id = t.id, act = "object"}) T.wait(60)
+  _, said = T.sent("office_said") T.ok("the counter says why", said.ok == false and said.text == "The court has it now", said.text)
+  T.emit("verdict", {id = t.id, result = "fine", sum = 100}) T.wait(60)
+  T.ok("guilty: the points count", t.result == "guilty" and T.says("Your points") == "4", T.says("Your points"))
+  T.emit("office_do", "rubbish") T.emit("office_do", {from = "traffic-law"}) T.emit("verdict", 5) T.emit("record_set", {id = t.id, state = 7}) T.emit("doc_do", {from = "traffic-law", id = {}, act = 3}) T.wait(60)
+  T.ok("rubbish changes nothing", t.result == "guilty")
+end)
+
+T.case("tickets: days, two people, an older save, switched off", function()
+  road() days() W.speed = 25.0 over() W.speed = 5.0
+  local t, file = newest(), T.need("file")
+  clock.d = 6 T.wait(1200) T.ok("the next day it still waits", t.state == "open")
+  clock.d = 7 T.wait(1200) T.ok("then the points count by themselves", t.result == "late" and T.says("Your points") == "4" and T.told("nobody objected"), T.notices())
+  W.who = "lucia" T.wait(2300) T.ok("Lucia has points and tickets of her own", T.says("Your points") == "0" and #file.list == 0, T.says("Your points"))
+  W.who = nil T.wait(1200) T.ok("and yours are still there", T.says("Your points") == "4" and #file.list == 1 and file.list[1].id == t.id, T.says("Your points"))
+  fresh() W.speed = 25.0 over() W.speed = 5.0 t = newest()
+  clock.d = 6 T.emit("save_loaded", {older = true, day = 6}) T.wait(60)
+  T.ok("an older save: that ticket was never written", #file.list == 1 and select(2, T.sent("record_set")).id == t.id and select(2, T.sent("record_set")).state == "closed", #file.list)
+  file.list[1] = nil clock.d = 7
+  T.toggle("Tickets can be objected to", false) fresh() T.need("my").points = 0 W.speed = 25.0 over()
+  T.ok("switched off: the points count at once", #file.list == 0 and T.says("Your points") == "4" and T.sent("points") == 1, T.says("Your points"))
+  T.toggle("Tickets can be objected to", true)
+end)
+
+T.case("a car without papers", function()
+  road() days()
+  T.emit("economy", {owe = 0, papers = {licence = true, registered = false, insured = false}}) T.wait(60) W.speed = 25.0 over()
+  T.ok("$250 more, and it says what for", select(2, T.sent("bill")).amount == 650 and T.told("car not registered, no insurance"), T.notices())
+  fresh() T.emit("economy", {owe = 0, papers = {licence = true, registered = false, insured = false}}) T.wait(60) W.speed = 25.0 over()
+  T.ok("once a day", select(2, T.sent("bill")).amount == 400, select(2, T.sent("bill")).amount)
+  T.set("checked", nil) T.toggle("The papers of the car", false) fresh() T.emit("economy", {owe = 0, papers = {registered = false}}) T.wait(60) W.speed = 25.0 over()
+  T.ok("switched off: nobody looks", select(2, T.sent("bill")).amount == 400) T.toggle("The papers of the car", true)
+end)
+
+T.case("a course not taken, without money", function()
+  road() days() local my = T.need("my") T.purse(100, 0)
+  my.course = {id = "x", till = 1} T.wait(1200)
+  T.ok("nothing is taken, and it says so: two points", T.purse() == 100 and my.points == 2 and T.told("so it is two points"), T.notices())
+  T.purse(0, 5000) my.course = {id = "x", till = 1} T.set("dayDone", nil) T.wait(1200)
+  T.ok("with money $400, and Economy hears it", select(2, T.purse()) == 4600 and select(2, T.sent("expense")).sum == 400, select(2, T.purse()))
+end)
+
 T.case("points go again", function()
   road() days()
   local my = T.need("my")
-  my.points = 5 T.wait(1200) T.mark()
+  my.last = nil my.points = 5 T.wait(1200) T.mark()      -- no last offence of the real save: its days are not those of this clock
   clock.d = clock.d + 6 T.wait(1200) T.ok("six days: not yet", T.says("Your points") == "5" and T.says("Without an offence") == "6 of 7 days", T.says("Without an offence"))
   clock.d = clock.d + 1 T.wait(1200)
   local n, v = T.sent("points_gone") T.ok("seven clean days: three less", n == 1 and v.points == 3 and T.says("Your points") == "2", T.says("Your points"))
@@ -387,6 +525,38 @@ T.case("the course, failed and left", function()
   W.car = nil tick() T.press("Start the driving course ($300)") T.ok("not on foot", D.course() == nil and T.told("sit at the wheel"), T.notices())
 end)
 
+T.case("ends that cost something for nothing: a mission, a death, the other one's days", function()
+  road() days()
+  local mission, S = true, T.need("S")
+  T.fakeVh("mission", function() return mission end)
+  W.speed = 25.0 over() over()
+  T.ok("speeding past an officer in a mission: no ticket, no star, nobody is asked", paid() == 0 and W.stars == 0 and T.sent("stop_ask") == 0 and T.sent("offence") == 0 and T.get("tickets") == 0, "$" .. paid() .. ", " .. W.stars .. " stars")
+  T.set("asked", {id = "t", what = "speed", till = 0, since = 0}) tick()
+  T.ok("asked before the mission began, answered in it: nothing comes of it", paid() == 0 and T.get("asked") == nil, "$" .. paid())
+  mission = false fresh() W.officer = nil
+  local D, my = T.need("style"), T.need("my")
+  T.press("Start the driving course ($300)") T.wait(60)
+  T.ok("the course is paid", paid() == 300 and D.course() ~= nil and my.paid == true, "$" .. paid())
+  mission = true tick() T.wait(60)
+  T.ok("a mission begins: the course ends, its line is gone, and the fee is not", D.course() == nil and T.task("course") == nil and T.told("counts for the next try"), T.notices())
+  mission = false tick() T.press("Start the driving course ($300)") T.wait(60)
+  T.ok("the next try costs nothing", paid() == 300 and D.course() ~= nil, "$" .. paid())
+  T.emit("player_spawned", {}) T.wait(60) tick() T.press("Start the driving course ($300)") T.wait(60)
+  T.ok("after your death, too", paid() == 300 and D.course() ~= nil, "$" .. paid())
+  T.press("Leave the driving course") T.wait(60)
+  T.ok("left by yourself: the fee is gone, as it says", D.course() == nil and my.paid == nil and T.told("The fee is gone"), T.notices())
+  T.press("Start the driving course ($300)") T.wait(60) T.ok("and the next one costs again", paid() == 600, "$" .. paid())
+  T.press("Leave the driving course") T.wait(60)
+  my.points, my.last, my.course = 0, S.day(), {id = "x", till = S.day() + 2} T.need("saveMy")() T.mark()
+  W.who = "lucia" T.wait(2300) clock.d = clock.d + 6 T.wait(1200)
+  T.ok("six days of Lucia: nobody fines her for his course", paid() == 600 and T.need("my").course == nil and not T.told("did not take the course"), T.notices())
+  W.who = nil T.wait(2300)
+  my = T.need("my")
+  T.ok("he is back: the day of the court waited, and so did his clean days", my.course ~= nil and my.course.till == S.day() + 2 and my.last == S.day() and paid() == 600 and not T.told("did not take the course"), my.course and my.course.till - S.day() or T.notices())
+  clock.d = clock.d + 3 T.wait(1200)
+  T.ok("his own days count again: now it costs", T.need("my").course == nil and T.told("did not take the course"), T.notices())
+end)
+
 T.case("how you drive, after ten minutes", function()
   road()
   local D = T.need("style")
@@ -435,6 +605,7 @@ T.case("with the part Licence: forged cards, points, courses", function()
     fresh() T.emit("licence", {kinds = {car = l[1]}, forged = {car = true}, card = l[2], points = 9}) T.wait(60) W.speed = 25.0 over()
     T.ok(l[1] .. (l[2] and ", card " .. l[2] or "") .. ": the forged card does not help", paid() == 700, "$" .. paid())
   end
+  local file = T.need("file") for i = #file.list, 1, -1 do file.list[i] = nil end      -- those tickets have a case of their own
   local my = T.need("my") W.speed = 0.0 my.points = 5 T.wait(1200) T.mark()
   clock.d = clock.d + 7 T.emit("licence", {kinds = {car = "valid"}, points = 9}) T.wait(1200)
   T.ok("seven clean days: that part takes them off, not both", T.sent("points_gone") == 0 and my.points == 2 and not T.told("seven days without"), T.sent("points_gone") .. " sent, " .. my.points .. " of our own")
@@ -450,6 +621,10 @@ T.case("turning without an indicator", function()
   bend() T.ok("nobody tells what blinks: it does not count", paid() == 0, "$" .. paid())
   T.emit("indicators", {side = "left"}) T.wait(60) bend() T.ok("blinking: fine", paid() == 0, "$" .. paid())
   T.emit("indicators", {}) T.wait(60) T.set("turnFrom", nil) bend() T.ok("dark: $50", paid() == 50 and T.told("turning without an indicator"), "$" .. paid())
+  local on = true T.fakeVh("better", {running = function(id) return on and id == "car-care" end})
+  T.emit("indicators", {from = "car-care"}) T.wait(60) T.set("indicatorAt", vh.ticks() - 700000 > 0 and vh.ticks() - 700000 or 1) local now = vh.ticks() + 700000
+  T.ok("Car care tells it: that holds as long as it runs", T.need("blinks")(now) == true) on = false T.ok("and no longer", T.need("blinks")(now) == false)
+  T.emit("indicators", {from = "car-care", off = true}) T.wait(60) on = true T.ok("its indicators are switched off: it does not count", T.need("blinks")(vh.ticks()) == false)
 end)
 
 T.case("a new start", function()
@@ -461,6 +636,50 @@ T.case("a new start", function()
   T.ok("out of the car and in again: the three seconds begin anew", paid() == 0 and vh.ticks() - (T.get("overSince") or 0) < 1000, "$" .. paid())
   W.car = nil T.emit("player_spawned", {}) T.wait(60)
   T.ok("a load forgets it", T.get("overSince") == nil, "no ticket for what was before")
+end)
+
+-- ---------------------------------------------------------------------------------------------------- what a second costs
+-- Counted, not estimated: every question to the game (vh.native), every look around (nearby_people, nearby_vehicles), every write to the
+-- save (vh.store.set) and every event sent, while ten seconds run by themselves. A picture of this test is 50 ms long, 20 a second;
+-- "a picture" is what the usual picture costs, and that share grows with the frame rate of the game.
+local function meter()
+  local v = T.need("_ENV").vh
+  local c = {natives = 0, looks = 0, writes = 0, events = 0, per = {}, names = {}, at = 0}
+  local function counted(k, fn) return function(a, ...) c[k] = c[k] + 1 if k == "natives" then c.per[c.at] = (c.per[c.at] or 0) + 1 c.names[a] = (c.names[a] or 0) + 1 end return fn(a, ...) end end
+  T.fakeVh("native", counted("natives", v.native)) T.fakeVh("emit", counted("events", v.emit))
+  T.fakeVh("nearby_people", counted("looks", v.nearby_people)) T.fakeVh("nearby_vehicles", counted("looks", v.nearby_vehicles))
+  local set = v.store.set v.store.set = counted("writes", set) T.later(function() v.store.set = set end)
+  function c.run(seconds, each)                    -- so many seconds by themselves; each(picture) may change the world
+    c.natives, c.looks, c.writes, c.events, c.per, c.names = 0, 0, 0, 0, {}, {}
+    local from, i = vh.ticks(), 0                  -- by the clock: a picture of the game is not always 50 ms long
+    repeat i = i + 1 c.at = i if each then each(i) end vh.wait(1) until i >= seconds * 20 and vh.ticks() - from >= seconds * 1000
+    local took = (vh.ticks() - from) / 1000
+    local per = {} for k = 1, i do per[k] = c.per[k] or 0 end
+    table.sort(per)
+    c.usual, c.most, c.s = per[#per // 2], per[#per], took
+    return c
+  end
+  function c.told(name)
+    local most = {} for k, n in pairs(c.names) do most[#most + 1] = {k, n} end
+    table.sort(most, function(a, b) return a[2] > b[2] or a[2] == b[2] and a[1] < b[1] end)
+    for i = 1, math.min(#most, 6) do most[i] = string.format("%s %.0f", most[i][1]:match("::(.*)") or most[i][1], most[i][2] / c.s) end
+    T.value("cost a second, " .. name, string.format("%.0f natives, %.1f looks around, %.1f writes to the save, %.1f events; a picture %d natives; most: %s", c.natives / c.s, c.looks / c.s, c.writes / c.s, c.events / c.s, c.usual,
+      table.concat(most, ", ", 1, math.min(#most, 6))))
+  end
+  return c
+end
+T.case("what a second costs", function()
+  road() days()
+  W.speed = 12.0 T.wait(1200)
+  local c = meter()
+  c.run(10) c.told("you drive within the limit, an officer stands 30 m away")
+  T.ok("within the limit: nothing is written to the save", c.writes == 0, c.writes .. " writes in ten seconds")
+  T.ok("the usual picture asks the game nothing", c.usual == 0, c.usual .. " natives in the usual picture")
+  T.ok("and a second under 70 questions (54 on 2026-12-26)", c.natives / c.s <= 70, c.natives / c.s)
+  W.speed = 16.0
+  c.run(10) c.told("58 where 48 is the limit, and the ticket for it")
+  T.ok("a ticket was written while it was counted", T.get("tickets") > 0, T.get("tickets"))
+  T.ok("a ticket is a handful of writes, not one a look", c.writes <= 8, c.writes .. " writes in ten seconds")
 end)
 
 T.case("the game's own counters", function()

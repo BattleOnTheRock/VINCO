@@ -159,6 +159,20 @@ void weatherNames() {
         {"mixedh", PARTLY}, {"am_scattered_clouds_su", PARTLY}, {"convection", PARTLY}, {"overcastdark", CLOUDY}, {"cloudy", CLOUDY},
         {"sunny", CLEAR}, {"clear", CLEAR}, {"highpressure", CLEAR}, {"clear_foggy", FOG}, {"sunny_haze", HAZE}};
     for (const auto& [name, want] : table) check(std::string("sky: \"") + name + "\"", skyNamed(name) == want, std::to_string(skyNamed(name)));
+
+    check("change: none", Change{5, 0, 0.8f}.seen() == 5 && Change{5, 0, 0.8f}.coming() == 0 && !Change{5, 5, 1.f}.done());
+    check("change: at first the old one, with the new one coming", Change{5, 7, 0.49f}.seen() == 5 && Change{5, 7, 0.49f}.coming() == 7);
+    check("change: from half way on the new one", Change{5, 7, 0.5f}.seen() == 7 && Change{5, 7, 0.5f}.coming() == 0 && !Change{5, 7, 0.5f}.done());
+    check("change: done but not swapped yet", Change{5, 7, 1.f}.seen() == 7 && Change{5, 7, 1.f}.done());
+    struct Row { Sky named; float rain; bool night; Sky sky; Falls how; };
+    const Row rows[] = {{CLEAR, 0.f, false, CLEAR, Falls::AsNamed}, {CLEAR, 0.3f, false, SUNSHOWER, Falls::Unnamed}, {CLEAR, 0.3f, true, RAIN, Falls::Unnamed}, {CLOUDY, 0.3f, false, RAIN, Falls::Unnamed},
+        {CLOUDY, 0.6f, false, HEAVY, Falls::Unnamed}, {CLOUDY, 0.03f, false, CLOUDY, Falls::AsNamed}, {RAIN, 0.f, false, CLOUDY, Falls::DrySpell}, {SUNSHOWER, 0.f, false, PARTLY, Falls::DrySpell},
+        {HEAVY, 0.f, false, CLOUDY, Falls::DrySpell}, {RAIN, 0.35f, false, RAIN, Falls::AsNamed}, {RAIN, 1.f, false, HEAVY, Falls::AsNamed}, {HEAVY, 0.3f, false, RAIN, Falls::AsNamed},
+        {HEAVY, 0.8f, false, HEAVY, Falls::AsNamed}, {STORM, 0.f, false, STORM, Falls::AsNamed}, {STORM, 1.f, false, STORM, Falls::AsNamed}, {HAIL, 0.6f, false, HAIL, Falls::AsNamed}};
+    for (const Row& r : rows) {
+        const Fall f = withRain(r.named, r.rain, r.night);
+        check("rain " + std::to_string(r.rain) + " under sky " + std::to_string(r.named), f.sky == r.sky && f.how == r.how, std::to_string(f.sky));
+    }
 }
 
 // ---- Lent protection -------------------------------------------------------------------------------------------------
@@ -534,6 +548,12 @@ void source(const std::string& root) {
     check("source: the release test gives you back", has(bodyOf(test, "void heldBy("), "l.whole = l.unseen = true;") && has(bodyOf(test, "void heldBy("), "l.still = l.onward = true"));
     check("source: the ghost's switches are not saved as yours", has(bodyOf(menu, "std::string settingsText(size_t& rows) {"), "savedValue(page, item)") && has(bodyOf(menu, "int savedValue("), "return rowValue(item);") &&
               has(menu, "int rowValue(const MenuRow& item) { return item.onOff.at ? (yourSwitch(item.onOff.at)"));
+    check("source: a row a mod gives back right after the start reaches the settings file",
+          has(bodyOf(textOf(root + "/menu/platform_pages.inc"), "    bool runRow("), "if (early && settingsNumber() != before) g_keepClock.owe();"));
+    check("source: a row a mod switched on is not saved as yours",
+          has(bodyOf(menu, "bool yourSwitch(const bool* at) {"), "if (hiddenByMod(at)) return false;"));
+    check("source: no mod starts before the saved rows are back: it would give a row back too early, and the file would switch it on again",
+          textOf(root + "/menu/platform_pages.inc").find("const bool waits = vhsaves::wait() || (!g_luaLoaded && g_restorePending);") != std::string::npos);
     // That no comment around the money names another project: tests/other_names_test.py, for menu.cpp, menu/game and the tables of the wallet.
     const std::string ledger = textOf(root + "/menu/game/ledger.cpp");
     check("source: the wallet's pay-out is the ledger's alone, and looks at the game's code first",

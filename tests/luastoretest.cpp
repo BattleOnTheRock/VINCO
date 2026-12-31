@@ -2,9 +2,11 @@
 // see, because it needs a look at the bytes on the disk, a file somebody holds, or a Lua state without a mod.
 #include <windows.h>
 
+#include <algorithm>
 #include <functional>
 #include <thread>
 
+#include "../menu/file_core.h"
 #include "../menu/lua/inside.h"
 #include "support/check.h"
 #include "support/temp_folder.h"
@@ -148,7 +150,8 @@ struct Stage : lh::Game {
     uint32_t apiLevel() override { return 0x000C00; }
     uint32_t vincoVersion() override { return 0x010000; }
     void log(const std::string& t) override { lines.push_back(t); }
-    void notify(const std::string&) override {}
+    std::vector<std::string> told;
+    void notify(const std::string& t) override { told.push_back(t); }
     lh::NativeAnswer callNative(uint64_t, const uint64_t*, int) override { return {}; }
     Entity create(uint64_t, lh::ModelKind, Vector3, float) override { return {}; }
     lh::Model modelOf(uint64_t) override { return {}; }
@@ -240,6 +243,7 @@ void noStore() {  // what lies there is no store: every byte of it is kept
         Rig r(read, &text);
         is("kept as it was: " + text.substr(0, 12), r.folder.read("m/store.json.bad"), text);
         check("and the store starts empty", r.store() == "{\"new\":1}" && r.said() == "0" && r.count("It is kept as store.json.bad") == 1, r.store());
+        check("and the player hears of it once", std::count_if(r.game.told.begin(), r.game.told.end(), [](const std::string& s) { return s.find("its saved data is damaged") != std::string::npos; }) == 1);
     }
     for (const std::string& text : {std::string(), std::string(" \r\n"), std::string("[]"), std::string("{}"), std::string("\xEF\xBB\xBF")}) {
         Rig r(read, &text);
@@ -576,6 +580,50 @@ kept = setmetatable({}, {__gc = function() vh.write_file('left.txt', 'x') end})
     r.host->setOn(0, false);
     check("a mod that is off writes no file any more", !fs::exists(r.file("left.txt")));
 }
+// How many files, and how much that is still on its way to the disk. The writer here is a slow one: nothing arrives before it is told to.
+struct Slow final : filecore::Behind {
+    std::map<std::wstring, std::string> all;
+    Slow() { filecore::g_behind = this; }
+    ~Slow() { filecore::g_behind = nullptr; }
+    bool write(const fs::path& path, const std::string& text) override { return all[path.wstring()] = text, true; }
+    bool waits(const fs::path& path, std::string& text) override { const auto at = all.find(path.wstring()); return at != all.end() && (text = at->second, true); }
+    bool ours(const fs::path&, filecore::Time) override { return false; }
+    void settle(const fs::path&) override {}
+    void drop(const fs::path& path) override { all.erase(path.wstring()); }
+    bool finish(unsigned) override { return true; }
+    void arrives() { for (const auto& [path, text] : std::exchange(all, {})) filecore::writeNow(path, text); }
+};
+void filesWithoutEnd() {
+    const char code[] = R"(
+vh.hotkey('F1', function() local n, why = 0 for i = 1, 400 do local ok, e = pcall(vh.write_file, 'n' .. i .. '.txt', 'x') if ok then n = n + 1 else why = e break end end vh.log(n, why) end)
+vh.hotkey('F2', function() vh.log(pcall(vh.write_file, 'N1.txt', 'again')) end)
+vh.hotkey('F3', function() vh.log(pcall(vh.write_file, 'more.txt', 'x')) end)
+vh.hotkey('F4', function() local n, why = 0 for i = 1, 20 do local ok, e = pcall(vh.write_file, 'big' .. i .. '.txt', ('x'):rep(3 << 20)) if ok then n = n + 1 else why = e break end end vh.log(n, why) end)
+vh.hotkey('F5', function() for i = 1, 50 do vh.write_file('same.txt', ('x'):rep(3 << 20)) end vh.log('same') end)
+)";
+    Rig r(code);
+    r.key(1);
+    check("256 files lie in the folder, with those it came with", has(r.said(), "254\tvh.write_file: ") && has(r.said(), "256 files"), r.said());
+    r.key(2);
+    is("one that is there can be written again", r.said(), "true");
+    r.key(3);
+    check("a new one cannot", has(r.said(), "false\t"), r.said());
+    fs::remove(r.file("n7.txt")), r.key(3);
+    is("until there is room", r.said(), "true");
+
+    Slow slow;
+    Rig s(code);
+    s.key(1);
+    check("those on their way count as well", has(s.said(), "254\t"), s.said());
+    slow.all.clear(), s.key(3);
+    is("what never came does not", s.said(), "true");
+    slow.arrives(), s.key(4);
+    check("16 MB may be on their way", has(s.said(), "5\tvh.write_file: ") && has(s.said(), "16 MB"), s.said());
+    slow.arrives(), s.key(3), s.key(5);
+    is("the same file again and again is one", s.said(), "same");
+    slow.arrives(), s.key(4);
+    check("and once it is on the disk there is room again", has(s.said(), "5\t"), s.said());
+}
 
 // ---- all names, and none ---------------------------------------------------------------------------------------------------------
 void keysAndClear() {
@@ -604,6 +652,6 @@ void keysAndClear() {
 
 int main() {
     SetConsoleOutputCP(CP_UTF8);
-    writing(), reading(), encodeSays(), noStore(), values(), heldWhileWriting(), memoryFull(), heldInAPause(), heldAtTheEnd(), sharedTables(), files(), keysAndClear();
+    writing(), reading(), encodeSays(), noStore(), values(), heldWhileWriting(), memoryFull(), heldInAPause(), heldAtTheEnd(), sharedTables(), files(), filesWithoutEnd(), keysAndClear();
     return vtest::finish("luastoretest");
 }

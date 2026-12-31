@@ -3,6 +3,10 @@
 //   modtest <mods-builtin/scripts> <work folder> [only this mod or part] [-v]     exit code 1: something failed, or there was nothing to test
 // A mod is <name>/main.lua or, as it lies in a package, <name>/mod/main.lua. It runs from a copy in <work folder>/scripts. modtest.txt beside
 // it says that modtest made that folder: only then it is emptied at the start, a folder of somebody else is never touched.
+//   ... -frame 35-150   how long a frame lasts, in ms: one number or from-to. The game is not even; 50 without it
+//   ... -imperial       feet, yards and miles, as a player who set the game to them has it; metres without it
+//   ... -slow           somebody or something that is made takes 0.6 s, as in the game
+//   ... -case "<beginning>"   only the cases whose name begins like this; again for more of them
 //   ... -keep     takes what lies in the work folder as it is (tests/lua-contract/locked_files.py puts a file there that is held)
 // Also refuses a mod or part without a test.lua: what is built gets its test in the same change (docs/mod-tests.md).
 #include <windows.h>
@@ -24,6 +28,7 @@
 #include "../menu/luahost.h"
 #include "../menu/luanatives.h"
 #include "../menu/money_queue.h"
+#include "../menu/release_rounds.h"
 #include "sample_goods.h"
 
 namespace host {  // what the live list of goods asks the menu for (menu/host.h)
@@ -50,7 +55,8 @@ struct CellRecord {
     static bool isAddress(uint64_t id, int cell) {  // these cells hold an address, another one in each run
         switch (id) {
         case 0x42E65B68B32C7387ull: return cell == 0;
-        case 0x465FE2ABC5781BB4ull: case 0x42615B6328A69F09ull: case 0xD72BDB9D71FB0122ull: return cell == 2;
+        case 0x465FE2ABC5781BB4ull: case 0x42615B6328A69F09ull: case 0xD72BDB9D71FB0122ull:
+        case 0x54B629567F80CD9Aull: case 0xB818030E885E113Aull: return cell == 2;
         case 0x34DBCCABDC3002B3ull: case 0x4B3E1B3FD14BEF8Dull: return cell == 2 || cell == 3;
         }
         return false;
@@ -74,7 +80,7 @@ struct World : lh::Game {
     uint64_t now = 100000;
     double minutes = 8 * 60 + 5 * 1440;  // the game's clock: two seconds a minute
     int health = 200, wanted = 0;
-    bool verbose = false;
+    bool imperial = false, slow = false, verbose = false;
     CellRecord cells;
     Vector3 at{100.f, 200.f, 10.f};
     static std::string_view nameOf(uint64_t id) {  // without the group in front of "::"
@@ -95,6 +101,7 @@ struct World : lh::Game {
     static void place(uint64_t* r, const Vector3& v) { memcpy(r, &v, 16); }
     static float f(const uint64_t* c, int i) { float v; memcpy(&v, c + i, 4); return v; }
     static int n(const uint64_t* c, int i) { return static_cast<int>(c[i]); }
+    int64_t minute() override { return (739922LL + static_cast<int>(minutes / 1440) % 30) * 1440 + static_cast<int>(minutes) % 1440; }  // the first of January 2026, as stage.lua counts
     lh::NativeAnswer callNative(uint64_t id, const uint64_t* given, int count) override {
         cells.call(id, given, count, now);
         lh::NativeAnswer answer;
@@ -132,14 +139,29 @@ struct World : lh::Game {
     std::vector<std::string> errors;
     uint64_t ticks() override { return now; }
     uint64_t runNumber() override { return 0x6A3D81F5C27Bull; }
+    bool imperialUnits() override { return imperial; }
     uint32_t apiLevel() override { return 0x000C00; }
     uint32_t vincoVersion() override { return 0x010000; }
     int made = 0;
+    // Anybody of the street can be taken over and is given back; the player (1) never.
+    std::string adopt(Entity e) override { return !e.valid() ? "gone" : e.a == 1 ? "you" : ""; }
+    bool giveBack(Entity e, bool) override { return e.valid(); }
     Entity create(uint64_t, lh::ModelKind kind, Vector3, float) override {  // vehicles above 200, all others above 20
+        if (slow) now += 600;  // as long as the game takes for it (measured 2026-12-25: 0.4 to 0.6 s)
         Entity e{};
         e.a = e.b = (kind == lh::VEHICLE ? 200u : 20u) + ++made;
         return e;
     }
+    std::map<uint32_t, int> asked;  // ticket -> how often it was looked for: there at the second look
+    uint32_t askObject(uint64_t, Vector3, std::string*) override { return asked[static_cast<uint32_t>(++made)] = 0, static_cast<uint32_t>(made); }
+    int askedObject(uint32_t ticket, Entity* out) override {
+        const auto it = asked.find(ticket);
+        if (it == asked.end()) return 3;
+        if (!it->second++) return 1;
+        asked.erase(it);
+        return *out = create(0, lh::OBJECT, {}, 0.f), 2;
+    }
+    void forgetObject(uint32_t ticket) override { asked.erase(ticket); }
     lh::Model modelOf(uint64_t key) override { return key ? lh::Model{key, "Test model", lh::VEHICLE} : lh::Model{}; }
     lh::Model modelNamed(const std::string&) override { return modelOf(0xC7E4936B5A1D08F2ull); }
     lh::FittedParts partsOn(Entity) override { return {{11, 22}, true}; }
@@ -151,8 +173,34 @@ struct World : lh::Game {
     bool markerGone(int id) override { return markers.erase(id) != 0; }
     bool markerLook(int, Look, uint32_t) override { return true; }
     bool markerSize(int, float) override { return true; }
+    bool mapPlaces(const std::string&, const std::vector<MapPlace>&) override { return true; }
+    bool holdLights(const std::vector<HeldLight>&, int, uint32_t* frames, uint32_t*) override { return *frames = 1, true; }
+    bool holdCamera(const CameraWish& w, int, CameraNow* seen, std::string*) override { return *seen = {w.at, w.pitch, w.yaw, w.lens, 0.f, 0.f, true}, true; }
+    // A ride by the world's own time; the mod's clock is a made-up one, so the ride goes by it as well.
+    vinco::film::Path way;
+    bool rides = false;
+    uint64_t rodeFrom = 0;
+    bool playCamera(const std::string&, const RideWish* wish, int, RideNow* seen, std::string* why) override {
+        if (!wish && !rides) return *why = "no ride runs", false;
+        if (wish) {
+            if (*why = vinco::film::wrong(wish->ride, at, kRideReach); !why->empty()) return false;
+            way.set(wish->ride), rides = true, rodeFrom = ticks() + static_cast<uint64_t>(wish->wait) - static_cast<uint64_t>(way.msOf(static_cast<size_t>(wish->from)));
+        }
+        const double ms = std::clamp(static_cast<double>(static_cast<int64_t>(ticks() - rodeFrom)), 0.0, way.ms());
+        const vinco::film::Shot s = way.at(ms);
+        return *seen = {s.at, s.pitch, s.yaw, s.lens, static_cast<int>(ms), static_cast<int>(way.ms()), true, ms >= way.ms()}, true;
+    }
+    void cameraBack(const std::string&) override { rides = false; }
+    bool ray(Vector3 from, Vector3 to, Entity, int, RayHit* o) override {  // a floor at the player's feet, and nothing else
+        const float floor = at.z - 1.f;
+        if (!(from.z > floor && to.z < floor)) return false;
+        const float share = (from.z - floor) / (from.z - to.z), x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
+        return *o = {Vector3{from.x + x * share, from.y + y * share, floor}, Vector3{0.f, 0.f, 1.f}, {}, share * std::sqrt(x * x + y * y + z * z)}, true;
+    }
+    bool modelSize(uint64_t, Vector3* low, Vector3* high) override { return *low = Vector3{-0.5f, -0.5f, 0.f}, *high = Vector3{0.5f, 0.5f, 1.f}, true; }
     bool arm(Entity, uint32_t) override { return true; }
     bool phoneApp(vhphone::App) override { return true; }
+    bool screenAdd(vhscreen::Def) override { return true; }
     int64_t cash() override { return 100; }
     int64_t bank() override { return 500; }
     int mission() override { return 0; }
@@ -230,15 +278,26 @@ const char* moneyQueue() {
 }
 }  // namespace
 
+#ifndef ONLY_THE_WORLD  // tests/lifecycletest.cpp takes the pretend world from here
 int main(int argc, char** argv) {
     if (const char* wrong = moneyQueue()) return printf("modtest: FAIL - money queue: %s\n", wrong), 1;
     if (argc < 3) return printf("modtest <mods-builtin/scripts> <work folder> [only] [-v]\n"), 2;
     std::string only;
-    bool verbose = false, keep = false;
+    vhround::ModAsk wanted;
+    bool verbose = false, imperial = false, slow = false, keep = false;
+    int shortest = 50, longest = 50;
     for (int i = 3; i < argc; ++i) {
         const std::string word = argv[i];
         if (word == "-v") verbose = true;
+        else if (word == "-imperial") imperial = true;
+        else if (word == "-slow") slow = true;
         else if (word == "-keep") keep = true;
+        else if (word == "-case" && i + 1 < argc) wanted.cases.push_back(argv[++i]);
+        else if (word == "-frame" && i + 1 < argc) {
+            const int got = sscanf_s(argv[++i], "%d-%d", &shortest, &longest);
+            if (got == 1) longest = shortest;
+            if (got < 1 || shortest < 5 || longest < shortest || longest > 1000) return printf("modtest: -frame 5 to 1000, or from-to\n"), 2;
+        }
         else only = word;
     }
     SetConsoleOutputCP(CP_UTF8);
@@ -261,7 +320,8 @@ int main(int argc, char** argv) {
         fs::copy(packed ? dir / "mod" : dir, to, fs::copy_options::recursive | fs::copy_options::overwrite_existing, failed);
         if (failed) return printf("modtest: %s could not be copied: %s\n", folder.c_str(), failed.message().c_str()), 2;
         all.push_back({folder, ""});
-        if (folder == "better-life") for (const auto& p : fs::directory_iterator(to / "parts")) all.push_back({folder, p.path().filename().u8string()});
+        if (std::error_code none; fs::is_directory(to / "parts", none))  // a bundle: Better Life, or one made with vh.bundle
+            for (const auto& p : fs::directory_iterator(to / "parts")) if (fs::exists(p.path() / "main.lua")) all.push_back({folder, p.path().filename().u8string()});
     }
     if (ec) return printf("modtest: the mods could not be copied: %s\n", ec.message().c_str()), 2;
     const auto nameOf = [](const One& m) { return m.part.empty() ? m.folder : m.part; };
@@ -278,25 +338,43 @@ int main(int argc, char** argv) {
         const std::string name = nameOf(m);
         if (!only.empty() && name != only) continue;
         const fs::path dir = work / fs::u8path(m.folder), code = m.part.empty() ? dir : dir / "parts" / fs::u8path(m.part);
-        const std::string test = whole(code / "test.lua");
+        std::string test = whole(code / "test.lua");
         if (test.empty()) { printf("FAIL %s: no test.lua beside its main.lua (docs/mod-tests.md)\n", name.c_str()), ++n[1]; }
+        // Where the rounds ask the cases of a mod in several questions, each of them has a time of its own: the menu starts them one by one.
+        std::vector<vhround::ModAsk> asks;
+        for (const auto& q : vhround::readList(whole(work / "probe" / "rounds.txt")))
+            if (const auto a = vhround::modAsk(q.who); a.id == name) asks.push_back(a);
+        const auto questionOf = [&](const std::string& what) {
+            for (size_t i = 0; i < asks.size(); ++i) {
+                const bool named = std::any_of(asks[i].cases.begin(), asks[i].cases.end(), [&](const std::string& c) { return what.rfind(c, 0) == 0; });
+                if (named != asks[i].without) return static_cast<int>(i);
+            }
+            return -1;                             // in no question, or before the first case
+        };
+        std::map<int, int> spent;                  // ms by question
+        test = vhround::only(wanted) + test;
         World w;
-        w.verbose = verbose;
+        w.verbose = verbose, w.imperial = imperial, w.slow = slow;
         lh::Host host(w);
-        std::string store = "{";
-        if (m.folder == "better-life") for (const auto& p : fs::directory_iterator(dir / "parts")) {
-            const std::string id = p.path().filename().u8string();
-            store += (store.size() > 1 ? ",\"on." : "\"on.") + id + "\":" + (id == m.part ? "true" : "false");
-        }
-        write(dir / "store.json", store + "}");
+        const std::string mark = m.folder == "better-life" ? "on." : "on:";  // the switches of the parts: only the one under test is on
+        std::string parts;
+        for (const One& x : all)
+            if (x.folder == m.folder && !x.part.empty()) parts += (parts.empty() ? "\"" : ",\"") + mark + x.part + "\":" + (x.part == m.part ? "true" : "false");
+        write(dir / "store.json", "{" + (m.folder == "better-life" ? parts : std::string()) + "}");
+        write(dir / "settings.json", "{" + (m.folder == "better-life" ? std::string() : parts) + "}");
         std::map<std::string, bool> on;
         for (const One& x : all) on[x.folder] = x.folder == m.folder;
         host.setChoices(on);
         host.loadAll(work.wstring());
         size_t at = SIZE_MAX;
         for (size_t i = 0; i < host.mods().size(); ++i) if (host.mods()[i]->folder == m.folder) at = i;
+        unsigned dice = 7;
         auto run = [&](int ms) {
-            for (int t = 0; t < ms; t += 50) w.now += 50, w.minutes += 0.025, host.frame(false);
+            for (int t = 0; t < ms;) {
+                dice = dice * 1103515245u + 12345u;  // uneven, and the same in every run
+                const int frame = shortest + static_cast<int>((dice >> 16) % static_cast<unsigned>(longest - shortest + 1));
+                t += frame, w.now += frame, w.minutes += frame / 2000.0, host.frame(false);
+            }
         };
         auto bad = [&](const std::string& what) { printf("FAIL %s: %s\n", name.c_str(), what.c_str()), ++n[1]; };
         if (at == SIZE_MAX || !host.mods()[at]->on) { bad("does not start: " + (at == SIZE_MAX ? std::string("not found") : host.mods()[at]->error)); continue; }
@@ -307,10 +385,17 @@ int main(int argc, char** argv) {
         ++tests;
         int guard = 0;
         const uint64_t began = w.now;
-        while (host.tap.busy && host.mods()[at]->on && ++guard < 40000) {
-            run(50);
+        uint64_t since = w.now;
+        std::string current;
+        const auto book = [&] { spent[current.empty() ? -1 : questionOf(current)] += static_cast<int>(w.now - since), since = w.now; };
+        while (host.tap.busy && host.mods()[at]->on && ++guard < 200000 && w.now - began < 2000000) {
+            run(1);
             host.tap.shot.clear();
-            for (const auto& l : host.tap.log) if (verbose) printf("      %-7s %s\n", l.kind.c_str(), l.text.c_str());
+            if (host.tap.tap.key) host.tap.tap.key = 0, host.tap.tap.pressed = true;
+            for (const auto& l : host.tap.log) {
+                if (l.kind == "case") book(), current = l.text;
+                if (verbose) printf("      %-7s %s\n", l.kind.c_str(), l.text.c_str());
+            }
             host.tap.log.clear();
             for (const auto& s : host.tap.said) {
                 ++n[s.verdict];
@@ -324,12 +409,18 @@ int main(int argc, char** argv) {
         // in the game the same test takes this long: the menu ends one after 400 s, and the player waits for all of them
         const int seconds = static_cast<int>((w.now - began) / 1000);
         total += seconds;
-        if (seconds > 300) bad("its test takes " + std::to_string(seconds) + " s in the game, 300 at most");
+        book();
+        if (asks.size() < 2) { if (seconds > 300) bad("its test takes " + std::to_string(seconds) + " s in the game, 300 at most"); }
+        else for (const auto& [i, ms] : spent)
+            if (ms > 300000) bad("question " + (i < 0 ? std::string("(none)") : (asks[i].without ? "all but " : "") + asks[i].cases.front()) + " takes " + std::to_string(ms / 1000) + " s in the game, 300 at most");
         if (verbose) w.cells.print();
         if (verbose || !only.empty()) printf("time %s: %d s in the game\n", name.c_str(), seconds);
+        if (asks.size() > 1 && (verbose || !only.empty()))
+            for (const auto& [i, ms] : spent) printf("time   question %s: %d s\n", i < 0 ? "(none)" : ((asks[i].without ? "all but " : "") + asks[i].cases.front()).c_str(), ms / 1000);
         for (size_t i = 0; i < w.errors.size() && i < 3; ++i) bad("in the log: " + w.errors[i]);
         host.setOn(at, false);
     }
     printf("modtest: %s - %d mods and parts, %d pass, %d fail, %d to look at, %d only in the game, %d min in the game\n", n[1] ? "FAIL" : "PASS", tests, n[0], n[1], n[2], n[3], total / 60);
     return n[1] ? 1 : 0;
 }
+#endif

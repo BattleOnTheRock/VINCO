@@ -1,0 +1,10 @@
+title: Inventory
+Everything you carry in one window. Give it a key on the part's page, or open it there.
+do carry: Point at a thing to read about it. *Drag* it to another place, or press Space, choose the place and press Space again. With a controller: X, then A.
+*Pockets* take small things, the *backpack* medium ones as well. The six *quick places* below are for a sidearm, two long guns, something for close up and two small things. Keys 1 to 6 put a thing there.
+*Enter* does what you would do with it: take a gun in your hand, eat, drink. Eating needs the part Needs, bandages and medicine need Injuries. Without them the game's own wheel does it as before.
+*T* splits a pile, *R* sorts everything, *Delete* puts it down. It asks first, and it lies there for a day of the game.
+Too many things? Nothing is lost. What the game gives you always arrives, in a row of its own.
+*Key ring:* your cars (Market apps) and your homes (Home and sleep), and the way there. *Papers:* licences, contracts and what you collect.
+The window closes by itself in a mission, in a scene, when you die, and when an officer who is after you sees you. With the police only looking for you, you can still open it.
+Guns are only shown and taken in the hand. The game's own weapon wheel stays as it is.

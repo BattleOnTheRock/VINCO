@@ -63,7 +63,12 @@ void regenerate(uint64_t now);  // each tick while its row is on
 // ---- Teleport ---------------------------------------------------------------------------------------------------------
 // The world loads round you, so you are held above the goal until there is ground, then you are stood on it: on the nearest dry
 // ground when the goal lies under water and you did not come afloat. Afterwards you are watched for a moment, in case you fall through.
-Answer teleportTo(Vector3 place, const std::string& name, bool tell = true);  // you or your vehicle. waiting: under way
+// STREET: the height of `place` is that of the ground there, and you are to stand on it. The ground the game names is the topmost, so a goal
+// within a building ended on its roof (2026-12-28: 16 of 35). Then, or in shallow water, it is the next street, 150 m away at most;
+// off a roof without such a street, open ground at the height of the goal.
+Answer teleportTo(Vector3 place, const std::string& name, bool tell = true, bool street = false);  // you or your vehicle. waiting: under way
+struct Landing { bool street = false, roof = false; };  // of the last one with STREET: taken to a street; on a roof all the same
+Landing lastLanding();
 Answer teleportToWaypoint();
 void tickTeleport(uint64_t now);  // each tick
 bool teleportRunning();           // also while you are watched afterwards

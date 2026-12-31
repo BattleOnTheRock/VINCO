@@ -25,20 +25,58 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Language | row | Released | normal | – |
-| Launch screen at start | row | Released | normal | – |
-| Loading page until you play | row | Released | normal | – |
-| Silent while loading | row | Released | normal | – |
-| VINCØ pause menu | row | Released | normal | – |
-| Run the setup assistant at the next start | row | Released | normal | – |
-| Sharp drawing on scaled displays | row | Released | normal | – |
-| Write the list of untranslated texts | row | Released | normal | – |
+| Language | choice | Released | normal | – |
+| Launch screen at start | toggle | Released | normal | – |
+| Loading page until you play | toggle | Stable | normal | – |
+| Silent while loading | toggle | Stable | normal | – |
+| VINCØ pause menu | choice | Stable | normal | – |
+| Look of the pause page | choice | Testing | normal | – |
+| How solid the pause page is | choice | Testing | normal | – |
+| Run the setup assistant at the next start | action | Released | normal | – |
+| Sharp drawing on scaled displays | choice | Released | normal | – |
+| Write the list of untranslated texts | action | Released | normal | – |
 
 **Game pad**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Game pad drives the menu | toggle | Testing | normal | – |
+
+## Designs
+
+**The displays**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Skin for all widgets | choice | Testing | normal | – |
+| Speedometer look | choice | Released | normal | – |
+| Navigation look | choice | Testing | normal | – |
+| Crosshair look | choice | Released | normal | – |
+| Pickup hint in our look | toggle | Testing | normal | – |
+| One by one: arrange widgets | action | Testing | normal | – |
+
+**Messages of the menu and the mods**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Notification style | choice | Testing | normal | – |
+| Talk and message windows | choice | Testing | normal | – |
+
+**The menu**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Menu look | choice | Testing | normal | – |
+| Menu skin | choice | Testing | normal | – |
+| Panel colours | choice | Released | normal | – |
+| Panel style | choice | Released | normal | – |
+| Look of the pause page | choice | Testing | normal | – |
+
+**Changed your mind?**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Back to the designs I had | action | Released | normal | – |
 
 ## Labs
 
@@ -67,7 +105,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Keep switches and choices by themselves | row | Released | normal | – |
+| Keep switches and choices by themselves | toggle | Released | normal | – |
 | Saved settings › SAVE | action | Stable | normal | – |
 | Saved settings › LOAD | action | Stable | normal | – |
 | Saved settings › FORGET | action | Released | normal | – |
@@ -84,6 +122,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 | Check for updates at start | toggle | Released | normal | – |
 | Beta channel (pre-releases) | toggle | Released | normal | – |
 | Check for updates now | action | Released | normal | – |
+| Check the files again | action | Released | normal | – |
 | Reset the session stats | action | Released | normal | – |
 | Reset all values | action | Released | normal | – |
 
@@ -93,11 +132,31 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 |---|---|---|---|---|
 | Performance: the last minute | action | Released | normal | – |
 
+**DualSense**
+
+| Row | Kind | Maturity | Risk | Spec |
+|---|---|---|---|---|
+| Light bar of the pad | toggle | Lab | normal | – |
+| Light bar: your colour | choice | Lab | normal | – |
+| Light bar: brightness | choice | Lab | normal | – |
+| Light bar: red and blue while wanted | toggle | Lab | normal | – |
+| Light bar: red when badly hurt | toggle | Lab | normal | – |
+| Triggers of the pad | toggle | Lab | normal | – |
+| Triggers: brake and accelerator | choice | Lab | normal | – |
+| Triggers: click of a gun | choice | Lab | normal | – |
+| Triggers: soft when empty | toggle | Lab | normal | – |
+| What the pad says | row | Released | normal | – |
+
 **Game**
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
 | Warn when the game saves with mods on | toggle | Stable | normal | – |
+| Save protection | choice | Testing | normal | [`saves.protection`](Feature-specifications#savesprotection) |
+| Mods follow your saves | toggle | Testing | normal | [`saves.states`](Feature-specifications#savesstates) |
+| Where you start after loading | choice | Testing | normal | [`saves.start-place`](Feature-specifications#savesstart-place) |
+| Saves: copies and what stays in them | row | Released | normal | – |
+| Save builder | row | Released | normal | – |
 | Quit game | action | Released | normal | – |
 
 ## About
@@ -106,7 +165,7 @@ Every row of this group as the menu shows it. **Maturity**: see [[Feature maturi
 
 | Row | Kind | Maturity | Risk | Spec |
 |---|---|---|---|---|
-| Copy for bug report | row | Released | normal | – |
+| Copy for bug report | action | Released | normal | – |
 | Bugs and wishes (GitHub issues) | row | Released | normal | – |
 
 ---

@@ -81,6 +81,80 @@ typedef void (*VincoScriptFn)(void);
 typedef void (*VincoKeyFn)(unsigned long key, unsigned short repeats, unsigned char scan, int arrowBlock, int alt,
                            int wasDown, int isUp);
 typedef const char* (*VincoTextFn)(const char* utf8);
+// Called by whatever thread of the game runs the script, several at once: no natives, no waiting. after 0: the cells may be changed, the
+// native gets those. after 1: it has run, the results may be changed.
+typedef void (*VincoAnswerFn)(void* with, uint64_t* cells, int count, uint64_t* results, int resultCount, int after);
+
+enum { VINCO_MOST_HELD = 32, VINCO_MOST_LIGHTS = 16, VINCO_LONGEST_HOLD = 1000 };  // holdPictures: pictures; holdLights: lights; both: ms
+typedef struct VincoHeld {  // one of the game's pictures; a store that is not loaded draws nothing
+    uint64_t store;                         // key of the picture store
+    uint32_t picture;                       // hash of the picture's name
+    float x, y, width, height, degrees;     // x, y: the middle; parts of the screen
+    uint32_t rgba;                          // 0xRRGGBBAA
+    int32_t order;                          // 0 to 11: below 3 under the game's displays, from 9 on over all of them
+} VincoHeld;
+typedef struct VincoHeldCount {  // since the first list that followed none
+    uint32_t frames, missed;                // drawn in; went by without a call of any script
+} VincoHeldCount;
+typedef struct VincoLight {  // a light of the game that shines to all sides, for one frame
+    float x, y, z;
+    int32_t r, g, b;                        // 0 to 255
+    float range, intensity;                 // metres, 0 to 60; 0 to 100000
+} VincoLight;
+typedef struct VincoShots {  // limitShots, since the hook started
+    uint32_t pulls, shots;                  // pulls of the trigger that were watched; shots of the last one
+    int32_t stopped, held;                  // 1: just now no shot is let through; the trigger is held on for the player
+} VincoShots;
+typedef struct VincoOwnPixels {  // ownPixels: where the game draws the test card
+    float x, y, width, height;              // x, y: the middle; parts of the screen
+    int32_t order;                          // 0 to 11, as in VincoHeld
+    int32_t plain;                          // 0: the colours are meant as a screen shows them (sRGB); 1: as plain numbers
+} VincoOwnPixels;
+typedef struct VincoOwnPixelsCount {  // since the area began
+    uint32_t frames, missed;                // drawn in; went by without a call of any script
+    uint32_t textures;                      // of ours that the game holds just now
+    int32_t state;                          // 0 nothing, 1 shown, 2 going back, 3 it faulted: none any more in this run
+    uint64_t copied, held;                  // bytes: written into textures so far; the memory of all textures together
+    float all, longest, making;             // ms: writing and drawing, all pictures together; the longest one; the longest making of a texture
+} VincoOwnPixelsCount;
+typedef struct VincoMirrorHold {  // mirrorHold: how the glass is to hang in every picture
+    float lo[3], hi[3];                     // its box in its own frame, metres
+    int32_t out, along, up;                 // which of its axes goes through the glass, along its long side and along its short one: 0, 1, 2
+    int32_t turned, flip;                   // 1: the other side is the front; 1: turned half round in its own plane
+    float lean;                             // the glass goes so far along `out` for a metre along `along`
+    float cx, cy, width;                    // the middle of the box around it and its width, parts of the screen
+    float top[3];                           // up in the world, for the way it looks
+    float lensX, lensY;                     // parts of the screen for a tangent of 1 across and up, as the plugin measured them; 0: not compared
+    int32_t measure;                        // 1: the object is not put, only measured: VincoMirrorHeld says how far the script had it beside its place
+} VincoMirrorHold;
+typedef struct VincoMirrorHeld {  // since the area began
+    uint32_t held, left;                    // pictures in which the glass was put; in which it was left where the script had it
+    uint32_t why[4];                        // left: no camera, another lens than the plugin's, no place for it, too far from where it stood
+    uint32_t faults;
+    float aside, down;                      // the last picture: so far beside its place the script had it, in widths of the screen
+    float mean, most;                       // all pictures: on average and at most
+    float deep, deepMost;                   // and too far away or too near (0.05: it would have looked 5 % smaller or larger)
+    float ms, msMost;                       // what it took: all pictures together; the longest one
+    float lensX, lensY;                     // the picture's own lens, as in VincoMirrorHold
+} VincoMirrorHeld;
+enum { VINCO_TRIGGER_FREE = 0, VINCO_TRIGGER_WEIGHT = 1, VINCO_TRIGGER_CLICK = 2 };  // a resistance all the way; one that gives way in the middle
+typedef struct VincoPadFeel {  // padFeel
+    uint8_t light, red, green, blue;        // light 1: the light bar has this colour
+    uint8_t triggers;                       // 1: the two triggers are as below
+    uint8_t left, right;                    // VINCO_TRIGGER_...
+    uint8_t leftStrength, rightStrength;    // 0 to 255; the pad knows eight steps
+} VincoPadFeel;
+enum { VINCO_PAD_IDLE = 0, VINCO_PAD_WORKS = 1,
+       VINCO_PAD_WAITS = 2,                 // for the end of a vibration
+       VINCO_PAD_REFUSED = -1,              // SDL says no: this pad cannot, or not over this connection
+       VINCO_PAD_TAKEN = -2,                // the game's layer does it itself
+       VINCO_PAD_BLIND = -3 };              // no SDL3 of the layer, or its calls cannot be listened to: nothing is sent
+typedef struct VincoPadState {
+    int32_t wired, wireless, others;        // DualSense pads by cable, by Bluetooth (or it is not known); pads of any other kind
+    int32_t light, triggers;                // VINCO_PAD_...
+    int32_t vibrations;                     // that the layer has begun since padFeel was first used
+    uint32_t sent;                          // what we have sent to pads
+} VincoPadState;
 
 typedef struct VincoHook {
     // ---- facts, the same for the whole run -----------------------------------------------------------------
@@ -169,6 +243,69 @@ typedef struct VincoHook {
     // ---- the pad's sticks (new functions go to the end) ------------------------------------------------------
     int (*padStick)(int right, float* x, float* y);  // 1: pushed, -1..1, right and up are positive; 0: in the middle, or no window
                                                      // of the game in front. All pads together; right 0: the left stick
+
+    // ---- waiting in the middle of a tick --------------------------------------------------------------------
+    void (*keepPicture)(void);  // what is drawn in this tick is not all of it: the last whole picture stays, at most 3 s in a row
+
+    // ---- the game's own pictures, drawn by the game itself ----------------------------------------------------
+    // The list takes the place of the last one and is drawn in each frame of the game from the next one on, also in those where no script has a
+    // turn. After `ms` (at most VINCO_LONGEST_HOLD) it ends by itself: give it again in time. count 0 ends it at once. 0: not possible.
+    int (*holdPictures)(const VincoHeld* pictures, int count, int ms, VincoHeldCount* out);  // out may be null
+
+    // ---- lights of the game, in the same way ------------------------------------------------------------------
+    // As holdPictures, with a list, a time and a count of its own. A light with a number outside of its bounds refuses the whole list.
+    int (*holdLights)(const VincoLight* lights, int count, int ms, VincoHeldCount* out);  // out may be null
+
+    // ---- answering the game's own native calls ----------------------------------------------------------------
+    int (*answerNative)(uint64_t id, VincoAnswerFn answer, void* with);  // 1: every call of the game's scripts of this native passes
+                                                     // `answer` from now on; null: no more, and nobody is in it when this returns.
+                                                     // Ask for it from your script, never from vincoStart: answers are taken away
+                                                     // again when a plugin behind you is refused at the start
+
+    // ---- so many shots a pull ---------------------------------------------------------------------------------
+    // The player's gun stops after so many shots until the trigger is let go. Counted in each frame of the game, as with holdPictures. After
+    // `ms` (at most VINCO_LONGEST_HOLD) it ends by itself: say it again in time. most 0 ends it at once. ped: the player's, on foot. finish 1:
+    // a pad's trigger that is let go early is held on until all shots fell, or none came for 0.4 s; with the mouse it ends there. Only where the hook knows the trigger, the left
+    // mouse button and the pad's right trigger; with any other key the game shoots as always. 0: not possible.
+    int (*limitShots)(const VincoRef* ped, int most, int finish, int ms, VincoShots* out);  // out may be null
+
+    // ---- an area with points of ours, drawn by the game: a test, nothing to build on --------------------------
+    // The hook paints a card of 480 x 270 points with a bar that moves, and the game draws it in each of its frames. It calls functions of the game
+    // that nobody has tried before, so the game may close. After `ms` (at most VINCO_LONGEST_HOLD) it ends by itself: say it again in time.
+    // how null ends it at once. 1: taken; 2: the area before is still going back, ask again; 0: refused; -1: not on this build, nothing was done.
+    int (*ownPixels)(const VincoOwnPixels* how, int ms, VincoOwnPixelsCount* out);  // out may be null
+
+    // ---- the light bar and the triggers of a DualSense --------------------------------------------------------
+    // Any thread. After `ms` (at most 3000) without another call, or while the game is not in front, the triggers are free and the light is as
+    // it was before. want null or ms 0: at once. A vibration of the game always goes first. 0: not possible, `out` says why. Sends nothing
+    // to other pads, and never anything to the game.
+    int (*padFeel)(const VincoPadFeel* want, int ms, VincoPadState* out);  // out may be null; it says how the last step went
+
+    // ---- what came before a crash -----------------------------------------------------------------------------
+    // The last 30 steps and the situation stand in a crash report. Any thread, no memory and no lock.
+    // word: small letters, digits, '-' and ':', at most 63 of them; any other word is not noted. shown: what a reader of the report on this
+    // PC sees beside it, cut after 63 bytes; may be null.
+    void (*noteStep)(const char* word, const char* shown);
+    void (*noteState)(const char* words);        // one line, "on=car mission=no"; it takes the place of the last one. At most 3071 bytes
+    uint32_t (*steps)(char* out, uint32_t size);  // the steps with their age, one in a line, the newest last; answers like hookList
+
+    // ---- the pad before any script runs -----------------------------------------------------------------------
+    // The buttons that are held now, all pads together, as the bits of XINPUT_GAMEPAD, also those kept from the game. For frames of a thread of
+    // your own (directBegin), where no key handler is called yet. Any thread. 0: no pad, or another window is in front.
+    int (*padButtons)(uint32_t* buttons);
+
+    // ---- a page that covers the whole window ------------------------------------------------------------------
+    // Between directBegin and directEnd: this frame stays over the game's window while another program is in front, behind that program's
+    // windows. Everything else goes away then. Said in each frame; for a page over the start or a load, or the game's own screen shows there.
+    void (*directStays)(void);
+
+    // ---- a glass that hangs on a vehicle, held in its place on the screen ---------------------------------------
+    // Script thread, at every tick. `glass` is an object of yours that hangs on `car`. Once in each picture, when the game knows the camera of
+    // that picture, the object is put where `how` says, as seen by that camera; nothing else of it is changed, and where your script put it
+    // stays the way back. An object that is not within 2 m of that place is left alone. how null, or a quarter of a second without a call:
+    // off. -1: not possible in this run, 0: off or no such object, 1: waiting for a picture, 2: held (or measured). out may be null.
+    // Build 1.0.2.1 only.
+    int (*mirrorHold)(const VincoRef* glass, const VincoRef* car, const VincoMirrorHold* how, VincoMirrorHeld* out);
 } VincoHook;
 
 #define VINCO_HAS(hook, field) \

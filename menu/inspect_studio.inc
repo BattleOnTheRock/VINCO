@@ -218,7 +218,8 @@ void readKind() {
             c.name = static_cast<uint8_t>(!r.user_name.empty() ? N_MINE : catUnresolved(r) ? N_NONE : N_DICT);
             c.title = c.name == N_NONE ? shortKey(r.model_hash) : c.name == N_DICT && g_kind == PROPS ? propTitle(r.model_name) : catTitle(page, r);
             c.sub = c.name == N_NONE ? "No name yet" : subOf(page, r);
-            c.find = textcore::searchable(words(c.title + " " + r.model_name + " " + r.user_name + " " + r.model_hash + " " + c.sub));
+            // also by its class and by the facts a scan read, as the library pages search and as the panel shows them
+            c.find = textcore::searchable(words(c.title + " " + r.model_name + " " + r.user_name + " " + r.model_hash + " " + c.sub + " " + r.model_class + " " + r.traits));
             c.icon = iconOf(r);
             c.you = isPlayerModel(page, r);
             c.seen = static_cast<uint64_t>(r.observations);
@@ -245,10 +246,17 @@ const Cell* selected() {
     if (g_items.empty()) return nullptr;
     return &g_cells[static_cast<size_t>(g_items[static_cast<size_t>(std::clamp(g_sel, 0, static_cast<int>(g_items.size()) - 1))])];
 }
+// Where the model of a cell stands in the library's list as it is now. The list is read anew when a library opens and after a name was
+// given, and the wall follows at its next draw: until then a kept place may hold another model (gridpick::placeNow). -1: it is gone.
+int recOf(const Cell& c) {
+    const auto& rec = records();
+    return gridpick::placeNow(rec.size(), c.rec, [&](size_t i) { return rec[i].model_id_kind == "spawn_key64" && parseModelKey(rec[i].model_hash) == c.key; });
+}
 // The catalogue record of the chosen model; null for weapons and while a new snapshot is not read yet.
 const vhcatalog::ModelRecord* record() {
     const Cell* c = weapons() ? nullptr : selected();
-    return c && static_cast<size_t>(c->rec) < records().size() ? &records()[static_cast<size_t>(c->rec)] : nullptr;
+    const int at = c ? recOf(*c) : -1;
+    return at >= 0 ? &records()[static_cast<size_t>(at)] : nullptr;
 }
 const WRow* selWeapon() {
     const Cell* c = weapons() ? selected() : nullptr;
@@ -394,12 +402,18 @@ void stage(const Entity& e, uint64_t key, bool ped) {
 }
 // A person or animal asked for earlier arrives, fails or never loads. Runs also after the screen was left, so that
 // a late arrival is still removed.
+// VINCOHook ends each of its tickets by itself after 20 s (hook/tasks.h, kGiveUpAfter) and says "failed" from then on. A ticket that is let
+// go here while the hook still says "under way" may be answered one tick later with somebody nobody takes away again: so the answer of the
+// hook is waited for, and the limit here is longer than the hook's. It only ends the wait for a hook that does not answer at all.
+constexpr ULONGLONG kTicketWaits = 30000;  // ms
+constexpr ULONGLONG kNeverLoaded = 19500;  // ms; a "failed" after so long is the hook's own limit: the model never loaded
 void tickPending() {
     if (!g_pending.ticket) return;
     Ped made{};
     const int state = spawnPersonState(g_pending.ticket, &made);
-    const bool late = GetTickCount64() - g_pending.since > 20000;
-    if (state == 1 && !late) return;
+    const ULONGLONG waited = GetTickCount64() - g_pending.since;
+    if (state == 1 && waited <= kTicketWaits) return;
+    const bool late = waited >= kNeverLoaded;
     const uint64_t key = g_pending.key;
     g_pending = {};
     const bool ok = state == 2 && made.valid();
@@ -511,7 +525,7 @@ void tickBecome() {
     }
     Ped made{};
     const int state = spawnPersonState(g_become.ticket, &made);
-    if (state == 1 && now - g_become.since <= 20000) return;
+    if (state == 1 && now - g_become.since <= kTicketWaits) return;  // the hook's answer, see tickPending
     g_become = {};
     if (state != 2 || !made.valid()) { g_status = "The game did not load this person: nothing was changed."; return; }
     becomeModel(key, "inspector");
@@ -788,12 +802,17 @@ std::wstring id3d() {  // the chosen model's name in the 3D index of VincoStudio
     for (const char c : inner.empty() ? r->model_name : inner) id += static_cast<wchar_t>(std::tolower(static_cast<unsigned char>(c)));
     return id;
 }
+// The weapon as it is sold, out of the game's tables of parts; null for everything else.
+const std::vector<VsPiece>* soldParts() {
+    const WRow* const w = selWeapon();
+    return w ? vs3d::withParts(false, w->item, vinco::studioparts::soldWith(w->item)) : nullptr;
+}
 // Asks the 3D module only while 3D is chosen.
 int state3d() {  // 0 not asked, 1 no module, 2 not in its index, 3 there
     if (!flat() || !g_3d) return 0;
     if (!vs3d::canTurn()) return 1;
     const std::wstring id = id3d();
-    return !id.empty() && vs3d::has(id) ? 3 : 2;
+    return !id.empty() && (vs3d::has(id) || soldParts()) ? 3 : 2;
 }
 const char* text3d(int state) {
     return state == 0 ? "3D is switched off" : state == 1 ? (vs3d::tooSlow() ? "off: too slow on this PC" : "module not loaded (VincoStudio.dll)") : state == 2 ? "not in the 3D index" : "in your game files";
@@ -857,7 +876,7 @@ bool drawModel(const Rect& r) {
         Rect m{r.x, r.y, r.w, r.w * vs3d::kH / vs3d::kW};
         if (m.h > r.h) m.h = r.h, m.w = r.h * vs3d::kW / vs3d::kH;
         m.x = r.x + (r.w - m.w) / 2, m.y = r.y + (r.h - m.h) / 2;
-        const bool there = vs3d::drawFree(id3d(), g_orbit, weapons() ? 0u : vs3d::kPaints[g_paint], m);
+        const bool there = vs3d::drawFree(id3d(), g_orbit, weapons() ? 0u : vs3d::kPaints[g_paint], m, soldParts());
         no = !there ? vs3d::kRefused : vs3d::state() == -1 ? vs3d::kUnreadable : nullptr;
         if (!no) {
             g_r3 = m;
@@ -1291,20 +1310,13 @@ void draw() {
         R(0, kBar, kLeftW + 1, kBottomY - kBar, vhui::kBack);
         R(kRightX - 1, kBar, vhui::kRefW - kRightX + 1, kBottomY - kBar, vhui::kBack);
         vinco::draw::fill({fx(view.x), fy(view.y), fx(view.w), fy(view.h)}, 0x00000006);
-    } else R(0, 0, vhui::kRefW, vhui::kRefH, vhui::kBack);
+    } else vhui::ground();
     hitRect({0, 0, vhui::kRefW, vhui::kRefH}, HIT_STUDIO, kBase);
 
     // Top bar.
     R(0, 0, vhui::kRefW, kBar, vhui::kTop);
     R(0, kBar - 1, vhui::kRefW, 1, vhui::kLine);
-    if (vhtheme::studio()) {  // the brand stripe of the menu's own header
-        const float step = vhui::kRefW / 48.f;
-        for (int i = 0; i < 48; ++i) {
-            const float t = i / 47.f;
-            const uint32_t g = static_cast<uint32_t>(0x4F + (0x9A - 0x4F) * t), b = static_cast<uint32_t>(0x9A + (0x4C - 0x9A) * t);
-            vinco::draw::fill({fx(i * step), fy(kBar - 2), fx(step + 0.5f), fy(2)}, 0xFF0000FFu | (g << 16) | (b << 8));
-        }
-    }
+    if (vhtheme::studio()) vhui::brandStripe(kBar);  // as under the menu's own header
     softR({20, 14, 36, 36}, vhui::kTrack, 6);
     TC("\xE2\x80\xB9", 38, 14, 36, 20, vhui::kText, 1);
     hitI({20, 14, 36, 36}, H_CLOSE);
@@ -1402,7 +1414,7 @@ void open(int kind) {
 void close() { g_open = false; g_searchOn = false; }  // tick() gives the camera back and removes the model on show
 void nameIt() {
     const Cell* c = weapons() ? nullptr : selected();
-    if (c) openNameDialog(pageOf(g_kind), c->rec);
+    if (c) openNameDialog(pageOf(g_kind), recOf(*c));  // -1: the dialog does not open
 }
 // The weapon workshop follows the weapon in your hands: an owned one is drawn first, one you do not own stays here.
 void toWeaponWorkshop() {
@@ -1446,7 +1458,7 @@ void toWorkshop() {
     if (!g_allowLibrarySpawn) { g_status = "The workshop needs the vehicle in the world: switch spawning on in Settings first."; return; }
     g_takeCar = {c->key, GetTickCount64() + 4000};
     g_status = "Bringing the vehicle ...";
-    spawnAndGetIn([&] { spawnLibraryRecord(VEHICLE_HANGAR_P, c->rec); });
+    spawnAndGetIn([&] { spawnLibraryRecord(VEHICLE_HANGAR_P, recOf(*c)); });
 }
 void showKey() {
     char hex[24];
@@ -1502,7 +1514,7 @@ void click(int arg) {
             if (!c) return;
             if (weapons()) return giveIt();
             if (c->you) { g_status = "This is your own character's model: spawning it is locked."; return; }
-            return spawnLibraryRecord(pageOf(g_kind), c->rec);
+            return spawnLibraryRecord(pageOf(g_kind), recOf(*c));
         }
         case H_KEY: return showKey();
         case H_WALL: return setView(V_WALL);

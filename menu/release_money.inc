@@ -3,7 +3,9 @@
 //   account   a hundred dollars out and in again
 //   bag       one apple in and out again
 // After each booking the number the game itself gives is compared; at the end all three are as before. What was moved goes back even when the
-// test is stopped in the middle (moneyTick). The log lines "ledger: ..." say what was asked, offered and booked.
+// test is stopped in the middle (moneyTick), and when the game closes in the middle: what is owed is written down before each booking
+// of money and struck when it is seen back (release_owes.inc). The apple is no money: one apple more is all a closed game leaves.
+// The log lines "ledger: ..." say what was asked, offered and booked.
 // Part of the release test, which stays for good. Included by release_test.inc before estate_probe.inc.
 namespace vhrt {
 struct MoneyWay {
@@ -20,8 +22,13 @@ constexpr size_t kMoneyWayCount = std::size(kMoneyWays);
 struct MoneyRun {
     bool on = false;  // the steps are at work; else moneyTick gives back what is owed
     int64_t before[kMoneyWayCount] = {}, owed[kMoneyWayCount] = {};
+    int debt[kMoneyWayCount] = {};         // its line in the file of what the test owes; 0: none
+    ULONGLONG seenAt[kMoneyWayCount] = {};  // after a stop: when to look whether what was booked back shows
     ULONGLONG next = 0, until = 0;
 } g_money;
+int owesBooking(const char* part, bool account, int64_t change, int64_t wallet, int64_t bank);  // release_owes.inc
+void owesStrike(int id), owesLeave(int id);
+bool moneyBackRuns();  // estate_probe.inc
 
 void moneyEnd() {
     if (g_money.on) g_money.on = false, g_money.next = GetTickCount64(), g_money.until = GetTickCount64() + 60000;
@@ -29,12 +36,22 @@ void moneyEnd() {
 bool moneyOwed() {
     return std::any_of(std::begin(g_money.owed), std::end(g_money.owed), [](int64_t n) { return n != 0; });
 }
+bool moneyLooks() {  // booked back after a stop, not seen back yet
+    return std::any_of(std::begin(g_money.seenAt), std::end(g_money.seenAt), [](ULONGLONG at) { return at != 0; });
+}
 void moneyTick() {  // every frame, also after the test
     MoneyRun& m = g_money;
     const ULONGLONG now = GetTickCount64();
-    if (m.on || now < m.next || !moneyOwed()) return;
+    if (m.on || now < m.next || !(moneyOwed() || moneyLooks())) return;
     m.next = now + 1000;
     if (!vhgs::playing()) { m.until += 1000; return; }  // a pause, a load: its minute does not run
+    for (size_t i = 0; i < kMoneyWayCount; ++i)  // struck only when it is seen: until then the file says it for the next start
+        if (m.seenAt[i] && now >= m.seenAt[i] && !vinco::ledger::busy()) {
+            if (kMoneyWays[i].read() == m.before[i]) owesStrike(m.debt[i]);
+            else owesLeave(m.debt[i]);
+            m.seenAt[i] = 0, m.debt[i] = 0;
+        }
+    if (!moneyOwed()) return;
     if (vinco::ledger::busy() && now < m.until) return;
     for (size_t i = 0; i < kMoneyWayCount; ++i) {
         if (!m.owed[i]) continue;
@@ -42,6 +59,8 @@ void moneyTick() {  // every frame, also after the test
         if (!a.ok() && now < m.until) return;  // the next second, then
         line(fmt("money: stopped in the middle, %+lld of \"%s\" %s: ", static_cast<long long>(m.owed[i]), kMoneyWays[i].name, a.ok() ? "goes back" : "could NOT be given back") + a.text);
         m.owed[i] = 0;
+        if (a.ok() && m.debt[i]) m.seenAt[i] = now + 5000;
+        else owesLeave(std::exchange(m.debt[i], 0));
         return;
     }
 }
@@ -61,7 +80,13 @@ void moneyStep(size_t i, bool back) {
             if (m.before[i] < w.least) return result(SKIP, name, m.before[i] < 0 ? "cannot be read right now" : fmt("only $%lld there", static_cast<long long>(m.before[i]))), true;
             const bool full = i == 0 && m.before[i] >= vinco::ledger::kWalletLimit;
             const int64_t change = back ? m.owed[i] : full ? -w.change : w.change;
+            if (!back && i < 2) {  // money: written down before it is booked, for the case that the game closes before it is back
+                const int64_t wallet = vinco::ledger::cash(), bank = vinco::ledger::accountAndSavings();
+                m.debt[i] = wallet < 0 || bank < 0 ? 0 : owesBooking("money", i == 1, change, wallet, bank);
+                if (!m.debt[i]) return result(SKIP, name, "not run: what the test would owe you could not be written down first"), true;
+            }
             said = w.book(change);
+            if (!said.ok() && !back) owesStrike(std::exchange(m.debt[i], 0));  // nothing was booked
             if (!said.ok()) return result(!back && said.outcome == vinco::Outcome::refused ? SKIP : FAIL, name, said.text), true;
             m.owed[i] = back ? 0 : -change;
             g_phase = 1;
@@ -69,6 +94,8 @@ void moneyStep(size_t i, bool back) {
         }
         if (vinco::ledger::busy() && t < 13000) return false;
         const int64_t now = w.read(), want = back ? m.before[i] : m.before[i] - m.owed[i];
+        if (back && now == want) owesStrike(std::exchange(m.debt[i], 0));  // seen back
+        else if (back) owesLeave(std::exchange(m.debt[i], 0));           // booked, not seen: the file keeps it for the save that holds it
         result(now == want ? PASS : FAIL, name, fmt("%lld before, %lld wanted, %lld read: ", static_cast<long long>(m.before[i]), static_cast<long long>(want), static_cast<long long>(now)) + said.text);
         return true;
     });
@@ -76,7 +103,7 @@ void moneyStep(size_t i, bool back) {
 void addMoney() {
     if (rehearsal()) { once("money and goods", [] { result(SKIP, "Money and goods", "only in the game"); }); return; }
     once("money: before", [] {
-        if (moneyOwed()) return result(SKIP, "Money and goods", "something of the last run is still on its way back");
+        if (moneyOwed() || moneyLooks() || moneyBackRuns()) return result(SKIP, "Money and goods", "not run: something of the last run is still on its way back");
         g_money = {};
         g_money.on = true;
         line("money: before: " + vinco::ledger::balancesText());

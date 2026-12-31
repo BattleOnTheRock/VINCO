@@ -20,7 +20,7 @@ PAGE, CONTRACT = "docs/lua-api.md", "tests/lua-contract/api-contract.tsv"
 TEXT = r'"((?:[^"\\]|\\.)*)"'
 ROW = re.compile(r"^    \{" + TEXT + r', (\w+), (?:nullptr|"(\w+)"), ' + TEXT + ", " + TEXT + r"\},", re.M)
 CHAPTER = re.compile(r"^ApiChapter (\w+)\(\) \{ return \{" + TEXT, re.M)
-NO_FUNCTION = {"vh.mod"}  # a table of four texts, so it has no row
+NO_FUNCTION = {"vh.mod", "vh.part"}  # tables, so they have no row
 
 
 @dataclasses.dataclass(frozen=True)

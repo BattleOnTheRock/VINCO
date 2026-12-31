@@ -1,0 +1,7 @@
+T.case("an hour", function()
+  T.ok("it counts minutes", T.says("Playing for"):find("min", 1, true) ~= nil, T.says("Playing for"))
+  T.set("since", vh.ticks() - 3600000)
+  T.mark()
+  T.wait(61000)
+  T.ok("and says so once an hour", T.told("You have been playing for 1 h"), T.notices())
+end)

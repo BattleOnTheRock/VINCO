@@ -11,6 +11,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <vector>
+
+#include "../game_parts.h"
 
 namespace vhstate {
 
@@ -18,38 +21,51 @@ namespace vhstate {
 constexpr uint32_t kUiFrontend = 0x09848C01, kUserPause = 0x0ABBE2E0, kMenuPause = 0x0ABBE2E1, kSysPause = 0x07446278,
                    kExtraPause = 0x07453ED0, kModalMgr = 0x09E24DF8, kLocalPlayer = 0x0AB56E38, kHudMgr = 0x0999ABD8,
                    kHudStdStateVfn = 0x04DF8430;
-constexpr uint32_t kHudPauseMenu = 0x01C46AD2, kHudShopMenu = 0x4CE02008;  // hashes of parts of the display
 
 // ---- A part of the game's own display -------------------------------------------------------------------------------------------------
 // 1 it is up, 0 it is not, -1 cannot tell. The manager keeps a list of pairs (hash, part). The game sorts it, but the list is looked through
 // whole, piece by piece: with a few hundred entries that is as quick, and it holds while an entry is being put in.
-template <class Copy>
-int partShown(const Copy& copy, uint64_t image, uint32_t hash) {
+struct PartEntry { uint32_t hash, more; uint64_t part; };
+// SEE(entry) -> false ends it. False: there is no list, or it could not be read to its end.
+template <class Copy, class See>
+bool eachPart(const Copy& copy, uint64_t image, See&& see) {
     struct List { uint64_t entries; uint16_t count, room; uint32_t more; };
-    struct Entry { uint32_t hash, more; uint64_t part; };
-    struct Part { uint64_t table; uint8_t before[0x2C]; uint32_t bits; uint16_t busy; uint8_t state, after; uint32_t more; };
-    static_assert(sizeof(List) == 16 && sizeof(Entry) == 16 && offsetof(Part, bits) == 0x34 && offsetof(Part, busy) == 0x38 && offsetof(Part, state) == 0x3A);
+    static_assert(sizeof(List) == 16 && sizeof(PartEntry) == 16);
     constexpr uint32_t kMost = 4096, kPiece = 64;
-
     uint64_t manager = 0;
     List list{};
-    if (!copy(image + kHudMgr, &manager, sizeof manager) || !copy(manager + 0x20, &list, sizeof list)) return -1;
-    if (list.count < 1 || list.count > kMost) return -1;
+    if (!copy(image + kHudMgr, &manager, sizeof manager) || !copy(manager + 0x20, &list, sizeof list)) return false;
+    if (list.count < 1 || list.count > kMost) return false;
     for (uint32_t from = 0; from < list.count; from += kPiece) {
-        Entry piece[kPiece];
+        PartEntry piece[kPiece];
         const uint32_t n = std::min(kPiece, list.count - from);
-        if (!copy(list.entries + from * sizeof(Entry), piece, n * sizeof(Entry))) return -1;
-        const Entry* const found = std::find_if(piece, piece + n, [hash](const Entry& e) { return e.hash == hash; });
-        if (found == piece + n) continue;
-        Part part{};
-        uint64_t how = 0;  // how this kind of part tells its state; others than the usual one keep it elsewhere
-        if (!copy(found->part, &part, sizeof part) || !copy(part.table + 0x28, &how, sizeof how) || how != image + kHudStdStateVfn) return -1;
-        const bool active = part.state == 2 && part.busy == 0;
-        return active && ((part.bits & 2) || !(part.bits & 1)) ? 1 : 0;
+        if (!copy(list.entries + from * sizeof(PartEntry), piece, n * sizeof(PartEntry))) return false;
+        for (uint32_t i = 0; i < n; ++i) if (!see(piece[i])) return true;
     }
-    return -1;
+    return true;
 }
-
+template <class Copy>
+int partState(const Copy& copy, uint64_t image, uint64_t at) {  // of one part: 1, 0 or -1 as above
+    struct Part { uint64_t table; uint8_t before[0x2C]; uint32_t bits; uint16_t busy; uint8_t state, after; uint32_t more; };
+    static_assert(offsetof(Part, bits) == 0x34 && offsetof(Part, busy) == 0x38 && offsetof(Part, state) == 0x3A);
+    Part part{};
+    uint64_t how = 0;  // how this kind of part tells its state; others than the usual one keep it elsewhere
+    if (!copy(at, &part, sizeof part) || !copy(part.table + 0x28, &how, sizeof how) || how != image + kHudStdStateVfn) return -1;
+    const bool active = part.state == 2 && part.busy == 0;
+    return active && ((part.bits & 2) || !(part.bits & 1)) ? 1 : 0;
+}
+template <class Copy>
+int partShown(const Copy& copy, uint64_t image, uint32_t hash) {
+    int out = -1;
+    const bool read = eachPart(copy, image, [&](const PartEntry& e) { return e.hash != hash || (out = partState(copy, image, e.part), false); });
+    return read ? out : -1;
+}
+// All parts that are up now, in the order of the list. False: cannot tell.
+template <class Copy>
+bool partsShown(const Copy& copy, uint64_t image, std::vector<uint32_t>& out) {
+    out.clear();
+    return eachPart(copy, image, [&](const PartEntry& e) { return partState(copy, image, e.part) == 1 ? out.push_back(e.hash), true : true; });
+}
 // ---- What covers the world now ---------------------------------------------------------------------------------------------------------
 // The first line that fits wins. The words are compared in esc_logic.h, launch_logic.h, launch_screen.inc and game_bridge.inc.
 enum class Sign { byteSet, wordSet, pointerMissing, partUp, boxOpen };
@@ -66,8 +82,9 @@ inline constexpr Cover kCovers[] = {
     {"message box", Sign::boxOpen, kModalMgr},
 };
 // Null: nothing, the player plays. A place that cannot be read counts as "no", only a player that cannot be read is none.
-template <class Copy>
-const char* coveredBy(const Copy& copy, uint64_t image) {
+// PARTUP(hash) -> bool: who has read the list of parts already answers from it (parts_read.h).
+template <class Copy, class PartUp>
+const char* coveredBy(const Copy& copy, uint64_t image, PartUp&& partUp) {
     const auto read = [&](uint64_t address, auto& v) { return copy(address, &v, sizeof v); };
     const auto fits = [&](const Cover& c) {
         uint8_t byte = 0;
@@ -77,7 +94,7 @@ const char* coveredBy(const Copy& copy, uint64_t image) {
             case Sign::byteSet: return read(image + c.what, byte) && byte != 0;
             case Sign::wordSet: return read(image + c.what, word) && word != 0;
             case Sign::pointerMissing: return !read(image + c.what, pointer) || pointer == 0;
-            case Sign::partUp: return partShown(copy, image, c.what) == 1;
+            case Sign::partUp: return static_cast<bool>(partUp(c.what));
             case Sign::boxOpen: return read(image + c.what, pointer) && pointer && read(pointer + 0x14, word) && word != 0;
         }
         return false;
@@ -85,6 +102,10 @@ const char* coveredBy(const Copy& copy, uint64_t image) {
     for (const Cover& c : kCovers)
         if (fits(c)) return c.word;
     return nullptr;
+}
+template <class Copy>
+const char* coveredBy(const Copy& copy, uint64_t image) {
+    return coveredBy(copy, image, [&](uint32_t hash) { return partShown(copy, image, hash) == 1; });
 }
 
 // ---- A vehicle's mass -----------------------------------------------------------------------------------------------------------------

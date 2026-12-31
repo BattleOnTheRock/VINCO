@@ -1,7 +1,8 @@
-"""Checks a generated vehicle/animal/ped/object/weapon atlas (tools/build_thumb_atlas.py) against menu/thumb_atlas.h's rules.
+"""Checks a generated vehicle/animal/ped/object/weapon/clothing/goods atlas (tools/build_thumb_atlas.py) against menu/thumb_atlas.h's rules.
 
 Usage: python tests/thumb_atlas_files_test.py [folder with VINCO_Thumbs.tsv and thumbs/]  (default: package/bin/VINCO)
-Skipped (PASS) when no atlas was generated: the atlas is built locally from the crawler and is not shipped.
+Without an atlas in that folder it says SKIPPED: tools/release_gate.py takes that as "did not run", and no release is made on it.
+tests/tool_guards_test.py runs it on small made-up folders, tools/check_all.py on the atlas of the source.
 """
 import pathlib
 import re
@@ -15,7 +16,7 @@ from shared import joaat
 folder = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "package" / "bin" / "VINCO"
 index = folder / "VINCO_Thumbs.tsv"
 if not index.exists():
-    print("thumb_atlas_files_test: PASS (no atlas generated, nothing to check)")
+    print(f"thumb_atlas_files_test: SKIPPED, there is no atlas in {folder}")
     raise SystemExit(0)
 
 names = {}
@@ -36,6 +37,17 @@ if _clothing.exists():
         if line and not line.startswith("#"):
             names[("clothing", line.split("\t")[0])] = line.split("\t")[1]
 
+# Goods are keyed by their hash, those of our own mods by the hash of their word: the table says which, and from where the picture is.
+goods = {}
+for line in read("tools", "goods_pictures.tsv").splitlines():
+    if line and not line.startswith("#"):
+        key, source = line.split("\t")[:2]
+        key = key if key.startswith("0x") else "0x%08X" % joaat(key)
+        assert key not in goods, f"goods_pictures.tsv: {line.split(chr(9))[0]} twice"
+        goods[key] = source
+        names[("goods", key)] = line.split("\t")[2]
+sharing = {}
+
 seen_keys, seen_tiles, pages, nameless = set(), set(), set(), []
 for n, line in enumerate(index.read_text(encoding="utf-8").splitlines(), 1):
     if not line or line.startswith("#"):
@@ -43,7 +55,7 @@ for n, line in enumerate(index.read_text(encoding="utf-8").splitlines(), 1):
     f = line.split("\t")
     assert len(f) == 5, f"line {n}: 5 columns"
     etype, kind, key, page, tile = f
-    if etype in ("weapon", "clothing"):
+    if etype in ("weapon", "clothing", "goods"):
         assert kind == "native_hash32" and re.fullmatch(r"0x[0-9A-F]{8}", key), f"line {n}: {etype} = native_hash32, 8 digits"
     else:
         assert etype in ("vehicle", "animal", "ped", "object") and kind == "spawn_key64", f"line {n}: spawn_key64 only"
@@ -53,9 +65,11 @@ for n, line in enumerate(index.read_text(encoding="utf-8").splitlines(), 1):
                 f"line {n}: player model {names.get((etype, key))}"
     assert page.isdigit() and int(page) <= 999 and tile.isdigit() and int(tile) <= 27, f"line {n}: page/tile range"
     assert (etype, key) not in seen_keys, f"line {n}: model twice"
-    # Clothing variants of one base garment may share a tile; every other type has one tile per model.
-    assert etype == "clothing" or (etype, page, tile) not in seen_tiles, f"line {n}: tile used twice"
-    if etype in ("weapon", "clothing"):
+    # Clothing variants of one base garment may share a tile, and goods with one source do; every other type has one tile per model.
+    if etype == "goods":
+        assert sharing.setdefault((page, tile), goods.get(key)) == goods.get(key), f"line {n}: two different goods on one tile"
+    assert etype in ("clothing", "goods") or (etype, page, tile) not in seen_tiles, f"line {n}: tile used twice"
+    if etype in ("weapon", "clothing", "goods"):
         assert (etype, key) in names, f"line {n}: key {key} is not a known {etype}"
     elif (etype, key) not in names:
         nameless.append(f"{etype} {key}")
@@ -73,8 +87,15 @@ for etype, p in sorted(pages):
     assert data[:8] == b"\x89PNG\r\n\x1a\n", f"{png.name}: not a PNG"
     w, h = struct.unpack(">II", data[16:24])
     assert (w, h) == (1024, 1024), f"{png.name}: {w}x{h}, expected 1024x1024"
+# A page that no row names: it is packed and loaded for nothing, and it is what a build leaves behind that stopped half way.
+named = {f"{etype}_{p}.png" for etype, p in pages}
+strays = sorted(f.name for f in (folder / "thumbs").glob("*") if f.is_file() and f.name not in named)
+assert not strays, f"{len(strays)} files in thumbs/ that no row of the index names: " + ", ".join(strays[:20])
+if any(k[0] == "goods" for k in seen_keys):  # the small made-up folders of tool_guards_test.py have none
+    lost = sorted(k for k in goods if ("goods", k) not in seen_keys)
+    assert not lost, f"{len(lost)} goods of tools/goods_pictures.tsv have no tile (tools/append_thumbs.py --goods): " + ", ".join(lost[:20])
 count = lambda t: sum(1 for k in seen_keys if k[0] == t)
 for etype, p in pages:  # pages of one type are numbered without gaps
     assert all((etype, q) in pages for q in range(p)), f"{etype}: page numbers have a gap"
 print(f"thumb_atlas_files_test: PASS ({count('vehicle')} vehicles, {count('animal')} animals, {count('ped')} peds, "
-      f"{count('object')} objects, {count('weapon')} weapons, {count('clothing')} clothing items, {len(pages)} pages)")
+      f"{count('object')} objects, {count('weapon')} weapons, {count('clothing')} clothing items, {count('goods')} goods, {len(pages)} pages)")

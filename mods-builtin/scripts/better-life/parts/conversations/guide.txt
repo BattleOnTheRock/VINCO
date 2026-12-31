@@ -1,8 +1,8 @@
 title: Conversations
-Talk to people, and they react: what they say fits who they are, the hour, the weather and what you did.
-Empty hands, look at somebody up to nine metres away and click the right mouse button *briefly*. Hold it and it stays the game's own focus.
+Talk to people, and they react: what they say fits who they are, the hour, the weather and what you did. Whoever *saw* it speaks to you about it for ten minutes: explain it, say sorry, or pay for a coffee.
+Empty hands, look at somebody up to four metres away and click the right mouse button *briefly*. The game's own focus on them stays away, except for people of the story or of an event.
 Answer with 1 to 9, the arrows or the mouse; a sign › opens more answers. Walking away or a second right click ends it. In a mission everybody is left to the game.
-They remember it. Whoever tells you their name is *known*: you meet them at their usual place at the same hour, or by appointment.
+They remember it. Whoever tells you their name, or talks with you for longer, is *known*: you meet them at their usual place at the same hour, or by appointment.
 *Ask something*, then *Let me ask you something else*: rumours, work, or what worries them. Some have a *story*, told over three to five meetings.
 Somebody at the phone after a threat? You have *ten seconds* to talk to them again, or to leave.
 In police clothes there is *Police business*: papers, a witness, an arrest. The patrol car of *City services* takes them away.

@@ -1,8 +1,8 @@
 -- Prison, the day in there: ten real minutes from roll call to lock-up, on a clock of the prison's own. The game's clock is not touched.
 --   the parts      roll call 1, breakfast 1, work 2.5, yard 2.5, dinner 1, lock-up 2 minutes; 06:00 to 22:00 by the prison's clock. A
 --                  sentence of up to five minutes begins in the last minute of the work, so that the yard is in it
---   the rooms      no room of a prison is proven yet, so everything indoors is the hall of the police station. Every place used here is one
---                  of the eight whose floor was measured in the game, or lies between two of them
+--   the rooms      cell, canteen and workshop, three rooms of the prison that Shops and counters makes walkable (house.lua). Without them
+--                  everything indoors is the hall of the police station: eight places there whose floor was measured in the game
 --   work           three things to do with several steps each: walk there, use it, a few seconds of the posture. Wage and time off
 --   conduct        0 to 100, begins at 50. From 60 on every part of the day takes ten seconds off. All time off together: a third at most
 --   respect        0 to 100, begins at 30, among the inmates
@@ -28,9 +28,22 @@ return function(vh, H, S)
   local DAY = 0
   for _, p in ipairs(PARTS) do p.from = DAY; DAY = DAY + p.ms end
   D.PARTS, D.DAY = PARTS, DAY
-  local AT = {}                                  -- the measured places, by the names main.lua gives them
-  for _, list in pairs(H.jobs) do for _, j in ipairs(list) do AT[j.id] = {x = j.x, y = j.y, z = j.z} end end
-  AT.hall, AT.middle = PLACES.station, PLACES.yard
+  local HALL = {}                                -- the measured places, by the names main.lua gives them
+  for _, list in pairs(H.jobs) do for _, j in ipairs(list) do HALL[j.id] = {x = j.x, y = j.y, z = j.z} end end
+  HALL.hall, HALL.middle = PLACES.station, PLACES.yard
+  -- In a room of the prison the same names mean other places: spots of that room (houses.txt of Shops and counters).
+  local ROOMS = {
+    cell = {name = "Your cell", statement = "door", hall = "bed", floor = "bed", forms = "door"},
+    canteen = {name = "The canteen", statement = "guard", hall = "other", floor = "other", forms = "table"},
+    work = {name = "The workshop", statement = "boxes", hall = "board", floor = "mat", forms = "window"},
+  }
+  local INDOORS = {rollcall = "cell", breakfast = "canteen", work = "work", dinner = "canteen"}
+  D.ROOMS = ROOMS
+  local AT = setmetatable({}, {__index = function(_, name)
+    local r = H.room()
+    local s = r and ROOMS[r.id] and r.spots[ROOMS[r.id][name] or name]
+    return s and {x = s.x, y = s.y, z = s.z + 1.0, h = s.h} or HALL[name]      -- the places are as high as the middle of a person
+  end})
   local JOBS = {
     rollcall = {{id = "line", text = "Stand in line", doing = "Roll call", icon = "person", steps = {{"statement", "arms", 8000}}, conduct = 6}},
     breakfast = {{id = "breakfast", text = "Have breakfast", doing = "Breakfast", icon = "food", steps = {{"forms", "eat", 9000}}, food = 0.3}},
@@ -40,7 +53,7 @@ return function(vh, H, S)
       {id = "lists", text = "Write the lists", doing = "Writing the lists", icon = "note", steps = {{"forms", "notes", 8000}, {"hall", "clipboard", 6000}}, wage = 35, off = 20000, conduct = 3},
     },
     yard = {
-      {id = "sweep", text = "Sweep the yard", doing = "Sweeping the yard", icon = "star", steps = {{"benches", "sweep", 6000}, {"middle", "sweep", 6000}, {"litter", "sweep", 6000}}, wage = 40, off = 20000, conduct = 3},
+      {id = "sweep", text = "Sweep the yard", doing = "Sweeping the yard", icon = "star", steps = {{"benches", "sweep", 6000}, {"middle", "sweep", 6000}, {"litter", "litter", 6000}}, wage = 40, off = 20000, conduct = 3},
       {id = "train", text = "Train", doing = "Training", icon = "dumbbell", steps = {{"workout", "pushups", 7000}, {"workout", "situps", 7000}, {"workout", "curls", 7000}}, respect = 5},
     },
     dinner = {{id = "dinner", text = "Have dinner", doing = "Dinner", icon = "food", steps = {{"forms", "eat", 9000}}, food = 0.4}},
@@ -93,14 +106,30 @@ return function(vh, H, S)
     return d
   end
   function D.place() return d.alarm >= 3 and "station" or d.part and d.part.place or D.partAt(d.elapsed).place end
+  function D.room() return d.alarm < 3 and INDOORS[(d.part or D.partAt(d.elapsed)).id] or "cell" end      -- which room, when you belong indoors
   function D.words() return D.clock(d.elapsed) .. " " .. (d.part or D.partAt(d.elapsed)).name end
+
+  -- What stands on the plan of the day: its parts with the time each begins, how you behave, what you earned. w: the window, whose head
+  -- says the time as well.
+  function D.plan(w)
+    if not d then return {} end
+    local now, out = d.part or D.partAt(d.elapsed), {}
+    w.right = D.clock(d.elapsed)
+    out[#out + 1] = {kind = "bar", text = "Conduct", right = d.conduct .. " of 100", value = d.conduct / 100, tone = d.conduct >= 60 and "good" or d.conduct < 30 and "warn" or nil}
+    out[#out + 1] = {kind = "bar", text = "Respect", right = d.respect .. " of 100", value = d.respect / 100}
+    for _, p in ipairs(PARTS) do out[#out + 1] = {D.clock(p.from), p.name, tone = p == now and "good" or p.from < now.from and "quiet" or nil} end
+    if d.wage > 0 then out[#out + 1] = {"Earned in there", "$" .. d.wage} end
+    if d.offs > 0 then out[#out + 1] = {"Time off so far", d.offs // 1000 .. " s"} end
+    if d.alarm > 0 then out[#out + 1] = {"The alarm", ({"a warning", "a search", "everybody in"})[d.alarm], tone = "warn"} end
+    return out
+  end
 
   -- ---------------------------------------------------------------- things to do, step by step
   local job                                       -- {of, step, till: while the posture runs}
   local prompts = {}
   function D.hide() for k, id in pairs(prompts) do vh.note_close(id); prompts[k] = nil end end
   local function still() local p = me(); if p and job and job.till then S.still(p) end end
-  function D.drop() still(); job = nil; D.hide() end
+  function D.drop() still(); S.letGo(); job = nil; D.hide() end
   local function finished(c, j)
     d.done[j.id] = true
     log("done: %s at %s", j.id, D.clock(d.elapsed))
@@ -139,7 +168,8 @@ return function(vh, H, S)
       local spot = AT[job.of.steps[job.step][1]]
       if S.far(at, spot) > 4 then D.drop(); return say("you walked away: it does not count") end
       if now < job.till then return end
-      still()
+      local was, to = job.of.steps[job.step][2], job.of.steps[job.step + 1]
+      if to and (to[2] == was or was == "box_up" and to[2] == "box_down") then S.still(me(), 60000) else still() end      -- broom and box go with you
       job.till, job.step = nil, job.step + 1
       if job.step > #job.of.steps then local j = job.of; job = nil; finished(c, j) end
       return
@@ -168,7 +198,7 @@ return function(vh, H, S)
     return not g or not p or S.far(S.pos(g.ped), S.pos(p)) > far or not D.seen()
   end
   local function round(q, now)
-    if now < (q.busy or 0) then return end
+    if now < (q.busy or 0) or H.room() then return end      -- in a small room the guard stays at the wall
     local at = S.pos(q.ped)
     if q.to and S.far(at, q.to) > 2 and now - q.went < 25000 then return end
     if q.to and not q.stood then                  -- arrived, or stuck: stand and look
@@ -209,8 +239,8 @@ return function(vh, H, S)
   local function price(sum) return d.try and 0 or S.cost(sum) end
   local function pay(sum)
     if sum == 0 then return true end
-    if not canPay(sum) or not vh.cash_take(sum) then return false end
-    vh.emit("expense", {from = "prison", what = "a deal inside", sum = sum, kind = "dark"})
+    if not canPay(sum) or not vh.cash_take(sum, "A deal inside") then return false end
+    vh.emit("expense", {from = "prison", what = "a deal inside", sum = sum, kind = "dark", t = S.minute()})
     return true
   end
   local function talk(q, o, text, options, fn)
@@ -233,7 +263,7 @@ return function(vh, H, S)
       {id = "bye", text = "Nothing"}}, function(id)
       if id == "gauze" then
         if d.try then return say("only a try: he shows you a bandage") end
-        if pay(gauze) then local ok, why = vh.give_item(GAUZE, 1); if not ok then vh.cash_add(gauze); vh.emit("untaxed", {amount = gauze, what = "money back"}); return say("he has none after all: " .. tostring(why)) end met(o, "dealer", "sold you things in Hamlet") end
+        if pay(gauze) then local ok, why = vh.give_item(GAUZE, 1); if not ok then vh.cash_add(gauze, "Money back"); vh.emit("untaxed", {amount = gauze, what = "money back", t = S.minute()}); return say("he has none after all: " .. tostring(why)) end met(o, "dealer", "sold you things in Hamlet") end
       elseif id == "phone" and pay(phone) then d.calls = d.calls - 1; met(o, "dealer", "sold you things in Hamlet"); say("one more call today") end
     end)
   end
@@ -329,7 +359,7 @@ return function(vh, H, S)
     local text, less = WHO[kind][2], ""
     D.conduct(3)
     vh.emit("calm", {by = visit and 0.25 or 0.15})
-    S.deed(visit and "visit" or "call", {})
+    S.deed(visit and "visit" or "call", {who = who(kind)})
     if kind == "lawyer" and d.conduct >= 50 then local off = D.off(c, visit and 45000 or 30000); if off > 0 then less = " " .. off // 1000 .. " seconds less already." end end
     vh.notify(who(kind) .. ": " .. text .. less)
     log("%s with %s", visit and "a visit" or "a call", kind)
@@ -338,7 +368,9 @@ return function(vh, H, S)
     if d.calls >= 1 then return say("one call a day, and you have had it") end
     if talkOpen then return end
     local mine = d
-    talkOpen = vh.talk{name = "The telephone", text = "One call a day. Who is it going to be?", seconds = 30, options = {{id = "partner", text = who("partner")}, {id = "friend", text = who("friend")}, {id = "lawyer", text = "Your lawyer", right = court and "a matter is open" or nil}, {id = "bye", text = "Nobody"}},
+    local w = {icon = "call"}
+    w.facts = function() return D.plan(w) end
+    talkOpen = H.windows.talk{window = w, name = "The telephone", text = "One call a day. Who is it going to be?", seconds = 30, options = {{id = "partner", text = who("partner")}, {id = "friend", text = who("friend")}, {id = "lawyer", text = "Your lawyer", right = court and "a matter is open" or nil}, {id = "bye", text = "Nobody"}},
       on_answer = function(id) talkOpen = nil; if d ~= mine or not WHO[id] then return end d.calls = d.calls + 1; S.pose(me(), "phone"); d.phoneTill = vh.ticks() + 6000; heard(c, id, false) end}
   end
   local VISIT = {"a_m_y_aa_genpop_casual_mixed_mid_00", "a_m_y_aa_streetwear_casual_mixed_mid_00"}
@@ -346,6 +378,7 @@ return function(vh, H, S)
     if d.visitor or d.visited == D.dayNo() then return false end
     d.visited = D.dayNo()
     local at = between(AT.hall, AT.forms, 0.5)
+    if H.room() then at.z = at.z - 1.0 end
     local q = S.person{model = kind == "lawyer" and {"s_m_x_aa_officeworkermid_00", "s_f_x_aa_officeworkermid_00"} or VISIT, at = at, heading = 0, pose = "wait", name = who(kind), text = "Talk to " .. who(kind), radius = 3, stay = 50000, guest = cfg.crowd,
       gone = function() if d then d.visitor = nil end end,
       on_use = function(p) if d and d.visitor == p and not p.done then p.done = true; heard(c, kind, true); vh.after(6000, function() S.leave(p, "done", "now") end) end end}
@@ -384,7 +417,6 @@ return function(vh, H, S)
       on_answer = function(yes)
         talkOpen = nil
         if d ~= mine or yes ~= "go" or D.wayWhy(c, id) then return end
-        if WAYS[id].cost and not pay(price(WAYS[id].cost)) then return end
         D.drop()
         d.way = {id = id, till = vh.ticks() + WAYS[id].ms, from = S.pos(me())}
         S.pose(me(), WAYS[id].pose)
@@ -399,6 +431,8 @@ return function(vh, H, S)
       if now < w.till then return end
       d.way = nil
       S.still(me())
+      -- the door is paid when it opens: whoever turns back, dies or is fetched before that has paid nothing
+      if WAYS[w.id].cost and not pay(price(WAYS[w.id].cost)) then return say("the door stays shut: he wants his $" .. price(WAYS[w.id].cost) .. " first") end
       if w.id == "van" and math.random(100) > 60 + d.respect // 5 then return D.caught(c) end
       log("out: %s", w.id)
       return H.escaped(w.id)
@@ -425,7 +459,7 @@ return function(vh, H, S)
   local function clearPeople()
     for i = #d.people, 1, -1 do S.leave(d.people[i], "moved", "now") end
     d.people, d.harass, d.visitor = {}, nil, nil
-    if talkOpen then vh.note_close(talkOpen); talkOpen = nil end      -- whoever asked is not there any more
+    if talkOpen then H.windows.close(talkOpen); talkOpen = nil end      -- whoever asked is not there any more
   end
   function D.moved()                              -- before every way: nobody stays behind
     if not d then return end
@@ -446,8 +480,17 @@ return function(vh, H, S)
       local function on() return d == mine and mine.building == build and mine.where == where end
       local points = ROUND[where]
       if not on() then return end
-      local g = S.person{model = GUARD, at = between(AT[points[2]], AT[points[1]], 0.5), pose = "guard", name = "Guard", guest = cfg.crowd}
+      local room = H.room()
+      if room and not room.spots.guard then return end      -- alone in the cell
+      local at = room and AT.guard or between(AT[points[2]], AT[points[1]], 0.5)
+      local g = S.person{model = GUARD, at = {x = at.x, y = at.y, z = at.z - (room and 1.0 or 0)}, heading = at.h, pose = room and "arms" or "guard", name = "Guard", guest = cfg.crowd}
       if g then g.guard = true; mine.people[#mine.people + 1] = g end
+      if room and room.spots.mate then            -- one of the four eats or works beside you
+        local o, m = mine.cast[D.dayNo() % 3 + 1], AT.mate
+        local q = S.person{model = o.model, at = {x = m.x, y = m.y, z = m.z - 1.0}, heading = m.h, pose = room.id == "canteen" and "eat" or "notes", name = o.name, guest = cfg.crowd, text = "Talk to " .. o.name,
+          on_use = function(p) if d and not d.harass and not job then D[o.kind](p, o) end end}
+        if q then q.o, o.look = o, S.keep(q.ped); mine.people[#mine.people + 1] = q end
+      end
       if where ~= "yard" then return end
       -- two of the four, others every day; the bully is among them every time he may come
       local today, order = D.dayNo(), {}

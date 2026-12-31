@@ -643,6 +643,8 @@ struct One {
     Vector3 at;
     int health = 200;
     bool there = true, human = true, player = false, seen = true, invincible = false;
+    uint64_t model = 0x51;  // which person it is
+    bool mission = false;   // kept by the game for a script
     uint32_t group = 0x1234, homeGroup = 0x1234, own = 0, hand = 0;  // the group of now, the one it falls back to, the best gun, the gun in the hand
     std::set<uint32_t> guns;
     std::map<int, bool> flags;
@@ -752,6 +754,9 @@ int native(uint64_t id, const uint64_t* c, int, uint64_t* r, uint32_t* fault) {
     case 0xF47CF152597E83EEull: r[0] = g.aim.valid(), std::memcpy(reinterpret_cast<void*>(c[1]), &g.aim, 16); break;
     case people::kIgnorePolice: case people::kIgnoreEveryone: g.ignores.push_back({c[0], c[0] == g.you.a ? c[2] != 0 : c[1] != 0}); break;
     case 0x6F9A64F38E2B40A7ull: r[0] = g.loading; break;
+    case 0x6DEF2C9A2589560Cull: r[0] = who(c).model; break;                              // the model
+    case 0xB24B442EEC7E6F09ull: r[0] = who(c).mission; break;
+    case 0xF7D1A79123E63D77ull: who(c).mission = c[2] != 0; break;
     case 0x8E7E5529D775CC9Full: r[0] = static_cast<uint64_t>(g.condition[static_cast<uint32_t>(c[0])]); break;
     case 0xDBC5FD94E329B1B7ull: giveNumber(r, g.score[static_cast<uint32_t>(c[0])]); break;
     case 0x4FA3A918D3A62600ull: g.score[static_cast<uint32_t>(c[0])] = number(c[1]); break;
@@ -784,6 +789,7 @@ Ped me() { return g.you; }
 Vehicle myVehicle() { return g.car; }
 Entity mover() { return g.car.valid() ? g.car : g.you; }
 Ped otherCharacter() { return g.other; }
+bool ofStory(const Ped&) { return false; }
 void placeAt(Entity e, Vector3 a) { g.all[e.b].at = a; }
 float distanceBetween(const Vector3& a, const Vector3& b) { return people::metresBetween(a, b); }
 bool alivePed(const Ped& p) { return p.valid() && g.all[p.b].there && g.all[p.b].health > 0; }
@@ -1302,6 +1308,48 @@ void theRest() {
 
 }  // namespace
 
+// The number of a guard that is gone may name somebody else, at the latest after a load.
+void otherPeople() {
+    const auto untouched = [](const One& o) { return o.task == "walk" && o.tasks == 0 && o.group == 0x1234 && !o.blocked && o.health == 200 && !o.mission; };
+    fresh();
+    guards::hire(stranger(10, 2, 0), g_rows), guards::hire(stranger(11, 3, 0), g_rows);
+    run(3000);
+    check("another person: a guard is kept by the game for us", g.all[10].mission && guards::all().size() == 2);
+    g.all[10] = One{}, g.all[10].model = 0x77, g.all[10].at = at(2, 0), g.all[10].task = "walk";
+    run(3000);
+    check("another person: another model under a guard's number is no guard", !guards::is(ped(10)) && guards::is(ped(11)) && guards::all().size() == 1 && lines("somebody else has the number now") == 1, g.log);
+    check("another person: and nothing is done to that one", untouched(g.all[10]), g.all[10].task + " " + std::to_string(g.all[10].tasks));
+    check("another person: the others are told nothing about a fallen guard", !said("Bodyguard down"), g.notes);
+
+    fresh();
+    guards::hire(stranger(10, 2, 0), g_rows), guards::orderNew(1);
+    run(3000);
+    check("a load: one hired and one made before it", guards::all().size() == 2 && guards::is(ped(900)));
+    g.all[10] = One{}, g.all[10].at = at(2, 0), g.all[10].task = "walk";  // the world of the save: the same model under the number, never hired
+    g.all[900].there = false;                                             // and the one we made went with the old world
+    vinco::loadCame();
+    check("a load: who was never hired is no guard, whatever the model", guards::all().empty() && lines("a load - 2 of before are forgotten, 0 left") == 1, g.log);
+    run(3000);
+    check("a load: and is left alone", untouched(g.all[10]) && guards::all().empty(), g.all[10].task + " " + std::to_string(g.all[10].tasks));
+
+    fresh();
+    guards::hire(stranger(10, 2, 0), g_rows);
+    run(1000);
+    vinco::loadCame();
+    run(1000);
+    check("a loading screen without a new world: the guards stay", guards::is(ped(10)) && lines("a load -") == 0, g.log);
+
+    fresh();
+    guards::hire(stranger(10, 2, 0), g_rows);
+    run(1000);
+    g.all[10].mission = false, g.missing.insert(0xB24B442EEC7E6F09ull);  // a game that does not say whom it keeps
+    vinco::loadCame();
+    check("a load: a question the game does not answer forgets nobody of the same model", guards::is(ped(10)) && lines("a load -") == 0, g.log);
+    g.all[10].model = 0x77;
+    vinco::loadCame();
+    check("a load: but another model does", !guards::is(ped(10)) && lines("a load - 1 of before are forgotten, 0 left") == 1, g.log);
+}
+
 int main(int argc, char** argv) {
     VincoHook table = vtest::makeHook();
     table.callNative = native, table.startGive = startGive, table.taskState = taskState;
@@ -1320,5 +1368,6 @@ int main(int argc, char** argv) {
     hiring();
     aFight();
     theRest();
+    otherPeople();
     return vtest::finish("guardstest");
 }

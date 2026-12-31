@@ -1,0 +1,27 @@
+# Ukrainian: a small sample for the tests, not a translation of the menu.
+# language: Українська
+Back => Назад
+Settings => Налаштування
+Language => Мова
+Continue => Далі
+World => Світ
+Player => Гравець
+Vehicles => Транспорт
+Money => Гроші
+Weather => Погода
+On => Увімк.
+Off => Вимк.
+\# days => # дн.
+1 day => 1 день
+{} is with you => {} з тобою
+Menu look => Вигляд меню
+Save current settings => Зберегти поточні налаштування
+Panel colours => Кольори панелей
+Dark => Темні
+Light => Світлі
+High contrast => Високий контраст
+Menu size => Розмір меню
+Full screen => На весь екран
+Welcome to VINCØ => Вітаємо у VINCØ
+Next => Далі
+Start => Старт

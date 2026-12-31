@@ -16,20 +16,20 @@
 namespace vhspeech {
 constexpr uint32_t half(std::string_view name) { return textcore::hashOn(0, name); }  // joaat without its end
 constexpr uint32_t full(std::string_view name) { return textcore::nameHash(name); }
-struct Line { const char* say; const char* context; bool heard; };  // heard: played in the game, 2026-12-08
+struct Line { const char* say; const char* context; bool heard; };  // heard: played in the game, 2026-12-08 to 25
 inline constexpr Line kLines[] = {
     {"greet", "generic_greet", true},          {"greet_friendly", "greet_friendly", true}, {"taunt", "challenge_threaten", true},
     {"thanks", "thanks_friendly", true},       {"bye", "goodbye_response", true},          {"insult", "insult_response", true},
     {"agree", "generic_agree", true},          {"cheer", "generic_agree", true},  // "cheer" is an older name of it, kept for older mods
-    // candidates
+    // GTA V's names, tried on two people and on Jason on 2026-12-24 and 25: nobody had those that say false
     {"hello", "generic_hi", false},            {"how_are_you", "generic_hows_it_going", false}, {"yes", "generic_yes", false},
     {"no", "generic_no", false},               {"whatever", "generic_whatever", false},    {"thank_you", "generic_thanks", false},
-    {"curse", "generic_curse_med", false},     {"curse_loud", "generic_curse_high", false}, {"shocked", "generic_shocked_med", false},
-    {"shocked_loud", "generic_shocked_high", false}, {"scared", "generic_frightened_med", false}, {"scared_loud", "generic_frightened_high", false},
-    {"go_away", "get_out_of_here", false},     {"out_of_my_way", "generic_out_of_my_way", false}, {"provoke", "provoke_generic", false},
-    {"bumped", "bump", false},                 {"beg", "gun_beg", false},                  {"call_police", "call_cops_threat", false},
+    {"curse", "generic_curse_med", true},     {"curse_loud", "generic_curse_high", true}, {"shocked", "generic_shocked_med", true},
+    {"shocked_loud", "generic_shocked_high", true}, {"scared", "generic_frightened_med", false}, {"scared_loud", "generic_frightened_high", true},
+    {"go_away", "get_out_of_here", true},     {"out_of_my_way", "generic_out_of_my_way", true}, {"provoke", "provoke_generic", false},
+    {"bumped", "bump", true},                 {"beg", "gun_beg", false},                  {"call_police", "call_cops_threat", false},
     {"nice_car", "nice_car", false},           {"apology", "apology_no_trouble", false},   {"hit", "hit_by_player", false},
-    {"dodge", "dodge", false},                 {"fight", "fight", false},                  {"goodbye", "generic_bye", false},
+    {"dodge", "dodge", true},                 {"fight", "fight", true},                  {"goodbye", "generic_bye", false},
 };
 // More names to try, for the release test and to give a number its name back. None of them is confirmed in this game.
 inline constexpr const char* kNames[] = {
@@ -53,12 +53,27 @@ constexpr uint32_t find(std::string_view what) {
     for (const char c : what) if (!(c == '_' || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return 0;
     return half(what);
 }
+// No voice has every line. The nearest one in meaning that somebody was heard to say (voices.tsv of 2026-12-24 and 25), 0: none.
+struct Instead { const char* line; const char* next; };
+inline constexpr Instead kInstead[] = {
+    {"generic_greet", "greet_friendly"},             {"generic_hi", "greet_friendly"},                {"generic_hows_it_going", "greet_friendly"},
+    {"generic_yes", "generic_agree"},                {"generic_thanks", "thanks_friendly"},           {"generic_bye", "goodbye_response"},
+    {"goodbye_response", "goodbye_friendly"},        {"insult_response", "insult_generic"},           {"provoke_generic", "challenge_threaten"},
+    {"generic_curse_med", "generic_curse_high"},     {"hit_by_player", "generic_curse_high"},         {"generic_shocked_med", "generic_shocked_high"},
+    {"generic_frightened_med", "generic_frightened_high"}, {"gun_beg", "generic_frightened_high"},    {"generic_frightened_high", "generic_shocked_high"},
+};
+constexpr uint32_t instead(uint32_t context) {
+    for (const Instead& i : kInstead) if (half(i.line) == context) return half(i.next);
+    return 0;
+}
 // The request for PLAY_PED_AMBIENT_SPEECH_NATIVE, filled as the game's own scripts do. take: 1, 2, ... one
-// recording of the line, -1 any. The game may look at it after the call, so each lives on for the next seven requests.
+// recording of the line, -1 any. The game may look at it after the call, so each lives on for a second: eight lines, three tries each.
+inline uint32_t& asked() { static uint32_t n = 0; return n; }  // how often: whoever speaks right after it speaks for us (game_people.inc)
 inline uint64_t* request(uint32_t context, int take = -1) {
-    alignas(16) static uint64_t ring[8][16];
+    ++asked();
+    alignas(16) static uint64_t ring[24][16];
     static int at = 0;
-    uint64_t* r = ring[at = (at + 1) % 8];
+    uint64_t* r = ring[at = (at + 1) % 24];
     memset(r, 0, sizeof(ring[0]));
     r[2] = context;
     r[3] = 0xA7D938A500000000ull | static_cast<uint32_t>(take);

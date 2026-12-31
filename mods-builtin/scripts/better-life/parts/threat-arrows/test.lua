@@ -129,6 +129,42 @@ T.case("before the first attack: hunters, and the dog", function()
   W.people[2] = nil T.emit("with", {from = "pet", kind = "pet", n = 0, names = {}}) T.wait(60) T.ok("the dog is gone: nothing", #arrows() == 0)
 end)
 
+T.case("an officer who has seen your gun", function()
+  field({{name = "officer one", x = -30.0, y = 0.0, calm = true}})
+  T.fake("PED::GET_PED_RELATIONSHIP_GROUP_HASH", 99)
+  T.set("hunters", {}) T.set("officers", {}) T.set("dogAt", nil)
+  local function sees() T.emit("marked_person", {from = "gun-law", who = "officer one", name = "Officer", kind = "officer"}) T.wait(60) end
+  sees() T.ok("off from the start", #arrows() == 0)
+  T.toggle("Officers who see your gun", true) sees()
+  local m = arrows()[1]
+  T.ok("an amber arrow to the left", m and m.amber and math.abs(m.angle - 270) < 1, where(m)) T.shot("officer-sees")
+  T.set("officers", {["officer one"] = vh.ticks() - 3500}) T.ok("three seconds later it is gone", #arrows() == 0)
+  T.toggle("Officers who see your gun", false)
+end)
+
+-- L6-31: with nobody to point at every picture asked the game who you are, and every look around asked of every passer-by whether they
+-- are dead before it asked whether they fight. Hunters and officers nobody tells of any more stayed while the warnings were off.
+T.case("what it asks the game while nobody fights", function()
+  local people = {}
+  for i = 1, 8 do people[i] = {name = "passer-by " .. i, x = 3.0 * i, y = 10.0, calm = true} end
+  field(people)
+  local asked, native = {}, T.need("_ENV").vh.native
+  T.fakeVh("native", function(name, ...) local k = name:match("::(.*)") asked[k] = (asked[k] or 0) + 1 return native(name, ...) end)
+  T.wait(500) asked = {} T.wait(2000)
+  local looks = (asked.IS_PED_IN_COMBAT or 0) / 8
+  T.ok("it looks around, some times in two seconds", looks >= 3 and looks <= 7, looks .. " looks")
+  T.ok("you are looked up with each look, not in every picture", (asked.PLAYER_PED_ID or 0) <= looks + 1, (asked.PLAYER_PED_ID or 0) .. " times in two seconds")
+  T.ok("a passer-by: does he fight, and no more", (asked.IS_ENTITY_DEAD or 0) == 0, (asked.IS_ENTITY_DEAD or 0) .. " times asked whether somebody is dead")
+  people[1].calm, people[2].calm, people[2].dead = false, false, true
+  T.ok("who fights gets an arrow, a dead one none", #arrows() == 1 and tostring(T.says("Fighting you right now")) == "1", tostring(T.says("Fighting you right now")))
+  local hunters = T.need("hunters")
+  for i = 1, 30 do hunters["gone " .. i] = vh.ticks() - 61000 end
+  T.emit("marked_person", {from = "bounty", who = "here", name = "Somebody", kind = "hunter"}) T.wait(100)
+  local kept = 0 for _ in pairs(hunters) do kept = kept + 1 end
+  T.ok("the warnings are off: who is no longer told of is forgotten all the same", kept == 1, kept .. " kept")
+  hunters.here = nil
+end)
+
 T.case("the sliders", function()
   local e = {name = "enemy", x = 70.0, y = 0.0}
   field({e})
@@ -159,4 +195,23 @@ T.case("the game's own camera", function()
   T.game("it stands behind you", off < 15, string.format("%.1f m away", off))
   local turn = math.abs((math.atan(-dx, dy) - rot.z + math.pi) % (2 * math.pi) - math.pi)
   T.game("its turn is in radians: the same way as from its place", off < 15 and turn < .5, string.format("%.2f by its place, %.2f by its turn", math.atan(-dx, dy), rot.z))
+end)
+
+-- The part goes off with an arrow on the screen (a load does the same, the bundle starts anew): no arrow is drawn any more and the game
+-- is asked nothing; on again it points as before. This way out had no test until 2026-12-26.
+T.case("the part goes off with an arrow on the screen", function()
+  local function runs() return T.need("running", "@better-life/main.lua")["threat-arrows"] ~= nil end
+  local function turn(on) T.need("switchPart", "@better-life/main.lua")("threat-arrows", on) T.till(2000, function() return runs() == on end) T.wait(200) end
+  T.later(function() if not runs() then turn(true) end end)
+  field({{name = "enemy", x = 30.0, y = 0.0}})
+  T.ok("an arrow shows", #arrows() == 1, #W.marks .. " marks")
+  local asked, native = 0, T.need("_ENV").vh.native
+  T.fakeVh("native", function(...) asked = asked + 1 return native(...) end)
+  turn(false)
+  asked, W.marks = 0, {}
+  T.wait(1000)
+  T.ok("off: no arrow, nothing asked", asked == 0 and #W.marks == 0, asked .. " asked, " .. #W.marks .. " drawn")
+  turn(true)
+  field({{name = "enemy", x = 30.0, y = 0.0}})
+  T.ok("on again: the arrow is back", #arrows() == 1, #W.marks .. " marks")
 end)

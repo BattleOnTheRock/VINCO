@@ -55,6 +55,7 @@ struct CoverSigns {
     bool display = false;    // and have been drawn, or none is chosen
     bool talk = false;       // a conversation of the story runs
     bool cut = false;        // the picture jumped to another place
+    bool taken = false;      // you are being taken to where you saved (start_place.inc): nobody is to see that
     // read directly
     bool prompt = false;     // the game asks for a key
     bool key = false;        // a key or a mouse button of the player went down
@@ -170,6 +171,7 @@ struct Cover {
             if (settled && (s.loading || s.fade)) second = true;  // before that it may still be the end of the first one
             return again(s.now);
         }
+        if (s.taken) return again(s.now);  // it has its own limit of a few seconds
         if (!clear) clear = s.now;
         settled = settled || s.now - clear >= kSettle;
         if (phase == HOLDING) {
@@ -395,7 +397,10 @@ struct Mask {
                 else if (s.on && menu && s.now - menu >= 200 && !s.ourMenu) set(UP, "back from the game's page");
                 break;
             default:
-                if (world && s.now - world >= 300) set(AWAY, "the game goes on");
+                // Esc again and again: the player's next press may come before the 300 ms are over. By then our own press is long done.
+                if (world && s.now - world >= 120 && s.key && s.front && !s.ourMenu) armed = s.now;
+                if (world && s.now - world >= 300) set(AWAY, "the game goes on"), deaf = 0, free = s.now;
+                else if (s.on && armed && s.now - armed <= 1500 && calm && !s.ourMenu) armed = 0, set(UP, "the pause key");
                 break;
         }
         return phase != before;

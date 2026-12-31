@@ -1,9 +1,10 @@
 // Weapon workshop studio (2026-12-22): the weapon in your hands on a stage, its slots as the tabs of a shelf.
 //
-//   stage   LIVE (default): the middle of the menu stays open and the game shows through. With Labs on a script camera
+//   stage   LIVE: the middle of the menu stays open and the game shows through. With Labs on a script camera
 //           looks at the weapon object in your hands (left, right, muzzle, sights, free turn); without Labs the game's own
 //           camera stays and the weapon is seen in your hands. PICTURES: the catalogue picture of this kind of weapon.
-//           3D: the model from VincoStudio.dll (menu/studio3d.inc).
+//           3D (where VincoStudio.dll runs, it opens with this): the model with the parts the gun carries (menu/studio3d.inc),
+//           and the tile under the mouse or the chosen one tried on.
 //   left    the weapon, the way parts are fitted, three saved builds for this weapon (VINCO_WeaponBuilds.ini).
 //   right   what was changed here, each with its undo; the sum of what the fitted parts change by the game's catalogue.
 //   shelf   one tab per slot group, one chip per slot where a tab holds several, the parts as tiles.
@@ -63,7 +64,7 @@ struct Change {                         // one slot (the game's way) or one part
     int way = GAME;
     std::string kind, beforeName, afterName;
 };
-struct Build { uint32_t weapon = 0; int place = 0; std::string name; std::vector<std::pair<uint32_t, uint32_t>> parts; };
+using Build = wpbuilds::Build;  // menu/weapon_builds.h: the line of the file
 struct Job { uint32_t slot = 0, item = 0; std::string kind, name; bool off = false; };
 
 bool g_open = false;
@@ -85,6 +86,7 @@ uint16_t g_given = 0;                   // what the fitted parts carry
 std::vector<Change> g_changes;
 std::vector<Build> g_builds;
 KeptFile g_buildsFile;
+keptlines::Refused g_buildsRefused;  // lines of the file that are no build: they stay in it (menu/kept_lines.h)
 int g_dropAsk = -1;                     // the build whose x was clicked once
 ULONGLONG g_dropAskAt = 0;
 std::deque<Job> g_jobs;
@@ -101,6 +103,8 @@ ULONGLONG g_num0At = 0;
 const char* const kHint = "Slots are the tabs of the shelf; each tab shows what is fitted.";
 std::string g_status = kHint;
 vs3d::Orbit g_orbit3d{20.f, 10.f};       // 3D: from its right side, the muzzle to the right
+vs3d::Preview g_tryOn;                   // 3D: the tile that is shown on the model before it is fitted
+bool g_viewPicked = false;               // you chose a view: it stays
 
 bool isOpen() { return g_open; }
 std::vector<Shelf>& shelf() { return g_way == ANY ? g_any : g_game; }
@@ -387,21 +391,9 @@ void setWay(int way) {
 // VINCO_WeaponBuilds.ini, one line a build: weapon key|place 1-3|name|slot:part,slot:part (part 0: nothing fitted).
 bool loadBuilds() {  // false: another program holds the file, so nobody knows the builds in it
     return g_buildsFile.read(menuFile(L"VINCO_WeaponBuilds.ini"), [](std::string_view kept) {
-        const std::string line(kept);
-        const size_t a = line.find('|'), b = a == std::string::npos ? a : line.find('|', a + 1), c = b == std::string::npos ? b : line.find('|', b + 1);
-        if (c == std::string::npos) return;
         Build x;
-        x.weapon = static_cast<uint32_t>(std::strtoul(line.c_str(), nullptr, 16));
-        x.place = std::atoi(line.c_str() + a + 1);
-        x.name = line.substr(b + 1, c - b - 1).substr(0, 40);
-        for (size_t at = c + 1; at < line.size() && x.parts.size() < 64;) {
-            const size_t colon = line.find(':', at), comma = std::min(line.find(',', at), line.size());
-            if (colon == std::string::npos || colon > comma) break;
-            const uint32_t slot = static_cast<uint32_t>(std::strtoul(line.c_str() + at, nullptr, 16));
-            if (slot) x.parts.push_back({slot, static_cast<uint32_t>(std::strtoul(line.c_str() + colon + 1, nullptr, 16))});
-            at = comma + 1;
-        }
-        if (x.weapon && x.place >= 1 && x.place <= 3 && !x.parts.empty() && g_builds.size() < 600) g_builds.push_back(std::move(x));
+        if (wpbuilds::readBuild(kept, x) && g_builds.size() < 600) g_builds.push_back(std::move(x));
+        else g_buildsRefused.note(kept);
     });
 }
 bool mayChangeBuilds() {  // a change while the file is held would take away the builds in it
@@ -412,11 +404,12 @@ bool mayChangeBuilds() {  // a change while the file is held would take away the
 void saveBuilds() {
     std::string text = "# VINCO weapon workshop: saved builds, one a line: weapon key|place 1-3|name|slot:part,... (part 0: nothing fitted).\n"
                        "# The names may be edited here while the game is closed.\n";
-    for (const Build& b : g_builds) {
-        text += wsHex(b.weapon) + "|" + std::to_string(b.place) + "|" + b.name + "|";
-        for (size_t i = 0; i < b.parts.size(); ++i) text += (i ? "," : "") + wsHex(b.parts[i].first) + ":" + wsHex(b.parts[i].second);
-        text += "\n";
-    }
+    for (const Build& b : g_builds) text += wpbuilds::writeBuild(b) + "\n";
+    g_buildsRefused.addTo(text, [](std::string_view line) {  // a build saved at its place stands there now
+        uint32_t weapon = 0;
+        int place = 0;
+        return wpbuilds::readPlace(line, weapon, place) && std::any_of(g_builds.begin(), g_builds.end(), [&](const Build& b) { return b.weapon == weapon && b.place == place; });
+    });
     if (!g_buildsFile.write(menuFile(L"VINCO_WeaponBuilds.ini"), text)) g_status = "VINCO_WeaponBuilds.ini could not be written.";
 }
 Build* buildAt(int place) {
@@ -477,15 +470,33 @@ void dropBuild(int place) {
 }
 
 // ---------------------------------------------------------------------------------------------------- fitting
-void noteChange(int way, uint32_t slot, const std::string& kind, uint32_t before, const std::string& beforeName, uint32_t after, const std::string& afterName) {
+void noteChangeOf(uint32_t weapon, int way, uint32_t slot, const std::string& kind, uint32_t before, const std::string& beforeName, uint32_t after, const std::string& afterName) {
     for (size_t i = 0; i < g_changes.size(); ++i) {
         Change& c = g_changes[i];
-        if (c.weapon != g_weapon || c.way != way || c.slot != slot) continue;
+        if (c.weapon != weapon || c.way != way || c.slot != slot) continue;
         c.after = after, c.afterName = afterName;
         if (c.after == c.before) g_changes.erase(g_changes.begin() + static_cast<std::ptrdiff_t>(i));  // as it was again
         return;
     }
-    if (before != after) g_changes.push_back({g_weapon, slot, before, after, way, kind, beforeName, afterName});
+    if (before != after) g_changes.push_back({weapon, slot, before, after, way, kind, beforeName, afterName});
+}
+void noteChange(int way, uint32_t slot, const std::string& kind, uint32_t before, const std::string& beforeName, uint32_t after, const std::string& afterName) {
+    noteChangeOf(g_weapon, way, slot, kind, before, beforeName, after, afterName);
+}
+// A part was fitted to a weapon that is no longer the one in your hands: the shelf is another gun's by now, so that gun itself is read.
+// Without this the change was in nobody's list, and UNDO did not know of it when the weapon came back.
+void noteLeftGun() {
+    const Job& j = g_run.job;
+    vhports::Gun gun;
+    std::string why;
+    if (!vhports::readGun(g_run.weapon, &gun, &why)) {
+        logLine(("VINCO: weapon studio: " + j.kind + ": " + j.name + " went to a weapon that is put away and cannot be read now (" + why + ")").c_str());
+        return;
+    }
+    const vhports::Part* const p = vhports::partIn(gun, j.slot);
+    const uint32_t is = p && p->fitted ? p->item : 0;
+    if (is != g_run.before) noteChangeOf(g_run.weapon, GAME, j.slot, j.kind, g_run.before, g_run.beforeName, is, is ? vinco::goods::name(is) : std::string("nothing"));
+    logLine(("VINCO: weapon studio: " + j.kind + ": " + j.name + " on a weapon that is put away, slot " + wsHex(j.slot) + " " + wsHex(g_run.before) + " -> " + wsHex(is)).c_str());
 }
 std::string notRead() { return std::string(vhlang::tr("Not fitted")) + ": " + vhlang::tr(g_gunWhy.empty() ? "unknown reason" : g_gunWhy.c_str()); }
 void ask(std::vector<Job> jobs) {  // the game's way writes into the save: said once a session, before the first part
@@ -623,7 +634,7 @@ void tickJobs() {
         g_run.on = false;
         g_doneAt = now;
         g_nextJob = now + 250;
-        if (g_run.weapon != g_weapon) return;
+        if (g_run.weapon != g_weapon) return noteLeftGun();
         walkGun();
         if (g_gunOk && baseNow() != g_shelfBase) newShelf();
         markFitted();
@@ -672,18 +683,27 @@ void tickJobs() {
 }
 
 // ---------------------------------------------------------------------------------------------------- the weapon camera [Lab]
-// Looks at the weapon object in your hands. The weapon's own x axis is taken as the barrel (as in GTA V; to be checked in
-// game, the start line in the log shows it). Angles: 0 in front of the muzzle, 90 the weapon's left side.
+// Looks at the weapon object in your hands. Its own x axis is the barrel. Angles: 0 in front of the muzzle, 90 the weapon's left side. How far off
+// and beside what the camera stands comes from the size of the weapon and the free part of the screen, the way round your body from gun_view.h.
 enum { V_LEFT, V_RIGHT, V_MUZZLE, V_SIGHTS, V_FREE, kViews };
 const char* const kViewName[kViews] = {"Left side", "Right side", "Muzzle", "Sights", "Free turn"};
-struct Pose { float yaw, pitch, dist, along; };
+struct Pose { float yaw, pitch; };
 int g_camView = V_LEFT, g_cam = -1;
 bool g_camOn = false;
-Pose g_is{90.f, 4.f, 1.f, 0.2f};
+Pose g_is{90.f, 4.f};
 vs3d::Orbit g_turn;                    // free turn: the mouse and the arrow keys
-Vector3 g_at{}, g_fwd{};               // the weapon's place and barrel direction as last seen
-ULONGLONG g_atSeen = 0;
+gunview::Box g_box;                    // the weapon as last seen, with its size
+Vector3 g_fwd{};                       // its barrel's direction
+uint64_t g_boxModel = 0;
+bool g_boxRead = false;                // the size is the game's, else a guess by the kind of weapon
+std::vector<gunview::Limb> g_body;     // you, as something that stands in the way
+gunview::Aside g_aside;                // the way round it now
+gunview::Eye g_eye;
+int g_asideView = -1;
+ULONGLONG g_asideNext = 0, g_atSeen = 0;
 bool g_camLogged = false;
+constexpr float kLens = 40.f;
+constexpr gunview::Room kFreeStage{372.f / 1920.f, 86.f / 1080.f, 1548.f / 1920.f, 570.f / 1080.f};  // between the two cards, under the bar, over the names of the views
 float gunLength() {
     const std::string gun = vinco::goods::gunWords(g_weapon);  // the class is in the player's language, this word is not
     auto is = [&](const char* kind) { return gun.rfind(kind, 0) == 0; };
@@ -691,14 +711,23 @@ float gunLength() {
     return is("pistol_") || is("revolver_") ? 0.24f : 0.9f;
 }
 Pose poseOf(int v) {
-    const float len = gunLength(), side = len * 1.15f + 0.30f, near_ = len * 0.30f + 0.35f;
     switch (v) {
-        case V_RIGHT: return {-90.f, 4.f, side, 0.22f};
-        case V_MUZZLE: return {32.f, 8.f, near_, 0.70f};
-        case V_SIGHTS: return {160.f, 26.f, near_, 0.05f};
-        case V_FREE: return {g_turn.yaw, g_turn.elevation, side / std::max(g_turn.zoom, 0.1f), 0.22f};
-        default: return {90.f, 4.f, side, 0.22f};
+        case V_RIGHT: return {-90.f, 4.f};
+        case V_MUZZLE: return {32.f, 8.f};
+        case V_SIGHTS: return {160.f, 26.f};
+        case V_FREE: return {g_turn.yaw, g_turn.elevation};
+        default: return {90.f, 4.f};
     }
+}
+Pose poseNow() {  // as it is really shown: past your body
+    const Pose p = poseOf(g_camView);
+    return g_camView == V_FREE || g_asideView != g_camView ? p : Pose{p.yaw + g_aside.turn, p.pitch + g_aside.rise};
+}
+gunview::Lens lensNow() {
+    RECT r{};
+    const HWND w = GetForegroundWindow();
+    const bool ok = w && gameInFront() && GetClientRect(w, &r) && r.right >= 320 && r.bottom >= 200;
+    return {kLens, ok ? static_cast<float>(r.right) / static_cast<float>(r.bottom) : 16.f / 9.f};
 }
 bool camAllowed() { return g_labsEnabled && g_camMode == CAM_OFF; }
 void camStop() {
@@ -709,21 +738,107 @@ void camStop() {
     g_camOn = false;
     logLine("VINCO: weapon studio: weapon camera off");
 }
+gunview::P point(const Vector3& v) { return {v.x, v.y, v.z}; }
+// Its size: the game's two corners of the model, a little wider, and longer where a muzzle device is on that the bare model does not have.
+void sizeOf(const Object& o) {
+    const uint64_t model = ENTITY::GET_ENTITY_MODEL(o);
+    if (model != g_boxModel || !g_boxRead) {
+        const vhphoneui::Size3 s = vhphoneui::sizeOf(model);  // the game's two corners, zero without a model
+        const gunview::P a{s.lo[0], s.lo[1], s.lo[2]}, b{s.hi[0], s.hi[1], s.hi[2]};
+        const bool fits = gunview::sane(a, b);
+        if (model != g_boxModel || fits != g_boxRead) {
+            char t[200];
+            snprintf(t, sizeof(t), "VINCO: weapon studio: size of the model %.3f %.3f %.3f to %.3f %.3f %.3f, %s", a.x, a.y, a.z, b.x, b.y, b.z, fits ? "taken" : "no size of a gun: guessed");
+            logLine(t);
+        }
+        g_boxModel = model, g_boxRead = fits;
+        if (fits) g_box.lo = a, g_box.hi = b;
+    }
+    if (!g_boxRead) {
+        const float len = gunLength();
+        g_box.lo = {-0.28f * len, -0.03f, -0.15f}, g_box.hi = {0.72f * len, 0.03f, 0.08f};
+    }
+}
+gunview::Box gunBox() {
+    gunview::Box b = g_box;
+    constexpr float kEdge = 0.02f, kDevice = 0.16f;  // metres
+    b.lo = b.lo - gunview::P{kEdge, kEdge, kEdge}, b.hi = b.hi + gunview::P{kEdge, kEdge, kEdge};
+    for (const Shelf& s : g_game)
+        if (s.tab == T_MUZZLE)
+            for (const Group& g : s.groups)
+                if (g.on && std::any_of(g.entries.begin(), g.entries.end(), [&](const Entry& e) { return e.item == g.on && !e.standard; })) return b.hi.x += kDevice, b;
+    return b;
+}
+void seeBody() {  // from the bones, or, where the game does not name them, somebody who stands upright
+    const Ped p = me();
+    const Vector3 at = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+    const auto bone = [&](const char* name, gunview::P* to) {
+        const Vector3 v = PED::GET_PED_BONE_COORDS(p, static_cast<int>(joaat(name)), vec(0.f, 0.f, 0.f));
+        *to = point(v);
+        const float d = gunview::length(point(v) - point(at));
+        return std::isfinite(d) && d > 0.02f && d < 1.6f;
+    };
+    static const struct { const char *from, *to; float thick; } kLimbs[] = {
+        {"skel_pelvis", "skel_neck_1", 0.18f}, {"skel_neck_1", "skel_head", 0.12f}, {"skel_l_thigh", "skel_l_calf", 0.10f}, {"skel_r_thigh", "skel_r_calf", 0.10f}, {"skel_l_calf", "skel_l_foot", 0.08f},
+        {"skel_r_calf", "skel_r_foot", 0.08f}, {"skel_l_upperarm", "skel_l_forearm", 0.06f}, {"skel_r_upperarm", "skel_r_forearm", 0.06f}, {"skel_l_forearm", "skel_l_hand", 0.045f}, {"skel_r_forearm", "skel_r_hand", 0.045f}};
+    g_body.clear();
+    std::string without;
+    bool trunk = false;
+    for (const auto& l : kLimbs) {
+        gunview::Limb limb;
+        limb.thick = l.thick;
+        const bool from = bone(l.from, &limb.from), to = bone(l.to, &limb.to);
+        if (from && to && gunview::length(limb.to - limb.from) > 0.02f) g_body.push_back(limb), trunk |= &l == kLimbs;
+        else without += std::string(without.empty() ? "" : ", ") + l.from;
+    }
+    if (!trunk) {
+        const gunview::P c = point(at);
+        g_body.push_back({c, c + gunview::P{0.f, 0.f, 0.5f}, 0.2f}), g_body.push_back({c + gunview::P{0.f, 0.f, 0.6f}, c + gunview::P{0.f, 0.f, 0.72f}, 0.13f});
+        g_body.push_back({c, c + gunview::P{0.f, 0.f, -0.9f}, 0.16f});
+    }
+    static bool told = false;
+    if (!std::exchange(told, true)) logLine(("VINCO: weapon studio: your body by " + std::to_string(g_body.size()) + " parts" + (without.empty() ? std::string() : ", not named by the game: " + without)).c_str());
+}
 bool seeWeapon() {
     const Object o = wsWeaponObject();
     if (!o.valid() || !ENTITY::DOES_ENTITY_EXIST(o)) return false;
-    const Vector3 c = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(o, vec(0.f, 0.f, 0.f));
-    const Vector3 x = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(o, vec(1.f, 0.f, 0.f));
-    Vector3 f = vec(x.x - c.x, x.y - c.y, x.z - c.z);
-    const float n = std::sqrt(f.x * f.x + f.y * f.y + f.z * f.z);
-    if (!(n > 0.5f && n < 2.f)) return false;
-    f = vec(f.x / n, f.y / n, f.z / n);
-    if (std::sqrt(f.x * f.x + f.y * f.y) < 0.25f) {  // pointing straight down or up: turn round it by where you look
-        const float h = ENTITY::GET_ENTITY_HEADING(me());
-        f = vec(-std::sin(h), std::cos(h), f.z);
+    const auto at = [&](float x, float y, float z) { return point(ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(o, vec(x, y, z))); };
+    const gunview::P c = at(0.f, 0.f, 0.f);
+    gunview::P axis[3] = {at(1.f, 0.f, 0.f) - c, at(0.f, 1.f, 0.f) - c, at(0.f, 0.f, 1.f) - c};
+    for (gunview::P& a : axis) {
+        const float n = gunview::length(a);
+        if (!(n > 0.5f && n < 2.f)) return false;
+        a = a * (1.f / n);
     }
-    g_at = c, g_fwd = f, g_atSeen = GetTickCount64();
+    g_box.at = c, g_box.x = axis[0], g_box.y = axis[1], g_box.z = axis[2];
+    sizeOf(o);
+    g_fwd = vec(axis[0].x, axis[0].y, axis[0].z);
+    if (std::hypot(g_fwd.x, g_fwd.y) < 0.25f) {  // pointing straight down or up: turn round it by where you look
+        const float h = ENTITY::GET_ENTITY_HEADING(me());
+        g_fwd = vec(-std::sin(h), std::cos(h), g_fwd.z);
+    }
+    g_atSeen = GetTickCount64();
     return true;
+}
+float barrelYaw() { return std::atan2(-g_fwd.x, g_fwd.y) / gunview::kDegree; }
+void lookRound(bool atOnce) {  // five times a second, and at once for another view: which way past your body and what stands about
+    const ULONGLONG now = GetTickCount64();
+    if (g_camView == V_FREE) return void(g_asideView = V_FREE);
+    const bool other = g_asideView != g_camView;
+    if (!other && !atOnce && now < g_asideNext) return;
+    g_asideNext = now + 200;
+    seeBody();
+    const Pose p = poseOf(g_camView);
+    const gunview::Box box = gunBox();
+    const Object o = wsWeaponObject();
+    const gunview::P m = box.point(0.5f, 0.5f, 0.5f);
+    const auto open = [&](const gunview::Eye& e) {
+        using namespace vinco::viewing;
+        const gunview::P behind = e.at - e.ahead * 0.1f;
+        return !ray(vec(m.x, m.y, m.z), vec(behind.x, behind.y, behind.z), o, kWorld | kVehicles | kThings | kGlass, 4).any;
+    };
+    g_aside = gunview::wayRound(box, barrelYaw() + p.yaw, p.pitch, lensNow(), kFreeStage, g_body, other ? nullptr : &g_aside, open);
+    g_asideView = g_camView;
 }
 bool camStart() {
     if (g_camOn) return true;
@@ -731,14 +846,15 @@ bool camStart() {
     fovRelease();
     g_cam = CAM::CREATE_CAMERA(joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
     if (g_cam < 0) return false;
-    g_is = poseOf(g_camView);
+    lookRound(true);
+    g_is = poseNow();
     CAM::SET_CAM_ACTIVE(g_cam, TRUE);
     CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
     g_camOn = true;
     if (!g_camLogged) {
         g_camLogged = true;
         char b[240];
-        snprintf(b, sizeof(b), "VINCO: weapon studio: weapon camera on, weapon at %.2f %.2f %.2f, x axis %.2f %.2f %.2f, you face %.0f", g_at.x, g_at.y, g_at.z,
+        snprintf(b, sizeof(b), "VINCO: weapon studio: weapon camera on, weapon at %.2f %.2f %.2f, x axis %.2f %.2f %.2f, you face %.0f", g_box.at.x, g_box.at.y, g_box.at.z,
                  g_fwd.x, g_fwd.y, g_fwd.z, headingDeg(me()));
         logLine(b);
     } else logLine("VINCO: weapon studio: weapon camera on");
@@ -747,26 +863,21 @@ bool camStart() {
 void camAim() {
     seeWeapon();  // not there for a moment (the gun is drawn again after a part): the last place stays
     if (GetTickCount64() - g_atSeen > 2500) return camStop();
-    const Pose to = poseOf(g_camView);
+    lookRound(false);
+    const Pose to = poseNow();
     float turn = std::fmod(to.yaw - g_is.yaw, 360.f);
     if (turn > 180.f) turn -= 360.f;
     if (turn < -180.f) turn += 360.f;
     g_is.yaw += turn * 0.3f;
     g_is.pitch += (to.pitch - g_is.pitch) * 0.3f;
-    g_is.dist += (to.dist - g_is.dist) * 0.3f;
-    g_is.along += (to.along - g_is.along) * 0.3f;
-    const float len = gunLength();
-    const float yaw = std::atan2(-g_fwd.x, g_fwd.y) + g_is.yaw * 0.0174533f, pitch = g_is.pitch * 0.0174533f;
-    const float drop = -0.15f * g_is.dist;  // the shelf covers the lower part of the screen: the weapon sits above it
-    const Vector3 t = vec(g_at.x + g_fwd.x * g_is.along * len, g_at.y + g_fwd.y * g_is.along * len, g_at.z + g_fwd.z * g_is.along * len + drop);
-    CAM::SET_CAM_COORD(g_cam, vec(t.x - std::sin(yaw) * std::cos(pitch) * g_is.dist, t.y + std::cos(yaw) * std::cos(pitch) * g_is.dist,
-                                  t.z + std::sin(pitch) * g_is.dist), FALSE);
-    CAM::POINT_CAM_AT_COORD(g_cam, t);
-    CAM::SET_CAM_FOV(g_cam, 40.f);
+    const gunview::Eye& e = g_eye = gunview::place(gunBox(), barrelYaw() + g_is.yaw, g_is.pitch, lensNow(), kFreeStage, g_camView == V_FREE ? std::max(g_turn.zoom, 0.1f) : 1.f);
+    CAM::SET_CAM_COORD(g_cam, vec(e.at.x, e.at.y, e.at.z), FALSE);
+    CAM::POINT_CAM_AT_COORD(g_cam, vec(e.at.x + e.ahead.x, e.at.y + e.ahead.y, e.at.z + e.ahead.z));
+    CAM::SET_CAM_FOV(g_cam, kLens);
 }
 void setCamView(int v) {
     if (v == V_FREE && g_camView != V_FREE) {  // go on from where the camera is
-        const Pose p = poseOf(g_camView);
+        const Pose p = poseNow();
         g_turn.yaw = p.yaw, g_turn.elevation = p.pitch, g_turn.zoom = 1.f;
     }
     g_camView = v;
@@ -782,6 +893,7 @@ uint32_t entryOn() {  // the part of the chosen tile
 void tick() {
     const ULONGLONG now = GetTickCount64();
     if (!::g_open) g_open = false;
+    if (g_open && vstudio::gameTakesOver()) close(), vstudio::tellTakenOver();
     if (g_run.on || !g_jobs.empty()) tickJobs();  // a part already asked for is finished, also after the studio was left
     if (!g_open) {
         g_jobs.clear();
@@ -829,6 +941,7 @@ void open() {
     const uint32_t w = inHand();
     g_seen = w, g_seenAt = GetTickCount64();
     g_status = kHint;
+    if (!g_viewPicked) g_view = vs3d::canTurn() ? MODEL : LIVE;  // the model answers at once and the mouse turns it
     setWeapon(w);
     sig(vhsignals::kMenu, "weapon studio");
 }
@@ -917,6 +1030,16 @@ uint32_t swatchOf(const std::string& name) {
     for (const S& s : kSwatch) if (name.rfind(s.key, 0) == 0) return s.c;
     return 0;
 }
+// The finish's own colours out of the game's tables, up to four; empty: the game has only a picture for it.
+const std::vector<uint32_t>& finishColours(uint32_t item) {
+    static std::unordered_map<uint32_t, std::vector<uint32_t>> known;
+    const auto [at, isNew] = known.try_emplace(item);
+    if (isNew) {
+        at->second = vinco::studioparts::coloursOf(item);
+        if (at->second.size() > 4) at->second.resize(4);
+    }
+    return at->second;
+}
 // A symbol of what a slot takes, for the tiles: the game gives no pictures of parts. A long name part (zoom, 30 rounds) makes it longer.
 void drawSymbol(int tab, const Entry* e, const vhhub::Rect& area, uint32_t c) {
     const float s = std::min(area.w, area.h * 1.45f) * 0.62f;
@@ -995,7 +1118,8 @@ void drawSymbol(int tab, const Entry* e, const vhhub::Rect& area, uint32_t c) {
             } else poly(r, {.0f, .22f, 1.f, .22f, 1.f, .50f, .62f, .50f, .10f, .86f, .0f, .86f}, c);
             break;
         case T_FINISH:
-            if (const uint32_t paint = swatchOf(n)) {
+            if (const auto& own = finishColours(e ? e->item : 0); !own.empty() || swatchOf(n)) {
+                const uint32_t paint = own.empty() ? swatchOf(n) : own[0] << 8 | 0xFF;
                 vhhub::softR({r.x + r.w * .14f - 1, r.y + r.h * .06f - 1, r.w * .72f + 2, r.h * .88f + 2}, vhui::kMuted, 9);
                 const vhhub::Rect q{r.x + r.w * .14f, r.y + r.h * .06f, r.w * .72f, r.h * .88f};  // drawn raw: it keeps its colour in every look
                 int in[16];
@@ -1004,6 +1128,8 @@ void drawSymbol(int tab, const Entry* e, const vhhub::Rect& area, uint32_t c) {
                     for (const float ry : {q.y + i, q.y + q.h - 1 - i})
                         vinco::draw::fill({vhhub::fx(q.x + in[i]), vhhub::fy(ry), vhhub::fx(q.w - 2 * in[i]), vhhub::fy(1.5f)}, paint);
                 vinco::draw::fill({vhhub::fx(q.x), vhhub::fy(q.y + k), vhhub::fx(q.w), vhhub::fy(q.h - 2 * k)}, paint);
+                for (size_t i = 1; i < own.size(); ++i)  // the other zones as bands on the right half
+                    vinco::draw::fill({vhhub::fx(q.x + q.w * (.40f + .16f * static_cast<float>(i))), vhhub::fy(q.y + k), vhhub::fx(q.w * .10f), vhhub::fy(q.h - 2 * k)}, own[i] << 8 | 0xFF);
                 break;
             }
             block(r, .10f, .10f, .50f, .72f, dim, 6);
@@ -1086,12 +1212,7 @@ void seg(float& x, float y, float h, const std::string& s, bool on, uint32_t ton
 void drawTop() {
     using namespace vhhub;
     R(0, 0, vhui::kRefW, kBar, solid(vhui::kTop));
-    const float step = vhui::kRefW / 48.f;  // the brand stripe (vinco_ui.h drawFrame), under every studio's bar
-    for (int i = 0; i < 48; ++i) {
-        const float t = i / 47.f;
-        const uint32_t g = static_cast<uint32_t>(0x4F + (0x9A - 0x4F) * t), b = static_cast<uint32_t>(0x9A + (0x4C - 0x9A) * t);
-        vinco::draw::fill({fx(i * step), fy(kBar - 2), fx(step + 0.5f), fy(2)}, 0xFF0000FFu | (g << 16) | (b << 8));
-    }
+    vhui::brandStripe(kBar);  // under every studio's bar, in every look
     softR({18, 14, 36, 36}, vhui::kTrack, 6);
     TC("\xE2\x80\xB9", 36, 14, 34, 20, vhui::kText, 1);
     hitP({18, 14, 36, 36}, H_CLOSE);
@@ -1270,10 +1391,63 @@ void drawRight() {
     for (size_t i = 0; i < note.size(); ++i) T(note[i], c.x + 17, y + i * 16.f, 12, vhui::kAmber);
     TC(g_asBefore ? "This is what was fitted before." : "Hold NUM 0 to see what was fitted before.", c.x + 17, y + 36, 18, 12, g_asBefore ? vhui::kAmber : vhui::kMuted);
 }
-void caption(const vhhub::Rect& table, const std::string& say) {
+template <class Text>
+void caption(const vhhub::Rect& table, const Text& say) {
     const float w = tw(say, 12.5f) + 30.f, x = table.x + table.w / 2 - w / 2, y = table.y + table.h - 40;
     vhhub::softR({x, y, w, 28}, solid(vhui::kTop), 14);
     vhhub::TC(say, table.x + table.w / 2, y, 28, 12.5f, vhui::kSoft, 1);
+}
+// The part items the gun carries, with NUM 0 held those from before.
+std::vector<uint32_t> itemsOn() {
+    std::vector<uint32_t> on;
+    if (g_gunOk) {
+        for (const vhports::Part& p : g_gun.parts) {
+            if (!p.fitted) continue;
+            const auto c = std::find_if(g_changes.begin(), g_changes.end(), [&](const Change& x) { return x.weapon == g_weapon && x.way == GAME && x.slot == p.slot; });
+            if (!g_asBefore || c == g_changes.end()) on.push_back(p.item);
+        }
+        for (const Change& c : g_changes) if (g_asBefore && c.weapon == g_weapon && c.way == GAME && c.before) on.push_back(c.before);
+    } else on = vinco::studioparts::soldWith(g_weapon);
+    if (!g_asBefore) for (const Change& c : g_changes) if (c.weapon == g_weapon && c.way == ANY && c.after) on.push_back(c.after);
+    return on;
+}
+// What the 3D model shows, and the words under it.
+struct OnModel { std::vector<uint32_t> items; vhlang::Shown say; std::string tried; };
+OnModel onModel() {
+    OnModel m{itemsOn(), vhlang::shown(g_gunOk ? "Your weapon with the parts it carries. Hold the left mouse button and drag to turn it, wheel to zoom."
+                                              : "The model as sold: your own parts cannot be read. Hold the left mouse button and drag to turn it, wheel to zoom.")};
+    const Group* const g = group();
+    const uint64_t list = static_cast<uint64_t>(g_way) << 40 | static_cast<uint64_t>(g_tab) << 20 | static_cast<uint64_t>(g_group) << 8 | (g_everyWeapon ? 1 : 0);
+    const int tile = g_tryOn.shown(g_sel, list, g_weapon, m.items);
+    if (!g || g_asBefore || busy() || tile < 0 || tile >= tiles(*g)) return m;
+    const Entry* const e = entryAt(*g, tile);
+    const uint32_t item = e ? e->item : 0;
+    if (std::find(m.items.begin(), m.items.end(), item) != m.items.end()) return m;
+    if (item && !vinco::studioparts::changesWeapon(g_weapon, item)) {
+        m.say = vhlang::shown(e->name + ": the model cannot show it. Fit it and look at LIVE.");
+        return m;
+    }
+    uint32_t place = g_way == GAME ? g->slot : 0;
+    if (!place) for (const auto& p : g_wsWeaponParts) if (p.item == item) { place = p.place; break; }
+    bool out = false;
+    const auto inPlace = [&](uint32_t on) {
+        if (g_way == GAME && on == g->on) return true;
+        for (const vhports::Part& p : g_gun.parts) if (g_gunOk && p.fitted && p.item == on) return p.slot == place;
+        for (const auto& p : g_wsWeaponParts) if (p.item == on) return p.place == place;
+        return !g_gunOk && std::any_of(g->entries.begin(), g->entries.end(), [&](const Entry& x) { return x.item == on; });
+    };
+    m.items.erase(std::remove_if(m.items.begin(), m.items.end(), [&](uint32_t on) { const bool goes = place && inPlace(on); return out |= goes, goes; }), m.items.end());
+    const std::vector<uint32_t> bare = m.items;
+    if (item) m.items.push_back(item);
+    static struct { uint32_t weapon = 0; std::vector<uint32_t> items; bool nothing = false; } seen;  // does it sit on something the gun has now? Asked once for each set
+    if (seen.weapon != g_weapon || seen.items != m.items) {
+        const auto with = vinco::studioparts::weapon(g_weapon, m.items).pieces, without = vinco::studioparts::weapon(g_weapon, bare).pieces;
+        seen = {g_weapon, m.items, with.size() == without.size() && std::memcmp(with.data(), without.data(), with.size() * sizeof(VsPiece)) == 0};
+    }
+    if (item && (seen.nothing || !missing(*e).empty())) return m.say = vhlang::shown(e->name + ": it sits on a part the gun does not have now."), m;
+    if (item) m.say = vhlang::shown(e->name + ": tried on, not fitted yet. NUM 5 or FIT puts it on."), m.tried = e->name;
+    else if (out) m.say = vhlang::shown("Tried without this part. NUM 5 or FIT takes it off.");
+    return m;
 }
 // PICTURES and 3D have a ground of their own; LIVE leaves the stage open.
 void drawStage(bool live) {
@@ -1294,11 +1468,15 @@ void drawStage(bool live) {
         if (g_view == MODEL && g_weapon) {
             wchar_t id[24];
             swprintf(id, 24, L"items/%08X", g_weapon);
-            shown = vs3d::drawFree(id, g_orbit3d, 0, box);
-            if (!shown) no = !vs3d::canTurn() ? vs3d::noModule() : vs3d::has(id) ? vs3d::kRefused : "This weapon is not in the 3D index: its picture is shown.";
+            OnModel on = onModel();
+            shown = vs3d::drawFree(id, g_orbit3d, 0, box, vs3d::withParts(false, g_weapon, std::move(on.items)));
+            if (!shown) no = !vs3d::canTurn() ? vs3d::noModule() : vs3d::has(id) || vinco::studioparts::hasWeapon(g_weapon) ? vs3d::kRefused : "This weapon is not in the 3D index: its picture is shown.";
             else if (vs3d::state() == -1) shown = false, no = vs3d::kUnreadable;  // nothing came: the picture instead of an empty table
             if (shown && vs3d::reading()) TC("Reading the model from your game files ...", box.x + box.w / 2, box.y, box.h, 16, vhui::kMuted, 1);
-            if (shown) caption(table, "The model from your own game files, without your parts. Hold the left mouse button and drag to turn it, wheel to zoom.");
+            static uint32_t looseAnyway = 0;  // a weapon with a part inside that has no socket before anything is tried on
+            if (shown && on.tried.empty() && vs3d::state() == 2) looseAnyway = vs3d::partLeftOut() ? g_weapon : 0;
+            if (shown && !on.tried.empty() && looseAnyway != g_weapon && vs3d::partLeftOut()) on.say = vhlang::shown(on.tried + ": it sits on a part the gun does not have now.");
+            if (shown) caption(table, on.say);
         }
         if (!shown) {
             g_thumbPages.BeginFrame();
@@ -1484,6 +1662,7 @@ void drawShelf() {
         const Rect r{x, kTilesB - (sel ? kBigH : kTileH), sel ? kBigW : kTileW, sel ? kBigH : kTileH};
         hitP(r, H_TILE + i);  // before its button: the button lies on top
         drawTile(r, t.tab, g, i, sel);
+        g_tryOn.tile(r, i);
         x += r.w + kTileGap;
     }
     // Few parts: the chosen one in full on the free side of the shelf.
@@ -1501,7 +1680,8 @@ void drawShelf() {
         softR({tx + (trackW - thumb) * static_cast<float>(g_sel) / (n - 1), by + 10, thumb, 4}, vhui::kMint, 2);
     }
     vhlang::Shown words = vhlang::shown("Drawn symbols: the game gives no pictures of its parts.");
-    if (const Entry* e = entryAt(g, g_sel); t.tab == T_FINISH && e && swatchOf(e->name)) words = vhlang::shown("The swatch is drawn from the finish's name; its real colour is not readable.");
+    if (const Entry* own = entryAt(g, g_sel); t.tab == T_FINISH && own && !finishColours(own->item).empty()) words = vhlang::shown("The colours are the game's own for this finish.");
+    else if (const Entry* e = entryAt(g, g_sel); t.tab == T_FINISH && e && swatchOf(e->name)) words = vhlang::shown("The swatch is drawn from the finish's name; its real colour is not readable.");
     uint32_t tone = vhui::kDimText;
     if (const Entry* e = entryAt(g, g_sel); e && g_way == GAME) {
         if (const std::string need = missing(*e); !need.empty() && e->item != g.on)
@@ -1592,7 +1772,7 @@ void draw() {
     using namespace vhhub;
     const bool live = g_view == LIVE;
     if (live && g_thumbPages.Resident()) g_thumbPages.ReleaseAll();  // no picture on the stage
-    if (!live) R(0, 0, vhui::kRefW, vhui::kRefH, vhui::kBack);
+    if (!live) vhui::ground();
     else {  // the stage stays open: bands above, below and beside the shelf are opaque
         R(0, kShelfY - 12, vhui::kRefW, vhui::kRefH - kShelfY + 12, vhui::kBack);
         R(0, 0, vhui::kRefW, kBar, vhui::kBack);
@@ -1642,6 +1822,12 @@ void draw() {
 
 // ---------------------------------------------------------------------------------------------------- input
 void setView(int v) {
+    g_viewPicked = true;
+    // The weapon camera takes over from where the model was looked at, and the model from the camera: 3D counts from the right side, the camera from the muzzle.
+    if (v == LIVE && g_view == MODEL && g_orbit3d.movedAt)
+        g_camView = V_FREE, g_turn.yaw = g_orbit3d.yaw - 90.f, g_turn.elevation = std::clamp(g_orbit3d.elevation, -60.f, 80.f), g_turn.zoom = g_orbit3d.zoom / 1.45f;
+    if (v == MODEL && g_view == LIVE && g_camOn)
+        g_orbit3d.yaw = poseNow().yaw + 90.f, g_orbit3d.elevation = poseNow().pitch, g_orbit3d.zoom = g_camView == V_FREE ? g_turn.zoom * 1.45f : 1.45f;
     g_view = v;
     if (!busy()) g_status = kHint;
     if (v == MODEL && !vs3d::canTurn()) g_status = vs3d::noModule();
@@ -1746,7 +1932,7 @@ void input() {
     } else if (g_camOn) {
         vs3d::Orbit was = g_turn;
         if (g_camView != V_FREE) {
-            const Pose p = poseOf(g_camView);
+            const Pose p = poseNow();
             was.yaw = g_turn.yaw = p.yaw, was.elevation = g_turn.elevation = p.pitch, was.zoom = g_turn.zoom = 1.f;
         }
         zoomed = vs3d::orbitInput(g_turn, stage, wheel);

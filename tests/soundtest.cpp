@@ -106,7 +106,7 @@ int main() {
     until(4000, [] { return !g_running; });
     writeMarker({look().list.at(0).name});
     begin({toLog, nullptr, marker}, false);
-    check("a marker of the last run: on again without a page and with the row off", until(1500, loud) && g_log.says("the last run ended while the game was muted"));
+    check("a marker of the last run: on again without a page and with the row off, and watched on for a while", until(1500, [] { return muted() == 0; }) && markerThere() && g_log.says("the last run ended while the game was muted"));
 
     begin({toLog, nullptr, marker}, true);
     say(vhquiet::LAUNCH, 1000, silent);

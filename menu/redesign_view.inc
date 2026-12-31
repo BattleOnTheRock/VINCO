@@ -104,10 +104,14 @@ int rdParentTab(int page) {
         case SIGNALS_P: return RES_SIGNALS_P;
         case LUA_P: return MODS_P;
         case KEYS_P: return SET_MENU_P;
+        case REPORTS_P:
+        case BUILDER_P:
+        case SAVES_P: return SET_SYSTEM_P;
         case ABOUT_P:
         case CREDITS_P:
         case THANKS_P:
         case DIAG_P:
+        case CRASH_FIND_P:
         case TEST_P:
         case CHANGELOG_P: return SET_ABOUT_P;
         default: return -1;
@@ -159,11 +163,13 @@ void rdTabBegin(int page, const char* group, const char* name, const char* subti
 void rdPush(MenuRow i) { g_book.sheets[static_cast<size_t>(g_rdb.page)].rows.push_back(std::move(i)); }
 void rdSecAdd(const char* name) { rdPush(headline(name)); }
 void rdRowAdd(int page, const char* old, const char* label, const char* verb) {
+    if (!vhx::rowOffered(old)) return;  // its values are not measured yet
     MenuRow i;
     i.caption = label;
     i.stands.page = page;
     i.stands.caption = old;
     i.button.word = verb;
+    ::vhfault::g_fixedRows.add(page, old);
     rdPush(std::move(i));
 }
 void rdOpenAdd(const char* label, int page) {
@@ -183,6 +189,7 @@ void rdPartAdd(int kind, int page, const char* old, const char* text) {
     p.page = page;
     p.label = old;
     p.text = text;
+    if (kind != 3) ::vhfault::g_fixedRows.add(page, old);
     g_rdb.mix.stands.parts.push_back(std::move(p));
 }
 void rdMixEnd() {
@@ -234,8 +241,10 @@ void buildRedesignPages() {
     rebuildBuiltinModsPage();  // a note until the Lua host has loaded the mods (tickLua rebuilds it then)
 #if VINCO_RELEASE_TEST
     rdTabBegin(RELEASE_TEST_P, "SETTINGS", "Release test", "One command runs every check by itself: rows, studios, mods and places.");
-    vhrt::buildPage();  // the tab itself: vhrt::showTab
+#else
+    rdTabBegin(RELEASE_TEST_P, "SETTINGS", "Mod tests", "For testers: the mods check themselves, with the test pack from the release page.");
 #endif
+    vhrt::buildPage();  // the tab itself: vhrt::showTab
     // SETTINGS > About > Changelog and goals: the rows that sat at the end of the old Settings page.
     g_book.sheets[CHANGELOG_P] = {"Changelog and goals", {}};
     appendChangelogRows(g_book.sheets[CHANGELOG_P].rows);
@@ -248,15 +257,15 @@ MenuRow* rdFind(int page, const std::string& label, int& cache) {
     auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
     if (cache >= 0 && static_cast<size_t>(cache) < items.size()) {
         MenuRow& it = items[static_cast<size_t>(cache)];
-        if (!it.read.heading && vhui::stripLab(it.caption) == label) return &it;
+        if (!it.read.heading && vhui::stripLabView(it.caption) == label) return &it;
     }
     for (size_t i = 0; i < items.size(); ++i)
-        if (!items[i].read.heading && vhui::stripLab(items[i].caption) == label) {
+        if (!items[i].read.heading && vhui::stripLabView(items[i].caption) == label) {
             cache = static_cast<int>(i);
             return &items[i];
         }
     for (size_t i = 0; i < items.size(); ++i)  // a row whose label carries a live value ("Selected: ...")
-        if (!items[i].read.heading && !label.empty() && vhui::stripLab(items[i].caption).rfind(label, 0) == 0) {
+        if (!items[i].read.heading && !label.empty() && vhui::stripLabView(items[i].caption).rfind(label, 0) == 0) {
             cache = static_cast<int>(i);
             return &items[i];
         }
@@ -683,6 +692,7 @@ void rdActivatePart(int page, int index, int part, int direction, bool confirmed
     if (p.kind == 1) {  // a value steps at once, like NUM 4/6 on the old list
         if (!t->oneOf.at || t->oneOf.texts.empty()) return;
         const int n = static_cast<int>(t->oneOf.texts.size());
+        vhfaults::noteRow(tp, t->caption);
         *t->oneOf.at = (*t->oneOf.at + (direction ? direction : 1) + n) % n;
         callRow(t->oneOf.then, *t->oneOf.at);
         return;
@@ -712,6 +722,7 @@ void rdActivate(int page, int index, int direction, bool confirmed) {
     if (t->stands.page < 0 && t->stands.parts.empty() && t->opens < 0) rdRecentPush(page, index);
     if (direction != 0 && t->oneOf.at && !t->oneOf.texts.empty() && !t->held.locked) {  // values step without a question
         const int n = static_cast<int>(t->oneOf.texts.size());
+        vhfaults::noteRow(tp, t->caption);
         *t->oneOf.at = (*t->oneOf.at + direction + n) % n;
         callRow(t->oneOf.then, *t->oneOf.at);
         return;
@@ -870,12 +881,16 @@ float& rdScroll(int page) {
 float rdColX(int col) { return rdv::kViewX + col * (rdv::kColW + rdv::kGap); }
 
 void rdDrawSwitch(const vhhub::Rect& c, bool on, bool usable) {
+    if (vhtheme::modern()) return vhdeck::pill(c.x + c.w, c.y + c.h / 2, on ? "On" : "Off", on ? vhui::kGreen : vhui::kMuted, on, on, !usable);
     if (!vhtheme::studio() || on) vhhub::TC(on ? "ON" : "OFF", c.x + (vhtheme::studio() ? 14.f : 0.f), c.y, c.h, 11.5f, on ? vhui::kMint : vhui::kMuted);  // Studio: the grey switch says OFF by itself
     vhhub::switchGraphic(c.x + c.w, c.y + c.h / 2, on, usable);
 }
 void rdDrawStepper(const vhhub::Rect& c, const std::string& caption, const std::string& value, bool focused, bool usable) {
-    vhhub::softR(c, vhui::kCard, vhui::kRadControl);
-    vhhub::softFrame(c, focused ? vhhub::alpha(vhui::kMint, 0xA0) : vhui::kLine, vhui::kRadControl);
+    if (vhtheme::modern()) vhdeck::plate(c, vhdeck::kGlass, focused || vhdeck::over(c) ? vhdeck::kGlow : vhdeck::kEdge, vhui::kRadControl);
+    else {
+        vhhub::softR(c, vhui::kCard, vhui::kRadControl);
+        vhhub::softFrame(c, focused ? vhhub::alpha(vhui::kMint, 0xA0) : vhui::kLine, vhui::kRadControl);
+    }
     float x = c.x + 10.f;
     if (!caption.empty()) {
         vhhub::TC(rdCaption(caption), x, c.y, c.h, 10.5f, vhui::kDimText);
@@ -919,8 +934,9 @@ void rdDrawRow(int page, int index, const vhhub::Rect& r, bool selected) {
     const MenuRow& it = g_book.sheets[static_cast<size_t>(page)].rows[static_cast<size_t>(index)];
     const MenuRow& row = rdRowOf(it);
     const MenuRow* leaf = row.stands.parts.empty() ? rdLeaf(it) : nullptr;
-    vhhub::softR(r, selected ? vhui::kSelected : vhui::kCardAlt, vhui::kRadControl);
-    if (selected) {
+    if (vhtheme::modern()) vhdeck::field(r, selected, vhdeck::over(r), vhui::kRadCard);
+    else vhhub::softR(r, selected ? vhui::kSelected : vhui::kCardAlt, vhui::kRadControl);
+    if (selected && !vhtheme::modern()) {
         vhhub::softFrame(r, vhhub::alpha(vhui::kMint, 0x50), vhui::kRadControl);
         vhhub::softR({r.x, r.y + 8, 3, std::min(r.h, rdv::kRowH) - 16}, vhui::kMint, 2);
     }
@@ -965,7 +981,7 @@ void rdDrawRow(int page, int index, const vhhub::Rect& r, bool selected) {
             vhui::button(c, text, style, px);
         };
         switch (kind) {
-            case 1: c = {r.x + r.w - 104, r.y + 7, 94, rdv::kRowH - 14}; rdDrawSwitch(c, *leaf->onOff.at, !leaf->held.locked); break;
+            case 1: c = vhtheme::modern() ? vhhub::Rect{r.x + r.w - 10 - vhdeck::kPillW, r.y + 7, vhdeck::kPillW, vhdeck::kPillH} : vhhub::Rect{r.x + r.w - 104, r.y + 7, 94, rdv::kRowH - 14}; rdDrawSwitch(c, *leaf->onOff.at, !leaf->held.locked); break;
             case 2: {
                 c = {r.x + r.w - 230, r.y + 5, 220, rdv::kRowH - 10};
                 rdDrawStepper(c, "", itemValueText(*leaf), selected, !leaf->held.locked);
@@ -1044,12 +1060,14 @@ void rdDrawCards(int page, const RdLayout& L, int cursor) {
         const bool headShown = card.header >= 0 && y0 + 8 >= viewTop && y0 + 30 <= viewBottom;
         if (!headShown) cy0 = std::max(cy0, firstRow - rdv::kCardPad);
         if (!allBelow) cy1 = std::min(cy1, lastRow + rdv::kCardPad);
-        vhhub::softR({rdColX(card.col), cy0, rdv::kColW, cy1 - cy0}, vhui::kCard, vhui::kRadCard);
-        if (headShown) {
+        vhui::panelBox({rdColX(card.col), cy0, rdv::kColW, cy1 - cy0});
+        if (headShown && vhtheme::modern()) {
+            vhhub::T(vhui::cutTo(pg.rows[static_cast<size_t>(card.header)].caption, 15.f, rdv::kColW - 32.f), rdColX(card.col) + 16, y0 + 12, 15.f, vhui::kText);
+        } else if (headShown) {
             const vhlang::Shown head = vhui::cutTo(vhui::upper(pg.rows[static_cast<size_t>(card.header)].caption), 12.f, rdv::kColW - 32.f);
             vhhub::T(head, rdColX(card.col) + 16, y0 + 14, 12.f, vhtheme::studio() ? vhui::kSoft : vhui::kMint);  // Studio: mint only where you can act
             const float rule = rdv::kColW - 42 - vhui::textW(head, 12.f);
-            if (rule > 0.f) vhhub::R(rdColX(card.col) + 26 + vhui::textW(head, 12.f), y0 + 21, rule, 1, vhui::kLine);
+            if (rule > 0.f) vhhub::hairline(rdColX(card.col) + 26 + vhui::textW(head, 12.f), y0 + 21, rule, 1, vhui::kLine);
         }
         if (card.labHidden) {
             const float ly = y1 - rdv::kCardPad - rdv::kLabLine + 2;
@@ -1126,8 +1144,7 @@ void rdReadSubject(int group, int page) {
             snprintf(b, sizeof(b), "%02d:%02d", CLOCK::GET_CLOCK_HOURS(), CLOCK::GET_CLOCK_MINUTES());
             g_rdSubject.big = b;
             g_rdSubject.l1 = g_riot || g_war ? fightState() : g_wish.clock.stands ? "Clock frozen" : "Clock running";
-            g_rdSubject.l2 = vhports::wfix::statusText();
-            g_rdSubject.l2 = g_rdSubject.l2.substr(0, g_rdSubject.l2.find(vinco::weather::kStatusDot));  // the season: more has no room
+            g_rdSubject.l2 = vhports::wfix::seasonText();  // the season: more has no room
             g_rdSubject.colour = vhui::kAmber;
             break;
         case 7:  // MODS
@@ -1192,7 +1209,7 @@ void rdLiveClick(int arg) {
 
 void rdDrawContext(int page, int cursor) {
     const vhhub::Rect panel{rdv::kCtxX, rdv::kTop, rdv::kCtxW, rdv::kBottom - rdv::kTop};
-    vhhub::softR(panel, vhui::kCard, vhui::kRadCard);
+    vhui::panelBox(panel);
     const int group = g_groups.groupOf(rdNavTab(page));
     const ULONGLONG now = GetTickCount64();
     if (now - g_rdSubject.at >= 500 || g_rdSubject.group != group) {  // live reads: 2 per second, only while open
@@ -1240,7 +1257,7 @@ void rdDrawContext(int page, int cursor) {
             y += 18.f * std::max<size_t>(1, lines.size()) + 8;
         }
     }
-    vhhub::R(x, y + 4, w, 1, vhui::kLine);
+    vhhub::hairline(x, y + 4, w, 1, vhui::kLine);
     y += 20;
     // Selected row.
     const auto& items = g_book.sheets[static_cast<size_t>(page)].rows;
@@ -1264,6 +1281,7 @@ void rdDrawContext(int page, int cursor) {
     if (rdLabOnly(it)) chip(g_labsEnabled ? "LAB" : "LAB LOCKED", vhui::kAmber);
     if (leaf && !leaf->held.reach.empty()) chip("RISKY", vhui::kRed);
     if (leaf && !leaf->held.question.empty()) chip("ASKS FIRST", vhui::kSoft);
+    if (int home = -1, at = -1; leaf && rdLocate(leaf, home, at) && vhsaves::staysOf(home, *leaf)) chip(vhsaves::sayNow() == vhsave::Guard::SHUT ? "SAVE LOCKED" : "STAYS IN YOUR SAVE", vhui::kAmber);
     if (rdPinned(page, cursor)) chip("PINNED", vhui::kAmber);
     // 0.8.3, uniform tooltips: the maturity as in the wiki (read from the row's own text, as tools/list_features.py)
     if (leaf && !rdLabOnly(it)) {
@@ -1302,6 +1320,7 @@ void rdDrawContext(int page, int cursor) {
     const auto lines = vhhub::wrapTo(desc, 13, w, maxLines);
     for (size_t i = 0; i < lines.size(); ++i) vhhub::T(lines[i], x, y + i * 19.f, 13, vhui::kSoft);
     y += 19.f * lines.size() + 14;
+    if (page == SET_DESIGNS_P && leaf) rdDrawDesignSample(*leaf, x, y, w, bottom - y);
     if (spec && brief && y < bottom - 40) {
         vhui::kicker("Needs", x, y, vhui::kDimText);
         const auto nl = vhhub::wrapTo(spec->pre, 13, w, 3);
@@ -1387,6 +1406,7 @@ int rdClampCursor(int page) {
 // Draft 2: My vehicles and the saved cars as cards with pictures, the garages as a 10-spot grid. The grid shows what the
 // garage rows read (vhgaragegame::refreshPick, once when the tab opens and after a change): no extra reads of the game.
 constexpr float kGarageBand = 244.f;
+constexpr float kDesignBand = 196.f;  // SETTINGS > Designs (designs_page.inc)
 int g_rdGarageCard = 0;  // the cards: my vehicles, then saved cars
 int g_rdGarageSel = 0;   // the garage in the grid
 struct RdCarCard {
@@ -1468,7 +1488,7 @@ void rdDrawGarageBand() {
     const float top = rdv::kTop, h = kGarageBand - 14.f;
     // My vehicles and saved cars.
     const vhhub::Rect L{rdv::kViewX, top, rdv::kColW, h};
-    vhhub::softR(L, vhui::kCard, vhui::kRadCard);
+    vhui::panelBox(L);
     const auto cars = rdCarCards();
     const int n = static_cast<int>(cars.size());
     g_rdGarageCard = std::clamp(g_rdGarageCard, 0, std::max(0, n - 1));
@@ -1498,12 +1518,17 @@ void rdDrawGarageBand() {
         }
         const RdCarCard& c = cars[static_cast<size_t>(idx)];
         const bool on = idx == g_rdGarageCard;
-        vhhub::softR(r, on ? vhui::kSelected : vhui::kCardAlt, vhui::kRadCard);
-        if (on) vhhub::softFrame(r, vhui::kMint, vhui::kRadCard);
+        if (vhtheme::modern()) vhdeck::field(r, on, vhdeck::over(r), vhui::kRadCard);
+        else {
+            vhhub::softR(r, on ? vhui::kSelected : vhui::kCardAlt, vhui::kRadCard);
+            if (on) vhhub::softFrame(r, vhui::kMint, vhui::kRadCard);
+        }
         const vhhub::Rect img{r.x + 6, r.y + 6, cw - 12, (cw - 12) * 9.f / 16.f};
         char hash[24];
         snprintf(hash, sizeof(hash), "0x%016llX", static_cast<unsigned long long>(c.key));
-        if (!c.key || !drawAtlasTile("vehicle", "spawn_key64", hash, img)) {
+        const vinco::carpics::Owner whose = c.my >= 0 ? vinco::carpics::listCar(c.key, g_myVehicles[static_cast<size_t>(c.my)].added) : savedCarOwner(static_cast<size_t>(c.saved));
+        const bool its = vhcarpics::draw(whose, c.key, vhhub::fx(img.x), vhhub::fy(img.y), vhhub::fx(img.w), vhhub::fy(img.h));  // of this very car
+        if (!its && (!c.key || !drawAtlasTile("vehicle", "spawn_key64", hash, img))) {
             vhhub::softR(img, 0x0C121BFF, 6);  // no picture of this model: a quiet car instead of an empty box
             rdCarMark(img.x + img.w / 2, img.y + img.h / 2, img.w * 0.5f, vhhub::alpha(vhui::kMuted, 0x90));
         }
@@ -1513,7 +1538,7 @@ void rdDrawGarageBand() {
             vhhub::TC("SAVED", img.x + 4 + tw / 2, img.y + 4, 16, 9.5f, vhui::kInk, 1);
         }
         vhhub::T(vhui::cutTo(c.name, 13, cw - 14.f), r.x + 8, img.y + img.h + 6, 13, on ? vhui::kText : vhui::kSoft);
-        vhhub::T(vhui::cutTo(c.sub, 10.5f, cw - 14.f), r.x + 8, img.y + img.h + 26, 10.5f, vhui::kMuted);
+        vhhub::T(vhui::cutTo(its && vhcarpics::newLook(whose, c.key) ? "New look since the picture" : c.sub, 10.5f, cw - 14.f), r.x + 8, img.y + img.h + 26, 10.5f, vhui::kMuted);
         hitRect(r, HIT_GARAGE_CARD, idx);
     }
     float bx = L.x + 16;
@@ -1543,7 +1568,7 @@ void rdDrawGarageBand() {
     // The garages, as the last read found them.
     using vhgaragegame::g_garageCards;
     const vhhub::Rect R{rdv::kViewX + rdv::kColW + rdv::kGap, top, rdv::kColW, h};
-    vhhub::softR(R, vhui::kCard, vhui::kRadCard);
+    vhui::panelBox(R);
     const char* const kHead = "GARAGES  \xC2\xB7  AS THE GAME HAS THEM";
     vhui::kicker(kHead, R.x + 16, R.y + 14);
     if (g_garageCards.empty()) {
@@ -1571,9 +1596,12 @@ void rdDrawGarageBand() {
         if (cx + w > R.x + R.w - 16) break;
         const bool on = static_cast<int>(k) == g_rdGarageSel;
         const vhhub::Rect r{cx, R.y + 40, w, 28};
-        vhhub::softR(r, on ? vhui::kMint : vhui::kCardAlt, 14);
-        vhhub::TC(label, r.x + 12, r.y, r.h, 11, on ? vhui::kInk : vhui::kSoft);
-        vhhub::TC(count, r.x + r.w - 10, r.y, r.h, 11, on ? vhui::kInk : vhui::kDimText, 2);
+        const uint32_t lit = vhtheme::modern() ? vhui::kText : vhui::kInk;
+        if (vhtheme::modern()) vhdeck::plate(r, vhdeck::kGlassAlt, on || vhdeck::over(r) ? vhdeck::kGlow : vhdeck::kEdge, vhui::kRadControl);
+        else vhhub::softR(r, on ? vhui::kMint : vhui::kCardAlt, 14);
+        if (on && vhtheme::modern()) vhhub::softR(r, vhhub::alpha(vhdeck::kGlow, 0x2C), vhui::kRadControl);
+        vhhub::TC(label, r.x + 12, r.y, r.h, 11, on ? lit : vhui::kSoft);
+        vhhub::TC(count, r.x + r.w - 10, r.y, r.h, 11, on ? lit : vhui::kDimText, 2);
         if (g_garageIndex == static_cast<int>(k) + 1) vhhub::softR({r.x + r.w - 6, r.y - 2, 8, 8}, vhui::kAmber, 4);
         hitRect(r, HIT_GARAGE_PICK, static_cast<int>(k));
         cx += w + 8;
@@ -1600,9 +1628,15 @@ void rdDrawGarageBand() {
         const bool usable = spot < g.spots;
         if (car >= 0) {
             const bool picked = pickedGarage == g_rdGarageSel && pickedCar == car;
-            vhhub::softR(r, picked ? vhui::kSelected : vhui::kCardAlt, vhui::kRadControl);
-            vhhub::softFrame(r, picked ? vhui::kMint : vhui::kLine, vhui::kRadControl);
-            vhhub::T(vhui::cutTo(g.cars[static_cast<size_t>(car)].first, 12.5f, sw - 14.f), r.x + 8, r.y + 24, 12.5f, vhui::kText);
+            if (vhtheme::modern()) vhdeck::field(r, picked, vhdeck::over(r), vhui::kRadCard);
+            else {
+                vhhub::softR(r, picked ? vhui::kSelected : vhui::kCardAlt, vhui::kRadControl);
+                vhhub::softFrame(r, picked ? vhui::kMint : vhui::kLine, vhui::kRadControl);
+            }
+            const auto whose = static_cast<size_t>(car) < g.whose.size() ? g.whose[static_cast<size_t>(car)] : std::pair<vinco::carpics::Owner, uint64_t>{};
+            const vhhub::Rect img{r.x + r.w - 4 - 68, r.y + 4, 68, 38.25f};
+            const bool its = whose.second && vhcarpics::draw(whose.first, whose.second, vhhub::fx(img.x), vhhub::fy(img.y), vhhub::fx(img.w), vhhub::fy(img.h));
+            vhhub::T(vhui::cutTo(g.cars[static_cast<size_t>(car)].first, its ? 11.f : 12.5f, sw - 14.f), r.x + 8, r.y + (its ? 44 : 24), its ? 11.f : 12.5f, vhui::kText);
             hitRect(r, HIT_GARAGE_SPOT, g_rdGarageSel * 16 + car);
         } else if (usable) {
             vhhub::softR(r, 0x0E1723D8, vhui::kRadControl);
@@ -1616,12 +1650,31 @@ void rdDrawGarageBand() {
     }
 }
 
+// Look Modern: the numbers in the column on the left.
+int rdActiveCount() { return static_cast<int>(rdActiveNow().size()); }
+int rdPinnedCount() {
+    rdLoadPins();
+    return static_cast<int>(g_rdPins.size());
+}
+int rdRowCount(int page) {  // how many functions a page shows now; -1: it is no page of rows. Counted once a second.
+    if (page == MAIN || !rdUsesView(page)) return -1;
+    struct Counted { ULONGLONG at = 0; int n = 0; };
+    static std::map<int, Counted> kept;
+    Counted& c = kept[page];
+    if (const ULONGLONG now = GetTickCount64(); !c.at || now - c.at >= 1000) {
+        c = {now, 0};
+        for (const MenuRow& it : g_book.sheets[static_cast<size_t>(page)].rows) c.n += !it.read.heading && !it.read.lines && rdVisible(it);
+    }
+    return c.n;
+}
+
 void rdDrawPage(int page) {
     rdv::applyLook();
     if (page == MAIN && g_rdHomeDirty) rdRebuildHome();
-    const float top = page == MAIN ? rdv::kTop + rdv::kChipBar : page == VEH_GARAGE_P ? rdv::kTop + kGarageBand : rdv::kTop;
+    const float top = page == MAIN ? rdv::kTop + rdv::kChipBar : page == VEH_GARAGE_P ? rdv::kTop + kGarageBand : page == SET_DESIGNS_P ? rdv::kTop + kDesignBand : rdv::kTop;
     if (page == MAIN) rdDrawActiveChips();
     if (page == VEH_GARAGE_P) rdDrawGarageBand();
+    if (page == SET_DESIGNS_P) rdDrawDesignBand();
     const int cursor = rdClampCursor(page);
     g_rdLayout = rdBuildLayout(page, top);
     rdEnsureVisible(page, g_rdLayout, cursor);
@@ -1703,6 +1756,7 @@ void rdListInput(int page) {
             if (it.stands.page >= 0) rdActivate(page, cur, direction, false);
             else if (!it.held.locked) {
                 const int count = static_cast<int>(it.oneOf.texts.size());
+                vhfaults::noteRow(page, it.caption);
                 *it.oneOf.at = (*it.oneOf.at + direction + count) % count;
                 callRow(it.oneOf.then, *it.oneOf.at);
             }
@@ -1757,22 +1811,29 @@ void rdSearch(const std::string& query) {
     g_searchPaths.clear();
     std::vector<std::pair<int, int>> byDescription;
     std::vector<std::string> descPaths;
-    auto add = [&](int page, int index, const std::string& shownLabel, const std::string& path) {
+    // The words of the menu, and those the player sees in his language
+    const auto finds = [&query](const std::string& s) { return containsInsensitive(s, query) || containsInsensitive(vhlang::tr(s), query); };
+    const auto known = [](const std::vector<std::pair<int, int>>& in, int page, int index) { return std::find(in.begin(), in.end(), std::make_pair(page, index)) != in.end(); };
+    const bool looks = containsInsensitive("designs skins themes styles looks hud aussehen dise\xC3\xB1os aspecto temas estilos", query) && query.size() > 2;  // what SETTINGS > Designs is searched for with
+    auto add = [&](int page, int index, const std::string& shownLabel, const std::string& path, bool meant = false) {
         const MenuRow& leaf = g_book.sheets[static_cast<size_t>(page)].rows[static_cast<size_t>(index)];
         if (leaf.read.heading) return;
-        for (size_t k = 0; k < g_searchResults.size(); ++k)
-            if (g_searchResults[k] == std::make_pair(page, index)) return;
-        if (containsInsensitive(shownLabel, query) || containsInsensitive(leaf.caption, query) || containsInsensitive(path, query)) {
+        if (known(g_searchResults, page, index)) return;
+        if (meant || finds(shownLabel) || finds(leaf.caption) || containsInsensitive(path, query)) {
             g_searchResults.push_back({page, index});
             g_searchPaths.push_back(path);
         } else if (containsInsensitive(leaf.help, query) ||
                    std::any_of(leaf.oneOf.texts.begin(), leaf.oneOf.texts.end(), [&](const std::string& o) { return containsInsensitive(o, query); })) {
+            if (known(byDescription, page, index)) return;  // a row stands in several tabs, and is offered once
             byDescription.push_back({page, index});
             descPaths.push_back(path);
         }
     };
-    for (size_t p = 0; p < g_book.sheets.size(); ++p) {
-        const int page = static_cast<int>(p);
+    std::vector<int> pages{SET_DESIGNS_P};  // first: a look is found where all of them are
+    for (int p = 0; p < static_cast<int>(g_book.sheets.size()); ++p)
+        if (p != SET_DESIGNS_P) pages.push_back(p);
+    for (const int page : pages) {
+        const size_t p = static_cast<size_t>(page);
         if (page == MAIN || rdIsStorage(page) || (isWorkspacePage(page) && page != LOGGER_P && page != SIGNALS_P)) continue;
         const std::string path = rdPathOf(page);
         const auto& items = g_book.sheets[p].rows;
@@ -1789,7 +1850,7 @@ void rdSearch(const std::string& query) {
             } else if (it.stands.page >= 0) {
                 const MenuRow* t = rdLeaf(it);
                 int tp = -1, ti = -1;
-                if (t && rdLocate(t, tp, ti)) add(tp, ti, it.caption, path);
+                if (t && rdLocate(t, tp, ti)) add(tp, ti, it.caption, path, looks && page == SET_DESIGNS_P);
             } else {
                 add(page, static_cast<int>(i), it.caption, path);
             }
@@ -1818,8 +1879,10 @@ void rdSearch(const std::string& query) {
             }
         }
     }
-    g_searchResults.insert(g_searchResults.end(), byDescription.begin(), byDescription.end());
-    g_searchPaths.insert(g_searchPaths.end(), descPaths.begin(), descPaths.end());
+    for (size_t k = 0; k < byDescription.size(); ++k) {  // not those another tab's name for them has brought since
+        if (known(g_searchResults, byDescription[k].first, byDescription[k].second)) continue;
+        g_searchResults.push_back(byDescription[k]), g_searchPaths.push_back(descPaths[k]);
+    }
     if (g_searchResults.size() > 200) {
         g_searchResults.resize(200);
         g_searchPaths.resize(200);

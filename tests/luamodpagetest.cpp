@@ -1,8 +1,10 @@
 // The page of a Lua mod: menu/lua_page.inc, the real file, over stand-ins for the menu's page and the host. The rows are the host's own
 // (menu/luahost.h). What a row does inside the host: tests/luatest.cpp and tests/luapagestest.cpp.
 // With it what the mods want of the menu at the end of a tick (menu/forward/L-F.wishes.inc): build again, open, back, ask for a line.
+#include "../menu/file_once.h"
 #include "../menu/luahost.h"
 #include "../menu/page_rows.h"
+#include "../menu/text_core.h"
 
 #include <algorithm>
 #include <atomic>
@@ -14,6 +16,7 @@
 #include <vector>
 
 #include "support/check.h"
+#include "support/temp_folder.h"
 
 namespace lh {  // nothing of the host itself is needed: a mod here has no Lua
 struct ModState {};
@@ -44,6 +47,16 @@ void popUtf8(std::string& text) {
     while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();
     if (!text.empty()) text.pop_back();
 }
+std::string cleanTypedName(std::string s) { return textcore::cleanTypedName(s, kMaxTypedName); }
+namespace vhphoneui {  // the phone: with an app open it takes the question of a mod, and nothing of the menu moves
+struct {
+    bool app = false;
+    vhphone::Writing got;
+    struct { std::string title = "Market"; } on;
+    const auto& page() const { return on; }
+    bool write(vhphone::Writing words) { return app && (got = std::move(words), true); }
+} g_phone;
+}  // namespace vhphoneui
 std::mutex g_textEditLock;
 std::string g_textEditBuf, g_textEditLabel;
 std::atomic<bool> g_textEdit{false}, g_textEditCancel{false};
@@ -96,7 +109,8 @@ LuaRowRef g_luaKeyRow;
 namespace vhguide {
 std::vector<std::string> g_guide = {"One step", "do car: Get in"};
 std::string g_played;
-bool readFile(const std::wstring&, const std::string&, std::string*, std::vector<std::string>* lines) { return *lines = g_guide, !g_guide.empty(); }
+int g_reads = 0;
+bool readFile(const std::wstring&, const std::string&, std::string*, std::vector<std::string>* lines) { return ++g_reads, *lines = g_guide, !g_guide.empty(); }
 std::string plainStep(const std::string& line, const lh::Mod& m) { return m.name + ": " + line; }
 bool playMod(const lh::Mod& m) { return g_played = m.folder, true; }
 }  // namespace vhguide
@@ -226,6 +240,21 @@ void wishes() {
 }
 }  // namespace
 
+void phone() {  // an app of the phone asks: written there
+    auto& ph = vhphoneui::g_phone;
+    ph.app = true, g_open = false, g_done.clear(), g_said.clear();
+    g_lua.next.ask = true, g_lua.next.askTitle = "[Lab] Price?", g_lua.next.askStart = std::string(50, 'a');
+    endOfTick();
+    check("a question of an app is written on the phone", ph.got.title == "Market" && ph.got.text == "Price?" && ph.got.typed.size() == kMaxTypedName && ph.got.then);
+    check("and the menu stays shut", g_done.empty() && g_said.empty() && !g_textEdit);
+    ph.got.then(true, " 40|0 ");
+    did("what was written goes to the mod, cleaned", "answer " + cleanTypedName(" 40|0 "));
+    ph.got.then(true, "  ");
+    did("nothing written is no answer", "no answer");
+    ph.got.then(false, "40");
+    did("put away is no answer", "no answer");
+    ph.app = false, g_open = true;
+}
 int main() {
     using lh::Item;
     rebuildLuaPage();
@@ -234,6 +263,10 @@ int main() {
     g_lua.all.push_back(std::make_unique<lh::Mod>());
     lh::Mod& mod = *g_lua.all[0];
     mod.name = "Zebra", mod.folder = "zebra", mod.on = true;
+    // The page reads guide.txt once and again only when it is another file (menu/file_once.h): the mod has a folder with that file.
+    const vtest::TempFolder modFolder("vinco-luamodpage");
+    mod.dir = modFolder.path().wstring();
+    modFolder.put("guide.txt", "One step\ndo car: Get in\n");
     mod.pages.reserve(3);  // the names below point into it
     auto& first = mod.pages.emplace_back();
     first.heading = "Zebra";
@@ -303,7 +336,12 @@ int main() {
     check("its guide", vhguide::g_played == "zebra" && row("Guide in the game").button.word == "START" && g_said.back().find("close the menu") != std::string::npos);
     row("Switch this mod off").button.run();
     check("its switch only asks for it", g_luaOffAsk == "zebra" && mod.on && row("Switch this mod off").button.word == "OFF");
+    const int reads = vhguide::g_reads;
+    rebuildLuaPage(), rebuildLuaPage();
+    check("the guide's file is the same one: built anew twice, not read again", vhguide::g_reads == reads && reads >= 1, std::to_string(vhguide::g_reads - reads));
+    std::filesystem::remove(modFolder.path() / "guide.txt");
     vhguide::g_guide.clear(), rebuildLuaPage();
+    check("the file is gone: read again", vhguide::g_reads == reads + 1);
     check("no guide: no button and no steps", labels().find("Guide") == std::string::npos && labels().find("How it works") == std::string::npos && !row("Version").caption.empty());
 
     // ---- Values of rows that are shown stay alive until the new page stands there ----
@@ -322,5 +360,6 @@ int main() {
     mod.on = true, g_luaPage = 9, rebuildLuaPage();
     check("a mod that is off, a page that is not there", off && labels() == "No mod page open|");
     wishes();
+    phone();
     return vtest::finish("luamodpagetest");
 }

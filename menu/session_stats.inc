@@ -155,7 +155,8 @@ float drawHomeCard(float x, float y, float w) {
     const auto keep = vhhub::wrapTo("Keep this file when you update, or the totals start again.", 11.f, w - 6, 2);  // wider than the card in one line
     const float h = 36.f + row * (sizeof(lines) / sizeof(lines[0])) + 25.f + 15.f * static_cast<float>(keep.size());
     const vhhub::Rect card{x - 8, y, w + 16, h};
-    vhhub::softR(card, vhui::kSelected, vhui::kRadControl);
+    if (vhtheme::modern()) vhdeck::plate(card, vhdeck::kRowFill, vhdeck::kEdge, vhdeck::kRadRow);
+    else vhhub::softR(card, vhui::kSelected, vhui::kRadControl);
     const float c1 = x + w * 0.70f, c2 = x + w - 6;  // right edges of the two value columns
     vhui::kicker("Session stats", x + 6, y + 10, vhui::kSoft);
     vhhub::T("THIS SESSION", c1, y + 11, 10.f, vhui::kMuted, 2);

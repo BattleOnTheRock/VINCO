@@ -40,10 +40,18 @@ inline SourceRect tileRect(int tile) {
     return {(t % kCols) * kCellW + (kCellW - kTileW) / 2, (t / kCols) * kCellH + (kCellH - kTileH) / 2, kTileW, kTileH};
 }
 
+// The rows of a tile that are to be seen when it is half scrolled out of a page: FROM and TO are parts of its height, 0 to 1.
+inline SourceRect partOf(const SourceRect& tile, float from, float to) {
+    const float a = std::clamp(from, 0.f, 1.f), b = std::clamp(to, a, 1.f);
+    const int top = std::min(tile.h - 1, static_cast<int>(a * static_cast<float>(tile.h) + 0.5f)), end = std::max(top + 1, static_cast<int>(b * static_cast<float>(tile.h) + 0.5f));
+    return {tile.x, tile.y + top, tile.w, end - top};
+}
+
 // "weapon": Weapon Library cards, keyed by the 32-bit weapon hash (native_hash32, JOAAT of the weapon id).
 inline bool knownEntityType(const std::string& t) {
     // "clothing": Clothing Library cards, keyed by the 32-bit item id (native_hash32).
-    return t == "vehicle" || t == "ped" || t == "animal" || t == "object" || t == "weapon" || t == "clothing";
+    // "goods": what can be carried, keyed by the hash of the good, or by the JOAAT of "good_..." for a thing of our own mods (tools/goods_pictures.tsv).
+    return t == "vehicle" || t == "ped" || t == "animal" || t == "object" || t == "weapon" || t == "clothing" || t == "goods";
 }
 inline bool knownIdKind(const std::string& k) { return k == "native_hash32" || k == "spawn_key64"; }
 
@@ -96,7 +104,7 @@ public:
             if (!parseInt(textcore::trim(cell[4]), kTilesPerPage - 1, ref.tile)) { reject("tile not 0 to " + std::to_string(kTilesPerPage - 1)); continue; }
             const std::string key = type + '\x1f' + kind + '\x1f' + hash;
             if (entries_.count(key)) { ++report.duplicates, problem("a second picture for " + hash); continue; }
-            if (type != "clothing") {  // variants of one garment share a picture on purpose
+            if (type != "clothing" && type != "goods") {  // variants of one garment, and goods of one kind, share a picture on purpose
                 const size_t number = static_cast<size_t>(std::find(types.begin(), types.end(), type) - types.begin());
                 if (number == types.size()) types.push_back(type);
                 const uint32_t tile = static_cast<uint32_t>((static_cast<int>(number) * (kMaxPage + 1) + ref.page) * kTilesPerPage + ref.tile);

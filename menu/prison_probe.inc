@@ -253,15 +253,15 @@ void addNight() {
 }
 void addPrisonProbe() {
     const size_t first = g_steps.size();
-    addStop({"Hamlet police station", -2645.f, -3518.f, 11.f, true});
+    addStop({"Hamlet police station", -2645.f, -3518.f, 9.5f, true});
     addStop({"Hamlet warehouse", -2485.f, -3407.f, 9.f, true});
     // The rooms at their own floor: the tour of 2026-12-22 set you down 2 m too high, on or under the roof.
     addStop({"Hamlet police station, room", -2654.6f, -3530.5f, 9.4f, true});
-    addStop({"Hamlet corrections, room", -2775.4f, -2902.2f, 11.4f, true});
-    addStop({"State Prison, room 1", -4967.7f, 1738.1f, 25.9f, true});
-    addStop({"State Prison, room 2", -5022.2f, 1750.3f, 29.1f, true});
-    addStop({"State Prison, the menu's goal", -5045.4f, 1822.2f, 29.f, true});
-    addStop({"State Prison, guard tower", -5043.1f, 1676.8f, 25.3f, true});
+    addStop({"Hamlet corrections, room", -2777.1f, -2923.8f, 11.4f, true});
+    addStop({"State Prison, room 1", -4969.5f, 1741.8f, 25.9f, true});  // this one, the one above, room 2 and the tower: reckoned from the map of the game, as in prison_tour.inc
+    addStop({"State Prison, room 2", -5022.1f, 1745.7f, 29.1f, true});
+    addStop({"State Prison, the menu's goal", -5045.4f, 1822.2f, 29.f, false});  // as the menu goes there: it looks for the ground
+    addStop({"State Prison, guard tower", -5039.6f, 1675.5f, 25.5f, true});
     addYardMinute("State Prison yard", -5165.f, 1655.f);
     addYardMinute("Hamlet yard", -2900.f, -2860.f);
     addProbePeople();  // still in the yard of Hamlet

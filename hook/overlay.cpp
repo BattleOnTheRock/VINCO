@@ -14,12 +14,15 @@
 #include "crash.h"
 #include "damage.h"
 #include "drawing.h"
+#include "guard_start.h"
 #include "inner.h"
+#include "layers_known.h"
 #include "log.h"
 #include "notices.h"
 #include "painter.h"
 #include "pictures.h"
 #include "pointer.h"
+#include "ticks.h"
 
 namespace vinco::overlay {
 
@@ -33,7 +36,7 @@ Schedule::Plan Schedule::round(const Seen& seen, int64_t now) {
     lost_ |= seen.lost;
     const bool first = !shown_;
     Plan plan;
-    plan.show = shown_ = seen.items && seen.inFront && seen.owner && seen.width > 0 && seen.height > 0;
+    plan.show = shown_ = seen.items && (seen.inFront || seen.stays) && seen.owner && seen.width > 0 && seen.height > 0;
     if (!shown_) return plan;
 
     plan.move = placed_ && (seen.left != left_ || seen.top != top_);
@@ -105,7 +108,7 @@ DirectLists::Slot* DirectLists::take(DWORD thread, uint64_t now) {
             if (choice == 0 ? s.thread != 0 : choice == 1 ? s.open || there(s, now) : !ended(s)) continue;
             if (s.alive) CloseHandle(s.alive);
             s.thread = thread, s.alive = OpenThread(SYNCHRONIZE, FALSE, thread);
-            s.open = s.dropped = false, s.renewed = 0;
+            s.open = s.dropped = s.wants = s.stays = false, s.renewed = 0;
             return &s;
         }
     return nullptr;
@@ -121,8 +124,13 @@ List* DirectLists::begin(uint64_t now) {
     }
     if (!s) s = take(me, now);
     if (!s) return nullptr;
-    s->open = true, s->dropped = false;
+    s->open = true, s->dropped = s->wants = false;
     return &s->lists.begin();
+}
+
+void DirectLists::stay() {
+    const std::lock_guard<std::mutex> hold(lock_);
+    if (Slot* s = own(GetCurrentThreadId()); s && s->open) s->wants = true;
 }
 
 bool DirectLists::end(uint64_t now, uint64_t stamp) {
@@ -143,6 +151,7 @@ bool DirectLists::end(uint64_t now, uint64_t stamp) {
     if (std::exchange(s->dropped, false)) return false;
     const bool was = there(*s, now);
     s->renewed = empty ? 0 : now;
+    if (std::exchange(s->stays, !empty && s->wants) != s->stays) changed = true;
     if (empty) return was;
     if (!was) s->order = ++orders_, changed = true;
     return changed;
@@ -160,10 +169,11 @@ bool DirectLists::look(uint64_t now) {
     before_.swap(shown_);
     shown_.clear();
     until_ = ~0ull;
+    stays_ = false;
     {
         const std::lock_guard<std::mutex> hold(lock_);
         for (int i = 0; i < kMost; ++i)
-            if (there(slots_[i], now)) shown_.push_back(i), until_ = std::min(until_, slots_[i].renewed + kLasts);
+            if (there(slots_[i], now)) shown_.push_back(i), until_ = std::min(until_, slots_[i].renewed + kLasts), stays_ |= slots_[i].stays;
         std::sort(shown_.begin(), shown_.end(), [this](int a, int b) { return slots_[a].order < slots_[b].order; });
     }
     bool news = shown_ != before_;
@@ -277,6 +287,7 @@ struct State {
     static PictureOptions pictureOptions();
     Source script;
     DirectLists direct;
+    Stays stays;  // the tick thread only
     Notices notices;
     Pictures pictures{pictureOptions()};
     Desktop desktop;
@@ -428,6 +439,17 @@ void showOnTop(HWND window) {
     SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER);
 }
 
+// Another program is in front and a page stays: ours lies right over the game's window then and no longer on top of all, so the player's
+// other windows are over it. Said again only when somebody has come in between.
+void showBehind(HWND window, HWND game) {
+    HWND over = GetWindow(game, GW_HWNDPREV);
+    const auto onTop = [](HWND w) { return (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
+    if (over == window && IsWindowVisible(window) && onTop(window) == onTop(game)) return;
+    if (over == window) over = GetWindow(window, GW_HWNDPREV);
+    if (!over || (onTop(over) && !onTop(game))) over = HWND_NOTOPMOST;  // nothing but such windows is over the game
+    SetWindowPos(window, over, 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER);
+}
+
 // The picture as Windows wants it: a bitmap in a device context, rows as in the painter's picture.
 class Board {
 public:
@@ -534,6 +556,7 @@ private:
     uint64_t monitorAsked_ = 0;
     int64_t refresh_ = 0;
     bool fullRepaint_ = false;             // the switch for finding faults
+    bool behind_ = false;                 // it lies under other programs, see showBehind
     bool lost_ = false, whole_ = false;    // whole_: the next hand-over names no area
     bool wholeOnly_ = false;               // Windows refused a part once
     bool wineAgain_ = false;               // the first picture of this window went out, another whole one has to follow
@@ -581,16 +604,20 @@ void Screen::run() {
 }
 
 bool Screen::open() {
+    PainterOptions options;
     if (underWine()) {
         // With a dxgi.dll that lacks this function Direct2D ends the whole process there. Never asked for on Windows: beside the game may
         // lie a stand-in of that name.
         const HMODULE dxgi = LoadLibraryW(L"dxgi.dll");
         if (!dxgi || !GetProcAddress(dxgi, "DXGID3D10CreateDevice")) {
-            say("overlay: the dxgi.dll of this Wine cannot carry Direct2D (no DXGID3D10CreateDevice): nothing will be drawn");
-            return false;
+            say("overlay: the dxgi.dll of this Wine cannot carry Direct2D (no DXGID3D10CreateDevice): the plain painter is used");
+            options.target = 3;
         }
     }
-    PainterOptions options;
+    if (GetFileAttributesW((homeFolder() + L"\\VINCO_PlainPainter.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {
+        options.target = 3;
+        say("overlay: VINCO_PlainPainter.txt is there, the plain painter is used");
+    }
     options.say = sayText;
     options.endOfPass = endOfPass;
     if (!painter_.open(options)) return false;  // the painter has said why
@@ -656,6 +683,22 @@ BOOL CALLBACK noteWindow(HWND window, LPARAM to) {
     } catch (const std::bad_alloc&) {
         return FALSE;
     }
+}
+
+// Some layers give their picture to the first visible window of this process they find, once, with the game's first picture. Ours lies on top,
+// so it was taken when the start screen was up: the game drew into our window, and the player saw white (issue 16). There, and where nobody
+// knows, ours stays hidden until the game's scripts run; by then the game has long had its picture in its own window. show=2 in the start
+// screen's settings is the player's own wish to see it all the same.
+bool tooEarly() {
+    static const bool careful = [] {
+        if (!vhlayers::windowWaits(vhlayers::found().known)) return false;
+        const bool wished = startScreenWished() && !vhlayers::startNever(vhlayers::found().known);
+        say(wished ? "overlay: the start screen is wished for on this layer: it is shown before the game runs" : "overlay: stays hidden on this layer until the game runs");
+        return !wished;
+    }();
+    static bool runs = false;  // only the overlay's thread asks
+    if (careful && !runs) runs = sinceLastTick() != 0;
+    return careful && !runs;
 }
 
 void Screen::findOwner(uint64_t now) {
@@ -846,12 +889,13 @@ int64_t Screen::round() {
     seen.news = g.script.take();
     seen.news |= g.direct.look(ms);
     seen.news |= g.pixels.exchange(false);
-    seen.items = !painter_.dead() && (!g.script.now().empty() || !g.direct.shown().empty());
+    seen.items = !painter_.dead() && !tooEarly() && (!g.script.now().empty() || !g.direct.shown().empty());
     seen.inFront = lookInFront();
+    seen.stays = g.direct.stays() && !underWine();
     g.inFront = seen.inFront;
     lookAtOwner(seen);
     if (seen.owner) seen.refresh = refreshTime(ms);
-    if (seen.items && seen.inFront && seen.owner && seen.width > 0 && seen.height > 0 && !g.window) makeWindow(seen, now);
+    if (seen.items && (seen.inFront || seen.stays) && seen.owner && seen.width > 0 && seen.height > 0 && !g.window) makeWindow(seen, now);
     if (!g.window) seen.owner = false;
     seen.lost = std::exchange(lost_, false);
     const bool again = whole_;  // a hand-over is still owed
@@ -875,7 +919,10 @@ int64_t Screen::round() {
             SetWindowPos(window, nullptr, seen.left, seen.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
         if (plan.paint != Schedule::Paint::nothing) paint(seen, plan.paint, now);
         // Never with an old picture: only when the newest lists stand on it.
-        if (g.window && !whole_ && !IsWindowVisible(window) && !schedule_.owes()) showOnTop(window);
+        if (g.window && !whole_ && !schedule_.owes()) {
+            if (!seen.inFront) showBehind(window, choice_.owner()), behind_ = true;
+            else if (!IsWindowVisible(window) || behind_) showOnTop(window), behind_ = false;
+        }
     }
 
     const HWND still = g.window;
@@ -1004,10 +1051,15 @@ void drawNotices() {
 void endTick() {
     if (!t_tick) return;
     t_tick = t_direct = false, t_into = nullptr;
+    if (g.stays.end(millis())) return;
     List& list = g.script.filling();
     tellFull(list, "the list of a tick", g.toldFull);
     list.handedAt = static_cast<uint64_t>(micros());
     if (g.script.hand()) wake();
+}
+
+void keepPicture() {
+    if (t_tick) g.stays.ask();
 }
 
 void resetAfterPlugin() {
@@ -1060,6 +1112,10 @@ void directEnd() {
     t_direct = false;
     t_into = t_tick ? &g.script.filling() : nullptr;
     if (g.direct.end(millis(), static_cast<uint64_t>(micros()))) wake();
+}
+
+void directStays() {
+    if (t_direct && t_into) g.direct.stay();
 }
 
 // ---- control -----------------------------------------------------------------------------------------------------------------------------

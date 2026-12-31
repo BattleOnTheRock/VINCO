@@ -42,6 +42,18 @@ for key in re.findall(r".*keyDownRaw\('[A-Z]'\).*", inspect):
 raw = cars[cars.index("vs3d::orbitInput(g_orbit, kStage, wheel);"):]
 ok("vehicle workshop: the letters are free only while nobody searches", raw.index("if (!g_findActive) {") < raw.index("keyDownRaw("))
 
+# A person asked for without waiting: the inspector lets a ticket go only after VINCOHook has ended it itself. Let go earlier, somebody the
+# hook delivers one tick later would stand in the world and nobody would take them away.
+hook_limit = re.search(r"constexpr uint64_t kGiveUpAfter = (\d+);", (ROOT / "hook" / "tasks.h").read_text(encoding="utf-8"))
+own_limit = re.search(r"constexpr ULONGLONG kTicketWaits = (\d+);", inspect)
+ok("inspector: a ticket is kept until the hook has ended it", hook_limit and own_limit and int(own_limit[1]) >= int(hook_limit[1]) + 5000)
+waits = re.findall(r"if \(state == 1 && ([^\n]*)\) return;", inspect)
+ok("inspector: both waits use that limit", len(waits) == 2 and all("<= kTicketWaits" in w for w in waits) and "20000" not in "".join(waits))
+
+# The wall keeps the place of a model in the library's list; that list may be a newer one by the time a button is pressed. So the place is
+# looked up again by the model's key (gridpick::placeNow, tests/gridpicktest.cpp) before anything is spawned or named.
+ok("inspector: a kept place is looked up again before it is used", "c->rec" not in inspect and inspect.count("recOf(*c)") >= 4 and "gridpick::placeNow(rec.size(), c.rec," in inspect)
+
 # The numbers a player reads are those of the module's index.
 index = (ROOT / "studio" / "data" / "model_index.inc").read_text(encoding="utf-8")[:2000]
 vehicles, items = re.search(r"(\d+) vehicles, (\d+) items", index).groups()

@@ -13,6 +13,7 @@
 
 #include "../menu/features/autodrive.h"
 #include "../menu/features/moving.h"
+#include "../menu/features/viewing.h"
 #include "../menu/host.h"
 #include "../sdk/vinco/calls.h"
 #include "support/check.h"
@@ -199,6 +200,59 @@ void line() {
         check("drive: you were moved: begun again", m.look().give && m.d.task == Task::line && m.d.tries == 0);
     }
 }
+// Question 714, 2026-12-28, 03:14: 74 m before the waypoint, 100 m of the line to go. It was sent to the waypoint itself and stood on the crossing.
+void toTheEndOfTheLine() {
+    const std::vector<Vector3> map = {{300, 0, 0}, {60, 0, 0}, {60, 60, 0}, {0, 60, 0}};
+    const auto begin = [&] {
+        Try t(300);
+        t.s.waypointAt = {0, 64, 0}, t.s.line = map;
+        t.d = ad::Drive{}, t.d.way = ad::Way::waypoint, t.d.style = 1, t.d.chosen = 16.f;
+        t.s.passed = 0, t.look(), t.s.passed = 250;
+        return t;
+    };
+    const auto inTheBlock = [&] {  // 69 m before the waypoint, 90 m of the line to go
+        Try t = begin();
+        for (float x = 296; x >= 60; x -= 4) t.at(x);
+        t.at(60, 30);
+        return t;
+    };
+    const ad::OnLine o = ad::onLine(map, {62, 30, 0});
+    check("line's end: where you are on it", o.any && near2(o.off, 2) && near2(o.along, 270) && near2(o.left, 90) && o.points == 2, say(o.left));
+    check("line's end: a point further on", near2(ad::pointOf(map, 310).x, 50) && near2(ad::pointOf(map, 310).y, 60) && ad::pointOf(map, 999).x == 0.f && ad::pointOf({}, 5).x == 0.f);
+    check("line's end: none is none", !ad::onLine({}, {1, 2, 3}).any && !ad::onLine({{1, 1, 1}}, {1, 2, 3}).any);
+
+    Try t = begin();
+    int tasks = 0;
+    for (float x = 296; x >= 60; x -= 4) tasks += t.at(x).give;
+    for (float y = 4; y <= 60; y += 4) tasks += t.at(60, y).give;
+    for (float x = 56; x > 24; x -= 4) tasks += t.at(x, 60).give;
+    check("line's end: along it, also in the last block", tasks == 0 && t.d.task == Task::line, std::to_string(tasks));
+    check("line's end: its last 20 m to the road it ends on", t.at(20, 60).give && t.d.task == Task::place && t.d.hasRoad && t.d.goal.x == 0.f && t.d.goal.y == 60.f);
+
+    t = inTheBlock();
+    t.s.line.clear();
+    check("line's end: gone for two looks is still there", !t.look().give && !t.look().give && t.d.task == Task::line);
+    check("line's end: gone: from point to point of the last one", t.look().give && t.d.task == Task::points && near2(t.d.point.x, 60) && near2(t.d.point.y, 60), say(t.d.point.y));
+    check("line's end: the next point before it is reached", !t.at(60, 44).give && t.at(60, 47).give && near2(t.d.point.x, 43), say(t.d.point.x));
+    t.s.speed = 5, t.at(50, 60), t.at(34, 60);
+    check("line's end: then the place", t.at(18, 60).give && t.d.task == Task::place && t.d.goal.y == 60.f);
+    t = inTheBlock();
+    t.s.line.clear(), t.s.waypoint = Waypoint::none, t.stand(6);
+    check("line's end: line and waypoint gone in the last block: it goes on", t.last.end == End::none && t.d.task == Task::points);
+
+    t = inTheBlock();
+    t.d.task = Task::place, t.look();
+    check("line's end: sent to the place, stands 8 s with nothing before it: back to the line", t.stand(30) == 0 && t.stand(2) == 1 && t.d.task == Task::line && t.d.tries == 1 && !t.d.passing);
+    check("line's end: stands there as well: point by point, not the place again", t.stand(kLooksStand) == 1 && t.d.task == Task::points && t.d.tries == 2);
+    t.d.tries = 4, t.d.stood = 0;
+    check("line's end: and not for ever", t.stand(kLooksStand) == 0 && t.last.end == End::stuck);
+    t = inTheBlock();
+    t.d.task = Task::place, t.s.ahead.light = true, t.look();
+    check("line's end: at a light it waits", t.stand(40) == 0 && t.d.task == Task::place);
+    t = inTheBlock();
+    check("line's end: beside the line it does not count", t.at(20, 20).give && t.d.task == Task::place);
+}
+
 void patience() {
     {  // round and round, 1000 m away: 600 m of driving are nothing, then the rest by goal
         Try t(1000);
@@ -242,14 +296,99 @@ void patience() {
     {
         Try t(1000);
         check("stands: 12 s of patience", t.stand(kLooksStand - 1) == 0);
-        check("stands: the same task again", t.look().give && t.d.task == Task::line && t.d.tries == 1);
-        check("stands: four times", t.stand(3 * kLooksStand) == 3 && t.d.tries == 4 && t.last.end == End::none);
+        check("stands: another way", t.look().give && t.d.task == Task::place && !t.d.passing && t.d.tries == 1);
+        check("stands: then past it", t.stand(kLooksStand) == 1 && t.d.task == Task::place && t.d.passing);
+        check("stands: the line again", t.stand(kLooksStand) == 1 && t.d.task == Task::line && !t.d.passing);
+        check("stands: and past it there: four times", t.stand(kLooksStand) == 1 && t.d.task == Task::line && t.d.passing && t.d.tries == 4 && t.last.end == End::none);
         check("stands: then it is stuck", t.stand(kLooksStand) == 0 && t.last.end == End::stuck);
         for (const int style : {0, 1}) {
             Try c(1000, ad::Way::waypoint, style);
             check(std::string("stands: ") + ad::styleName(style) + " waits 45 s at a red light", c.stand(kLooksRed - 1) == 0 && c.look().give);
             check("stands: not longer after that", c.stand(kLooksStand) == 1);
         }
+    }
+    {  // what stands before it
+        Try p(1000, ad::Way::waypoint, 1);
+        p.s.ahead = {ad::Block::empty, 6, 1, false};
+        check("ahead: a car with nobody in it: 12 s, then past it on the same way", p.stand(kLooksStand - 1) == 0 && p.look().give && p.d.task == Task::line && p.d.passing);
+        const auto way = [](const Try& t) { return std::pair(t.d.task, t.d.passing); };
+        std::vector<std::pair<Task, bool>> seen{way(p)};
+        for (int i = 0; i < 3; ++i) p.stand(kLooksStand), seen.push_back(way(p));
+        bool differ = true;
+        for (std::size_t i = 0; i < seen.size(); ++i) differ = differ && std::count(seen.begin(), seen.end(), seen[i]) == 1;
+        check("ahead: four tries, no two the same", differ && p.d.tries == 4 && p.last.end == End::none);
+        check("ahead: then it is stuck", (p.stand(kLooksStand), p.last.end == End::stuck));
+
+        Try o(1000, ad::Way::waypoint, 1);
+        o.s.ahead = {ad::Block::empty, 6, 1, false};
+        o.stand(kLooksStand), o.s.ahead = {};
+        o.at(990);
+        check("ahead: on its way past it still may", o.d.passing && !o.last.style && o.d.tries == 0);
+        check("ahead: 40 m on it keeps to its side again", o.at(959).style && !o.d.passing && !o.last.give && !o.at(950).style);
+
+        Try r(1000, ad::Way::waypoint, 1);
+        r.s.ahead = {ad::Block::waits, 6, 3, true};
+        check("ahead: a light: 90 s without a new task", r.stand(360) == 0 && r.d.tries == 0 && r.last.end == End::none);
+        check("ahead: a light for ever is none: then 45 s more", r.stand(kLooksRed - 1) == 0 && r.look().give && r.d.tries == 1);
+        Try green(1000, ad::Way::waypoint, 1);
+        green.s.ahead = {ad::Block::waits, 6, 3, true};
+        green.stand(300), green.s.ahead.light = false;
+        check("ahead: green: the queue has its time", green.stand(kLooksRed - 1) == 0 && green.d.tries == 0);
+        Try q(1000, ad::Way::waypoint, 1);
+        q.s.ahead = {ad::Block::waits, 6, 3, false};
+        check("ahead: a driver waits and there is no light: 45 s, then another way on its own side", q.stand(kLooksRed - 1) == 0 && q.look().give && q.d.task == Task::place && !q.d.passing);
+        Try c(1000, ad::Way::cruise, 1);
+        c.s.ahead = {ad::Block::empty, 6, 1, false};
+        check("ahead: cruising: past it, and it stays cruising", (c.stand(kLooksStand), c.d.passing) && c.d.task == Task::around);
+
+        const float east = -1.5707963f;
+        check("lane: before you", near2(ad::inLane({10, 5, 0}, east, {17, 5.5f, 0.4f}), 7));
+        check("lane: not behind you, beside you, above you or far away", ad::inLane({10, 5, 0}, east, {3, 5, 0}) < 0 && ad::inLane({10, 5, 0}, east, {17, 8.5f, 0}) < 0 &&
+              ad::inLane({10, 5, 0}, east, {17, 5, 6}) < 0 && ad::inLane({10, 5, 0}, east, {60, 5, 0}) < 0);
+        // by the real widths
+        const ad::Body muscle{1.f, 2.5f}, van{1.05f, 2.7f}, lorry{1.3f, 5.f};
+        const auto gapTo = [&](float ahead, float right, const ad::Body& its, float turned = 0.f) {  // the car looks along x, so right is -y
+            return ad::inTheWay({10, 5, 0}, east, muscle, {10 + ahead, 5 - right, 0}, east + turned, its);
+        };
+        check("width: the parked van of 2026-12-28, 1.5 m to the right, its front to you", near2(gapTo(5.2f, 1.5f, van, 3.14159f), 5.2f));
+        check("width: a van 2.2 m beside is in the way, and was not before", gapTo(5.2f, 2.2f, van) > 0 && ad::inLane({10, 5, 0}, east, {15.2f, 2.8f, 0}) < 0);
+        check("width: a car in the next lane is not, on either side", gapTo(6, 3.5f, muscle) < 0 && gapTo(6, -3.5f, muscle) < 0 && gapTo(6, 3.f, lorry) < 0);
+        check("width: a car across the road is as wide as it is long", gapTo(6, 3.f, muscle, 1.5708f) > 0 && gapTo(6, 4.f, muscle, 1.5708f) < 0);
+        check("width: not behind you, above you or far away", gapTo(-5, 0, van) < 0 && gapTo(60, 0, van) < 0 && ad::inTheWay({10, 5, 0}, east, muscle, {15, 5, 6}, east, van) < 0);
+        const ad::Place spot = ad::placeOf({10, 5, 0}, east, {15, 3.5f, 0});
+        check("width: ahead and to the right", near2(spot.ahead, 5) && near2(spot.right, 1.5f), say(spot.ahead) + " " + say(spot.right));
+        // going back
+        check("back: 4 m, 5 s, or something behind it", ad::back(3.9f, 2500, true) == ad::Backing::goesOn && ad::back(4.f, 2500, true) == ad::Backing::done &&
+              ad::back(2, 5000, true) == ad::Backing::done && ad::back(1, 700, false) == ad::Backing::done);
+        check("back: something holds it", ad::back(0.1f, 1400, true) == ad::Backing::goesOn && ad::back(0.1f, 1500, true) == ad::Backing::done);
+        for (const ad::Block what : {ad::Block::empty, ad::Block::thing, ad::Block::none}) {
+            Try b(1000, ad::Way::waypoint, 3);
+            b.s.ahead = {what, 5, 1, false}, b.s.behindFree = true;
+            const std::string kind = std::to_string(static_cast<int>(what));
+            check("back: not at the first try, " + kind, b.stand(kLooksStand) == 1 && !b.last.back);
+            check("back: at the second, and then past it, " + kind, b.stand(kLooksStand) == 1 && b.last.back && b.d.passing && b.d.tries == 2);
+            int backs = 0;
+            while (b.last.end == End::none) b.look(), backs += b.last.back;
+            check("back: once in a place, then it is stuck as before, " + kind, backs == 0 && b.last.end == End::stuck);
+        }
+        const auto backs = [](ad::Ahead a, bool free) {
+            Try b(1000, ad::Way::waypoint, 3);
+            b.s.ahead = a, b.s.behindFree = free;
+            int n = 0;
+            for (int i = 0; i < 2000 && b.last.end == End::none; ++i) b.look(), n += b.last.back;
+            return n;
+        };
+        check("back: not with something behind it", backs({ad::Block::empty, 5, 1, false}, false) == 0);
+        check("back: not from behind somebody who waits, nor at a light", backs({ad::Block::waits, 5, 1, false}, true) == 0 && backs({ad::Block::empty, 5, 1, true}, true) == 0);
+        {
+            Try b(1000, ad::Way::waypoint, 3);
+            b.s.ahead = {ad::Block::empty, 5, 1, false}, b.s.behindFree = true;
+            b.stand(2 * kLooksStand), b.at(990), b.stand(kLooksStand);
+            check("back: in another place it may again", b.stand(kLooksStand) == 1 && b.last.back);
+        }
+        check("ahead: the words for a wall", ad::wordsOf({ad::Block::thing, 0.4f, 0, false}) == "something that is no car 0.4 m before the bumper, at no light the game tells of");
+        check("ahead: its words", ad::wordsOf({ad::Block::waits, 6.94f, 3, true}) == "a car with a driver 6.9 m ahead, 3 in the row, at a light" &&
+              ad::wordsOf({}) == "nothing within 14 m in this lane, at no light the game tells of", ad::wordsOf({}));
     }
     {
         Try t(1000);
@@ -287,6 +426,71 @@ void pace() {
     check("pace: farther away it may go faster again", t.at(110).pace && t.d.pace > was + 2);
 }
 
+// ---- Indicators and parking, alone ------------------------------------------------------------------------------------
+constexpr float kHalfTurn = 3.14159265f;
+void turns() {
+    using ad::Turn;
+    const auto at = [](float rate, float speed) { return ad::turning(1.f + rate * 0.25f, 1.f, speed, 0.25f); };
+    check("turn: more than 0.18 rad/s to the left is left, to the right is right", at(0.19f, 8) == Turn::left && at(-0.19f, 8) == Turn::right);
+    check("turn: less is a bend of the road", at(0.17f, 8) == Turn::none && at(-0.17f, 8) == Turn::none);
+    check("turn: from 2 to 14 m/s, both sides", at(0.3f, 2) == Turn::left && at(0.3f, 14) == Turn::left && at(0.3f, 1.9f) == Turn::none && at(0.3f, 14.1f) == Turn::none);
+    check("turn: over the seam of the circle", ad::turning(-kHalfTurn + 0.03f, kHalfTurn - 0.03f, 8, 0.25f) == Turn::left && ad::turning(kHalfTurn - 0.03f, -kHalfTurn + 0.03f, 8, 0.25f) == Turn::right);
+    check("turn: no time and no number is no turn", ad::turning(2, 1, 8, 0) == Turn::none && ad::turning(std::nanf(""), 1, 8, 0.25f) == Turn::none);
+
+    ad::Blinking b;
+    float heading = 0;
+    const auto look = [&](float rate, uint32_t ms = 200) { const float before = heading; heading += rate * static_cast<float>(ms) / 1000.f; return ad::blink(b, heading, before, 8, ms); };
+    check("indicator: on when the turn begins", look(0.05f) == Turn::none && look(0.4f) == Turn::left);
+    check("indicator: stays while it still turns a little", look(0.1f) == Turn::left && look(0.1f, 2000) == Turn::left);
+    check("indicator: stays 0.6 s after it", look(0) == Turn::left && look(0.05f) == Turn::left && look(-0.05f) == Turn::left);
+    check("indicator: out after 0.8 s straight on", look(0) == Turn::none);
+    look(0.4f), look(0), look(0), look(0), look(0.1f);
+    check("indicator: the time begins anew when it goes on turning", look(0) == Turn::left && look(0) == Turn::left && look(0) == Turn::left && look(0) == Turn::none);
+    look(0.4f);
+    check("indicator: a turn the other way takes over", look(-0.4f) == Turn::right);
+    check("indicator: nothing changes while the world stands", ad::blink(b, 2, 1, 8, 0) == Turn::right);
+}
+void places() {
+    float along = 9;
+    const ad::RoadPoint north{{100, 200, 5}, 0.f};  // leads along y
+    check("park: the way of the road when you drive with it", ad::roadAlong(north, {102, 210, 5}, 0.1f, &along) && near2(along, 0));
+    const Vector3 first = ad::parkPlace(north, along, {102, 210, 5}, 0), second = ad::parkPlace(north, along, {102, 210, 5}, 1);
+    check("park: 12 m ahead, 2.8 m right of the middle", near2(first.x, 102.8f) && near2(first.y, 222) && near2(first.z, 5), say(first.x) + ", " + say(first.y));
+    check("park: the next one 12 m on", near2(second.x, 102.8f) && near2(second.y, 234));
+    check("park: against the way it is told", ad::roadAlong(north, {98, 210, 5}, kHalfTurn, &along) && near2(std::cos(along), -1));
+    {  // the van of 2026-12-28 as it was measured: 11.0 m on, 1.8 m to the right, 2.8 m wide
+        const ad::Body van{1.4f, 3.f}, car{1.f, 2.4f};
+        const ad::Round l = ad::roundIt({11.f, 1.8f}, car, van, true), r = ad::roundIt({11.f, 1.8f}, car, van, false);
+        check("round: the van of the yard: to the left it fits, to the right the curve is too tight", l.can && near2(l.right, -1.f) && near2(l.first, 5.1f) && !r.can, say(l.right) + ", " + say(l.first));
+        check("round: from 6.8 m there is no room for the curve", !ad::roundIt({6.8f, 1.9f}, car, van, true).can);
+        {  // the second run of that day: 7.3 m on, 2.8 m to the right, 2.8 m wide, turned a little, free to the left
+            const ad::Body turned = ad::turnedBody(van, 0.25f);
+            const ad::Round now = ad::roundIt({7.3f, 2.8f}, car, turned, true);
+            const float more = ad::backFor(now);
+            check("round: the second van: too near by a little, not by a whole lane", !now.can && now.right < -0.4f && now.right > -1.f && more > 1.f && more < 4.f, say(now.right) + ", " + say(now.first) + ", " + say(more));
+            check("round: and from there it can", ad::roundIt({7.3f + more, 2.8f}, car, turned, true).can && !ad::roundIt({7.3f + more - 0.5f, 2.8f}, car, turned, true).can && ad::backFor(ad::roundIt({7.3f + more, 2.8f}, car, turned, true)) == 0.f);
+        }
+        check("curve: longer the farther aside, and never without a number", near2(ad::curveFor(0), 1) && ad::curveFor(-1) > 4.5f && ad::curveFor(1) < 4.7f && ad::curveFor(3) > ad::curveFor(2) && near2(ad::curveFor(40), 11));
+        check("back: farther takes longer", ad::back(6, 7000, true, 8) == ad::Backing::goesOn && ad::back(6, 10000, true, 8) == ad::Backing::done && ad::back(8, 100, true, 8) == ad::Backing::done);
+        const ad::Body across = ad::turnedBody(van, 1.5707963f);
+        check("round: a car that stands across is as wide as it is long", near2(across.wide, 3.f) && near2(across.along, 1.4f));
+    }
+    const Vector3 back = ad::parkPlace(north, along, {98, 210, 5}, 0);
+    check("park: ... then the right side is the other one", near2(back.x, 97.2f) && near2(back.y, 198), say(back.x) + ", " + say(back.y));
+    check("park: not across the road", !ad::roadAlong(north, {102, 210, 5}, 0.4f, &along) && ad::roadAlong(north, {102, 210, 5}, 0.3f, &along));
+    check("park: not from more than half a road beside it", ad::roadAlong(north, {109.9f, 210, 5}, 0, &along) && !ad::roadAlong(north, {110.1f, 210, 5}, 0, &along));
+    check("park: no number is no road", !ad::roadAlong({{100, 200, 5}, std::nanf("")}, {102, 210, 5}, 0, &along));
+    check("park: the road goes straight on there", ad::sameRoad({{100, 230, 5}, 0}, 0, first) && ad::sameRoad({{100, 230, 5}, kHalfTurn}, 0, first));
+    check("park: a bend or a side street is no place", !ad::sameRoad({{100, 230, 5}, 0.4f}, 0, first) && !ad::sameRoad({{105, 222, 5}, kHalfTurn / 2}, 0, first));
+    check("park: nor another road beside it", !ad::sameRoad({{97.9f, 230, 5}, 0}, 0, first) && ad::sameRoad({{98.1f, 230, 5}, 0}, 0, first));
+
+    ad::Parking p{true, {0, 0, 0}, 0};
+    check("park: rolling is not standing", ad::park(p, {0, 1, 0}, 0.4f, 250) == ad::Parked::goesOn);
+    check("park: standing elsewhere is not there", ad::park(p, {0, 3.6f, 0}, 0, 250) == ad::Parked::goesOn && ad::park(p, {0, 3.4f, 0}, 0.3f, 250) == ad::Parked::stands);
+    p.went = 14500;
+    check("park: 15 s and no longer", ad::park(p, {0, 9, 0}, 0, 499) == ad::Parked::goesOn && ad::park(p, {0, 9, 0}, 0, 1) == ad::Parked::gaveUp);
+}
+
 // ---- Whole drives over a made-up town ---------------------------------------------------------------------------------
 using Road = std::vector<Vector3>;
 float gap(const Vector3& a, const Vector3& b) { return vinco::onTheMap(a.x - b.x, a.y - b.y); }
@@ -315,7 +519,9 @@ struct Report {
 };
 // A driver who does what he is told: takes a new speed after half a second, gains 3 m/s2, brakes for it with what is needed for 1 s,
 // stops at red lights if his style says so, and at the wall.
-Report drive(const Town& t, const ad::Measures& m) {
+// READ: the line the map draws can be read, as far as it ends near the waypoint. GOES: only until 90 m before the waypoint.
+enum class Reads { nothing, line, goes };
+Report drive(const Town& t, const ad::Measures& m, Reads reads = Reads::nothing) {
     constexpr float dt = 0.05f;
     Report r;
     ad::Drive d;
@@ -332,12 +538,14 @@ Report drive(const Town& t, const ad::Measures& m) {
             ad::Seen s;
             s.passed = n ? 250u : 0u, s.car = car, s.speed = speed, s.waypoint = Waypoint::found, s.waypointAt = t.waypoint;
             s.road = n % 40 == 0 && gap(car, t.field ? t.road : t.waypoint) < 400, s.roadAt = t.road;  // farther away the roads are not loaded
+            if (reads != Reads::nothing && !t.circles && gap(t.line.back(), t.waypoint) < 150 && (reads == Reads::line || gap(car, t.waypoint) > 90)) s.line = t.line;
             const ad::Step step = ad::next(d, s, m);
             r.end = step.end, r.seconds = now, r.speed = speed;
             if (step.end != End::none) break;
             if (step.give) {
                 ++r.tasks;
                 if (atWall > 0) ++tasksAtWall;
+                if (d.task == Task::points) way = {car, d.point}, piece = 1;
                 if (d.task == Task::place) {
                     const Vector3 to = t.field ? t.road : d.goal;
                     way = {car, {to.x, car.y, 0}, to}, piece = 1;  // first along, then across
@@ -426,6 +634,14 @@ void drives() {
         check(who + ": braked gently for the goal", r.hardest <= 4.1f, say(r.hardest));
         check(who + ": few calls", r.tasks <= 6 && r.paces <= 25, how);
     }
+    for (const Reads reads : {Reads::line, Reads::goes})
+        for (const Town& t : towns()) {
+            const Report r = drive(t, ad::kMeasures, reads);
+            const std::string who = std::string("made-up drive, the line can be read") + (reads == Reads::goes ? " and then goes, " : ", ") + t.name;
+            const std::string how = std::string(name(r.end)) + " after " + say(r.seconds) + " s, " + say(r.speed) + " m/s, " + std::to_string(r.tasks) + " tasks, off by " + say(r.off) + ", brakes " + say(r.hardest);
+            check(who + ": ends as it should", r.end == t.end, how);
+            if (t.end == End::arrived) check(who + ": slow, on the road, gently", r.speed <= 6.5f && r.off <= 15.f && r.off >= -5.f && r.hardest <= 4.1f && r.tasks <= 16, how);
+        }
     // The same drives with other measures.
     struct Other { const char* name; std::function<void(ad::Measures&)> set; };
     const std::vector<Other> others = {
@@ -470,7 +686,10 @@ void drives() {
 constexpr Entity kYou{1, 0x100}, kCar{2, 0x200}, kOther{3, 0x300};
 constexpr uint64_t kWander = 0x62CC82FFB7FEBD6Aull, kToCoord = 0x9A6288581D5D55D0ull, kStyleOf = 0x827750982531E41Cull, kPaceOf = 0x82CE26F7A3647B42ull, kClear = 0xE9500D321E10C3EDull,
                    kNode = 0x34DBCCABDC3002B3ull, kSeat = 0x8F49AC9944BF22DDull, kDead = 0x18AFB44582A4E077ull, kCoords = 0x6C660BB25792A0F9ull, kSpeed = 0x5ACC207E04945AEFull,
-                   kTimer = 0x582C0998B0981713ull, kExists = 0xD1F0E9882BD42914ull, kIsWaypoint = 0x3954A11BDFD4E440ull, kWaypointAt = 0x3C0878C4D64CF2F8ull, kGetsOut = 0x9FEA8FB799F9C643ull;
+                   kTimer = 0x582C0998B0981713ull, kExists = 0xD1F0E9882BD42914ull, kIsWaypoint = 0x3954A11BDFD4E440ull, kWaypointAt = 0x3C0878C4D64CF2F8ull, kGetsOut = 0x9FEA8FB799F9C643ull,
+                   kHeading = 0x91D0AAF83DCF226Aull, kOccupied = 0xBC7CEFEA7DA35C12ull, kLight = 0xA6F8F9EADD35F464ull,
+                   kModel = 0x6DEF2C9A2589560Cull, kSizeOf = 0x2FAB58182347222Aull, kOnCar = 0x4F1ED7B7E7660CD7ull, kPush = 0x60ED09180606D50Bull, kIsCar = 0xA03313B33C26950Bull, kRay = 0x5CE1AA79C886F927ull,
+                   kHalt = 0x61CD95DFD9F4170Full, kLetGo = 0x0225E7D183F9CCF4ull;
 
 VincoHook g_table;
 struct Call { uint64_t id; std::vector<uint64_t> c; };
@@ -483,8 +702,22 @@ struct World {
     Vector3 at{1000, 0, 40}, way{0, 1, 0};
     float speed = 10, ground = 25;
     bool hasGround = true;
+    std::vector<Vector3> line;
     std::function<bool(const Vector3&, Vector3*)> node = [](const Vector3&, Vector3*) { return false; };
     std::vector<float> asked;  // heights
+    float heading = 1.5707963f;  // looks towards the waypoint
+    std::function<float(const Vector3&)> along = [](const Vector3&) { return 1.5707963f; };  // the way of the road at a place
+    std::function<bool(const Vector3&)> taken = [](const Vector3&) { return false; };
+    int headings = 0, takens = 0;  // how often they were asked
+    struct Other { Entity car; Vector3 at; float speed; bool driver, light; };
+    std::vector<Other> others;     // cars round you
+    bool light = false;            // your own car stands at one
+    std::function<vinco::viewing::Hit(const Vector3&, const Vector3&)> ray = [](const Vector3&, const Vector3&) { return vinco::viewing::Hit{}; };
+    float pushed = 0;              // the last speed it was given by hand
+    int pushes = 0;
+    float brakes = 100;            // m/s it loses at once when it is brought to a halt
+    int halts = 0, letGo = 0;
+    const Other* other(uint64_t b) const { for (const Other& o : others) if (o.car.b == b) return &o; return nullptr; }
     std::vector<Call> calls;   // what was changed
     int goneAsked = 0;         // how often a car that is gone was asked about
     std::string notes, log;
@@ -518,14 +751,47 @@ int native(uint64_t id, const uint64_t* c, int count, uint64_t* r, uint32_t*) {
         w.asked.push_back(from.z);
         Vector3 to;
         const bool is = w.node(from, &to);
-        if (is) std::memcpy(reinterpret_cast<void*>(c[2]), &to, 16);
+        const float way = w.along(from);
+        if (is) std::memcpy(reinterpret_cast<void*>(c[2]), &to, 16), std::memcpy(reinterpret_cast<void*>(c[3]), &way, 4);
         r[0] = 0xAB00 | (is ? 1 : 0);
         break;
     }
-    case kSeat: w.crooked = w.crooked || static_cast<int>(c[2]) != -1; r[0] = w.driver.a, r[1] = w.driver.b; break;
+    case kSeat:
+        w.crooked = w.crooked || static_cast<int>(c[2]) != -1;
+        if (const auto* o = w.other(c[1])) { if (o->driver) r[0] = 9, r[1] = 0x900; break; }
+        r[0] = w.driver.a, r[1] = w.driver.b; break;
     case kDead: r[0] = w.dead && c[1] == kYou.b; break;
-    case kCoords: std::memcpy(r, &w.at, 12); break;
-    case kSpeed: std::memcpy(r, &w.speed, 4); break;
+    case kCoords: std::memcpy(r, w.other(c[1]) ? &w.other(c[1])->at : &w.at, 12); break;
+    case kModel: r[0] = 0xAB00000000ull + c[1]; break;
+    case kSizeOf: {
+        w.crooked = w.crooked || count != 3 || c[1] % 16 || c[2] % 16;
+        const bool van = c[0] == 0xAB00000C00ull;  // the one of the second run
+        const float x = van ? 1.4f : 1.f, y = van ? 3.f : 2.5f, lo[4] = {-x, -y, -0.5f, 0}, hi[4] = {x, y, 1.f, 0};
+        std::memcpy(reinterpret_cast<void*>(c[1]), lo, 16), std::memcpy(reinterpret_cast<void*>(c[2]), hi, 16);
+        break;
+    }
+    case kOnCar: {
+        const Vector3 off = vector(c + 2);
+        const float s = std::sin(w.heading), k = std::cos(w.heading);
+        const Vector3 to{w.at.x + k * off.x - s * off.y, w.at.y + s * off.x + k * off.y, w.at.z + off.z, 0.f};
+        std::memcpy(r, &to, 12);
+        break;
+    }
+    case kPush: w.crooked = w.crooked || count != 4 || c[1] != kCar.b, w.pushed = number(c[2]), ++w.pushes; break;
+    case kHalt:
+        w.crooked = w.crooked || count != 6 || c[1] != kCar.b || !(number(c[2]) >= 2.f && number(c[2]) <= 12.f) || c[3] != 1 || c[4] || c[5];
+        ++w.halts, w.speed = std::max(0.f, w.speed - w.brakes);
+        break;
+    case kLetGo: w.crooked = w.crooked || count != 2 || c[1] != kCar.b, ++w.letGo; break;
+    case kIsCar: r[0] = c[1] != 0x999; break;
+    case kLight: r[0] = w.other(c[1]) ? w.other(c[1])->light : w.light; break;
+    case kSpeed: std::memcpy(r, w.other(c[1]) ? &w.other(c[1])->speed : &w.speed, 4); break;
+    case kHeading: {
+        const float turned = w.heading + (c[1] == 0xC00 ? 0.25f : 0.f);
+        ++w.headings, std::memcpy(r, &turned, 4);
+        break;
+    }
+    case kOccupied: ++w.takens, r[0] = w.taken(vector(c)); break;
     case kTimer: r[0] = w.timer; break;
     case kExists: r[0] = c[1] != 0 && !(w.carGone && c[1] == kCar.b); break;
     case kIsWaypoint: r[0] = w.waypoint; break;
@@ -537,6 +803,13 @@ int native(uint64_t id, const uint64_t* c, int count, uint64_t* r, uint32_t*) {
 }
 
 }  // namespace
+
+namespace vinco::viewing {
+Hit ray(Vector3 from, Vector3 to, Entity ignore, int what, int) {
+    w.crooked = w.crooked || (ignore != kCar && !w.other(ignore.b)) || what != (kWorld | kVehicles | kThings);
+    return w.ray(from, to);
+}
+}  // namespace vinco::viewing
 
 namespace host {
 void notify(const std::string& text) { if (!text.empty()) w.notes += text + "\n"; }
@@ -558,6 +831,8 @@ bool keyDown(int vk) { return w.keys[vk]; }
 bool keyHeld(int vk) { return w.keys[vk]; }
 bool groundZ(Vector3, float* z) { return w.hasGround && (*z = w.ground, true); }
 bool nativeExists(uint64_t id) { return !w.missing.count(id); }
+bool mapLine(const Vector3&, std::vector<Vector3>* out) { return *out = w.line, !w.line.empty(); }
+void nearbyListOf(const Ped&, std::vector<Entity>& out, bool peds) { if (!peds) { out.push_back(kCar); for (const auto& o : w.others) out.push_back(o.car); } }
 }  // namespace host
 
 namespace {
@@ -593,6 +868,10 @@ void starts() {
     check("start: you, the car, 50 mph, normal along the line", c.size() == 7 && c[2] == kCar.a && c[3] == kCar.b && near2(number(c[4]), 22.352f) && c[5] == flags && c[6] == 1);
     check("start: the same values again", w.calls[1].c[2] == flags && near2(number(w.calls[2].c[2]), 22.352f));
     check("start: the log says what was given", logged("VINCO: auto-drive: along the line on the map, 1000 m left, 50 mph, normal, try 1"), w.log);
+    const size_t callsSoFar = w.calls.size();
+    const ad::Shown on = ad::shown();
+    check("shown: the way, what is left and the pace, without a question to the game", on.way == ad::Way::waypoint && near2(on.metres, 1000.f) && near2(on.mph, 50.f) && on.tries == 0 && w.calls.size() == callsSoFar,
+          say(on.metres) + " m, " + say(on.mph) + " mph");
     check("road: asked with the waypoint's height, the car's and the ground's", w.asked == std::vector<float>{0, 40, 25} && !w.crooked);
 
     w.calls.clear();
@@ -635,7 +914,9 @@ void starts() {
     w.playing = true, w.at = {3, 0, 0};
     check("start: you are there already", go().text == "Auto-drive: you have arrived" && w.calls.empty() && ad::way() == ad::Way::none);
     w.at = {1000, 0, 0}, w.missing[kWander] = true;
-    check("start: a game without this task: said, and nothing runs", go().outcome == Outcome::failed && ad::way() == ad::Way::none && logged("did not take it"));
+    const vinco::Answer notTaken = go();
+    check("start: a game without this task: said, and nothing runs", notTaken.outcome == Outcome::failed && ad::way() == ad::Way::none && logged("did not take it"));
+    check("start: and it is not called a stuck car", notTaken.text == "Auto-drive: the game did not take the driving task (see the VINCOHook log)", notTaken.text);
 
     fresh();
     go(ad::Way::cruise);
@@ -678,7 +959,7 @@ void startsInAPause() {  // over the game's map, where the waypoint has just bee
     go(ad::Way::cruise);
     w.stands = false;
     ticks(300);
-    check("start in the pause: a game without this task: said when it is tried", said("stopped, the car is stuck") && ad::way() == ad::Way::none, w.notes);
+    check("start in the pause: a game without this task: said when it is tried", said("the game did not take the driving task (see the VINCOHook log)") && ad::way() == ad::Way::none, w.notes);
 }
 void lastMetres() {
     fresh();
@@ -690,6 +971,7 @@ void lastMetres() {
     w.at.x = 50;
     ticks(300);
     check("last metres: one task to the road by the waypoint", tasks() == 1 && count(kToCoord) == 1 && logged("to the road by the waypoint, 50 m left"), w.log);
+    check("shown: near the goal the metres and the slower pace", ad::shown().metres > 40.f && ad::shown().metres < 60.f && ad::shown().mph < 30.f && ad::shown().mph >= 8.f, say(ad::shown().metres) + " m, " + say(ad::shown().mph) + " mph");
     if (count(kToCoord)) {
         const std::vector<uint64_t>& c = w.calls[0].c;
         const Vector3 goal = vector(c.data() + 4);
@@ -700,8 +982,12 @@ void lastMetres() {
     check("last metres: a faster gear does not make it fast here", number(w.calls.back().c[2]) < 14);
     w.calls.clear(), w.speed = 5, w.at = {4, 30, 33};
     ticks(300);
+    check("arrived: first it brakes to a stand, without a word", w.halts == 1 && count(kClear) == 1 && w.notes.empty() && ad::way() == ad::Way::waypoint && logged("it brakes to a stand from 5.0 m/s"), w.notes + w.log);
+    ticks(300);
+    check("arrived: it stands: said, and only then", logged("VINCO: auto-drive: the car stands") && w.halts == 1 && w.letGo == 0);
     check("arrived: the wheel is yours", said("you have arrived") && w.calls.size() == 1 && w.calls[0].id == kClear && !w.calls[0].c[2] && !w.calls[0].c[3] && ad::way() == ad::Way::none, w.notes);
     check("arrived: the log", logged("VINCO: auto-drive: off"));
+    check("shown: nothing when it is off", ad::shown().way == ad::Way::none && ad::shown().metres == -1.f && ad::shown().mph == 0.f);
 
     fresh();
     w.asked.clear();
@@ -719,11 +1005,174 @@ void lastMetres() {
     go();
     check("road: a build without it: none is asked for", w.asked.empty() && ad::way() == ad::Way::waypoint);
 }
+vinco::Answer goPark(bool indicators = true, bool park = true) {
+    const vinco::Answer a = ad::start(ad::Way::waypoint, {1, 50, indicators, park});
+    w.now = GetTickCount64();
+    return a;
+}
+void toTheGoal(bool indicators = true, bool park = true) {  // a straight road at y = 8, and the car is there
+    w.node = [](const Vector3& from, Vector3* to) { return *to = {from.x, 8, 40, 0}, true; };
+    goPark(indicators, park);
+    w.calls.clear(), w.at = {9, 8, 40}, w.speed = 2;
+    ticks(300);
+}
+void parking() {
+    using ad::Turn;
+    fresh();
+    toTheGoal();
+    check("parking: at the goal it goes on to the side of the road, without a word", ad::way() == ad::Way::waypoint && w.notes.empty() && tasks() == 1 && count(kToCoord) == 1 && count(kClear) == 0, w.notes + w.log);
+    if (count(kToCoord)) {
+        const std::vector<uint64_t>& c = w.calls[0].c;
+        const Vector3 to = vector(c.data() + 4);
+        check("parking: 12 m ahead, 2.8 m right of the middle, 3 m/s", near2(to.x, -3) && near2(to.y, 10.8f) && near2(to.z, 40) && near2(number(c[6]), 3), say(to.x) + ", " + say(to.y));
+    }
+    check("parking: the right indicator meanwhile", ad::lamps().turn == Turn::right && !ad::lamps().hazards && ad::lamps().car == kCar);
+    ad::retune({1, 100, true, true});
+    check("parking: a faster gear does not make it fast here", near2(number(w.calls.back().c[2]), 3));
+    w.waypoint = false;
+    ticks(2000);
+    check("parking: the game takes the waypoint away: it goes on", ad::way() == ad::Way::waypoint && w.notes.empty());
+    w.at = {-2, 10.5f, 40}, w.speed = 0;
+    ticks(300);
+    check("parking: it stands: the wheel is yours", said("you have arrived") && count(kClear) == 1 && ad::way() == ad::Way::none && logged("VINCO: auto-drive: parked"), w.notes + w.log);
+    check("parking: hazard lights for a moment", ad::lamps().hazards && ad::lamps().turn == Turn::none && ad::lamps().car == kCar);
+    ticks(2500);
+    check("parking: ... 3 s", ad::lamps().hazards);
+    ticks(600);
+    check("parking: ... and out", !ad::lamps().hazards && !ad::lamps().car.valid());
+
+    fresh();
+    w.taken = [](const Vector3& p) { return p.x > -10; };
+    toTheGoal();
+    check("parking: somebody stands there: 12 m further", count(kToCoord) == 1 && near2(vector(w.calls[0].c.data() + 4).x, -15) && w.takens == 2, std::to_string(w.takens));
+    fresh();
+    w.taken = [](const Vector3& p) { return p.x > -38; };
+    toTheGoal();
+    check("parking: the fourth place is the last", count(kToCoord) == 1 && near2(vector(w.calls[0].c.data() + 4).x, -39) && w.takens == 4);
+    fresh();
+    w.taken = [](const Vector3&) { return true; };
+    toTheGoal();
+    ticks(300);
+    check("parking: all taken: it ends as without it", said("you have arrived") && count(kToCoord) == 0 && count(kClear) == 1 && w.takens == 4 && !ad::lamps().hazards, w.notes);
+    fresh();
+    w.missing[kOccupied] = true;
+    toTheGoal();
+    ticks(300);
+    check("parking: whether it is free cannot be asked: it ends as without it", said("you have arrived") && count(kToCoord) == 0);
+    fresh();
+    w.along = [](const Vector3& p) { return p.x < 5 ? 0.f : 1.5707963f; };
+    toTheGoal();
+    ticks(300);
+    check("parking: the road bends away: it ends as without it", said("you have arrived") && count(kToCoord) == 0 && w.takens == 0);
+    fresh();
+    w.heading = 0;
+    toTheGoal();
+    ticks(300);
+    check("parking: the car stands across the road: it ends as without it", said("you have arrived") && count(kToCoord) == 0);
+    fresh();
+    toTheGoal(true, false);
+    ticks(300);
+    check("parking: the row is off: as before", said("you have arrived") && count(kToCoord) == 0 && count(kClear) == 1 && w.takens == 0);
+
+    fresh();
+    toTheGoal();
+    ticks(14000);
+    check("parking: it does not get there: patience", ad::way() == ad::Way::waypoint);
+    ticks(1500);
+    ticks(300);
+    check("parking: 15 s: it ends where it is, no hazard lights", said("you have arrived") && ad::way() == ad::Way::none && !ad::lamps().hazards && logged("parking took too long"), w.notes);
+    for (const int key : {static_cast<int>('W'), static_cast<int>('S')}) {
+        fresh();
+        toTheGoal();
+        ticks(1000);
+        w.keys[key] = true;
+        ticks(100);
+        check("parking: W or S takes the wheel", said("you took the wheel") && count(kClear) == 1 && !ad::lamps().hazards && ad::lamps().turn == Turn::none, w.notes);
+    }
+    fresh();
+    toTheGoal();
+    w.driver = kOther;
+    ticks(300);
+    check("parking: you left the wheel", said("stopped, you left the wheel") && ad::way() == ad::Way::none);
+    fresh();
+    toTheGoal();
+    w.dead = true;
+    ticks(300);
+    check("parking: you died: nothing is said and nothing taken back", w.notes.empty() && count(kClear) == 0 && ad::way() == ad::Way::none);
+    fresh();
+    toTheGoal();
+    w.stands = true, w.timerRuns = false;
+    ticks(20000);
+    w.stands = false, w.timerRuns = true;
+    ticks(300);
+    check("parking: a pause does not count", ad::way() == ad::Way::waypoint && w.notes.empty(), w.notes);
+    ad::stop("stopped");
+    check("parking: stopped by the row", count(kClear) == 1 && ad::way() == ad::Way::none);
+}
+void halting() {
+    const auto there = [] { fresh(), w.brakes = 0, toTheGoal(true, false); };
+    there();
+    check("halt: it rolls: nothing is said yet", w.halts == 1 && w.notes.empty() && ad::way() == ad::Way::waypoint && !w.crooked, w.notes);
+    ad::retune({2, 100, true, false});
+    check("halt: a new gear gives nothing", w.calls.size() == 1 && count(kClear) == 1);
+    ticks(4000);
+    check("halt: asked for again every 2 s", w.halts == 3 && w.notes.empty(), std::to_string(w.halts));
+    ticks(5000);
+    check("halt: after 8 s it ends anyway, nothing holds the car", said("you have arrived") && logged("does not come to a stand") && w.letGo == 1 && count(kClear) == 1, w.notes);
+    there();
+    w.keys['W'] = true;
+    ticks(700);
+    check("halt: W takes the wheel, nothing holds the car", said("you took the wheel") && w.letGo == 1 && ad::way() == ad::Way::none, w.notes);
+    there();
+    w.driver = kOther;
+    ticks(300);
+    check("halt: you left the wheel", said("stopped, you left the wheel") && w.letGo == 1, w.notes);
+    there();
+    ad::stop("stopped");
+    check("halt: switched off", ad::way() == ad::Way::none && w.letGo == 1);
+    fresh();
+    w.missing[kHalt] = true;
+    toTheGoal(true, false);
+    check("halt: a build without it: as before", said("you have arrived") && w.halts == 0 && count(kClear) == 1, w.notes);
+}
+void indicating() {
+    using ad::Turn;
+    fresh();
+    goPark();
+    ticks(1000, 8);
+    check("indicators: straight on: none", ad::lamps().car == kCar && ad::lamps().turn == Turn::none);
+    const auto bend = [](float by, int looks) { for (int i = 0; i < looks; ++i) w.heading += by, ticks(250, 8); };
+    bend(0.1f, 3);
+    check("indicators: it turns left", ad::lamps().turn == Turn::left);
+    ticks(500, 8);
+    check("indicators: still on right after it", ad::lamps().turn == Turn::left);
+    ticks(1000, 8);
+    check("indicators: out when it drives straight on", ad::lamps().turn == Turn::none);
+    bend(-0.1f, 3);
+    check("indicators: it turns right", ad::lamps().turn == Turn::right);
+    ad::retune({1, 50, false, true});
+    check("indicators: the row off: out at once", ad::lamps().turn == Turn::none && !ad::lamps().car.valid());
+    ad::retune({1, 50, true, true});
+    ticks(500, 8), bend(0.1f, 3);
+    ad::stop("stopped");
+    check("indicators: out when the drive ends", ad::lamps().turn == Turn::none && !ad::lamps().car.valid());
+    fresh();
+    goPark(false, false);
+    const int asked = w.headings;
+    ticks(2000, 8);
+    check("indicators: off: the heading is not even asked for", w.headings == asked && asked == 0);
+    fresh();
+    w.missing[kHeading] = true;
+    goPark();
+    bend(0.1f, 4);
+    check("indicators: a build that does not tell the heading: none, and it drives on", ad::lamps().turn == Turn::none && ad::way() == ad::Way::waypoint);
+}
 void cruising() {
     fresh();
     w.waypoint = false;
     const vinco::Answer a = go(ad::Way::cruise, 0, 35);
     check("cruise: said", a.text == "Auto-drive: cruising (W or S takes over)");
+    check("shown: cruising has no goal", ad::shown().way == ad::Way::cruise && ad::shown().metres == -1.f && near2(ad::shown().mph, 35.f), say(ad::shown().mph));
     check("cruise: one task, no line", tasks() == 1 && w.calls[0].id == kWander && w.calls[0].c[6] == 0 && w.calls[0].c[5] == ad::flagsOf(0) && near2(number(w.calls[0].c[4]), 35 * kMph));
     ad::retune({3, 35});
     check("cruise: the style without the line, too", w.calls[3].id == kStyleOf && w.calls[3].c[2] == ad::flagsOf(3));
@@ -926,15 +1375,189 @@ void standing() {
     w.stands = false, w.timerRuns = true;
     ticks(300);
     check("map: but after it", count(kClear) == 1);
+    {  // the car looks towards the waypoint, so along -x
+        const auto flagsGiven = [] { return static_cast<uint32_t>(w.calls.back().id == kPaceOf ? w.calls[w.calls.size() - 2].c[2] : 0); };
+        fresh();
+        go();
+        w.speed = 0, w.others = {{{5, 0x500}, {994, 0, 40}, 0, false, false}, {{6, 0x600}, {980, 0.5f, 40}, 0, true, false}, {{7, 0x700}, {993, 4, 40}, 0, true, true}};
+        ticks(2500);
+        check("ahead: a short stop is not worth a line", !logged("stands for"), w.log);
+        ticks(8000);
+        check("ahead: an empty car: the log says so", logged("s: a car with nobody at the wheel 6.0 m ahead, 2 in the row, at no light the game tells of"), w.log);
+        check("ahead: and once in ten seconds", w.log.find("stands for") == w.log.rfind("stands for"));
+        check("ahead: nothing is done yet", tasks() == 1);
+        ticks(3000);
+        check("ahead: after 12 s past it, the other side allowed", tasks() == 2 && logged("normal, past what stands there, try 2") && (flagsGiven() & ad::kAgainstTraffic) && (flagsGiven() & ad::kStopAtLights), w.log);
+        w.speed = 10, w.others.clear();
+        ticks(5000, 10);
+        check("ahead: and past it on its own side again", tasks() == 2 && !(flagsGiven() & ad::kAgainstTraffic) && !w.crooked);
+        // The van of 2026-12-28, which the game's list did not hold: the ray finds it, the car goes back once and then past it.
+        const auto rolls = [](uint64_t ms) {  // the car goes as fast as it is pushed
+            for (uint64_t t = 0; t < ms; t += 50) {
+                ticks(50);
+                if (w.pushed < 0) w.at.x -= w.pushed * 0.05f, w.speed = -w.pushed;
+                else w.speed = 0;
+            }
+        };
+        const auto van = [](const Vector3& from, const Vector3& to) {
+            vinco::viewing::Hit h;
+            if (to.x < from.x && from.x > 996.f && to.x < 996.f) h.any = true, h.at = {996.f, from.y, from.z}, h.distance = from.x - 996.f, h.thing = {8, 0x800};
+            return h;
+        };
+        fresh();
+        go(ad::Way::waypoint, 1, 35);
+        w.speed = 0, w.ray = van;
+        rolls(11000);
+        check("van: the ray sees what the list does not hold", ad::shown().ahead.what == ad::Block::waits || ad::shown().ahead.what == ad::Block::empty, ad::wordsOf(ad::shown().ahead));
+        check("van: the log says so", logged("0 other cars in the game's list, none of them before it; 1.5 m before the bumper: a car, model 0xAB00000800"), w.log);
+        fresh();
+        go(ad::Way::waypoint, 1, 35);
+        w.speed = 0, w.others = {{{8, 0x800}, {994, 1.5f, 40}, 0, false, false}};
+        rolls(13000);
+        check("van: past it first", tasks() == 2 && w.pushes == 0 && logged("the nearest is model 0xAB00000800, 6.0 m ahead and 1.5 m to the right, 2.0 m wide"), w.log);
+        rolls(12500);
+        check("van: then it goes back, without a task against it", ad::shown().back && w.pushed < -1.f && count(kClear) == 1 && tasks() == 2, w.log);
+        rolls(4000);
+        check("van: some 4 m, it stands, and then past it", !ad::shown().back && w.pushed == 0.f && w.at.x > 1003.9f && w.at.x < 1005.f && tasks() == 3 && logged("went back 4.") && (flagsGiven() & ad::kAgainstTraffic), say(w.at.x) + w.log);
+        const int pushes = w.pushes;
+        rolls(20000);
+        check("van: once in a place", w.pushes == pushes && !w.crooked);
+        // The same van, but the ground is known: after going back the car goes round it by itself.
+        const auto comes = [&](const std::function<vinco::viewing::Hit(const Vector3&, const Vector3&)>& ray) {
+            fresh();
+            go(ad::Way::waypoint, 1, 35);
+            w.ground = 39.5f, w.ray = ray;
+            w.speed = 0, w.others = {{{8, 0x800}, {994, 1.5f, 40}, 0, false, false}};
+            for (int i = 0; i < 700 && w.log.find("way round it") == std::string::npos && w.log.find("goes round it") == std::string::npos && ad::way() != ad::Way::none; ++i) rolls(50);
+        };
+        const auto goal = [] { for (auto c = w.calls.rbegin(); c != w.calls.rend(); ++c) if (c->id == kToCoord) return vector(&c->c[4]); return Vector3{}; };
+        const auto stretch = [](float x0, float x1, float y0, float y1) {  // a block there; the rays are short enough to be looked at in steps
+            return [=](const Vector3& a, const Vector3& b) {
+                vinco::viewing::Hit h;
+                for (int i = 0; i <= 200 && !h.any; ++i) {
+                    const float k = static_cast<float>(i) / 200.f, x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
+                    if (x > x0 && x < x1 && y > y0 && y < y1) h.any = true, h.at = {x, y, a.z}, h.distance = std::hypot(x - a.x, y - a.y);
+                }
+                return h;
+            };
+        };
+        const auto nothing = [](const Vector3&, const Vector3&) { return vinco::viewing::Hit{}; };
+        const auto drives = [&](float metres, float aside) { for (float gone = 0; gone < metres; gone += 0.75f) w.at.x -= 0.75f, w.at.y = aside, w.speed = 3, ticks(250); };
+        comes(nothing);
+        check("round: to the left of it, where the way is shorter", ad::shown().round && logged("goes round it by itself, to the left: 0.9 m aside"), w.log);
+        check("round: next to its rear first, slowly and straight", near2(goal().y, -0.9f) && goal().x < 1000.5f && goal().x > 998.f && near2(number(w.calls.back().c[2]), 3) && (flagsGiven() & 0x1000000u) && !(flagsGiven() & ad::kStopForCars) && (flagsGiven() & ad::kStopForPeople), say(goal().x) + ", " + say(goal().y));
+        drives(4.5f, -0.9f);
+        check("round: then on behind it", ad::shown().round && goal().x < 988.f && near2(goal().y, -0.9f), say(goal().x));
+        const int given = tasks();
+        drives(14, -0.9f);
+        check("round: and then the way goes on as before", !ad::shown().round && logged("is round it") && tasks() > given && !(flagsGiven() & 0x1000000u) && (flagsGiven() & ad::kStopForCars) && !w.crooked, w.log);
+        comes(stretch(980, 1003, -9, -1.2f));
+        check("round: a fence to the left: some more back, then to the right", ad::shown().round && logged("m more for the curve to the right") && logged("goes round it by itself, to the right"), w.log);
+        // The second run of 2026-12-28: after the first 4 m the van is 7.3 m away, 2.8 m to the right, 2.8 m wide, and free to the left.
+        const auto second = [&](const std::function<vinco::viewing::Hit(const Vector3&, const Vector3&)>& ray, float behind = 1e9f) {
+            fresh();
+            go(ad::Way::waypoint, 1, 35);
+            w.ground = 39.5f, w.ray = ray, w.taken = [=](const Vector3& p) { return p.x > behind; };
+            w.speed = 0, w.others = {{{12, 0xC00}, {996.8f, 2.8f, 40}, 0, false, false}};
+            for (int i = 0; i < 900 && w.log.find("no way round it") == std::string::npos && w.log.find("goes round it") == std::string::npos && ad::way() != ad::Way::none; ++i) rolls(50);
+        };
+        second(nothing);
+        check("round: the second van: some more back for the curve, then round it to the left", ad::shown().round && logged("went back 4.") && logged("m more for the curve to the left") && logged("goes round it by itself, to the left") && w.at.x > 1005.f && w.at.x < 1008.f && w.pushed == 0.f && !w.crooked, say(w.at.x) + w.log);
+        drives(25, goal().y);
+        check("round: ... and past it", logged("is round it"), w.log);
+        // The third run: two trolleys behind the van, 13.8 m on by the log, that reach 1 m over the middle of the lane. 8 m are free to the left.
+        const auto trolleys = stretch(986, 988.2f, -1, 2);
+        second(trolleys);
+        check("round: trolleys behind the van: further to the left, and back as far as that needs", ad::shown().round && logged("m more for the curve to the left") && logged("goes round it by itself, to the left") && goal().y < -2.f && goal().y > -3.f &&
+              w.at.x < 1012.6f && w.pushed == 0.f && !w.crooked, say(w.at.x) + ", " + say(goal().y) + w.log);
+        const float side = goal().y;
+        drives(30, side);
+        check("round: ... and past both", logged("is round it"), w.log);
+        second(stretch(986, 988.2f, -9, 2));
+        check("round: all of it taken: not back for nothing, and the log says how far it looked", !ad::shown().round && !logged("more for the curve to the left") && logged("to the left: something stands there") && logged("looked at up to 5."), w.log);
+        second(trolleys, 1008.5f);
+        check("round: free further aside, but no room behind for that", !ad::shown().round && !logged("more for the curve to the left") && logged("to the left: too near for the curve"), w.log);
+        second(nothing, 1007.5f);
+        check("round: no room behind for that: it stays, and the log has the numbers", !ad::shown().round && !logged("more for the curve") && logged("no way round it: to the left: too near for the curve (") && logged("8.0 m free beside it, it needs 2.8 m") && logged("m of 12 m"), w.log);
+        second(stretch(980, 1003, -9, -1.5f));
+        check("round: a fence there: it does not go back for nothing", !ad::shown().round && !logged("more for the curve to the left") && logged("to the left: something stands there"), w.log);
+        comes(nothing);
+        drives(1.5f, -0.3f);
+        w.speed = 0, ticks(5000);
+        check("round: it does not move: it gives up, and the old way counts again", !ad::shown().round && logged("did not get round it") && !(flagsGiven() & 0x1000000u), w.log);
+        const auto times = [] { int n = 0; for (std::size_t at = 0; (at = w.log.find("goes round it", at)) != std::string::npos; ++at) ++n; return n; };
+        rolls(60000);
+        check("round: once for the same car", times() == 1);
+        comes(nothing);
+        drives(1.5f, -0.3f);
+        w.ray = stretch(w.at.x - 3.3f, w.at.x - 2.6f, -9, 9), w.speed = 0, ticks(300);
+        check("round: something at the bumper: it stops at once", !ad::shown().round && logged("something is at the bumper"), w.log);
+        comes(nothing);
+        w.keys['W'] = true, ticks(1000);
+        check("round: W takes over there as well", ad::way() == ad::Way::none && said("you took the wheel"), w.notes);
+        comes(nothing);
+        ad::retune({1, 80, false, false});
+        check("round: a faster gear does not make it fast there", near2(number(w.calls.back().c[2]), 3));
+        fresh();
+        go(ad::Way::waypoint, 1, 35);
+        w.ground = 39.5f, w.speed = 0, w.others = {{{8, 0x800}, {994, 1.5f, 40}, 0, false, false}, {{9, 0x910}, {985, 0, 40}, 0, true, false}};
+        rolls(60000);
+        check("round: not in a queue", !logged("round it"), w.log);
+        fresh();
+        go(ad::Way::waypoint, 1, 35);
+        w.speed = 0, w.hasGround = false, w.others = {{{8, 0x800}, {994, 1.5f, 40}, 0, false, false}};
+        rolls(35000);
+        check("round: not where the ground is not known", logged("the ground there is not known") && !ad::shown().round, w.log);
+        const auto stuckWith = [&](auto set) {  // pushes in a drive that stays stuck
+            fresh();
+            go(ad::Way::waypoint, 3, 35);
+            w.speed = 0, w.others = {{{8, 0x800}, {994, 1.5f, 40}, 0, false, false}};
+            set();
+            rolls(62000);
+            return w.pushes;
+        };
+        check("back: not when somebody stands behind it", stuckWith([] { w.taken = [](const Vector3& p) { return p.x > 1003; }; }) == 0 && ad::way() == ad::Way::none);
+        check("back: not with a wall behind it", stuckWith([] { w.ray = [](const Vector3& a, const Vector3& b) { vinco::viewing::Hit h; if (b.x > a.x) h.any = true, h.distance = 3; return h; }; }) == 0);
+        check("back: not in a game without the ray", stuckWith([] { w.missing[kRay] = true; }) == 0);
+        check("back: the end has its words", ad::lastEnd() == "stopped, the car is stuck - drive it free, then switch it on again", ad::lastEnd());
+        fresh();
+        go(ad::Way::waypoint, 3, 35);
+        w.speed = 0, w.others = {{{8, 0x800}, {994, 1.5f, 40}, 0, false, false}};
+        rolls(25500);
+        const bool began = ad::shown().back;
+        w.taken = [](const Vector3& p) { return p.x > 1003; };
+        rolls(500);
+        check("back: somebody steps behind it: it stops at once", began && !ad::shown().back && w.pushed == 0.f && w.at.x < 1003.f);
+        fresh();
+        go(ad::Way::waypoint, 3, 35);
+        w.speed = 0, w.others = {{{8, 0x800}, {994, 1.5f, 40}, 0, false, false}};
+        rolls(25500);
+        const int before_ = w.pushes;
+        w.keys['W'] = true;
+        rolls(1000);
+        check("back: W takes over there as well", before_ > 0 && ad::way() == ad::Way::none && w.pushes <= before_ + 1 && said("you took the wheel"), w.notes);
+        fresh();
+        go();
+        w.speed = 0, w.others = {{{5, 0x500}, {994, 0, 40}, 0, true, false}, {{6, 0x600}, {987, 0, 40}, 0, true, true}};
+        ticks(85000);
+        check("ahead: a queue at a light is waited for", tasks() == 1 && logged("a car with a driver 6.0 m ahead, 2 in the row, at a light"), w.log);
+        fresh();
+        go();
+        w.missing[kLight] = true, w.speed = 0, w.others = {{{5, 0x500}, {994, 0, 40}, 0, true, true}};
+        ticks(44000);
+        const int before = tasks();
+        ticks(2000);
+        check("ahead: a build that knows no lights waits 45 s as before", before == 1 && tasks() == 2 && !w.crooked);
+    }
     for (const bool clock : {true, false}) {
         fresh();
         if (!clock) w.missing[kTimer] = true;
         go(ad::Way::waypoint, 3);
         ticks(55000);
         const std::string where = clock ? "stuck: " : "stuck, a build without the game's clock: ";
-        check(where + "four more tasks first", tasks() == 5 && ad::way() == ad::Way::waypoint && logged("normal, try 5") == false && logged("ignores lights, try 5"), std::to_string(tasks()));
+        check(where + "four more tasks first", tasks() == 5 && ad::way() == ad::Way::waypoint && logged("normal, try 5") == false && logged("ignores lights, past what stands there, try 5"), std::to_string(tasks()));
         ticks(7000);
-        check(where + "said", said("stopped, the car is stuck") && count(kClear) == 1 && ad::way() == ad::Way::none, w.notes);
+        check(where + "said", said("stopped, the car is stuck - drive it free, then switch it on again") && count(kClear) == 1 && ad::way() == ad::Way::none, w.notes);
     }
     fresh();
     go(ad::Way::waypoint, 0);
@@ -948,16 +1571,16 @@ void standing() {
 // The idle camera comes after 50 s without a key and stays; the cinema camera is the same to us. The world goes on.
 void filmed() {
     fresh();
-    w.at = {2500, 0, 40}, w.speed = 0;
+    w.at = {2500, 0, 40}, w.speed = 0, w.brakes = 0;
     go();
     int n = 0;
     for (; n < 4000 && ad::way() != ad::Way::none; ++n) {
         if (n == 1000) w.playing = false, w.filmed = true;
-        const float told = number(std::find_if(w.calls.rbegin(), w.calls.rend(), [](const Call& c) { return c.id == kPaceOf; })->c[2]);
+        const float told = w.halts ? 0.f : number(std::find_if(w.calls.rbegin(), w.calls.rend(), [](const Call& c) { return c.id == kPaceOf; })->c[2]);
         w.speed += std::clamp(told - w.speed, -0.2f, 0.15f);
         ticks(50, w.speed);
     }
-    check("filmed: the drive slows down and arrives", said("you have arrived") && w.at.x > -5 && w.at.x < 25 && w.speed < 6.5f, say(w.at.x) + " m, " + say(w.speed) + " m/s, " + w.notes);
+    check("filmed: the drive slows down and arrives", said("you have arrived") && w.at.x > -5 && w.at.x < 25 && w.speed < 0.5f && w.letGo == 0, say(w.at.x) + " m, " + say(w.speed) + " m/s, " + w.notes);
     check("filmed: near the goal it changed from the line to the place", count(kToCoord) == 1 && tasks() == 2);
     check("filmed: the wheel is yours at once, not after the film", !w.playing && count(kClear) == 1);
 
@@ -965,7 +1588,7 @@ void filmed() {
     go(ad::Way::waypoint, 3);
     w.playing = false, w.filmed = true;
     ticks(62000);
-    check("filmed: a wall is noticed", said("stopped, the car is stuck") && tasks() == 5 && count(kClear) == 1, w.notes);
+    check("filmed: a wall is noticed", said("stopped, the car is stuck - drive it free, then switch it on again") && tasks() == 5 && count(kClear) == 1, w.notes);
     fresh();
     go();
     w.playing = false, w.filmed = true;
@@ -1014,18 +1637,29 @@ void filmed() {
     ticks(300, 10);
     check("filmed: but after it", tasks() == 1);
 }
+void lineInTheGame() {
+    fresh();
+    w.at = {140, 0, 40}, w.line = {{140, 0, 40}, {60, 0, 40}, {60, -60, 40}, {0, -60, 40}};
+    go();
+    ticks(4000, 18.5f);
+    check("the line in the game: 66 m left, still along it", tasks() == 1 && count(kWander) == 1 && !logged("another task"), w.log);
+    w.line.clear();
+    ticks(1000);
+    check("the line in the game: gone: to its next point, and the log says why", count(kToCoord) == 1 && logged("another task: 66 m as the crow flies, the line is gone, 126 m and 3 points of it left") && logged("to the next point of the line"), w.log);
+    check("the line in the game: every call as the game wants it", !w.crooked);
+}
 void wholeWay() {  // the made-up game drives as it was told last
     fresh();
-    w.at = {2500, 0, 40}, w.speed = 0;
+    w.at = {2500, 0, 40}, w.speed = 0, w.brakes = 0;
     w.node = [](const Vector3&, Vector3* to) { return w.at.x < 500 && (*to = {0, 8, 40, 0}, true); };
     go(ad::Way::waypoint, 2, 100);
     int n = 0;
     for (; n < 4000 && ad::way() != ad::Way::none; ++n) {
-        const float told = number(std::find_if(w.calls.rbegin(), w.calls.rend(), [](const Call& c) { return c.id == kPaceOf; })->c[2]);
+        const float told = w.halts ? 0.f : number(std::find_if(w.calls.rbegin(), w.calls.rend(), [](const Call& c) { return c.id == kPaceOf; })->c[2]);
         w.speed += std::clamp(told - w.speed, -0.2f, 0.15f);  // 4 and 3 m/s2
         ticks(50, w.speed);
     }
-    check("whole way: from 2500 m at 100 mph to the goal", said("you have arrived") && w.at.x > -5 && w.at.x < 25 && w.speed < 6.5f, say(w.at.x) + " m, " + say(w.speed) + " m/s, " + w.notes);
+    check("whole way: from 2500 m at 100 mph to the goal", said("you have arrived") && w.at.x > -5 && w.at.x < 25 && w.speed < 0.5f && w.letGo == 0, say(w.at.x) + " m, " + say(w.speed) + " m/s, " + w.notes);
     check("whole way: two tasks, few speeds, a hundred seconds at most", tasks() == 2 && count(kPaceOf) < 30 && n < 2000, std::to_string(count(kPaceOf)));
     check("whole way: every call as the game wants it", !w.crooked);
 }
@@ -1039,16 +1673,23 @@ int main() {
     styles();
     line();
     patience();
+    toTheEndOfTheLine();
     pace();
+    turns();
+    places();
     drives();
     starts();
     startsInAPause();
     lastMetres();
+    parking();
+    halting();
+    indicating();
     cruising();
     ends();
     reload();
     standing();
     filmed();
+    lineInTheGame();
     wholeWay();
     return vtest::finish("autodrivetest");
 }

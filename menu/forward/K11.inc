@@ -1,6 +1,8 @@
 // The menu's names for the borrowed body, for who you are and for the shape of the body. The work is in menu/features/body.
 }  // namespace
 #include "../features/body.h"
+#include "../body_save.h"
+#include "../game_parts.h"
 namespace {
 bool g_bodyAutoReturn = true;   // the row "Return on arrest or death"
 bool g_bodyGameFlags = false;   // the row "Use the game's own switch flags"
@@ -24,6 +26,30 @@ void backToStoryCharacter(bool quiet) {
     const vinco::Answer a = vinco::body::back(bodyOptions(), GetTickCount64());
     if (!quiet || a.outcome == vinco::Outcome::failed) tellAnswer(a);
     cameraNames();
+}
+
+// The borrowed body and the save (menu/body_save.h). The page is watched and closed by the thread in esc_menu.inc, the rest is done in
+// tickBodyChange. The page is a part of the game's display with a name of its own; that it is that part has not been seen in the game yet.
+namespace vhgs { int hudShown(uint32_t hash); bool playing(); }  // game_state.inc
+bool gameIsSaving();                                             // platform_pages.inc
+struct BodySave {
+    enum Came { NONE, CLOSED, STAYED, WARNED };
+    std::atomic<bool> foreign{false}, canReturn{true};  // for the thread
+    std::atomic<bool> pretend{false};                   // the release test: the game's pause menu counts as the page for saving
+    std::atomic<int> came{NONE};                        // from the thread
+    vhbodysave::Wish wish;                              // these on the script only
+    vhbodysave::Pause pause;
+    vhbodysave::Saves saves;
+    bool backFailed = false;
+    std::string said;                                   // the last sentence, for the release test
+} g_bodySave;
+bool savePageUp() {  // any thread
+    static constexpr uint32_t kPage = 0xB16658E1;  // "saveload_menu" in game_parts.h
+    return vhgs::hudShown(kPage) == 1 || (g_bodySave.pretend && vhgs::hudShown(vhstate::kHudPauseMenu) == 1);
+}
+bool bodySaveRests(uint64_t now) {  // the replacer keeps its hands off
+    const bool page = savePageUp();
+    return g_bodySave.pause.rests(now, page, page || vhgs::hudShown(vhstate::kHudPauseMenu) == 1, gameIsSaving());
 }
 
 // The shape. The rows' places are g_bodyFat, g_bodyMuscle and g_bodyGroup.

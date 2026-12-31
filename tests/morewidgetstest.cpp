@@ -137,6 +137,9 @@ void breath() {
     Breath still;  // it stands still: a build where it means something else
     for (int i = 0; i < 100; ++i) still.feed(t += 200, true, false, false, 1.f);
     check("a number that stands still does not", !still.fromGame() && about(still.left(), 1.f / 3.f, .02f), num(still.left()));
+    Breath most;  // GTA VI: the number is the most seconds you have, and it never falls (measured on 2026-12-25: 62.7 while you swim)
+    for (int i = 0; i < 101; ++i) most.feed(t += 200, true, false, false, 62.7f);
+    check("the most air there is, with the clock", !most.fromGame() && about(most.left(), 42.7f / 62.7f, .02f) && about(static_cast<float>(most.seconds()), 43, 1), num(most.left()) + " " + num(most.seconds()));
     Breath rubbish;
     for (int i = 0; i < 100; ++i) rubbish.feed(t += 200, true, false, false, i % 2 ? NAN : -1.f);
     check("no number: the clock", !rubbish.fromGame() && about(rubbish.left(), 1.f / 3.f, .02f));
@@ -160,6 +163,17 @@ void acts() {
     f.height = 30.f;
     check("from a roof it is", actOf(f) == Act::fall);
     f.freefall = true;
+    {
+        Body d;
+        d.sink = 9.f, d.height = 30.f;
+        check("sinking fast is a fall before the game says so", actOf(d) == Act::fall);
+        d.sink = 3.f;
+        check("walking down a slope is none", actOf(d) == Act::none);
+        d.sink = 9.f, d.height = 2.f;
+        check("and close to the ground neither", actOf(d) == Act::none);
+        d.height = 30.f, d.vehicle = true;
+        check("nor in a car", actOf(d) == Act::none);
+    }
     check("free fall counts before falling, the parachute before both", actOf(f) == Act::freefall && (f.chute = true) && actOf(f) == Act::chute);
 
     Acting a;

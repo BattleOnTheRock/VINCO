@@ -1,0 +1,301 @@
+# The song nobody heard. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+story: The song nobody heard
+about: The only recording of a song is gone, one day before it comes out. Nothing else is missing.
+author: VINCØ
+minutes: 18
+call: ivy, Is that you, the one who finds things? My song is gone. Not a copy, the only one there is. Please come to the studio.
+
+person ivy: Ivy Moreau, woman
+person jess: Jess Tanaka, bar_woman
+person milo: Milo Grant, office_man
+person vince: Vince Doyle, man
+person passer: Somebody with a shopping bag, passer
+
+place studio: electronics shop, 200 to 3500
+place club: bar, 300 to 3500
+place beach: sight parking, 300 to 4500
+place home: hotel, 300 to 4000
+
+thing song: The recording
+thing door: The door of the studio
+thing paper: The contract
+
+known rosa: Rosa Delgado has put in a good word for you.
+clue drive: One drive is gone. The guitars, the computer and the money box are still there.
+clue window: The window was opened from the inside. Nobody climbed in.
+clue stick: A broken drumstick lies under the door. It was wedged in there to keep it open.
+clue code: Three people know the code of the alarm: Ivy, Milo and Jess.
+clue van: At three in the night somebody left on foot, with a small bag. No car, no van.
+clue shout: Last week Vince shouted through the letter box that half of the song is his.
+clue vince_says: Vince says he slept in his van at the beach.
+clue ticket: A parking ticket on Vince's van: at the beach, five past three in the night.
+clue milo_says: Milo says he worked on the song until four, alone.
+clue log: The alarm: switched on at ten past one, switched off at ten to three.
+clue home_text: Milo wrote at twenty past one: Going home. Sign the paper tomorrow, all right?
+clue contract: Page four of the contract: with her signature the song belongs to Milo, for good.
+clue jess_says: Jess says she slept, and only heard of it in the morning.
+clue jess_text: Jess wrote at ten past three: Are you awake? I have to tell you something.
+clue bag: Jess on the phone: it is safe, and he will not get it, whatever she has signed.
+clue warned: Everybody in the band knows now that you accuse people.
+
+fact drive: found at studio, certain, about song
+fact window: found at studio, certain, about door
+fact stick: found at studio, certain, about door jess
+fact code: said by ivy, likely, about door milo jess
+fact van: likely, about vince song
+fact shout: likely, about vince song
+fact vince_says: said by vince, doubtful, about beach
+fact ticket: found at beach, certain, about vince
+fact milo_says: said by milo, doubtful, about song
+fact log: found at studio, certain, about door milo
+fact home_text: certain, about milo paper
+fact contract: found at club, certain, about paper milo song
+fact jess_says: said by jess, doubtful
+fact jess_text: certain, about jess
+fact bag: seen at home, certain, about jess song
+
+fit: drive + window = inside: A thief takes the guitars. This was somebody who belongs here and wanted the song.
+fit: vince_says + ticket = vince_true: The van stood at the beach that night, and Vince was snoring in it.
+lie: milo_says + log = milo_lied: The alarm was on from ten past one. Nobody worked here until four.
+lie: jess_says + jess_text = jess_lied: Nobody writes messages at ten past three and sleeps at the same time.
+fit: stick + code = jess_there: A drumstick in the door, and the code was known. Jess was here that night.
+fit: contract + home_text = trap: He wanted her signature before anybody had read page four.
+
+suspect vince: He was her manager, and he wants half of the song.
+chance vince: He still knows the house.
+alibi vince: vince_says
+suspect milo: Without a song he has to give the money back. Or he wants it for himself.
+chance milo: He has the key and the code.
+alibi milo: milo_says
+suspect jess if stick: Drumsticks lie around where drummers have been.
+chance jess if code: She knows the code of the alarm.
+alibi jess: jess_says
+
+[meet]
+talk ivy at studio
+  Two years I worked on it. It comes out tomorrow, and the only drive is gone. Milo says it was Vince. Jess says nothing at all.
+  - Show me the room. -> room
+  - Who could get in? -> who
+  - Rosa Delgado says you need somebody. -> friend, if rosa
+  - I do not know much about music. -> leave
+
+[friend]
+talk ivy at studio
+  You are the one with the boat! Then I will tell you what I did not tell the others: I changed the code last week. Only Milo and Jess have it.
+  - Then I will look at the room. -> room, clue code
+
+[who]
+talk ivy at studio
+  Milo, the producer. Jess, she plays the drums. And Vince was my manager until spring. He did not take it well.
+  - Who knows the code of the alarm? -> room, clue code
+  - Show me the room. -> room
+
+[room]
+examine studio
+  The room smells of coffee and cables. Take your time, but touch nothing twice.
+  look desk, The desk: One gap in the dust, as big as a hand. Everything that costs money is still there. -> clue drive
+  look floor, The floor behind the door: Half a drumstick, pressed flat. It held the door open. -> clue stick
+  look window, The window: You have to push the door shut to get there. The handle is on the inside, and it was turned from here. -> clue window, spoils floor
+  look alarm, The box beside the door: It remembers the last night. On at ten past one, off at ten to three. -> clue log
+  next: doors
+
+[doors]
+knock studio
+  Thin walls, and a band next door for two years. The neighbours will have something to say.
+  hours: 16 to 22
+  door old_man: That man with the van shouted through the letter box last week. Half of it is mine, he shouted. -> clue shout
+  door woman: Three in the night, and somebody runs down the stairs. On foot, with a small bag. No car, I would have heard it. -> clue van
+  next: hub
+
+[hub]
+choose
+  Whom do you talk to?
+  - Ivy, she lends you her phone -> phone
+  - Vince, at {beach} -> vince
+  - Milo, at {club} -> milo
+  - Jess, at {home} -> jess
+  - I know who it was -> accuse
+  - I do not get any further -> cold
+
+[phone]
+read 2 lines
+  Ivy gives you her phone. I have not looked, she says. I did not want to know. You stop reading after two messages.
+  line Jess, 03:10: Are you awake? I have to tell you something -> clue jess_text
+  line Milo, 01:20: Going home. Sign the paper tomorrow, all right? -> clue home_text
+  line Vince, 23:40: I miss the old days. That is all
+  line Mum, 20:05: Did you eat something?
+  next: hub
+
+[vince]
+talk vince at beach
+  Of course they say it was me. I shouted, yes. But I slept here in my van that night, like every night since spring.
+  - Is there anybody who saw you? -> van, clue vince_says
+  - Why half of the song? -> vince2, clue vince_says
+  - Good luck. -> hub
+
+[vince2]
+question vince at beach
+  Because I paid for the studio when nobody else did. She does not even know that. What do you want from me?
+  on van, Somebody ran away on foot: On foot? With my knee? I need a minute to get out of the van.
+  on contract, Do you know this contract?: Page four. He tried that with me, ten years ago. Tell her not to sign, please.
+  on shout, They heard you shout: I know. I am not proud of it. I have written her a letter. It is still in my pocket.
+  next: van
+  patience: 2
+  shut: van
+
+[van]
+examine beach
+  The van has seen better days. He lets you look, he says there is nothing to steal.
+  look glass, The windscreen: A parking ticket: here, that night, at five past three. He has not even noticed it. -> clue ticket
+  look back, The back of the van: A mattress, a guitar without strings, a photo of Ivy on her first stage.
+  next: hub
+
+[milo]
+talk milo at club
+  A tragedy. I sat over that song until four in the morning, all alone. And then this Vince comes and takes it.
+  - Until four? -> milo2, clue milo_says
+  - What happens to Ivy now? -> paper
+  - Thank you, that is enough. -> hub
+
+[milo2]
+question milo at club
+  Until four. That is what one does for art. Anything else?
+  on log, The alarm was on from ten past one: Is that so? Then I mix up the days. I work a lot, you know. Have you seen the contract? There it lies, all proper. -> clue contract
+  on home_text, You wrote that you were going home: I wrote it to have some peace. Is that a crime now?
+  on ticket, Vince was at the beach: Then he has friends. People like him always have friends.
+  next: paper
+  patience: 2
+  shut: hub
+
+[paper]
+read 1 lines
+  He goes to get a drink. On the table lies what she is to sign tomorrow. You have time for one page.
+  line Page one: congratulations, dear artist
+  line Page two: who pays for the coffee
+  line Page four: with this signature all rights go to M. Grant -> clue contract
+  next: hub
+
+[jess]
+talk jess at home
+  I only heard of it this morning. I slept. Is she very sad?
+  - You slept all night? -> jess2, clue jess_says
+  - She is. She trusts you. -> watch
+  - I will come again. -> hub
+
+[jess2]
+question jess at home
+  All night, yes. I am sorry, I have to go soon. What else?
+  on jess_text, You wrote to her at ten past three: Oh. Then I woke up once. Please, I really have to go now.
+  on stick, This lay under the door: Those lie around everywhere. She puts it in her pocket and does not give it back.
+  on contract, Have you read page four?: You have seen it, too? Then you know what he is going to do to her. I can say no more.
+  next: watch
+  patience: 2
+  shut: watch
+
+[watch]
+watch home for jess, 50 s, with passer
+  She looked at her bag three times while you talked. Stay across the street and see whether she comes out.
+  next: tail
+  missed: hub
+
+[tail]
+follow jess at home, 150 m, wary
+  She walks quickly and holds the bag with both hands. Do not frighten her.
+  finds: bag
+  next: hub
+  seen: noticed
+  lost: hub
+
+[noticed]
+talk jess at home
+  You follow me? Me? Go to Milo and ask him what page four says. Then come back, if you still want to.
+  - I am going to do that. -> milo, clue warned
+  - Tell me yourself. -> hub, clue warned
+
+[accuse]
+accuse
+  They sit in the studio, and nobody looks at anybody. Who took the song?
+  vince: -> wrong
+  milo: milo_lied + trap -> milo_end
+  jess: jess_lied + bag -> jess_end
+  jess: jess_there + bag -> jess_end
+  jess: jess_lied + jess_there -> jess_end
+  weak: weak
+  later: hub
+
+[wrong]
+talk ivy at studio
+  Vince? He stands there and cries. He has brought me my first poster, and you call him a thief.
+  - I am sorry, Vince. I was wrong. -> hub, clue warned
+  - I am sure it was him. -> complaint
+
+[weak]
+talk ivy at studio
+  And that is all? I cannot say that to people I have to play with tomorrow.
+  - Give me a little more time. -> hub
+  - Then I do not know. -> cold
+
+[milo_end]
+talk milo at club
+  All right, I lied. I went home at one, so what. I did not take it, I would have owned it tomorrow anyway. How much do you want for page four?
+  - Ivy hears about page four now. -> milo2_end
+  - Make me an offer. -> sold
+
+[milo2_end]
+talk ivy at studio
+  He wanted it all. And I would have signed. Jess stands in the door with the drive in her hand. It was me, she says. I was afraid you would not listen.
+  - She did it for you. -> together
+  - You two should talk. I am going. -> quiet
+
+[jess_end]
+talk jess at home
+  Yes. I have it. He has written himself the song on page four, and she signs everything he puts in front of her. I only wanted to win a day.
+  - We go to Ivy, and you tell her yourself. -> together
+  - Give it back tonight. I have not seen you. -> quiet
+  - You can explain that to the police. -> police
+  - What would Milo pay for that drive? -> sold
+
+[together]
+end
+  They sit on the floor of the studio until it gets light. The contract is torn in four. The song comes out a week later, with three names on it.
+  pay: 700
+  deed: 5
+  news: A song that was thought to be lost is out, and the singer owns every note of it.
+  later: ivy, 3 days, Did you hear it on the radio? The second verse is about somebody who asks too many questions. Guess who.
+
+[quiet]
+end
+  In the morning the drive lies on the desk, as if it had never been away. Ivy asks nobody. But she reads page four.
+  pay: 500
+  deed: 3
+  later: jess, 3 days, She knows. She has known all along, I think. Thank you for not saying it for me.
+
+[police]
+end
+  They take Jess along. The song comes out in time, and it belongs to somebody who cannot sing. Ivy does not call you again.
+  pay: 400
+  deed: -1
+  news: A drummer is arrested for the theft of a song.
+  later: jess, 5 days, They let me go. I am not angry. You did what you thought was right. But next time read page four first.
+
+[sold]
+end
+  Milo pays in small notes. A year from now the song will be in an advertisement for car tyres.
+  pay: 2200
+  deed: -6
+  later: ivy, 4 days, I have signed something I had not read. He says you know about it. Tell me that is not true.
+
+[complaint]
+end
+  Vince goes without a word, and Ivy asks you to go, too. His lawyer writes you a letter, with a bill in it.
+  cost: 150
+  deed: -4
+
+[cold]
+end
+  The song does not come out. Ivy signs a paper to get the advance, and nobody tells her to read page four.
+  deed: -1
+
+[leave]
+end
+  She nods and puts her headphones on again. There is nothing in them.

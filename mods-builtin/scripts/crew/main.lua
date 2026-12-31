@@ -9,7 +9,7 @@
 local MOST = 4
 local MOODS = {"Quiet", "Defend", "Attack", "Do not kill"}
 local UNARMED = vh.joaat("weapon_unarmed")
-local GUNS = {{"None", 0}, {"Pistol", 0x5875B5DC}, {"Revolver", 0x63900E61}, {"Assault rifle", 0x298D4E30}, {"Submachine gun", 0xE685E32F}}
+local GUNS = {{"None", 0}, {"Pistol", 0x5875B5DC}, {"Revolver", 0x63900E61}, {"Assault rifle", 0x298D4E30}, {"Submachine gun", 0x9B877501}}
 local HEALTH = {{"Ordinary", 200}, {"Sturdy", 450}, {"Hard to kill", 750}}      -- the first is what the game gives everybody; as in Partner and for the menu's bodyguards
 local NAMES = {"Mika", "Rio", "Sunny", "Dex", "Nico", "Jules", "Ray", "Toni", "Kit", "Alex", "Sam", "Lou"}
 local RADIUS, APART = 2.6, 1.6      -- metres: from you to each of them, and from one to the next
@@ -25,10 +25,11 @@ local pick, page, build = 1, nil, nil
 local holding = false                             -- "Wait here": they stay where they are
 local ownCarAt, backAt, resume = 0, vh.ticks() + 20000, false
 local S = load(vh.read_file("stage.lua"), "=stage")()(vh, "crew")
+local F = load(vh.read_file("free.lua"), "=free")()(vh, S)      -- is there room for a car, or does another one stand there
 local P                                           -- people.lua: trades, loyalty, wages, talk, the driver's car
 local lastCar                                     -- the model you drove last
 local spared = {}                                 -- "Do not kill": who gave up, and until when they are left alone
-local others = {}                                 -- companions of other mods: kind -> {n, seats, at}
+local others = {}                                 -- companions of other mods: who says so -> {kind, n, seats, at}. Not by kind: Friends said "nobody" over Night out
 
 local function n(name, ...) return vh.native(name, ...) end
 local function me() return n("PLAYER::PLAYER_PED_ID") end
@@ -63,20 +64,26 @@ local function arm(ped, gun)
   local weapon = GUNS[known(GUNS, gun)][2]
   if weapon ~= 0 then vh.give_weapon(ped, weapon) end
 end
-local function sideWithYou(ped)      -- the crew's shots and yours do not hurt them
-  local group = n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", me())
+local function sideWithYou(ped)      -- the crew's shots and yours do not hurt them -> the side they were on before
+  local group, was = n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", me()), n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", ped)
   n("PED::SET_PED_RELATIONSHIP_GROUP_HASH", ped, group)
   n("ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP", ped, false, group)
+  return was ~= group and was or nil
 end
-local function enlist(ped, m)        -- a person who is there becomes the member m
-  n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", ped, true, true)           -- first: from now on the game does not clear them away
+local function ownSide(ped, was)     -- they go home: a person of the street again. Until 2026-12-26 they stayed on your side, and your shots did nothing to them
+  local group = n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", me())
+  n("ENTITY::SET_ENTITY_CAN_BE_DAMAGED_BY_RELATIONSHIP_GROUP", ped, true, group)
+  if was then n("PED::SET_PED_RELATIONSHIP_GROUP_HASH", ped, was) end
+end
+local function enlist(ped, m)        -- a person who is there and whom the menu holds for us becomes the member m
   n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", ped, true)            -- they stay at shots, and with what the mod tells them
   n("PED::SET_PED_KEEP_TASK", ped, true)
-  sideWithYou(ped)
+  local was = sideWithYou(ped)
   strengthen(ped, m.health)
   arm(ped, m.gun)
   if P and P.has(m, 4) then n("PED::SET_PED_ACCURACY", ped, 80) end
   if P then P.worked(m) end
+  return was
 end
 local function tellWith()                         -- the others hear who is with you, and how many seats that takes
   local names = {}
@@ -91,11 +98,14 @@ local function drop(i, gone)   -- gone: lost or dead, else walks home
   if not gone and alive(o.ped) then
     n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", o.ped, false)
     n("PED::SET_PED_KEEP_TASK", o.ped, false)
+    ownSide(o.ped, o.was)
     if o.spawned and vh.has("delete") and dist(pos(o.ped), pos(me())) > 60 then vh.delete(o.ped); out[i] = nil; return end
     if carOf(o.ped) then n("TASK::TASK_LEAVE_ANY_VEHICLE", o.ped, 0, 0) end
     n("TASK::TASK_WANDER_STANDARD", o.ped, 10.0, 0)
   end
-  if o.spawned and vh.has("release") then vh.release(o.ped) end      -- gone once nobody looks; they used to stay for the session
+  -- One we called is gone once nobody looks. One of the street is the game's own again and never deleted; also said of who is dead or gone,
+  -- because the menu holds 64 for a mod and no more. Until 2026-12-26 whoever had joined in the street stayed for the session.
+  if vh.has("release") then vh.release(o.ped) end
   out[i] = nil
 end
 local function bring(i, where, turned)            -- beside you, or at the place another part names
@@ -103,12 +113,10 @@ local function bring(i, where, turned)            -- beside you, or at the place
   if not m or not me() or out[i] then return true end
   if P.away(m) then return false end
   local at, h = besideYou(i)
-  at.z = at.z + 0.5
-  if where then at, h = where, turned end
+  if where then at, h = where, turned else at = F.stand(at, pos(me())) at = {x = at.x, y = at.y, z = at.z + 0.5} end      -- not onto a parked car
   local ped = vh.spawn_ped(m.model, at, h)
   if not ped then return false end
-  enlist(ped, m)
-  out[i] = {ped = ped, spawned = true, at = 0}
+  out[i] = {ped = ped, spawned = true, at = 0, was = enlist(ped, m)}
   out[i].mark = vh.marker_add_for(ped, "friendly")
   if out[i].mark then vh.marker_name(out[i].mark, m.name) end
   return true
@@ -124,7 +132,10 @@ local function sendHome(quiet)
   tellWith()
   if not quiet then backAt = math.huge; vh.notify("Crew: everyone goes home") end   -- not by themselves again before the next load
 end
+local jailed = false                 -- you are in a cell
+local cellBack = false               -- they were with you when you were locked up: they come again when you are out
 local function callAll(quiet)
+  if jailed then return not quiet and vh.notify("Crew: nobody comes along into a cell") or nil end
   if #members == 0 then return vh.notify("Crew: nobody yet - aim at a person and let them join, on the mod's page") end
   local ok, sick = 0, {}
   for i = 1, #members do if P.away(members[i]) then sick[#sick + 1] = members[i].name elseif bring(i) then ok = ok + 1 end end
@@ -169,7 +180,7 @@ local function add(model, ped)
   pick = #members
   if ped then
     out[pick] = {ped = ped, at = 0}
-    enlist(ped, members[pick])
+    out[pick].was = enlist(ped, members[pick])
     n("TASK::CLEAR_PED_TASKS", ped, true, false)
     out[pick].mark = vh.marker_add_for(ped, "friendly")
     called = true
@@ -184,7 +195,18 @@ local function joinAimed()
   end
   for _, o in pairs(out) do if o.ped == e then return vh.notify("Crew: they are with you already") end end
   if carOf(e) then return vh.notify("Crew: they sit in a car - ask someone on foot") end
-  add(vh.model_key(e), e)
+  if #members >= MOST then return add() end                                   -- four is the most: nobody is held for that
+  local key = vh.model_key(e)
+  if not key then return vh.notify("Crew: not this person, the game does not say who they are") end      -- without it they could never be called again
+  -- The story keeps its people, and so does every other mod: its partner, its target, its officer. The menu knows, and from its yes on the game
+  -- does not clear them away.
+  local ok, why = vh.adopt(e)
+  if ok then return add(key, e) end
+  vh.log("crew: the person you aimed at does not join: " .. tostring(why))
+  if why == "story" then return vh.notify("Crew: not this person, the story needs them") end
+  if why == "mission" or why == "taken" then return vh.notify("Crew: not this person, they have something else to do") end
+  if why == "gone" or why == "you" then return vh.notify("Crew: aim at a person first") end
+  vh.notify("Crew: nobody more can be held now - try again in a moment")
 end
 
 -- ---------------------------------------------------------------------------------------------------- what they do
@@ -197,6 +219,7 @@ local function follow(o, i, now)
   n("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY", o.ped, me(), {x = right * w, y = -behind * w, z = 0}, far and 3.0 or 2.0, -1, 1.0, true,
     false, false, false, false)
 end
+local gunsAt = -1e9
 local function attackers(my)   -- people near you who fight you; attack mood: also the one you aim at
   local list = {}
   if cfg.mood == 1 then return list end
@@ -205,11 +228,16 @@ local function attackers(my)   -- people near you who fight you; attack mood: al
   local function ours(p) for _, q in ipairs(mine) do if p == q then return true end end end
   if cfg.mood == 3 then
     local e = vh.aimed_entity(4000)
-    if e and alive(e) and n("ENTITY::IS_ENTITY_A_PED", e) and not ours(e) then list[1] = e end
+    -- not at somebody of the story, and not at who is on your side: your partner, your dog, a bodyguard
+    if e and alive(e) and n("ENTITY::IS_ENTITY_A_PED", e) and not ours(e) and not (vh.has("story_person") and vh.story_person(e)) and
+      n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", e) ~= n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", my) then list[1] = e end
   end
   for _, p in ipairs(vh.nearby_people(50, 24)) do
     if #list >= 6 then break end
-    if not ours(p) and (spared[tostring(p)] or 0) < vh.ticks() and n("PED::IS_PED_IN_COMBAT", p, my) then list[#list + 1] = p end
+    if not ours(p) and (spared[tostring(p)] or 0) < vh.ticks() and n("PED::IS_PED_IN_COMBAT", p, my) then
+      list[#list + 1] = p
+      if vh.ticks() - gunsAt > 3000 then gunsAt = vh.ticks(); vh.emit("guns_free", {from = "crew"}) end      -- not for whom you only aim at
+    end
   end
   return list
 end
@@ -245,14 +273,26 @@ local function seats(my, car, now)   -- into your car while there is room; true:
   end
   return all
 end
-local function ownCar(my, car, now)  -- those without a seat follow in a car of their own, a copy of yours
+local crowded = 0                    -- tries in a row without room for their car
+local function ownCar(my, car, now, need)  -- those without a seat follow in a car of their own, a copy of yours. need: somebody has none
   if not cfg.car then return end
   if ride and not n("ENTITY::DOES_ENTITY_EXIST", ride.car) then dropRide() end
   if not ride then
-    if now < ownCarAt or n("ENTITY::GET_ENTITY_SPEED", car) > 25 then return end
+    if not need or now < ownCarAt or n("ENTITY::GET_ENTITY_SPEED", car) > 25 then return end
+    if (tonumber((n("ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", car, true))) or 0) > 5 then return end      -- in the air: no second one there
     ownCarAt = now + 20000
     local p, h = pos(my), n("ENTITY::GET_ENTITY_HEADING", car)
-    local back = {x = p.x + math.sin(h) * 11, y = p.y - math.cos(h) * 11, z = p.z + 0.5}
+    local back
+    for _, d in ipairs({11, 18, 26}) do          -- behind you, where nothing stands
+      local q = {x = p.x + math.sin(h) * d, y = p.y - math.cos(h) * d, z = p.z}
+      if F.at(q, false, 5) then back = {x = q.x, y = q.y, z = q.z + 0.5} break end
+    end
+    if not back then
+      ownCarAt, crowded = now + 5000, crowded + 1
+      if crowded == 3 then vh.notify("Crew: no room for their car behind you. Drive on a little, then they come after you") end
+      return
+    end
+    crowded = 0
     local v = vh.spawn_vehicle(vh.model_key(car), back, h)
     if not v then return end
     n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", v, true, true)
@@ -264,11 +304,23 @@ local function ownCar(my, car, now)  -- those without a seat follow in a car of 
     end
   end
   local d = n("VEHICLE::GET_PED_IN_VEHICLE_SEAT", ride.car, -1)
-  if d and alive(d) and now - ride.at > 8000 then
-    ride.at = now
-    P.handle(d)
-    n("TASK::TASK_VEHICLE_ESCORT", d, ride.car, car, -1, P.style()[1], P.style()[2], 9.0)
+  if not d or not alive(d) then return end
+  -- No nearer for five seconds: the other way to follow, which is told the place behind you again and again, and back when that does not
+  -- help either. A patrol car does the same (traffic-stop/unit.lua).
+  local far = dist(pos(ride.car), pos(car))
+  if not ride.best or far < ride.best - 4 or far < 30 then ride.best, ride.bestAt = far, now end
+  if now - ride.bestAt > 5000 then
+    ride.way, ride.best, ride.bestAt, ride.at = ride.way ~= "place" and "place" or nil, far, now, 0
+    vh.log(string.format("crew: their car is %.0f m away and comes no nearer, it tries %s", far, ride.way or "escort"))
   end
+  if now - ride.at <= (ride.way and 2500 or 8000) then return end
+  ride.at = now
+  P.handle(d)
+  local fast, style = P.style()[1], P.style()[2]
+  if ride.way then
+    local p, h = pos(car), n("ENTITY::GET_ENTITY_HEADING", car)
+    n("TASK::TASK_VEHICLE_DRIVE_TO_COORD", d, ride.car, {x = p.x + math.sin(h) * 9, y = p.y - math.cos(h) * 9, z = p.z}, fast, 1, 0, style, 5.0, -1.0)
+  else n("TASK::TASK_VEHICLE_ESCORT", d, ride.car, car, -1, fast, style, 9.0) end
 end
 -- "Do not kill": they fight with their fists, and whoever has had enough puts the hands up and is left alone.
 local function gently(o, m, now)
@@ -284,15 +336,27 @@ local function gently(o, m, now)
     if m then vh.notify("Crew: " .. m.name .. " lets them live") end
   end
 end
+-- You are where nobody can come along: in an ambulance, a patrol car, the hall of a hospital (event "apart", said every three seconds).
+-- They stay where they are and come after you once you are out. Without it they took the seats of the medics, and a copy of the ambulance.
+local apartAt, stayed = -1e9, false
+vh.on("apart", function(_, v) if type(v) == "table" then apartAt = v.on == true and vh.ticks() or -1e9 end end)
+local function stay()
+  if stayed or not called then return end
+  stayed = true
+  for _, o in pairs(out) do if alive(o.ped) and o.task == "enter" then o.task = nil; n("TASK::CLEAR_PED_TASKS", o.ped, true, false) end end
+  if here() > 0 then vh.notify("Crew: nobody can come along there. They come after you") end
+end
 vh.on_frame(function()
   local now = vh.ticks()
   if now < nextTick then return end
   nextTick = now + 700
   local my = me()
-  if not my or n("ENTITY::IS_ENTITY_DEAD", my) or racing then return end
+  if not my or n("ENTITY::IS_ENTITY_DEAD", my) or racing or jailed then return end
+  if now - apartAt < 8000 then return stay() end
+  stayed = false
   if not called then
-    if cfg.back and #members > 0 and spawnFails < 3 and now > backAt and not n("CAM::IS_SCREEN_FADED_OUT") then
-      backAt = now + 30000
+    if (cfg.back or cellBack) and #members > 0 and spawnFails < 3 and now > backAt and not n("CAM::IS_SCREEN_FADED_OUT") and not (vh.has("mission") and vh.mission() == true) then
+      backAt, cellBack = now + 30000, false
       callAll(true)
     end
     return
@@ -343,14 +407,16 @@ vh.on_frame(function()
     local all = true
     for _, o in pairs(out) do all = all and dist(pos(o.ped), pos(my)) > 300 end
     if all then
-      for i = MOST, 1, -1 do if out[i] then P.change(members[i], -8) end end
+      local story = vh.has("mission") and vh.mission() == true      -- the story took you away: nobody holds that against you
+      for i = MOST, 1, -1 do if out[i] and not story then P.change(members[i], -8) end end
       sendHome(true)
+      if story then return vh.notify("Crew: you have something else to do. They went home") end
       vh.notify("Crew: you left them standing. They went home, and not in a good mood")
     end
     return
   end
   if car and #foes == 0 then
-    if not seats(my, car, now) then ownCar(my, car, now) end
+    ownCar(my, car, now, not seats(my, car, now))      -- also when everybody sits: the one at the wheel has to be told again on the way
   elseif ride and not car and (not n("ENTITY::DOES_ENTITY_EXIST", ride.car) or dist(pos(ride.car), pos(my)) > 200) then dropRide() end
 end)
 
@@ -358,7 +424,7 @@ end)
 vh.on("crew_ask", function()     -- Street race asks who could drive
   local list = {}
   for i, m in ipairs(members) do
-    list[i] = {name = m.name, model = string.format("%d", m.model), trade = P.trades[m.trade]:lower(), second = m.second and P.trades[m.second]:lower() or nil,
+    list[i] = {name = m.name, model = m.model and string.format("%d", m.model) or nil, trade = P.trades[m.trade]:lower(), second = m.second and P.trades[m.second]:lower() or nil,
                loyal = m.loyal, here = out[i] ~= nil and alive(out[i].ped) or false, away = P.away(m)}
   end
   vh.emit("crew_list", {members = list})
@@ -381,26 +447,59 @@ vh.on("crew_add", function(_, v)                   -- a friend, or somebody you 
 end)
 vh.on("crew_paid", function(_, v)                  -- a big job is over: a share for everybody
   if type(v) ~= "table" then return end
-  for i = #members, 1, -1 do if out[i] or v.all then P.change(members[i], v.good and 10 or -4) end end
+  local shared = 0
+  for i = #members, 1, -1 do
+    if out[i] or v.all then
+      local m = members[i]
+      if v.good then P.shared(m) shared = shared + 1 end      -- the share is the pay of this day: nobody asks for a wage on top
+      P.change(m, v.good and 10 or -4)                         -- at 0 they go, so the change comes last
+    end
+  end
+  if shared > 0 then save() vh.notify("Crew: the share of the job is their pay for today") end
+end)
+-- Come back here took you to where you were, and they were with you then: they come again, also without "Come back after a load".
+vh.on("came_back", function(_, v)
+  if type(v) ~= "table" or type(v.with) ~= "table" or called or jailed or #members == 0 then return end
+  for _, kind in ipairs(v.with) do if kind == "crew" then cellBack, backAt = true, vh.ticks() + 3000 end end
 end)
 vh.on("with", function(_, v)
-  if type(v) == "table" and v.kind and v.from ~= "crew" then others[tostring(v.kind)] = {n = tonumber(v.n) or 0, seats = tonumber(v.seats) or 0, at = vh.ticks()} end
+  if type(v) == "table" and v.kind and v.from ~= "crew" then others[tostring(v.from or v.kind)] = {kind = tostring(v.kind), n = tonumber(v.n) or 0, seats = tonumber(v.seats) or 0, at = vh.ticks()} end
 end)
 vh.on("with_ask", tellWith)
 vh.every(10000, function() if called then tellWith() end end)
-vh.on("player_spawned", function() for i = 1, MOST do drop(i, true) end; called, ride, backAt = false, nil, vh.ticks() + 12000 end)
+vh.on("player_spawned", function(_, v)
+  -- After a death, and when you are the other one now, they still stand there: they get their way back. A load took them along, and an older
+  -- menu does not say which of the three it was.
+  local still = type(v) == "table" and (v.why == "death" or v.why == "switch")
+  for i = 1, MOST do drop(i, not still) end
+  dropRide()
+  called, holding, jailed, cellBack, backAt = false, false, false, false, vh.ticks() + 12000
+  tellWith()                                      -- nobody is with you now: Rides and Traffic stop counted them on until the next call
+end)
+vh.on("custody", function(_, v)                    -- nobody comes along into a cell
+  if type(v) ~= "table" then return end
+  local was = jailed
+  jailed = v.on == true
+  if jailed and called then cellBack = true; sendHome(true)
+  elseif was and not jailed and cellBack then backAt = vh.ticks() + 12000      -- out again: who was with you comes back, also without "Come back after a load"
+  elseif not jailed then backAt = math.max(backAt, vh.ticks() + 12000) end
+end)
 vh.on_stop(function() P.stop(); sendHome(true) end)
 P = load(vh.read_file("people.lua"), "=crew-people")()(vh, S, {
+  room = F,
   members = function() return members end, out = function() return out end, called = function() return called end, lastCar = function() return lastCar end,
   cfg = cfg, save = save, say = function(text) vh.notify("Crew: " .. text) end, build = function() build() end,
   bringAt = function(i, at, h) if bring(i, at, h) and out[i] then called = true; tellWith(); return out[i] end end,
   drop = function(i) drop(i); if here() == 0 then called = false end; tellWith() end,
+  cell = function() return jailed end,
   remove = function(i)                             -- the numbers move up, and whoever is here keeps their own
+    if members[i] then P.dropWish(members[i]) end      -- the mark of a visit you promised went on standing on the map
     drop(i)
     table.remove(members, i)
     for k = i, MOST do out[k] = out[k + 1] end
     if P.trip() and P.trip().i > i then P.trip().i = P.trip().i - 1 end
     save(); build()
+    tellWith()
   end,
 })
 P.fit(members)
@@ -429,7 +528,7 @@ build = function()
   page:help("$200 for each game day you called them, $250 with two trades. Who is not paid gets annoyed, and goes in the end.")
   page:status("Others with you", function()
     local t = {}
-    for kind, w in pairs(others) do if vh.ticks() - w.at < 15000 and w.n > 0 then t[#t + 1] = kind end end
+    for _, w in pairs(others) do if vh.ticks() - w.at < 15000 and w.n > 0 then t[#t + 1] = w.kind end end
     table.sort(t)
     return #t > 0 and table.concat(t, ", ") or "nobody"
   end)
@@ -504,12 +603,13 @@ build = function()
     end)
     page:action("Let this member go", function()
       local gone = pick
+      P.dropWish(members[gone])            -- a visit you promised: its mark goes with them
       for i = 1, MOST do drop(i) end       -- the numbers move up: everyone is called afresh
       table.remove(members, gone)
       save()
       local again = called
       called = false
-      if again and #members > 0 then callAll(true) end
+      if again and #members > 0 then callAll(true) else tellWith() end
       build()
     end)
   else page:info("Nobody yet.") end

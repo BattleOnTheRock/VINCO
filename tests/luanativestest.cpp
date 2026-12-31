@@ -2,7 +2,9 @@
 // a mod gets back for each kind of result, and what happens when a native is unknown, missing, faults or is cut off.
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 
 #include "../menu/lua/inside.h"
@@ -23,7 +25,8 @@ struct World : lh::Game {
     std::function<void(uint64_t, const uint64_t*)> writes;
     bool spawning = true;
     uint64_t next = 0x100;
-    uint64_t ticks() override { return 1000; }
+    uint64_t now = 1000;
+    uint64_t ticks() override { return now; }
     uint64_t runNumber() override { return 0xF000000000000001ull; }
     uint32_t apiLevel() override { return 0x000C00; }
     uint32_t vincoVersion() override { return 0x010000; }
@@ -40,10 +43,17 @@ struct World : lh::Game {
         if (spawning) e.a = ++next, e.b = 7;
         return e;
     }
+    std::vector<uint32_t> forgotten;
+    int asks = 0, state = 1;
+    uint32_t askObject(uint64_t model, Vector3, std::string* why) override { return model ? 40u + static_cast<uint32_t>(++asks) : (*why = "off", 0u); }
+    int askedObject(uint32_t ticket, Entity* out) override { return state == 2 ? (*out = Entity{ticket, 7}, 2) : state; }
+    void forgetObject(uint32_t ticket) override { forgotten.push_back(ticket); }
     lh::Model modelOf(uint64_t key) override { return key == 0xFEDCBA9876543210ull ? lh::Model{key, "zebra", lh::PED} : lh::Model{}; }
     lh::Model modelNamed(const std::string& name) override { return name == "zebra" ? lh::Model{0xFEDCBA9876543210ull, name, lh::PED} : name == "crate" ? lh::Model{5, name, lh::OBJECT} : lh::Model{}; }
     lh::FittedParts partsOn(Entity e) override { return orders.push_back("parts of " + std::to_string(e.a)), lh::FittedParts{{3, 0xFFFFFFFFu}, true}; }
     bool setPart(Entity, uint32_t id, bool on) override { return orders.push_back((on ? "+" : "-") + std::to_string(id)), true; }
+    std::string kept;  // why nobody of these is thrown
+    std::string notThrown(Entity) override { return kept; }
     bool arm(Entity, uint32_t weapon) override { return orders.push_back("arm " + std::to_string(weapon)), true; }
 };
 
@@ -207,6 +217,8 @@ void wrongNamesAgain() {
 }
 void answers() {
     Rig r;
+    r.game.answer.end = lh::NativeEnd::kept;
+    is("kept from it by the save protection: nil and why, no error", r.run("vh.log(vh.native('PLAYER::PLAYER_PED_ID'))"), "nil\tnot called: it changes the save, and the player's save protection says no");
     r.game.answer.end = lh::NativeEnd::missing;
     is("not in this game: an error that can be caught", r.run("vh.log(pcall(vh.native, 'PLAYER::PLAYER_PED_ID')) vh.log(vh.model_key(nil))"), "false\tvh.native: PLAYER::PLAYER_PED_ID is not in this game / nil");
     check("and no fault", r.mod().on && r.mod().faulted.empty());
@@ -229,6 +241,44 @@ void answers() {
     r.game.answer.end = lh::NativeEnd::cutOff;
     is("cut off: zeros as well", r.run(all), "nil\t0.0\t0\tfalse\t0.0 / nil\t0.0\t0\tfalse\t0.0 / true");
     check("that is told once, too", r.count("is not called any more in this run of the game") == 6 && r.mod().faulted.empty());
+}
+
+// ---- the body: two natives that take the address of a block ----------------------------------------------------------------------------
+void body() {
+    Rig r;
+    std::vector<uint8_t> block;
+    r.game.answer.cell[0] = 1, r.game.answer.cell[1] = 2;
+    r.game.writes = [&](uint64_t id, const uint64_t* c) {
+        if (id == 0x54B629567F80CD9Aull || id == 0xB818030E885E113Aull) block.assign(reinterpret_cast<const uint8_t*>(c[2]), reinterpret_cast<const uint8_t*>(c[2]) + 256);
+    };
+    const auto at = [&](size_t where) { uint32_t v = 0; if (block.size() == 256) memcpy(&v, block.data() + where, 4); return v; };
+    const auto zero = [&](size_t from, size_t to) { return block.size() == 256 && std::all_of(block.begin() + from, block.begin() + to, [](uint8_t b) { return !b; }); };
+    const std::string me = "local me = vh.native('PLAYER::PLAYER_PED_ID') ";
+    is("go limp", r.run(me + "vh.log(vh.go_limp(me, 1500, 3000))"), "true");
+    r.game.kept = "yours";
+    is("your own body may, but no clip is played on it", r.run(me + "vh.log(vh.go_limp(me, 1500, 3000)) vh.log(vh.anim_play(me, 'a', 'b'))"), "true / false\tyours");
+    r.game.kept = "story";
+    is("somebody of the story: still no", r.run(me + "vh.log(vh.go_limp(me, 1500, 3000))"), "false\tstory");
+    r.game.kept.clear();
+    r.run(me + "vh.go_limp(me, 1500, 3000)");
+    check("the block of relax", at(0) == 0x4349E22Bu && at(4) == 1500 && at(8) == 3000 && zero(12, 256));
+    check("the person comes first", r.game.calls.back().id == 0x54B629567F80CD9Aull && r.game.calls.back().cells.size() == 3 && r.game.calls.back().cells[0] == 1 && r.game.calls.back().cells[1] == 2);
+    r.run(me + "vh.go_limp(me, 700, nil, 'script')");
+    check("the block of script, with its preset", at(0) == 0xE7A8CDF1u && at(4) == 700 && at(8) == 700 && at(12) == 0xAEF795DBu && zero(16, 256));
+    r.run(me + "vh.go_limp(me, 700, 700, 'plain')");
+    check("nothing of the one before is left", at(0) == 0x1D381118u && zero(12, 256));
+    for (const char* bad : {"me, 0", "me, 20001", "me, 500, 400", "me, 500, 20001", "me, 500, 500, 'explosion'", "5, 500", "me"}) check(std::string("go_limp refuses: ") + bad, has(r.run(me + "vh.log(pcall(vh.go_limp, " + bad + "))"), "false\tvh.go_limp"));
+    check("nobody", has(r.run("vh.log(vh.go_limp(nil, 500)) vh.log(vh.anim_play(nil, 'a', 'b'))"), "false\tgone / false\tgone"));
+    is("one clip", r.run(me + "vh.log(vh.anim_play(me, 'a@b', 'c', 1200, 0, 4))"), "true");
+    const float one = 1.f, four = 4.f, eight = 8.f;
+    const auto real = [&](size_t where, float v) { return block.size() == 256 && !memcmp(block.data() + where, &v, 4); };
+    check("the block of a clip", zero(0, 8) && at(8) == lh::joaat("a@b") && at(12) == lh::joaat("c") && zero(16, 20) && real(0x14, one) && real(0x18, one) && real(0x20, four) && real(0x24, four) && at(0x28) == 1200 &&
+          zero(0x2C, 0x50) && real(0x50, eight) && zero(0x54, 256));
+    r.run(me + "vh.anim_play(me, 'a@b', 'c')");
+    check("left out: without an end, again and again", at(0x28) == 0xFFFFFFFFu && at(0x38) == 1 && zero(0x2C, 0x38) && real(0x20, 0.25f) && real(0x24, 0.25f) && real(0x50, eight));
+    for (const char* bad : {"me, '', 'c'", "me, 'a', ''", "me, 'a'", "me, 'a', 'b', 0", "me, 'a', 'b', -2", "me, 'a', 'b', 5, -1", "me, 'a', 'b', 5, 0, 0"}) check(std::string("anim_play refuses: ") + bad, has(r.run(me + "vh.log(pcall(vh.anim_play, " + bad + "))"), "false\t"));
+    r.game.answer.cell[0] = 0;
+    check("a dictionary that is not loaded is not handed on", has(r.run("local me = vh.spawn_ped(0xFEDCBA9876543210, {x = 1, y = 2, z = 3}) vh.log(vh.anim_play(me, 'a', 'b')) vh.log(vh.go_limp(me, 500))"), "false\tnot loaded / false\tthe game refused it"));
 }
 
 // ---- hands up, and a mod under test ----------------------------------------------------------------------------------------------------
@@ -289,12 +339,40 @@ void things() {
     check("with the whole key, the place and the heading", made.size() == 3 && made[0].model == ~0ull && made[0].kind == lh::VEHICLE && made[0].heading == 1.5f && made[0].at.z == 3.f &&
           made[1].model == 0x123456789ABCDEF0ull && made[1].kind == lh::PED && made[1].heading == 0.f && made[2].kind == lh::OBJECT);
     check("they belong to the mod", r.mod().spawned.size() == 3 && r.mod().spawned[2].a == 0x103);
-    r.run("for i = 1, 300 do vh.spawn_ped(1, " + at + ") end");
-    check("the last 256 of them", r.mod().spawned.size() == lh::kSpawnedKept && r.mod().spawned.back().a == r.game.next && r.mod().spawned.front().a == r.game.next - 255);
+    r.run("local at = " + at + " vh.spawn_ped(1, at, 9.0) vh.spawn_ped(1, at, -1.0) vh.spawn_ped(1, at, 1/0)");  // each run begins with an empty list
+    check("an angle over a turn is brought round, one below nothing too", made.size() == 3 && std::fabs(made[0].heading - 2.7168147f) < 1e-4f && std::fabs(made[1].heading - 5.2831853f) < 1e-4f && made[2].heading == 0.f);
+    // The list is full and everything in it is still there: nothing new is made, and nothing is forgotten (before, the oldest fell out: it was
+    // nobody's, vh.delete said no to it, and the end of the mod left it in the world).
+    const lh::NativeAnswer plain = r.game.answer;
+    const std::string most = std::to_string(lh::kSpawnedKept), fill = "local at = " + at + " local n = 0 for i = 1, ";
+    r.game.answer.cell[0] = 1;  // DOES_ENTITY_EXIST: yes
+    const uint64_t first = r.game.next + 1;
+    is("as many as the list holds, then no, and why; the log says it once",
+       r.run(fill + most + " do if vh.spawn_ped(1, at) then n = n + 1 end end vh.log(n) vh.log(vh.spawn_ped(1, at)) vh.log(vh.spawn_object(1, at))"),
+       most + " / " + most + " things it made are still in the world, so it gets no new one until it deletes or releases some (vh.delete, vh.release) / nil\tfull / nil\tfull");
+    check("the game was not asked to make it, and the first thing is still the mod's", r.game.made.size() == lh::kSpawnedKept && r.mod().spawned.size() == lh::kSpawnedKept && r.mod().spawned.front().a == first);
+    check("the full list was looked through once for the two that asked in the same second, not twice",
+          std::count_if(r.game.calls.begin(), r.game.calls.end(), [](const World::Call& c) { return c.id == 0xD1F0E9882BD42914ull; }) == static_cast<std::ptrdiff_t>(lh::kSpawnedKept));
+    r.game.answer.cell[0] = 0;  // the game says they are gone
+    is("what is gone makes room", r.run(fill + most + " + 5 do if vh.spawn_ped(1, at) then n = n + 1 end end vh.log(n)"), std::to_string(lh::kSpawnedKept + 5));
+    check("the list holds what came after", r.mod().spawned.size() == 5 && r.mod().spawned.back().a == r.game.next);
+    r.game.answer = plain;
     r.game.spawning = false;
     is("refused or not made", r.run("vh.log(vh.spawn_vehicle(5, " + at + "))"), "nil");
     check("then it is not remembered", r.mod().spawned.empty());
     r.game.spawning = true;
+    const std::string ask = "local at = " + at + " local a = vh.ask_object(9, at) ";
+    is("asked for: a ticket, and it is on its way", r.run(ask + "vh.log(a, vh.asked_object(a))"), "41\tnil\twaiting");
+    r.game.asks = 0, r.game.state = 2;
+    is("it is there, told once", r.run(ask + "vh.log(vh.asked_object(a)) vh.log(vh.asked_object(a)) vh.log(vh.asked_object(5))"), "entity 0000000000000029:0000000000000007 / nil\tno / nil\tno");
+    check("and belongs to the mod", r.mod().spawned.size() == 1 && r.mod().spawned[0].a == 41);
+    r.game.asks = 0, r.game.state = 3;
+    is("the game has none", r.run(ask + "vh.log(vh.asked_object(a)) vh.log(vh.asked_object(a))"), "nil\tno / nil\tno");
+    is("refused, and why", r.run("vh.log(vh.ask_object(0, " + at + "))"), "nil\toff");
+    r.game.asks = 0, r.game.state = 1, r.game.forgotten.clear();
+    is("eight at a time", r.run(ask + "for i = 2, 8 do vh.ask_object(9, at) end vh.log(vh.ask_object(9, at))"), "nil\tbusy");
+    r.run("");
+    check("a mod that ends wants none of them", r.game.forgotten.size() == 8 && r.game.forgotten[0] == 41, std::to_string(r.game.forgotten.size()));
     is("a model is a number", r.run("vh.log(pcall(vh.spawn_ped, 'somebody', " + at + "))"), "false\tvh.spawn_ped, argument 1: a whole number, not \"somebody\"");
     is("a place is a vector", r.run("vh.log(pcall(vh.spawn_ped, 5, {x = 0, y = 0}))"), "false\tvh.spawn_ped, argument 2: a number is missing in .z");
     is("a heading is a number", r.run("vh.log(pcall(vh.spawn_ped, 5, " + at + ", {}))"), "false\tvh.spawn_ped, argument 3: a number, not a table");
@@ -342,6 +420,7 @@ int main() {
     names();
     wrongNamesAgain();
     answers();
+    body();
     handsUp();
     things();
     whenOff();

@@ -7,14 +7,16 @@
 return function(vh, H, S)
   local cfg = H.cfg
   local D = {}
-  local my = vh.store.get("style", {})
-  if type(my) ~= "table" then my = {} end
-  my.score = math.max(0, math.min(100, tonumber(my.score) or 70))
-  my.minutes = tonumber(my.minutes) or 0
+  local my, whose = {score = 70, minutes = 0}, nil
   D.my = my
   local COST = {nearmiss = 1.5, hitcar = 5, hitped = 12, redlight = 3, wrongway = 3, pavement = 2, brake = 0.5, speed = 0.4, turn = 0.5}      -- speed: for each second too fast
   local clean, saved, told, lastSpeed = 0, 0, 0, nil
-  function D.save() vh.store.set("style", my) end
+  function D.save() if whose then vh.store.set("style_" .. whose, my) end end
+  function D.turn(who, v)                        -- somebody else is played now: their mark
+    whose = who
+    my.score, my.minutes = math.max(0, math.min(100, tonumber(v.score) or 70)), math.max(0, tonumber(v.minutes) or 0)
+    D.save()
+  end
   function D.down(what, times)
     my.score = math.max(0, my.score - (COST[what] or 1) * (times or 1))
     clean = 0

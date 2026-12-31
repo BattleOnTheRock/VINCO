@@ -51,6 +51,41 @@ def block_after(src, start):
     return src[i:]
 
 
+CALL = re.compile(r"((?:(?:lab|risky|confirmed)\()*)\b(act|onOff|keptRow|oneOf|buttonFor)$")
+
+
+def call_of(src, quoted):
+    """The first call that builds a row with this label, act("...") and its like, with what is wrapped around it:
+    (where it begins, the wrappers, the function, where the label ends), or None. The label is looked for as plain text and the call
+    is read backwards from there: one pattern for all of it tried every place of the source, which took 50 ms a row."""
+    needle = '("' + quoted + '"'
+    at = src.find(needle)
+    while at >= 0:
+        if m := CALL.search(src, max(0, at - 200), at):
+            return m.start(), m.group(1), m.group(2), at + len(needle)
+        at = src.find(needle, at + 1)
+    return None
+
+
+def closing(src, start):
+    """Where the bracket ends that opens first at or behind START; what stands in quotes does not count."""
+    depth, k = 0, start
+    while k < len(src):
+        c = src[k]
+        if c == '"':
+            k += 1
+            while src[k] != '"':
+                k += 2 if src[k] == "\\" else 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return k
+        k += 1
+    return k
+
+
 def kept_switches():
     """{caption: its help and everything behind it}: the record that keptRow("caption") takes a row from."""
     record = (ROOT / "menu" / "kept_switches.inc").read_text(encoding="utf-8")
@@ -118,6 +153,7 @@ def runtime_tabs(menu, tab_names, group_names, group_pages):
     """The tabs that code adds or swaps, not the table g_groups: their names, the tabs of MODS as a new installation shows them, and
     the test tab. Returns {page: when it is there} for the ones that are not always in the sidebar."""
     view = (ROOT / "menu" / "redesign_view.inc").read_text(encoding="utf-8")
+    # RELEASE_TEST_P is begun twice, for the test version first; the list is the normal version's, which stands behind it.
     begun = {page: (group, name) for page, group, name in re.findall(r'\brdTabBegin\((\w+_P), *"([A-Z]+)", *"([^"]+)"', view)}
     for page, (_, name) in begun.items():
         tab_names.setdefault(page, name)
@@ -130,7 +166,7 @@ def runtime_tabs(menu, tab_names, group_names, group_pages):
     when = {page: "Only with *SETTINGS › Menu › Mod library › Classic*, in place of *" + tab_names[new[0]] + "*." for page in classic}
     if "RELEASE_TEST_P" in begun:
         group_pages[group_names.index(begun["RELEASE_TEST_P"][0])].append("RELEASE_TEST_P")
-        when["RELEASE_TEST_P"] = "Only while Labs is on."
+        when["RELEASE_TEST_P"] = "Its switch is off at every start. The test version has the tab *Release test* in this place, while Labs is on: [tests in the game](../tests-in-game/README.md)."
     nameless = [p for pages in group_pages for p in pages if p not in tab_names]
     if nameless:
         sys.exit("list_features: tabs without a name for the player: " + ", ".join(nameless))
@@ -158,6 +194,8 @@ def collect():
     menu = (ROOT / "menu" / "menu.cpp").read_text(encoding="utf-8")
     src = menu + (ROOT / "menu" / "platform_pages.inc").read_text(encoding="utf-8")
     layout = (ROOT / "menu" / "redesign_layout.inc").read_text(encoding="utf-8")
+    everywhere = src + "".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / "menu").glob("*.inc"))
+                               if not f.name.startswith(("release_", "redesign_")) and f.name not in ("platform_pages.inc", "kept_switches.inc"))
     # Rows of each page as built in the source: {page enum: [(label, kind, state)]}.
     rows_by_page, kept = {}, kept_switches()
     for m in re.finditer(r'g_book\.sheets\[([A-Z_]+)\] = \{"([^"]+)", \{', src):
@@ -167,33 +205,21 @@ def collect():
 
     def find(page, label):
         rows = raw_by_page.get(page, {})
-        label = c_text(label)
+        quoted, label = label, c_text(label)
         if label in rows:
             return rows[label]
         for k, r in rows.items():  # rows with a live value in their label
             if len(label) > 4 and k.startswith(label):
                 return r
-        # A row for the selected person or vehicle (act("label", fn, "text")), built outside the page's own block.
-        if m := re.search(r'rows\.push_back\(((?:\w+\()*)(act|onOff|oneOf|buttonFor)\("' + re.escape(label) + r'",', src):
-            depth, k, end = 1, m.start() + len("rows.push_back("), len(src)  # the push_back's closing bracket
-            while k < len(src):
-                c = src[k]
-                if c == '"':
-                    k += 1
-                    while src[k] != '"':
-                        k += 2 if src[k] == "\\" else 1
-                elif c == "(":
-                    depth += 1
-                elif c == ")":
-                    depth -= 1
-                    if depth == 0:
-                        end = k
-                        break
-                k += 1
-            text = " ".join(STR.findall(src[m.end():end]))
-            state = [maturity(m.group(1), label, text)] + (["risky"] if "risky(" in m.group(1) else [])
-            kind = KINDS.get(m.group(2), "row")
-            return (label, kind, ", ".join(state), c_text(text))
+        # A row for the selected person or vehicle, or one that another file adds to the page: built outside the page's own block.
+        if call := call_of(everywhere, quoted):
+            begins, wrapped, made_by, label_ends = call
+            end = closing(everywhere, begins)
+            while more := re.match(r"\s*\.\w+\(", everywhere[end + 1:end + 200]):  # .explain("...") behind it belongs to it
+                end = closing(everywhere, end + 1 + more.end() - 1)
+            text = kept[quoted] if made_by == "keptRow" else " ".join(STR.findall(everywhere[label_ends:end]))
+            state = [maturity(wrapped, label, text)] + (["risky"] if "risky(" in wrapped else [])
+            return (label, KINDS.get(made_by, "row"), ", ".join(state), c_text(text))
         return None
 
     # The sidebar: groups and their tabs (menu/menu.cpp g_groups), tab names from the layout and pageTabLabel.
@@ -313,7 +339,7 @@ def main():
     out, made = pathlib.Path(args.out), "\n".join(head + lines) + "\n"
     old = args.check and (not out.exists() or out.read_text(encoding="utf-8") != made)
     if not args.check:
-        out.write_text(made, encoding="utf-8")
+        out.write_text(made, encoding="utf-8", newline="\n")  # as the main pages below: on Windows the lines ended with CR LF
     default = pathlib.Path(args.out).resolve() == (ROOT / "docs" / "FEATURES.md").resolve()
     stale = write_readme([g for g, _ in groups], counted, {"total": total, "stable": confirmed, "lab": lab}, write=default and not args.check_readmes)
     if args.check_readmes:

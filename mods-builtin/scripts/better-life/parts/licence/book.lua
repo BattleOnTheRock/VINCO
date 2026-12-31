@@ -48,4 +48,10 @@ return {
     "The third mistake ends the test. A crash, an injured person or the police end it at once.",
     "If it breaks off through no fault of yours, the next test is free.",
   },
+  {id = "air", title = "The flight test", sub = "Up, round and down again",
+    "Theory first: ten questions of their own about flying. Eight of them have to be right.",
+    "Then sit in a plane or a helicopter that stands. You take off, climb, hold your height for twenty seconds, turn round and land where you began.",
+    "Nobody sits beside you, the line at the top says what to do. Whoever does not get up or does not get down again has failed, and so has everybody after a crash.",
+    "Come in slowly, low over the runway, and sink gently. If it does not fit, climb and fly round once more. There are seven minutes for the landing.",
+  },
 }

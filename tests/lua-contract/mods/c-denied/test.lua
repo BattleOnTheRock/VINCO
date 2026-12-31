@@ -1,8 +1,10 @@
 T.noSweep = true
 local needs = {
-  natives = {"native", "throw", "weapon", "wears", "outfit", "road_near", "hands_up", "say", "speaking", "last_line", "hush", "door_lock"},
-  spawn = {"spawn_vehicle", "spawn_ped", "spawn_object", "give_weapon", "add_part", "remove_part", "delete", "release"},
-  cash = {"cash_add", "cash_take", "bank_add", "bank_take", "give_item", "take_item"},
+  natives = {"native", "throw", "hands_up", "go_limp", "anim_play", "say", "hush", "door_lock", "place_open", "horn", "hazard_lights", "wear_uniform", "wear_own", "face_picture", "hold_lights", "hold_camera", "play_camera"},
+  look = {"weapon", "wears", "outfit", "road_near", "ray", "model_size", "water_at", "paint_colour", "speaking", "last_line"},
+  spawn = {"spawn_vehicle", "spawn_ped", "spawn_object", "ask_object", "asked_object", "give_weapon", "add_part", "remove_part", "delete", "release"},
+  cash = {"cash_add", "cash_take", "bank_add", "bank_take"},
+  bag = {"give_item", "take_item"},
   files = {"read_file", "write_file"},
   menu = {"row", "widget_look"},
 }

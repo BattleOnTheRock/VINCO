@@ -12,7 +12,7 @@ struct SceneRun {
 struct SceneRow { const char* key; int to; };
 constexpr SceneRow kSceneRows[] = {
     {"View" VH_IN "Speedometer", 1}, {"View" VH_IN "Rear-view widget", 1}, {"View" VH_IN "Status widget", 1}, {"View" VH_IN "Wanted widget", 2}, {"View" VH_IN "Weapon widget", 2},
-    {"View" VH_IN "Money widget", 2}, {"View" VH_IN "Compass widget", 1}, {"View" VH_IN "Story meters widget", 2}, {"View" VH_IN "Mod meters widget", 1}, {"Time & weather" VH_IN "Weather widget", 1}};
+    {"View" VH_IN "Money widget", 2}, {"View" VH_IN "Compass widget", 1}, {"View" VH_IN "Story meters widget", 2}, {"View" VH_IN "Mod meters widget", 1}, {"Time & weather" VH_IN "Weather widget", 1}, {"View" VH_IN "No value twice", 0}};
 constexpr const char* kSceneRow = "View" VH_IN "What is shown when";
 void sceneUndo() {  // what one situation needed; also after a stop in the middle
     if (g_sceneRun.id) vhpanels::close(std::exchange(g_sceneRun.id, 0));
@@ -83,6 +83,7 @@ void sceneAsk(int kind) {
     a.answer = [](const std::string&, const std::string&) { g_sceneRun.id = 0; };
     g_sceneRun.id = vhpanels::ask(std::move(a), Ped{});
 }
+std::string noCar() { return !g_car.valid() || !ENTITY::DOES_ENTITY_EXIST(g_car) ? "the test car is gone" : ""; }
 void addScenes() {
     if (rehearsal()) { once("scenes", [] { result(SKIP, "Shown when", "only in the game"); }); return; }
     once("scenes: every widget on", [] {
@@ -98,9 +99,8 @@ void addScenes() {
     });
     wait(3500, "scenes: the widgets come");
     addScene("on foot, calm", "calm", [] { viewAhead(0.3f); });
-    addScene("armed", "armed", [] {
-        if (const Hash gun = WEAPON::GET_BEST_PED_WEAPON(me(), FALSE, FALSE)) WEAPON::SET_CURRENT_PED_WEAPON(me(), gun, TRUE, 0, FALSE, FALSE, 0);
-    });
+    // The best weapon by the game's word may be a fishing rod: it said "not armed" three times (2026-12-24 to 26). A pistol is one.
+    addScene("armed", "armed", testPistol);
     once("scenes: bare hands", bareHands);
     takePerson();
     addScene("a fight", "fight", [] {
@@ -151,7 +151,37 @@ void addScenes() {
     addScene("driving", "driving", [] { viewAhead(0.2f); }, 9000, needCar);
     addScene("chase", "wanted", [] { giveStars(2); }, 9000, needCar);
     once("scenes: no stars", sceneUndo);
-    addScene("passenger", "passenger", [] { PED::SET_PED_INTO_VEHICLE(me(), g_car, 0), viewAhead(0.2f); }, 12000, needCar);
+    // Somebody has to drive: alone in the car the game took you back to the wheel (2026-12-24 and 25).
+    leaveCar(false);
+    takePerson();
+    // One after the other: put in together in one frame, you were back at the wheel within a second (2026-12-26, 12:17).
+    add("scenes: somebody drives, you beside them", 15000, [](ULONGLONG t) {
+        static ULONGLONG tried = 0, beside = 0;
+        if (t == 0) tried = beside = 0, g_sceneRun.who = std::exchange(g_person, Ped{});
+        const Ped who = g_sceneRun.who;
+        if (!noCar().empty() || !who.valid() || !ENTITY::DOES_ENTITY_EXIST(who)) return true;
+        if (t == 0) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(who, TRUE);
+        const bool drives = VEHICLE::GET_PED_IN_VEHICLE_SEAT(g_car, -1) == who;
+        if (!drives || !ridingAlong()) {
+            beside = 0;
+            if (t < 14000 && (!tried || t - tried > 1200)) {
+                tried = std::max<ULONGLONG>(t, 1);
+                if (!drives && VEHICLE::GET_PED_IN_VEHICLE_SEAT(g_car, -1) == me()) TASK::CLEAR_PED_TASKS_IMMEDIATELY(me(), FALSE, FALSE);
+                else if (!drives) PED::SET_PED_INTO_VEHICLE(who, g_car, -1);
+                else PED::SET_PED_INTO_VEHICLE(me(), g_car, 0);
+            }
+            return t >= 14000;
+        }
+        if (!beside) beside = t;
+        return t - beside > 1500;
+    });
+    addScene("passenger", "passenger", [] { viewAhead(0.2f); }, 9000, [] {
+        if (const std::string no = noCar(); !no.empty()) return no;
+        if (ridingAlong()) return std::string();
+        const Ped at = VEHICLE::GET_PED_IN_VEHICLE_SEAT(g_car, -1);
+        return fmt("nobody drives you: at the wheel %s, you sit in a car %d", !at.valid() ? "nobody" : at == me() ? "you" : at == g_sceneRun.who ? "the test person" : "somebody else", myVehicle().valid() ? 1 : 0);
+    });
+    once("scenes: the driver goes", sceneUndo);
     leaveCar(true);
     addScene("nothing happens", "idle", [] { g_idleFree = true; }, 34000);  // the game's own idle camera takes 50 s
     once("scenes: awake", sceneUndo);

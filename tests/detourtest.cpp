@@ -74,7 +74,7 @@ static HANDLE WINAPI countedSnapshot(DWORD flags, DWORD process) {
 }
 static BOOL WINAPI namedNext(HANDLE list, THREADENTRY32* e) {
     if (g_named.empty()) return g_next(list, e);
-    if (g_at >= g_named.size()) return FALSE;
+    if (g_at >= g_named.size()) return SetLastError(ERROR_NO_MORE_FILES), FALSE;  // as the system ends its list: MinHook looks at it since 1.3.4
     e->dwSize = sizeof *e, e->th32OwnerProcessID = GetCurrentProcessId(), e->th32ThreadID = g_named[g_at++];
     return TRUE;
 }

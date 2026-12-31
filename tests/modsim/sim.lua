@@ -78,6 +78,7 @@ local function newVh(id)
     local function add(kind) return function(self, label, ...) self.rows[#self.rows + 1] = {kind = kind, label = label, args = {...}} end end
     p.clear = function(self) self.rows = {} end
     p.set = function() end
+    p.no_profile = function() end
     p.settings = function(self, list, changed)       -- the values by id, as the host returns them
       local t = {}
       for _, e in ipairs(list) do if e.id then t[e.id] = e.default end end
@@ -90,15 +91,24 @@ local function newVh(id)
   local vh = {}
   vh.page = function(title) pages[#pages + 1] = mkpage(title); return pages[#pages] end
   vh.native = native
-  vh.store = {get = function(k, d) local v = store[k]; if v == nil then return d end; return v end, set = function(k, v) store[k] = v end}
+  vh.store = {get = function(k, d) local v = store[k]; if v == nil then return d end; return v end, set = function(k, v) store[k] = v end, delete = function(k) store[k] = nil end}
   vh.ticks = function() return W.now end
   vh.on_frame = function(f) frames[#frames + 1] = f end
   vh.every = function(ms, f) local t = {ms = ms, f = f, at = W.now + ms, rep = true}; timers[#timers + 1] = t; return t end
+  local waits = {}                                     -- what a timer started and vh.wait holds back, each with its hour
+  local function go(c)
+    local ok, ms = coroutine.resume(c)
+    if not ok then error(debug.traceback(c, tostring(ms)), 0) end
+    if coroutine.status(c) ~= "dead" then waits[#waits + 1] = {c = c, at = W.now + (tonumber(ms) or 0)} end
+  end
+  vh.wait = function(ms) if coroutine.isyieldable() then coroutine.yield(ms) else W.now = W.now + (ms or 0) end end
   vh.after = function(ms, f) local t = {ms = ms, f = f, at = W.now + ms}; timers[#timers + 1] = t; return t end
   vh.cancel = function(t) if t then t.dead = true end end
   vh.on = function(name, f) bus[#bus + 1] = {name = name, f = f}; return #bus end
   vh.off = function() end
-  vh.emit = function(name, v) for _, h in ipairs(bus) do if h.name == name or h.name == "*" then h.f(name, v) end end; return true end
+  local function life() local on = {} for k, v in pairs(W.running) do on[k] = v end for _, h in ipairs(bus) do if h.name == "better_state" then h.f("better_state", {from = "better-life", on = on}) end end end
+  local toldAt                                         -- Better Life says every few seconds what runs, and takes a wish for a part
+  vh.emit = function(name, v) if name == "better_switch" then W.running[v.id] = v.on or nil life() return true end for _, h in ipairs(bus) do if h.name == name or h.name == "*" then h.f(name, v) end end; return true end
   vh.on_stop = function(f) stops[#stops + 1] = f end
   vh.log = function(t) assert(type(t) == "string", "vh.log wants text"); W.logs = W.logs + 1; W.lines[#W.lines + 1] = t; if os.getenv("SIM_LOG") then print("    log  " .. t) end end
   vh.notify = function(t) assert(type(t) == "string", "vh.notify wants text"); W.lines[#W.lines + 1] = "note " .. t; if os.getenv("SIM_LOG") then print("    note " .. t) end end
@@ -114,7 +124,7 @@ local function newVh(id)
   vh.nearby_vehicles = function() return {} end
   vh.model_key = function(e) return e and e.model or 1234 end
   vh.model_name = function(k) return k == 777 and "s_m_y_police_01" or "banshee" end
-  vh.road_near = function(p) return {x = p.x + 30, y = p.y, z = p.z} end
+  vh.road_near = function(p) if W.lane then return {x = p.x, y = p.y, z = p.z}, W.lane end return {x = p.x + 30, y = p.y, z = p.z} end
   vh.street = function(p) assert(p.x and p.y and p.z, "vh.street wants a position"); return "Shore Dr", nil, "Ocean Beach", "Vice Beach" end
   vh.cash_take = function(n) return true end
   vh.dim = function() end
@@ -128,13 +138,17 @@ local function newVh(id)
   setmetatable(vh, {__index = function(t, k) local f = function() return nil end; rawset(t, k, f); return f end})   -- the names are checked by mod_lint
   local self = {vh = vh, id = id, panels = panels}
   function self.frame()
+    if not toldAt or W.now >= toldAt or W.now < toldAt - 5000 then toldAt = W.now + 5000 life() end
     for _, f in ipairs(frames) do f() end
     for _, t in ipairs(timers) do
       if not t.dead and W.now >= t.at then
         if t.rep then t.at = W.now + t.ms else t.dead = true end
-        t.f()
+        go(coroutine.create(t.f))
       end
     end
+    local held = waits
+    waits = {}
+    for _, w in ipairs(held) do if W.now >= w.at then go(w.c) else waits[#waits + 1] = w end end
   end
   function self.page()                                 -- all pages of the mod as one: its first page's title, the rows of every page
     if not pages[1] then return nil end
@@ -142,7 +156,7 @@ local function newVh(id)
     for _, p in ipairs(pages) do for _, r in ipairs(p.rows) do all.rows[#all.rows + 1] = r end end
     return all
   end
-  function self.stop() for _, f in ipairs(stops) do f() end end
+  function self.stop() waits = {} for _, f in ipairs(stops) do f() end end
   return self
 end
 local function load_part(id, path)

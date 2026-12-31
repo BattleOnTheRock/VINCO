@@ -1,0 +1,27 @@
+# Turkish: a small sample for the tests, not a translation of the menu.
+# language: Türkçe
+Back => Geri
+Settings => Ayarlar
+Language => Dil
+Continue => Devam
+World => Dünya
+Player => Oyuncu
+Vehicles => Araçlar
+Money => Para
+Weather => Hava
+On => Açık
+Off => Kapalı
+\# days => # gün
+1 day => 1 gün
+{} is with you => {} seninle
+Menu look => Menü görünümü
+Save current settings => Şimdiki ayarları kaydet
+Panel colours => Panel renkleri
+Dark => Koyu
+Light => Açık renk
+High contrast => Yüksek karşıtlık
+Menu size => Menü boyutu
+Full screen => Tam ekran
+Welcome to VINCØ => VINCØ'ya hoş geldin
+Next => İleri
+Start => Başlat

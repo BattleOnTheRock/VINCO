@@ -56,8 +56,10 @@ function Install-WithWinget([string]$name, [string]$id, [string[]]$extra = @()) 
         return $false
     }
     if (-not (Ask-Yes "Install $name now with winget (package $id)?")) { return $false }
-    Write-Line "  winget install --id $id -e $($extra -join ' ')"
-    & winget install --id $id -e @extra
+    # --source winget: only the community list the ids above are from. Without it winget looks in every source that is set up on this PC, also
+    # one that somebody added, and the Microsoft Store, where another publisher may hold the same id.
+    Write-Line "  winget install --id $id -e --source winget $($extra -join ' ')"
+    & winget install --id $id -e --source winget @extra
     Update-SessionPath
     return $LASTEXITCODE -eq 0
 }

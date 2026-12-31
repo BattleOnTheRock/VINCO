@@ -13,7 +13,7 @@ local function begin()
     local was = S[name] S[name] = fn T.later(function() S[name] = was end)
   end
   T.fakeVh("mission", function() return w.mission end) T.fakeVh("translate", function(text) return text end)
-  T.fakeVh("weather_name", function() return w.sky end) T.fake("MISC::GET_PREV_WEATHER_TYPE_HASH_NAME", 1)
+  T.fakeVh("weather", function() return nil end) T.fakeVh("weather_name", function() return w.sky end) T.fake("MISC::GET_PREV_WEATHER_TYPE_HASH_NAME", 1)
   T.fakeVh("outfit", function() return w.wears end) T.fake("PED::GET_VEHICLE_PED_IS_USING", nil)
   for _, id in ipairs({"on", "breaking", "mistakes", "weather"}) do local cfg = T.need("cfg") local was = cfg[id] cfg[id] = id ~= "mistakes" T.later(function() cfg[id] = was end) end
   T.wait(60) T.mark()
@@ -48,7 +48,7 @@ T.case("the city goes on without you", function()
   for event, words in pairs({bounty_paid = "bounty", chaos_started = "What was that", city_job_done = "city services", police_arrest = "An arrest", courier_delivered = "Parcels", taxi_boarded = "taxi", crew_called = "group of people", partner_called = "very close", pet_called = "whistle", photo_on = "pictures", race_recording = "Tyre marks", train_on = "train"}) do
     T.need("st").items = {} happens(event, {}) T.ok(event, #list() == 1 and text():find(words, 1, true) ~= nil and list()[1].side == 0, text())
   end
-  T.need("st").items = {} happens("ride", {state = "off"}) T.ok("the end of a ride is none", #list() == 0) happens("ride", {state = "coming"}) T.ok("one that comes is", #list() == 1, text())
+  T.need("st").items = {} happens("ride", {state = "off"}) T.ok("the end of a ride is none", #list() == 0) happens("ride", {state = "riding"}) T.ok("one that comes is", #list() == 1, text())
   T.need("st").items = {} T.emit("deed", {what = "faint", points = 4, seen = "witness"}) T.emit("world_event_done", {kind = "faint"}) T.wait(1800) T.ok("an event with its deed: one story", #list() == 1 and list()[1].key == "faint", #list())
   T.need("st").items = {} happens("world_event_done", {kind = "race"}) T.wait(1800) T.ok("without one: a story of its own", #list() == 1 and list()[1].key == "world_event_done", #list())
   happens("news", {text = "The bridge is closed", kind = "traffic", area = "Port", from = "test"}) T.ok("what another mod writes is taken word for word", T.need("fill")(list()[2]) == "The bridge is closed" and list()[2].kind == "traffic", T.need("fill")(list()[2]))
@@ -109,6 +109,23 @@ T.case("an interview", function()
   deed("theft", -4) T.ok("once a day", row("Interview: say sorry") == nil) T.press("Interview: the loud way") T.ok("also from the menu", T.told("One interview a day"), T.notices())
   s.day = 101 T.mark() local face = T.need("st").face press("Interview: laugh about it") _, d = T.sent("deed") T.ok("laughing about it: your name goes down, your face is known", d and d.points == -4 and T.need("st").face == math.min(100, face + 25), d and d.points)
 end)
+T.case("letters from readers", function()
+  if not begin() then return end
+  deed("rescue", 5) T.ok("two readers write under a big story", #T.need("readers").letters(list()[1]) == 2 and row("Letters to the paper") ~= nil, #T.need("readers").letters(list()[1]))
+  T.mark() press("Write back: make a joke") local _, d = T.sent("deed") T.ok("a joke about something good: people like it", d and d.points == 2 and d.area == "Testville", d and d.points) T.ok("one letter a day", row("Write back") == nil)
+  s.day = 101 deed("theft", -4) T.mark() press("Write back: make a joke") _, d = T.sent("deed") T.ok("about something bad they do not", d and d.points == -2, d and d.points)
+  T.need("cfg").letters = false T.ok("switched off nobody writes", row("Letters to the paper") == nil) T.need("cfg").letters = true
+end)
+T.case("the reporter", function()
+  if not begin() then return end
+  local S, R = T.need("S"), T.need("readers") for name, fn in pairs({mayCall = function() return true end, called = function() end, free = function() return true end, car = function() end}) do local was = S[name] S[name] = fn T.later(function() S[name] = was end) end
+  deed("rescue", 7) R.minute() T.ok("nobody finds you while you are somebody", T.panel() == nil) T.need("st").face = 60 R.minute() T.wait(60)
+  T.ok("a big story, and they know you: a call", T.panel() ~= nil and T.panel().text:find("two minutes", 1, true) ~= nil, T.panel() and T.panel().text) T.answer("yes") T.wait(80)
+  T.ok("a question", T.panel() and #T.panel().options == 3, T.panel() and T.panel().text) T.mark() T.answer("calm") T.wait(80) local _, d = T.sent("deed") T.ok("what you say is in the paper", d and d.points == 3 and list()[#list()].interview == true, d and d.points)
+  R.minute() T.ok("once a day", T.panel() == nil) s.day = 101 deed("threat", -7) R.minute() T.wait(60) T.answer("no") T.wait(60) T.ok("no comment costs nothing", T.panel() == nil and T.need("st").interview ~= 101)
+  T.need("st").hush, s.day = 500, 101 T.ok("an older save does not make the paper wait for years", T.need("hushWait")() == 0, T.need("hushWait")())
+  T.need("st").items = {} happens("hospital_state", {id = "x", state = "driving"}) T.ok("an ambulance is in the paper", #list() == 1 and list()[1].key == "ambulance", text())
+end)
 T.case("money for silence", function()
   if not begin() then return end
   T.press("Make the worst story disappear") T.ok("nothing to hide", T.told("no bad story"), T.notices())
@@ -132,7 +149,10 @@ T.case("the tip of the day", function()
   T.need("newTip")() T.wait(100) T.emit("job_offer", {from = "courier", id = "no", title = "Not for you", pay = 900, ok = false, why = "no licence"}) T.wait(60) T.set("asking", {}) T.wait(1600) T.ok("nobody offers anything: no tip", T.says("Tip of the day") == "none today", T.says("Tip of the day"))
   T.set("asking", nil) T.need("newTip")() T.wait(60) T.set("asking", {}) T.emit("job_offer", {from = "courier", id = "night", title = "Night courier", pay = 240, minutes = 10, place = "Port", ok = true}) T.wait(1700)
   T.ok("a job that is really there", T.says("Tip of the day") == "Help wanted: Night courier, Port, $240", T.says("Tip of the day")) T.mark()
-  press("Help wanted: Night courier") local _, v = T.sent("job_take") T.ok("taken from the page", v and v.from == "courier" and v.id == "night", v and v.id) T.ok("then it is gone", row("Help wanted") == nil)
+  local there = true local id = vh.on("job_ask", function() if there then vh.emit("job_offer", {from = "courier", id = "night", title = "Night courier", pay = 240, ok = true}) end end) T.later(function() vh.off(id) end)
+  press("Help wanted: Night courier") T.wait(700) local _, v = T.sent("job_take") T.ok("taken from the page, when it is still offered", v and v.from == "courier" and v.id == "night", v and v.id) T.ok("then it is gone", row("Help wanted") == nil)
+  T.need("newTip")() T.wait(1700) T.ok("the same tip again", T.says("Tip of the day") == "Help wanted: Night courier, $240", T.says("Tip of the day")) there = false T.mark() T.press("Follow the tip") T.wait(700)
+  T.ok("the job of this morning is gone by now: it says so, and takes nothing", T.sent("job_take") == 0 and T.told("that job is gone"), T.notices())
   T.need("newTip")() T.wait(60) T.set("asking", {}) T.emit("places", {from = "Homes", list = {{name = "My flat", x = 1, y = 1, z = 1}, {name = "For sale: Beach house", x = 5, y = 6, z = 7}}}) T.wait(1700) T.mark()
   T.press("Follow the tip") T.wait(60) _, v = T.sent("guide_to") T.ok("something for sale: the way there", v and v.name == "For sale: Beach house" and v.x == 5, v and v.name)
 end)
@@ -144,10 +164,20 @@ T.case("the week in numbers", function()
   s.day = 107 T.mark() T.need("minute")() T.wait(60) local _, m = T.sent("mail") T.ok("after seven days a letter with your numbers", m and m.text:find("Stories about you: 2", 1, true) ~= nil and m.text:find("$250", 1, true) ~= nil, m and m.text)
   T.ok("and a new week begins", T.need("st").week.lines == 0 and row("Last week") ~= nil)
 end)
+T.case("the week counts what was printed, and a job that was called off is no bad job", function()
+  if not begin() then return end
+  T.need("st").week = {from = 100, lines = 0, good = 0, bad = 0, jobs = 0, earned = 0}
+  for _, w in ipairs({"wallet", "faint", "lost", "dog", "key"}) do deed(w, 3) end deed("music", 1) deed("wallet", 3)
+  local w = T.need("st").week T.ok("five stories in the paper: five in the week, not the one without room, and the same again once", #list() == 5 and w.lines == 5 and w.good == 5, w.lines .. " lines, " .. w.good .. " good")
+  T.need("st").items = {} happens("job_over", {from = "police-duty", id = "shift", title = "A shift with the police", pay = 0, good = false, stars = 0, why = "cut short"})
+  T.ok("cut short and nobody's fault: nothing went wrong", #list() == 0, text())
+  happens("job_over", {from = "x", id = "a", title = "Night courier", pay = 0, good = false, stars = 0}) T.ok("one that really went wrong is in the paper", #list() == 1 and list()[1].key == "job_bad", text())
+end)
 T.case("the weather", function()
   if not begin() then return end
-  for name, words in pairs({["Heavy rain"] = "ain", ["Thunderstorm"] = "Bad weather", ["Clear sky"] = "Clear sky", ["Scattered clouds"] = "Clouds", ["Fog"] = "Fog"}) do
-    T.need("st").items, T.need("st").sky, s.sky = {}, nil, name T.need("weather")() T.ok(name, #list() == 1 and text():find(words, 1, true) ~= nil, text())
+  for name, key in pairs({["Heavy rain"] = "w_rain", ["Thunderstorm"] = "w_storm", ["Clear sky"] = "w_clear", ["Scattered clouds"] = "w_cloud", ["Fog"] = "w_fog", ["High pressure"] = "w_clear", ["Haze"] = "w_clear", ["Mixed heavy"] = "w_cloud",
+                          ["Convection"] = "w_cloud", ["Sandstorm"] = "w_storm"}) do
+    T.need("st").items, T.need("st").sky, s.sky = {}, nil, name T.need("weather")() T.ok(name, #list() == 1 and list()[1].key == key, text())
   end
   T.need("st").items, T.need("st").sky, s.sky = {}, nil, "Mission weather" T.need("weather")() T.ok("not the weather of a mission", #list() == 0)
   s.sky = "Clear sky" T.need("weather")() s.sky = "Rain" T.need("weather")() T.ok("one line a day", #list() == 1, #list()) s.sky = "Thunderstorm" T.need("weather")() T.ok("and one more for a storm", #list() == 2, #list())
@@ -171,4 +201,70 @@ T.case("kept over a restart", function()
   deed("wallet", 4) T.need("save")()
   local saved = T.need("_ENV").vh.store.get("paper", {}) T.ok("the paper is in the store", type(saved.items) == "table" and #saved.items == 1 and saved.items[1].key == "wallet")
   T.press("A new paper") T.ok("a new paper is empty", #list() == 0 and T.need("st").face == 0)
+end)
+T.case("the sky turns, and the others know which story is about you", function()
+  if not begin() then return end
+  local clock = 100 * 1440 + 480 local S = T.need("S") local was = S.minute S.minute = function() return clock end T.later(function() S.minute = was end)
+  T.need("st").items, T.need("st").sky = {}, nil
+  s.hour, s.sky = 3, "Clear sky" T.need("weather")() T.ok("nobody writes about the beach at three in the morning", #list() == 0, text())
+  s.hour = 8 T.need("weather")() T.ok("at eight it is clear", text():find("Clear sky", 1, true) ~= nil, text())
+  s.sky = "Rain" T.need("weather")() clock = clock + 30 T.need("weather")() T.ok("a shower changes nothing", #list() == 1 and text():find("Clear sky", 1, true) ~= nil, text())
+  clock = clock + 40 T.need("weather")() T.ok("a day of rain does", #list() == 1 and text():find("ain", 1, true) ~= nil, text())
+  T.need("st").items, T.need("st").face = {}, 50 deed("wallet", 3) deed("theft", -4)
+  T.mark() T.need("minute")() T.wait(60) local _, v = T.sent("headlines")
+  T.ok("two stories about you, and they know your face", v and #v.list == 2 and v.list[1].step == 2 and v.list[1].side == -1 and v.list[2].side == 1, v and v.list[1].step)
+  T.need("st").items = {} happens("ride", {state = "riding"}) T.mark() T.need("minute")() T.wait(60) _, v = T.sent("headlines") T.ok("the city's own are nobody's", v and v.list[1].side == 0 and v.list[1].step == nil)
+end)
+-- The stories that go on, the two papers and their people have a file of their own.
+load(vh.read_file("better-life/parts/news/stories_test.lua") or vh.read_file("parts/news/stories_test.lua") or vh.read_file("stories_test.lua"), "=stories_test.lua")()(T, {begin = begin, deed = deed, happens = happens, site = site, row = row, press = press, list = list, text = text})
+
+T.case("Jason and Lucia: a paper of 1.0.0 goes whole to who is played first, the other one is a stranger to it", function()
+  if not begin() then return end
+  local char = "player_jason"
+  T.fakeVh("model_name", function() return char end) T.fakeVh("model_key", function() return 1 end)
+  local function play(name) char = "player_" .. name T.wait(1300) end
+  local function canon(v)                          -- the same words for the same content, in whatever order a table keeps it
+    if type(v) ~= "table" then return tostring(v) end
+    local keys, t = {}, {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    for _, k in ipairs(keys) do t[#t + 1] = tostring(k) .. ":" .. canon(v[k]) end
+    return "{" .. table.concat(t, ",") .. "}"
+  end
+  local function own(st) local t = {} for _, k in ipairs({"face", "trust", "week", "interview", "hush", "hushed", "known", "good"}) do t[#t + 1] = k .. "=" .. canon(st[k]) end return table.concat(t, " ") end
+  local function sides() local t = {} for _, it in ipairs(list()) do t[#t + 1] = tostring(it.side) end return table.concat(t, " ") end
+  play("jason") deed("threaten", -3) deed("rescue", 4)
+  local st = T.need("st")
+  st.face, st.known, st.trust, st.interview, st.hush, st.hushed, st.good, st.week = 60, true, {sober = 2, loud = -1}, 99, 98, 2, 3, {from = 97, lines = 4, good = 1, bad = 3, jobs = 2, earned = 900}
+  st.who, st.people, st.taken = nil, nil, nil for _, it in ipairs(st.items) do it.who, it.away = nil, nil end      -- as 1.0.0 wrote it: no names anywhere
+  local old, whole, was, wasSides = vh.json.encode(st), canon(st), own(st), sides()
+  T.ok("the old paper has a bad and a good story about you", wasSides == "-1 1" or wasSides == "1 -1", wasSides)
+  if not T.has("persona") then return T.ok("the paper is kept for each of the two", false, "this version has one paper for both") end
+  T.ok("played as Jason: the paper of before is his", T.need("persona")("jason") == true and st.who == "jason") st.who = nil
+  T.ok("and nothing of it is lost or changed", canon(st) == whole, own(st)) st.who = "jason"
+  T.mark() play("lucia")
+  T.ok("Lucia is a stranger to the paper: not known, no week, no interview given, no money paid", st.who == "lucia" and st.face == 0 and st.trust == nil and st.week == nil and st.interview == nil and st.hush == nil and st.known == nil, own(st))
+  T.ok("the stories about Jason are stories about somebody for her", sides() == "0 0" and T.need("topic")() == nil, sides())
+  local rows = {} for _, a in ipairs((site())) do rows[#rows + 1] = tostring(a.text) end rows = table.concat(rows, " | ")
+  T.ok("no interview and no hush money for what she did not do", not rows:find("Interview", 1, true) and not rows:find("Make this story disappear", 1, true), rows)
+  T.ok("what Jason is to the paper waits for him", type(st.people) == "table" and type(st.people.jason) == "table" and own(st.people.jason) == was, st.people and st.people.jason and own(st.people.jason) or "nothing kept")
+  deed("wallet", 4) local hers = st.face T.ok("what she does counts for her", hers > 0 and st.face < 60 and #list() == 3, hers)
+  play("jason")
+  T.ok("back as Jason: all of his is there again", st.who == "jason" and own(st) == was, own(st))
+  local mine, other = 0, 0 for _, it in ipairs(list()) do if it.who == "jason" and it.side ~= 0 then mine = mine + 1 elseif it.who == "lucia" and it.side == 0 then other = other + 1 end end
+  T.ok("his two stories are about him again, hers is not", mine == 2 and other == 1, mine .. " / " .. other)
+  play("lucia") T.ok("and Lucia finds hers as she left it", st.who == "lucia" and st.face == hers and sides():gsub("0", ""):find("1", 1, true) ~= nil, own(st) .. " " .. sides())
+  -- the same through the store, as after an update: the part starts with the paper that 1.0.0 saved
+  local BUNDLE = "@better-life/main.lua"
+  local switch = T.need("switchPart", BUNDLE)
+  local function runs() return T.need("running", BUNDLE).news ~= nil end
+  switch("news", false) T.till(3000, function() return not runs() end) T.wait(200)
+  local kept = vh.store.get("news.paper") T.later(function() vh.store.set("news.paper", kept) end)
+  vh.store.set("news.paper", vh.json.decode(old)) char = "player_jason"
+  switch("news", true) T.till(3000, runs) T.wait(300)
+  T.fakeVh("model_name", function() return char end) T.fakeVh("model_key", function() return 1 end) T.wait(1300)
+  st = T.need("st")
+  T.ok("loaded from a store of 1.0.0: Jason has what was there, to the last field", st.who == "jason" and own(st) == was and sides() == wasSides, tostring(st.who) .. " " .. own(st) .. " " .. sides())
+  play("lucia") T.ok("and Lucia starts as a stranger there, too", st.who == "lucia" and st.face == 0 and sides() == "0 0", own(st) .. " " .. sides())
+  play("jason") T.ok("nothing was lost on the way", own(st) == was and sides() == wasSides, own(st) .. " " .. sides())
 end)

@@ -1,0 +1,174 @@
+# Makes the package of a release on a machine of GitHub and certifies where it comes from (GitHub artifact attestation).
+#
+# Only by hand: Actions > Release package > Run workflow, and there "Use workflow from" the tag of the version (v1.1.0). It publishes nothing: no
+# release, no tag, no comment. The package waits as an artifact of the run for the maintainer, who looks at it and makes the release. On a branch
+# it is a rehearsal: the same package, but nothing is certified.
+#
+# Three jobs, so that no job has more rights than it needs. The one that builds runs our whole source and can only read. The one that certifies
+# runs nothing of ours: it gets checksums, no files. "trial" shows in a minute whether certifying works in a repository with SHA-256 object
+# names at all, which GitHub does not document; run it once before the first release that relies on it.
+#
+# An attestation of a public repository goes into a public log that nobody can delete: name of the repository, workflow, commit, checksums.
+name: Release package
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "What to do"
+        type: choice
+        required: true
+        default: package
+        options:
+          - package
+          - trial of the attestation
+      no_test_reports:
+        description: "Only when this version is not opened for test reports: the reason"
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: release-package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: ${{ inputs.what == 'package' }}
+    runs-on: windows-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      # As in build.yml. GITHUB_SHA is the commit this run was started for: a tag that was moved meanwhile is noticed.
+      - name: Check out
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 --no-tags origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}" || { echo "this is not the commit ${GITHUB_SHA} the run was started for"; exit 1; }
+      - name: The version
+        id: version
+        shell: bash
+        run: |
+          version="$(sed -nE 's/^project\(VINCO VERSION ([0-9]+\.[0-9]+\.[0-9]+)[ )].*/\1/p' CMakeLists.txt)"
+          test -n "${version}" || { echo "CMakeLists.txt names no version"; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "the tag ${GITHUB_REF_NAME} does not fit the version ${version} of CMakeLists.txt"; exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - name: The machine
+        shell: pwsh
+        run: .\.github\machine.ps1
+      # The release gate counts a test that did not run as failed, and page_fit_test needs Pillow. Exactly this file, by its checksum.
+      - name: Python and Pillow
+        shell: bash
+        run: |
+          python -c "import sys; print(sys.version); sys.exit(sys.version_info[:2] != (3, 12))" || { echo "the checksum below is for Python 3.12"; exit 1; }
+          echo "pillow==13.0.0 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b" > "${RUNNER_TEMP}/pillow.txt"
+          python -m pip install --disable-pip-version-check --no-deps --only-binary :all: --require-hashes -r "${RUNNER_TEMP}/pillow.txt"
+      # server/test-reports/OPERATING.md, step 7. First, because without a yes there is no package, and that shall not come out after two hours.
+      - name: Is the version open for test reports?
+        if: ${{ !inputs.no_test_reports }}
+        shell: bash
+        run: python -I server/test-reports/check_server.py
+      - name: Build, tests, 3D module (tools/build-windows.ps1)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-windows.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Test-Path package\bin\VINCO\VincoStudio.dll)) { 'the package has no VincoStudio.dll'; exit 1 }
+      # The same source once more, with the Release test: a download of its own for testers (tests-in-game/README.md).
+      - name: The test version (tools/build-test-version.ps1)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-test-version.ps1
+          exit $LASTEXITCODE
+      # make_release.py runs the release gate first. The reason comes in as a variable, never as a part of the command.
+      - name: Release gate and package (tools/make_release.py)
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REASON: ${{ inputs.no_test_reports }}
+        run: |
+          $log = @(Get-ChildItem logs\build-*.log)[-1]
+          $passed = @(Select-String -LiteralPath $log.FullName -Pattern '^100% tests passed.* out of (\d+)')
+          if (-not $passed) { 'the log of the build does not say how many tests passed'; exit 1 }
+          $more = @(if ($env:REASON) { '--no-test-reports', $env:REASON })
+          python -I tools\make_release.py --version $env:VERSION --tests $passed[0].Matches[0].Groups[1].Value --out "$env:RUNNER_TEMP\release" --no-mods-signature "built on GitHub, where the private key is not" @more
+          exit $LASTEXITCODE
+      # What gets certified: the zip, its list of checksums, and the program files in it, so that a single file can be asked about as well.
+      - name: Checksums
+        id: sums
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd "${RUNNER_TEMP}/release"
+          zip="VINCO-${VERSION}-win64.zip"
+          grep -Fx "$(sha256sum "${zip}" | cut -c1-64)  ${zip}" SHA256SUMS.txt
+          {
+            echo "sums<<END_OF_SUMS"
+            echo "$(sha256sum "${zip}" | cut -c1-64)  ${zip}"
+            echo "$(sha256sum SHA256SUMS.txt | cut -c1-64)  SHA256SUMS.txt"
+            grep -E '^[0-9a-f]{64}  mods/[A-Za-z0-9/_-]+\.(dll|asi)$' SHA256SUMS.txt
+            echo "END_OF_SUMS"
+          } | tee -a "${GITHUB_OUTPUT}"
+      - name: Keep the package for the maintainer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: VINCO-${{ steps.version.outputs.version }}-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  certify:
+    needs: package
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: The checksums of the package
+        env:
+          SUMS: ${{ needs.package.outputs.sums }}
+        run: |
+          printf '%s\n' "${SUMS}" > "${RUNNER_TEMP}/sums.txt"
+          cat "${RUNNER_TEMP}/sums.txt"
+          test "$(grep -cE '^[0-9a-f]{64}  [A-Za-z0-9._/-]+$' "${RUNNER_TEMP}/sums.txt")" = "$(grep -c '' "${RUNNER_TEMP}/sums.txt")"
+      - name: Certify where they come from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/sums.txt
+
+  trial:
+    if: ${{ inputs.what == 'trial of the attestation' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: A small text
+        run: echo "A trial of the attestation, run ${GITHUB_RUN_ID}. Not a part of VINCO." > "${RUNNER_TEMP}/trial.txt"
+      - name: Certify it
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/trial.txt
+      - name: Ask as a player would, and see whether the whole name of the commit is in it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "${RUNNER_TEMP}"
+          gh attestation verify trial.txt --repo "${GITHUB_REPOSITORY}" --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-package.yml"
+          gh attestation verify trial.txt --repo "${GITHUB_REPOSITORY}" --source-digest "${GITHUB_SHA}" --format json > answer.json
+          grep -o "${GITHUB_SHA}" answer.json | head -1

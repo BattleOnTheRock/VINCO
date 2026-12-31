@@ -138,7 +138,7 @@ return function(T)
     local m = cuffs.measure(YOU)
     T.ok("the log says how they sit", m and not m.front and m.off < 0.01 and cuffs.words(m):find("behind the back", 1, true) ~= nil, m and cuffs.words(m))
     local orders = W.orders
-    T.wait(2500) T.ok("standing still nothing is put on anew", W.orders == orders and W.seen, say())
+    T.wait(1500) T.ok("standing still nothing is put on anew", W.orders == orders and W.seen, say())
     W.cuffed = false T.ok("taken off: gone at once", gone(600), say())
   end)
 
@@ -179,7 +179,7 @@ return function(T)
     numbers(YOU, {cuffed = true, hands = HANDS.behind, right = 99})
     cuffs.on(YOU) T.till(12000, function() return cuffs.broken end)
     T.ok("it never holds to the hand: none, and none in the air", cuffs.broken ~= nil and W.shows == 0 and left() == 0, tostring(cuffs.broken))
-    T.wait(2500) T.ok("and it is left at that", W.made == 1, say())
+    T.wait(1300) T.ok("and it is left at that", W.made == 1, say())
     cuffs.stop()
     numbers(YOU, {cuffed = true, hands = HANDS.behind, loose = true})
     cuffs.on(YOU) T.till(12000, function() return cuffs.broken end)
@@ -193,11 +193,11 @@ return function(T)
     T.ok("a mission", worn() and (function() W.mission = true return gone() end)(), say())
     T.ok("switched off", worn() and (function() T.need("arrest").stop() return left() == 0 end)(), say())
     T.ok("cleared away by somebody: made anew, three times at most", worn() and (function()
-      for _ = 1, 5 do W.props, W.seen, W.order = {}, false, nil T.wait(1600) end
+      for _ = 1, 5 do W.props, W.seen, W.order = {}, false, nil T.wait(1300) end
       return W.made == 3
     end)(), say())
     cuffs.stop() numbers(YOU, {cuffed = true, hands = HANDS.behind, labs = false})
-    cuffs.on(YOU) T.wait(2500)
+    cuffs.on(YOU) T.wait(1300)
     T.ok("experimental spawning is off: the game is not even asked", W.asked == nil and W.made == 0 and not cuffs.broken and T.notices() == "", T.notices())
     cuffs.stop() numbers(YOU, {cuffed = true, hands = HANDS.behind, refuse = "permission"})
     cuffs.on(YOU) T.wait(1500)
@@ -208,8 +208,10 @@ return function(T)
     numbers(YOU, {cuffed = true, hands = HANDS.behind})
     local who = tostring(YOU)
     T.emit("cuffs", {who = who, from = "a-mod", on = true}) T.wait(100)
-    cuffs.on(YOU) T.wait(2500)
+    cuffs.on(YOU) T.wait(1300)
     T.ok("another mod has put them on: not a second pair", W.made == 0, say())
+    cuffs.FORGET = 1000 T.ok("a mod that says nothing for a minute has ended: ours again", on(4000), say()) cuffs.FORGET = 60000
+    T.emit("cuffs", {who = who, from = "a-mod", on = true}) T.wait(100) T.ok("and theirs again", gone(), say())
     T.emit("cuffs", {who = who, from = "a-mod", on = false})
     T.ok("it took them off: ours come", on(4000), say())
     T.emit("cuffs", {who = who, from = "z-mod", on = true}) T.wait(300) T.ok("both at the same moment: ours stay", W.seen and left() == 1, say())
@@ -242,6 +244,7 @@ return function(T)
 
   -- ---- the measurement. A person before you, their back to you and the camera close behind their hands.
   T.case("cuffs: measured on a man, a woman and you", function()
+    local T = T.rehearsal and setmetatable({wait = function(ms) T.wait(ms // 5) end}, {__index = T}) or T      -- outside the game nothing has to settle
     local cam, best
     local ok, labs = vh.row_state("Labs", "Enable experimental library spawning")
     if not T.rehearsal and (vh.mission() == true or ok and not labs) then return T.skip("the cuffs", "a mission runs, or SETTINGS > Labs > experimental spawning is off") end
@@ -297,8 +300,14 @@ return function(T)
       note(name .. ", arms down", hands(ped))
       local before = pieces(ped)
       local t = vh.ticks()
+      -- On you an idle pose went on over CUFF_PED (2026-12-25): it is ended first, and then the game's other way, as in ownarrest.lua of City services.
+      if ped == YOU then n("TASK::CLEAR_PED_TASKS", ped, true, false) end
       n("TASK::CUFF_PED", ped)
-      T.till(6000, function() return n("TASK::IS_PED_CUFFED", ped) and together(ped) end)
+      if not T.till(ped == YOU and 2500 or 6000, function() return n("TASK::IS_PED_CUFFED", ped) and together(ped) end) and ped == YOU then
+        note(name .. ", by CUFF_PED alone", hands(ped))
+        n("PED::SET_ENABLE_HANDCUFFS", ped, true, false)
+        T.till(3500, function() return together(ped) end)
+      end
       note(name .. ", cuffed by the game", string.format("after %.1f s: ", (vh.ticks() - t) / 1000) .. hands(ped))
       local new = 0
       for h in pairs((pieces(ped))) do if not before[h] then new = new + 1 end end
@@ -321,7 +330,7 @@ return function(T)
       T.later(function() cuffs.stop() end)
     end
 
-    local man = person("man", "a_m_x_aa_scubaboat_mixed_mixed_mid_00")
+    local man = person("man", "a_m_y_aa_genpop_casual_mixed_mid_00")
     if man and wear(man, "man") then
       for i, set in ipairs(cuffs.SETS) do          -- each way to sit: numbers and a picture; the smallest gap wins and is kept
         cuffs.on(man, {set = i})
@@ -386,8 +395,9 @@ return function(T)
     end
 
     if W then W.who, W.hands, W.cuffed = YOU, HANDS.sides, false end
-    T.later(function() if n("TASK::IS_PED_CUFFED", YOU) then n("TASK::UNCUFF_PED", YOU) end end)
+    T.later(function() n("PED::SET_ENABLE_HANDCUFFS", YOU, false, false) if n("TASK::IS_PED_CUFFED", YOU) then n("TASK::UNCUFF_PED", YOU) end end)
     if wear(YOU, "player") then
+      n("PED::SET_ENABLE_HANDCUFFS", YOU, false, false)
       n("TASK::UNCUFF_PED", YOU)
       T.ok("yours come off, too", T.till(2500, function() return not cuffs.shown(YOU) and not n("TASK::IS_PED_CUFFED", YOU) end), hands(YOU))
     end

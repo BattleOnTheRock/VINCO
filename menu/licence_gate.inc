@@ -50,7 +50,8 @@ public:
         const auto ini = vhlaunch::readIni();
         const auto it = ini.find("lang");
         const int lang = it == ini.end() ? -1 : vhlang::fromCode(it->second);
-        s_.lang = lang < 0 ? languageOf(GetUserDefaultUILanguage()) : lang;
+        s_.lang = lang < 0 ? vhtongues::ofWindows() : lang;
+        s_.tongues = vhtongues::choicesNow();
         s_.calm = vhlaunch::number(ini, "calm", 0, 0, 1) == 1;
         s_.version = std::string(vhcompat::kVersion).substr(0, std::string(vhcompat::kVersion).rfind('.'));
         const Kept kept = fromIni(vhlaunchfiles::readIni(vhlaunch::besideMenu(L"VINCO_Licence.ini")));
@@ -81,7 +82,7 @@ public:
 
         overlaySetMouseMode(true);  // again each round: the overlay drops the wish whenever the game loses the focus
         Input in;
-        in.mouse = overlayMousePosition(&in.mx, &in.my);
+        in.mouse = overlayMousePosition(&in.mx, &in.my), in.arrow = vhlaunch::systemArrow();
         in.click = edge[M_CLICK], in.held = down[M_CLICK] && front, in.enter = edge[M_ENTER], in.space = edge[M_SPACE], in.esc = edge[M_ESC], in.left = edge[M_LEFT], in.right = edge[M_RIGHT];
         in.up = edge[M_UP], in.down = edge[M_DOWN], in.pageUp = edge[M_PAGEUP], in.pageDown = edge[M_PAGEDOWN], in.home = edge[M_HOME], in.end = edge[M_END];
         wheel_ += overlayTakeMouseWheel();
@@ -139,7 +140,7 @@ private:
     }
     void readTexts() {
         dict_.clear();
-        if (s_.lang != ui::EN) vhlang::loadFile(vhlaunch::besideMenu(L"lang") / (std::string(vhlang::kCode[s_.lang]) + ".txt"), dict_);
+        vhlang::loadWords(dataFolder(), s_.lang, dict_);
         s_.dict = &dict_;
     }
     void show() {
@@ -170,7 +171,7 @@ private:
         logTo("%s %s %s at %llu ms, VINCO_Licence.ini %s", kName, kVersion, accepted ? "accepted" : "not accepted", vhlaunch::since(), ok ? "written" : "NOT written");
         if (!accepted) return;
         if (!ok) showNotification(ui::T(s_, kNotKept));  // the yes counts for this start all the same
-        if (picked_) vhlaunch::changeIni({{"lang", vhlang::kCode[s_.lang]}});  // chosen here: not asked for a second time
+        if (picked_) vhlaunch::changeIni({{"lang", vhlang::codeOf(s_.lang)}});  // chosen here: not asked for a second time
     }
 
     Gate gate_;

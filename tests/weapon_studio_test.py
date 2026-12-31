@@ -38,6 +38,9 @@ assert "g_labsEnabled) { g_status = \"Parts from any weapon are a Lab" in code, 
 assert "return g_labsEnabled && g_camMode == CAM_OFF;" in code, "the weapon camera is a Lab and leaves Freecam alone"
 # The inventory is walked on a new weapon and after a fitting only, never while drawing.
 assert code.count("walkGun();") == 2 and "walkGun" not in code[code.index("void drawTop()"):], "the inventory is read too often"
+# A part that ends on a weapon which is put away by then is still noted for that weapon: UNDO has to know of it when the weapon comes back.
+assert "if (g_run.weapon != g_weapon) return noteLeftGun();" in code and "vhports::readGun(g_run.weapon, &gun, &why)" in code, "a part fitted to a weapon that was put away is in nobody's list"
+assert "noteChangeOf(g_run.weapon, GAME, j.slot, j.kind, g_run.before, g_run.beforeName, is," in code
 # NUM 2 is the menu's "down": the saved builds listen to the number row.
 assert "keyDownRaw('1' + i)" in code and "VK_NUMPAD1" not in code
 

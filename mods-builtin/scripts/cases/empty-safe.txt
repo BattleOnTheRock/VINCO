@@ -38,7 +38,6 @@ search bar
 talk marta at bar
   That is Nico's jacket! I knew it. Go and tell him I want my money back. After that you get your share.
   - I will talk to him. -> nico
-  - Who wore his jacket if he was not here? -> nervous, if jacket
 
 [nico]
 talk nico at home
@@ -87,7 +86,8 @@ talk marta at bar
 talk marta at bar
   Well? Did Nico say where my money is?
   - Your brother wore the jacket. I saw you both. -> choice, if handover
-  - Nico was across town, and you raised the insurance. -> choice, if jacket, if policy
+  - Nico was across town, and you raised the insurance. -> choice, if receipt, if policy
+  - Not yet. I look where he had his coffee. -> gas, if not receipt
   - I found nothing that helps you. -> cold
 
 [choice]

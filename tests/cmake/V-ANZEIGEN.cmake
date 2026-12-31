@@ -1,2 +1,11 @@
 # The six later widgets and the hit marker (menu/more_widgets_core.h)
 vinco_test(morewidgetstest SOURCES tests/morewidgetstest.cpp ARGS ${S})
+# What the new skin of the displays writes and moves with (menu/widget_base.h)
+vinco_test(widgetbasetest SOURCES tests/widgetbasetest.cpp)
+# A word beside a value, in English, German and Spanish (menu/widget_words.h)
+vinco_test(widgetwordstest SOURCES tests/widgetwordstest.cpp ARGS ${S})
+# What a frame of the displays costs while the menu is closed: questions to the game, and frames that are drawn anew with nothing moving.
+if(TARGET VINCO)
+  vinco_test(hudframetest SOURCES tests/hudframetest.cpp ARGS $<TARGET_FILE:pagerender> $<TARGET_FILE:VINCO> @WORK@)
+  add_dependencies(hudframetest pagerender VINCO)
+endif()

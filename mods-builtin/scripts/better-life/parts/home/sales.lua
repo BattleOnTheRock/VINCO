@@ -36,7 +36,7 @@ return function(vh, A)
     s.days, s.cond, s.tried, s.limit = 3, cond, nil, math.floor(s.offer * (1 + math.random() * 0.06))
     keep()
     A.badge()
-    A.letter("an offer for your home", A.short(h) .. ": " .. A.money(s.offer) .. " are offered. The buyer waits three days for your answer.", "my:" .. k)
+    A.letter(A.w(h, "an offer for your home", "an offer for your property"), A.short(h) .. ": " .. A.money(s.offer) .. " are offered. The buyer waits three days for your answer.", "my:" .. k)
     A.say(A.short(h) .. " - an offer of " .. A.money(s.offer))
   end
   function X.day(k, s, h)                         -- noon; true: nothing more to do for the agency
@@ -45,7 +45,7 @@ return function(vh, A)
       s.wait = nil
       if math.random(100) <= 20 then
         s.offer, s.cond = nil, nil
-        A.letter("the bank said no", A.short(h) .. ": the buyer did not get the loan. The home is still for sale.", "my:" .. k)
+        A.letter("the bank said no", A.w(h, A.short(h) .. ": the buyer did not get the loan. The home is still for sale.", A.short(h) .. ": the buyer did not get the loan. It is still for sale."), "my:" .. k)
       else
         s.cond, s.days = nil, 2
         A.letter("the bank said yes", A.short(h) .. ": the buyer has the money. Confirm the sale in the app within two days.", "my:" .. k)
@@ -55,6 +55,11 @@ return function(vh, A)
     if not s.own or s.offer then return false end
     if s.visit then
       if S.day() <= s.visit.day then return true end
+      if S.engaged() == "custody" or S.engaged() == "hospital" then      -- in a cell, or in a bed: they come a day later
+        s.visit.day = S.day() + 1
+        S.date("buyer-" .. k, "Buyer: " .. s.visit.name, s.visit.day, s.visit.hour, h)
+        return true
+      end
       S.undate("buyer-" .. k)
       if math.random(100) <= 50 then X.offer(k, 0.85) else
         A.say(s.visit.name .. " stood at a closed door and has bought something else")
@@ -102,8 +107,18 @@ return function(vh, A)
         end}
     end
     vh.after(0, function()
-      local q = H.cfg().people ~= false and A.P.stands(h, "buyer", {pose = "wait", text = "Talk to " .. name, name = name, stay = 240000, on_use = function(who) S.offer(who); talk(who) end,
-        gone = function(why) if why ~= "done" and sale[k] and sale[k].visit then X.show(k, "plain") end end})
+      local at = h.land and A.grounds and A.grounds.footing(h) or nil
+      local q = H.cfg().people ~= false and (at or not h.land) and A.P.stands(h, "buyer", {at = at, pose = "wait", text = "Talk to " .. name, name = name, stay = 240000, on_use = function(who) S.offer(who); talk(who) end,
+        gone = function(why)                       -- they looked round alone (time, far, lost): an offer. Dead: none. A load or the end of the mod: they come again
+          local v = why ~= "done" and sale[k] and sale[k].visit
+          if not v then return end
+          if why == "time" or why == "far" or why == "lost" then return X.show(k, "plain") end
+          if why ~= "dead" then v.met = nil return end
+          sale[k].visit = nil
+          S.undate("buyer-" .. k)
+          keep()
+          A.say(name .. " will not buy a home any more")
+        end})
       if q then A.say(name .. " is at the door: " .. A.short(h)) else talk() end
     end)
   end
@@ -113,8 +128,8 @@ return function(vh, A)
       local v = type(s) == "table" and s.visit
       if v and not v.met and S.day() == v.day and S.hour() >= v.hour - 1 and S.hour() <= v.hour + 1 then
         local h, ped, p = A.byKey(k), A.me()
-        local at = h and p and H.door(h)
-        if at and A.flat(p, at) < 30 and math.abs(p.z - at.z) <= 10 and not S.car(ped) and S.free() then return X.meet(k, h) end
+        local at = h and p and (h.land and h or H.door(h))
+        if at and A.flat(p, at) < (h.land and 60 or 30) and math.abs(p.z - at.z) <= 10 and not S.car(ped) and S.free() then return X.meet(k, h) end
       end
     end
   end
@@ -163,5 +178,8 @@ return function(vh, A)
     S.undate("buyer-" .. H.keyOf(h))
   end
   function X.sold() return sold end
+  function X.undone(h)                            -- an older save: it was not sold after all
+    for i, r in ipairs(sold) do if r.name == A.short(h) then table.remove(sold, i); A.save("sold", sold); return end end
+  end
   return X
 end

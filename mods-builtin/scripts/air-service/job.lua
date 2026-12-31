@@ -1,15 +1,18 @@
 -- What the jobs share: ranks, the events of the part Work, booking a wage, papers, a red light, a firm of your own. The same file lies in
--- City jobs, Courier jobs, Taxi fares, Air service and Harbour jobs. Needs stage.lua (S).
+-- City jobs, Courier jobs, Taxi fares, Air service and Harbour jobs. Needs stage.lua (S) and vouch.lua; a firm (J.firm) needs receipts.lua, too.
 --   local J = load(vh.read_file("job.lua"), "=job")()(vh, S, "courier", {label = "Courier", names = {five}, opens = {five}, steps = {five}, count = fn})
 --   ranks    J.rank() 1 to 5 by the number of jobs done, J.grown(before) says what a new one opens
---   money    J.book(what, sum, kind) pays into the wallet and tells Economy; J.over{...} tells Work that a job ended
+--   money    J.book(what, sum, kind) pays into the wallet, or the account, or later, and tells Economy; J.over{...} tells Work that a job ended
 --   work     J.offers(fn) answers "job_ask" with the list of fn, J.take(fn) starts what was picked there
 --   papers   J.may("car" or "pilot" or "boat"): false and why, when a part says so. Nobody answers: everything counts as valid
+--   register J.asks{id = {what, need}} asks the register about your jobs ("may_ask", need as there), J.let(id): true, or false, why, help
 --   law      J.law(): "redlight" or "speed" once when it happens; from Traffic rules, or from the game itself when that is off
 
 return function(vh, S, ID, o)
   local J = {label = o.label}
   local function n(name, ...) return vh.native(name, ...) end
+  local V = load(vh.read_file("vouch.lua"), "=vouch")()(vh, ID)      -- bookings of the account
+  J.account = V
   local STEPS = o.steps or {0, 8, 20, 40, 70}
 
   -- ---------------------------------------------------------------- ranks
@@ -32,19 +35,46 @@ return function(vh, S, ID, o)
   end
 
   -- ---------------------------------------------------------------- money and the part Work
-  function J.book(what, sum, kind)               -- -> ok, why, the sum it was in the end
-    sum = math.max(1, math.min(5000, S.wage(math.floor(sum))))
+  local owed = vh.store.get("job_owed", {})      -- wages that neither the wallet nor the account took: {{what, sum, kind, who}}, the oldest first
+  if type(owed) ~= "table" then owed = {} end
+  local function put(what, sum, kind)
     local ok, why = vh.cash_add(sum)
-    if ok then vh.emit("income", {from = ID, what = what, sum = sum, kind = kind or "wage"}) end
+    if not ok then ok, why = V.add(sum, what) end      -- a full wallet
+    if ok then vh.emit("income", {from = ID, what = what, sum = sum, kind = kind or "wage", t = S.minute()}) end
+    return ok, why
+  end
+  function J.book(what, sum, kind)               -- -> ok, why, the sum it was in the end. Not ok: not yet, it is owed to you and paid as soon as it can be
+    sum = math.max(1, math.min(5000, S.wage(math.floor(sum))))
+    local ok, why = put(what, sum, kind)
+    if not ok then
+      if #owed >= 20 then table.remove(owed, 1) end
+      owed[#owed + 1] = {what = tostring(what), sum = sum, kind = kind, who = S.who()}
+      vh.store.set("job_owed", owed)
+      vh.log(string.format("%s: $%d not booked (%s), it is owed", ID, sum, tostring(why)))
+    end
     return ok, why, sum
   end
+  vh.every(10000, function()
+    if #owed == 0 or not S.me() or vh.paused() then return end
+    local who, at = S.who(), nil                  -- each of the two gets their own
+    for i, x in ipairs(owed) do if type(x) ~= "table" or not x.who or x.who == who then at = i break end end
+    if not at then return end
+    local e = owed[at]
+    local sum = type(e) == "table" and math.tointeger(tonumber(e.sum))
+    if sum and sum >= 1 and sum <= 5000 then
+      if not put(tostring(e.what), sum, e.kind) then return end
+      vh.notify(string.format("%s: $%d that was still owed to you is paid", o.label, sum))
+    end
+    table.remove(owed, at)
+    vh.store.set("job_owed", owed)
+  end)
   function J.over(v)                             -- {id, title, pay, good, stars, since}
     vh.emit("job_over", {from = ID, id = v.id, title = v.title, pay = v.pay or 0, good = v.good == true, stars = math.max(0, math.min(5, v.stars or (v.good and 5 or 1))),
-                         minutes = v.since and math.floor((vh.ticks() - v.since) / 60000 + 0.5) or 0})
+                         minutes = v.since and math.floor((vh.ticks() - v.since) / 60000 + 0.5) or 0, why = type(v.why) == "string" and v.why or nil})
   end
   function J.offers(fn)
     vh.on("job_ask", function()
-      if vh.has("mission") and vh.mission() then return end
+      if vh.has("mission") and vh.mission() ~= false then return end      -- nil: it cannot be told
       for i, v in ipairs(fn() or {}) do
         if i > 3 then break end
         v.from, v.rank, v.ranks = ID, J.rank(), o.names
@@ -73,6 +103,27 @@ return function(vh, S, ID, o)
       if eco.kind == kind and eco.allowed == false then return false, "You have no licence for this" end
     end
     return true
+  end
+
+  -- ---------------------------------------------------------------- what your register says about a job
+  -- Asked every 20 seconds and as soon as something in it changes, so the answer is there when it is needed. An answer older than 45
+  -- seconds counts for nothing: nobody keeps a register any more, and then everything is allowed.
+  local jobs, answers = nil, {}
+  local function askAll() for id, q in pairs(jobs) do vh.emit("may_ask", {id = ID .. "." .. id, from = ID, what = q.what, need = q.need}) end end
+  function J.asks(list)
+    jobs = list
+    vh.on("may", function(_, v)
+      local id = type(v) == "table" and type(v.id) == "string" and v.id:sub(1, #ID + 1) == ID .. "." and v.id:sub(#ID + 2)
+      if id and jobs[id] then answers[id] = {ok = v.ok ~= false, why = type(v.why) == "string" and v.why or "Your register says no", help = type(v.help) == "string" and v.help or nil, at = vh.ticks()} end
+    end)
+    vh.on("register_changed", function() vh.after(300, askAll) end)
+    vh.every(20000, function() if not vh.paused() then askAll() end end)
+    vh.after(1500, askAll)
+  end
+  function J.let(id)
+    local a = answers[id]
+    if not a or a.ok or vh.ticks() - a.at > 45000 then return true end
+    return false, a.why, a.help
   end
 
   -- ---------------------------------------------------------------- the law at the wheel, for those who sit beside you
@@ -118,7 +169,7 @@ return function(vh, S, ID, o)
   end
   -- A place stands on a map, often in the middle of a building: the road beside it, when there is one within MOST metres.
   function J.kerb(p, side, most)
-    local s, h = vh.road_near({x = p.x, y = p.y, z = p.z})
+    local s, h = vh.road_near({x = p.x, y = p.y, z = p.z}, most or 80)      -- the game alone looks about 50 m far
     if not s or S.far(p, s) > (most or 80) then return {x = p.x, y = p.y, z = p.z}, false, 0 end
     local r = math.rad(h or 0)
     return {x = s.x + math.cos(r) * side, y = s.y + math.sin(r) * side, z = s.z}, true, r
@@ -151,16 +202,23 @@ return function(vh, S, ID, o)
     local function say(text) vh.notify(f.title .. ": " .. text) end
     local function spend(sum, what)
       local ok, why
-      if (sum > 20000 or (vh.cash() or 0) < sum) and vh.has("bank_take") then ok, why = vh.bank_take(sum) else ok, why = vh.cash_take(sum) end
-      if ok then vh.emit("expense", {from = ID, what = what, sum = sum, kind = "invest"}) else say("not paid - " .. tostring(why)) end
+      if (sum > 20000 or (vh.cash() or 0) < sum) and vh.has("bank_take") then ok, why = V.take(sum, what) else ok, why = vh.cash_take(sum) end
+      if ok then vh.emit("expense", {from = ID, what = what, sum = sum, kind = "invest", t = S.minute()}) else say("not paid - " .. tostring(why)) end
       return ok
     end
+    local receipts = load(vh.read_file("receipts.lua"), "=receipts")()(vh, ID, S, {      -- an older save gives the money back
+      firm = {has = function() return my.open end, undo = function() my.open, my.by, my.till = false, nil, 0; save() end},
+      driver = {has = function() return my.drivers > 0 end, undo = function() my.drivers = math.max(0, my.drivers - 1); save() end},
+    })
+    F.receipts = receipts
     local function most() return type(f.most) == "function" and f.most() or f.most end
     function F.open()
       if my.open then return say("it is yours already") end
       if not f.may() then return say("you need rank 4 for this") end
       local double = by()
-      if not spend(F.price(), "a trade licence") then return end
+      local sum = F.price()
+      if not spend(sum, "a trade licence") then return end
+      receipts.bought("firm", sum, f.title)
       my.open, my.day, my.by = true, S.day(), double
       save()
       vh.emit("mail", {from = ID, sender = "Trade office", subject = "your trade licence", text = "Your firm may take orders from today. Hire a driver on the page of the mod or in your contacts."})
@@ -170,7 +228,9 @@ return function(vh, S, ID, o)
     function F.hire()
       if not my.open then return say("open the firm first") end
       if my.drivers >= most() then return say("there is no room for another driver") end
-      if not spend(F.hiring(), "a driver hired") then return end
+      local sum = F.hiring()
+      if not spend(sum, "a driver hired") then return end
+      receipts.bought("driver", sum, "A driver, " .. f.title)
       my.drivers = my.drivers + 1
       save()
       say("a driver starts today")
@@ -210,8 +270,8 @@ return function(vh, S, ID, o)
       if my.till < 1 then return say("there is nothing to fetch") end
       local sum = my.till                        -- no S.wage here: BY is the balance of a firm
       local ok, why
-      if sum > 5000 and vh.has("bank_add") then ok, why = vh.bank_add(sum) else sum = math.min(5000, sum); ok, why = vh.cash_add(sum) end
-      if ok then vh.emit("income", {from = ID, what = "takings of " .. f.title, sum = sum, kind = "shop"}) end
+      if sum <= 5000 and (vh.cash() or 0) + sum <= 20000 then ok, why = vh.cash_add(sum) else ok, why = V.add(sum, "takings of " .. f.title) end
+      if ok then vh.emit("income", {from = ID, what = "takings of " .. f.title, sum = sum, kind = "shop", t = S.minute()}) end
       if not ok then return say("not paid - " .. tostring(why)) end
       my.till = math.max(0, my.till - sum)
       save()

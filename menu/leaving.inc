@@ -55,6 +55,7 @@ std::vector<vinco::Left> heldNow() {
     if (vinco::people::guards::kHealth[std::clamp(g_guardHealth, 0, static_cast<int>(std::size(vinco::people::guards::kHealth)) - 1)].invincible)
         for (const Ped& p : g_guards) add(p).whole = true;  // the next menu does not know them as guards
     for (const vinco::Left& l : g_modsHeld.all()) all.push_back(l);
+    vhwhole::heldBy(all);
 #if VINCO_RELEASE_TEST
     vhrt::heldBy(all, g_lastYou);
 #endif
@@ -86,15 +87,28 @@ struct LastGuards : NextGuards {
 bool g_whatWasHeldIsLeft = false;  // the script died and vincoStop comes later: given back once
 void leaveWhatIsHeld() {
     if (std::exchange(g_whatWasHeldIsLeft, true)) return;
+    // The two density getters read a number that this menu keeps up to date: back to the game's own (memory only, no native), or the number
+    // stands still from now on and the menu that comes next takes it for the game's.
+    for (int i = 0; i < 2; ++i) vhgs::densityUnpatch(i);
+    vhgs::scaleStreets({1.f, 1.f, 1.f, 1.f});
+    if (!g_gameOutOfReach) vinco::weather::lendBack();  // the sky of the snow
     // The picture, the pace of the world and the wheel.
     if (vinco::viewing::freeCameraHandle() >= 0 || vinco::viewing::wideViewHandle() >= 0 || host::cameraTaken()) g_gameOutOfReach ? vinco::leftbehind::leaveCamera() : gamesOwnCamera();
-    if (g_wish.clock.pace > 0 || g_modsHeld.otherPace()) g_gameOutOfReach ? vinco::leftbehind::leaveTime() : MISC::SET_TIME_SCALE(1.f);
-    if (!g_gameOutOfReach) vinco::autodrive::stop(nullptr);
+    if (g_wish.clock.pace > 0 || g_modsHeld.otherPace() || vinco::viewing::worldPaced()) g_gameOutOfReach ? vinco::leftbehind::leaveTime() : MISC::SET_TIME_SCALE(1.f);
+    if (const int before = vhx::g_sunset.before()) {
+        if (g_gameOutOfReach) vinco::leftbehind::leaveClock(before, vhx::g_sunset.ours());
+        else if (CLOCK::GET_MILLISECONDS_PER_GAME_MINUTE() == vhx::g_sunset.ours()) CLOCK::_SET_MILLISECONDS_PER_GAME_MINUTE(before);
+        vhx::g_sunset.forget();
+    }
+    if (const Vehicle car = vhx::drivesOwnWay(); car.valid()) g_gameOutOfReach ? vinco::leftbehind::leavePower(car) : ownPower(car);
+    if (!g_gameOutOfReach) vinco::autodrive::stop(nullptr), vhx::driveLamps(true);
     vinco::autodrive::Held drive = vinco::autodrive::held();  // also after the stop: in the game's pause it could not be taken back
 #if VINCO_RELEASE_TEST
     if (!drive.you.valid() && vhrt::g_on) drive.you = g_lastYou;  // its scenes let the game drive you, in cars of their own
 #endif
     if (drive.you.valid()) vinco::leftbehind::leaveDrive(drive.you, drive.car);
+    if (!g_gameOutOfReach) vstudio::unpaidOffNow();  // else its note stays for the next menu
+    vhback::g_hold.giveBack(), vhwhole::letGo();  // you, on the way back to where you saved
 
     const MenuGuards next;
     LastGuards last;

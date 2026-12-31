@@ -1,5 +1,6 @@
 // Your own radio (2026-12-24, asked for), the game's side: the rows, the keys, what goes on in the game, and what the widget shows.
-// Included by menu.cpp after phone.inc. In testing: not one second of it has been heard in the game yet.
+// Included by menu.cpp after phone.inc. In testing: the test runs of 2026-12-25 and 26 measured that it plays in the game, holds its place and
+// ends; nobody has listened to it there yet.
 //
 //   My own songs          files from a folder of yours: features/radio_play.h reads and plays them, on threads of its own
 //   What plays on this PC Spotify, a browser with YouTube, any player that you have started: features/radio_apps.h presses its media
@@ -20,7 +21,9 @@ int g_order = 0;      // shuffle, by name
 int g_blend = 2, g_announce = 0;
 int g_where = 0, g_outside = 0, g_talk = 0, g_breaks = 0;
 int g_games = 0;      // the game's own radio: 0 left alone, 1 off while ours plays
-int g_keys[4] = {1, 2, 3, 4};  // next, back, play or pause, station: numbers in kKeys
+int g_keys[6] = {1, 2, 3, 4, 0, 0};  // next, back, play or pause, station, louder, quieter: numbers in kKeys
+int g_pad = 0;        // the button held for the D-pad: 0 none, else in kPadHold
+constexpr int kPadHold[] = {0, VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON, VK_GAMEPAD_LEFT_SHOULDER};
 constexpr float kBlends[] = {0.f, 2.f, 4.f, 8.f};
 constexpr int kAnnounce[] = {0, 1, 3, 5};
 // Keys that no text needs and the numpad of the menu does not use. The game gets them too, nothing is held back.
@@ -28,31 +31,36 @@ constexpr int kKeys[] = {0, VK_OEM_PERIOD, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_2,
 
 // What is a name of yours and no number of a list.
 struct Kept {
-    std::string folder, station, program, programName, song;
+    std::string folder, station, program, programName;
+    vr::Places places;     // the song and the second of each station
     bool gameOff = false;  // the game's radio was switched off by us and not yet given back
 };
 Kept g_keep;
 KeptFile g_keepFile;
 void keep() {
-    std::string ini = "# VINCO, your own radio: your folder, the station, the program and the song to go on with\n";
+    std::string ini = "# VINCO, your own radio: your folder, the station, the program, and the song and second each station goes on with\n";
     const auto entry = [&](const char* key, const std::string& value) { if (!value.empty()) ini += std::string(key) + "=" + value + "\n"; };
-    entry("folder", g_keep.folder), entry("station", g_keep.station), entry("song", g_keep.song);
+    entry("folder", g_keep.folder), entry("station", g_keep.station);
     entry("program", g_keep.program), entry("program_name", g_keep.programName), entry("games_radio", g_keep.gameOff ? "off" : "");
+    ini += g_keep.places.text();
     g_keepFile.write(menuFile(L"VINCO_Radio.ini"), ini);
 }
 void readKept() {
-    g_keepFile.read(menuFile(L"VINCO_Radio.ini"), [](std::string_view l) {
+    std::string song;  // as versions before the places wrote it: the one of the station
+    g_keepFile.read(menuFile(L"VINCO_Radio.ini"), [&song](std::string_view l) {
         const size_t eq = l.find('=');
         if (eq == std::string_view::npos || l.size() > 1000) return;
         const std::string_view key = l.substr(0, eq);
         const std::string value(l.substr(eq + 1));
         if (key == "folder") g_keep.folder = value;
         else if (key == "station") g_keep.station = vr::cleanName(value);
-        else if (key == "song") g_keep.song = value;  // only ever compared with what lies in the folder
+        else if (key == "song") song = value;
+        else if (key == "place") g_keep.places.read(value);  // only ever compared with what lies in the folder
         else if (key == "program") g_keep.program = value;
         else if (key == "program_name") g_keep.programName = vr::cleanName(value, 40);
         else if (key == "games_radio") g_keep.gameOff = value == "off";
     });
+    if (!song.empty() && !g_keep.places.of(g_keep.station)) g_keep.places.put(g_keep.station, song, 0.0);
 }
 
 void toLog(const std::string& s) { logLine(("VINCO: " + s).c_str()); }
@@ -78,13 +86,13 @@ vr::Moment moment(bool& seated) {
     vr::Moment m;
     m.front = gameInFront();
     seated = false;
-    const Ped p = me();
+    const Ped p = vhgs::meNow();
     if (!p.valid()) return m;
     if (DLC::GET_IS_LOADING_SCREEN_ACTIVE() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return m.where = vr::Where::loading, m;
     if (ENTITY::IS_ENTITY_DEAD(p)) return m.where = vr::Where::dead, m;
     if (PLAYER::IS_PLAYER_BEING_ARRESTED(p, TRUE)) return m.where = vr::Where::arrested, m;
-    seated = vhgs::seated();
-    if (seated) g_car = myVehicle();
+    seated = vhgs::seatedNow();
+    if (seated) g_car = vhgs::carNow();
     if (vhgs::worldStands() && !g_open) return m.where = vr::Where::paused, m;  // our own menu may stop the world too: you want to hear what you set
     if (!vhgs::playing() && !vhgs::onlyFilmed()) return m.where = vhgs::sceneRuns() ? vr::Where::scene : vr::Where::loading, m;
     m.where = seated || settingUp() ? vr::Where::inVehicle : vr::Where::onFoot;
@@ -144,6 +152,16 @@ void gamesRadioTick(bool ours, bool seated, ULONGLONG t) {
     }
 }
 
+// ---- where it goes on ---------------------------------------------------------------------------------------------------------------------
+// Told five times a second in memory; the file is written when a song begins, when it goes quiet or off, and else once a minute.
+void remember(const vr::Now& n, bool write) {
+    static ULONGLONG wrote = 0;
+    const ULONGLONG t = GetTickCount64();
+    if (n.doing != vr::Doing::playing || n.spoken || n.song.empty()) return;
+    if (g_keep.station.empty()) g_keep.station = n.station;  // never chosen: the first one is yours now
+    if (g_keep.places.put(n.station, n.song, n.at) || write || t - wrote > 60000) wrote = t, keep();
+}
+
 // ---- lists that change --------------------------------------------------------------------------------------------------------------------
 std::vector<std::string> g_stations, g_programIds;
 std::vector<std::string> g_stationTexts{"-"}, g_programTexts{"The current one"};
@@ -174,7 +192,7 @@ void programsAre(const std::vector<vr::App>& all) {
 }
 void chooseStation(int i) {
     if (i < 0 || i >= static_cast<int>(g_stations.size())) return;
-    g_station = i, g_keep.station = g_stations[static_cast<size_t>(i)], g_keep.song.clear(), g_stands = false, g_again = true;
+    g_station = i, g_keep.station = g_stations[static_cast<size_t>(i)], g_stands = false, g_again = true;
     keep();
 }
 void chooseProgram(int i) {
@@ -184,7 +202,7 @@ void chooseProgram(int i) {
 }
 
 // ---- what you press ----------------------------------------------------------------------------------------------------------------------
-enum Go { NEXT, BACK, PAUSE, STATION };
+enum Go { NEXT, BACK, PAUSE, STATION, LOUDER, QUIETER };
 void go(int what) {
     if (!g_on) {
         if (what == PAUSE) g_on = true, g_stands = false;
@@ -192,6 +210,11 @@ void go(int what) {
         return;
     }
     g_again = true;
+    if (what == LOUDER || what == QUIETER) {
+        if (g_source == 1) return notify("A program on this PC keeps the volume you gave it there");
+        g_volume = std::clamp(g_volume + (what == LOUDER ? 1 : -1), 0, 9);
+        return notify("Your own radio: volume " + std::to_string(10 * (g_volume + 1)) + " %");
+    }
     if (g_source == 1) {
         if (what == STATION) chooseProgram((g_program + 1) % static_cast<int>((std::max)(size_t{1}, g_programIds.size())));
         else if (what == PAUSE) programs().toggle();
@@ -204,13 +227,22 @@ void go(int what) {
     player().step(what == NEXT ? 1 : -1);
 }
 void keysTick() {
-    static bool was[4] = {};
+    static bool was[10] = {};
     const bool may = g_on && !g_open && !g_arrange && vhphoneui::g_mode != 2 && vhpanels::g_notes.takes() == 0 && !vhgs::screen();
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 6; ++i) {
         const int vk = kKeys[static_cast<size_t>(std::clamp(g_keys[i], 0, static_cast<int>(std::size(kKeys)) - 1))];
         const bool down = may && vk && keyHeld(vk);
         if (down && !was[i]) go(i);
         was[i] = down || (vk && was[i] && keyDownRaw(vk));  // held while the menu closed: no press
+    }
+    // On a pad: one button held, the D-pad does the rest. The right bumper is not among them, with it the D-pad opens the menu.
+    constexpr struct { int vk, go; } kPad[] = {{VK_GAMEPAD_DPAD_RIGHT, NEXT}, {VK_GAMEPAD_DPAD_LEFT, BACK}, {VK_GAMEPAD_DPAD_UP, LOUDER}, {VK_GAMEPAD_DPAD_DOWN, QUIETER}};
+    const int hold = kPadHold[static_cast<size_t>(std::clamp(g_pad, 0, static_cast<int>(std::size(kPadHold)) - 1))];
+    const bool held = may && hold && keyHeld(hold) && !keyHeld(VK_GAMEPAD_RIGHT_SHOULDER);
+    for (int i = 0; i < 4; ++i) {
+        const bool down = hold && keyHeld(kPad[i].vk);
+        if (held && down && !was[6 + i]) go(kPad[i].go);
+        was[6 + i] = down;  // the D-pad was down before the other button: no press
     }
 }
 
@@ -226,7 +258,7 @@ void openFolder() {
     std::error_code ec;
     if (g_from == 0 && !at.empty()) std::filesystem::create_directories(at, ec);
     if (at.empty() || !std::filesystem::is_directory(at, ec)) return notify("The folder is not there.");
-    vr::showFolder(vhfolders::plain(at));
+    vhfolders::showFolder(at);
 }
 // The path you copied in Explorer ("Copy as path" puts it in quotes).
 void folderFromClipboard() {
@@ -247,7 +279,7 @@ void folderFromClipboard() {
     if (text.empty() || text.find_first_of(L"\r\n") != std::wstring::npos || !at.is_absolute() || !std::filesystem::is_directory(at, ec))
         return notify("There is no folder in the clipboard. In Explorer: right click on your folder, Copy as path, then press this row again.");
     if (!vr::onThisComputer(at)) return notify(vr::kNotHere);
-    g_keep.folder = textcore::fromWide(at.lexically_normal().native()), g_keep.song.clear(), g_from = 2;
+    g_keep.folder = textcore::fromWide(at.lexically_normal().native()), g_from = 2;
     keep();
     notify("Your radio takes its songs from that folder now");
 }
@@ -281,7 +313,7 @@ void page() {
         "started yourself. VINC\xC3\x98 only controls that program: it shows the title, presses its media keys and moves its slider in the volume mixer of "
         "Windows with the game. No login, no account, no internet access, and nothing is recorded or saved. In testing."));
     rows.push_back(oneOf("Radio: station", &g_station, g_stationTexts, chooseStation).explain(
-        "Each folder in your songs folder is a station, songs beside them are the first one. In testing."));
+        "Each folder in your songs folder is a station, songs beside them are the first one. A station goes on where you left it. In testing."));
     rows.push_back(oneOf("Radio: program on this PC", &g_program, g_programTexts, chooseProgram).explain(
         "Which program is followed. They appear here as soon as they play something. The current one: the one the media keys of your "
         "keyboard would reach. In testing."));
@@ -331,12 +363,15 @@ void page() {
     widget.stands.page = MISC_P, widget.stands.caption = "Radio widget";
     rows.push_back(std::move(widget));
     rows.push_back(headline("Keys"));
-    static const char* const kRows[4] = {"Radio key: next", "Radio key: back", "Radio key: play or pause", "Radio key: station"};
+    static const char* const kRows[6] = {"Radio key: next", "Radio key: back", "Radio key: play or pause", "Radio key: station", "Radio key: louder", "Radio key: quieter"};
     const auto texts = keyTexts();
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 6; ++i)
         rows.push_back(oneOf(kRows[i], &g_keys[i], texts).explain(
             "Works while your radio is on and the menu is closed. The game gets the key as well: choose one it does not use. The media keys reach "
             "a program on this PC by themselves, so choose them for your own songs only. In testing."));
+    rows.push_back(oneOf("Radio on the pad", &g_pad, {"Off", "R3 + D-pad", "LB / L1 + D-pad"}).explain(
+        "Hold the button (R3 is the right stick, pressed in) and press the D-pad: right next, left back, up louder, down quieter. While your radio is on and the menu is closed. The game "
+        "gets both buttons as well. In testing."));
 }
 void rows() {
     if (g_book.sheets[RADIO_P].rows.empty()) page();
@@ -395,7 +430,7 @@ bool mayBegin(ULONGLONG t) {  // it ended by a fault: twice more, not at once
     return ++g_begun.times, g_begun.at = t, g_begun.list = ~0u, true;
 }
 void quiet() {  // everything of the radio is closed and given back
-    if (g_ranSource == 0) player().stop(0);
+    if (g_ranSource == 0) remember(player().now(), true), player().stop(0);
     if (g_ranSource == 1) programs().stop(0);
     g_ranSource = -1, g_begun = {};
     vhgs::g_ra = {};
@@ -403,12 +438,14 @@ void quiet() {  // everything of the radio is closed and given back
 }
 vr::Wish wishNow() {
     vr::Wish w;
-    w.folder = folder(), w.ownName = say("My songs"), w.station = g_keep.station, w.song = g_keep.song;
+    w.folder = folder(), w.ownName = say("My songs"), w.station = g_keep.station;
+    const vr::Places::Place* const left = g_keep.places.of(w.station);
+    if (left) w.song = left->song, w.from = left->at;
     w.shuffle = g_order == 0, w.blend = kBlends[static_cast<size_t>(std::clamp(g_blend, 0, 3))], w.announce = kAnnounce[static_cast<size_t>(std::clamp(g_announce, 0, 3))];
     w.volume = vr::earVolume(10 * (std::clamp(g_volume, 0, 9) + 1));
     return w;
 }
-bool sameWish(const vr::Wish& a, const vr::Wish& b) {  // the song is only the one to begin with
+bool sameWish(const vr::Wish& a, const vr::Wish& b) {  // the song and its second are only what to begin with
     return a.folder == b.folder && a.ownName == b.ownName && a.station == b.station && a.shuffle == b.shuffle && a.blend == b.blend && a.announce == b.announce && a.volume == b.volume;
 }
 void tick() {
@@ -446,7 +483,8 @@ void tick() {
         player().aim(mix);
         const vr::Now now = player().now();
         if (now.folders && now.folders != g_begun.list) g_begun.list = now.folders, stationsAre(player().stations());
-        if (now.doing == vr::Doing::playing && !now.spoken && !now.song.empty() && now.song != g_keep.song) g_keep.song = now.song, keep();
+        static bool ran = false;
+        remember(now, std::exchange(ran, mix.run) && !mix.run);
         showSongs(now, m, mix);
         ours = now.doing == vr::Doing::playing && mix.run && mix.level > 0.f;
         w.card.look(w.title.empty() || !mix.run ? w.card.of : now.station + "\n" + std::to_string(now.number), t);  // a song that begins in a break shows when it is heard
@@ -466,6 +504,7 @@ void tick() {
 }
 void shutdown() {
     if (g_keep.gameOff && !g_gameOutOfReach && gamesRadioKnown()) gamesRadio(true), g_keep.gameOff = false, keep();
+    if (g_ranSource == 0) remember(player().now(), true);
     const bool songs = player().stop(400), volumes = programs().stop(1500);
     if (!songs || !volumes) logLine("VINCO: radio: it still puts things back; its code stays until then");
 }

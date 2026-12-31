@@ -3,6 +3,8 @@
 #pragma once
 #include <cstdint>
 
+#include "pieces.h"
+
 #ifdef VINCO_STUDIO_EXPORTS
 #define VS_API extern "C" __declspec(dllexport)
 #else
@@ -12,7 +14,7 @@
 // A finished picture: 32-bit BGRA, alpha premultiplied, rows from the top. Called on the module's thread, the pixels are good only during the call. Non-zero = taken.
 using VsSink = int (*)(int texture, const uint32_t* bgra, int width, int height);
 
-constexpr int kVsVersion = 2;                    // menu and module come in one package; another number does not fit
+constexpr int kVsVersion = 3;                    // menu and module come in one package; another number does not fit
 constexpr int kVsWidth = 800, kVsHeight = 440;   // fine pictures have twice as much each way
 
 VS_API int vsVersion();
@@ -27,12 +29,14 @@ VS_API int vsHas(const wchar_t* id);
 //   zoom       0.5 to 3; 1.45 fills the picture and cuts nothing off at any yaw
 //   fine       not 0: 1600 x 880
 //   paint      RRGGBB, vehicles only
-VS_API int vsTurn(VsSink sink, int texture, const wchar_t* id, float yaw, float elevation, float zoom, int fine, unsigned paint);
+//   pieces     what is fitted now (pieces.h), copied before it comes back. None: as it leaves the shop. A weapon that has pieces need not be in the index.
+//              Another set of the same model is another model for everything said here, but what both have in common is not read again.
+VS_API int vsTurn(VsSink sink, int texture, const wchar_t* id, float yaw, float elevation, float zoom, int fine, unsigned paint, const VsPiece* pieces = nullptr, int count = 0);
 // 0 nothing asked for, 1 a request waits or is worked on, 2 the sink took the picture of the last request, -1 the last request failed (vsWhy).
 VS_API int vsState();
 // The last finished picture: ms for reading the model (0 when it was in memory) and for drawing. Either may be null.
 VS_API void vsCost(float* loadMs, float* viewMs);
-// English, one line: why vsAvailable is 0 or vsState is -1. Empty when there is nothing to say. The text stays good for the next fifteen different ones.
+// English, one line: why vsAvailable is 0 or vsState is -1, or that a part on the picture is left out because what it sits on is missing. Empty when there is nothing to say. The text stays good for the next fifteen different ones.
 VS_API const char* vsWhy();
 // Call it every tick until it says 1: then nothing of the module runs any more, its memory is free and the DLL can be unloaded. A vsTurn in between takes it back.
 VS_API int vsRelease();

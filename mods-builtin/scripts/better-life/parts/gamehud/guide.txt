@@ -1,5 +1,6 @@
 title: Game HUD automatic
 Hides the game's own HUD while the Status display is on, and its minimap with it: the game never draws that alone.
 In a *mission* both come back by themselves: only they show the objective. Afterwards they go again.
+*Only our displays*, in testing: one switch for all of it. It looks first whether ours are on: health, stars, weapon and the way. After a *death* or an *arrest* the game's come back for a while, and as long as you hold a *key* of your choice.
 *Profiles*: a choice of its own for on foot, in a fight, at the wheel and taking pictures. Off until you switch it on.
 Everything about it is set on its own page.

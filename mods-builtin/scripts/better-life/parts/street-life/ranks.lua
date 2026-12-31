@@ -86,9 +86,14 @@ return function(H)
     if not ev.goal then
       if dist(pos(r), at) > 120 then return finish("They look for somebody else") end
       if car and S.car(r) == car then
-        local angle, far = math.random() * 2 * math.pi, 500 + math.random() * 500
-        local goal = vh.road_near({x = at.x + math.cos(angle) * far, y = at.y + math.sin(angle) * far, z = at.z})
-        if not goal or dist(goal, at) < 200 then return finish("They want to get out: no way there") end
+        local goal
+        for _ = 1, 8 do                          -- the game knows roads about 400 m around you
+          local angle, far = math.random() * 2 * math.pi, 300 + math.random() * 100
+          goal = vh.road_near({x = at.x + math.cos(angle) * far, y = at.y + math.sin(angle) * far, z = at.z})
+          if goal and dist(goal, at) >= 200 then break end
+          goal = nil
+        end
+        if not goal then return finish("They want to get out: no way there") end
         ev.goal, ev.line = goal, "Drive to the marker"
         ev.limit = math.max(150, math.floor(dist(goal, at) / 3)) + (now - ev.started) // 1000
         H.markSpot(goal, "yellow")
@@ -104,7 +109,7 @@ return function(H)
     if car and dist(at, ev.goal) < 18 and n("ENTITY::GET_ENTITY_SPEED", car) < 1.5 then
       n("TASK::TASK_LEAVE_VEHICLE", r, car, 0, nil, 0, 0)
       ev.people = {}                              -- out of the car first, then on their way
-      vh.after(4000, function() H.release(r) end)
+      H.later(4000, r)
       return done(ev.gang, "They get out without a word. " .. GANGS[ev.gang] .. " pay you", money(180, 320), 7)
     end
   end

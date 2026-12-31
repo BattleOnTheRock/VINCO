@@ -1,0 +1,10 @@
+# The riddles of this part, one file name a line, without .txt. Your own ones go into my-riddles.txt (see howto.txt): an update never overwrites that file.
+tape-1
+tape-2
+tape-3
+tape-4
+tape-5
+tape-6
+tape-7
+tape-8
+last-tape

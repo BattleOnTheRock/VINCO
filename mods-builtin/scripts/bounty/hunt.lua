@@ -19,9 +19,24 @@ return function(vh, S, H)                         -- H: cfg(), log(...), book(su
   if type(day) ~= "table" or type(day.list) ~= "table" then day = nil end
   local stats = vh.store.get("caught", {})
   stats = {alive = tonumber(stats.alive) or 0, dead = tonumber(stats.dead) or 0, earned = tonumber(stats.earned) or 0}
+  local taking = 0                                -- M.take looks for a place, until then at the latest
   local job                                       -- the one you are after: {i, t, at (where they really are), mark, circle, clues, q, state, since}
 
   local function save() vh.store.set("office", day) end
+  -- The bail office works for the court: with a crime in your register it does not send you out (Record and court or Police Supremacy
+  -- answer "may_ask" with "may"). Asked every 20 seconds and when the register changes. An answer older than 45 seconds counts for
+  -- nothing: nobody keeps a register then, and everything is allowed.
+  local may
+  local function askMay() vh.emit("may_ask", {id = "bounty.office", from = "bounty", what = "Bail office", need = {grade = 2}}) end
+  vh.on("may", function(_, v)
+    if type(v) == "table" and v.id == "bounty.office" then may = {ok = v.ok ~= false, why = type(v.why) == "string" and v.why or "Your register says no", help = type(v.help) == "string" and v.help or nil, at = vh.ticks()} end
+  end)
+  vh.on("register_changed", function() vh.after(300, askMay) end)
+  vh.every(20000, function() if not vh.paused() then askMay() end end)
+  vh.after(1500, askMay)
+  function M.barred()                             -- why the office does not take you, and what helps; nil: nothing in the way
+    if may and not may.ok and vh.ticks() - may.at <= 45000 then return may.why, may.help end
+  end
   function M.list()                               -- today's three; the day decides who, so a load brings the same ones
     local d = S.day()
     if day and day.day == d then return day.list end
@@ -45,6 +60,8 @@ return function(vh, S, H)                         -- H: cfg(), log(...), book(su
 
   local found
   vh.on("place_found", function(_, v) if type(v) == "table" and v["for"] == "bounty" and type(v.list) == "table" then found = v.list end end)
+  local KNOWN = 380                                -- the game knows its roads about 400 m around you
+  local function beside(r, deg) return (S.beside(r, nil, deg, 6.5)) end
   local function somewhere()                       -- a spot beside a road, 300 to 1500 m away; from a timer
     found = nil
     vh.emit("place_find", {["for"] = "bounty", kinds = {"food", "bar", "shop", "hotel", "parking", "sight"}, from = 350, to = 1500, most = 40})
@@ -53,15 +70,19 @@ return function(vh, S, H)                         -- H: cfg(), log(...), book(su
     if not me then return nil end
     local here = S.pos(me)
     for _ = 1, 14 do
-      local p
-      if found and #found > 0 then local f = found[math.random(#found)]; p = {x = f.x, y = f.y, z = tonumber(f.ground) or here.z}
-      else local a, d = math.random() * 6.28, 350 + math.random() * 500; p = {x = here.x + math.sin(a) * d, y = here.y + math.cos(a) * d, z = here.z} end
+      local p, real
+      if found and #found > 0 then local f = found[math.random(#found)]; p, real = {x = f.x, y = f.y, z = tonumber(f.ground) or here.z}, true
+      else local a, d = math.random() * 6.28, 300 + math.random() * 100; p = {x = here.x + math.sin(a) * d, y = here.y + math.cos(a) * d, z = here.z} end
       local r, deg = vh.road_near(p)
-      if r and S.far(r, here) > 250 and S.far(r, here) < 2000 then
-        local h = math.rad(deg or 0)
-        return {x = r.x + math.cos(h) * 6.5, y = r.y + math.sin(h) * 6.5, z = r.z}
-      end
+      if r and S.far(r, here) > 250 and S.far(r, here) < 2000 then return beside(r, deg) end
+      if real and S.far(p, here) > KNOWN then p.open = true return p end      -- its road is looked for on the way there
     end
+  end
+  local function settle()                          -- near enough to know the road at that place
+    local at = job.at
+    local r, deg = vh.road_near({x = at.x, y = at.y, z = at.z})
+    job.at = r and S.far(r, at) < 150 and beside(r, deg) or {x = at.x, y = at.y, z = at.z}
+    H.log("their road is known, %.0f m on", S.far(job.at, at))
   end
   local function circle()                          -- the marker stands somewhere within the circle, never on the spot
     local a, off = math.random() * 6.28, job.circle * 0.6
@@ -91,10 +112,16 @@ return function(vh, S, H)                         -- H: cfg(), log(...), book(su
     local t = M.list()[i]
     if not t or t.state ~= "open" then return end
     if job then if job.i == i then return end M.drop() end
-    if not S.free() then return vh.notify("Bounty: not now") end
+    if not S.free() or S.engaged() == "custody" then return vh.notify("Bounty: not now") end      -- nobody is sent out of a cell
+    local no, help = M.barred()
+    if no then return vh.notify("Bounty: the bail office does not send you out. " .. vh.translate(no) .. (help and ". " .. vh.translate(help) or "")) end
+    if vh.ticks() < taking then return end         -- the place is looked for (half a second): a second press made a second marker that stayed
+    taking = vh.ticks() + 3000
     vh.after(0, function()
       local at = somewhere()
+      taking = 0
       if not at then return vh.notify("Bounty: nobody has seen them round here. Try it elsewhere") end
+      if job then M.drop() end
       job = {i = i, t = t, at = at, circle = 120, clues = 0, state = "looking", since = vh.ticks(), asked = {}}
       t.area = S.area(at)
       save()
@@ -194,7 +221,7 @@ return function(vh, S, H)                         -- H: cfg(), log(...), book(su
   end
   function M.tick(me, now)                         -- twice a second
     if handing then
-      if not S.alive(handing.q.ped) then handing = nil
+      if not S.alive(handing.q.ped) then letGo("dead")      -- and the patrol car need not come (until 2026-12-31 nobody told it)
       elseif handing.state == "asked" and now - handing.at > 1500 or now - handing.at > 240000 then letGo("walks")
       elseif S.far(S.pos(me), S.pos(handing.q.ped)) > 200 then letGo("walks") end
     end
@@ -202,6 +229,7 @@ return function(vh, S, H)                         -- H: cfg(), log(...), book(su
     if vh.has("mission") and vh.mission() == true then return M.drop("a mission begins, the bail office waits") end
     local here = S.pos(me)
     if job.state == "looking" then
+      if job.at.open and S.far(here, job.at) < KNOWN then settle() circle() end
       local d = S.far(here, job.at)
       if d < 90 then job.near = job.near or now end
       if not job.q and d < 90 and now - (job.tryAt or -1e9) > 4000 and (d > 30 or not S.seen(job.at) or now - job.near > 15000) then
@@ -233,9 +261,10 @@ return function(vh, S, H)                         -- H: cfg(), log(...), book(su
   end
   function M.stop() letGo("walks") close("open") end
   function M.offers()                               -- for the part Work and the planner
+    local no = M.barred()
     for i, t in ipairs(M.list()) do
       if t.state == "open" then
-        vh.emit("job_offer", {from = "bounty", id = "target" .. i, title = "Bail office: " .. M.name(t), pay = S.wage(t.pay), minutes = 8, place = t.area, need = M.text(t), ok = job == nil, why = job and "You are after somebody already" or nil})
+        vh.emit("job_offer", {from = "bounty", id = "target" .. i, title = "Bail office: " .. M.name(t), pay = S.wage(t.pay), minutes = 8, place = t.area, need = M.text(t), ok = job == nil and no == nil, why = job and "You are after somebody already" or no})
       end
     end
   end

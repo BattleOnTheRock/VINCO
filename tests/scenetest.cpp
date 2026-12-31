@@ -324,6 +324,30 @@ void rules() {
     check("no room for more than there is", add({"more", 1, 0, false, false, {2, 2, 2, 2, 2, 2}, "22222222222222"}) == -1);
 }
 
+// "As before", no display "when needed", no mod that listens: nobody asks any more, and what was hidden or faint in that moment has to be
+// there again in full. In our menu everything of ours is hidden, and that is where the row is switched.
+void asBefore() {
+    for (const char* from : {"our menu", "fight"}) {
+        Run r(CALM_MODE);
+        r.go(factsOf(named("fight")), 12.f), r.go(factsOf(named(from)), 2.f);
+        const bool was = r.d.level(MONEY_) == HIDDEN && r.d.strength(MOD_DISPLAY_) < 1.f;
+        r.d.mode = AS_BEFORE;
+        r.d.allThere();
+        bool all = true, full = true;
+        for (int i = 0; i < kBuiltIn; ++i) all = all && r.d.level(i) == SHOWN, full = full && r.d.strength(i) == 1.f;
+        check(std::string("as before, switched in: ") + from + ": something was hidden", was);
+        check(std::string("as before, switched in: ") + from + ": all of it is there again", all, r.levels());
+        check(std::string("as before, switched in: ") + from + ": and in full", full);
+    }
+    Run r(CALM_MODE);
+    r.go(factsOf(named("on foot, calm")), 12.f);
+    r.go(factsOf(named("fight")), 1.2f);  // the money has gone in this moment: its level changed less than a moment ago
+    check("as before, right after a change: something was hidden", r.d.level(MONEY_) == HIDDEN, r.levels());
+    r.d.mode = AS_BEFORE;
+    r.d.allThere();
+    check("as before, right after a change: all of it is there again", r.levels() == std::string(kBuiltIn, '2'), r.levels());
+}
+
 void table() {  // Calm, everything there that can be there
     static const char* const kSay[3] = {"\xE2\x80\x93", "faint", "yes"};
     std::printf("| What |");
@@ -346,6 +370,6 @@ void table() {  // Calm, everything there that can be there
 
 int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "--table")) return table(), 0;
-    each(), sentences(), news(), panels(), kindsOfMods(), pairs(), flicker(), rules();
+    each(), sentences(), news(), panels(), kindsOfMods(), pairs(), flicker(), asBefore(), rules();
     return vtest::finish("scenetest");
 }

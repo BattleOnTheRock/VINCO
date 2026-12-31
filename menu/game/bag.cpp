@@ -192,8 +192,11 @@ int wear(int inventory, const Guid& guid, bool on, uint32_t reason) {
 }
 int count(uint32_t goods) {
     static const bool has = host::nativeExists(kCount);
-    const int inventory = has ? inventoryId() : 0;
     if (!host::me().valid() || !has) return -1;
+    // Without a number for your inventory nothing is counted: "inventory 0" would answer 0, which reads like "you have none" - and
+    // whoever tops up to five would give five more.
+    const int inventory = inventoryId();
+    if (vinco::lastCall != VINCO_CALL_DONE || !inventory) return -1;
     const int n = ask<int>(kCount, inventory, goods, 0);
     return vinco::lastCall == VINCO_CALL_DONE && n >= 0 ? n : -1;
 }

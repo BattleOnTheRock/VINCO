@@ -23,8 +23,10 @@ static_assert(int(NativeEnd::done) == VINCO_CALL_DONE && int(NativeEnd::wrongPla
 lh::NativeAnswer callNative(uint64_t id, const uint64_t* cells, int count) {
     lh::NativeAnswer answer;
     if (!nativeExists(id)) return answer.end = NativeEnd::missing, answer;  // it changes nothing, so nobody below hears of it
+    if (!vhsaves::nativeMay(id, cells, count)) return answer.end = NativeEnd::kept, answer;
     vhpeds::otherTask(id, cells, count);
     vhpeds::fleeFromCells(id, cells, count);
+    vhpeds::boardsFromCells(id, cells, count);
     if (vhpeds::handsFromCells(id, cells, count)) return answer;  // raised by ped_tasks.inc, which knows how they stay up
     uint64_t result[16] = {};
     answer.end = static_cast<NativeEnd>(vinco::hook->callNative(id, cells, count, result, &answer.fault));
@@ -52,14 +54,72 @@ lh::Model modelNamed(const std::string& name) {  // the whole name, capitals cou
     return it == g_luaModelByName.end() ? lh::Model{} : lh::Model{it->second.first, name, it->second.second};
 }
 
+void madeByMod(const Entity& made) {  // right behind rememberSpawn
+    if (!g_spawnChecks.empty() && g_spawnChecks.back().e.a == made.a && g_spawnChecks.back().e.b == made.b) g_spawnChecks.back().byMod = true;
+}
 // Waits until the thing stands there, up to 300 ticks. What was made stands in the menu's list of spawned things: the player can remove it.
 Entity create(uint64_t model, lh::ModelKind kind, Vector3 at, float heading) {
     if (!g_allowLibrarySpawn) return notify("Lua mod spawn refused: SETTINGS > Labs > experimental spawning is OFF"), Entity{};
     Entity made{};
-    const BOOL done = kind == lh::VEHICLE ? spawnVehicle(model, at, heading, &made) : kind == lh::PED ? spawnPed(model, at, heading, &made) : spawnObject(model, at, &made);
-    if (!done || !made.valid()) return {};
+    const auto ask = [&] {
+        const BOOL done = kind == lh::VEHICLE ? spawnVehicle(model, at, heading, &made) : kind == lh::PED ? spawnPed(model, at, heading, &made) : spawnObject(model, at, &made);
+        return done && made.valid();
+    };
+    // Now and then the game says "done" and gives nobody (five times in an evening of tests, 2026-12-25), and the next time it does. So it is
+    // asked once more, but only after a quick no: what is late may still come, and then two would stand there.
+    const ULONGLONG since = GetTickCount64();
+    // A model the game does not have takes the whole wait, and the menu stands still that long. Asked for again within half a minute the answer
+    // is no at once: a mod that wanted a thousand of them held everything up for minutes (2026-12-26).
+    static std::map<uint64_t, ULONGLONG> never;
+    if (const auto it = never.find(model); it != never.end()) {
+        if (since - it->second < 30000) return {};
+        never.erase(it);
+    }
+    if (!ask()) {
+        const ULONGLONG took = GetTickCount64() - since;
+        if (took > 10000) never[model] = since + took, logLine(("VINCO: lua: the game did not bring model " + std::to_string(model) + ": not asked for again for half a minute").c_str());
+        if (took > 1500) return {};
+        made = {};
+        if (!ask()) return {};
+    }
     rememberSpawn(made, kind == lh::VEHICLE ? "vehicle" : kind == lh::PED ? "ped" : "object", model);
+    madeByMod(made);
     return made;
+}
+
+// A thing without waiting (vh.ask_object): the menu goes on, and the hook answers when the model is there. VINCOHook gives up by itself.
+struct AskedThing { uint32_t ticket; uint64_t model; bool forgotten; };
+std::vector<AskedThing> g_askedThings;
+uint32_t askObject(uint64_t model, Vector3 at, std::string* why) {
+    if (!g_allowLibrarySpawn) return *why = "off", 0u;
+    const uint32_t ticket = spawnObjectStart(model, at);
+    if (!ticket) return *why = "no", 0u;
+    g_askedThings.push_back({ticket, model, false});
+    return ticket;
+}
+int askedObject(uint32_t ticket, Entity* out) {  // 1 under way, 2 there, 3 no
+    const auto it = std::find_if(g_askedThings.begin(), g_askedThings.end(), [ticket](const AskedThing& a) { return a.ticket == ticket; });
+    if (it == g_askedThings.end()) return 3;
+    const int state = asyncState(ticket, out);
+    if (state == 1) return 1;
+    const uint64_t model = it->model;
+    g_askedThings.erase(it);
+    if (state != 2 || !out->valid()) return 3;
+    rememberSpawn(*out, "object", model);
+    return madeByMod(*out), 2;
+}
+void forgetObject(uint32_t ticket) {
+    for (AskedThing& a : g_askedThings) if (a.ticket == ticket) a.forgotten = true;
+}
+void tickAskedThings() {  // what a mod asked for and did not wait for: it goes as soon as it comes
+    for (size_t i = g_askedThings.size(); i-- > 0;) {
+        if (!g_askedThings[i].forgotten) continue;
+        Entity late{};
+        const int state = asyncState(g_askedThings[i].ticket, &late);
+        if (state == 1) continue;
+        if (state == 2 && late.valid()) removeEntity(late);
+        g_askedThings.erase(g_askedThings.begin() + static_cast<std::ptrdiff_t>(i));
+    }
 }
 
 // ---- parts of a car ---------------------------------------------------------------------------------------------------------------
@@ -120,6 +180,8 @@ template <class... Cells> bool blipTold(uint64_t native, Cells... cells) {  // f
 int markerMake(Vector3 at, uint32_t style, const Entity& follow) {
     if (follow.valid() && !luaEntityAt(follow, &at)) return 0;
     if (!style) style = kWaypointStyle;
+    const bool own = style == lh::kOwnMarker;
+    if (own) style = 0x1857A152u;  // blip_style_objective
     const int id = markerCallAdd(style, at);
     if (!id) {
         static std::set<uint32_t> told;
@@ -130,8 +192,8 @@ int markerMake(Vector3 at, uint32_t style, const Entity& follow) {
         }
         return 0;
     }
-    if (LuaMarker* const old = markerOf(id)) *old = {id, follow, 0, at};  // the game took that one away and gives its number again
-    else g_luaMarkers.push_back({id, follow, 0, at});
+    if (LuaMarker* const old = markerOf(id)) *old = {id, follow, 0, at, 0, own};  // the game took that one away and gives its number again
+    else g_luaMarkers.push_back({id, follow, 0, at, 0, own});
     return id;
 }
 bool markerTo(int id, Vector3 at) {

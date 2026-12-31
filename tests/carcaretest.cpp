@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../menu/features/carcare.h"
+#include "../menu/features/part_memory.h"
 #include "../menu/game/image.h"
 #include "../menu/host.h"
 #include "../sdk/vinco/calls.h"
@@ -60,6 +61,7 @@ struct World {
     std::vector<std::string> notes;  // all that was said
     float pushed = 0;
     int pushes = 0, looks = 0, kindsAsked = 0;
+    int partReads = 0;  // how often the list of a vehicle's parts was asked for
     std::map<uint32_t, float> sizes;  // of the parts for the wheel size
     std::vector<carparts::Preset> versions;
     // by force
@@ -275,6 +277,10 @@ std::vector<std::string> namesOf(const List& list) {
 }
 void refill(const char*, const std::vector<std::string>& options, int& index) { index = std::clamp(index, 0, std::max(0, static_cast<int>(options.size()) - 1)); }
 }  // namespace svc
+vinco::partmemory::Refused g_memory;
+vinco::partmemory::Refused& wsMemory() { return g_memory; }
+void wsNoteRefused(uint64_t model, uint32_t part, bool refused) { refused ? g_memory.add(model, part) : g_memory.remove(model, part); }
+namespace ENTITY { uint64_t GET_ENTITY_MODEL(const Vehicle& v) { return g.cars[v.b].model; } }
 #define GetTickCount64() g.now
 namespace rows {
 #include "../menu/forward/K8.stance.inc"
@@ -292,6 +298,8 @@ void grip() {
     check("grip: 40 m/s, no more than that", care::pressure(3, 40, 20) == care::pressure(3, 20, 20));
     check("grip: no time, no push; a long pause, none either", care::pressure(3, 20, 0) == 0 && care::pressure(3, 20, 300) == 0 && care::pressure(3, 20, -5) == 0);
     check("grip: 100 ms at most count", about(care::pressure(3, 20, 250), 2 * 9.81f * 0.1f) && about(care::pressure(3, 20, 250), care::pressure(3, 20, 100)));
+    check("grip: less than normal takes the same way off the wheels", about(care::pressure(0.7f, 20, 20), -0.3f * 9.81f * 0.02f) && care::pressure(0.7f, 0.9f, 20) == 0);
+    check("grip: never less than half of the weight stays", care::pressure(0.4f, 20, 20) == 0 && care::pressure(0, 20, 20) == 0 && care::pressure(-3, 20, 20) == 0);
     check("grip: normal is off, a broken speed too", care::pressure(1, 20, 20) == 0 && care::pressure(3, std::numeric_limits<float>::quiet_NaN(), 20) == 0);
 
     const auto drive = [](int ticks) {
@@ -402,6 +410,29 @@ void stance() {
     check("stance: and one press on as before", step(Row::trackWidth) == 99 && !car().parts.count(care::stepPart(Row::trackWidth, Where::all, Kind::car, 1)));
     care::stanceBack(g.now);
     check("stance: nothing left to put back", g.said == "Stance: nothing changed on this vehicle", g.said);
+    // after a load the number of a car that is gone may name another one: what the old one held is not put on that
+    garage();
+    press(Row::trackWidth, 1), press(Row::trackWidth, 1);
+    car().model = kBike;
+    const auto strangers = car().parts;
+    care::stanceBack(g.now), pass(120);
+    check("stance: another model under the same number: nothing of the old car is put on it", car().parts == strangers && g.said == "Stance: nothing changed on this vehicle" &&
+                                                                                                  g.log.find("another model than the one remembered") != std::string::npos, g.said);
+    car().model = kSaloon;
+    // and after a load every number may name another vehicle, also one of the same model: what was kept goes when the loading screen has gone
+    garage();
+    press(Row::trackWidth, 1), press(Row::trackWidth, 1);
+    const auto loaded = car().parts;
+    vinco::loadCame();
+    care::stanceBack(g.now), pass(120);
+    check("stance: after a load nothing of the car of before is put on the one that has its number", car().parts == loaded && g.said == "Stance: nothing changed on this vehicle" &&
+                                                                                                         g.log.find("a load - what 1 vehicle(s) held before is forgotten") != std::string::npos, g.said + " " + g.log);
+    garage();
+    care::stance(Row::trackWidth, Where::all, 1, g.now);
+    vinco::loadCame();
+    const int readsAfterLoad = g.partReads;
+    pass(1000);
+    check("stance: a fit that was under way when the load came reads nothing back and says nothing", g.partReads == readsAfterLoad && g.said.empty() && !care::busy(), g.said);
 
     // a car that comes with a part of its own in the place
     garage();
@@ -425,6 +456,14 @@ void stance() {
     check("stance: it waits before it calls a part refused", g.said.empty(), g.said);
     pass(200);
     check("stance: a kit that refuses one end gets neither", car().parts == whole && g.said == "Ride height: this vehicle's kit has no such part", g.said);
+    garage();
+    g.refused.insert(care::stepPart(Row::height, Where::rear, Kind::car, 1));
+    care::stance(Row::height, Where::all, 1, g.now);
+    const int readsBefore = g.partReads;
+    pass(680);
+    check("stance: while it waits the parts are read ten times a second, not in every picture", g.partReads - readsBefore >= 5 && g.partReads - readsBefore <= 7 && g.said.empty(), std::to_string(g.partReads - readsBefore));
+    pass(120);
+    check("stance: and the last look still comes in time", g.said == "Ride height: this vehicle's kit has no such part", g.said);
     garage();
     g.throwsOff.insert(care::stepPart(Row::wheelWidth, Where::all, Kind::car, 1));
     care::stance(Row::wheelWidth, Where::all, 1, g.now), pass(1600);
@@ -745,6 +784,15 @@ void tyreRow() {
     check("row of the tyres: another car", shown() == "Slick", shown());
     g.sits = {}, both(600);
     check("row of the tyres: on foot it stays", shown() == "Slick", shown());
+    // What a model refused is not offered to it again, and to another model it is.
+    garage(), g.now = 1100000, g_memory = {}, know(slick, 0x40665BB5), know(road, 0x40665BB5), ++carparts::g_version, both(600);
+    g.refused.insert(slick), choose(2), both(3000);
+    check("tyres not taken: known for the model, the row keeps it for now", g_memory.holds(car().model, slick) && rows::tyreKindNames().size() == 3);
+    g.cars[kSecond.b].model = kBoat, g.sits = kSecond, both(600), g.sits = kCar, both(600);
+    check("tyres not taken: the next time in this model they are not in the row", rows::tyreKindNames() == std::vector<std::string>{"As the game made it", "Road"}, shown());
+    g_memory.forget(car().model), g.sits = kSecond, both(600), g.sits = kCar, both(600), g.refused.clear(), choose(2), both(3000);
+    check("tyres not taken: offered again when you ask for it", car().parts.count(slick) && !g_memory.count(car().model), g.said);
+    g_memory = {};
 }
 
 // The row under NUM 4 and 6: it steps by one, comes round at its ends, and fits at once.
@@ -794,7 +842,7 @@ void tyreSteps() {
     for (int n = 0; n < 60; ++n) g.said.clear(), press(1), both(3000);
     check("steps of the tyres: a kit that takes none still answers", g.said.find("kit has no such part") != std::string::npos && !rows::g_tyreKind, g.said);
     // a kind this model comes with: the first entry leaves it on, so the row must get past that one as well
-    garage(), g.now = 3000000, car().parts.insert(joaat("cmn_statmod_tyres_all_extreme_offroad"));
+    garage(), g_memory = {}, g.now = 3000000, car().parts.insert(joaat("cmn_statmod_tyres_all_extreme_offroad"));
     for (const char* const word : {"all_extreme_offroad", "all_drift", "all_slick"}) know(joaat((std::string("cmn_statmod_tyres_") + word).c_str()), 0x40665BB5);
     g.versions = {{1, kSaloon, {joaat("cmn_statmod_tyres_all_extreme_offroad")}}}, ++carparts::g_version, both(600);
     check("steps of the tyres: the model's own kind", rows::g_tyreKind == 1 && entries() == 4, shown());
@@ -987,6 +1035,7 @@ int main(int argc, char** argv) {
     g_table.callNative = native;
     g_table.vehicleParts = [](const VincoRef* v, uint32_t* out, int most) {
         const auto at = g.cars.find(v->b);
+        ++g.partReads;
         if (at == g.cars.end() || !at->second.readable) return -1;
         int n = 0;
         for (const uint32_t part : at->second.parts)

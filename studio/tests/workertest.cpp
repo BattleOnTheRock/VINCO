@@ -14,6 +14,7 @@
 #include <mutex>
 #include <thread>
 
+#include "assemble.h"
 #include "memory.h"
 #include "together.h"
 #include "vinco_studio.h"
@@ -82,6 +83,7 @@ std::vector<uint32_t> picture(const wchar_t* id, float yaw, float elevation = 12
 
 // ---------------------------------------------------------------- what stands in the archives
 int g_repair;             // the row of the broken body
+int g_receiver;           // the row of a second rim, a part to put on
 made::Bytes g_whole;      // its bytes as they should be
 
 void makeGame(made::Game& game) {
@@ -102,7 +104,7 @@ void makeGame(made::Game& game) {
     made::Bytes hurt = g_whole;
     hurt.back() ^= 1;
     g_repair = game.add(0, "broken_hi", hurt, parts);
-    game.add(1, made::rim("spare_hi")), game.add(0, made::tyre("spare2_hi"));  // enough places for the probe
+    g_receiver = game.add(1, made::rim("spare_hi")), game.add(0, made::tyre("spare2_hi"));  // enough places for the probe
     game.vehicle("broken", g_repair, -1, rim, tyre), game.vehicle("cart", body, -1, rim, tyre), game.vehicle("heavy", heavy, -1, rim, tyre);
     game.item(5, {{static_cast<int16_t>(rim), 3}});
     game.write();
@@ -132,7 +134,7 @@ int alone(const std::string& what) {
 // ---------------------------------------------------------------- the usual case
 void refusals() {
     const int before = threads();
-    check("version 2", vsVersion() == 2 && kVsVersion == 2 && kVsWidth == 800 && kVsHeight == 440);
+    check("version 3", vsVersion() == 3 && kVsVersion == 3 && kVsWidth == 800 && kVsHeight == 440);
     check("nothing asked yet: 0, no reason, release has nothing to do", vsState() == 0 && std::string(vsWhy()).empty() && vsRelease() == 1);
     check("vsHas", vsHas(L"cars/cart") == 1 && vsHas(L"CARS/Cart") == 1 && vsHas(L"items/00000005") == 1 && vsHas(L"cars/none") == 0 && vsHas(L"") == 0 && vsHas(nullptr) == 0 && vsHas(L"cars/ca rt") == 0);
     check("the files fit", vsAvailable() == 1, vsWhy());
@@ -174,6 +176,49 @@ void pictures() {
     check("elevation ends at 85 and -85", picture(L"cars/cart", 5, 200) == picture(L"cars/cart", 5, 85) && picture(L"cars/cart", 5, -200) == picture(L"cars/cart", 5, -85));
     check("zoom ends at 0.5 and 3", picture(L"cars/cart", 5, 12, 100) == picture(L"cars/cart", 5, 12, 3) && picture(L"cars/cart", 5, 12, -1) == picture(L"cars/cart", 5, 12, 0.5f));
     check("paint counts, its first byte does not", picture(L"cars/cart", 5, 12, 1.45f, 0xFF112233) == picture(L"cars/cart", 5, 12, 1.45f, 0x112233) && picture(L"cars/cart", 5, 12, 1.45f, 0x332211) != picture(L"cars/cart", 5, 12, 1.45f, 0x112233));
+}
+
+// Parts on and off: other pieces are another picture, what is there is not read again.
+void pieces() {
+    const auto ask = [](const wchar_t* id, const std::vector<VsPiece>& p, int texture = 1) { return vsTurn(&sink, texture, id, 145, 12, 1.45f, 1, 0xB42238, p.data(), static_cast<int>(p.size())) == 1 && settled() && vsState() == 2; };
+    const auto last = [] { std::vector<Shown> all = taken(); return all.empty() ? std::vector<uint32_t>() : std::move(all.back().pixels); };
+    const VsPiece on = made::piece(g_game->row(g_receiver), kVsBody, studio::boneHash("wheel_x"));
+    VsPiece root = made::piece(g_game->row(1), kVsRoot);
+    std::fill(std::begin(root.zone), std::end(root.zone), 0x80FF0000u);
+    const std::vector<uint32_t> bare = picture(L"cars/cart", 145);
+    float load = 0;
+    check("a part comes on", ask(L"cars/cart", {on}) && (vsCost(&load, nullptr), load > 0), vsWhy());
+    const std::vector<uint32_t> with = last();
+    check("and changes the picture", !with.empty() && with != bare);
+    check("the same again: nothing is made anew", ask(L"cars/cart", {on}) && (vsCost(&load, nullptr), load == 0) && last() == with);
+    VsPiece hide{};
+    hide.kind = kVsHide, hide.bone = studio::boneHash("chassis");
+    check("what a part hides goes", ask(L"cars/cart", {on, hide}) && last() != with, vsWhy());
+    check("off again: the picture of before", picture(L"cars/cart", 145) == bare);
+    check("a weapon that is not in the index, with its pieces", vsHas(L"items/ABCDEF01") == 0 && ask(L"items/ABCDEF01", {root}), vsWhy());
+    check("in its colours", [&] { int red = 0; for (const uint32_t p : last()) red += (p >> 16 & 255) > 2 * (p >> 8 & 255) + 20; return red > 1000; }());
+    check("refused: without pieces, no weapon, too many, none where some are said", !turn(L"items/ABCDEF01", 1) && !ask(L"items/ABCDEFG1", {root}) && !ask(L"cars/none", {root}) && !ask(L"cars/cart", std::vector<VsPiece>(kVsMostPieces + 1, on)) &&
+          vsTurn(&sink, 1, L"cars/cart", 0, 0, 1, 0, 0, nullptr, 3) == 0 && vsTurn(&sink, 1, L"cars/cart", 0, 0, 1, 0, 0, &on, -1) == 0);
+    check("nothing is missing on it", vsState() == 2 && std::string(vsWhy()).empty(), vsWhy());
+    VsPiece off = made::piece(g_game->row(2), kVsPart);
+    off.bone = studio::boneHash("wap_nowhere");
+    check("a part without its socket: the rest is shown, and it says so", ask(L"items/ABCDEF01", {root, off}) && std::string(vsWhy()) == "a part has no socket", vsWhy());
+    check("without that part there is nothing to say", ask(L"items/ABCDEF01", {root}) && std::string(vsWhy()).empty(), vsWhy());
+    VsPiece lost = root;
+    lost.page += 9999;
+    vsTurn(&sink, 1, L"items/ABCDEF02", 0, 0, 1, 0, 0, &lost, 1), settled();
+    check("a weapon whose body is not there: the reason", vsState() == -1 && std::string(vsWhy()).rfind("this weapon: cannot be read (", 0) == 0, vsWhy());
+    int bad = 0;
+    for (int i = 0; i < 60; ++i) {  // quick changes: the last one counts
+        for (int k = 0; k < 4; ++k) {
+            const std::vector<VsPiece> p = (i + k) % 2 ? std::vector<VsPiece>{on} : std::vector<VsPiece>{on, hide};
+            vsTurn(&sink, 100 + k, L"cars/cart", 145, 12, 1.45f, 1, 0xB42238, p.data(), static_cast<int>(p.size()));
+        }
+        settled();
+        const std::vector<Shown> all = taken();
+        bad += vsState() != 2 || all.empty() || all.back().texture != 103 || (i % 2 == 0) != (all.back().pixels == with);
+    }
+    check("sixty quick changes end with the newest set", bad == 0, std::to_string(bad));
 }
 
 void newestWins() {
@@ -436,6 +481,7 @@ int main(int count, char** words) {
     SetEnvironmentVariableW(L"LARP_GAME_DIR", game.folder().path().c_str());
     refusals();
     pictures();
+    pieces();
     newestWins();
     slowStarts();
     fullComputer();

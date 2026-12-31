@@ -16,7 +16,9 @@ target = target == target and math.max(LOWEST, math.min(HIGHEST, target)) or 80
 
 local function n(name, ...) return vh.native(name, ...) end
 local hosted = vh.has("row") and vh.has("row_state") and vh.has("speedometer_cruise")
-local how = vh.store.get("how", 1)   -- 1 in the speedometer, 2 on its own
+-- 1 in the speedometer, 2 on its own. Kept as "cfg.how": a setting stays as it is when a save is loaded ("how" until 2026-12-26, which
+-- went back to what it was in that save).
+local how = vh.store.get("cfg.how", nil) or vh.store.get("how", 1)
 local before = nil                   -- the menu's switch before this part touched it
 local function gauge(want)
   if not hosted then return end
@@ -64,7 +66,7 @@ local function follow(gap, lead, speed, far)     -- the speed behind a car that 
 end
 local function sink(peak, speed, dt)             -- the peak follows the speed up at once and sinks by 28 m/s a second: no brake does that
   peak = math.max(speed, (peak or speed) - 28 * dt)
-  return peak, peak - speed > 7                  -- true: 25 kph gone in a quarter of a second, a crash
+  return peak, peak - speed > 7 - 28 * math.max(0, math.min(dt, 0.25) - 0.1)      -- true: 25 kph gone at once, a crash. In a long frame the peak sinks beside it, so less has to be left
 end
 
 -- The engine. A "no" counts only after a "yes" in the same ride: nobody has proven the answer for every vehicle, and one that always says no
@@ -89,9 +91,17 @@ local function learn()
 end
 vh.on("entered_vehicle", learn)
 vh.on("left_vehicle", function() ran, ride = nil, ride + 1 end)
-learn()                                          -- the part may start while you sit in a car
 local last                                       -- the speed that a brake ended, for "Resume"
+learn()                                          -- the part may start while you sit in a car
 local seen, was, peak                            -- time and place of the last frame, the peak of the speed
+local story = false                              -- a mission ran when it was switched on, or at the last look
+-- Ends nobody pressed a key for: you died at the wheel (the car drove on with you, at the set speed), a load or the other one of the two,
+-- an arrest, a cell. Not a word: the game shows what happened.
+local function quiet() on, car, seen = false, nil, nil end
+vh.on("player_spawned", function() last = nil quiet() end)
+vh.on("player_died", quiet)
+vh.on("own_arrest", quiet)
+vh.on("custody", function(_, v) if type(v) == "table" and v.on == true then quiet() end end)
 local function stop(why)
   if not on then return end
   if why == "brake" then last = target end
@@ -104,12 +114,26 @@ local function change(by)
   vh.store.set("set_speed", target)
   vh.notify("Cruise control: " .. shown(target))
 end
+local function offRoad(v)                        -- a boat, or in the air; one wheel on the kerb is still the road
+  local ok, boat = pcall(n, "VEHICLE::IS_THIS_MODEL_A_BOAT", vh.model_key(v) or 0)
+  if ok and boat then return true end
+  if n("VEHICLE::IS_VEHICLE_ON_ALL_WHEELS", v) then return false end
+  local high, h = pcall(n, "ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND", v, false)
+  return high and type(h) == "number" and h > 6
+end
+-- The game never says "on all wheels" of a motorbike (measured on 2026-12-25): then not in the air and not lying on its side has to do.
+local function holds(v)
+  if n("VEHICLE::IS_VEHICLE_ON_ALL_WHEELS", v) then return true end
+  local ok, up = pcall(n, "ENTITY::GET_ENTITY_UPRIGHT_VALUE", v)
+  return n("ENTITY::IS_ENTITY_IN_AIR", v) == false and ok and type(up) == "number" and up > 0.5
+end
 local function toggle(again)                     -- again == true: at the last speed, not at this one
   if aside() then return end
   if on then if again == true then return end return stop() end
   local v = myCar()
   if not v then return vh.notify("Cruise control: get in a vehicle first") end
   if dead(v) then return vh.notify("Cruise control: the engine stopped") end
+  if offRoad(v) then return vh.notify("Cruise control works on the road only") end
   local now = kmh(v)
   if now < LOWEST then
     return vh.notify("Cruise control works from " .. (imperial() and math.ceil(LOWEST * 0.621371) .. " mph" or LOWEST .. " kph") .. " on")
@@ -117,6 +141,7 @@ local function toggle(again)                     -- again == true: at the last s
   target = again == true and last or math.min(HIGHEST, math.floor(now + 0.5))
   vh.store.set("set_speed", target)
   on, car, seen, was, peak = true, v, nil, nil, nil
+  story = vh.has("mission") and vh.mission() == true      -- switched on in a mission: yours to decide
   vh.notify("Cruise control on: " .. shown(target))
 end
 
@@ -181,8 +206,9 @@ local function backwards(v, dt)                  -- the speed has no sign: the w
   if not f then return nil end
   return ((p.x - last.x) * f.x + (p.y - last.y) * f.y + (p.z - last.z) * f.z) / dt < -1
 end
+local function limits() return cfg.limiter and not (vh.has("mission") and vh.mission()) end      -- a chase in a mission is not slowed down
 vh.on_frame(function()
-  if not on and not cfg.limiter then seen = nil return end
+  if not on and not limits() then seen = nil return end
   if aside() then on, car, seen = false, nil, nil return end                -- the speedometer has the keys: not a word
   local v = myCar()
   if on and v ~= car then stop("you left the vehicle") seen = nil end
@@ -200,6 +226,9 @@ vh.on_frame(function()
     if now >= nextAsk then
       nextAsk = now + 0.5
       if dead(v) then return stop("the engine stopped") end
+      local runs = vh.has("mission") and vh.mission() == true
+      if runs and not story then return stop("a mission begins") end      -- its first scene takes the wheel, and nobody is to push the car through it
+      story = runs
     end
   end
   local most = target / 3.6
@@ -214,8 +243,8 @@ vh.on_frame(function()
   if dt > 0 then back = backwards(v, dt) elseif not was then was = n("ENTITY::GET_ENTITY_COORDS", v, true) or nil end
   if on and speed > most and pressed(GAS) then return end                   -- your foot is on it: let go, and it comes back to the set speed
   if back and on then return stop() end
-  if back ~= false or not n("VEHICLE::IS_VEHICLE_ON_ALL_WHEELS", v) then return end
-  local step = math.min(dt, 0.1)
+  if back ~= false or not holds(v) then return end
+  local step = math.min(dt, 0.25)                 -- slow frames in full, no jump after a hitch
   local new
   if on then new = hold(speed, most, n("VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED", v), PULL[cfg.pull][2], step, behind and 8) else new = limit(speed, most, step) end
   if new then n("VEHICLE::SET_VEHICLE_FORWARD_SPEED", v, new, false) end
@@ -231,7 +260,7 @@ local page = vh.page("Cruise control")
 if hosted then
   page:choice("Cruise control", {"In the speedometer", "On its own"}, how, function(i)
     how = i
-    vh.store.set("how", i)
+    vh.store.set("cfg.how", i)
     stop()
     gauge(i == 1)
   end)
@@ -265,7 +294,7 @@ page:action("Slower", function() change(-step()) end)
 page:action("Resume", resume)
 page:help("After braking: back to the speed it held before.")
 cfg = page:settings({
-  {id = "limiter", label = "Speed limiter", section = "Settings", default = false, was = vh.store.get("limiter", nil), help = "You drive yourself, but never faster than the set speed. Works with On its own."},
+  {id = "limiter", label = "Speed limiter", section = "Settings", default = false, was = vh.store.get("limiter", nil), help = "You drive yourself, but never faster than the set speed. Works with On its own. It rests during a mission."},
   {id = "step", label = "One step", min = 1, max = 30, step = 1, default = 10, help = "In kph or mph, as the menu shows speeds."},
   {id = "pull", label = "How it speeds up", options = {PULL[1][1], PULL[2][1], PULL[3][1]}, default = 2},
   {id = "road", label = "Keep to the limit of the road", section = "In testing", default = false, help = "The set speed is the most it drives; where the road allows less, it drives that. With Traffic rules on it takes what the officers let pass, else what the game says about the road. Works with On its own."},

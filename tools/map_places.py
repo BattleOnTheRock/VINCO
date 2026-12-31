@@ -1,13 +1,13 @@
-"""Builds places.txt of the Better Life part "Map markers": the real places of the game, sorted into kinds.
+"""Brings places.txt and finds.txt of the Better Life part "Map markers" up to date: the real places of the game, and what there is to find and to do.
 
     python tools/map_places.py <folder with the sources> [the part's folder]
 
 The folder needs (all three are CC BY 4.0, credit in NOTICE.md and in the head of places.txt):
     locations.json  https://github.com/fbritoferreira/gta6  public/data/locations.json     "Open GTA 6 Map"
     gtadb6.json     https://github.com/rolux/gtadb.org      map/data/6/landmarks.json      "GTA VI Landmarks Data"
-    old.txt         the places.txt this one grew out of (nine kinds, from the same landmarks data)
     heights.json    {"x,y": metres}; what is missing is asked from https://api.gtadb.org/elevation and added
-Only facts are taken: name, position, kind. No text, no pictures, no addresses. Collectibles are left out on purpose.
+What stands in places.txt stays as it is, with its heights, some of which are our own; only places that are new in the sources come in. finds.txt is
+made anew. Only facts are taken: name, position, kind. No text, no pictures, no addresses. Missions, events and requests of the story are left out.
 """
 import json
 import math
@@ -54,7 +54,15 @@ NAMES = [(re.compile(p, re.I), k) for p, k in (
     (r"tattoo", "tattoo"), (r"barber|beauty salon|hair salon|hair & nail", "hair"), (r"\bgym$", "gym"), (r"^car wash$", "wash"), (r"rent-a-car|^jiffirent$", "rental"),
     (r"auto ?(repair|care)|transmission|\btires$|^repair & salvage", "repair"), (r"^bus (station|loop)$", "bus"), (r"metro ?mover station", "train"),
     (r"\bair(port|field)$", "plane"), (r"^boat ramp$", "boat"))]
-OLD = {"food": "food", "shop": "shop", "fun": "fun", "sight": "sight", "hotel": "hotel", "service": "service", "transport": "transport", "help": "civic", "gas": "gas"}
+# kind or type in Open GTA 6 Map -> our kind in finds.txt
+FINDS = {
+    "package": "package", "loot": "loot", "scoop": "scoop", "safe": "safe", "meteorite": "meteor", "card": "card", "magazine": "magazine", "flamingo": "flamingo",
+    "doubloon": "treasure", "treasure": "treasure", "bottle": "treasure", "Shipwreck": "treasure", "watch": "watch", "weapon": "weapon", "clothing": "wear",
+    "easteregg": "curious", "waink": "curious", "bookswap": "magazine", "streetart": "art", "mural": "art", "towatm": "tow",
+    "race": "race", "drone": "race", "stunt": "stunt", "knife": "stunt", "bridge": "stunt", "basejump": "chute", "hunting": "hunt", "fishing": "fish",
+    "hoop": "game", "arcade": "game", "meditation": "game", "underwater": "dive"}
+HOME_GYM = re.compile(r"^(Weight Bench|Stationary Bike|(Garage|Patio|Beach) Gym)\b")  # nothing with a door and hours
+FIND_ORDER = "package loot scoop safe meteor card magazine flamingo treasure watch weapon wear curious art tow race stunt chute hunt fish game dive".split()
 # two entries of one kind this near to each other (metres) are one place
 NEAR = {"atm": 8, "bus": 12, "charger": 25, "snack": 12, "plane": 450, "prison": 450, "stadium": 200, "guard": 200, "hospital": 110, "police": 90,
         "fire": 110, "boat": 80, "gas": 60, "train": 70, "heli": 25, "range": 60, "gang": 30, "dealer": 60}
@@ -68,11 +76,15 @@ def by_name(name):
     return next((k for p, k in NAMES if p.search(name)), None)
 
 
-def tidy(name):
+def tidy(name, most=48):
     name = name.replace("|", "/").replace("\u2019", "'").strip().rstrip("?").strip()
     name = re.sub(r"^(Criminals|Final Chapter|PTT Youngin\$|San4San|M7|La Polilla Negra):\s*", "", name)  # no word about the story
     name = re.sub(r"\s*\((\$\d+|estimated|GTA\+)\)$|\s+Administration Building$| and Port Gellhorn Fire Station$", "", name)
-    return re.sub(r"\s*#\d+$", "", name)[:48].strip()
+    name = re.sub(r"\s*#\d+$", "", name).strip()
+    if len(name) > most:  # not in the middle of a word, and no bracket left open
+        name = name[:most].rsplit(" ", 1)[0].rstrip(" (,-")
+        name = name.rsplit(" (", 1)[0] if name.count("(") > name.count(")") and most < 50 else name + ("...)" if name.count("(") > name.count(")") else "")
+    return name
 
 
 def words(name):
@@ -99,7 +111,8 @@ def collect(folder):
             name = "Charging point"
         elif kind == "gun" and re.search(r"pawn", name, re.I) is None and by_name(name) == "range":
             kind = "range"
-        rows.append((kind, x, y, name, p.get("area") or ""))
+        if not HOME_GYM.search(name):
+            rows.append((kind, x, y, name, p.get("area") or ""))
     for full, at, _, _, _, _, tags, *_ in json.loads((folder / "gtadb6.json").read_text("utf8")).values():
         tags = {t.lower() for t in tags}
         parts = [s.strip() for s in full.split(",")]
@@ -111,15 +124,33 @@ def collect(folder):
             continue
         if kind:
             rows.append((kind, at[0], at[1], name, parts[-1] if len(parts) > 1 else ""))
-    for line in (folder / "old.txt").read_text("utf8").splitlines():
-        if line and not line.startswith("#"):
-            kind, x, y, name = line.split("|", 3)
-            rows.append((by_name(name) or OLD[kind], float(x), float(y), tidy(name), ""))
     return rows
 
 
-def merge(rows):
-    out = []
+def before(part):  # what is there already: rows, and the heights as they stand
+    rows, z = [], {}
+    for line in (part / "places.txt").read_text("utf8").splitlines():
+        if line and not line.startswith("#"):
+            kind, x, y, height, name = line.split("|", 4)
+            rows.append((kind, float(x), float(y), name, "")), z.update({f"{float(x):.1f},{float(y):.1f}": height})
+    return rows, z
+
+
+def finds(folder):
+    out = set()
+    for p in json.loads((folder / "locations.json").read_text("utf8")):
+        kind = "game" if HOME_GYM.search(p["name"]) else FINDS.get(p["type"]) or FINDS.get(p["kind"])
+        if not kind:
+            continue
+        name = re.sub(r"\s+", " ", re.sub(r"\s*\([^)]*\brequest\)|^Easter Egg: |^(Tattoo|Styling) Magazine: ", "", p["name"]))
+        name = tidy(re.sub(r" card(?=:|$)", "", name) if kind == "card" else name, 56)
+        x, y = p["x"] * 32 - 16384, 16384 - p["y"] * 32
+        out.add((kind, f"{x:.1f}", f"{y:.1f}", name))
+    return sorted(out, key=lambda r: (FIND_ORDER.index(r[0]), r[3].lower(), float(r[1]), float(r[2])))
+
+
+def merge(rows, old):
+    out = list(old)
     for kind, x, y, name, area in rows:
         near, w = NEAR.get(kind, 35), words(name)
         same = False
@@ -162,24 +193,35 @@ def heights(rows, file):
 def main():
     folder = pathlib.Path(sys.argv[1])
     part = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent.parent / "mods-builtin/scripts/better-life/parts/map-markers"
-    rows = merge(collect(folder))
-    z = heights(rows, folder / "heights.json")
+    old, z = before(part)
+    rows = merge(collect(folder), old)
+    fresh = [r for r in rows if f"{r[1]:.1f},{r[2]:.1f}" not in z]
+    for key, e in heights(fresh, folder / "heights.json").items():
+        z.setdefault(key, "-" if e is None else format(max(e, 0.0), ".0f"))
     head = """\
 # Real places of the game for Map markers: kind|x|y|z|name (z: the ground there, metres, a little off; - = not known)
 # Made by tools/map_places.py from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
 #   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
 #   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
-# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Changed: the heights of the helicopter pads are our own measurements in the game (2026-12-25); only places that are open and have a position, joined, sorted into kinds, names shortened; no texts or pictures. State of 2026-12-29. This file stays under CC BY 4.0.
 # Placed by people on a map, so some are a little off.
 """
     body = ""
     count = {}
     for kind, x, y, name in rows:
-        e = z.get(f"{x:.1f},{y:.1f}")
-        body += f"{kind}|{x:.1f}|{y:.1f}|{'-' if e is None else format(max(e, 0.0), '.0f')}|{name}\n"
+        body += f"{kind}|{x:.1f}|{y:.1f}|{z.get(f'{x:.1f},{y:.1f}', '-')}|{name}\n"
         count[kind] = count.get(kind, 0) + 1
     (part / "places.txt").write_bytes((head + body).encode("utf8"))
-    print(len(rows), "places,", len(body), "bytes:", ", ".join(f"{k} {count.get(k, 0)}" for k in ORDER))
+    things = finds(folder)
+    (part / "finds.txt").write_bytes(("""\
+# What there is to find and to do in the game, for Map markers: kind|x|y|name
+# Made by tools/map_places.py from "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6 (commit 79416f55, 2026-12-27),
+# licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+# Changed: only name, position and kind, sorted into kinds of ours, names shortened; nothing of missions, events and requests, no texts or pictures. This file stays under CC BY 4.0.
+# Placed by people on a map, so some are a little off.
+""" + "".join("|".join(r) + "\n" for r in things)).encode("utf8"))
+    print(len(things), "finds:", ", ".join(f"{k} {sum(r[0] == k for r in things)}" for k in FIND_ORDER))
+    print(len(fresh), "new places,", len(rows), "places,", len(body), "bytes:", ", ".join(f"{k} {count.get(k, 0)}" for k in ORDER))
 
 
 if __name__ == "__main__":

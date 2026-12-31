@@ -49,6 +49,7 @@ T.case("mark this spot, a name, a colour, remove", function()
   local m = fresh()
   T.mark() T.press("Mark this spot")
   T.ok("the marker is on the map", count(m) == 1 and last(m).x == 0 and last(m).name == "Marker 1" and last(m).colour == "red" and T.told("Marked: Marker 1"), T.notices())
+  T.ok("as a place of yours: it may wait at the edge of the minimap", last(m).style == "own", tostring(last(m).style))
   go(300, 400)
   T.ok("500 m away", T.says("How far") == "500 m", T.says("How far"))
   T.fakeVh("ask_text", function(_, start, fn) T.value("asked for a name, it shows", start) fn("Fishing hut") end)
@@ -71,6 +72,13 @@ T.case("mark this spot, a name, a colour, remove", function()
   T.ok("the other is still Marker 2 in the list too", listed() == "Marker 2", listed())
   T.press("Remove all")
   T.ok("one marker goes without a question", count(m) == 0 and #T.need("spots", MINE) == 0 and T.row("Remove all") == nil, count(m) .. " markers")
+end)
+
+T.case("an older menu does not know that word", function()
+  local m = fresh()
+  T.fakeVh("marker_add", function(p, style) if style == "own" then error("no such style") end m[1] = {x = p.x, y = p.y, style = style, id = 1} return 1 end)
+  T.press("Mark this spot")
+  T.ok("then it is an objective, as before", count(m) == 1 and last(m).style == "objective" and last(m).name == "Marker 1", count(m) .. " markers")
 end)
 
 T.case("a number belongs to its marker", function()
@@ -289,6 +297,18 @@ T.case("your car", function()
   T.ok("no car known: nothing breaks, the old one stays", count(m) == 1 and T.says("My car") == "120 m away", T.says("My car"))
 end)
 
+T.case("all your cars", function()
+  local m = fresh() local ALL = "All my cars on the map"
+  T.later(function() T.toggle(ALL, false) T.emit("my_cars", {list = {}}) T.wait(60) end)
+  local function cars(list) T.emit("my_cars", {from = "market", list = list}) T.wait(60) end
+  T.toggle(ALL, false) cars({{id = 1, name = "Sultan", state = "parked", x = 100, y = 0, z = 5}}) T.ok("off: none", count(m) == 0, count(m))
+  T.toggle(ALL, true) T.ok("on: with its name", count(m) == 1 and last(m).name == "Sultan", count(m))
+  cars({{id = 1, name = "Sultan", state = "parked", x = 150, y = 0, z = 5}, {id = 2, name = "Bison", state = "parked", x = 300, y = 0, z = 5, marked = true}, {id = 3, name = "Gone", state = "stolen", x = 5, y = 0, z = 5}, {id = 4, name = "Nowhere", state = "parked"}})
+  T.ok("it moved; the others have a mark, are stolen or stand nowhere", count(m) == 1 and last(m).x == 150, count(m))
+  cars({{id = 1, name = "Sultan", state = "you", x = 150, y = 0, z = 5}}) T.ok("you sit in it: none", count(m) == 0, count(m))
+  cars({{id = 1, name = "Sultan", state = "parked", x = 150, y = 0, z = 5}}) T.toggle(ALL, false) T.ok("off: gone", count(m) == 0, count(m))
+end)
+
 T.case("a taxi is not your car", function()
   local m = fresh() vehicles() T.toggle(ROW, true)
   local mine, cab = auto(50, 0), auto(400, 0)
@@ -348,8 +368,8 @@ end)
 T.case("places in Leonida", function()
   local m = fresh()
   local town = T.need("readTown")()
-  local whole = #town >= 2384                                -- tests/mod_tables_test.py is the one that asks for the whole table
-  if not whole then T.skip("2,384 places", "places.txt holds only " .. #town .. " of them") else T.ok("2,384 places", #town == 2384, #town .. " places") end
+  local whole = #town >= 2423                                -- tests/mod_tables_test.py is the one that asks for the whole table
+  if not whole then T.skip("2,423 places", "places.txt holds only " .. #town .. " of them") else T.ok("2,423 places", #town == 2423, #town .. " places") end
   for _, name in ipairs({"Hospitals", "Police", "Banks", "Fuel stations", "Shops", "Restaurants and cafes", "Hotels", "Bus stops", "Stations"}) do
     T.choose("What are you looking for", name)
     local r, near, sorted = T.row("The nearest ten"), T.need("near"), true
@@ -416,6 +436,26 @@ T.case("usual opening hours", function()
   T.toggle("Usual opening hours at the symbols", true) T.ok("the sign says it", M.shut("bank") == "closed until 9:00" and M.shut("hospital") == nil)
   T.toggle("Usual opening hours at the symbols", false) T.ok("or not", M.shut("bank") == nil) T.toggle("Usual opening hours at the symbols", true)
 end)
+-- L6-60: under each symbol the distance and "closed until" were put together in every picture: the units and the hour asked, two texts built.
+T.case("what stands under a symbol is put together twice a second", function()
+  fresh()
+  local units, hours, texts = 0, 0, {}
+  T.fakeVh("units", function() units = units + 1 return "metric" end)
+  T.fake("CLOCK::GET_CLOCK_HOURS", function() hours = hours + 1 return 22 end)
+  T.fakeVh("draw_icon", function() return true end) T.fakeVh("world_to_screen", function(x) return .2 + (x % 400) / 800, .2 end)
+  T.fakeVh("draw_text", function(text) texts[text] = (texts[text] or 0) + 1 return true end)
+  T.keep(T.need("cfg")) T.toggle("Symbols in the world", true) T.toggle("Usual opening hours at the symbols", true)
+  local kinds = T.need("KIND") local was = {} for id, k in pairs(kinds) do was[id] = k.see k.see = id == "bank" end T.later(function() for id, k in pairs(kinds) do k.see = was[id] end end)
+  local bank for _, s in ipairs(T.need("readTown")()) do if s.kind == "bank" then bank = s break end end
+  go(bank.x + 40, bank.y) T.set("nextLook", 0) T.wait(700) units, hours, texts = 0, 0, {} T.wait(1000)
+  local shut, name = texts["closed until 9:00"] or 0, texts[bank.name] or 0
+  T.ok("a bank at night: its symbol says that it is shut, in every picture", name >= 5 and shut == name, name .. " names, " .. shut .. " times closed")
+  T.ok("the units and the hour are asked a few times a second, not in every picture", units <= 12 and hours <= 12, units .. " times the units, " .. hours .. " times the hour")
+  T.fake("INTERIOR::GET_INTERIOR_FROM_ENTITY", 7) T.wait(700) texts = {} T.wait(300)
+  T.ok("in a room no symbol hangs in the wall", not texts[bank.name], (texts[bank.name] or 0) .. " names")
+  T.fake("INTERIOR::GET_INTERIOR_FROM_ENTITY", 0)
+  go(bank.x + 90, bank.y) T.wait(700) T.ok("and the distance follows you", (texts["90 m"] or 0) > 0, "90 m drawn " .. (texts["90 m"] or 0) .. " times")
+end)
 T.case("signs for dates and work", function()
   local m = fresh()
   T.fake("CLOCK::GET_CLOCK_YEAR", 2026) T.fake("CLOCK::GET_CLOCK_MONTH", 4) T.fake("CLOCK::GET_CLOCK_DAY_OF_MONTH", 10) T.fake("CLOCK::GET_CLOCK_HOURS", 12) T.fake("CLOCK::GET_CLOCK_MINUTES", 0)
@@ -457,6 +497,167 @@ T.case("favourites with a note", function()
   T.fakeVh("ask_text", function(_, start, fn) T.value("asked for the note, it shows", start) fn("") end) T.press("Write a note") T.ok("an empty one takes it away", T.says("Note") == "none")
 end)
 
+local WORLD = "=world"                                        -- world.lua: places with names on the map of the pause menu
+local function atlas()                                       -- what the menu was given last: .list, .calls; .takes = false: it cannot draw on this map
+  local a = {list = {}, calls = 0, takes = true}
+  T.fakeVh("map_places", function(key, list) if key == "finds" then a.finds = list or {} return a.takes end a.key, a.list, a.calls = key, list or {}, a.calls + 1 return a.takes end)
+  T.later(function() T.set("rooms", {}, WORLD) T.set("refused", false, WORLD) T.need("all", WORLD)(true) end)
+  T.set("rooms", {}, WORLD) T.need("all", WORLD)(true) T.wait(320)
+  return a
+end
+local function find(a, name) for _, p in ipairs(a.list) do if p.name == name then return p end end end
+T.case("every place on the world map", function()
+  fresh()
+  local a, town = atlas(), T.need("readTown")()
+  T.ok("all places, at the start all kinds", a.key == "places" and #a.list == #town and T.says("On the map") == #town .. " places of 46 kinds", #a.list .. ", " .. T.says("On the map"))
+  local seen, good = {}, true
+  for _, p in ipairs(a.list) do seen[p.group] = true good = good and type(p.name) == "string" and type(p.x) == "number" and p.icon and p.colour and not p.inside end
+  T.ok("each with a name, a symbol, a colour and its kind", good and seen["Hospitals"] and seen["Restaurants and cafes"])
+  local hospital, shop, view
+  for _, p in ipairs(a.list) do hospital, shop, view = hospital or p.group == "Hospitals" and p, shop or p.group == "Shops" and p, view or p.group == "Sights and nature" and p end
+  T.ok("the usual hours; always open only where that says something", (not hospital or hospital.note == "always open") and (not shop or shop.note == "usually open 7:00 to 23:00") and (not view or view.note == nil), shop and shop.note)
+  local listed, double = 0, false
+  local once = {}
+  for _, section in ipairs(T.need("SECTIONS", WORLD)) do for _, id in ipairs(section[2]) do listed, double, once[id] = listed + 1, double or once[id] ~= nil or T.need("KIND")[id] == nil, true end end
+  T.ok("the page lists each kind once", listed == 46 and not double, listed .. " kinds")
+  T.toggle("Usual opening hours at the symbols", false) T.wait(320)
+  T.ok("no hours: no notes", #a.list == #town and a.list[1].note == nil)
+  T.toggle("Usual opening hours at the symbols", true) T.wait(320)
+end)
+
+T.case("the kinds on the world map", function()
+  fresh()
+  local a, KINDS = atlas(), T.need("KIND")
+  local all, hotels, calls = #a.list, 0, a.calls
+  for _, p in ipairs(a.list) do hotels = hotels + (p.group == "Hotels" and 1 or 0) end
+  T.toggle("Hotels", false) T.toggle("Bars", false) T.toggle("Bars", true) T.wait(320)
+  T.ok("one kind less, and one list for three switches", #a.list == all - hotels and a.calls == calls + 1, #a.list .. " of " .. all .. ", " .. a.calls - calls .. " lists")
+  T.ok("kept", vh.store.get("kinds", {}).hotel == nil and T.need("keptKinds").hotel.world == false and T.need("keptKinds").bar.world == true)
+  T.choose("What are you looking for", "Hotels")
+  T.ok("the same switch in Places in Leonida", T.row("Show them on the map").on == false)
+  T.toggle("Show them on the map", true) T.wait(320)
+  T.ok("and back", #a.list == all and KINDS.hotel.world, #a.list .. " of " .. all)
+  T.press("No kind") T.wait(320)
+  T.ok("No kind", #a.list == 0 and T.says("On the map") == "0 places of 0 kinds", T.says("On the map"))
+  T.press("All kinds") T.wait(320)
+  T.ok("All kinds", #a.list == all)
+  T.press("Take all kinds off the map") T.wait(320)
+  T.ok("off the map from the first page", #a.list == 0)
+  T.press("All kinds") T.wait(320)
+  T.choose("Their colour", 1) T.wait(320)
+  local red = true
+  for _, p in ipairs(a.list) do red = red and (p.group ~= "Hotels" or p.colour == "red") end
+  T.ok("a colour of your own", red)
+  T.choose("Their colour", 6) T.wait(320)
+  T.ok("no marker of the game for them", next(T.need("marks")) == nil)
+end)
+
+T.case("what there is to find and to do", function()
+  fresh()
+  T.need("kept", WORLD) T.set("kept", {}, WORLD)
+  local a = atlas()
+  local function kinds() local n, by = 0, {} for _, p in ipairs(a.finds or {}) do if not by[p.group] then by[p.group], n = 0, n + 1 end by[p.group] = by[p.group] + 1 end return n, by end
+  local n, by = kinds()
+  T.ok("at first only what there is to do", n == 7 and by["Races"] and not by["Hidden packages"], n .. " kinds")
+  T.press("All of them to find") T.wait(320)
+  n, by = kinds()
+  T.ok("all of them", n == 22 and #a.finds > 5500 and T.says("To find and to do") == #a.finds .. " on the map", n .. " kinds, " .. #a.finds)
+  local good = true
+  for _, p in ipairs(a.finds) do good = good and #p.name > 0 and #p.name <= 60 and math.abs(p.x) < 16384 and math.abs(p.y) < 16384 end
+  T.ok("each with a name and a place", good)
+  T.toggle("Safes", false) T.wait(320)
+  n, by = kinds()
+  T.ok("one kind less, kept", not by["Safes"] and vh.store.get("finds", {}).safe == false or T.need("kept", WORLD).safe == false)
+  T.press("None of them to find") T.press("None of them to do") T.wait(320)
+  T.ok("none", #a.finds == 0 and T.says("To find and to do") == "0 on the map")
+  T.set("kept", {}, WORLD)
+end)
+
+T.case("what you can walk into", function()
+  fresh()
+  -- The list goes out 300 ms after the event, and the event itself takes a picture: 320 ms were too short in the game (2026-12-27).
+  local function sent() T.wait(120) T.till(3000, function() return T.need("waits", WORLD) == false end) end
+  local a = atlas()
+  local cells, cell, KIND = T.need("cells"), T.need("cell"), T.need("KIND")
+  local town, all = T.need("readTown")(), #a.list
+  local cafe, bar                                            -- places of the table with none of their group close to them
+  for _, s in ipairs(town) do
+    local alone = (s.kind == "food" and not cafe) or (s.kind == "bar" and not bar)
+    for _, o in ipairs(alone and town or {}) do if o ~= s and math.abs(o.x - s.x) < 40 and math.abs(o.y - s.y) < 40 then alone = false break end end
+    if alone and s.kind == "food" then cafe = s elseif alone then bar = s end
+  end
+  if not cafe or not bar then return T.skip("rooms", "no cafe or bar that stands alone in places.txt") end
+  T.mark() T.need("M", WORLD).ask()                             -- comes round every minute
+  T.ok("it asks for the rooms while it knows none", T.sent("rooms_ask") >= 1, T.sent("rooms_ask") .. " times")
+  T.emit("rooms", {from = "shops", part = 1, parts = 2, list = {{id = "a", x = cafe.x + 9, y = cafe.y + 9, z = 1, kind = "food", name = "Cafe"}, {id = "b", x = bar.x + 13, y = bar.y, z = 1, kind = "food", name = "Diner"}}})
+  sent()
+  T.ok("half an answer changes nothing", find(a, cafe.name).inside == nil)
+  T.emit("rooms", {from = "shops", part = 2, parts = 2, list = {{id = "c", x = bar.x + 25, y = bar.y, z = 1, kind = "food", name = "Test room"}, {id = "d", x = 99999, y = 99999, z = 1, kind = "nonsense", name = "No"}, 7, {id = "e", x = "a"}}})
+  sent()
+  local function near(x, y) for _, p in ipairs(a.list) do if math.abs(p.x - x) < 0.01 and math.abs(p.y - y) < 0.01 then return p end end end
+  local c, b, r = near(cafe.x + 9, cafe.y + 9), near(bar.x + 13, bar.y), near(bar.x + 25, bar.y)
+  T.ok("12.7 m beside a place of its kind: that place, where the room is", c and c.name == cafe.name and c.inside == true and c.group == "Restaurants and cafes" and not near(cafe.x, cafe.y), c and c.name)
+  T.ok("13 m, another kind of the same group: that place as well", b and b.name == bar.name and b.inside and b.group == "Bars", b and b.name)
+  T.ok("nothing near: a place of its own, with the word for it", r and r.name == "Test room" and r.inside and r.group == "Restaurants and cafes" and r.note == "usually open 8:00 to 0:00", r and r.note)
+  T.ok("no other one, and nothing twice", #a.list == all + 1 and T.says("You can walk into") == "3", #a.list .. " of " .. all .. ", " .. T.says("You can walk into"))
+  T.mark() T.need("M", WORLD).ask()
+  T.ok("not asked for again", T.sent("rooms_ask") == 0, T.sent("rooms_ask") .. " times")
+  local many = {}                                             -- as many as there really are
+  for i = 1, 700 do local s = town[1 + i * 7 % #town] many[i] = {id = tostring(i), x = s.x + 3, y = s.y - 3, z = 0, kind = s.kind, name = "Room"} end
+  for k = 1, 4 do T.emit("rooms", {from = "shops", part = k, parts = 4, list = table.move(many, k * 175 - 174, k * 175, 1, {})}) end
+  local inside = 0
+  T.till(3000, function() inside = 0 for _, p in ipairs(a.list) do inside = inside + (p.inside and 1 or 0) end return inside >= 700 end)
+  T.ok("seven hundred rooms, each once", inside == 700 and #a.list <= all + 700, inside .. " rooms, " .. #a.list .. " places")
+  T.emit("rooms", {from = "shops", list = {}}) sent()
+  T.ok("an empty list: they are gone", #a.list == all and T.says("You can walk into") == "none known" and near(cafe.x, cafe.y) ~= nil, #a.list .. " of " .. all)
+  T.emit("rooms", 5) T.emit("rooms", {part = 3, parts = 2, list = {}}) T.emit("rooms", {part = 1, parts = 1}) sent()
+  T.ok("a wrong answer does nothing", #a.list == all)
+end)
+
+T.case("doors near you on the minimap", function()
+  local m = fresh()
+  atlas()
+  local ROW = "Doors near you on the minimap"
+  T.later(function() T.toggle(ROW, true) T.emit("rooms", {from = "shops", list = {}}) end)
+  T.toggle(ROW, true)
+  local signs, list = T.need("signs", WORLD), {}
+  local function some() local k = 0 for _ in pairs(signs) do k = k + 1 end return k end
+  for i = 1, 9 do list[i] = {id = "r" .. i, x = 20000 + i * 10, y = 20000, z = 5, kind = "food", name = "Cafe"} end
+  list[10] = {id = "flat", x = 20005, y = 20000, kind = "food", name = "Cafe"}      -- without a height
+  go(19000, 20000) T.emit("rooms", {from = "shops", list = list}) T.wait(1200)
+  T.ok("far from all: none", some() == 0 and count(m) == 0, some())
+  go(20000, 20000) T.wait(1200)
+  local furthest, green = 0, true
+  for _, v in pairs(m) do furthest = math.max(furthest, v.x) green = green and v.colour == "green" end
+  T.ok("the six nearest, green", some() == 6 and count(m) == 6 and furthest == 20060 and green, some() .. ", " .. furthest)
+  go(19870, 20000) T.wait(1200)                                 -- 140 m and more: only what was there already stays, up to 150 m
+  T.ok("one that was there stays a little longer", some() == 1 and count(m) == 1, some())
+  T.toggle(ROW, false) T.wait(100) T.ok("switched off: gone at once", some() == 0 and count(m) == 0, some())
+  go(20000, 20000) T.wait(1200) T.ok("and it stays off", count(m) == 0, count(m))
+  full = true T.toggle(ROW, true) T.wait(1200) T.ok("the game takes no more markers: nothing breaks", some() == 0 and count(m) == 0, some())
+  full = false T.set("full", 0, WORLD) T.wait(1200) T.ok("half a minute later they come", some() == 6, some())
+  T.emit("rooms", {from = "shops", list = {}}) T.wait(100) T.ok("the rooms are gone, and the signs with them", some() == 0 and count(m) == 0, count(m))
+end)
+
+T.case("a menu that cannot draw places", function()
+  fresh()
+  local a = atlas()
+  go(-1000, 100)
+  a.takes = false
+  T.toggle("Hotels", false) T.toggle("Hotels", true) T.wait(320)
+  T.ok("it is said on the page", T.says("On the map") == "not in this version of the game", T.says("On the map"))
+  T.choose("What are you looking for", "Hotels")
+  local had = T.row("Show them on the map").on
+  T.ok("the markers of the game as before, none at first", had == false and next(T.need("marks")) == nil and T.row("On the map: how many of a kind") ~= nil)
+  T.toggle("Show them on the map", true) T.wait(3500)
+  local n = count(T.need("marks"))
+  T.ok("the nearest ten", n == 10, n .. " markers")
+  T.press("Take all kinds off the map") T.wait(1200)
+  T.ok("and off again", next(T.need("marks")) == nil and T.need("KIND").hotel.world == true)
+  T.set("refused", false, WORLD) T.need("build")()
+  T.ok("with the new way these two settings are not needed", T.row("On the map: how many of a kind") == nil and T.row("The game's icons on the map") == nil)
+end)
+
 T.case("other parts ask for real places", function()
   fresh()
   go(-1000, 100)
@@ -496,7 +697,7 @@ T.case("the places of other mods", function()
   if not T.rehearsal then return end                         -- a mod that is switched off stops answering: two to three minutes, too long for the game
   T.mark() T.wait(61000)
   T.ok("it asks the others every minute", T.sent("places_ask") >= 1, T.sent("places_ask") .. " times")
-  T.wait(130000)
+  T.wait(95000)     -- 90 s without an answer, looked at once a minute
   T.ok("no answer any more, its mod is off: its places go", T.row("Place", "choice") == nil, T.row("Place", "choice") and #T.row("Place", "choice").options .. " still there")
 end)
 
@@ -539,4 +740,31 @@ T.case("real markers, and they come back with the part", function()
   turn(true)
   local s = T.need("spots", MINE)[1]
   T.ok("on again: name and colour are kept", s and s.name == "Test hut" and s.colour == 5 and T.need("pins", MINE)[s], s and s.name)
+end)
+
+T.case("the doors of the town, for real", function()         -- with the part that knows the rooms, at a real door; needs Shops and counters
+  if T.rehearsal then return T.skip("the doors of the town", "only in the game") end
+  local N, you = vh.native, me()
+  if not you or N("PED::IS_PED_ON_FOOT", you) ~= true then return T.skip("the doors of the town", "you are not on foot") end
+  local on, switch = T.need("running", BUNDLE), T.need("switchPart", BUNDLE)
+  if not on.shops then switch("shops", true) T.later(function() switch("shops", false) end) T.till(3000, function() return on.shops ~= nil end) T.wait(500) end
+  local M = T.need("M", WORLD)
+  if #T.need("rooms", WORLD) == 0 then M.ask() end
+  local t = vh.ticks()
+  local known = T.till(20000, function() return #T.need("rooms", WORLD) > 1000 end) == true
+  T.game("the map knows the rooms", known, #T.need("rooms", WORLD) .. " rooms after " .. vh.ticks() - t .. " ms")
+  if not known then return end
+  T.wait(600) T.value("on the page: you can walk into", T.says("You can walk into"))
+  local from, way, best, far = N("ENTITY::GET_ENTITY_COORDS", you, true), N("ENTITY::GET_ENTITY_HEADING", you), nil, 1e9
+  for _, r in ipairs(T.need("rooms", WORLD)) do local d = r.z and (r.x - from.x) ^ 2 + (r.y - from.y) ^ 2 or 1e9 if d < far then best, far = r, d end end
+  if not best then return T.game("a room with a height", false, "none") end
+  T.later(function() N("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", you, from, false, false, false, 0.0) N("ENTITY::SET_ENTITY_HEADING", you, way) N("ENTITY::FREEZE_ENTITY_POSITION", you, false) end)
+  N("ENTITY::FREEZE_ENTITY_POSITION", you, true)
+  N("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", you, {x = best.x, y = best.y, z = best.z + 1.1}, false, false, false, 0.0)
+  T.wait(400) T.till(9000, function() return N("ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY", you) == true end) N("ENTITY::FREEZE_ENTITY_POSITION", you, false)
+  local signs = T.need("signs", WORLD)
+  T.till(6000, function() return signs[best] ~= nil end)
+  local n = 0 for _ in pairs(signs) do n = n + 1 end
+  T.game("the door you stand at has its sign, and at most six are up", signs[best] ~= nil and n <= 6, string.format("%s, %d signs", best.name, n))
+  T.wait(1500) T.shot("doors-on-the-minimap") T.look("signs at the doors", "green signs on the minimap? picture 'doors-on-the-minimap'")
 end)

@@ -3,7 +3,7 @@
 -- the open question and g.choose(id, why) answers it; g.prompts are the keys on offer and g.use(text) presses one of them.
 -- Apps on the phone: g.apps, g.page(app, path) asks for a page and checks it, g.press(app, path, text, dir) uses one of its items
 -- ("off: ..." when it says why not) and g.item(app, path, text) finds one. No display of the menu is on (vh.shown); g.shown[value] = a
--- box {x, y, w, h} or true puts one there.
+-- box {x, y, w, h} or true puts one there. g.inPhone = true: the phone is in the hand, vh.phone_call asks on its glass.
 return function(vh, g)
   local last = 0
   g.lines, g.prompts, g.panel, g.shown = {}, {}, nil, {}
@@ -53,6 +53,13 @@ return function(vh, g)
     end
   end
   vh.talk, vh.call, vh.decide = ask("talk"), ask("call"), ask("decide")
+  local calling = ask("phone_call")
+  vh.phone_call = function(a)                    -- the call page of the phone: nil while the phone is away (g.inPhone)
+    text(a.name, "phone_call name")
+    assert(#(a.options or {}) >= 1 and #a.options <= 4, "phone_call wants 1 to 4 options")
+    if not g.inPhone then return nil end
+    return calling(a)
+  end
   vh.note_close = function(id)
     if g.panel and g.panel.id == id then g.panel = nil end
     g.prompts[id] = nil
@@ -65,7 +72,7 @@ return function(vh, g)
     p.spec.on_answer(id, why or id == nil and "closed" or nil)
   end
   g.apps, g.badges = {}, {}
-  local KINDS = {row = 1, head = 1, section = 1, text = 1, button = 1, step = 1, bar = 1, chart = 1, card = 1}
+  local KINDS = {row = 1, head = 1, section = 1, text = 1, button = 1, step = 1, bar = 1, chart = 1, card = 1, photo = 1, input = 1, switch = 1, choice = 1, notice = 1}
   vh.phone_app = function(a)
     text(a.id, "phone_app id")
     text(a.name, "phone_app name")
@@ -88,12 +95,19 @@ return function(vh, g)
         assert(KINDS[kind], where .. ": kind " .. tostring(kind))
         if it.text ~= nil or kind ~= "chart" then text(it.text, where) end
         for _, k in ipairs({"sub", "right", "why", "open", "confirm"}) do assert(it[k] == nil or type(it[k]) == "string", where .. ": " .. k .. " is " .. tostring(it[k])) end
+        local sort = type(it.picture)
+        assert(it.picture == nil or math.type(it.picture) == "integer" or sort == "string" and it.picture ~= "" and #it.picture <= 60, where .. ": picture " .. tostring(it.picture))
+        assert(it.face == nil or kind == "card", where .. ": a face belongs on a card")
         assert(it.tone == nil or ({good = 1, warn = 1, bad = 1, quiet = 1})[it.tone], where .. ": tone " .. tostring(it.tone))
         assert(it.on == nil or type(it.on) == "function", where .. ": on")
-        assert(not (kind == "button" or kind == "step") or it.on, where .. ": does nothing")
+        assert(not (kind == "button" or kind == "step" or kind == "input" or kind == "switch" or kind == "choice") or it.on, where .. ": does nothing")
+        if kind == "input" then assert(it.value == nil or type(it.value) == "string", where .. ": value"); assert(it.max == nil or it.max >= 1 and it.max <= 60, where .. ": max") end
+        if kind == "switch" then assert(type(it.is) == "boolean", where .. ": is") end
+        if kind == "choice" then assert(math.type(it.chosen) == "integer" and it.chosen >= 0 and it.chosen <= #it.fields and #it.fields >= 1 and #it.fields <= 8, where .. ": chosen " .. tostring(it.chosen)) end
+        assert(not it.half or kind == "row" or kind == "button", where .. ": only a row or a button is a half")
         if kind == "bar" then assert(it.value == it.value and it.value, where .. ": value") end
         for _, v in ipairs(it.points or {}) do assert(v == v and math.abs(v) < 1e12, where .. ": point " .. tostring(v)) end
-        for _, f in ipairs(it.fields or {}) do text(f[1], where); text(f[2], where) end
+        for _, f in ipairs(it.fields or {}) do text(f[1], where); if kind ~= "choice" or f[2] ~= nil then text(f[2], where) end end
       end
     end
     if phone_audit then phone_audit(app, path or "", p) end      -- tests/phonepagestest.cpp draws it in the three languages

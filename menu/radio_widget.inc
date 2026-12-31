@@ -25,9 +25,9 @@ void radioBox(float& x, float& y, float& w, float& h) {
 // strokes while the song stands.
 void radioSign(float x, float y, float size, const RadioShown& r, bool dance) {
     const float wide = size * 9.f / 16.f;
-    const uint32_t soft = pulse() ? 0xFFFFFF1A : g_style.design == D_GAME_LIGHT ? 0x2B283820 : 0xFFFFFF1A;
+    const uint32_t soft = pulse() ? 0xFFFFFF1A : pale() ? 0x2B283820 : 0xFFFFFF1A;
     wRound(x, y, wide, size, size * 0.24f, soft);
-    const uint32_t tone = pulse() ? kPulsePink : 0x7CF0B4FF;
+    const uint32_t tone = pulse() ? kPulsePink : slate() ? accentNow() : 0x7CF0B4FF;
     if (r.stands) {
         for (const float at : {0.34f, 0.56f}) wRound(x + wide * at, y + size * 0.30f, wide * 0.11f, size * 0.40f, size * 0.03f, tone);
         return;
@@ -57,6 +57,19 @@ void drawRadio(bool preview) {
     radioBox(x, y, w, h);
     WidgetScale scaled(x, y, widgetScale(W_RADIO), W_RADIO);
     w = kRaW, h = kRaH;
+    if (modern()) {
+        const bool dance = preview || (card && motionFull() && !r.program);
+        constexpr float kStill[4] = {0.38f, 0.72f, 0.54f, 0.30f};
+        md::Song is;
+        is.head = r.stands ? vhlang::tr(std::string("Paused")) : r.spoken ? vhlang::tr(std::string("Announcement")) : r.station, is.title = r.title, is.artist = r.artist;
+        is.stands = r.stands, is.says = r.spoken && !r.stands;
+        if (r.length > 1.0) {
+            is.share = static_cast<float>(std::clamp(r.at / r.length, 0.0, 1.0));
+            if (!r.spoken) is.time = vinco::radio::clockText(r.at) + " / " + vinco::radio::clockText(r.length);
+        }
+        for (int i = 0; i < 4; ++i) is.bars[i] = dance ? 0.14f + 0.86f * std::clamp(r.bars[i], 0.f, 1.f) : kStill[i];
+        return md::radio(x, y, w, h, is);
+    }
     if (styled()) wCard(x, y, w, h, 0.011f, 0x7CF0B4FF);
     else wGlass(x, y, w, h, 0x7CF0B4FF);
     constexpr float in = 0.0060f, sign = 0.0420f;

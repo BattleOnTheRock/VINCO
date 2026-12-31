@@ -45,5 +45,14 @@ int main() {
     check("nothing was chosen: the start of the grid", !p.kept && !p.at && !p.first, words(p));
     check("no pieces", !again({7, 3, true}, 107, {}).kept);
     check("no place, no number", !gridpick::pieceAt(pieces, -1) && !gridpick::pieceAt(pieces, 60) && gridpick::pieceAt(pieces, 59) == 159);
+
+    // A place that was kept, and a list that was put together anew since (the inspector's wall and the library's records).
+    const auto where = [](const std::vector<uint32_t>& list, int noted, uint32_t piece) {
+        return gridpick::placeNow(list.size(), noted, [&](std::size_t at) { return list[at] == piece; });
+    };
+    check("the kept place still holds the thing", where(pieces, 7, 107) == 7);
+    check("a newer list of the same length: where the thing is now", later.size() == pieces.size() && later[7] == 108 && where(later, 7, 107) == 59);
+    check("the thing is gone: no place, not the one of another thing", where({105, 106}, 1, 107) == -1 && where({}, 0, 107) == -1);
+    check("a kept place that is no place", where(pieces, -1, 100) == 0 && where(pieces, 600, 159) == 59);
     return vtest::finish("gridpicktest");
 }

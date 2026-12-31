@@ -3,9 +3,13 @@
 // Included by menu.cpp right before notify().
 namespace vhpanels {
 int g_cards = 0;     // ME > View > Notification style: 0 the panels, 1 the cards as before (VINCOHook.dll's own)
+int g_look = 0;      // ME > View > Talk and message windows: 0 small and see-through, 1 as before
 int g_textSize = 1;  // Small, Normal, Large, Very large
 int g_timePick = 1;  // Short, Normal, Long
-int g_show = 0;      // everything, results and alarms, alarms only
+int g_tips = 0;      // ME > View > Tips of the game: 0 off, 1 in our look, 2 the game's own (menu/tips.inc)
+int g_boxes = 0;     // ME > View > Hints of VINCO and its mods: 0 in our look, 1 the game's own box
+int g_training = 0;  // ME > View > Training results: 0 also in our look, 1 only the game's own
+int g_show = 1;      // ME > View > Amount of messages (notes_rules.h): everything, normal, little. Never a question, a hint, a danger or money
 int g_yes = 0, g_no = 0, g_use = 0;  // indices into the lists below
 const std::vector<std::string> kYesKeys = {"J", "Y", "H", "K", "U"}, kNoKeys = {"N", "O", "L", "P"}, kUseKeys = {"E", "G", "T", "Z"};
 int keyOf(const std::vector<std::string>& keys, int i) { return keys[static_cast<size_t>(std::clamp(i, 0, static_cast<int>(keys.size()) - 1))][0]; }
@@ -24,10 +28,10 @@ void push(vhnote::Note n) {
     std::lock_guard<std::mutex> lock(g_inLock);
     if (g_in.size() < 64) g_in.push_back(std::move(n));
 }
-void tell(const std::string& text) {  // notify(): the answer to something the player did, else a message
+void tell(const std::string& text, const std::string& from = std::string()) {  // notify(): the answer to something the player did, else a message. FROM: the mod that says it
     vhnote::Note n;
     n.kind = g_byPlayer > 0 ? vhnote::RECEIPT : vhnote::INFO;
-    n.text = text, n.plain = true;
+    n.text = text, n.plain = true, n.from = from;
     push(std::move(n));
 }
 // A question. WHO valid: about that person - the panel stands beside them, and it ends when they are gone.

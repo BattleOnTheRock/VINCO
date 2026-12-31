@@ -1,0 +1,9 @@
+title: My boat
+Buy a boat at a *marina* and it is yours. Jason and Lucia each have their own.
+It stays *where you leave it*: no garage, no calling. Go back there and it lies at anchor.
+*Weigh anchor* when you want to leave, *drop it* when you stop. It drops by itself when you get out.
+A *berth* costs rent each week. There the boat is safe. Anywhere else the sea and other people leave their marks.
+At a *dock of your own* it lies free of charge and safe. You buy one with the part Home and sleep.
+*Repairs* are done at any marina. When it has sunk, have it *raised*: it is brought to your berth, or to the nearest marina.
+Before a *storm* you hear where your boat lies and whether it is at anchor. While the storm is on no boat is handed over or raised. In testing.
+Needs *experimental spawning* in SETTINGS > Labs. In testing.

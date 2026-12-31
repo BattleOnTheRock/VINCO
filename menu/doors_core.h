@@ -22,7 +22,8 @@ struct Door {
     bool ours = false;  // a mod changed its lock before: one that we locked looks like one that never opens
     float x = 0.f, y = 0.f, z = 0.f, open = 0.f, away = 0.f;
     bool locked() const { return (flags & kLocked) != 0; }
-    bool lockable() const { return ours || ((flags & kHasLock) != 0 && flags != (kHasLock | kLocked)); }  // both and nothing else: it never opens
+    bool fixed() const { return !ours && flags == (kHasLock | kLocked); }  // both and nothing else: the game never opens it by itself
+    bool lockable() const { return ours || ((flags & kHasLock) != 0 && !fixed()); }
 };
 
 inline float half(uint16_t h) {  // a float of 16 bits; infinity and "no number" become 0

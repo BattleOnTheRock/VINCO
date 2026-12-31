@@ -173,6 +173,13 @@ public:
         for (int i = 0; i < kinds().count; ++i) settle(i, dt, cut || still, first || still);
     }
 
+    // Nobody asks any more ("As before", no display "when needed", no mod that listens) and no tick follows: all of it is there again, at
+    // once and in full. A tick without time alone raises no strength, and no level that changed less than a moment ago.
+    void allThere() {
+        tick(Facts{}, 0.f);
+        wish_ = level_ = all(SHOWN), strength_ = ones(), lower_ = {}, since_ = longSince();
+    }
+
     Event event() const { return event_; }
     Way way() const { return way_; }
     // Calm and moving: how you move says more.

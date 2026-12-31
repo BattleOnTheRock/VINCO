@@ -7,6 +7,8 @@ constexpr uint64_t kFleeCoordNative = 0x40B49B1BA7BD7DB7ull;             // TASK
 constexpr uint64_t kHandsUpNative = 0x865806EF0D154CE6ull;  // TASK_HANDS_UP
 Raised<Entity> g_raised;
 Runners<Entity> g_runners;
+Boarders<Entity> g_boarders;
+constexpr uint64_t kEnterNative = 0xB92F63573DF1AF55ull;  // TASK_ENTER_VEHICLE
 
 bool taskRuns(const Entity& w, TaskNumber t) { return TASK::GET_SCRIPT_TASK_STATUS(w, static_cast<Hash>(t), TRUE) == 1; }
 void setValue(const Entity& w, uint32_t value, bool on) {  // of the person's animation graph, from the side of the scripts
@@ -43,7 +45,7 @@ bool handsFromCells(uint64_t id, const uint64_t* c, int n) {
 }
 // A later word counts: whoever is told something else is neither held with their hands up nor kept at a run any more.
 void otherTask(uint64_t id, const uint64_t* c, int n) {
-    if (n < 2 || (!g_raised.count() && !g_runners.count())) return;
+    if (n < 2 || (!g_raised.count() && !g_runners.count() && !g_boarders.count())) return;
     static constexpr uint64_t kOther[] = {
         0xE9500D321E10C3EDull,  // CLEAR_PED_TASKS
         0x834CDF67555CB075ull,  // CLEAR_PED_TASKS_IMMEDIATELY
@@ -63,6 +65,30 @@ void otherTask(uint64_t id, const uint64_t* c, int n) {
     Entity who;
     who.a = c[0], who.b = c[1];
     g_raised.drop(who, handsBack), g_runners.drop(who);
+    if (id != kEnterNative) g_boarders.drop(who);
+}
+// TASK_ENTER_VEHICLE of a Lua mod: person, vehicle, ms, seat, pace, flags. The native is called as it is, tick() sees to it that they get in.
+// Never you: your own way into a car is yours, and the mods watch it themselves.
+void boardsFromCells(uint64_t id, const uint64_t* c, int n) {
+    if (id != kEnterNative || n != 8) return;
+    Entity who, car;
+    who.a = c[0], who.b = c[1], car.a = c[2], car.b = c[3];
+    const int seat = static_cast<int>(static_cast<uint32_t>(c[5]));
+    if (who.valid() && car.valid() && seat >= -1 && !(who == Entity(me()))) g_boarders.add(who, car, seat, GetTickCount64());
+}
+Boarders<Entity>::Seen lookAtBoarder(const Boarders<Entity>::One& o) {
+    Boarders<Entity>::Seen s;
+    s.there = alivePed(o.who) && ENTITY::DOES_ENTITY_EXIST(o.car);
+    if (!s.there) return s;
+    s.in = PED::IS_PED_IN_ANY_VEHICLE(o.who, FALSE, FALSE, FALSE);
+    if (s.in) return s;
+    s.entering = PED::IS_PED_GETTING_INTO_A_VEHICLE(o.who) || PED::IS_PED_RAGDOLL(o.who);
+    s.free = VEHICLE::IS_VEHICLE_SEAT_FREE(o.car, o.seat);
+    s.stands = ENTITY::GET_ENTITY_SPEED(o.car) < 1.f;
+    const Vector3 a = ENTITY::GET_ENTITY_COORDS(o.who, TRUE), b = ENTITY::GET_ENTITY_COORDS(o.car, TRUE);
+    s.x = a.x, s.y = a.y;
+    s.away = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+    return s;
 }
 // TASK_FLEE_PED and TASK_FLEE_COORD of a Lua mod: the native itself is called as it is, the pace comes from tick().
 void fleeFromCells(uint64_t id, const uint64_t* c, int n) {
@@ -87,7 +113,14 @@ void tick() {  // each frame
     if (g_runners.count())
         g_runners.tick(GetTickCount64(), [](const Entity& w) { return alivePed(w) && TASK::GET_SCRIPT_TASK_STATUS(w, static_cast<Hash>(T_FLEE), TRUE) == 1; },
                        [](const Entity& w) { if (!PED::IS_PED_IN_ANY_VEHICLE(w, FALSE, FALSE, FALSE)) TASK::SET_PED_DESIRED_MOVE_BLEND_RATIO(w, 3.f); });
+    if (static uint64_t next = 0; g_boarders.count() && GetTickCount64() >= next) {  // four times a second is enough
+        next = GetTickCount64() + 250;
+        g_boarders.tick(next - 250, lookAtBoarder,
+                        [](const Boarders<Entity>::One& o) { logLine("getting in: they stood still, now they walk up to it"), TASK::TASK_GO_TO_ENTITY(o.who, o.car, -1, 2.5f, 1.5f); },
+                        [](const Boarders<Entity>::One& o) { logLine(("getting in: they stood beside it, now they sit on seat " + std::to_string(o.seat)).c_str()), PED::SET_PED_INTO_VEHICLE(o.who, o.car, o.seat); });
+    }
     if (g_raised.count())
-        g_raised.tick(GetTickCount64(), [](const Raised<Entity>::One& o) { return alivePed(o.who) && taskRuns(o.who, o.way == HANDS_INTIMIDATED ? T_INTIMIDATED : T_HANDS_UP); }, handsOver);
+        g_raised.tick(GetTickCount64(), [](const Raised<Entity>::One& o) { return alivePed(o.who) && taskRuns(o.who, o.way == HANDS_INTIMIDATED ? T_INTIMIDATED : T_HANDS_UP); }, handsOver,
+                      [](const Raised<Entity>::One& o) { TASK::TASK_HANDS_UP(o.who, -1, o.towards, -1, 0); });
 }
 }  // namespace vhpeds

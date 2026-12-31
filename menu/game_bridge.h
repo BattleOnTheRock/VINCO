@@ -25,6 +25,9 @@ enum Page { PAGE_PAUSE, PAGE_MAP, PAGE_SETTINGS, PAGE_SAVE, PAGE_LOAD, PAGE_PROG
 const char* pageOpen();                               // the game's page that is up right now, nullptr when none is
 bool canOpen(int page, std::string* why);
 bool open(int page, std::string* why);                // asks the game for its own page; pageOpen() says when it is there
+bool leaf(int page, std::string* why);                // from the game's own pause menu, which has to be up, on to one of its other pages; leafed() says what came of it
+int leafed();                                         // 0 on its way, 1 that page is there, 2 it did not come
+int keyNamed(int button);                              // the key of a button of the pad in the layer's key file, 0: none. 0 = B, 1 = Y. Read again after ten seconds
 bool close(std::string* why);                         // back into the game
 
 struct Slot { int id = 0; bool automatic = false; std::string name, when, detail; };

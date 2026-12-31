@@ -38,6 +38,12 @@ void testGeometry() {
         }
     }
     expect(tileRect(0).x == 2 && tileRect(0).y == 2, "first tile after the 2 px gutter");
+    for (const float from : {0.f, 0.2f, 0.5f, 0.99f, 1.f}) for (const float to : {0.f, 0.3f, 0.5f, 1.f, 2.f}) {  // half out of a page
+        const SourceRect whole = tileRect(9), part = partOf(whole, from, to);
+        expect(part.x == whole.x && part.w == whole.w && part.h >= 1 && part.y >= whole.y && part.y + part.h <= whole.y + whole.h, "a part of a tile stays in the tile");
+    }
+    expect(partOf(tileRect(0), 0.f, 1.f).h == kTileH && partOf(tileRect(0), 0.f, 0.f).h == 1, "the whole one, and never nothing");
+    expect(partOf(tileRect(0), 0.f, 0.5f).h + partOf(tileRect(0), 0.5f, 1.f).h == kTileH, "two halves are the whole");
     expect(tileRect(5).x == 246 && tileRect(5).y == 141, "tile 5 = column 1, row 1");
     expect(tileRect(99).x == tileRect(27).x && tileRect(-3).x == tileRect(0).x, "tile index clamped");
     expect(AtlasIndex::PageFile("vehicle", 2) == "thumbs/vehicle_2.png", "page file name");
@@ -81,6 +87,12 @@ void testIndex() {
     AtlasIndex clothes;  // variants of one garment share its picture
     const LoadReport shared = clothes.Parse("clothing\tnative_hash32\t0x03473C39\t3\t26\nclothing\tnative_hash32\t0xE244EEE5\t3\t26\n");
     expect(shared.entries == 2 && shared.conflicts == 0, "two clothing variants on one tile");
+    AtlasIndex goods;  // so do goods of one kind; a weapon with the same number stays a thing of its own
+    const LoadReport kinds = goods.Parse("goods\tnative_hash32\t0x9A004546\t0\t3\ngoods\tnative_hash32\t0xA3E67035\t0\t3\nweapon\tnative_hash32\t0x9A004546\t0\t3\n");
+    TileRef good;
+    expect(kinds.entries == 3 && kinds.conflicts == 0 && kinds.rejected == 0, "two goods on one tile");
+    expect(goods.Find("goods", "native_hash32", "0x9a004546", good) && good.page == 0 && good.tile == 3 && !goods.Find("clothing", "native_hash32", "0x9A004546", good), "a good is found as a good only");
+    expect(AtlasIndex::PageFile("goods", 1) == "thumbs/goods_1.png", "page file of the goods");
     TileRef ref;
     expect(index.Find("vehicle", "spawn_key64", "0x3D45E1E69EC09232", ref) && ref.page == 0 && ref.tile == 5,
            "find normalised key, first entry kept");

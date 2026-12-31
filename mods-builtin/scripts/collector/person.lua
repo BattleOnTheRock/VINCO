@@ -77,7 +77,7 @@ return function(vh, S, H)                         -- H: count(id), have() -> lis
   local function pay(sum, text)
     local ok, why = vh.cash_add(sum)
     if ok then vh.emit("income", {from = "collector", what = H.name(today.id), sum = sum, kind = "sale"}) finish(text, "$" .. sum)
-    else H.log("not paid: %s", why) vh.give_item(today.id, 1) finish("Your wallet is full. You keep it.") end
+    else H.log("not paid: %s", why) H.given(today.id) vh.give_item(today.id, 1) finish("Your wallet is full. You keep it.") end
   end
   local talk
   local function sell(sum)
@@ -104,6 +104,7 @@ return function(vh, S, H)                         -- H: count(id), have() -> lis
       if not today then return end
       if not ok then return finish("The game does not let go of it. You keep it.") end
       local was = H.count(today.other) or 0
+      H.given(today.other)
       vh.give_item(today.other, 1)
       vh.after(1500, function()
         if (H.count(today.other) or 0) > was then finish("Swapped") else pay(today.price, "The swap did not work, so it was sold") end
@@ -158,9 +159,7 @@ return function(vh, S, H)                         -- H: count(id), have() -> lis
       local r, deg = vh.road_near(today.at)
       local at = today.at
       if r then                                    -- on the pavement: between the road and the door
-        local away = S.far(r, at)
-        if away > 7 then at = {x = r.x + (at.x - r.x) / away * 6.5, y = r.y + (at.y - r.y) / away * 6.5, z = r.z}
-        else local h = math.rad(deg or 0) at = {x = r.x + math.cos(h) * 6.5, y = r.y + math.sin(h) * 6.5, z = r.z} end
+        at = S.beside(r, at, deg, 6.5)
       end
       local why
       q, why = S.person{model = LOOKS[S.day() % #LOOKS + 1], at = at, heading = math.random() * 6.28, pose = "wait", name = "Collector", text = "Talk to the collector",

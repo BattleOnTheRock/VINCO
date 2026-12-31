@@ -1,0 +1,9 @@
+title: My plane
+Buy a plane or a helicopter in the app *Hangar* on your phone, or on this page. Jason and Lucia each have their own.
+First the *pilot licence*: ten questions and a short flight. The app says who holds the test and brings you there. No aircraft? Have the *school plane* brought out at an airfield.
+Your plane waits on a *stand* at the airfield you choose. After that it stays *where you leave it*: no garage, no calling.
+The *stand rent* is booked every day, by size and airfield. Behind with it, the plane is *chained* until you pay. It is never lost.
+While it stands on a paid stand you have a *pass*. *Show it at the gate* and the airfield is open to you. A crime there still brings stars.
+Outside a stand it gets marks, and after a week it is towed to an airfield. On *property of your own* it stands free.
+In a *storm* the school lends no plane and nobody is examined. A flight test that runs is broken off, and the next one is free. In testing.
+Needs *experimental spawning* in SETTINGS > Labs. In testing.

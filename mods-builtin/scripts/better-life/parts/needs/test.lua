@@ -1,6 +1,6 @@
 -- Test of Needs (docs/mod-tests.md): hunger, thirst and sleep go down step by step, and each step must reach the game.
 local HEAL, USE, BREATH = "PED::_SET_HEALTH_RECHARGE_MULTIPLIER", "PED::_SET_STAMINA_DEPLETION_MULTIPLIER", "PED::_SET_STAMINA_RECHARGE_MULTIPLIER"
-local DRUNK, MOVE, LIFE = "PED::_SET_PED_DRUNKNESS", "PED::SET_PED_MOVE_RATE_OVERRIDE", "ENTITY::SET_ENTITY_HEALTH"
+local DRUNK, MOVE, LIFE = "PED::_SET_PED_DRUNKNESS", "PED::SET_PED_MAX_MOVE_BLEND_RATIO", "ENTITY::SET_ENTITY_HEALTH"
 local values, cfg = T.need("values"), T.need("cfg")
 local GENTLE, REALISTIC, DEADLY = 2, 3, 4
 
@@ -27,6 +27,58 @@ local function steps(k, native, rest, want, text)
   put(k, .9)
   T.switch(k .. " full again", native, 1, rest)
 end
+T.case("the half-minute save: only when a bar has moved", function()
+  fine()
+  local V, writes = T.need("_ENV").vh, 0
+  local set = V.store.set
+  V.store.set = function(k, v) if tostring(k):find("who_", 1, true) then writes = writes + 1 end return set(k, v) end
+  T.later(function() V.store.set = set end)
+  T.set("nextSave", 0) T.wait(150) writes = 0
+  local was = T.need("FULL_MINUTES") T.set("FULL_MINUTES", {food = 1e12, drink = 1e12, rest = 1e12}) T.later(function() T.set("FULL_MINUTES", was) end)
+  local before = vh.json.encode(values)
+  T.set("nextSave", 0) T.wait(150) T.set("nextSave", 0) T.wait(150)
+  T.ok("nothing moved: nothing is written", vh.json.encode(values) ~= before or writes == 0, writes .. " writes")
+  values.food = .5 T.set("nextSave", 0) T.wait(150)
+  T.ok("a bar moved: it is written once", writes == 1, writes .. " writes")
+end)
+T.case("the other one is played: the body you leave gets the game's values back", function()
+  fine() T.choose("Strictness", REALISTIC) T.wait(400) put("rest", 0)
+  T.ok("you can hardly stand", T.last(BREATH) < 1 and T.last(DRUNK) > 0, tostring(T.last(BREATH)) .. ", " .. tostring(T.last(DRUNK)))
+  local old, back = "the one you left", {}                   -- a second body that exists only here: what is asked of it and set on it stays here
+  local real = T.need("n") T.later(function() T.set("n", real) if T.has("feltOn") then T.set("feltOn", nil) end put("rest", .9) end)
+  local function body(e) if T.has("feltOn") then T.set("feltOn", e) end end
+  T.set("n", function(name, ...)
+    local e, v = ...
+    if e == old then if name == "ENTITY::DOES_ENTITY_EXIST" then return true end back[name] = v return end
+    return real(name, ...)
+  end)
+  body(old) T.wait(400)
+  T.ok("the next look sees another body: breath, walk and pace of the one you left are the game's again", back[BREATH] == 1 and back[DRUNK] == false and back[MOVE] == 3, vh.json.encode(back))
+  T.ok("and the one you play is tired out as before", T.last(BREATH) < 1 and (T.has("feltOn") and T.get("feltOn")) ~= old, tostring(T.last(BREATH)))
+  back = {} body(old) T.emit("player_spawned", {}) T.wait(60)
+  T.ok("the game says so first: the same, before anything is forgotten", back[BREATH] == 1 and back[DRUNK] == false, vh.json.encode(back))
+end)
+T.case("the part is switched off, or you die: breath, walk and pace are the game's again", function()
+  fine() T.choose("Strictness", REALISTIC) T.wait(400) put("rest", 0)
+  T.ok("you can hardly stand", T.last(BREATH) < 1 and T.last(DRUNK) > 0 and T.last(MOVE) < 3, tostring(T.last(BREATH)) .. ", " .. tostring(T.last(DRUNK)) .. ", " .. tostring(T.last(MOVE)))
+  T.later(function() put("rest", .9) end)
+  T.mark() T.set("nextTick", vh.ticks() + 60000)             -- its look four times a second would set all of it again at once
+  for _, fn in ipairs(T.need("running", "@better-life/main.lua").needs.stops) do fn() end
+  T.ok("switched off: all three given back", T.last(BREATH) == 1 and T.last(DRUNK, 3) == 0 and T.last(MOVE) == 3, tostring(T.last(BREATH)) .. ", " .. tostring(T.last(DRUNK, 3)) .. ", " .. tostring(T.last(MOVE)))
+  T.set("nextTick", 0) T.wait(400) T.mark() T.set("nextTick", vh.ticks() + 60000)
+  T.emit("player_died", {}) T.wait(60)
+  T.ok("you die: the same", T.last(BREATH) == 1 and T.last(DRUNK, 3) == 0, tostring(T.last(BREATH)) .. ", " .. tostring(T.last(DRUNK, 3)))
+  T.set("nextTick", 0) T.set("died", false)
+end)
+T.case("you die and wake up fed, but a save loaded meanwhile is as it was", function()
+  fine() T.later(function() fine() T.set("died", false) end)
+  for _, why in ipairs({"load", "switch", "death"}) do
+    T.set("nextTick", vh.ticks() + 60000) put("food", .1) T.emit("player_died", {}) T.wait(60) T.emit("player_spawned", {why = why}) T.wait(60)
+    local food = T.need("values").food
+    T.ok(why .. (why == "death" and ": the hospital has fed you" or ": as hungry as before"), why == "death" and food >= .5 or why ~= "death" and food <= .1, food)
+  end
+  T.set("nextTick", 0)
+end)
 T.case("hunger step by step", function() steps("food", HEAL, 1, {1, .5, 0, 0}, {"getting hungry", "very hungry", "starving"}) end)
 T.case("thirst step by step", function() steps("drink", USE, 1, {1, 1.4, 2, 2.5}, {"getting thirsty", "very thirsty", "dying of thirst"}) end)
 T.case("tiredness step by step", function() steps("rest", BREATH, 1, {1, .7, .4, .25}, {"getting tired", "very tired", "hardly stand"}) end)
@@ -62,16 +114,37 @@ T.case("no sleep: you sway, walk slowly and your eyes close", function()
   T.switch("walking straight again", DRUNK, 0, 0)
 end)
 
-T.case("frayed nerves: the view sways while you aim", function()
+T.case("frayed nerves: the view stays yours while you aim", function()
   fine()
   T.choose("Strictness", REALISTIC) values.stress = .9
-  T.fake("PLAYER::IS_PLAYER_FREE_AIMING", true) T.wait(300) T.mark() T.wait(3600)
-  local jolts = T.called("CAM::SHAKE_GAMEPLAY_CAM")
-  T.ok("the view jolts about every 0.9 s", jolts >= 3 and jolts <= 5 and math.abs(T.last("CAM::SHAKE_GAMEPLAY_CAM") - .8) < .01, jolts .. " times in 3.6 s, " .. tostring(T.last("CAM::SHAKE_GAMEPLAY_CAM")))
-  T.fake("PLAYER::IS_PLAYER_FREE_AIMING", false) T.wait(400) T.mark() T.wait(1200)
-  T.ok("steady without aiming", T.called("CAM::SHAKE_GAMEPLAY_CAM") == 0)
+  local look, far = {0.3, -0.1}, 0                           -- where you look: around, up
+  T.fake("CAM::GET_GAMEPLAY_CAM_RELATIVE_HEADING", function() return look[1] end) T.fake("CAM::GET_GAMEPLAY_CAM_RELATIVE_PITCH", function() return look[2] end)
+  T.fake("CAM::IS_GAMEPLAY_CAM_RENDERING", true) T.fake("PED::IS_PED_ON_FOOT", true)
+  T.fake("CAM::_CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH", function(h, p) look[1], look[2] = h, p far = math.max(far, math.abs(h - 0.3), math.abs(p + 0.1)) end)
+  T.wait(900) T.ok("steady without aiming", far == 0, far)
+  T.fake("PLAYER::IS_PLAYER_FREE_AIMING", true) T.wait(3600)
+  T.ok("while you aim the view is yours alone", far == 0, string.format("%.4f", far))
+  T.fake("PLAYER::IS_PLAYER_FREE_AIMING", false)
+  T.ok("and rests where you looked", T.till(3000, function() return T.need("view").size() == 0 and math.abs(look[1] - 0.3) < 1e-6 and math.abs(look[2] + 0.1) < 1e-6 end), string.format("%.6f", look[1] - 0.3))
 end)
 
+T.case("a mission of the game takes nothing", function()
+  fine() T.choose("Strictness", REALISTIC) local on = false T.fakeVh("mission", function() return on end) put("food", 0) T.wait(700)
+  T.switch("starving outside a mission", HEAL, 0, 1) on = true T.wait(700) T.switch("in a mission you heal as ever", HEAL, 1, 1)
+  T.toggle("Pause in missions of the game", false) T.wait(700) T.switch("switched off: hunger counts there, too", HEAL, 0, 1) T.toggle("Pause in missions of the game", true) on = false put("food", .9)  -- not only hunger: a cold, a glass too many and a bad stomach stay outside a mission as well
+  cfg.alcohol, cfg.cold = true, true values.cold, values.drunk = 1, .6 T.wait(700)
+  T.ok("outside: a cold costs breath, and the glass makes you sway", T.last(BREATH) < 1 and T.last(DRUNK) > .4, tostring(T.last(BREATH)) .. ", " .. tostring(T.last(DRUNK)))
+  on = true T.wait(700)
+  T.switch("in a mission your breath comes back as ever", BREATH, 1, 1) T.switch("you use it as ever", USE, 1, 1) T.switch("and you walk straight", DRUNK, 0, 0)
+  on = false T.wait(700)
+  T.ok("after it the cold and the glass count again", T.last(BREATH) < 1 and T.last(DRUNK) > .4, tostring(T.last(BREATH)) .. ", " .. tostring(T.last(DRUNK)))
+  values.cold, values.drunk = 0, 0
+end)
+T.case("a meal with somebody", function()
+  fine() cfg.nerves = true values.stress, values.food = .5, .3 local n = 1 local id = vh.on("with_ask", function() vh.emit("with", {from = "friends", kind = "friend", n = n, names = n > 0 and {"Rosa"} or {}}) end) T.later(function() vh.off(id) end) T.mark() T.emit("fed", {food = .6}) T.till(2000, function() return T.sent("diary_line") > 0 end)
+  T.ok("it calms, and stands in the diary", values.stress < .42 and T.sent("diary_line") == 1 and select(2, T.sent("diary_line")).text == "Ate with Rosa", string.format("%.2f", values.stress))
+  n = 0 T.mark() T.emit("fed", {food = .6}) T.wait(400) T.wait(400) T.ok("alone it is only a meal", T.sent("diary_line") == 0)
+end)
 T.case("the four levels of strictness", function()
   fine()
   T.choose("Strictness", 1)
@@ -104,6 +177,64 @@ T.case("the four levels of strictness", function()
   T.set("nextLoss", 0) T.mark() T.wait(700)
   T.ok("lying on the ground nothing is lost here", T.called(LIFE) == 0, T.called(LIFE) .. " times")
   T.shot("starving")
+end)
+
+-- an empty bar lays you down: what the clock counts, what it waits for, and what is gone afterwards
+local function outOf(k)
+  fine() T.choose("Strictness", REALISTIC)
+  T.fakeVh("mission", function() return false end) T.fake("PLAYER::GET_PLAYER_WANTED_LEVEL", 0) T.fake("ENTITY::IS_ENTITY_IN_AIR", false) T.fake("PED::IS_PED_SWIMMING", false) T.fake("PED::IS_PED_RAGDOLL", false)
+  T.fakeVh("nearby_people", function() return {} end) T.fakeVh("cash_take", function() return false end)
+  T.set("nextLoss", vh.ticks() + 600000) T.later(function() T.set("nextLoss", 0) end)
+  values.x.out = nil T.later(function() values.x.out = nil end)
+  local W = T.need("W") T.later(function() W.stop() end)
+  values[k] = 0 T.mark() T.wait(300)
+  return W
+end
+local function hourOf() return vh.native("CLOCK::GET_CLOCK_HOURS") * 60 + vh.native("CLOCK::GET_CLOCK_MINUTES") end
+for k, o in pairs({drink = {180, 3, "pass out from thirst", .25}, food = {360, 3, "pass out from hunger", .25}, rest = {240, 4, "drop off where you are", .25}}) do
+  T.case("an empty bar lays you down: " .. k, function()
+    local W = outOf(k)
+    W.tick(o[1] / 2 - 5) T.wait(300) T.ok("before half of it: nothing", not W.busy() and not T.told("about to"), T.notices())
+    W.tick(10) T.ok("at half of it you are warned", T.told("about to"), T.notices())
+    local before = hourOf()
+    W.tick(o[1]) T.till(2500, function() return W.busy() end)
+    T.ok("then you go down, and it says why", W.busy() and T.told(o[3]), T.notices())
+    T.ok("you are up again by yourself", T.till(9000, function() return not W.busy() end))
+    T.near("hours are gone", (hourOf() - before) % 1440 / 60, o[2], .2)
+    T.ok("the bar is off zero, so you do not go down again at once", values[k] >= o[4] and W.due() == nil, string.format("%.2f", values[k]))
+    T.ok("and it stands in the diary", T.sent("diary_line") >= 1, T.sent("diary_line"))
+    T.ok("nobody took your last health", (T.last(LIFE, 2) or 1) > 0, tostring(T.last(LIFE, 2)))
+  end)
+end
+T.case("passing out waits for a better moment", function()
+  local W = outOf("drink") local wanted, speed, car = 2, 0, false
+  T.fake("PLAYER::GET_PLAYER_WANTED_LEVEL", function() return wanted end)
+  W.tick(400) T.wait(1500) T.ok("not with the police behind you", not W.busy())
+  wanted = 0 T.fakeVh("nearby_people", function() return {vh.native("PLAYER::PLAYER_PED_ID")} end) T.fake("PED::IS_PED_IN_COMBAT", true) T.wait(1500)
+  T.ok("not in a fight", not W.busy())
+  T.fake("PED::IS_PED_IN_COMBAT", false) T.fakeVh("nearby_people", function() return {} end)
+  T.ok("then it comes", T.till(2500, function() return W.busy() end)) T.till(9000, function() return not W.busy() end)
+end)
+T.case("a glass of water in time", function()
+  local W = outOf("drink") W.tick(120) values.drink = .5 T.wait(400) W.tick(1) values.drink = 0 W.tick(120) T.wait(1500)
+  T.ok("the count begins anew", not W.busy() and W.due() == nil)
+end)
+T.case("Gentle and Display only never lay you down, Deadly only without sleep", function()
+  local W = outOf("drink") values.rest = 0
+  for i = 1, 2 do T.choose("Strictness", i) W.tick(2000) T.ok("step " .. i, W.due() == nil) end
+  T.choose("Strictness", DEADLY) values.x.out = nil W.tick(2000) T.ok("Deadly: sleep", W.due() == "rest", tostring(W.due()))
+end)
+T.case("the mod is switched off while you lie there: light and legs come back", function()
+  local W = outOf("drink") W.tick(400) T.till(2500, function() return W.busy() end) T.wait(4200)
+  W.stop() T.ok("up at once", not W.busy() and T.last("ENTITY::FREEZE_ENTITY_POSITION", 2) ~= true, tostring(T.last("ENTITY::FREEZE_ENTITY_POSITION", 2)))
+end)
+T.case("Deadly with Bleeding out: at its floor you go down", function()
+  fine() T.choose("Strictness", DEADLY) values.drink = 0
+  T.later(function() T.emit("bleeding_out", {guard = false, floor = 0, down = false}) T.set("saveMe", false) end)
+  T.emit("bleeding_out", {guard = true, floor = 100000, down = false}) T.set("nextLoss", 0) T.mark() T.wait(700)
+  T.ok("it is told to lay you down", T.sent("go_down") == 1 and select(2, T.sent("go_down")).why == "thirst", T.sent("go_down"))
+  T.emit("bleeding_out", {guard = true, floor = 100000, down = true}) T.wait(60) T.emit("bleeding_out", {guard = true, floor = 100000, down = false}) T.wait(60)
+  T.ok("whoever got you up gave you water", values.drink >= .245, string.format("%.4f", values.drink))
 end)
 
 T.case("the clock empties the bars", function()
@@ -231,7 +362,7 @@ T.case("fitness, nerves and looks", function()
   T.ok("bloody and dirty", T.says("You look"):find("bloody", 1, true) ~= nil, T.says("You look"))
   T.purse(100) T.mark()
   T.press("Pay for a shower ($10)") T.wait(300)
-  T.ok("a shower for $10", values.dirt == 0 and values.blood == 0 and T.purse() == 90 and T.called("PED::CLEAR_PED_BLOOD_DAMAGE") == 1, T.says("You look")) do local k, e = T.sent("expense") T.ok("and Economy hears of it", k > 0 and e.sum == 10, k .. " times, " .. tostring(e and (e.sum or e.amount))) end
+  T.ok("a shower for $10", values.dirt < .001 and values.blood == 0 and T.purse() == 90 and T.called("PED::CLEAR_PED_BLOOD_DAMAGE") == 1, T.says("You look")) do local k, e = T.sent("expense") T.ok("and Economy hears of it", k > 0 and e.sum == 10, k .. " times, " .. tostring(e and (e.sum or e.amount))) end
 end)
 
 T.case("what other parts hear and say", function()
@@ -414,7 +545,7 @@ T.case("the midday heat", function()
   T.ok("not in the evening, in the rain or under a roof", minutes(nil, 19) == 99 and minutes(nil, 13, {rain = .5}) == 99 and minutes(nil, 13, {roof = true}) == 99)
   T.mark() minutes(nil, 13) T.wait(600)
   T.switch("you sway", DRUNK, .25, 0) T.ok("it warns first", T.told("too hot") and T.told("dizzy"), T.notices()) T.shot("heat")
-  X.drank(.5) T.near("water helps at once", values.x.heat, .5, .05)
+  local hot = values.x.heat X.drank(.5) T.near("water helps at once", hot - values.x.heat, .5, .001)      -- it cools down by itself with every minute
   for _ = 1, 4 do X.tick(5, 13, {sprint = false, swim = false, riding = false, roof = true, rain = 0, wet = 0}) end T.wait(600)
   T.switch("shade: steady again", DRUNK, 0, 0)
 end)
@@ -426,7 +557,7 @@ T.case("cooking", function()
   T.set("home", nil, "=more") T.later(function() T.set("home", nil, "=more") T.set("busy", nil, "=more") end)
   local good = 0
   for i, r in ipairs(X.RECIPES) do if #r == 5 and r[3] ~= r[4] and r[4] ~= r[5] and r[3] ~= r[5] then good = good + 1 end end
-  T.ok("six recipes of three things", #X.RECIPES == 6 and good == 6, #X.RECIPES .. " recipes")
+  T.ok("seven recipes of three things", #X.RECIPES == 7 and good == 7, #X.RECIPES .. " recipes")
   T.choose("Recipe", 1) T.purse(100) T.mark()
   T.press("Cook it") T.ok("not without a kitchen", T.told("home with a kitchen"), T.notices())
   T.emit("at_home", {from = "home", id = "starlet", kitchen = true}) T.wait(150) T.mark()
@@ -443,8 +574,20 @@ T.case("cooking", function()
   local real = T.need("takes", "=more")
   T.later(function() T.set("takes", real, "=more") end) T.set("takes", function(_, _, _, _, done) done() end, "=more")
   T.set("homeAt", vh.ticks(), "=more") T.press("Cook it") T.wait(200)
+  T.emit("groceries", {where = "home", list = {{id = "meat", name = "Boar", n = 2}}}) T.wait(150)
+  T.ok("what you hunted is meat, no snack", T.says("In the kitchen"):find("2 meat", 1, true) ~= nil, T.says("In the kitchen"))
   T.ok("cooked all the same: trouble in an hour", (values.x.illIn or 0) > 50, tostring(values.x.illIn))
   T.set("homeAt", vh.ticks(), "=more") T.press("Have a snack from the kitchen") T.ok("a snack", T.says("In the kitchen"):find("2 snacks", 1, true) ~= nil, T.says("In the kitchen"))
+end)
+
+T.case("Home and sleep cooks from the same kitchen", function()
+  fresh() calmStreets() values.x.pantry = nil T.choose("Recipe", 1)
+  local function ask(id) T.mark() T.emit("larder_ask", {from = "home", id = id}) T.wait(60) local k, v = T.sent("larder") return k, v end
+  local k, v = ask("a") T.ok("an empty fridge", k == 1 and v.id == "a" and v.ok == false)
+  for _, g in ipairs({"rice", "beans", "onions"}) do X.put(g, 1) end X.put("eggs", 2) X.put("cheese", 1) X.put("tomatoes", 1)
+  k, v = ask("b") T.ok("the recipe you chose, and the things are gone", v.ok == true and v.what == "Omelette" and T.says("In the kitchen"):find("cheese", 1, true) == nil, T.says("In the kitchen"))
+  k, v = ask("c") T.ok("else whatever is there", v.ok == true and v.what == "Rice and beans", v.what) k, v = ask("d") T.ok("one egg is no dinner", v.ok == false)
+  T.emit("larder_ask", 5) T.emit("larder_ask", {}) T.wait(60)
 end)
 
 T.case("a bad stomach", function()
@@ -477,7 +620,12 @@ T.case("a delivery, with and without City services", function()
   T.ok("paid, eaten, and the driver may go", T.purse() == 78 and values.food > .7 and T.sent("service_done") == 1 and T.panel() == nil, "$" .. T.purse())
   T.mark() T.press("Order it to where I am") T.wait(200) _, a = T.sent("service_ask")
   T.emit("service_state", {id = a.id, state = "coming"}) T.wait(150) T.need("order", "=more").since = vh.ticks() - 500000 T.wait(2200)
-  T.ok("too long: called off, nothing to pay", T.told("called off") and T.purse() == 78, T.notices())
+  T.ok("too long: called off, nothing to pay", T.told("called off") and T.purse() == 78, T.notices())  local function waits() T.mark() T.press("Order it to where I am") T.wait(200) local _, v = T.sent("service_ask") T.emit("service_state", {id = v.id, state = "coming"}) T.wait(150) T.mark() return v.id end
+  local id = waits() T.emit("player_spawned", {}) T.wait(300)
+  local n, d = T.sent("service_done")
+  T.ok("a save is loaded while it is on its way: the driver is sent home, and no order is left", n == 1 and d.id == id and T.get("order", "=more") == nil, n .. " times")
+  id = waits() X.stop() T.wait(100) n, d = T.sent("service_done")
+  T.ok("the part is switched off: the same", n == 1 and d.id == id and T.get("order", "=more") == nil and T.purse() == 78, n .. " times")
 end)
 
 T.case("training", function()
@@ -494,7 +642,7 @@ T.case("training", function()
   T.press("Train strength") T.wait(600) T.near("a gym brings more", values.x.power, 12, .1)
   values.x = {} T.emit("at_home", {from = "home", name = "Home", gym = true}) T.set("gyms", {}, "=more") T.later(function() T.set("home", nil, "=more") end)
   T.press("Train lungs") T.wait(600) T.near("so does the corner at home", values.x.lungs, 12, .1)
-  values.x = {stamina = 100, lungs = 100, power = 100} T.choose("Strictness", REALISTIC) T.wait(600)
+  values.x = {stamina = 100.5, lungs = 100.5, power = 100.5} T.choose("Strictness", REALISTIC) T.wait(600)      -- a little over 100: a minute may pass meanwhile, and takes some of it
   T.ok("stamina and lungs", X.breath() == .85 and X.recover() == 1.15, "breath x" .. X.breath() .. ", back x" .. X.recover())
   T.switch("your breath lasts longer", USE, .85, 1)
   T.switch("under water, too", "PED::SET_PED_MAX_TIME_UNDERWATER", 45, 30)
@@ -503,7 +651,7 @@ T.case("training", function()
   T.game("the game's table holds it", type(held) == "number" and math.abs(held - 1.3) < .01, "x" .. tostring(held))
   T.toggle("Training counts", false) T.wait(600)
   T.switch("switched off: the breath under water", "PED::SET_PED_MAX_TIME_UNDERWATER", 30, 30) T.near("and the fists", T.need("fists", "=more"), 1, .001)
-  hours(48) T.ok("two days without cost two points", math.abs(values.x.stamina - 98) < .1, tostring(values.x.stamina))
+  local had = values.x.stamina hours(48) T.near("two days without cost two points", had - values.x.stamina, 2, .1)
 end)
 
 T.case("habits: off, and what they do when you want them", function()
@@ -522,6 +670,27 @@ T.case("habits: off, and what they do when you want them", function()
   T.toggle("Drinking can become a habit", true) T.need("drink")(.5) T.ok("alcohol counts when you want it to", (values.x.wine or {}).deep == .3, tostring((values.x.wine or {}).deep))
 end)
 
+T.case("straight from the hand", function()
+  fine() put("food", .3) put("drink", .3)
+  T.emit("hand_meal", {kind = "food", what = "Beef Burger"}) T.wait(300)
+  T.ok("a burger fills", values.food > .6, values.food)
+  put("food", .3) put("drink", .3)
+  T.emit("hand_meal", {kind = "drink", what = "Sparkling Water"}) T.wait(300)
+  T.ok("water is for the thirst", values.drink > .6 and values.food < .4, values.drink .. " / " .. values.food)
+  put("food", .3)
+  T.emit("hand_meal", {kind = "food", what = ""}) T.wait(300)
+  T.ok("something without a name is a snack", values.food > .45 and values.food < .6, values.food)
+end)
+T.case("another save is loaded", function()
+  local was = {values.food, values.drink, values.rest}
+  T.later(function() values.food, values.drink, values.rest = was[1], was[2], was[3] end)
+  local function empty() values.food, values.drink, values.rest = 0, 0.1, 0.9 end
+  local function loaded(matched, older) empty() T.emit("save_loaded", {matched = matched, older = older}) T.wait(50) end
+  loaded(true, true) T.ok("a known save: its own values", values.food < 0.05 and values.drink < 0.15, values.food .. " " .. values.drink)
+  loaded(false, false) T.ok("unknown, but not older: as it is", values.food < 0.05 and values.drink < 0.15, values.food .. " " .. values.drink)
+  loaded(false, true) T.ok("an older one without values: half at least, what is more stays", values.food > 0.45 and values.drink > 0.45 and values.rest > 0.85, values.food .. " " .. values.drink .. " " .. values.rest)
+end)
+
 T.case("the rule book sets needs", function()
   T.keep(cfg) T.later(function() T.need("relax")() end)
   for step, want in ipairs({{2, 75}, {3, 100}, {3, 150}, {4, 150}}) do
@@ -529,4 +698,11 @@ T.case("the rule book sets needs", function()
     T.ok("step " .. step, cfg.mode == want[1] and T.row("Strictness").value == want[1] and cfg.speed == want[2], cfg.mode .. ", " .. cfg.speed .. " %")
   end
   T.emit("rules", {step = 1, parts = {needs = false}}) T.wait(150) T.ok("left out in the book", cfg.mode == 4)
+end)
+
+T.case("a mode of its own takes nothing", function()
+  fine() T.choose("Strictness", REALISTIC) T.fakeVh("mission", function() return false end) T.later(function() T.emit("mode_on", {from = "test", on = false}) end)
+  put("food", 0) T.wait(700) T.switch("starving before it", HEAL, 0, 1)
+  T.emit("mode_on", {from = "test", on = true}) T.wait(700) T.switch("while it runs you heal as ever", HEAL, 1, 1)
+  T.emit("mode_on", {from = "test", on = false}) T.wait(700) T.switch("after it hunger counts again", HEAL, 0, 1)
 end)

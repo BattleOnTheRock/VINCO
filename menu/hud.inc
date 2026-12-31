@@ -8,6 +8,8 @@
 // Every function of the game used here is compared by its first bytes before the first call (game/first_bytes.h). Where one differs the
 // menu's own notification is shown instead.
 }  // namespace
+#include <malloc.h>
+
 #include "game/image.h"
 #include "text_core.h"
 namespace {
@@ -100,8 +102,26 @@ bool hand(const Functions& f, int type, const char* title, const char* body, flo
         }
         return true;
     } __except (fault = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        if (fault == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();  // or the next one would end the game without a word
         return false;
     }
+}
+
+// The game's manager of messages, 0: none now, or not the build we know.
+uint64_t managerNow() {
+    if (!ready()) return 0;
+    const auto ask = [](unsigned long& fault) -> void* {
+        __try {
+            return g_game.manager();
+        } __except (fault = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+            if (fault == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();
+            return nullptr;
+        }
+    };
+    unsigned long fault = 0;
+    const auto at = reinterpret_cast<uint64_t>(ask(fault));
+    if (fault) g_state = State::off, logLine("VINCO: the game's own hint box: its manager faulted, the menu's notifications take its place until the next start");
+    return at;
 }
 
 // The game draws the text, so the filter that translates on the way to the screen never sees it: here it is translated, made one line,

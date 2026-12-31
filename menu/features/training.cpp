@@ -1,5 +1,6 @@
 #include "training.h"
 #include <windows.h>
+#include <malloc.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -7,6 +8,7 @@
 #include <utility>
 #include "../../sdk/vinco/invoke.h"
 #include "../compat.h"
+#include "../fault_guard.h"
 #include "../file_core.h"
 #include "../game/image.h"
 #include "../game/ledger.h"
@@ -77,6 +79,43 @@ std::string writeFrozen(const Frozen& f) {
 }
 
 constexpr uint64_t kPatienceSpan = 60000;
+Told words(const Gained& gained) {
+    constexpr const char* kTitles[kSkills] = {"Strength", "Cardio", "Focus"};
+    const int is = gained.is.level, was = gained.was.level;
+    Told t;
+    t.title = kTitles[gained.skill];
+    t.progress = static_cast<float>(is + 1) / static_cast<float>(kTopLevel + 1);
+    const std::string level = is > kTopLevel ? put("Level %d", is + 1) : put("Level %d of %d", is + 1, kTopLevel + 1);
+    if (is == was) {
+        t.text = put("Workout counted: %d. ", gained.is.workouts) + level + ".";
+        return t;
+    }
+    t.before = static_cast<float>(was + 1) / static_cast<float>(kTopLevel + 1);
+    t.text = level + put(is > was ? ", up from %d." : ", down from %d.", was + 1);
+    if (is < was) t.text += " It drops when you do not train.";
+    else if (gained.skill == kStrength) t.text += " More health, more muscle.";
+    else if (gained.skill == kCardio) t.text += " More stamina.";
+    return t;
+}
+void Watch::look(int person, const Record* now, std::vector<Gained>& out) {
+    if (person < 0 || person >= kPersons) return;
+    Known& known = known_[person];
+    if (!now) return void(known.there = false);
+    if (known.there)
+        for (int s = 0; s < kSkills; ++s) {
+            const Value was = valueOf(known.last, s), is = valueOf(*now, s);
+            if (is.level != was.level || is.workouts > was.workouts) out.push_back({person, s, was, is});
+        }
+    known.there = true, known.last = *now;
+}
+void Watch::forget() {
+    for (Known& known : known_) known.there = false;
+}
+void Watch::ours(int person, int skill, const Value& now) {
+    Record& r = known_[person].last;
+    if (skill == kFocus) r.focusLevel = now.level, r.focusPoints = now.points;
+    else (skill == kStrength ? r.strength : r.cardio) = now;
+}
 bool Patience::enough(uint64_t now) {
     constexpr uint64_t kRest = 60000;
     constexpr int kMost = 3;
@@ -161,6 +200,10 @@ struct State {
     Trouble trouble[kPersons][kSkills];
     bool told[kPersons][kSkills] = {};  // progress put back: said once
     Return back[kPersons][kSkills];
+    bool watching = false;       // watch()
+    uint64_t nextLook = 0;
+    Watch watch;
+    std::vector<Gained> gained;
     uint64_t askedUntil[kPersons] = {};  // read() or setOne() did not find that person: looked for although no row waits
 };
 State g;
@@ -170,7 +213,7 @@ void log(const std::string& text) { host::logLine("VINCO: training: " + text); }
 bool faulted(const char* where) {  // asked right after each call of the game that is ours
     if (vinco::lastCall != VINCO_CALL_FAULT) return false;
     if (!g.off) {
-        g.off = true;
+        g.off = true, ::vhfault::guard(::vhfault::Guard::training);
         log(put("fault 0x%08X in %s - switched off for this session", vinco::lastFault, where));
         host::notify("Training: switched off for this session, the game did not take it (see the log)");
     }
@@ -228,11 +271,13 @@ void showFrozen() {  // a freeze that still waits for the values counts: the swi
 // Only when the old bytes are still there; true when the new ones are read back. No C++ object in this function.
 bool exchange(uint64_t at, const void* was, const void* next, std::size_t bytes) {
     void* const place = reinterpret_cast<void*>(at);
+    DWORD code = 0;
     __try {
         if (std::memcmp(place, was, bytes) != 0) return false;
         std::memcpy(place, next, bytes);
         return std::memcmp(place, next, bytes) == 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        if (code == EXCEPTION_STACK_OVERFLOW) _resetstkoflw();  // or the next one would end the game without a word
         return false;
     }
 }
@@ -340,6 +385,7 @@ Written write(int person, int skill, const Value& want, const char* cause, bool 
         if (person == 1 && want.level < kSpecialLevel) g.specialSeen = false;  // given away by a row: nothing brings it back
     }
     if (Return& back = g.back[person][skill]; back.on) back.last = want;
+    g.watch.ours(person, skill, want);
     Written w{Outcome::done, 0, {}};
     if (was.level != want.level) follow(person, skill, was.level, want.level, w, line);
     if (!quietly) log(line);
@@ -584,6 +630,21 @@ void giveBackNow(uint64_t now) {  // only in a quiet moment
         }
 }
 
+// How the one you play has trained, once a second. Only a place found for certain counts, and a frozen value never does.
+void lookAtTraining(uint64_t now, int played) {
+    if (now < g.nextLook) return;
+    g.nextLook = now + 1000;
+    Record r;
+    std::vector<Gained> news;
+    g.watch.look(1 - played, nullptr, news);  // nobody asks for the other one: what was known of them grows old
+    g.watch.look(played, g.finder.sure() && find(played, r) ? &r : nullptr, news);
+    for (const Gained& one : news)
+        if (!g.frozen.of[one.person][one.skill].on && !g.back[one.person][one.skill].on && g.gained.size() < 8) {
+            g.gained.push_back(one);
+            log(std::string(kNames[one.person]) + "'s " + kSkillNames[one.skill] + " by itself: " + shown(one.was) + " -> " + shown(one.is));
+        }
+}
+
 }  // namespace
 
 // ---- For the menu -----------------------------------------------------------------------------------------------------
@@ -637,6 +698,10 @@ Answer whenFound(int person, std::function<void()> then, uint64_t now) {
     haveFile(now);
     return runWhenFound(person, false, 0, [then = std::move(then)] { return then(), Answer{Outcome::done, 0, {}}; }, now);
 }
+void watch(bool on) {
+    if (on != g.watching) g.watching = on, g.watch.forget(), g.gained.clear();
+}
+std::vector<Gained> gained() { return std::exchange(g.gained, {}); }
 std::string text(int person) {
     Record r;
     if (person < 0 || person >= kPersons) return {};
@@ -684,6 +749,16 @@ void giveBack(int person, int skill) {
     g.finder.hurry(g.lastTick);
     if (quiet()) giveBackNow(g.lastTick);
 }
+bool off() { return g.off; }
+int statistic(int person, int skill) {
+    if (person < 0 || person >= kPersons || skill < 0 || skill >= kSkills || g.off || !haveStats()) return -1;
+    Out<Stat> id(Stat{kStatGroup, kStatOf[skill], story::kPerson[person].scope, -1});
+    const bool there = statThere(id.cell());
+    if (faulted("the statistics") || !there) return -1;
+    Out<int> now;
+    const bool got = statNow(id.cell(), now.cell());
+    return faulted("the statistics") || !got ? -1 : now.value();
+}
 bool givingBack() {
     for (const auto& of : g.back)
         for (const Return& back : of)
@@ -710,16 +785,19 @@ void tick(uint64_t now) {
     for (int p = 0; p < kPersons; ++p)
         if (g.frozen.any(p) || now < g.askedUntil[p] || std::any_of(std::begin(g.back[p]), std::end(g.back[p]), [](const Return& back) { return back.asked || back.doubt; })) people |= 1u << p;
     for (const Job& job : g.jobs) people |= 1u << job.person;
+    const int played = g.watching ? host::bodyWho() : -1;
+    if (played >= 0) people |= 1u << played;
     if (!people && !g.finder.passing() && !g.finder.knows()) return;
 
-    if (since > kGap) endIfOthers(true), g.finder.forget(), g.specialSeen = false;
+    if (since > kGap) endIfOthers(true), g.finder.forget(), g.watch.forget(), g.specialSeen = false;
     const bool here = quiet();
-    if (!here) g.finder.forget();
+    if (!here) g.finder.forget(), g.watch.forget();
     else if (people || g.finder.passing()) g.finder.tick(now, people);
     if (const std::string news = g.finder.news(); !news.empty()) log(news);
     if (here) endIfOthers(false), giveBackNow(now);  // before the clicks: what is chosen now counts more
     runJobs(now, here);
     if (here) keepFrozen(now);
+    if (here && played >= 0 && !g.off) lookAtTraining(now, played);
     if (g.off) over();
 }
 void startAnew() { g = State{}; }

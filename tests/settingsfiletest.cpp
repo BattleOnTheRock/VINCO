@@ -56,6 +56,70 @@ void lines() {
     check("a choice is not carried over: its numbers may mean something else", choice == "ME/Mode  [Lab]=1:2 ", choice);
 }
 
+// A file that is not what the menu wrote: no line of it may stop the rest, and nothing comes out of a line that is not whole.
+void damaged() {
+    std::string wide = "\xFF\xFE";  // saved as "Unicode" by an editor: two bytes a letter
+    for (const char c : std::string("toggle\tME\tGod mode\t1\r\n")) wide += c, wide += '\0';
+    check("damaged: a file in UTF-16 has no line of ours", in(wide).empty(), said(in(wide)));
+    std::string torn = "toggle\tME\tFirst\t1\n";
+    torn += std::string("tog\0gle\tME\tZero\t1\ntoggle\tME\tZero in the number\t1\0\n", 51);
+    torn += std::string(400000, 'x') + "\n" + std::string(400000, '\t') + "\n";  // a line without an end, and one of nothing but tabs
+    torn += "toggle\tME\tToo big\t99999999999\nchoice\tME\tHex\t0x10\ntoggle\tME\tBlank\t 1\ntoggle\tME\tWords\ton\ntoggle\tME\tLast\t1\ntoggle\tME\tCut off\t";
+    const Values some = in(torn);
+    check("damaged: the whole lines before and behind are read", some.count("ME\x1f" "First") && some.count("ME\x1f" "Last") && some.at("ME\x1f" "Last").value == 1, said(some));
+    bool none = true;
+    for (const char* row : {"Zero", "Zero in the number", "Too big", "Hex", "Blank", "Words", "Cut off"}) none = none && !some.count(std::string("ME\x1f") + row);
+    check("damaged: a zero byte, a number that is none or too large, a line that is cut off: no value", none && some.size() == 4, said(some));  // First and Last, each with its Lab twin
+    // As version 1.0.0 wrote the file (its settingsText): kind, the page's heading, the row's caption, the value; one line a row, no notes.
+    const Values old = in("toggle\tPLAYER / Me\tGod mode\t1\nchoice\tLook\tPanel colors\t2\ntoggle\tPLAYER / Me\tSilent footsteps  [Lab]\t0\nchoice\tVEHICLE / Drive\tSpeed limit\t3\n");
+    check("a file of 1.0.0: every line is a value", old.count("PLAYER / Me\x1f" "God mode") && old.at("PLAYER / Me\x1f" "God mode").value == 1 && old.count("Look\x1f" "Panel colours") &&
+                                                       old.at("Look\x1f" "Panel colours").kind == 1 && old.count("PLAYER / Me\x1f" "Silent footsteps") && old.count("VEHICLE / Drive\x1f" "Speed limit") &&
+                                                       old.at("VEHICLE / Drive\x1f" "Speed limit").value == 3, said(old));
+}
+
+// A file that gives no value and is not ours: a copy is put aside before anything is written over it (2026-12-26).
+void nobodyCanRead() {
+    std::string wide = "\xFF\xFE";
+    for (const char c : std::string("toggle\tME\tGod mode\t1\r\n")) wide += c, wide += '\0';
+    check("unreadable: UTF-16 and other bytes are, an empty file, blank lines and a file of ours without a row are not",
+          vhsettings::unreadable(wide) && vhsettings::unreadable("\xEF\xBB\xBF") && vhsettings::unreadable("{\"a\": 1}") && !vhsettings::unreadable("") && !vhsettings::unreadable(" \r\n\t\n") &&
+              !vhsettings::unreadable("# VINCO saved settings: kind<TAB>page<TAB>row<TAB>value (toggle 0/1, choice index). Put back at start.\n"));
+    const vtest::TempFolder folder("settingsfiletest-odd");
+    const fs::path name = "VINCO_Settings.ini", path = folder.path() / name;
+    using Odd = vhsettings::File::Odd;
+    const auto look = [&](vhsettings::File& file, fs::path* copy) {
+        textcore::Lines lines = file.read(path);
+        return file.odd(path, vhsettings::valuesIn(lines).size(), copy);
+    };
+    vhsettings::File file;
+    fs::path copy;
+    check("no file: nothing odd", look(file, &copy) == Odd::no && copy.empty());
+    folder.put(name, "# VINCO saved settings: kind<TAB>page<TAB>row<TAB>value (toggle 0/1, choice index). Put back at start.\n");
+    check("a file of ours without a row: nothing odd, no copy", look(file, &copy) == Odd::no && !fs::exists(folder.path() / "VINCO_Settings.unreadable.ini"));
+    folder.put(name, "toggle\tME\tGod mode\t1\n");
+    check("a file with a value: nothing odd", look(file, &copy) == Odd::no);
+    folder.put(name, wide);
+    check("UTF-16: a copy lies beside it, byte for byte", look(file, &copy) == Odd::aside && copy.filename() == "VINCO_Settings.unreadable.ini" && folder.read("VINCO_Settings.unreadable.ini") == wide, copy.filename().string());
+    check("... and then the rows may be written", file.write(path, "toggle\tME\tGod mode\t0\n") && folder.read("VINCO_Settings.unreadable.ini") == wide);
+    folder.put(name, wide);
+    check("the same text again: no second copy", look(file, &copy) == Odd::aside && copy.filename() == "VINCO_Settings.unreadable.ini" && !fs::exists(folder.path() / "VINCO_Settings.unreadable-2.ini"));
+    folder.put(name, wide + "x");
+    check("another one: the first copy stays, this one is the second", look(file, &copy) == Odd::aside && copy.filename() == "VINCO_Settings.unreadable-2.ini" && folder.read("VINCO_Settings.unreadable.ini") == wide &&
+                                                                           folder.read("VINCO_Settings.unreadable-2.ini") == wide + "x", copy.filename().string());
+    // No copy can be made: every name is taken by something that is no file.
+    const vtest::TempFolder full("settingsfiletest-full");
+    const fs::path there = full.path() / name;
+    fs::create_directories(full.path() / "VINCO_Settings.unreadable.ini");
+    for (int n = 2; n <= 9; ++n) fs::create_directories(full.path() / ("VINCO_Settings.unreadable-" + std::to_string(n) + ".ini"));
+    full.put(name, wide);
+    vhsettings::File alone;
+    textcore::Lines lines = alone.read(there);
+    check("no copy can be made: the file is left alone", alone.odd(there, vhsettings::valuesIn(lines).size(), &copy) == Odd::alone && copy.empty() && !alone.write(there, "toggle\tME\tGod mode\t0\n") && full.read(name) == wide);
+    full.put(name, "toggle\tME\tGod mode\t1\n");
+    textcore::Lines good = alone.read(there);
+    check("... until it has been read anew and can be read", alone.odd(there, vhsettings::valuesIn(good).size(), &copy) == Odd::no && alone.write(there, "toggle\tME\tGod mode\t0\n") && full.read(name) == "toggle\tME\tGod mode\t0\n");
+}
+
 void held() {
     const vtest::TempFolder folder("settingsfiletest");
     const fs::path name = "VINCO_Settings.ini", path = folder.path() / name;
@@ -175,7 +239,7 @@ void source(const fs::path& root) {
         if ((end == ".h" || end == ".inc" || end == ".cpp") && filecore::readWhole(e.path(), text) == filecore::Read::done) all += text;
     }
     check("the source is there", all.size() > 1000000, std::to_string(all.size()));
-    check("every way to set a row yourself is told apart from what the menu sets: the menu, a key of a row, the pause menu, the assistant, its interface, the status that a mod's values need", times(all, "const ByYourHand hand") == 6);
+    check("every way to set a row yourself is told apart from what the menu sets: the menu, a key of a row, the pause menu, the assistant, its interface, the status that a mod's values need", times(all, "const ByYourHand hand") == 7);
     check("VINCO_Settings.ini is read and written in one place each", times(all, ".read(menuFile(L\"VINCO_Settings.ini\"))") == 1 && times(all, ".write(menuFile(L\"VINCO_Settings.ini\"),") == 1);
     std::string missing;
     for (const char* name : {"held.guardLotsForLoads", "held.librarySpawns", "held.tickRun", "held.tickPhoneGuard", "held.tickAimMemory", "held.tickTopSpeed", "held.tickWaypointTeleport", "held.tickLabsFrame",
@@ -188,6 +252,8 @@ void source(const fs::path& root) {
 
 int main(int argc, char** argv) {
     lines();
+    damaged();
+    nobodyCanRead();
     held();
     meanwhile();
     keepClock();

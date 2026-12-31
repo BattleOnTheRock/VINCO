@@ -30,7 +30,7 @@ void weaponRead() {
     const ULONGLONG now = GetTickCount64();
     if (now - g_wp.at < 100) return;
     g_wp.at = now;
-    const Ped p = me();
+    const Ped p = meNow();
     if (!p.valid()) return;
     alignas(16) uint64_t cell[2] = {};
     WEAPON::GET_CURRENT_PED_WEAPON(p, reinterpret_cast<Any>(cell), 0, FALSE);
@@ -91,13 +91,19 @@ void weaponRound(float x, float y, float s, uint32_t body, uint32_t tip) {
     shape({0.06f, 0.42f, 0.44f, 0.42f, 0.44f, 1.f, 0.06f, 1.f}, body);
     shape({0.08f, 0.37f, 0.10f, 0.20f, 0.17f, 0.08f, 0.25f, 0.f, 0.33f, 0.08f, 0.40f, 0.20f, 0.42f, 0.37f}, tip);
 }
+ULONGLONG weaponShot(const WeaponState& st, ULONGLONG swapAt, bool preview) {  // when the last round was fired
+    static int lastClip = -1;
+    static ULONGLONG shotAt = 0;
+    if (!preview && st.clip != lastClip) { if (st.clip >= 0 && st.clip < lastClip && GetTickCount64() - swapAt > 200) shotAt = GetTickCount64(); lastClip = st.clip; }
+    return shotAt;
+}
 void drawWeaponOnly(bool preview) {  // drawWeapon itself is in hud_widgets.inc: it draws the newer widgets as well
     if (!preview && (!g_weaponWidget || g_open || screen() || g_widgetsHidden || !playing())) return;
     if (!preview) weaponRead();
     WeaponState st = g_wp;
     if (preview) st.info = &kGunInfo[0], st.name = weaponTitle(kGunInfo[0].key), st.clip = 14, st.size = 20, st.all = 134, st.reloading = false;
     static WeaponState kept;  // what it showed last, for its way out
-    const bool want = preview || st.info || g_weaponWidget == 2;
+    const bool want = preview || (!gameHasIt() && (st.info || g_weaponWidget == 2));
     if (!appear(7, want)) return;
     if (!preview) { if (want) kept = st; else st = kept; }
     static uint32_t lastKey = 0;
@@ -111,6 +117,22 @@ void drawWeaponOnly(bool preview) {  // drawWeapon itself is in hud_widgets.inc:
     w = kWpW, h = kWpH;
     const bool none = st.info && st.clip == 0 && !(g_wish.gun.neverEmpty && !preview);
     const bool few = st.info && st.size > 0 && st.clip > 0 && st.clip * 4 <= st.size && !(g_wish.gun.neverEmpty && !preview);
+    if (modern()) {
+        const bool endless = g_wish.gun.neverEmpty && !preview;
+        md::Gun is;
+        is.name = st.key || preview ? st.name : std::string("No weapon"), is.known = st.info != nullptr, is.slide = slide;
+        if (st.info) {
+            is.calibre = st.info->calibre, is.mode = st.info->mode, is.loads = st.reloading, is.endless = endless, is.clip = st.clip, is.size = st.size;
+            is.part = st.size > 0 && st.clip >= 0 ? std::clamp(static_cast<float>(st.clip) / static_cast<float>(st.size), 0.f, 1.f) : 0.f;
+            is.empty = none, is.low = !none && !endless && st.clip >= 0 && is.part <= 0.25f;
+            is.mag = endless ? "\xE2\x88\x9E" : st.clip >= 0 ? std::to_string(st.clip) : st.all >= 0 ? std::to_string(st.all) : "-";
+            if (!endless && st.clip >= 0 && st.all >= 0) is.spare = std::to_string(std::max(0, st.all - st.clip));
+            const ULONGLONG shotAt = weaponShot(st, swapAt, preview);
+            is.kick = std::max(0.f, 1.f - static_cast<float>(GetTickCount64() - shotAt) / 140.f), is.spent = after(shotAt, 300.f), is.slot = glideKey("magazine", 7);
+            is.breath = is.low || is.empty ? breathing(900, 0.30f) : 1.f;
+        }
+        return md::weapon(x, y, w, h, is);
+    }
     if (styled()) wCard(x, y, w, h, 0.012f, none ? 0xFF4B5AFF : few ? 0xFFA545FF : 0);
     else {  // the line on the left: amber when the magazine is low, red when it is empty
         wGlass(x, y, w, h, none ? 0xFF6B6BFF : few ? 0xFFC45AFF : 0);
@@ -132,15 +154,14 @@ void drawWeaponOnly(bool preview) {  // drawWeapon itself is in hud_widgets.inc:
     const std::string mag = endless ? "\xE2\x88\x9E" : st.clip >= 0 ? std::to_string(st.clip) : st.all >= 0 ? std::to_string(st.all) : "-";
     const std::string spare = endless || st.clip < 0 || st.all < 0 ? std::string() : "/ " + std::to_string(std::max(0, st.all - st.clip));
     weaponRound(x + in, y + 0.0365f, 0.0200f, 0xC9A24DFF, 0xD98C5FFF);
-    wText(st.info->calibre, x + in + 0.0100f, y + 0.0345f, 0.0125f, 0xF2F5F8FF, 0);
-    wText(st.reloading ? "Reloading" : st.info->mode, x + in + 0.0100f, y + 0.0480f, 0.0100f, st.reloading ? 0xFFC45AFF : quiet, 0);
     const float back = spare.empty() ? 0.f : 0.0012f + 0.0046f * static_cast<float>(spare.size() - 1);  // as wide as it is (2026-12-22)
+    const float room = vhwords::roomBeside(w - 2 * in - 0.0100f - back - (spare.empty() ? 0.f : 0.0035f), mag, 0.0285f);  // the rounds have the right of way
+    wBeside(st.info->calibre, x + in + 0.0100f, y + 0.0345f, 0.0125f, 0xF2F5F8FF, 0, room);
+    wBeside(st.reloading ? "Reloading" : st.info->mode, x + in + 0.0100f, y + 0.0480f, 0.0100f, st.reloading ? 0xFFC45AFF : quiet, 0, room);
     // Dynamic (2026-12-21): the number jumps a little with every shot and breathes while the magazine is low.
-    static int lastClip = -1;
-    static ULONGLONG shotAt = 0;
-    if (!preview && st.clip != lastClip) { if (st.clip >= 0 && st.clip < lastClip && GetTickCount64() - swapAt > 200) shotAt = GetTickCount64(); lastClip = st.clip; }
+    const ULONGLONG shotAt = weaponShot(st, swapAt, preview);
     const float kick = std::max(0.f, 1.f - static_cast<float>(GetTickCount64() - shotAt) / 140.f);
-    const float breath = low ? 0.70f + 0.30f * std::sin(static_cast<float>(GetTickCount64() % 900) / 900.f * 6.2831853f) : 1.f;
+    const float breath = low ? breathing(900, 0.30f) : 1.f;
     const float big = 0.0285f * (1.f + 0.10f * kick);
     wText(mag.c_str(), right - back - (spare.empty() ? 0.f : 0.0035f), y + 0.0290f - (big - 0.0285f), big, low ? fade(tone, breath) : 0xF2F5F8FF, 2);
     if (!spare.empty()) wText(spare.c_str(), right, y + 0.0410f, 0.0140f, quiet, 2);

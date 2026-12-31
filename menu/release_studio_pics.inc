@@ -10,7 +10,7 @@
 bool g_alsoStudios = false, g_noTopics = false;  // the word studiopics: the studios also without the rest of the showcase; the topics not
 constexpr ULONGLONG kStudioMost = 390000;        // no new scene after this
 struct StudioPics {
-    bool set = false, ok = false, aim = false, wore = false, risk = false, spawn = false, tall = false, hudOff = false, hidden = false, lights = false;
+    bool set = false, ok = false, wore = false, risk = false, spawn = false, tall = false, hudOff = false, hidden = false, lights = false;
     bool characterLive = false, inspectorLive = false, inspector3d = false, vehicleLive = false, vehicle3d = false;
     int notes = 0, gunView = 0, gunCam = 0, characterView = 0, wardrobeView = 0, inspectorView = 0, inspectorShow = 0, inspectorSort = 0, inspectorSize = 0, wide = 0;
     uint32_t gun = 0;                                      // the gun the test gave: only this one is taken away again
@@ -30,7 +30,6 @@ void picFail(const std::string& why) {
 }
 void picTick() {
     g_quiet = true;
-    if (g_pics.aim) PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, joaat("INPUT_AIM"), 1.f);  // the gun is held level, nobody shoots
 }
 void picStep(const std::string& say, ULONGLONG most, std::function<bool(ULONGLONG)> fn) {  // nothing any more once the scene failed
     add("studio pictures: " + say, most, [fn](ULONGLONG t) { picTick(); return !g_pics.ok || fn(t); });
@@ -82,62 +81,86 @@ void stand(float away) {  // you, AWAY metres towards the light, on foot, lookin
 // ---------------------------------------------------------------------------------------------------- 1 weapon
 struct PicGun { uint32_t key; const char* name; };
 constexpr PicGun kPicGuns[] = {{0x298D4E30u, "Duke 556 Assault Rifle"}, {0x9B877501u, "Vom Feuer VF5"}, {0x5DD5E66Du, "Kozlov KZ-59"}, {kTestPistol, "Klose K17"}};
+// After these every other long gun of the list, for a player who owns all four (measured on 2026-12-27).
+const std::vector<PicGun>& picGuns() {
+    static const std::vector<PicGun> all = [] {
+        std::vector<PicGun> list(std::begin(kPicGuns), std::end(kPicGuns));
+        using S = vinco::arms::Shelf;
+        for (const auto& w : vinco::arms::kWeapons)
+            if ((w.shelf == S::assaultRifles || w.shelf == S::smgs || w.shelf == S::tacticalRifles) &&
+                std::none_of(list.begin(), list.end(), [&](const PicGun& g) { return g.key == w.item; })) list.push_back({w.item, w.label});
+        return list;
+    }();
+    return all;
+}
 bool gunShown() { return wpstudio::g_open && wpstudio::g_camOn && wpstudio::g_weapon && !wpstudio::busy() && wpstudio::inHand() == wpstudio::g_weapon; }
 std::string gunMissing() {
     return !wpstudio::g_open ? "the studio is not open" : !wpstudio::g_weapon || wpstudio::inHand() != wpstudio::g_weapon ? "no gun in the hand" : wpstudio::busy() ? "a part is still being fitted" : !wpstudio::g_camOn ? "the studio's camera does not run" : "";
 }
-// A part or finish by name: the first of WISHES the gun has a place for, that needs no other part, and that the game takes.
-// Only on the gun the test gave: your own guns stay as they are.
+// A part or finish: one of WISHES first, by a word of its name or its number (#), then any other the gun has a place for; never one that needs another
+// part. Until 2026-12-28 the whole English names were looked for: with the game in another language nothing was found, nothing was ever asked of
+// the game, and the note said that it had refused. Only on the gun the test gave: your own guns stay as they are.
 void gunFit(const char* say, wpstudio::Tab tab, std::vector<const char*> wishes) {
     picStep(say, 26000, [say, tab, wishes](ULONGLONG t) {
-        static size_t wish = 0;
-        static uint32_t item = 0, slot = 0;
+        struct Try { uint32_t slot, item; std::string name; size_t rank; };
+        static std::vector<Try> tries;
+        static size_t at = 0;
+        static uint32_t item = 0;
         static ULONGLONG asked = 0;
-        if (t == 0) wish = 0, item = 0, asked = 0, g_pics.aim = false;
-        const auto page = [&] {  // nothing was taken: the first wish chosen, without the studio's word about it
-            wpstudio::g_status = wpstudio::kHint;
-            for (size_t s = 0; s < wpstudio::g_game.size(); ++s) {
-                if (wpstudio::g_game[s].tab != tab) continue;
-                wpstudio::setTab(static_cast<int>(s));
-                for (size_t k = 0; k < wpstudio::g_game[s].groups.size(); ++k)
-                    for (int i = 0; i < wpstudio::tiles(wpstudio::g_game[s].groups[k]); ++i)
-                        if (const wpstudio::Entry* e = wpstudio::entryAt(wpstudio::g_game[s].groups[k], i); e && e->name == wishes.front()) {
-                            wpstudio::setGroup(static_cast<int>(k)), wpstudio::g_sel = i;
-                            return;
+        static std::string why;
+        if (t == 0) {
+            at = 0, item = 0, asked = 0, why.clear(), tries.clear();
+            size_t order = 0;
+            for (const auto& s : wpstudio::g_game)
+                if (s.tab == tab)
+                    for (const auto& g : s.groups)
+                        for (const auto& e : g.entries) {
+                            if (!e.item || e.needs || e.standard || e.item == g.on) continue;
+                            const auto wish = std::find_if(wishes.begin(), wishes.end(), [&](const char* w) { return w[0] == '#' ? e.item == std::strtoul(w + 1, nullptr, 16) : hasWord(e.name, w); });
+                            tries.push_back({g.slot, e.item, e.name, wish != wishes.end() ? static_cast<size_t>(wish - wishes.begin()) : wishes.size() + ++order});
                         }
-            }
-        };
-        if (item) {
-            if (wpstudio::busy() || wpstudio::inHand() != wpstudio::g_weapon) if (t < asked + 9000) return false;
-            for (const auto& s : wpstudio::g_game) for (const auto& g : s.groups) if (g.slot == slot && g.on == item) return true;
-            if (t < asked + 1200) return false;
-            item = 0;
+            std::stable_sort(tries.begin(), tries.end(), [](const Try& a, const Try& b) { return a.rank < b.rank; });
+            line(fmt("studio pictures: %s: %zu parts to choose from", say, tries.size()) + (tries.empty() ? std::string() : ", first " + tries.front().name));
+            if (tries.size() > 3) tries.resize(3);
         }
-        for (; wish < wishes.size() && t < 15000; ++wish)
-            for (size_t s = 0; s < wpstudio::g_game.size(); ++s) {
-                if (wpstudio::g_game[s].tab != tab) continue;
+        const auto choose = [](const Try& wanted) {  // its tile is the chosen one; false: it is not on the shelf now
+            for (size_t s = 0; s < wpstudio::g_game.size(); ++s)
                 for (size_t k = 0; k < wpstudio::g_game[s].groups.size(); ++k) {
-                    const wpstudio::Group g = wpstudio::g_game[s].groups[k];
-                    for (int i = 0; i < wpstudio::tiles(g); ++i) {
-                        const wpstudio::Entry* e = wpstudio::entryAt(g, i);
-                        if (!e || e->needs || e->name != wishes[wish]) continue;
-                        wpstudio::setTab(static_cast<int>(s)), wpstudio::setGroup(static_cast<int>(k)), wpstudio::g_sel = i;
-                        if (!g_pics.gun || g_pics.gun != wpstudio::g_weapon || !wpstudio::g_gunOk) return g_pics.note = std::string(say) + ": shown, not fitted, the gun is your own or cannot be read", true;
-                        if (g.on == e->item) return true;
-                        item = e->item, slot = g.slot, asked = t, ++wish;
-                        g_pics.parts.push_back({item, wardrobeCount(item)});
-                        wpstudio::fitTile(i);
-                        if (!wpstudio::g_ask.empty()) wpstudio::askYes();
-                        return false;
-                    }
+                    if (wpstudio::g_game[s].groups[k].slot != wanted.slot) continue;
+                    for (int i = 0; i < wpstudio::tiles(wpstudio::g_game[s].groups[k]); ++i)
+                        if (const wpstudio::Entry* e = wpstudio::entryAt(wpstudio::g_game[s].groups[k], i); e && e->item == wanted.item) {
+                            wpstudio::setTab(static_cast<int>(s)), wpstudio::setGroup(static_cast<int>(k)), wpstudio::g_sel = i;
+                            return true;
+                        }
                 }
-            }
-        page();
-        g_pics.note = std::string(say) + ": the game took none of them";
-        return true;
+            return false;
+        };
+        const std::string name = std::string("Studio pictures: a part goes on the gun: ") + say;
+        if (tries.empty()) return g_pics.note = std::string(say) + ": the gun has no other part for it", result(SKIP, name, "the game's list has none for this gun that goes on alone"), true;
+        if (item) {
+            if ((wpstudio::busy() || wpstudio::inHand() != wpstudio::g_weapon) && t < asked + 9000) return false;
+            bool on = false;
+            for (const auto& s : wpstudio::g_game) for (const auto& g : s.groups) on |= g.slot == tries[at].slot && g.on == item;
+            if (!on && t < asked + 1200) return false;
+            if (!on) why += (why.empty() ? "" : "; ") + tries[at].name + ": " + wpstudio::g_status;
+            item = 0;
+            if (!on && ++at < tries.size() && t < 15000) return false;
+            const std::string last = tries[std::min(at, tries.size() - 1)].name;
+            result(on ? PASS : FAIL, name, on ? last + " is on" + (why.empty() ? std::string() : ", after " + why) : why);
+            g_pics.note = std::string(say) + (on ? ": " + last + " is on the gun" : ": the game took none of " + std::to_string(at) + " (log)");
+            if (!on) choose(tries.front()), wpstudio::g_status = wpstudio::kHint;
+            return true;
+        }
+        if (host::gameIsSaving() && t < 9000) return false;  // the gun was given a moment ago, and the workshop asks for nothing while the game saves
+        const bool there = choose(tries[at]);
+        if (!g_pics.gun || g_pics.gun != wpstudio::g_weapon || !wpstudio::g_gunOk) return g_pics.note = std::string(say) + ": shown, not fitted, the gun is your own or cannot be read", true;
+        item = tries[at].item, asked = t;
+        g_pics.parts.push_back({item, wardrobeCount(item)});
+        if (there) wpstudio::fitTile(wpstudio::g_sel);
+        if (!wpstudio::g_ask.empty()) wpstudio::askYes();
+        return false;
     });
 }
-void gunHeld(bool level) { picOnce("holding the gun", [level] { g_pics.aim = level && wpstudio::inHand(); }); }
 void gunCam(int view) { picOnce("the camera", [view] { wpstudio::setCamView(view); }); }
 void gunBack() {  // the parts off, the gun gone, only what the test gave
     if (!g_pics.gun) return;
@@ -150,8 +173,56 @@ void gunBack() {  // the parts off, the gun gone, only what the test gave
     for (const auto& p : g_pics.parts) if (p.second >= 0 && wardrobeCount(p.first) > p.second) line("studio pictures: its part goes: " + bagTake(p.first, 1));
     g_pics.parts.clear();
 }
-void picWeapon() {
-    picScene("weapon");
+bool haveGun(const PicGun& g) {  // you carry it, or it is given; false: neither
+    const int count = wardrobeCount(g.key);
+    bool has = playerHasWeapon(me(), g.key);
+    const bool given = !has && count <= 0 && giveWeaponTo(me(), g.key);
+    if (given) g_pics.gun = g.key, has = true;
+    line(std::string("studio pictures: ") + g.name + fmt(": %d in the inventory, ", count) + (given ? "given for the pictures, it is taken away again" : has ? "you carry it" : count > 0 ? "yours, but not with you" : "the game refused it"));
+    return has;
+}
+// The same four views with a long gun, which is held with two hands. Given for this and taken away again; the pistol comes back into the hand.
+void addRifleViews() {
+    add("weapon workshop: a rifle in the hand", 24000, [](ULONGLONG t) {
+        static size_t at = 0;
+        static ULONGLONG since = 0, drawn = 0;
+        if (t == 0) at = 0, since = 0, drawn = 0, setMenuOpen(false);
+        const auto& guns = picGuns();  // one you do not own: what lies in your stash is not touched, and is not taken away afterwards
+        while (at < guns.size() && guns[at].key == kTestPistol) ++at;
+        if (at >= guns.size()) return line("weapon workshop: none of the rifles came into the hand"), true;
+        const PicGun& g = guns[at];
+        if (!since) {
+            if (!haveGun(g)) return ++at, false;
+            since = t + 1, drawn = 0;
+            return false;
+        }
+        const ULONGLONG on = t - since;
+        if (on > 400 && wpstudio::inHand() == g.key) return true;
+        if (on >= drawn) drawn = on + 1300, WEAPON::SET_CURRENT_PED_WEAPON(me(), g.key, TRUE, 0, FALSE, FALSE, 0);
+        if (on > 4500) gunBack(), since = 0, ++at;
+        return false;
+    });
+    static uint32_t gun = 0;  // 0: there is none
+    once("weapon workshop: the rifle", [] {
+        gun = wpstudio::inHand();
+        if (std::none_of(picGuns().begin(), picGuns().end(), [](const PicGun& g) { return g.key != kTestPistol && g.key == gun; })) gun = 0;
+        if (!gun) return result(SKIP, "Weapon workshop: rifle", "no rifle came into the hand");
+        setMenuOpen(true);
+        wpstudio::open();
+        wpstudio::g_view = wpstudio::LIVE;
+        wpstudio::setCamView(wpstudio::V_LEFT);
+    });
+    add("weapon workshop: camera", 6000, [](ULONGLONG t) { return !gun || (wpstudio::g_camOn && wpstudio::g_weapon == gun) || t > 5000; });
+    for (int v : {static_cast<int>(wpstudio::V_LEFT), static_cast<int>(wpstudio::V_RIGHT), static_cast<int>(wpstudio::V_MUZZLE), static_cast<int>(wpstudio::V_SIGHTS)}) {
+        once("weapon workshop: next view", [v] { if (gun) wpstudio::setCamView(v); });
+        wait(1300);
+        addGunInView("rifle", v, [] { return gun != 0; });
+        shot("weapon-view-rifle-" + std::to_string(v), [] { return gun != 0; });
+    }
+    once("weapon workshop: the rifle goes", [] { closeStudios(), gunBack(), testPistol(); });
+    wait(1200);
+}
+void picGun() {
     picStep("a gun of the test's own", 30000, [](ULONGLONG t) {
         static size_t at = 0;
         static ULONGLONG since = 0, drawn = 0;
@@ -161,16 +232,11 @@ void picWeapon() {
             standAt(me(), g_topic.at, g_topic.sun - 1.5707963f);  // the gun's left side to the light
             viewAhead();
         }
-        if (at >= std::size(kPicGuns)) return picFail("the game drew none of the guns that were tried, see the log"), true;
-        const PicGun& g = kPicGuns[at];
+        if (at >= picGuns().size()) return picFail("the game drew none of the guns that were tried, see the log"), true;
+        const PicGun& g = picGuns()[at];
         if (!since) {  // one gun after the other until the game draws one
             since = t + 1, drawn = 0;
-            const int count = wardrobeCount(g.key);
-            bool has = playerHasWeapon(me(), g.key);
-            const bool given = !has && count <= 0 && giveWeaponTo(me(), g.key);
-            if (given) g_pics.gun = g.key, has = true;
-            line(std::string("studio pictures: ") + g.name + fmt(": %d in the inventory, ", count) + (given ? "given for the pictures, it is taken away again" : has ? "you carry it" : count > 0 ? "yours, but not with you" : "the game refused it"));
-            if (!has) since = 0, ++at;
+            if (!haveGun(g)) since = 0, ++at;
             return false;  // SINCE lies a millisecond ahead: until 2026-12-22 the time since then was counted right away and came out as endless
         }
         const ULONGLONG on = t - since;
@@ -179,6 +245,11 @@ void picWeapon() {
         if (on > 4500) line(fmt("studio pictures: it did not come into the hand, there is %08X", wpstudio::inHand())), gunBack(), since = 0, ++at;
         return false;
     });
+}
+void picGunAway();
+void picWeapon() {
+    picScene("weapon");
+    picGun();
     picOnce("weapon studio", [] {
         setMenuOpen(true);
         wpstudio::open();
@@ -188,17 +259,15 @@ void picWeapon() {
     });
     picStep("the gun is read", 6000, [](ULONGLONG t) { return t > 1200 && (gunShown() || t > 5000); });
     picShot("weapon-rest", gunMissing);
-    gunHeld(true);
     picShot("weapon-whole", gunMissing, 1800);
-    gunFit("optic", wpstudio::T_OPTIC, {"Brighthour Holo", "Flexor Red Dot"});
-    gunHeld(true);
+    gunFit("optic", wpstudio::T_OPTIC, {"Brighthour", "Flexor"});
     picShot("weapon-part", gunMissing, 2000);
     gunCam(wpstudio::V_SIGHTS);
     picShot("weapon-part-close", gunMissing, 1500);
-    gunFit("muzzle", wpstudio::T_MUZZLE, {"Aftermath Suppressor", "Deever Tech Suppressor"});
-    gunFit("finish", wpstudio::T_FINISH, {"Dragon Skin", "Electric Cheetah", "Gold Plating (Polished)"});
+    gunFit("muzzle", wpstudio::T_MUZZLE, {"Aftermath", "Deever"});
+    // Dragon Skin and Electric Cheetah
+    gunFit("finish", wpstudio::T_FINISH, {"#3978368D", "#EF91C010"});
     gunCam(wpstudio::V_LEFT);
-    gunHeld(true);
     picShot("weapon-finish", gunMissing, 2000);
     gunCam(wpstudio::V_RIGHT);
     picShot("weapon-finish-right", gunMissing, 1500);
@@ -219,9 +288,11 @@ void picWeapon() {
         for (size_t s = 0; s < wpstudio::g_game.size(); ++s) if (wpstudio::g_game[s].tab == wpstudio::T_MUZZLE) wpstudio::setTab(static_cast<int>(s));
     });
     picShot("weapon-builds", gunMissing, 1200);
+    picGunAway();
+}
+void picGunAway() {
     picAlways("the gun as it was", 14000, [](ULONGLONG t) {
         if (t == 0) {
-            g_pics.aim = false;
             if (g_pics.gun && wpstudio::g_open && wpstudio::g_weapon == g_pics.gun && wpstudio::changeCount()) wpstudio::undoAll();
         }
         return t > 600 && (!wpstudio::busy() || t > 12000);
@@ -239,7 +310,7 @@ void picWeapon() {
         if (t < 800) return false;
         if (gun && playerHasWeapon(me(), gun)) {
             if (t < 5000) return false;
-            result(LOOK, "Studio pictures: the gun is gone", "it is still in your inventory; it was not there before and may be dropped");
+            result(LOOK, "Studio pictures: the gun is gone", "it is still in your inventory; it was not there before and may be dropped. No proven way is known to take a gun out again that you carry");
         } else if (gun) result(PASS, "Studio pictures: the gun is gone", "given for the pictures and taken away again");
         return true;
     });
@@ -607,6 +678,36 @@ void carLights(bool on) {
     g_pics.lights = on;
     press(on ? "This vehicle" VH_IN "Lights" VH_IN "ON" : "This vehicle" VH_IN "Lights" VH_IN "NORMAL");
 }
+void picCarLists() {
+    picStep("the parts are sorted", 45000, [](ULONGLONG t) {  // the game is asked once for the place of each of its parts
+        const bool ready = !g_wsParts.empty() && g_wsSorted >= g_wsParts.size() && !g_wsCategories.empty() && g_wsListsFor == wsModelId(myVehicle());
+        if (!ready && t < 44000) return false;
+        line(fmt("studio pictures: %zu of %zu parts sorted after %.1f s, %zu lists for ", g_wsSorted, g_wsParts.size(), static_cast<double>(t) / 1000.0, g_wsCategories.size()) + g_wsListsFor);
+        result(ready ? PASS : FAIL, "Vehicle studio: lists of parts", fmt("%zu lists, %zu parts for this car", g_wsCategories.size(), g_wsVehicleParts.size()));
+        return true;
+    });
+}
+void picCarAsItWas() {
+    picAlways("the car as it was", 6000, [](ULONGLONG t) {
+        if (t == 0) {
+            carLights(false);
+            vstudio::g_toggleBefore = false;
+            showSky(16, 40, 1);
+        }
+        if (t < 900) return false;
+        if (vstudio::g_open) {
+            if (vstudio::g_try.active || vstudio::g_check.active || vstudio::g_isBefore) return t > 5000;
+            if (!vstudio::g_visit.empty()) vstudio::undoAll();
+            closeStudios();
+            setMenuOpen(false);
+        }
+        if (const Vehicle v = myVehicle(); v.valid()) {  // the widgets of the showcase look along the freest way
+            ENTITY::SET_ENTITY_HEADING(v, g_topic.free);
+            VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(v, TRUE, 0, FALSE);
+        }
+        return true;
+    });
+}
 void picVehicle() {
     openCar();
     picScene("vehicle");
@@ -620,13 +721,7 @@ void picVehicle() {
         vstudio::g_3d = false, vstudio::g_live = true;
         vstudio::setView(vstudio::V_SIDE, true);
     });
-    picStep("the parts are sorted", 45000, [](ULONGLONG t) {  // the game is asked once for the place of each of its parts
-        const bool ready = !g_wsParts.empty() && g_wsSorted >= g_wsParts.size() && !g_wsCategories.empty() && g_wsListsFor == wsModelId(myVehicle());
-        if (!ready && t < 44000) return false;
-        line(fmt("studio pictures: %zu of %zu parts sorted after %.1f s, %zu lists for ", g_wsSorted, g_wsParts.size(), static_cast<double>(t) / 1000.0, g_wsCategories.size()) + g_wsListsFor);
-        result(ready ? PASS : FAIL, "Vehicle studio: lists of parts", fmt("%zu lists, %zu parts for this car", g_wsCategories.size(), g_wsVehicleParts.size()));
-        return true;
-    });
+    picCarLists();
     carFit("paint", 0, {"Paint 1", "Ready mix 1"}, {"Azure", "Tropical", "Candy Apple"});
     picShot("vehicle-paint", carMissing, 2000);
     // Race Prep 18 went on in the game and shows; the only part in the list Complete wheels of this car throws the wheels off
@@ -654,32 +749,14 @@ void picVehicle() {
         carPage(3, "Headlight tint", ""), vstudio::setView(vstudio::V_FRONT, true);
     });
     picShot("vehicle-lights", carMissing, 3500);
-    picAlways("the car as it was", 6000, [](ULONGLONG t) {
-        if (t == 0) {
-            carLights(false);
-            vstudio::g_toggleBefore = false;
-            showSky(16, 40, 1);
-        }
-        if (t < 900) return false;
-        if (vstudio::g_open) {
-            if (vstudio::g_try.active || vstudio::g_check.active || vstudio::g_isBefore) return t > 5000;
-            if (!vstudio::g_visit.empty()) vstudio::undoAll();
-            closeStudios();
-            setMenuOpen(false);
-        }
-        if (const Vehicle v = myVehicle(); v.valid()) {  // the widgets of the showcase look along the freest way
-            ENTITY::SET_ENTITY_HEADING(v, g_topic.free);
-            VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(v, TRUE, 0, FALSE);
-        }
-        return true;
-    });
+    picCarAsItWas();
 }
 
 // ---------------------------------------------------------------------------------------------------- begin and end
 constexpr const char* kPicRows[] = {"View" VH_IN "Hide the game's HUD", "View" VH_IN "Hide the game's minimap"};
 void studioPicsEnd() {  // also after a stop in the middle, and more than once
-    if (!g_pics.set) return;
-    g_pics.set = g_pics.ok = g_pics.aim = false;
+    if (!g_pics.set) return gunBack();  // the rifle of the weapon workshop's views
+    g_pics.set = g_pics.ok = false;
     if (g_pics.lights && myVehicle().valid()) carLights(false);
     g_pics.lights = false;
     vstudio::g_toggleBefore = false;
@@ -705,6 +782,8 @@ void studioPicsEnd() {  // also after a stop in the middle, and more than once
     for (const char* row : kPicRows) putBack(row);
     setMenuOpen(false);
 }
+#include "release_studio_models.inc"
+int g_modelAsk = 0;  // 1: only the model of a weapon, 2: only that of a car
 void addStudioPics() {  // the sky is the showcase's
     once("studio pictures: begin", [] {
         setMenuOpen(false);
@@ -725,13 +804,12 @@ void addStudioPics() {  // the sky is the showcase's
     });
     openPlace();  // the sun from the front, and room for the models and the car, also above them
     wait(2000, "studio pictures: the light changes");
-    picWeapon();
-    picCharacter();
-    picWardrobe();
-    picInspector();
-    picVehicle();
+    if (g_modelAsk) g_modelAsk == 1 ? modelGun() : modelCar();
+    else picWeapon(), picCharacter(), picWardrobe(), picInspector(), picVehicle();
     once("studio pictures: end", [] {
         line(fmt("studio pictures: over after %.0f s, %d taken, %d left out", static_cast<double>(clockNow() - g_pics.began) / 1000.0, g_pics.taken, g_pics.left));
         studioPicsEnd();
     });
 }
+void addGunModel() { g_modelAsk = 1, addStudioPics(), g_modelAsk = 0; }
+void addCarModel() { g_modelAsk = 2, addStudioPics(), g_modelAsk = 0; }

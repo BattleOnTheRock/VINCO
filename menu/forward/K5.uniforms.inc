@@ -2,6 +2,9 @@
 }  // namespace vhuni
 }  // namespace
 #include "../features/dresser.h"
+#include "../features/salon.h"
+#include "../features/street.h"
+#include "../look_before.inc"
 namespace {
 namespace vhuni {
 namespace clothes = vinco::dresser;
@@ -22,7 +25,9 @@ bool begun(const vinco::Answer& a) {
     return a.ok();
 }
 bool wearSet(const std::vector<clothes::Piece>& pieces, const std::string& name) { return begun(clothes::wearSet(pieces, name)); }
-void ownLook() { begun(clothes::ownLook()); }
+void ownLook() {
+    if (!vhlook::take()) begun(clothes::ownLook());  // the look from before the last start of the game, when it is offered
+}
 void takeOffAll() { begun(clothes::takeOffOurs()); }
 
 // ---- The rows ---------------------------------------------------------------------------------------------------------
@@ -154,6 +159,9 @@ void toWardrobe() {  // those pieces that can be owned go through the wardrobe's
 }
 void tick() {
     clothes::tick(g_keep);
+    vinco::salon::tick(g_keep);  // hair and tattoos: after the clothes, it waits for them
+    vinco::street::tick();       // the clothes of passers-by: one look after the other, only while its page asks
+    vhlook::tick();
     tickRows();
     if (g_unlock && !clothes::busy()) {
         g_unlock = false;

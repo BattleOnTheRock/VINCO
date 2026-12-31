@@ -45,8 +45,8 @@ def plain(row, text):
 page_enum = re.search(r"enum \{(.*?)\};", menu, re.S)
 assert page_enum, "page enum missing"
 pages = [x.strip() for x in page_enum.group(1).replace("\n", " ").split(",") if x.strip()]
-assert len(pages) == 79, f"expected 79 pages, got {len(pages)}"  # 79: RADIO_P (2026-12-24)
-assert "constexpr size_t kPageCount = 79;" in menu and "g_book.sheets.resize(kPageCount)" in menu
+assert len(pages) == 84, f"expected 84 pages, got {len(pages)}"  # 80: SAVES_P (2026-12-24); 81: REPORTS_P (2026-12-25); 82: BUILDER_P (2026-12-26); 83: CRASH_FIND_P (2026-12-26); 84: SET_DESIGNS_P (2026-12-31)
+assert "constexpr size_t kPageCount = 84;" in menu and "g_book.sheets.resize(kPageCount)" in menu
 _platform_raw = (ROOT / "menu" / "platform_pages.inc").read_text(encoding="utf-8")
 _platform_inc = unwrap_perf(_platform_raw)
 _platform_inc += (ROOT / "menu" / "items_weather_map.inc").read_text(encoding="utf-8")
@@ -81,7 +81,7 @@ for hit in hits:
 groups = re.search(r"vhhub::Groups g_groups\{(.*?)\};", menu, re.S)
 assert groups, "hub group table missing"
 grouped = re.findall(r"\b(MAIN|[A-Z_]+_P)\b", groups.group(1))
-assert len(grouped) == len(set(grouped)) == 35, f"35 tabs, each once: {grouped}"
+assert len(grouped) == len(set(grouped)) == 36, f"36 tabs, each once: {grouped}"
 # Every other page is a sub-page of one tab or a storage page whose rows the tabs show (menu redesign 2026-12-19).
 def _cases(fn):
     body = redesign[redesign.index(fn):]
@@ -109,7 +109,7 @@ assert "ME_VITALS_P, ME_MOVES_P, ME_WANTED_P, ME_LOOK_P, ME_VIEW_P" in group_row
 assert "INV_WEAPONS_P, INV_WORKSHOP_P, INV_ITEMS_P" in group_rows
 assert "VEH_THIS_P, VEH_HANDLING_P, VEH_GARAGE_P, VEHICLE_HANGAR_P, VEH_WORKSHOP_P" in group_rows
 assert "GO_TO_P, PLACES_P" in group_rows and "TIME_WEATHER_P, CITY_P, BUILD_P, STORY_TAB_P" in group_rows
-assert "SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P" in group_rows and "RES_DISCOVERY_P, RES_LIBRARIES_P, RES_EXPLORER_P, RES_SIGNALS_P, RES_GAPS_P" in group_rows
+assert "SET_MENU_P, SET_DESIGNS_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P" in group_rows and "RES_DISCOVERY_P, RES_LIBRARIES_P, RES_EXPLORER_P, RES_SIGNALS_P, RES_GAPS_P" in group_rows
 assert all(len(r.split(",")) <= 5 for r in group_rows), "at most five page tabs per group"
 
 # Labs: one master switch, OFF at start; nothing is called while it is OFF; every native the Labs
@@ -127,7 +127,7 @@ frame = labs[labs.index("void tickLabsFrame() {"):]
 frame = frame[:frame.index(chr(10) + "}" + chr(10))]
 assert "g_labsEnabled" not in frame and "tickMapReveal();" in frame
 assert "if (item.held.lab) { item.held.locked = !on;" in labs_page and "i.held.locked = !g_labsEnabled;" in menu
-assert "{SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P}" in menu and 'case LABS_P: return "Labs";' in menu
+assert "{SET_MENU_P, SET_DESIGNS_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P}" in menu and 'case LABS_P: return "Labs";' in menu
 assert build_fn.count("lab(") >= 15, "experimental rows sit on their topic pages, marked [Lab]"
 labs_calls = set(re.findall(r"\b[A-Z]+::([A-Z_0-9]+)\(", labs + labs_page))
 assert labs_calls, "no Labs native calls found"
@@ -147,13 +147,13 @@ assert "g_proofsSaved.mask = ENTITY::GET_ENTITY_PROOFS(p);" in menu
 # 2026-12-19: Full damage proofs left Labs (confirmed on VODKA): the row OFF puts the old mask back, Labs OFF keeps it.
 assert "void proofsChanged(bool on) {" in menu and "labsRestoreProofs();\n    } else {" in menu, "row OFF restores proofs"
 # Reserve ammo is a confirmed row now (round 9): its own OFF puts the game flag back, the Labs switch leaves it alone.
-assert "&g_reserveAmmo, [](bool on) {" in menu and "_0xB97496400434A90C(me(), FALSE)" in menu
+assert "&g_reserveAmmo, [](bool on) {" in menu and "_0xB97496400434A90C(p, on ? TRUE : FALSE)" in menu and "if (!on) reserveAmmoSet(false);" in menu  # through held_on_one.h: the body you leave gets FALSE too
 assert "g_reserveAmmo" not in labs_page and "g_labs.ammoReserve" not in menu
 
 # Signal recorder: master OFF at start, tracer source opt-in, no thread/file before Recording ON,
 # the file is written by the recorder's worker only, the tracer reaches plugins through C exports.
 recorder_h = (ROOT / "menu/signal_recorder.h").read_text(encoding="utf-8")
-assert '#include "signal_recorder.h"' in menu and "{SET_MENU_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P}" in menu
+assert '#include "signal_recorder.h"' in menu and "{SET_MENU_P, SET_DESIGNS_P, SET_LABS_P, SET_SYSTEM_P, SET_ABOUT_P}" in menu
 assert "bool g_signalsEnabled = false;" in menu and "bool g_sigNatives = false," in menu
 assert menu.count("->SetEnabled(") == 1 + menu.count("g_catalogLogger->SetEnabled("), "recorder enabled only by its switch"
 assert "g_signals->SetEnabled(on);" in menu[menu.index("void setSignalsEnabled(bool on)"):menu.index("void buildSignalsPage()")]
@@ -196,7 +196,7 @@ assert "VH_BLOCK_MOUSE" in menu  # what the hook does with it: tests/inputhookte
 # mouse look stays frozen while it is open and is put back without a jump when it closes.
 key_map = menu[menu.index("Act keyOfPrimary(DWORD vk)"):menu.index("// \"Identify model\" dialog")]
 
-assert 'TC("F4", f4 - 27, cy - 13, 26, 12.5f, kMint, 1);' in (ROOT / "menu/vinco_ui.h").read_text(encoding="utf-8"), "footer shows F4"
+assert 'TC(v.openKey.c_str(), f4 - 10 - keyW / 2, cy - 13, 26, 12.5f, kMint, 1);' in (ROOT / "menu/vinco_ui.h").read_text(encoding="utf-8"), "footer shows F4"
 # 0.8.3 (roadmap P1, better controller use): the pad is a menu key only through padKeyOf, only while the opt-in switch
 # "Game pad drives the menu" is ON (OFF by default); keyOfPrimary stays keyboard only.
 assert "VK_GAMEPAD" not in key_map and "padButtonsRaw" not in menu, "keyOfPrimary must not map pad buttons"
@@ -335,7 +335,7 @@ print("story checks PASS")
 
 # Snow was removed 2026-12-20 (the game draws hail, not snow): no snow rows, no write into the game's data left.
 assert "applySnowPreset" not in menu and "kRvaSnowOverride" not in menu and "trySnowCandidate" not in menu
-assert menu.count("WriteProcessMemory(") == 1 and "writeGameFloat(" not in menu  # the garage experiment car record only
+assert "WriteProcessMemory(" not in menu and "writeGameFloat(" not in menu  # a plain, checked copy does it: menu/game_write.h
 print("snow removal checks PASS")
 
 # Cheat table re-check: CE assembler numbers are hex (mov ecx,131 = 305 columns, 305 x 305 = 0x16B59 cells).
@@ -343,9 +343,17 @@ assert "kFowCells = 0x16B59, kFowColumns = 0x131," in menu
 # Extra [Lab] rows from the table: re-applied only while Labs is ON, all undone on Labs OFF.
 assert "moreRestoreAll();" in labs_page and "moreTick(p);" in menu
 more = menu[menu.index("void moreRestoreAll() {"):menu.index("void moreTick(Ped p) {")]
-for undo in ("_0xBD98CF676638B3A1(FALSE)", "_0xD41C3E867A5D4652(FALSE)", "SET_PED_CONFIG_FLAG(p, 61, TRUE)",
+for undo in ("_0xBD98CF676638B3A1(FALSE)", "_0xD41C3E867A5D4652(FALSE)",
              "moreResetWeapon()", "moreRestoreVehicle(kMoreTopSpeed | kMoreContact)"):
     assert undo in more, f"Labs OFF must undo {undo}"
+# Silent footsteps and "screen effects off" left Labs (confirmed in game 2026-12-21): Labs OFF leaves them alone, and what keeps them up
+# stands in front of the Labs switch (code review 2026-12-25: behind it they did nothing while Labs was off).
+assert "SET_PED_CONFIG_FLAG(p, 61, TRUE)" not in more and "g_more.silentSteps = silentSteps;" in more, "Labs OFF keeps silent footsteps"
+slow = menu[menu.index("void tickLabsSlow() {"):]
+gate = slow.index("if (!g_labsEnabled) return;")
+assert 0 <= slow.find("if (g_more.silentSteps && me().valid()) PED::SET_PED_CONFIG_FLAG(me(), 61, FALSE);") < gate, "silent footsteps: kept up without Labs"
+assert 0 <= slow.find("tickNoScreenEffects();") < gate, "screen effects off: kept up without Labs"
+assert 'onOff("Silent footsteps", &g_more.silentSteps' in menu and 'lab(onOff("Silent footsteps"' not in menu
 # round 14: the vehicle restore puts back exactly the bits that were applied
 mrv = menu[menu.index("void moreRestoreVehicle(int bits) {"):menu.index("void moreResetWeapon() {")]
 assert "if (bits & kMoreTopSpeed) VEHICLE::MODIFY_VEHICLE_TOP_SPEED(v, 0.0f);" in mrv
@@ -356,7 +364,7 @@ slow = menu[menu.index("void tickLabsSlow() {"):]
 assert slow.index("moreTickVehicle();") < slow.index("if (!g_labsEnabled) return;")
 veh = menu[menu.index("void moreTickVehicle() {"):]
 veh = veh[:veh.index(chr(10) + "}" + chr(10))]
-assert "g_labsEnabled && g_more.topSpeed > 0" in veh and "g_labsEnabled && g_more.noContactBoom" in veh
+assert "g_labsEnabled && topSpeedNow() > 0" in veh and "g_labsEnabled && g_more.noContactBoom" in veh
 
 print("ct extras checks PASS")
 
@@ -625,7 +633,7 @@ hub = (ROOT / "menu/hub_ui.h").read_text(encoding="utf-8")
 assert '#include "theme.h"' in hub and "vhtheme::rect(" in hub and "vhtheme::text(" in hub
 assert "draw::fill(" not in menu and "draw::text(" not in menu, "every menu draw goes through the colour mode"
 assert "enum Mode { DARK = 0, LIGHT = 1, HIGH_CONTRAST = 2 };" in theme
-assert 'oneOf("Panel colours", &vhtheme::mode(), {"Dark", "Light", "High contrast"}' in menu
+assert 'oneOf("Panel colours", &vhtheme::mode(), {"Dark", "Light colours", "High contrast"}' in menu
 assert 'L"VINCO_Theme.ini"' in menu and "loadThemeAtStart();\n    captureStartValues();" in menu
 assert "appendChangelogRows(g_book.sheets[SETTINGS_P].rows);" in menu and 'headline("Changelog")' in menu and 'headline("Goals")' in menu
 
@@ -656,6 +664,11 @@ assert "    tickFreezeAi(self, now);  // Freeze world AI left Labs 2026-12-20" i
 assert "index != PEOPLE_P && index != SQUAD_P" in menu, "people pages are never saved/restored"
 assert "tickPeople(g_book.way.empty() ? MAIN : g_book.way.back());" in menu and "tickImpact();" in menu
 assert '"Remove the selected person from the world?", true' in people, "delete asks first"
+# Code review, round 2 (2026-12-25): with "Select everyone nearby" the question says so, and Go to them goes one way only
+assert 'g_peopleSelectAll ? "Remove EVERYONE in the scan radius from the world (' in people, "delete for everyone asks for everyone"
+_go = people[people.index('rows.push_back(buttonFor("Go to them", [] {'):]
+_go = _go[:_go.index("}).explain(")]
+assert "crowd(" not in _go and _go.count("teleport(mover(),") == 1, "Go to them: one teleport, also with everyone selected"
 assert "    peopleLabsOff();\n" in menu and "void peopleLabsOff() {" in people, "Labs OFF calms the riot and stops impact effects"
 print("round 19 checks PASS")
 
@@ -822,8 +835,10 @@ from pathlib import Path as _P
 assert plain('onOff("Block the phone while borrowed", &g_phoneGuard)', menu) and "bool g_phoneGuard = true;" in menu
 guard = menu[menu.index("void tickPhoneGuard() {"):]
 guard = guard[:guard.index("\n}\n")]
-assert "if (!g_phoneGuard || !transformed()) return;" in guard and "blockGameKey(vk)" in guard
-assert "blockGameInput(VH_BLOCK_PAD_DPAD_UP)" in guard
+assert "if (g_phoneGuard && transformed()) blockPhoneKeys();" in guard
+_keys = menu[menu.index("void blockPhoneKeys() {"):]  # the talk window asks for the same (notes.inc, 2026-12-29)
+_keys = _keys[:_keys.index("\n}\n")]
+assert "blockGameKey(vk)" in _keys and "blockGameInput(VH_BLOCK_PAD_DPAD_UP)" in _keys
 
 assert 'line.action == "dpadup") keys = line.keys;' in menu and 'keys = vodka ? "Up" : "Up, 1";' in menu
 assert "constexpr uint64_t kAimKept = 30000;" in menu and "if (g_open || now < next) return;" in menu and "g_lastAimed" not in menu, "one memory for what was aimed at"
@@ -915,7 +930,7 @@ assert "for (auto& pressed : g_pressed) InterlockedExchange(&pressed, 0);" in me
 
 
 
-assert "if (vk == VK_F4) return \"F4 opens the menu\";" in _inc
+assert "if (vk == VK_F4 && k != actOpen && k != actMenu) return \"F4 opens the menu\";" in _inc
 print("platform pages checks PASS")
 assert "lh::Host g_lua(g_luaGame);" in _inc and "g_lua.loadAll(scriptsFolder().wstring())" in _inc, "Lua mods"
 
@@ -1065,8 +1080,16 @@ _mt = menu[menu.index("bool makeTen(bool quiet) {"):]
 _mt = _mt[:_mt.index("\n}\n")]
 assert _mt.index("localInventory(") < _mt.index("offeredSpots(ten) != 10") < _mt.index("backUpSaves(") < _mt.index("now == own") < _mt.index("writeGameBytes(g.ptr + kItemDef, &ten, 8)") < _mt.index("check == ten"), "checks, backup, write, read back"
 assert "!g.real || g.spots >= 10" in _mt, "the parking of a safehouse is left alone"
-_ul = menu[menu.index("void useLots(LotsPatch& p, bool longer) {"):]
+# Code review, round 2 (2026-12-25): while the save protection asks, the garages stay to be done, and nobody is asked twice
+assert "vhsaves::sayNow() == vhsave::Guard::ASKS" in _mt and _mt.rstrip().endswith("return !asked;"), "a question that is open is no answer"
+_tt = menu[menu.index("void tickTen() {"):]
+_tt = _tt[:_tt.index("\n}\n")]
+assert _tt.index("vhsaves::sayNow() == vhsave::Guard::ASKS") < _tt.index("made = makeTen("), "tickTen waits for the answer"
+# 2026-12-25: the lists stand in menu/garage_lots.h (tests/garagelotstest.cpp plays them); menu.cpp hands in the guarded reads and writes
+_lots = (ROOT / "menu" / "garage_lots.h").read_text(encoding="utf-8")
+_ul = _lots[_lots.index("inline void useLots(const LotsMemory& m, LotsPatch& p, bool longer) {"):]
 _ul = _ul[:_ul.index("\n}\n")]
+assert "sehCopyBytes, writeGameBytes," in menu[menu.index("const vhgarage::LotsMemory kLotsMemory{"):][:200], "the game's memory through the guarded reads and writes only"
 assert "now != (longer ? p.oldList : p.newList)" in _ul, "only over a list that is known"
 assert _ul.index("&p.newList, 8") < _ul.index("&p.newCounts, 4") and _ul.index("&p.oldCounts, 4") < _ul.rindex("&p.oldList, 8"), "the count never exceeds the list"
 _tl = menu[menu.index("void tickTen() {"):]
@@ -1094,11 +1117,11 @@ print("ui_contract_test round 41 checks: PASS")
 # Second key to open and close the menu (2026-12-18, issue #2): F4 always works; the second key is a Menu Keys row,
 # saved in VINCO_Keys.ini, not queued as a Lua hotkey and held back from the game while it closes the menu.
 _up = (ROOT / "menu" / "platform_pages.inc").read_text(encoding="utf-8")
-assert '{actMenu, "Open / close menu", "F4", \'B\'},' in _up, "open key is a Menu Keys row, B as second key by default (2026-12-19)"
-assert 'if (vk == VK_F4) return "F4 opens the menu";' in _up, "F4 itself can never become a second key"
+assert '{actMenu, "Open / close menu", "", \'B\'},' in (ROOT / "menu/keys_core.h").read_text(encoding="utf-8") and "using vhmenukeys::kMenuKeys;" in _up, "open key is a Menu Keys row, B as second key by default (2026-12-19)"
+assert 'if (vk == VK_F4 && k != actOpen && k != actMenu) return "F4 opens the menu";' in _up, "F4 only opens the menu, nothing else (both keys can be changed since issue #16)"
 
 
-assert "return g_secondKey[actMenu] && keyDownRaw(g_secondKey[actMenu]);" in menu
+assert "return (g_secondKey[actMenu] && keyDownRaw(g_secondKey[actMenu])) || (g_secondKey[actOpen] && keyDownRaw(g_secondKey[actOpen]));" in menu
 
 print("open key checks PASS")
 
@@ -1126,9 +1149,9 @@ assert _platform_inc.count("reloadSavedLuaMods(") == 2 and _platform_inc.count("
 _colour_words = re.search(r"kColours\[\] = \{(.*?)\};", (ROOT / "menu" / "marker_colours.h").read_text(encoding="utf-8"), re.S)[1]
 _colours_shown = re.search(r"kMarkerColours\[\]\[kColoursInPicture\] = \{(.*?)\};", (ROOT / "menu" / "marker_probe.inc").read_text(encoding="utf-8"), re.S)[1]
 assert sorted(re.findall(r'"(\w+)"', _colour_words)) == sorted(re.findall(r'"(\w+)"', _colours_shown)), "a colour nobody looks at in the game"
-assert "tickLuaEvents();\n    vhguide::tick();\n    g_luaShapes.clear(), g_luaArrows.clear();  // a mod draws again every frame; switched off or failed, its shapes go at once\n    g_lua.frame(g_luaStillAt != 0 && (!g_open || luaRests()));\n    tickLuaMarkers();" in _platform_inc
+assert "tickLuaEvents();\n    vhguide::tick();\n    if (g_luaLoaded && !waits) vhsaves::beforeFrame(), vhback::beforeFrame();\n    g_luaShapes.clear(), g_luaArrows.clear(), vhhung::g_hung.clear(), g_luaOver = {};  // a mod draws again every frame; switched off or failed, its shapes go at once\n    g_lua.frame(waits || (g_luaStillAt != 0 && ((!g_open && !vhscreens::up()) || luaRests())));\n    tickLuaMarkers();" in _platform_inc
 assert '#include "forward/L-F.game.inc"' in _platform_inc
-assert "return who.valid() && giveWeaponTo(who, weapon);" in (ROOT / "menu" / "forward" / "L-F.game.inc").read_text(encoding="utf-8"), "vh.give_weapon is the menu's own give"
+assert "&& giveWeaponTo(who, weapon);" in (ROOT / "menu" / "forward" / "L-F.game.inc").read_text(encoding="utf-8"), "vh.give_weapon is the menu's own give"
 for mod in ("partner", "better-life/parts/map-markers"):
     man = (ROOT / "mods-builtin" / "scripts" / mod / "manifest.ini").read_text(encoding="utf-8")
     assert "default = off" in man and "min_vinco = 1.0.0" in man, mod
@@ -1152,7 +1175,9 @@ print("built-in mods, Lua API, regen, siren checks PASS")
 _gl = menu[menu.index("bool lotsMustRest() {"):]
 _gl = _gl[:_gl.index("\nvoid tickTen() {")]
 assert "MISC::GET_FRAME_COUNT()" in _gl and "DLC::GET_IS_LOADING_SCREEN_ACTIVE()" in _gl and "CAM::IS_SCREEN_FADED_OUT()" in _gl
-assert "g_lotsRestUntil = now + 15000;" in _gl and "useLots(p, false);" in _gl
+assert "g_lotsRestUntil = now + 15000;" in _gl and "vhgarage::holdLotsBack(kLotsMemory, g_lotsPatches)" in _gl
+_hb = _lots[_lots.index("inline bool holdLotsBack("):]
+assert "useLots(m, p, false);" in _hb[:_hb.index("\n}\n")] and "patches.clear()" not in _hb[:_hb.index("\n}\n")], "held back, and the records stay"
 
 _tt = menu[menu.index("void tickTen() {"):]
 assert _tt.index("if (g_lotsHeldBack) return;") < _tt.index("syncLots();"), "no longer list comes back while held back"
@@ -1166,7 +1191,7 @@ print("re-apply after load checks PASS")
 
 
 assert 'intArg(L, 1, 1, 5000)' in _lh and 'intArg(L, 1, 1, 20000)' in _lh, "Lua money stays in small steps"
-assert "vinco::ledger::walletForMod(amount)" in _platform_inc and "vinco::ledger::walletForMod(-amount)" in _platform_inc, "a mod's money goes through the ledger"
+assert "vinco::ledger::walletForMod(amount, " in _platform_inc and "vinco::ledger::walletForMod(-amount, " in _platform_inc, "a mod's money goes through the ledger"
 _dim = _platform_inc[_platform_inc.index("void drawLuaDim() {"):]
 assert "now - g_luaDim.lastCall > 30000" in _dim, "a dark screen lifts by itself"
 assert _platform_inc.count("liftLuaDim();") >= 2, "switching a mod off or reloading lifts it"
@@ -1205,13 +1230,14 @@ _does = [m for t in _all.values() for m in re.findall(rf"\bvoid {_hand[1]}\(cons
 assert len(_does) == 1 and f"void {_does[0]}(const Vehicle&" in (ROOT / "menu/features/fleet.h").read_text(encoding="utf-8"), "... to the unlocking, unless the player switched it off"
 assert f"fleet::{_does[0]}(" in (ROOT / "tests/fleettest.cpp").read_text(encoding="utf-8"), "... which has its test"
 assert any("bool g_noKeySpawned = true;" in t for t in _all.values()), "on from the start"
-# Two ways to make one. spawnVehicle() waits: rememberSpawn stands right behind it. spawnVehicleStart() and the like only ask for it, and it arrives in
+# Two ways to make one. spawnVehicle() waits: rememberSpawn stands behind it in the same function. spawnVehicleStart() and the like only ask for it, and it arrives in
 # another function in a later tick: each such place stands here, with the function where its vehicle arrives and what has to be said there. A new place
 # has to be added, and with it where it hands its vehicle over.
 _ARRIVES = {
     ("menu.cpp", "spawnLibraryRecord"): ("void tickPendingLibrarySpawns() {", "if (ok) rememberSpawn(created, s.kind, s.key);"),
     ("fleet.cpp", "startSpawn"): ("void tickJob(uint64_t now) {", 'else host::rememberSpawn(j.made, "vehicle", j.model)'),
     ("fleet.cpp", "startHidden"): ("void tickJob(uint64_t now) {", "if (unseen) j.hidden = true, hide(j.made);"),  # nobody ever sees or drives that one
+    ("scene.inc", "askForVehicle"): ("bool ready(const Job& j) override {", "ENTITY::SET_ENTITY_AS_MISSION_ENTITY(e, TRUE, TRUE);"),  # a stranger's, the game's own again seconds later
 }
 def _not_handed_over(files):  # file name -> text; the answer: what is wrong, how many places wait, which do not
     wrong, waiting, asked = [], 0, []
@@ -1221,7 +1247,7 @@ def _not_handed_over(files):  # file name -> text; the answer: what is wrong, ho
         text = re.sub(r"//[^\n]*", "", text)
         for call in re.finditer(r"(?<!BOOL )\bspawnVehicle\((?!uint64_t)", text):
             waiting += 1
-            if "rememberSpawn(" not in "\n".join(text[call.start():].splitlines()[:6]):
+            if "rememberSpawn(" not in re.split(r"\n\}", text[call.start():], maxsplit=1)[0]:  # up to the end of the function
                 wrong.append(f"{name}: a vehicle is made and rememberSpawn is not told")
         for call in re.finditer(r"\b(?:spawnVehicleStart|spawnVehicleSoon|startVehicle)\b(?!\(uint64_t)", text):
             heads = re.findall(r"^\w[^\n;]*?\b(\w+)\([^\n]*\{", text[:call.start()], re.M)  # the function it stands in, whose head begins its line
@@ -1276,7 +1302,7 @@ _hud = (ROOT / "menu" / "hud.inc").read_text(encoding="utf-8")
 assert "VINCO_Guides.ini" in _platform_inc and '"How Lua mods work"' in _platform_inc
 _builtin = ROOT / "mods-builtin" / "scripts"
 _mods = sorted(p.name for p in _builtin.iterdir() if (p / "main.lua").exists())
-assert len(_mods) == 21, _mods
+assert len(_mods) == 34, _mods
 # every native a built-in mod names is in the list vh.native knows, namespace included
 _known = dict(re.findall(r'\{"([A-Z_0-9]+::[^"]+)", 0x[0-9A-F]+ull, "(\w+)"', (ROOT / "menu" / "luanatives.h").read_text(encoding="utf-8")))
 def _args(text, at):  # how many arguments follow a native's name in a call; None when the last one may be several
@@ -1309,7 +1335,7 @@ for _m in _mods:
     assert 1 <= len(_lines) <= 8 and _g.decode("utf-8").startswith("title: "), _m + ": a guide of 1 to 8 steps with a title"
     for _l in _lines:
         assert len(_l.encode("utf-8")) <= 255 and all(ord(c) >= 0x20 for c in _l), _m + ": step fits the hint box: " + _l
-for _p in ("needs", "hardcore", "route-arrows", "cruise-control", "street-race", "injuries", "economy", "police-supremacy", "home", "city-traffic", "street-life", "map-markers", "business", "friends", "people-talk", "conversations"):  # bundled in Better Life since 2026-12-21, no mods of their own
+for _p in ("needs", "hardcore", "route-arrows", "cruise-control", "injuries", "economy", "police-supremacy", "home", "city-traffic", "street-life", "map-markers", "business", "friends", "people-talk", "conversations"):  # bundled in Better Life since 2026-12-21, no mods of their own
     assert not (_builtin / _p).exists() and (_builtin / "better-life" / f"parts/{_p}/main.lua").exists(), _p
     _lines = [l for l in (_builtin / "better-life" / f"parts/{_p}/guide.txt").read_text(encoding="utf-8").splitlines() if l and not l.startswith("title:")]
     assert 1 <= len(_lines) <= 8 and all(len(l.encode("utf-8")) <= 255 for l in _lines), _p
@@ -1326,10 +1352,14 @@ _perf = (ROOT / "menu" / "perf.inc").read_text(encoding="utf-8")
 assert "vhperf::tickBegin();\n        VH_PERF_CALL(\"handleInput\"" in menu_raw, "the tick is timed from its first part"
 assert "vhperf::tickEnd();\n        WAIT(0);" in menu_raw, "and up to the wait, so the gap is the game's own frame"
 
-assert 'VH_PERF_CALL("lua.frame", g_lua.frame(g_luaStillAt != 0 && (!g_open || luaRests())));' in _platform_raw
+assert 'VH_PERF_CALL("lua.frame", g_lua.frame(waits || (g_luaStillAt != 0 && ((!g_open && !vhscreens::up()) || luaRests()))));' in _platform_raw
 assert "if (span < 60000" in _perf and "g_nextStallLine = now + 10000" in _perf and "g_nextSlowLine = now + 10000" in _perf, "rate-limited"
 assert "gapMs > 5000" in _perf, "pause and loading screens are not counted as frames"
 assert "VirtualQuery" not in _perf and "ofstream" not in _perf, "nothing heavy in the timer"
+# Each VH_PERF site takes a line of the table the first time it runs; one more than the table has would share the last line with another part.
+_perf_sites = sum(len(re.findall(r'\bVH_PERF(?:_CALL)?\("', f.read_text(encoding="utf-8"))) for f in sorted((ROOT / "menu").rglob("*.*")) if f.suffix in (".cpp", ".inc", ".h"))
+_perf_room = int(re.search(r"constexpr int kMax = (\d+);", _perf).group(1))
+assert 0 < _perf_sites <= _perf_room, f"every timed part has a line of its own: {_perf_sites} parts, room for {_perf_room}"
 assert '"Performance: the last minute"' in menu
 print("performance log checks PASS")
 
@@ -1350,11 +1380,12 @@ assert "svc::trackerCount(v) > 0" in menu_raw, "My vehicles points police cars t
 print("police car to keep checks PASS")
 
 # Stutter fix (2026-12-19): game writes check each memory region once, then copy under SEH
-_w = menu_raw[menu_raw.index("bool writeGameBytes(uint64_t address"):]
+_write = (ROOT / "menu/game_write.h").read_text(encoding="utf-8")
+_w = _write[_write.index("bool writeGameBytes(uint64_t address"):]
 _w = _w[:_w.index("\n}\n")]
 assert _w.index("for (const WritableRegion& r : g_writable)") < _w.index("VirtualQuery("), "known regions skip VirtualQuery"
-assert "return sehWriteBytes(address, data, size);" in _w
-assert "__except (EXCEPTION_EXECUTE_HANDLER)" in menu_raw[menu_raw.index("bool sehWriteBytes"):menu_raw.index("struct WritableRegion")]
+assert "return sehWriteBytes(address, data, size);" in _w and "WriteProcessMemory" not in _write
+assert "EXCEPTION_EXECUTE_HANDLER)" in _write[_write.index("bool sehWriteBytes"):_write.index("struct WritableRegion")]  # with the code kept, for _resetstkoflw
 
 
 print("game write stutter checks PASS")
@@ -1398,7 +1429,7 @@ print("lua find_model checks PASS")
 _menu = (ROOT / "menu" / "menu.cpp").read_text(encoding="utf-8")
 assert "if (const uint32_t ticket = spawnPersonSoon(key, position, heading)) {" in _menu
 
-assert "GetTickCount64() - s.since > 20000" in _menu
+assert "const ULONGLONG waited = GetTickCount64() - s.since;" in _menu and "const bool late = waited >= kLibraryNeverLoaded;" in _menu  # the hook ends the ticket after 20 s; the menu waits for its answer
 print("library spawn without waiting checks PASS")
 
 # 2026-12-19: every Lua mod is marked as in testing (card, Lua scripts row, switch, guide); About opens from a tab.
@@ -1416,7 +1447,7 @@ print("lua mods in testing checks PASS")
 
 # VODKA as the test layer (2026-12-19): the phone guard reads VODKA's key file, the weather fix stays and notes the
 # layer's own fix, the README carries the VODKA and Linux note, and overlapping rows are kept.
-assert 'setting(L"LARP_MNK_BINDINGS")' in (ROOT / "menu" / "folders.h").read_text(encoding="utf-8") and "layerKeys()" in menu_raw and 'keys = vodka ? "Up" : "Up, 1";' in menu_raw
+assert 'setting(L"LARP_MNK_BINDINGS")' in (ROOT / "menu" / "folders.h").read_text(encoding="utf-8") and "vhlayers::keyFile()" in menu_raw and "layerKeys()" in (ROOT / "menu" / "layers.h").read_text(encoding="utf-8") and 'keys = vodka ? "Up" : "Up, 1";' in menu_raw
 # which key a word of the file means, the numpad's too: tests/keywordstest.cpp
 assert "for (const auto& key : vhkeywords::keysOf(keys)) {" in menu_raw and "g_phoneKeys.push_back(key.code);" in menu_raw and "bool runsOnVodka()" in menu_raw
 assert "VK_NUMPAD0 + i" in (ROOT / "tests" / "keywordstest.cpp").read_text(encoding="utf-8")
@@ -1431,7 +1462,7 @@ print("vodka layer checks PASS")
 
 # B is the default second key to open and close the menu (2026-12-19, keyboards without F keys).
 _uf2 = (ROOT / "menu" / "platform_pages.inc").read_text(encoding="utf-8")
-assert "{actMenu, \"Open / close menu\", \"F4\", 'B'}," in _uf2 and "Default B, for keyboards without F keys" in _uf2
+assert "{actMenu, \"Open / close menu\", \"\", 'B'}," in (ROOT / "menu/keys_core.h").read_text(encoding="utf-8") and "Default B, for keyboards without F keys" in _uf2
 # typing (text edit, name dialog, searches) is handled before the open key is looked at
 _ok = menu_raw.index("void onKey(DWORD vk,")
 
@@ -1465,7 +1496,7 @@ asm = (ROOT / "menu/fov_stub.asm").read_text(encoding="utf-8")
 cm = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
 
 
-assert '#include "game_state.inc"' in menu and "    vhgs::tick();\n    vhgs::sceneTick();\n    if (!g_cleanMode) vhgs::drawWidget();\n" in menu
+assert '#include "game_state.inc"' in menu and "    vhgs::tick();\n    vhgs::sceneTick();\n" in menu and "\n    if (!g_cleanMode && !take) vhgs::drawWidget();\n" in menu
 # only build 1.0.2.1, SEH-guarded reads, no VirtualQuery in the widget / screen path
 assert "vhcompat::known()" in gs and "__try {" in gs and "VirtualQuery(" not in gs
 assert "if (now - g_screenAt < 250) return g_screen;" in gs and "if (now - g_wtAt < 1000) return;" in gs
@@ -1532,7 +1563,7 @@ print("riot crowd checks PASS")
 # 2026-12-19: shelling in salvos where the fighting is, logged; bigger war; never near you or your car
 _r = (ROOT / "menu/riot.inc").read_text(encoding="utf-8")
 assert "const WarShells kWarShells[] = {{0, 0, 0, 0}, {10000, 18000, 1, 2}" in _r and "kWarShells[std::clamp(g_warShells, 0, 4)]" in _r
-assert "if (distanceBetween(spot, at) < 20.f) return true;" in _r and "v != g_warLastCar && v != myVehicle()" in _r
+assert "if (distanceBetween(spot, at) < 20.f) return true;" in _r and "e == mine || e == g_warLastCar" in _r and "distanceBetween(there, at) > 20.f" in _r
 assert "shelling: %d salvos, %d impacts, %d cars" in _r and "const int kWarSizes[] = {10, 20, 32, 48, 60};" in _r
 assert "kWarSizes[std::clamp(g_warSize, 0, 3)]" not in _r and "constexpr std::size_t kWarMostFighters = 100;" in _r
 assert "if (g_fighters.size() >= kWarMostFighters) return;" in _r and "g_troopsLeaving.push_back(t.ped);" in _r and "tickPendingTroop() {\n    tickLeavingTroops();" in _r
@@ -1666,17 +1697,28 @@ assert "0xF5B05E48C919637Eull" in _up and "void tickSaveWarning()" in _up and 'V
 assert 'confirmed(buttonFor("Quit game", [] { quitGame(); })' in menu
 
 
-assert "constexpr int kWidgets = 19;" in _gs and '"Story meters"' in _gs and "0x90E741FD01D39097ull" in _gs and "0xDBC5FD94E329B1B7ull" in _gs
+assert "constexpr int kWidgets = 20;" in _gs and '"Story meters"' in _gs and "0x90E741FD01D39097ull" in _gs and "0xDBC5FD94E329B1B7ull" in _gs
 assert 'oneOf("Story meters widget", &vhgs::g_meters' in menu and "vhgs::drawMeters(false);" in menu
 
 assert "Sun and showers" in _gs and "MISC::GET_RAIN_LEVEL()" in _gs
 print("upstream ideas checks PASS")
 
+# 2026-12-26: two more looks of the navigation and the trip computer as a widget of its own: no value twice, none of them on a card
+_bare = (ROOT / "menu" / "bare_looks.inc").read_text(encoding="utf-8")
+_tw = (ROOT / "menu" / "trip_widget.inc").read_text(encoding="utf-8")
+assert "} else if (hint && g_tripOn && !homes().tripInDial) {" in _gs and _gs.index("!homes().tripInDial) {") < _gs.index("} else if (hint && g_tripOn) {")
+assert "int g_navLook = vhlayout::NAV_BANNER;" in _gs and "int g_tripWidget = 0;" in _gs  # as they come: the banner, and no trip computer
+assert 'oneOf("Navigation look", &vhgs::g_navLook, {"Banner", "Bar", "Card"}' in menu and 'oneOf("Trip computer widget", &vhgs::g_tripWidget, {"Off", "Small", "Large"}' in menu
+assert not re.search(r"\b(wCard|wGlass|moreCard)\(", _bare + _tw)
+assert "wheelNow()" in _tw and "seatedNow()" in _tw  # as a passenger none of it
+assert "drawTrip(false);" in (ROOT / "menu" / "hud_widgets.inc").read_text(encoding="utf-8")
+print("navigation looks and trip computer checks PASS")
+
 # 2026-12-20: route arrows - a built-in Lua mod on three new host calls (route, world to screen, shapes)
 
-assert "g_luaShapes.clear(), g_luaArrows.clear();" in _up and "if (g_luaShapes.empty() || g_open || vhgs::screen() || !vhgs::playing()) return;" in _up and "g_luaShapes.size() < 400" in _up
+assert "g_luaShapes.clear(), g_luaArrows.clear(), vhhung::g_hung.clear(), g_luaOver = {};" in _up and "const bool show = !g_open && !vhgs::screen() && vhgs::playing()" in _up and "if (g_luaShapes.empty() || !show) return;" in _up and "g_luaShapes.size() < 400" in _up
 assert "drawLuaShapes();" in menu and "GET_SCREEN_COORD_FROM_WORLD_COORD(at, across.cell(), down.cell())" in _gs
-assert "Out<float> across, down;" in _gs and "g_routeWantedAt" in _gs and "std::fabs(z - p.z) < 4.f" in _gs
+assert "Out<float> across, down;" in _gs and "g_routeWantedAt" in _gs and "std::fabs(z - mid.z) < 4.f" in (ROOT / "menu/route_path.h").read_text(encoding="utf-8")
 _ra = ROOT / "mods-builtin" / "scripts" / "better-life"
 _man = (_ra / "manifest.ini").read_text(encoding="utf-8"); _src = (_ra / "parts/route-arrows/main.lua").read_text(encoding="utf-8")
 for _f in (ROOT / "mods-builtin").rglob("*.lua"):  # the third value is a kind of flight, not metres (2026-12-21)
@@ -1738,7 +1780,7 @@ assert '#include "feature_specs.inc"' in _view and "rdMaturity(" in _view and "k
 assert 'leaf.testing || d.find("n testing")' in _view and "i.testing = true;" in (ROOT / "menu/forward/K4.pages.inc").read_text(encoding="utf-8"), "goods and part rows are in testing in every language"
 assert "g_widgetsHidden" in _gs and _gs.count("g_widgetsHidden") >= 5, "one switch hides every widget"
 # 2026-12-21: no widget before the player really plays, the dial only in the seat
-assert _gs.count("g_widgetsHidden || !playing()") == 4 and "drives = !preview && v.valid() && seated();" in _gs, "widgets wait for the player"
+assert _gs.count("g_widgetsHidden || !playing()") == 4 and "drives = !preview && v.valid() && seatedNow();" in _gs, "widgets wait for the player"
 assert "if (moved < 1.f) return false;" in _gs and "s.camSeen && !cam" in _gs, "the player has to move; an unanswered camera native hides nothing"
 assert "permissions = " in (ROOT / "mods-builtin/scripts/better-life/manifest.ini").read_text(encoding="utf-8")
 assert "Host::changed()" in _lh and "g_luaLive" in _up and "Reload this mod" in _up, "Lua manager"
@@ -1754,8 +1796,25 @@ for banned in ("URLDownloadToFile", "WinHttpWriteData", "CreateProcess", "ShellE
     assert banned not in _up, f"the update check never downloads, uploads or starts anything ({banned})"
 for _file in sorted((ROOT / "hook").glob("*.*")):
     assert not re.search(r"winhttp|wininet|winsock|ws2_32|urlmon", _file.read_text(encoding="utf-8"), re.I), f"VINCOHook.dll has no network code: {_file.name}"
+# 2026-12-25: the test reports are the second place with network code, and the only one that uploads (menu/test_reports_run.h). Since 2026-12-27
+# they have their address; the README, the ROADMAP, docs/BETA.md and the privacy notice name them, and a build without a release time sends nothing.
+_net = {f.relative_to(ROOT).as_posix() for d in ("menu", "hook", "sdk") for f in (ROOT / d).rglob("*") if f.suffix in (".h", ".inc", ".cpp") and re.search(r"\bWinHttp[A-Z]\w+\(|WSAStartup|InternetOpen", f.read_text(encoding="utf-8", errors="replace"))}
+assert _net == {"menu/platform_pages.inc", "menu/test_reports_run.h"}, f"network code only for the update check and the test reports: {_net}"
+_rep = {n: (ROOT / "menu" / n).read_text(encoding="utf-8") for n in ("test_reports.h", "test_reports_run.h", "test_reports.inc", "test_reports_page.inc", "launch_reports.h")}
+assert 'inline constexpr char kAddress[] = "https://vinco-test-reports.vinco-modding.workers.dev";' in _rep["test_reports.h"], "the reports go to the project's own server and nowhere else"
+assert "WINHTTP_DISABLE_REDIRECTS" in _rep["test_reports_run.h"] and "if (!begun_ || !on()) return;" in _rep["test_reports_run.h"], "a report goes to one address, and only with a yes"
+assert _rep["test_reports_page.inc"].count("confirmed(") == 1 and "index != REPORTS_P" in menu, "the switch of the test reports asks, which keeps mods and row keys out, and the answer is in no settings file"
+assert not any("vhreports" in f.read_text(encoding="utf-8", errors="replace") for f in (ROOT / "menu/lua").rglob("*.*")), "the Lua side knows nothing of the test reports"
+assert 'real.log("better life: " .. text)' in (ROOT / "mods-builtin/scripts/better-life/main.lua").read_text(encoding="utf-8") and '"better life: "' in (ROOT / "menu/fault_report.h").read_text(encoding="utf-8"), "the fault reports know Better Life's errors by the words before them (errorInLog)"
+_mail = {m for d in ("menu", "hook", "sdk", "server") for f in (ROOT / d).rglob("*") if f.suffix in (".h", ".inc", ".cpp", ".mjs", ".md", ".jsonc") for m in re.findall(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", f.read_text(encoding="utf-8", errors="replace"))}
+_contact = "info.vinco@" + "gmx.de"
+assert _mail <= {_contact} and "".join(_rep.values()).count(_contact) == 1, f"one mail address, the project's own, in one place of the menu: {_mail}"
 _readme = (ROOT / "README.md").read_text(encoding="utf-8")
-assert "One opt-in network access, nothing else." in _readme and "no telemetry" in _readme, "the README names the network access"
+assert "Two network accesses, both only if you want them." in _readme and "docs/PRIVACY.md" in _readme and "no telemetry" not in _readme, "the README names both network accesses"
+_notices = [(ROOT / "docs" / f"PRIVACY{l}.md").read_text(encoding="utf-8") for l in ("", ".de", ".es")]
+assert all(_contact in n and "48" in n and "180" in n and "Cloudflare" in n for n in _notices), "the privacy notice says in each language who, where and how long"
+# Who is responsible is filled in by the author. With an address for the reports nothing may be left open there.
+assert not any("[[" in n for n in _notices), "the privacy notice still has open places"
 assert 'restoreFrom(menuFile(L"VINCO_Import.ini"), "Import", "before-import")' in menu, "an import keeps a copy of all rows first"
 _reset = menu[menu.index("void resetAllValues() {"):]
 assert _reset.index('snapshotSettings("before-reset");') < _reset.index("applyValue("), "so does the reset, which asks first and has no row key"
@@ -1777,9 +1836,9 @@ assert "(16 << 20)" in _tt and "std::regex" in _tt and "line.find(kRules[k].need
 assert 'm == "Stable" || m == "Known gap"' in _tt, "only rows not confirmed yet"
 assert "index != TEST_P" in menu, "the test list's choices are not saved settings"
 assert 'RD_OPEN("Test list for testers", TEST_P)' in layout
-assert "if (g_cleanMode || vhgs::pageOver()) return vhphoneui::frame(), vhpanels::frame();" in menu, "clean mode, or a page of ours over everything: nothing else of ours on the screen, the questions still end"
+assert "if (g_cleanMode || take || vhgs::pageOver()) return vhphoneui::frame(), vhpanels::frame();" in menu, "clean mode, or a page of ours over everything: nothing else of ours on the screen, the questions still end"
 assert "if (g_cleanMode) return;" in (ROOT / "menu" / "notes_queue.inc").read_text(encoding="utf-8"), "clean mode: no notification either"
-assert "if (g_cleanMode || g_notes.idle()) return;" in (ROOT / "menu" / "notes.inc").read_text(encoding="utf-8")
+assert "if (g_cleanMode || vhgs::rideNoNotes() || (g_notes.idle() && !s.talk && s.theirs.text.empty())) return;" in (ROOT / "menu" / "notes.inc").read_text(encoding="utf-8")
 assert "if (item.onOff.at == &g_cleanMode) return false;" in menu, "clean mode never comes back at start"
 assert "VEHICLE::SET_VEHICLE_ALARM(v, FALSE);" in menu and "nextAlarm = now + 250;" in menu
 assert "GET_PED_IN_VEHICLE_SEAT(v, -1) != me()" in menu and "nextJump = now + 1000;" in menu
@@ -1792,15 +1851,17 @@ _theme = (ROOT / "menu" / "theme.h").read_text(encoding="utf-8")
 _studio = (ROOT / "menu" / "vehicle_studio.inc").read_text(encoding="utf-8")
 _rdv = (ROOT / "menu" / "redesign_view.inc").read_text(encoding="utf-8")
 _hub = (ROOT / "menu" / "hub_ui.h").read_text(encoding="utf-8")
-assert "static int l = CLASSIC;" in _theme, "the present look stays the default until the new one was seen in game"
-assert 'oneOf("Menu look", &vhtheme::look(), {"Classic", "Studio (new)"}, [](int) { saveTheme(); })' in menu, "live switch, saved at once"
-assert '"\\nlook="' in menu and 'line.rfind("look=", 0) == 0' in menu, "the look is kept in VINCO_Theme.ini"
+assert "static int l = CLASSIC;" in _theme, "what is drawn without a menu (tests, previews) keeps the first look"
+assert "vhtheme::look() = vhtheme::lookFromFile(look, threeLooks, vhlaunch::setupLook());" in menu, "2026-12-30: the menu starts with Modern, a look the player chose stays"
+assert "if (item.oneOf.at == &vhtheme::look()) return false;" in menu, "the look is kept in one file only: an old Classic never comes back from VINCO_Settings.ini"
+assert 'oneOf("Menu look", &vhtheme::look(), {"Classic", "Studio", "Modern"}, [](int) { saveTheme(); })' in menu, "live switch, saved at once"
+assert '"\\nlook="' in menu and "\\nlooks=3" in menu and 'line.rfind("look=", 0) == 0' in menu, "the look is kept in VINCO_Theme.ini"
 assert "if (vhtheme::studio() && px < 12.f)" in _hub, "Studio look: no text under 12 px"
 assert "kRowH = s ? 44.f : 38.f;" in _rdv and "rdv::applyLook();" in _rdv, "row sizes follow the look, Classic keeps 38 px"
 assert "const bool brief = vhtheme::studio() && !g_labsEnabled;" in _rdv, "Studio: technical notes only with Labs on"
 assert 'buttonFor("Open the workshop studio", [] { vstudio::open(); })' in menu, "the studio is a row of the Vehicle Workshop page"
 assert 'buttonFor("Show the part fitted in this category"' in menu and 'buttonFor("Remove the parts I fitted"' in menu, "the list rows stay"
-assert "if (g_labsEnabled) segment(lr, \"LIVE\"" in _studio and "g_live = g_labsEnabled && !g_live" in _studio and "if (!g_labsEnabled) g_live = false;" in _studio, "the live view is a Lab switch"
+assert "bool liveMay() { return g_labsEnabled || atPlace(); }" in _studio and "const bool labs = liveMay();" in _studio and "if (labs) segment(lr, \"LIVE\"" in _studio and "if (!liveMay()) return say(\"LIVE is a Lab" in _studio and "if (!liveMay()) g_live = false;" in _studio, "the live view is a Lab switch in the menu; only at a place of the game it needs none"
 assert "if (g_camMode != CAM_OFF)" in _studio, "the studio camera never takes Freecam's camera"
 assert "if (g_camOn) camStop();" in _studio and "if (!::g_open) g_open = false;" in _studio, "closing the menu or the studio gives the camera back"
 assert "0x00000006" in _studio, "the live hole keeps a trace of alpha: the mouse stays on the menu"
@@ -1865,7 +1926,7 @@ assert "item.onOff.at == &g_hideGameHud || item.onOff.at == &g_hideGameRadar) re
 assert all(f'        onOff("Hide the game\'s {what}"' in menu for what in ("HUD", "minimap")), "both rows work without Labs"
 # 2026-12-21: mod panels. A mod may only call what its manifest asks for (a call behind a rare condition is found here, not in game),
 # every key and event a guide names exists, and no mod keeps a fixed hotkey beside its key rows.
-_need = {"cash": r"vh\.cash_(add|take)", "spawn": r"vh\.(spawn_\w+|give_weapon|add_part|remove_part|delete|release)\(",
+_need = {"cash": r"vh\.cash_(add|take)", "spawn": r"vh\.(spawn_\w+|give_weapon|add_part|remove_part|delete)\(",
          "natives": r"vh\.(native|throw|weapon|road_near)\(", "menu": r"vh\.(row|widget_look)\("}
 
 
@@ -1991,16 +2052,22 @@ assert _gs.index('#include "widget_motion.inc"') < _gs.index('#include "widget_p
 for _word in ("VirtualQuery", "CreateThread", "km/h", "Sleep("):
     assert _word not in _motion and _word not in _pulse and _word not in _extras, f"widgets: {_word}"
 assert "int g_motion = 2;" in _motion and "bool g_stepBack = false;" in _motion, "stepping back is the player's choice"
-for _look in ('"No background", "Glass", "Pulse"',):
-    assert _look in menu_raw, "the five looks so far stay, Pulse is added"
+_looks = (ROOT / "menu" / "widget_looks.h").read_text(encoding="utf-8")  # one table for the row, the arrange screen, SETTINGS > Designs and the setup
+_names = re.findall(r'^    \{"\w+", "([^"]+)", "', _looks, re.M)
+assert _names[1:] == ["Game dark", "Game light", "No background", "Glass", "Pulse", "Slate", "Modern"] and _names[0].startswith("VINC"), "the looks so far stay where they are: the files keep their number"
+# 2026-12-26: Slate, an additional look at the end of the list; seven displays keep theirs (tests/widgetlooktest.cpp), and the raw arrays are
+# written only where a look was asked for with vhwlook
+assert 'oneOf("Skin for all widgets", &g_skinAll, vhwlook::lookNames(), [](int i) { vhgs::designAll(i); }' in menu_raw and "D_PULSE, D_SLATE, D_MODERN, kDesigns }" in _gs
+assert "setDesign(g_editWidget, part - E_DESIGN0)" in _gs and "vhwlook::drawnAs(widget, designOf(widget))" in _gs
+assert "VirtualQuery" not in (ROOT / "menu/widget_slate.inc").read_text(encoding="utf-8")
 for _call in ("vinco::draw::polygonBlend(", ".font(VINCO_FONT_NARROW, weight)"):
     assert _call in _pulse, _call
 
 
 assert "overlaySetToastPlace(place);" in _hud
 for _row in ("What is shown when", "Widget motion", "Widgets step back when idle", "Notification place", "Speed limit sign", "Warning lights in the speedometer",
-             "Notification style", "Panel text size", "Panel time", "Panels shown", "Answer key: yes", "Answer key: no", "Use key at a prompt",
-             "Phone apps", "Phone apps key", "Phone apps size"):
+             "Notification style", "Panel text size", "Panel time", "Amount of messages", "Answer key: yes", "Answer key: no", "Use key at a prompt",
+             "Phone apps", "Phone apps key", "Phone size", "Phone apps size"):
     assert f'"{_row}"' in _hud and f'RD_ROW(MISC_P, "{_row}", "{_row}", "")' in layout, _row
     for _l in ("de", "es"):
         assert f"\n{_row} => " in (ROOT / "lang" / f"{_l}.txt").read_text(encoding="utf-8"), (_l, _row)
@@ -2021,13 +2088,14 @@ for _word in ("0x000NULL/vicehook", "DarthPotato/street-names"):
     assert _word in (ROOT / "NOTICE.md").read_text(encoding="utf-8"), "credit: " + _word
 print("street names checks PASS")
 
-# Names on the world map (2026-12-22): drawn over the map by a thread of their own that only reads, off at first, never on another build.
+# Names on the world map (2026-12-22): drawn over the map by a thread of their own that only reads, on from the start (2026-12-29), never on another build.
 _mapn = (ROOT / "menu" / "map_names.inc").read_text(encoding="utf-8")
 _mapc = (ROOT / "menu" / "map_camera.h").read_text(encoding="utf-8")
 _mapp = (ROOT / "menu" / "map_probe.inc").read_text(encoding="utf-8")
-assert "int g_on = 0," in _mapn and 'oneOf("Names on the world map", &g_on, {"Off", "On (in testing)"})' in _mapn, "off until the release test has passed"
+assert "int g_on = 1," in _mapn and 'oneOf("Names on the world map", &g_on, {"Off", "On (in testing)"})' in _mapn, "the player missed them: on from the start"
 for _row in ("Names on the world map", "World map: what is named", "World map: names pack"):
     assert f'oneOf("{_row}"' in _mapn and f'RD_ROW(MISC_P, "{_row}", "{_row}", "")' in layout, _row
+assert 'oneOf("Places on the world map", &g_places, {"Off", "Symbols and names", "With our own list", "Symbols with legend"})' in _mapn and 'RD_ROW(MISC_P, "Places on the world map", "Places on the world map", "")' in layout
 assert "if (!vhgs::ready() || !cam.ready()) g_usable = BUILD;" in _mapn and "i.held.locked = true;" in _mapn, "another build: grey, with a reason"
 
 assert "g_covered = static_cast<bool>(::g_open);" in _mapn, "the names make room for the menu"
@@ -2071,14 +2139,35 @@ _look = (ROOT / "menu" / "phone_look.inc").read_text(encoding="utf-8")
 assert "phoneBackKeys()" in _look and "'E'" not in _look + (ROOT / "menu" / "phone_probe.inc").read_text(encoding="utf-8"), "the test never presses a fixed key to put the phone away"
 assert 'shut("the game\'s phone changed")' in _phone and "transformed()" in _phone and "g_phone.isOpen()" in _phone
 assert "blockGameInput(" in _phone and _phone.count("blockGameInput(") == 1, "the game's input is ours only while the apps are open"
+assert "g_phone.isOpen() && now - since > 60000 && calm && could()" in _phone, "the game's phone falls asleep: ours stays open (2026-12-26)"
+# 2026-12-26: our key takes the phone out of the pocket for ours, and the game's own is never seen. It presses keys, it blocks none.
+_take = (ROOT / "menu" / "phone_take.inc").read_text(encoding="utf-8")
+assert "blockGame" not in _take and "sendKey(std::exchange(held, 0), true)" in _take, "the phone from the pocket: no key of the game is blocked, none is left held"
+assert "if (g_phone.isOpen() || g_fetch.hides())" in _phone and "if (!g_fetch.hides() && !g_stow) handsetBack();" in _phone and "if (s < 0 && g_hidden.valid()) g_stow = now;" in _phone and "veil(coming ? phoneModel(mine) : 0" in _phone and "ENTITY::REMOVE_MODEL_HIDE(" in _take, "the game's handset is out of sight from before its first frame until it has left the hand (2026-12-28)"
 assert "int g_cards = 0" in _queue, "the panels are the standard, the cards a choice"
 assert "showNotification(" in _queue, "the old cards stay as a choice"
 assert "kGuard = 0.25f" in _core, "the first quarter of a second takes no key"
 assert 'finish("", "closed")' in _core and '"timeout"' in _core, "leaving is never a yes"
-assert "vhpanels::ask(" in _talkm and "draw::fill(" not in _talkm.split("Right click: talk")[0], "the talk menu uses the panels"
+assert "vhpanels::ask(" in _talkm and "draw::fill(" not in _talkm.split("bool talkHint(")[0], "the talk menu uses the panels"
+# One look for every hint that offers a key (the user, 2026-12-26): only drawPrompt() in notes_core.h draws one. Mods ask for it with vh.prompt.
+assert _core.count("static void pill(") == 1 and "Notes::pill(c, look, b)" in _phone, "the line beside the phone has the look of every hint"
+assert "wText(" not in _talkm and _core.count("void drawPrompt(") == 1, "the right click on somebody has no hint of its own look"
+for _lua in sorted((ROOT / "mods-builtin" / "scripts").rglob("*.lua")):
+    if _lua.name.endswith("test.lua"): continue
+    _said = _lua.read_text(encoding="utf-8")
+    assert "vh.hud.hint(" not in _said, f"{_lua}: the game's big hint box is a second look, use vh.prompt or vh.note"
+    assert not re.search(r"draw_text\([^\n]*\"(Press|Hold|Tap) ", _said), f"{_lua}: a key is offered with vh.prompt, not with a text of its own"
 
 
 
+# 2026-12-26: the small look of talks and notices (menu/notes_small.h) beside the one before, which stays as it was (tests/support/notes_before.h).
+assert "int g_look = 0" in _queue and "if (s.small) return drawSmall(c, s);" in _core and "if (!g_look) wear(s);" in _notes, "the small look is the standard, the one before a choice"
+_small = (ROOT / "menu" / "notes_small.h").read_text(encoding="utf-8")
+assert "drawPrompt" not in _small and "pill(" not in _small, "no second look for the hint that offers a key"
+assert "s.talk = talk && !asks" in _notes and "now - since < 3000" in _notes, "the right click's hint steps aside for the game's own, three seconds at most"
+assert "if (!vhpanels::g_look) return drawSmallCard();" in (ROOT / "menu" / "guide_card.inc").read_text(encoding="utf-8"), "the guide card is of the same family"
+_solid = (ROOT / "menu" / "hud_widgets.inc").read_text(encoding="utf-8")
+assert 'oneOf("How solid small windows are", &vhscreens::g_solid' in _solid and "vhscreens::g_solid" in _notes, "one row says how solid shops and notices are"
 print("notification and question checks PASS")
 # 2026-12-22: clean pages. The pictures themselves are measured by tests/page_fit_test.py; here is what it cannot see.
 _vst = (ROOT / "menu" / "vehicle_studio.inc").read_text(encoding="utf-8")
@@ -2103,3 +2192,62 @@ _order("game_state.inc", "void backFromTest()", "savePlaces()", "if (g_widgetFil
 _order("menu.cpp", "vhrt::tick()", "vhgs::tickTestCopy();")
 assert "before-test" not in "".join(l for l in _all[ROOT / "menu" / "game_state.inc"].splitlines() if "remove(" in l), "only CopyBeside (kept_file.h) takes the copy of your widgets away: it looks at the file first"
 print("clean page checks PASS")
+
+# Code review, round 2 (2026-12-25): what was found in the menu core and can be read from the source.
+_r2 = menu_raw
+_pp = (ROOT / "menu" / "platform_pages.inc").read_text(encoding="utf-8")
+# the prop editor takes a prop by the thing itself, never by its place in a list that moves
+for _fn in ("Entity pickedProp() {", "void propDelete(bool all) {", "void propSaveSet(std::string name) {"):
+    _b = _pp[_pp.index(_fn):]
+    _b = _b[:_b.index("\n}\n")]
+    assert "g_spawned[" not in _b and "propAt(" in _b, _fn + " reads the prop itself"
+assert "g_spawned.size() >= kSpawnedMost" in _r2 and "g_spawned.size() >= 64" not in _r2, "the list of what you spawned drops what is gone first"
+# a part that was taken off again before it had shown is not written down as refused
+_fit = _r2[_r2.index("void wsFitVehiclePart(uint32_t item, const std::string& name) {"):]
+_fit = _fit[:_fit.index("\n}\n")]
+assert _fit.index("wsForgetPending(v, static_cast<uint32_t>(slot))") < _fit.index("wsPut(v, item);"), "another part for the same place: the first is no longer judged"
+_off = _r2[_r2.index("void wsRemoveVehicleParts() {"):]
+assert "wsForgetPending(v, 0);" in _off[:_off.index("\n}\n")], "parts taken off: none of them is judged"
+assert 'filecore::writeSoon(menuFile(L"VINCO_PartsRefused.tsv")' in _r2, "the refused parts are not written on the script thread"
+# the pictures' pages are kept on every page that draws them
+assert "activePage == WEAPON_LIBRARY_P || activePage == CLOTHING_LIBRARY_P || activePage == CANDIDATES_P);\n    if (pictures || activePage == VEH_GARAGE_P) g_thumbPages.BeginFrame();" in _r2
+# the 33rd person you shoot at gets the factor too
+_aim = _r2[_r2.index("void moreTickAimedDamage(Ped p) {"):]
+_aim = _aim[:_aim.index("\n}\n")]
+assert "if (g_moreAimedPeds.size() >= kMaxAimedPeds) return;" not in _aim and "IS_ENTITY_DEAD(a.ped" in _aim
+# what became yours is let go by Freeze world AI
+_fz = _r2[_r2.index("void tickFreezeAi(const Ped& self, ULONGLONG now) {"):]
+_fz = _fz[:_fz.index("\n}\n")]
+assert _fz.index("ENTITY::FREEZE_ENTITY_POSITION(v, FALSE);") < _fz.index("for (const Ped& p : peopleNearby(radius, 32))"), "your car is let go before the next round freezes"
+# a library spawn is let go only after VINCOHook has ended its ticket itself (audit, part 1)
+_hook_limit = int(re.search(r"constexpr uint64_t kGiveUpAfter = (\d+);", (ROOT / "hook" / "tasks.h").read_text(encoding="utf-8"))[1])
+_own_limit = int(re.search(r"constexpr ULONGLONG kLibraryTicketWaits = (\d+);", _r2)[1])
+assert _own_limit >= _hook_limit + 5000 and "if (state == 1 && waited <= kLibraryTicketWaits) { ++i; continue; }" in _r2, "a ticket the hook still works on is kept"
+# no walk through a folder that throws when a step fails
+assert not re.search(r"for \((?:const )?auto&? \w+ : std::filesystem::directory_iterator", _r2), "menu.cpp: directory walks go step by step with an error code"
+print("code review round 2 checks PASS")
+
+# 2026-12-31: the displays in the look VINCO stand on dark glass in every colour mode; what is low and the lights of the police obey "Widget motion"
+_gs = (_root / "menu" / "game_state.inc").read_text(encoding="utf-8")
+for _fn in ("void wText(const char* s, float x, float y, float size, uint32_t c, int align) {", "void wRect(float x, float y, float w, float h, uint32_t c) {"):
+    _body = _gs[_gs.index(_fn):]
+    _body = _body[:_body.index("\n}\n")]
+    assert "if (!styled()) return vinco::draw::" in _body and "vhtheme::onDark(" in _body, "words and bars of the displays fit their dark glass"
+_edit = _gs[_gs.index("void drawEditPanel(int hot) {"):]
+assert "vhtheme::text(" not in _edit[:_edit.index("\n}\n")], "the panel of a display is dark in every mode"
+for _file, _calls in (("status_widget.inc", 3), ("mod_meters.inc", 1), ("wanted_widget.inc", 1), ("weapon_widget.inc", 2), ("modern_widgets.inc", 2)):
+    _w = (_root / "menu" / _file).read_text(encoding="utf-8")
+    assert _w.count("breathing(") == _calls, _file
+    assert not [l for l in _w.split("\n") if "std::sin(" in l and "GetTickCount64()" in l and "g_motion" not in l], f"{_file}: a pulse that does not ask for the motion"
+assert "st.noticed && blinking(380)" in (_root / "menu" / "wanted_widget.inc").read_text(encoding="utf-8")
+print("display checks PASS")
+
+# 2026-12-26: the two looks of our pause page. Whose page opens is a setting whose first choice stays the game's own.
+_esc = (_root / "menu" / "esc_menu.inc").read_text(encoding="utf-8")
+_look = (_root / "menu" / "esc_look.h").read_text(encoding="utf-8")
+assert 'int g_style = 0;' in _esc and 'number(ini, "pausepage", 0, 0, 1)' in _esc, "the game's own pause menu is the first choice"
+assert 'oneOf("Look of the pause page", &g_look, {"See-through", "As before"}' in _esc and 'number(ini, "pauselook", ec::OPEN_LOOK' in _esc
+assert "vhtheme::" not in _esc.split("struct Runner {")[1].split("void addRows()")[0], "the page's own thread does not ask theme.h for colours"
+assert not re.search(r"\b(?:HUD|CAM|MISC|PED|ENTITY|CLOCK)::", _look), "the look asks the game nothing"
+assert "putBack(kEscLookRow), putBack(kEscSolidRow)" in (_root / "menu" / "esc_probe.inc").read_text(encoding="utf-8"), "the release test gives the rows their values back"
+print("pause page checks PASS")

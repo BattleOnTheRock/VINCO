@@ -9,12 +9,16 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
+#include <utility>
 
 #include "crash.h"
 #include "guard_start.h"
+#include "held.h"
 #include "keys.h"
 #include "natives.h"
 #include "scripts.h"
+#include "way_count.h"
 
 namespace vinco {
 
@@ -35,11 +39,14 @@ bool Gate::ask(int32_t frame) {
     const int thread = thread_();  // asked before anything is taken, so that a call of another thread cannot push out the chosen one's
     if (thread <= 0) return false;
     const int chosen = chosen_.load(kLoose);
-    if (thread == chosen) return begin(frame, now, thread);
+    if (thread == chosen) {
+        if (borrowed_.load(kLoose)) count(frame, now, thread);
+        return chosen_.load(kLoose) == thread && begin(frame, now, thread);
+    }
     if (seen_.load(kLoose) != frame) return false;  // the counter was set, and another call is still busy with that
     if (chosen != 0) {
         if (now >= changedAt_.load(kLoose) + kStanding) return standing(frame, now, thread);  // it stands in a frame that never had a tick
-        if (frame - chosenIn_.load(kLoose) < kSilent) return false;
+        if (!borrowed_.load(kLoose) && frame - chosenIn_.load(kLoose) < kSilent) return false;
     }
     return count(frame, now, thread);
 }
@@ -73,6 +80,7 @@ bool Gate::standing(int32_t frame, uint64_t now, int thread) {
         say("tick: script thread %d carries on for %d, which is silent; %.1f s without a tick while the game's frame counter stands", thread, before,
             static_cast<double>(now - last) / 1000.0);
         chosen_.store(thread, kLoose);
+        borrowed_.store(true, kLoose);
     }
     chosenIn_.store(frame, kLoose);
     tickedAt_.store(now, kLoose), ticked_.store(frame, std::memory_order_release);
@@ -92,7 +100,9 @@ bool Gate::count(int32_t frame, uint64_t now, int thread) {
     if (counting_.exchange(true, std::memory_order_acquire)) return false;
     const int before = chosen_.load(kLoose);
     const int64_t since = chosenIn_.load(std::memory_order_acquire);
-    if (since != silentSince_) threads_ = 0, silentSince_ = since;  // another silence: what was counted in the last one is over
+    const bool borrowed = borrowed_.load(kLoose);
+    if (borrowed != recount_) threads_ = 0, recount_ = borrowed, silentSince_ = since;
+    else if (!borrowed && since != silentSince_) threads_ = 0, silentSince_ = since;  // another silence: what was counted in the last one is over
     window_ = threads_ ? window_ + std::clamp<int64_t>(frame - countedIn_, 0, kEmpty) : 0;
     countedIn_ = frame;
     const bool due = window_ >= kWindow;
@@ -111,15 +121,16 @@ bool Gate::count(int32_t frame, uint64_t now, int thread) {
         const Tally best = *std::max_element(tallies_, tallies_ + threads_, [](const Tally& a, const Tally& b) {
             return a.frames != b.frames ? a.frames < b.frames : a.thread > b.thread;
         });
-        if (before) say("tick: script thread %d has not called for %lld frames", before, static_cast<long long>(frame - since));
+        if (before && !borrowed) say("tick: script thread %d has not called for %lld frames", before, static_cast<long long>(frame - since));
         say("tick: script thread %d is chosen, it called in %d of %lld frames; script threads seen: %d", best.thread, best.frames,
             static_cast<long long>(window_), threads_);
         winner = best.thread, threads_ = 0;
         chosenIn_.store(frame, kLoose);  // from here on it has its 30 frames to show up
         chosen_.store(winner, kLoose);
+        borrowed_.store(false, kLoose);
     }
     counting_.store(false, std::memory_order_release);
-    return winner == thread && begin(frame, now, thread);
+    return winner == thread && winner != before && begin(frame, now, thread);
 }
 
 // ---- asking the game ----------------------------------------------------------------------------------------------------
@@ -138,7 +149,9 @@ int32_t askGame(NativeHandler handler) {
 }
 int gameThread() { return askGame(g_threadId); }
 uint64_t milliseconds() { return GetTickCount64(); }
+}  // namespace
 int32_t frameNow() { return g_frameCounter ? *static_cast<const volatile int32_t*>(g_frameCounter) : askGame(g_frameCount); }
+namespace {
 
 Gate g_gate(gameThread, milliseconds);
 std::atomic<bool> g_open{false};  // openTicks()
@@ -343,7 +356,74 @@ void tick(int32_t frame) {
     ours = false;
 }
 
+// ---- more ways in for what is held ----------------------------------------------------------------------------------------
+// In some places no script of the game asks for the player's ped or for the clock in up to one of six frames (measured on 2026-12-25). A tick may
+// wait for the next frame, a light may not: the room was black in each of those frames. So the held pictures and lights are also drawn from
+// calls that come there. Nothing else happens in them, and without anything held they cost one look at a flag.
+struct Carrier {
+    uint64_t id;
+    const char* name;
+    NativeHandler target, original;
+};
+Carrier g_carriers[] = {
+    {0xEB31C3C7A18DFDD6ull, "GET_FRAME_TIME (held lights)", nullptr, nullptr},
+    {0xD1F0E9882BD42914ull, "DOES_ENTITY_EXIST (held lights)", nullptr, nullptr},
+    // Counted on 2026-12-26 at a place where all ways above left out 70 of 514 frames: these three came in every one of the 514, once or twice each.
+    {0x1CF8044161B109EAull, "IS_THREAD_EXIT_REQUESTED (held lights)", nullptr, nullptr},
+    {0xFC24FC11F934CD75ull, "_0xFC24FC11F934CD75 (held lights)", nullptr, nullptr},
+    {0x25AB2756110D7FD8ull, "_0x25AB2756110D7FD8 (held lights)", nullptr, nullptr},
+};
+void tellWatch() {
+    if (void (*const tell)() = watch::wayCame.load(kLoose)) tell();
+}
+// Only with VINCO_TickWays.txt (way_count.h). The last one is PLAYER_PED_ID itself, to compare.
+constexpr int kWays = static_cast<int>(std::size(g_carriers)) + 1;
+WayCount* g_ways = nullptr;  // set before the detours are on, never taken back
+std::atomic<uint64_t> g_waysAt{0};
+std::atomic<int32_t> g_waysFrom{0};
+void countWay(int way) {
+    const int32_t frame = frameNow();
+    const uint64_t now = GetTickCount64();
+    g_ways[way].came(frame, gameThread(), now);
+    uint64_t at = g_waysAt.load(kLoose);
+    if (at && now < at + 10000) return;
+    if (!g_waysAt.compare_exchange_strong(at, now)) return;  // another call writes the lines
+    const int32_t from = g_waysFrom.exchange(frame, kLoose);
+    if (!at) return;
+    say("ways: %.1f s, %d frames of the game", static_cast<double>(now - at) / 1000, frame - from);
+    for (int i = 0; i < kWays; ++i) {
+        const WayCount::Sum s = g_ways[i].take(now);
+        say("ways:   %s: %u calls in %d frames, silent for %llu ms at most; %d script threads%s, the steadiest is %d, in %d frames", i + 1 < kWays ? g_carriers[i].name : "PLAYER_PED_ID", s.calls, s.frames,
+            static_cast<unsigned long long>(s.silent), s.threads, s.full ? " and more" : "", s.best, s.bestFrames);
+    }
+}
+void drawHeld(int32_t frame) {
+    if (onhold::wants(frame) && gameThread() > 0) onhold::draw(frame);
+}
+template <int I>
+void carry(NativeCall* call) {
+    if (g_ways && !ours && call && call->count >= 0) countWay(I);
+    if (!ours && call && call->count >= 0 && g_open.load(std::memory_order_acquire)) {
+        tellWatch();
+        if (onhold::any.load(kLoose)) drawHeld(frameNow());
+    }
+    g_carriers[I].original(call);
+}
+template <int... I>
+void prepareCarriers(std::integer_sequence<int, I...>) {
+    static constexpr NativeHandler kReplacements[] = {carry<I>...};
+    for (int i = 0; i < static_cast<int>(sizeof...(I)); ++i) {  // one that is refused is only missing
+        Carrier& c = g_carriers[i];
+        if (!(c.target = handlerOf(c.id))) continue;
+        Place place = {c.name, reinterpret_cast<void*>(c.target), reinterpret_cast<void*>(kReplacements[i]), reinterpret_cast<void**>(&c.original)};
+        if (!detours().prepare(place)) continue;
+        bindOriginal(c.id, c.original);
+        detours().wish(place.target, true);
+    }
+}
+
 void onPlayerPed(NativeCall* call) {
+    if (g_ways && !ours && call && call->count >= 0) countWay(kWays - 1);
     if (call && call->count >= 0) mayTick(Way::kPlayerPed);
     g_playerPedOriginal(call);  // after the tick: a script may have changed the player's ped just now
 }
@@ -352,6 +432,8 @@ void onPlayerPed(NativeCall* call) {
 void mayTick(Way way) {
     if (!g_open.load(std::memory_order_acquire)) return;
     const int32_t frame = frameNow();
+    tellWatch();
+    if (onhold::any.load(kLoose)) drawHeld(frame);
     if (!g_measure.load(kLoose)) {
         if (!g_gate.ask(frame)) return;
     } else {
@@ -372,6 +454,8 @@ uint64_t sinceLastTick() {
 
 DWORD tickThread() { return g_tickThread.load(kLoose); }
 
+bool g_taken = false;  // PLAYER_PED_ID belongs to another program
+
 const int32_t* frameCounterOf(NativeHandler getFrameCount) {
     const auto inGame = [](const uint8_t* p, uint64_t bytes) {
         const auto at = reinterpret_cast<uintptr_t>(p), base = reinterpret_cast<uintptr_t>(gameBase());
@@ -391,11 +475,15 @@ const int32_t* frameCounterOf(NativeHandler getFrameCount) {
     return reinterpret_cast<const int32_t*>(number);
 }
 
+bool tickTaken() { return g_taken; }
+
 bool prepareTicks() {
     g_playerPed = handlerOf(kPlayerPedId), g_frameCount = handlerOf(kGetFrameCount), g_threadId = handlerOf(kGetIdOfThisThread);
     if (!g_playerPed || !g_frameCount || !g_threadId) {
         say("tick: not possible, a native is missing:%s%s%s. The hook stays off", g_playerPed ? "" : " PLAYER_PED_ID", g_frameCount ? "" : " GET_FRAME_COUNT",
             g_threadId ? "" : " GET_ID_OF_THIS_THREAD");
+        // In the build we know it is there. Not to be found means that somebody wrote over the comparison it is recognised by.
+        g_taken = knownBuild() && !g_playerPed && g_frameCount && g_threadId;
         return false;
     }
     g_frameCounter = frameCounterOf(g_frameCount);
@@ -405,11 +493,20 @@ bool prepareTicks() {
     if (knownBuild()) place.expected = kFirst, place.expectedCount = static_cast<int>(sizeof kFirst);
     if (!detours().prepare(place)) {
         say("tick: its detour was refused. The hook stays off");
+        uint8_t now[sizeof kFirst];
+        g_taken = knownBuild() && readMemory(reinterpret_cast<const uint8_t*>(g_playerPed), now, sizeof now) && std::memcmp(now, kFirst, sizeof now) != 0;
         return false;
     }
     bindOriginal(kPlayerPedId, g_playerPedOriginal);
     detours().wish(place.target, true);
     return true;
+}
+void prepareHeldWays() {
+    if (GetFileAttributesW((homeFolder() + L"\\VINCO_TickWays.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {
+        g_ways = new WayCount[kWays];
+        say("ways: VINCO_TickWays.txt is there: counted is which calls of the game come in every frame, a report every ten seconds");
+    }
+    prepareCarriers(std::make_integer_sequence<int, static_cast<int>(std::size(g_carriers))>());
 }
 bool ticksOn() { return g_playerPed && detours().isOn(reinterpret_cast<void*>(g_playerPed)); }
 void openTicks() { g_open.store(true, std::memory_order_release); }

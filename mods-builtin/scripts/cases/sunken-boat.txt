@@ -1,0 +1,301 @@
+# The boat that sank. A story for Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). How to write one: howto.txt
+story: The boat that sank
+about: A tour boat goes down at its mooring in a quiet night. Three people had a reason.
+author: VINCØ
+minutes: 20
+call: rosa, They told me you look twice. My boat went down at the mooring last night, and there was no storm. Come to the harbour, please.
+
+person rosa: Rosa Delgado, old_woman
+person tino: Tino Reyes, mechanic
+person len: Len Hobbs, old_man
+person gwen: Gwen Archer, office_woman
+person buyer: Man with a briefcase, office_man
+person post: Somebody with a parcel, courier
+
+place harbour: boat, 200 to 4000
+place office: civic service, 300 to 4000
+place bar: bar, 300 to 3500
+place yard: repair garage, 300 to 4000
+
+thing valve: The valve in the hull
+thing key: The spare key
+thing berth: Berth nine
+
+clue valve: The valve in the hull was opened by hand. The boat did not leak. Somebody let the water in.
+clue lock: The cabin lock is whole. Whoever was on board had a key.
+clue heels: Narrow heels on the pier. Nobody goes to work on a boat in those.
+clue torch: At ten to twelve somebody with a small torch was on the boat.
+clue keys: The spare key hangs in the harbour office. Rosa left it there years ago.
+clue tino_says: Tino says he sat in the bar until it closed.
+clue tino_tab: The tab of that night: Tino paid at ten past one.
+clue len_says: Len says he was out fishing all night.
+clue engine: Len's engine has been lying in the yard for two weeks.
+clue len_truth: Len washes dishes at night, until two. He is ashamed of it.
+clue gwen_says: Gwen says she sat at a dinner until one.
+clue gwen_bill: The bill of that dinner: Gwen signed it at five to eleven.
+clue book: The key book: the spare key was taken out that day. The initials are scratched out, in green ink.
+clue ink: Gwen writes with a green pen.
+clue letter: The letter about berth nine: free from the first of the month. It was written a week before the boat sank.
+clue deal: The man with the briefcase on the phone: the old boat is gone, so she gets her second half.
+clue warned: They know that somebody is asking questions.
+
+fact valve: found at harbour, certain, about valve
+fact lock: found at harbour, certain, about key
+fact heels: likely, about gwen
+fact torch: likely, about valve
+fact keys: said by rosa, likely, about key gwen office
+fact tino_says: said by tino, doubtful, about bar
+fact tino_tab: found at bar, certain, about tino
+fact len_says: said by len, doubtful
+fact engine: said by tino, likely, about len yard
+fact len_truth: said by len, likely
+fact gwen_says: said by gwen, doubtful, about bar
+fact gwen_bill: found at bar, certain, about gwen
+fact book: found at office, certain, about key gwen
+fact ink: seen at office, certain, about gwen
+fact letter: found at office, certain, about berth gwen
+fact deal: seen at office, certain, about berth buyer gwen
+
+fit: lock + keys = office_key: Whoever was on board used the spare key. And that one hangs in the harbour office.
+fit: tino_says + tino_tab = tino_true: Tino sat in the bar while the water came in. It was not him.
+lie: len_says + engine = len_lied: Nobody goes fishing without an engine. Len was somewhere else.
+lie: gwen_says + gwen_bill = gwen_lied: The dinner was over before eleven. Two hours are missing.
+fit: book + ink = green: The green ink in the key book is hers.
+fit: letter + deal = bought: Somebody paid for berth nine, and the boat was in the way.
+
+suspect tino: Rosa owes him two months of wages.
+chance tino: He knows every screw of that boat.
+alibi tino: tino_says
+suspect len: He has wanted berth nine for ten years.
+chance len: He lives on the pier.
+alibi len: len_says
+suspect gwen if letter: She had promised berth nine to somebody else.
+chance gwen if keys: The spare key hangs behind her counter.
+alibi gwen: gwen_says
+
+[meet]
+talk rosa at harbour
+  Thirty years she floated. No storm, no leak, and in the morning only the roof looks out of the water. Old boat, bad luck, the police say.
+  - Who would want that? -> who
+  - Let me look at her first. -> boat
+  - I cannot help you. -> leave
+
+[who]
+talk rosa at harbour
+  Tino wants his wages, and he is right. Len has wanted my berth for ten years. And in the harbour office they look past me lately.
+  - Who has a key to the cabin? -> key
+  - I will look at the boat. -> boat
+
+[key]
+talk rosa at harbour
+  I have one, and the spare one hangs in the office. In case of fire, they said. That was years ago.
+  - I will look at the boat. -> boat, clue keys
+
+[boat]
+examine harbour
+  The boat hangs in its ropes, half under water. Mind where you step: what lies on the pier is quickly gone.
+  look pier, The pier beside the ropes: Narrow prints in the dust, with a small heel. No work boot leaves those. -> clue heels
+  look hull, The hull below the cabin: You kneel down on the pier. The valve stands wide open, and the tool still hangs in it. -> clue valve, spoils pier
+  look cabin, The cabin door: No scratch, nothing bent. It was opened with a key, and even locked again. -> clue lock
+  look ropes, The ropes: Rosa's knots, all of them. Nobody touched these.
+  next: doors
+
+[doors]
+knock harbour
+  People live above the sheds and on the boats. In the evening somebody opens.
+  hours: 17 to 23
+  door old_man: Ten to twelve, I was out with the dog. There was a little light on the boat. I thought it was Rosa. -> clue torch
+  door woman: I heard heels on the wood. Who wears heels on a pier at midnight? -> clue heels, if not heels
+  door old_woman: Len? He is never home at night any more. Ask him why. I won't say it for him.
+  next: hub
+
+[hub]
+choose
+  Where do you go now?
+  - To Tino, in the yard -> tino
+  - To Len, on the pier -> len
+  - To the harbour office -> office
+  - Watch the door of the office -> watch, if letter
+  - I know who it was -> accuse
+  - I do not get any further -> cold
+
+[tino]
+talk tino at yard
+  I painted her name on myself. Two months without wages, all right. But I would never have sunk her.
+  - Where were you that night? -> tino2, clue tino_says
+  - Never mind. -> hub
+
+[tino2]
+question tino at yard
+  In {bar}, until they put the chairs up. They write everything down there. Anything else?
+  on valve, The valve was opened by hand: Then somebody had it explained to them. The tool hangs right beside it, a child could do it.
+  on len_says, Len says he was out fishing: With what? His engine has been lying on my bench for two weeks. -> clue engine
+  on lock, Whoever it was had a key: I gave mine back when the wages stopped. There is one in the harbour office, behind the counter. -> clue keys, if not keys
+  on heels, Who here wears heels?: On the pier? Nobody who has to walk on it every day.
+  next: road
+  patience: 2
+  shut: road
+
+[road]
+go bar
+  Tino's story can be checked. They keep the tabs of the week in {bar}.
+  next: tabs
+
+[tabs]
+read 2 lines
+  They push a shoebox with the tabs of that night across the counter. There is time for two of them.
+  line Tino R., eleven small beers, paid at ten past one -> clue tino_tab
+  line Dinner for two, paid at five to eleven, signed G. Archer -> clue gwen_bill
+  line Table four, one coffee, three hours
+  line L. Hobbs, nothing since the spring
+  next: hub
+
+[len]
+talk len at harbour
+  Everybody looks at me now. I was out fishing, all night. Write that down.
+  - All night? -> len2, clue len_says
+  - I only wanted to say hello. -> hub
+
+[len2]
+question len at harbour
+  All night. The sea does not write receipts. What else?
+  on engine, Your engine lies in the yard: All right. I wash dishes, until two in the morning. Thirty years a skipper, and now that. Please don't tell them. -> clue len_truth
+  on torch, There was a light on the boat: Not mine. And I would not know, I was not here. I mean, I was at sea.
+  on letter, Berth nine was already given away: Given away? To whom? I have been on that list for ten years! Ask her in the office, not me.
+  next: hub
+  patience: 2
+  shut: hub
+
+[office]
+talk gwen at office
+  If it is about the wreck: the berth has to be cleared by the end of the month. Anything else?
+  - Where were you that night? -> gwen2, clue gwen_says
+  - May I see the key book? -> papers
+  - No, thank you. -> hub
+
+[gwen2]
+question gwen at office
+  At a dinner, until one. I do not see why that is your business.
+  on gwen_bill, Your dinner was over at five to eleven: Then I went for a walk. By the sea. Lots of people do that.
+  on book, Somebody scratched out the initials: Children, probably. She signs a form while she says it. The pen is green. -> clue ink
+  on letter, You gave the berth away a week before: A mistake in the date. That happens. Please go now.
+  on keys, The spare key hangs behind you: Where everybody can see it. The book lies beside it, if you must.
+  next: papers
+  patience: 2
+  shut: hub
+
+[papers]
+read 2 lines
+  The telephone rings and she goes to the back. The drawer is open. There is time for two things.
+  line Key book: spare key out that day, initials scratched out -> clue book
+  line Letter: berth nine will be free from the first -> clue letter
+  line Holiday list: nobody is away
+  line A menu of {bar}, with a heart on it
+  next: hub
+
+[watch]
+watch office for buyer, 60 s, with post
+  Whoever was promised berth nine will want to see her. Stay across the street and keep your eyes on the door.
+  next: tail
+  missed: missed
+
+[missed]
+choose
+  Somebody was there, and you did not see who.
+  - Try once more -> watch
+  - Leave it -> hub
+
+[tail]
+follow buyer at office, 150 m, wary
+  He takes his phone out before he is round the corner. Get close enough to hear, and stand still when he looks round.
+  finds: deal
+  next: hub
+  seen: noticed
+  lost: hub
+
+[noticed]
+choose
+  He looks at you, puts the phone away and walks off quickly. Now they know that somebody is asking.
+  - Go on -> hub, clue warned
+
+[accuse]
+accuse
+  They are all on the pier: Tino, Len, and Gwen with her papers. Rosa looks at you. Who was it?
+  tino: -> wrong
+  len: -> wrong
+  gwen: gwen_lied + green -> caught
+  gwen: gwen_lied + bought -> caught
+  gwen: green + bought -> caught
+  weak: weak
+  later: hub
+
+[wrong]
+talk rosa at harbour
+  Him? He carried my boxes out of the water this morning, with his own hands. You said that in front of everybody.
+  - I was wrong. I will tell him so, in front of everybody. -> sorry
+  - Then find somebody else. -> complaint
+
+[sorry]
+choose
+  They heard you say it, and he nods, after a while. But now everybody on the pier knows what you are looking for.
+  - Go on, and look twice this time -> hub, clue warned
+
+[weak]
+talk rosa at harbour
+  That is a feeling, and I have feelings of my own. With that nobody goes to the police.
+  - I will find more. -> hub
+  - It is all I have. -> cold
+
+[caught]
+talk gwen at office
+  Nobody was on board. Nobody was hurt. It was an old boat, and they paid more for the berth than I earn in two years. There is a part in it for you.
+  - Tell that to the police. -> police
+  - How big is my part? -> paid
+  - Pay Rosa for the boat, and I was never here. -> free, if not warned
+  - Pay Rosa for the boat, and I was never here. -> refused, if warned
+
+[refused]
+talk gwen at office
+  I had time to talk to a lawyer, thanks to you. I pay nobody. Either you take my money or you prove it.
+  - Then I prove it. -> police
+  - Give it to me. -> paid
+
+[police]
+end
+  She goes with them without a word. Rosa keeps berth nine, and there is enough for a new hull. She has already picked the colour.
+  pay: 900
+  deed: 5
+  news: A sunken boat was no accident: a clerk of the harbour office is in custody.
+  keep: rosa
+  later: rosa, 3 days, There you are! She floats again. I told a singer I know about you. She has lost something, and she does not trust the police.
+
+[paid]
+end
+  The envelope is thick. Rosa sells the wreck for scrap, and somebody with a white yacht waves from berth nine.
+  pay: 2500
+  deed: -6
+  later: gwen, 4 days, They asked me about the key book again. I hope you have not become talkative. You have as much to lose as I do.
+
+[free]
+end
+  A week later there is money in Rosa's letter box, without a name on it. The clerk has asked to be moved to another office.
+  pay: 400
+  deed: 2
+  keep: rosa
+  later: rosa, 3 days, Somebody paid for my boat, and I am not to ask who. I think you know. Thank you.
+
+[complaint]
+end
+  Rosa sends you away, and the one you accused goes to the police with a lawyer. It costs you money, and a page in the paper.
+  cost: 200
+  deed: -4
+
+[cold]
+end
+  Old boat, bad luck. It stays in the file like that, and berth nine has a new name on it by the first of the month.
+  deed: -1
+  later: len, 3 days, You asked me questions, and then nobody came any more. I still wonder who it was. Don't you?
+
+[leave]
+end
+  Rosa thanks you anyway. She stays on the pier until it gets dark.

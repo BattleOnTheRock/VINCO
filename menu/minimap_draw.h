@@ -10,12 +10,13 @@
 #include "../sdk/vinco/calls.h"
 #include "font_widths.h"
 #include "minimap_core.h"
+#include "minimap_follow.h"
 #include "place_icons.h"
 #include "shape_core.h"
 
 namespace vhminimap {
 
-enum Look { L_VINCO, L_GAME_DARK, L_GAME_LIGHT, L_CLEAR, L_GLASS, L_PULSE, kLooks };  // as the widgets' designs (game_state.inc checks it)
+enum Look { L_VINCO, L_GAME_DARK, L_GAME_LIGHT, L_CLEAR, L_GLASS, L_PULSE, L_SLATE, L_MODERN, kLooks };  // as the widgets' designs (game_state.inc checks it); Slate is not offered for the map and never asked for
 
 struct Skin {
     uint32_t top, bottom;       // the ground, from the top to the bottom; alpha 0: none
@@ -30,7 +31,7 @@ struct Skin {
     int font;
 };
 inline const Skin& skinOf(int look) {
-    static const Skin kSkins[kLooks] = {
+    static const Skin kSkins[] = {
         // VINCO: night blue, the menu's mint
         {0x16202EE8, 0x0C131DEE, 0x123A5AFF, 0x080D14FF, {0x334154FF, 0x4A5C77FF, 0x677D9CFF, 0x90A5C3FF}, 0x7CF0B434, 0x7CF0B4FF, 0x7CF0B4FF, 0xF2FFF8FF, 0xFFFFFF3C, 0xFFFFFF14, 0x00000048,
          0xE8EEF6FF, 0xAEB6C2FF, 0x0C131DE0, 0x7CF0B4FF, 0x7CF0B470, 0x7CF0B4FF, 0x0E1520F0, 0xF2F5F8FF, VINCO_FONT_USUAL},
@@ -48,8 +49,12 @@ inline const Skin& skinOf(int look) {
          0xFFFFFFFF, 0xD3DAE3FF, 0x080B11C8, 0x7CF0B4FF, 0x7CF0B464, 0x7CF0B4FF, 0x080B11B8, 0xF2F5F8FF, VINCO_FONT_USUAL},
         // Pulse: violet glass, pink to orange
         {0x241E3EE8, 0x0C0E1AF0, 0x1B3C6CFF, 0x090A14FF, {0x37305AFF, 0x51477EFF, 0x7466ACFF, 0x9F8EDEFF}, 0xFF3E9A40, 0xFF3E9AFF, 0xFF9A4DFF, 0xFFF1E6FF, 0xFFFFFF60, 0xFFFFFF12, 0x00000050,
-         0xF6F2FFFF, 0xB9B3D6FF, 0x120F20E0, 0xFF3E9AFF, 0x8B6BFF80, 0xFF9A4DFF, 0x1A162CF4, 0xFFFFFFFF, VINCO_FONT_NARROW}};
-    return kSkins[std::clamp(look, 0, kLooks - 1)];
+         0xF6F2FFFF, 0xB9B3D6FF, 0x120F20E0, 0xFF3E9AFF, 0x8B6BFF80, 0xFF9A4DFF, 0x1A162CF4, 0xFFFFFFFF, VINCO_FONT_NARROW},
+        // Modern: night blue with cooler streets, the route and the rim in its cyan
+        {0x0F1F2EE8, 0x08131DEE, 0x0D3959FF, 0x060D14FF, {0x244053FF, 0x345A76FF, 0x487B9AFF, 0x65A2C1FF}, 0x2EE6DC34, 0x2EE6DCFF, 0x2EE6DCFF, 0xF2FFF8FF, 0x2EE6DC90, 0x2EE6DC90, 0x00000048,
+         0xE8EEF6FF, 0x7AB2C0FF, 0x08131DE0, 0x2EE6DCFF, 0x2EE6DC70, 0x2EE6DCFF, 0x0A1520F0, 0xF2F5F8FF, VINCO_FONT_USUAL}};
+    static_assert(std::size(kSkins) == kLooks - 1);
+    return kSkins[look == L_MODERN ? L_SLATE : look == L_SLATE ? L_VINCO : std::clamp(look, 0, static_cast<int>(L_PULSE))];
 }
 
 enum What : uint8_t { PERSON, VEHICLE, FRIEND, OFFICER, POLICE_CAR, ENEMY, PLACE, MARK, GOAL };  // later ones lie over earlier ones
@@ -64,6 +69,8 @@ struct Sign {
     uint32_t colour = 0;         // of a mark or place
     const char* icon = nullptr;  // place_icons.h
     std::string text;            // a distance, at the edge
+    float room = 1.f;            // 1 it has its place, 0 another one lies there (minimap_follow.h, Crowd): a dot, or nothing at the edge
+    int more = 0;                // so many more places are behind it at the edge
 };
 struct NameOf { uint32_t street; std::string text; };
 
@@ -444,6 +451,18 @@ public:
         return t;
     }
 
+    // Where a sign goes, as a CrowdMark. False: it is nowhere on this map.
+    bool spotOf(const Sign& g, CrowdMark& m) const {
+        float size;
+        if (!position(g, m.at.x, m.at.y, size)) return false;
+        m.edge = toEdge(s.square, m.at.x, m.at.y, kEdgeIn);
+        if (m.edge && !g.stays) return false;
+        m.first = g.what == GOAL, m.metres = apart(g.at, s.view.me);
+        m.r = g.what == GOAL ? 0.092f : 0.097f * (m.edge ? 0.86f : 1.f);
+        if (g.what == GOAL && !m.edge) m.at.y -= 0.110f;  // the pin stands on its spot
+        return true;
+    }
+
     // The room of each distance that is written at the edge. No two of them lie on each other.
     std::vector<Taken> distances() const {
         std::vector<Taken> t;
@@ -453,22 +472,27 @@ public:
 
 private:
     // ---- signs -----------------------------------------------------------------------------------------------------------------------
+    static constexpr float kEdgeIn = 0.105f;  // so far inside of the edge a place waits
+    // False: straight behind you, where the map has no place, and it does not wait at the edge.
+    bool position(const Sign& g, float& u, float& v, float& size) const {
+        if (s.view.place(g.at, u, v, size)) return true;
+        const Spot d = unit(g.at - s.view.me);
+        u = (d.x * s.view.up.y - d.y * s.view.up.x) * 3.f, v = s.view.down - dot(d, s.view.up) * 3.f;
+        return g.stays;
+    }
     void sign(const Sign& g) {
         float u, v, size;
         const bool placed = s.view.place(g.at, u, v, size);
-        if (!placed) {  // straight behind you
-            if (!g.stays) return;
-            const Spot d = unit(g.at - s.view.me);
-            u = (d.x * s.view.up.y - d.y * s.view.up.x) * 3.f, v = s.view.down - dot(d, s.view.up) * 3.f;
-        }
+        if (!placed && !position(g, u, v, size)) return;  // straight behind you
         const Spot to{u, v};
-        const float in = g.what == GOAL || g.what == MARK ? 0.105f : 0.055f;
+        const float in = g.what == GOAL || g.what == MARK ? kEdgeIn : 0.055f;
         const bool edge = toEdge(s.square, u, v, in);
         if (edge && !g.stays) {
             if (outness(s.square, to.x, to.y) > 1.02f) return;
             u = to.x, v = to.y;
         }
-        const float o = g.shown * (edge || g.stays ? 1.f : std::clamp((1.02f - outness(s.square, u, v)) / 0.10f, 0.f, 1.f));
+        const float o = g.shown * (edge ? g.room : 1.f) * (edge || g.stays ? 1.f : std::clamp((1.02f - outness(s.square, u, v)) / 0.10f, 0.f, 1.f));
+        if (o <= 0.004f) return;
         const uint32_t dark = s.look == L_GAME_LIGHT ? 0xFFFFFFF0 : 0x0A0E15E8;
         const Spot out = unit(Spot{u, v});
         const auto away = [&](float r, uint32_t c) {  // a small head that points out of the map
@@ -526,14 +550,15 @@ private:
                 break;
             case PLACE:
             case MARK: {
-                const float r = (g.what == MARK ? 0.084f : 0.068f) * (edge ? 0.86f : 1.f);
+                const float r = (g.what == MARK ? 0.084f : 0.068f) * (edge ? 0.86f : 0.36f + 0.64f * g.room);
                 const uint32_t c = g.colour ? g.colour : k.accent;
                 const bool light = shapecore::blend(c, 0, 0.f) >> 8 != 0 && ((c >> 24 & 0xFF) * 3 + (c >> 16 & 0xFF) * 6 + (c >> 8 & 0xFF)) > 1650;
                 away(r, c);
                 disc(u, v, r + 0.013f, faded(g.what == MARK ? 0xFFFFFFFF : dark, o * (g.what == MARK ? 0.95f : 0.8f)), 28);
                 disc(u, v, r, faded(c, o), 28);
-                symbol(g.icon ? g.icon : "pin", u, v, r * 1.30f, faded(light ? 0x10141AFF : 0xFFFFFFFF, o));
-                height(r + 0.004f, k.text);
+                if (edge || g.room > 0.55f) symbol(g.icon ? g.icon : "pin", u, v, r * 1.30f, faded(light ? 0x10141AFF : 0xFFFFFFFF, o));
+                if (g.room > 0.5f) height(r + 0.004f, k.text);
+                behind(g, edge, u, v, o);
                 atEdge(g, edge, o);
                 break;
             }
@@ -559,11 +584,20 @@ private:
                     }
                     disc(u, y, 0.031f, faded(0x10141AFF, o), 16);
                 }
+                behind(g, edge, u, v, o);
                 atEdge(g, edge, o);
                 break;
             }
             default: break;
         }
+    }
+    void behind(const Sign& g, bool edge, float u, float v, float o) {  // "+2": more places lie in the same direction
+        if (!edge || g.more < 1) return;
+        const std::string n = "+" + std::to_string(std::min(g.more, 9));
+        const bool upright = std::fabs(u) > std::fabs(v);  // beside it along the edge, towards the middle of that edge: the distance stands on its inner side
+        const Spot at{u + (upright ? 0.f : u > 0.f ? -0.125f : 0.125f), v + (upright ? v > 0.f ? -0.125f : 0.125f : 0.f)};
+        disc(at.x, at.y, 0.052f, faded(k.plate | 0xFF, o), 16);
+        words(n.c_str(), at.x, at.y - 0.002f, 0.0112f, shapecore::blend(k.plateText & 0xFFFFFF00, k.plateText, o), 0, 700);
     }
     static Spot textAt(Spot sign, float r, Spot out, float half) {  // where its distance stands: on the inner side of it
         return sign - out * (r + 0.03f + std::fabs(out.x) * half + std::fabs(out.y) * 0.055f);
@@ -576,12 +610,9 @@ private:
         for (size_t i = 0; i < s.signs.size(); ++i) {
             const Sign& g = s.signs[i];
             float u, v, size;
-            if (!g.stays || (g.what != MARK && g.what != GOAL)) continue;
-            if (!s.view.place(g.at, u, v, size)) {
-                const Spot d = unit(g.at - s.view.me);
-                u = (d.x * s.view.up.y - d.y * s.view.up.x) * 3.f, v = s.view.down - dot(d, s.view.up) * 3.f;
-            }
-            if (!toEdge(s.square, u, v, 0.105f)) continue;
+            if (!g.stays || g.room < 0.5f || (g.what != MARK && g.what != GOAL)) continue;
+            position(g, u, v, size);
+            if (!toEdge(s.square, u, v, kEdgeIn)) continue;
             all.push_back({i, {u, v}, g.what == GOAL ? 0.080f : 0.072f, g.what == GOAL ? -1.f : apart(g.at, s.view.me)});
         }
         std::stable_sort(all.begin(), all.end(), [](const AtEdge& a, const AtEdge& b) { return a.metres < b.metres; });
@@ -755,7 +786,7 @@ inline void sampleScene(Scene& s, const Sample& town) {
     Sign goal, food, friendly;
     goal.what = GOAL, goal.at = {178.f, 520.f}, goal.stays = true, goal.text = "640 m";
     food.what = MARK, food.at = {-104.f, 92.f}, food.colour = 0xE05297FF, food.icon = "cup", food.stays = true;
-    friendly.what = FRIEND, friendly.at = {-16.f, -30.f}, friendly.stays = true;
+    friendly.what = FRIEND, friendly.at = {-16.f, -30.f};
     s.signs = {food, friendly, goal};
     s.labels = labels(town.roads, s.view, s.square, {}, 4, 0.10f,
                       [&](uint32_t c) { return c >= 1 && c <= std::size(streetsHere) ? vhfont::width(streetsHere[c - 1].text, Picture::kNameTall) / (kTall / 2.f) : 0.f; }, Picture(s).kept());

@@ -82,6 +82,7 @@ public:
     ~Patch() { takeBack(); }
     PatchResult put(uint32_t rva, uint32_t offset, const Code& before, const Code& after);
     bool ours() const { return ours_; }
+    bool change(const Code& after);  // other bytes in the place of ours, in one step; what takeBack puts back stays the same. False: not ours, or not possible now
     // Tries again for a moment while somebody is in the way. False: the bytes are no longer ours, so they stay as they are - or, when
     // ours() still says yes, they could not be changed: call it again.
     bool takeBack();

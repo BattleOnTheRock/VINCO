@@ -61,7 +61,7 @@ for fault in faults:
         failed.append(fault)
 # The root holds nothing without a row either: test pictures and build notes lay there once (2026-12-23), and no list of published files names them.
 unread = tool.ignore_rules(ROOT)
-loose = [p.name for p in ROOT.iterdir() if p.is_file() and not tool.ignored(unread, p.name) and not any(r["regex"].match(p.name) for r in rows)]
+loose = [p.name for p in ROOT.iterdir() if p.is_file() and p.name != ".git" and not tool.ignored(unread, p.name) and not any(r["regex"].match(p.name) for r in rows)]
 check(not loose, "in the root, but no part of the source: " + ", ".join(sorted(loose)))
 for row in rows:
     check(row["state"] != "permission", f"{row['pattern']}: nothing waits for an answer, see the pictures and tables in NOTICE.md")
@@ -71,7 +71,7 @@ for pattern in ("thumbs/clothing_*", "thumbs/vehicle_*", "thumbs/animal_*", "thu
     check(any(r["pattern"] == pattern and r["state"] == "final" for r in rows), f"licences.tsv: {pattern} is not settled")
 
 # The copyright lines are other people's words: MIT and BSD ask to pass them on as they are.
-for line in ("Copyright (C) 1994-2024 Lua.org, PUC-Rio.", "Copyright 2013-2014 RAD Game Tools and Valve Software;", "Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC. All Rights Reserved.",
+for line in ("Copyright (C) 1994-2026 Lua.org, PUC-Rio.", "Copyright 2013-2014 RAD Game Tools and Valve Software;", "Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC. All Rights Reserved.",
              "Copyright (c) 2026 ACDevkit and the Kerosene contributors (https://github.com/ACDevkit/Kerosene, https://kerosene.gg)", "Copyright (c) 2026 NotHGM", "Copyright (c) 2026 the Street Names authors",
              "Copyright (c) 2026 Ethan Aldrich", "Copyright (C) 2009-2017 Tsuda Kageyu. All rights reserved.", "Portions of this software are Copyright (c) 2008-2009, Vyacheslav Patkov.",
              "Hacker Disassembler Engine 32 C Copyright (c) 2008-2009, Vyacheslav Patkov. All rights reserved.", "Hacker Disassembler Engine 64 C Copyright (c) 2008-2009, Vyacheslav Patkov. All rights reserved."):
@@ -195,7 +195,7 @@ for name, t in page.items():
             check(anchor in anchors(path.read_text(encoding="utf-8")), f"{name}: there is no heading for the link {target}")
 
 # ---- 4. what the pages have to say -------------------------------------------------------------------------------------------------------
-for what in ("WAN Interactive Network", "viced.gg", "Akrew", "gtafits.com", "six.mics.dev", "gta6.house", "VicePreviews", "afkarxyz", "ragetools", "They are excluded from the licence of VINCØ",
+for what in ("WAN Interactive Network", "viced.gg", "Akrew", "gtafits.com", "six.mics.dev", "gta6.house", "gta6.gg", "LeonidaPedia", "VicePreviews", "afkarxyz", "ragetools", "They are excluded from the licence of VINCØ",
              "The tables are excluded from the licence of VINCØ", "Rockstar Games and Take-Two", "used unchanged"):
     check(what in notice, f"NOTICE.md does not say: {what}")
 for what in ("as a menu on ViceHook by Ethan Aldrich", "For 1.0.0 every part that came from another project was written anew.", "The logo was made with an AI picture program.", "Claude Code", "To cyberleak",

@@ -65,7 +65,9 @@ return function(vh, app)
     if vh.has("marker_name") then vh.marker_name(id, name) end
   end
   local function pin(s)                          -- true: it is on the map
-    local id = vh.marker_add({x = s.x, y = s.y, z = s.z}, "objective")
+    local at = {x = s.x, y = s.y, z = s.z}
+    local known, id = pcall(vh.marker_add, at, "own")      -- yours: the nearest of them wait at the edge of the menu's minimap
+    if not known then id = vh.marker_add(at, "objective") end      -- an older menu does not know that word
     pins[s] = id
     if id then dress(id, nameOf(s), app.colours[s.colour]) end
     return id ~= nil
@@ -176,12 +178,45 @@ return function(vh, app)
     if p then car.x, car.y, car.z = p.x, p.y, p.z end
     return car
   end
+  -- The other cars of yours, from Market apps ("my_cars"): a mark for each that is parked or waits for you, with the switch only. One that
+  -- has a mark of its own there, or is the car you have just left, gets none here.
+  local owned, ownMarks = {}, {}                 -- the list; id -> {m, x, y}
+  local function showOwned()
+    local on = {}
+    if app.cfg().cars then
+      for _, c in ipairs(owned) do
+        local same = car and app.cfg().car and math.abs(car.x - c.x) < 6 and math.abs(car.y - c.y) < 6
+        if not same then on[c.id] = c end
+      end
+    end
+    for id, m in pairs(ownMarks) do
+      local c = on[id]
+      if not c or math.abs(c.x - m.x) > 2 or math.abs(c.y - m.y) > 2 then vh.marker_remove(m.m) ownMarks[id] = nil end
+    end
+    for id, c in pairs(on) do
+      if not ownMarks[id] then
+        local m = vh.marker_add({x = c.x, y = c.y, z = c.z}, "friendly")
+        if m then dress(m, c.name) ownMarks[id] = {m = m, x = c.x, y = c.y} end
+      end
+    end
+  end
+  vh.on("my_cars", function(_, v)
+    if type(v) ~= "table" or type(v.list) ~= "table" then return end
+    owned = {}
+    for _, c in ipairs(v.list) do
+      if type(c) == "table" and c.id ~= nil and (c.state == "parked" or c.state == "pickup") and not c.marked and number(c.x) and number(c.y) and #owned < 24 then
+        owned[#owned + 1] = {id = tostring(c.id), name = named(c.name) or "My car", x = c.x, y = c.y, z = number(c.z) and c.z or 0}
+      end
+    end
+    showOwned()
+  end)
   local function forgetCar()
     if not car then return end
     app.drop(car)
     car, left = false, nil
     keepCar()
     showCar()
+    showOwned()
   end
   local function parked(v)                       -- you got out of it
     if not there(v) then return end
@@ -192,6 +227,7 @@ return function(vh, app)
     car, left = place, v
     keepCar()
     showCar()
+    showOwned()
     vh.after(10000, function()                   -- it may have rolled on after you jumped out
       if car ~= place or not there(left) then return end
       local ped = me()
@@ -237,6 +273,8 @@ return function(vh, app)
     vh.after(3000, function()
       for _, s in ipairs(spots) do unpin(s) pin(s) end
       showCar()
+      for id, m in pairs(ownMarks) do vh.marker_remove(m.m) ownMarks[id] = nil end
+      showOwned()
     end)
   end)
 
@@ -269,7 +307,7 @@ return function(vh, app)
     page:action("Remove all", removeAll)
   end
   return {
-    add = add, here = here, rows = rows, spots = function() return spots end, name = nameOf, car = whereNow, car_setting = showCar,
+    add = add, here = here, rows = rows, spots = function() return spots end, name = nameOf, car = whereNow, car_setting = function() showCar() showOwned() if app.cfg().cars then vh.emit("my_cars_ask", {}) end end,
     start = function()
       for _, s in ipairs(spots) do pin(s) end    -- one the game refuses is not reported: it is kept all the same
       look()

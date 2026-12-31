@@ -22,6 +22,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "launch_ui.h"
@@ -110,12 +111,12 @@ inline std::string scrubPaths(const std::string& text) {
 struct Category { const char* name; const char* folders; };
 inline const Category kCategories[] = {
     {"Bundles", " better-life "},
-    {"Life", " pet partner "},
-    {"Driving", " speed-records train-driver "},
-    {"Jobs", " courier taxi police-duty bounty city-jobs collector crew air-service harbour big-jobs "},
-    {"World", " come-back chaos cases arena "},
+    {"Life", " pet partner my-boat my-plane match-day "},
+    {"Driving", " speed-records street-race train-driver "},
+    {"Jobs", " courier taxi police-duty bounty city-jobs city-careers collector crew air-service harbour big-jobs "},
+    {"World", " come-back chaos cases arena doors city-hack hit-reactions outbreak riddles firefights "},
     {"Displays", " "},
-    {"Tools", " photo-mode sandbox-guns "},
+    {"Tools", " photo-mode film sandbox-guns probe "},
     {"More", " "},          // a built-in mod newer than this table
     {"From others", " "},
 };
@@ -152,6 +153,9 @@ struct Source {
     std::string guide;     // guide.txt as it is ("" none)
     bool on = false, switchedOff = false, offByDefault = false, permsDeclared = false;
     std::vector<std::string> perms;
+    bool outside = false;     // the player is asked what it may do (mod_grants.h)
+    bool waits = false;       // it is wanted and starts by itself later; `error` says what it waits for
+    bool asks = false;        // for an answer, or it wants more than before
 };
 struct Entry {
     std::string key;       // the folder; "host/part name" for a part of a bundle
@@ -164,6 +168,7 @@ struct Entry {
     bool builtIn = false, on = false, failed = false, favourite = false, hasGuide = false, permsDeclared = false;
     bool needsLabs = false;          // it brings people or cars, and experimental spawning is off
     bool bundle = false;
+    bool outside = false, waits = false, asks = false;  // as in Source
     int parts = 0, partsOn = 0;      // a bundle's
     bool part = false;               // a part of a bundle, in the list of single mods
     std::string host, hostName;      // a part's bundle: folder and name
@@ -184,8 +189,10 @@ inline Entry makeEntry(const Source& s, bool labsSpawn) {
     e.version = s.version, e.author = s.author;
     e.builtIn = builtInMod(s);
     e.on = s.on, e.switchedOff = s.switchedOff;
-    e.failed = !s.on && !s.switchedOff && !s.error.empty();
-    e.error = e.failed ? s.error : std::string();
+    e.outside = s.outside, e.asks = s.asks && !s.switchedOff;
+    e.waits = s.waits && !s.on && !s.switchedOff;
+    e.failed = !s.on && !s.switchedOff && !s.error.empty() && !e.waits;
+    e.error = e.failed || e.waits ? s.error : std::string();
     e.hasGuide = !trim(s.guide).empty();
     e.perms = s.perms, e.permsDeclared = s.permsDeclared;
     e.category = categoryOf(s.folder, get("category"), e.builtIn);
@@ -210,9 +217,11 @@ inline Entry makeEntry(const Source& s, bool labsSpawn) {
 }
 
 // The one mark a row carries. Every mod is in testing, so that is said once above the list and not on every row.
-enum Mark { M_NONE, M_ERROR, M_NEEDS_LABS, M_BUNDLE, M_CONFIRMED, M_EXPERIMENTAL };
+enum Mark { M_NONE, M_ERROR, M_ASKS, M_WAITS, M_NEEDS_LABS, M_BUNDLE, M_CONFIRMED, M_EXPERIMENTAL };
 inline Mark markOf(const Entry& e) {
     if (e.failed) return M_ERROR;
+    if (e.asks) return M_ASKS;
+    if (e.waits) return M_WAITS;
     if (e.bundle) return M_BUNDLE;  // what a bundle needs is said in its details: only some of its parts need it
     if (e.needsLabs) return M_NEEDS_LABS;
     if (e.maturity == "confirmed") return M_CONFIRMED;
@@ -222,6 +231,8 @@ inline Mark markOf(const Entry& e) {
 inline const char* markText(Mark m) {
     switch (m) {
         case M_ERROR: return "Error";
+        case M_ASKS: return "Asks you";
+        case M_WAITS: return "Waits";
         case M_NEEDS_LABS: return "Needs Labs";
         case M_BUNDLE: return "Bundle";
         case M_CONFIRMED: return "Confirmed";
@@ -247,7 +258,7 @@ inline std::string letters(const std::string& name) {
 }
 
 // ---------------------------------------------------------------------------------------------------- search, filter
-enum View { V_ALL, V_ON, V_FAVOURITES, V_PROBLEMS, kViewCount };
+enum View { V_ALL, V_ON, V_FAVOURITES, V_PROBLEMS, V_OFF, kViewCount };
 enum Origin { O_ANY, O_BUILT_IN, O_OTHERS, kOriginCount };
 inline bool matches(const Entry& e, const std::string& query) {
     if (query.empty()) return true;
@@ -258,12 +269,13 @@ inline bool matches(const Entry& e, const std::string& query) {
     return true;
 }
 // A problem: it failed, or it runs but cannot do what it is for. A bundle that needs Labs is none: most of it works.
-inline bool problem(const Entry& e) { return e.failed || (e.needsLabs && e.on && !e.bundle); }
+inline bool problem(const Entry& e) { return e.failed || e.waits || e.asks || (e.needsLabs && e.on && !e.bundle); }
 inline bool inView(const Entry& e, int view) {
     switch (view) {
         case V_ON: return e.on;
         case V_FAVOURITES: return e.favourite;
         case V_PROBLEMS: return problem(e);
+        case V_OFF: return !e.on && !e.waits && !e.failed;
         default: return true;
     }
 }
@@ -290,6 +302,17 @@ inline std::vector<int> filter(const std::vector<Entry>& all, int view, int orig
     });
     return out;
 }
+// The order the player chose for the list: by category as above, by name, the ones that run first, favourites first.
+enum Sort { BY_CATEGORY, BY_NAME, BY_RUNNING, BY_FAVOURITE, kSortCount };
+inline void sorted(const std::vector<Entry>& all, int by, std::vector<int>& rows) {
+    if (by == BY_CATEGORY) return;
+    std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) {
+        const Entry &x = all[static_cast<size_t>(a)], &y = all[static_cast<size_t>(b)];
+        if (by == BY_RUNNING) return x.on && !y.on;
+        if (by == BY_FAVOURITE) return x.favourite && !y.favourite;
+        return lower(x.name) < lower(y.name);
+    });
+}
 inline int countIn(const std::vector<Entry>& all, int view) {
     int n = 0;
     for (const Entry& e : all) n += inView(e, view);
@@ -304,6 +327,7 @@ struct Row {
     std::string label, help;
     int link = -1;    // R_LINK: the page it opens
     bool on = false;  // R_TOGGLE
+    bool part = false;  // R_TOGGLE: the mod says itself that this is the switch of a part (vh.bundle)
 };
 // The rows of a page under their section headings. The first group has no heading when rows come before one.
 struct Group {
@@ -332,11 +356,23 @@ inline std::vector<Group> groupsOf(const std::vector<Row>& rows) {
     }
     return out;
 }
+// A sum over what the sections of a page are made of (groupsOf, settingsLink): the kinds of its rows and their labels, in their order.
+// Whoever keeps the sections of a page looks at this sum to see whether they still hold; a help text or a switch that changed does
+// not change it. The sum is made without copying a row.
+struct ShapeSum {
+    uint64_t value = 14695981039346656037ull;
+    void row(int kind, std::string_view label) {
+        const auto take = [this](unsigned char c) { value = (value ^ c) * 1099511628211ull; };
+        take(static_cast<unsigned char>(kind)), take(static_cast<unsigned char>(label.size())), take(static_cast<unsigned char>(label.size() >> 8));
+        for (const char c : label) take(static_cast<unsigned char>(c));
+    }
+};
 // A bundle: a mod whose first page is a list of parts by area. A part is a switch, followed by the links to its own
 // pages ("Settings: ..."); an area is a section that holds nothing but parts. The other sections of the page (what
 // is going on, the displays' size, a quick start) stay sections of their own.
 struct Part {
     std::string name, about, area;
+    std::string id;           // its folder, where the main.lua was read (parseBundleLua)
     int item = -1;            // its switch
     bool on = false;
     std::vector<int> links;   // the rows that open its pages
@@ -350,7 +386,8 @@ struct Bundle {
     std::vector<Area> areas;
     std::vector<Part> parts;
     std::vector<Group> general;  // the first page's other sections
-    bool any() const { return parts.size() >= 4 && !areas.empty(); }
+    bool said = false;           // by the mod itself, with vh.bundle: then a single part is enough
+    bool any() const { return parts.size() >= (said ? 1u : 4u) && !areas.empty(); }
     int partsOn() const {
         int n = 0;
         for (const Part& p : parts) n += p.on;
@@ -360,14 +397,15 @@ struct Bundle {
 inline bool settingsLink(const Row& r) { return r.kind == R_LINK && r.label.rfind("Settings: ", 0) == 0; }
 inline Bundle bundleOf(const std::vector<Row>& rows) {
     Bundle b;
+    b.said = std::any_of(rows.begin(), rows.end(), [](const Row& r) { return r.part; });
     for (const Group& g : groupsOf(rows)) {
-        int toggles = 0, other = 0;
+        int toggles = 0, other = 0, parts = 0;
         for (int i : g.rows) {
             const Row& r = rows[static_cast<size_t>(i)];
-            if (r.kind == R_TOGGLE) ++toggles;
+            if (r.kind == R_TOGGLE) ++toggles, parts += r.part;
             else if (!settingsLink(r)) ++other;
         }
-        if (g.header < 0 || toggles < 2 || other > 0) {
+        if (g.header < 0 || other > 0 || (b.said ? !parts || parts != toggles : toggles < 2)) {
             if (!g.rows.empty()) b.general.push_back(g);
             continue;
         }
@@ -410,12 +448,15 @@ inline std::string luaStringAfter(const std::string& line, const std::string& ke
 }
 inline Bundle parseBundleLua(const std::string& mainLua) {
     Bundle b;
-    const size_t start = mainLua.find("local PARTS = {");
+    size_t start = mainLua.find("local PARTS = {");
+    if (start == std::string::npos) start = mainLua.find("vh.bundle"), b.said = start != std::string::npos;
     if (start == std::string::npos) return b;
     size_t end = mainLua.find("\n}", start);
     if (end == std::string::npos) end = mainLua.size();
-    std::string area;
-    for (const std::string& line : lines(mainLua.substr(start, end - start))) {
+    std::string list = mainLua.substr(start, end - start), area = b.said ? "Parts" : "";
+    if (b.said)  // several entries may stand in one line there
+        for (size_t at = list.find("{id"); at != std::string::npos; at = list.find("{id", at + 2)) list.insert(at, "\n");
+    for (const std::string& line : lines(list)) {
         const std::string id = luaStringAfter(line, "id"), name = luaStringAfter(line, "name");
         if (id.empty()) {
             const std::string a = luaStringAfter(line, "area");
@@ -427,7 +468,7 @@ inline Bundle parseBundleLua(const std::string& mainLua) {
         }
         if (!id.empty() && !name.empty()) {
             Part p;
-            p.name = name, p.area = area, p.about = luaStringAfter(line, "about");
+            p.name = name, p.id = id, p.area = area, p.about = luaStringAfter(line, "about");
             if (b.areas.empty()) b.areas.push_back({area, {}});
             b.areas.back().parts.push_back(static_cast<int>(b.parts.size()));
             b.parts.push_back(std::move(p));
@@ -439,8 +480,9 @@ inline Bundle parseBundleLua(const std::string& mainLua) {
     // As on the running mod's page (bundleOf): a section is an area when it holds at least two parts. A single part
     // under its own heading (a tester's switch) is a row of the bundle's page, not a part of the list.
     Bundle kept;
+    kept.said = b.said;
     for (const Area& a : b.areas) {
-        if (a.parts.size() < 2) continue;
+        if (a.parts.size() < (b.said ? 1u : 2u)) continue;
         Area keep{a.name, {}};
         for (int p : a.parts) {
             keep.parts.push_back(static_cast<int>(kept.parts.size()));
@@ -481,6 +523,9 @@ struct SavedSet {
 };
 struct Library {
     bool single = false;
+    bool onlyStops = false;              // the question before a switch only when something stops, not when something gets less
+    bool classic = false, grid = false;  // the page as it was before 2026-12-30; the mods as cards
+    int sort = BY_CATEGORY;
     std::set<std::string> favourites;
     std::map<std::string, bool> folds;  // "folder|section" -> closed
     std::vector<SavedSet> sets;
@@ -499,6 +544,10 @@ inline Library parseLibrary(const std::string& text) {
         if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
         const std::string key = line.substr(0, eq), value = line.substr(eq + 1);
         if (key == "single") lib.single = value == "1";
+        else if (key == "classic") lib.classic = value == "1";
+        else if (key == "cards") lib.grid = value == "1";
+        else if (key == "askonlystops") lib.onlyStops = value == "1";
+        else if (key == "sort") lib.sort = value.size() == 1 && value[0] >= '0' && value[0] < '0' + kSortCount ? value[0] - '0' : 0;
         else if (key == "favourite" && !value.empty()) lib.favourites.insert(value);
         else if (key == "fold") {
             const size_t bar = value.rfind('|');
@@ -508,11 +557,19 @@ inline Library parseLibrary(const std::string& text) {
             if (bar == std::string::npos || bar == 0) continue;
             SavedSet set;
             set.name = value.substr(0, bar);
-            for (const std::string& part : splitList(value.substr(bar + 1))) {
-                const size_t colon = part.rfind(':');
-                if (colon == std::string::npos || colon == 0) continue;
-                const std::string state = part.substr(colon + 1);
-                if (state == "on" || state == "off") set.mods[part.substr(0, colon)] = state == "on";
+            // The name of a folder may have a comma in it, never a colon: an entry goes up to its colon, its state up to the next comma.
+            // Cut at every comma, such a mod fell out of the set without a word.
+            const std::string list = value.substr(bar + 1);
+            for (size_t from = 0; from < list.size();) {
+                const size_t colon = list.find(':', from);
+                if (colon == std::string::npos) break;
+                const size_t end = std::min(list.find(',', colon), list.size());
+                std::string folder = list.substr(from, colon - from);
+                folder.erase(0, folder.find_first_not_of(", \t"));  // an entry before it that was broken, or a blank behind the comma
+                folder = trim(folder);
+                const std::string state = trim(list.substr(colon + 1, end - colon - 1));
+                if (!folder.empty() && (state == "on" || state == "off")) set.mods[folder] = state == "on";
+                from = end + 1;
             }
             lib.sets.push_back(std::move(set));
         }
@@ -522,6 +579,10 @@ inline Library parseLibrary(const std::string& text) {
 inline std::string writeLibrary(const Library& lib) {
     std::string out = "# VINCO mod library: favourites, folded sections and saved sets (MODS > Library)\n";
     out += std::string("single=") + (lib.single ? "1" : "0") + "\n";
+    if (lib.classic) out += "classic=1\n";
+    if (lib.grid) out += "cards=1\n";
+    if (lib.onlyStops) out += "askonlystops=1\n";
+    if (lib.sort) out += "sort=" + std::to_string(lib.sort) + "\n";
     for (const std::string& f : lib.favourites) out += "favourite=" + f + "\n";
     for (const auto& [key, closed] : lib.folds) out += "fold=" + key + "|" + (closed ? "1" : "0") + "\n";
     for (const SavedSet& set : lib.sets) {
@@ -537,7 +598,7 @@ inline std::string writeLibrary(const Library& lib) {
 }
 
 // ---------------------------------------------------------------------------------------------------- sets
-// A set says which mods run. The launch assistant's four kinds of game (launch_ui.h) are the ready-made ones: they
+// A set says which mods run. The launch assistant's kinds of game (launch_ui.h) are the ready-made ones: they
 // name built-in mods only, so a mod of somebody else is left as it is.
 struct ModSet {
     std::string name, about;
@@ -596,14 +657,26 @@ inline std::string changeSummary(const std::vector<Change>& changes) {
 struct KeyUse {
     std::string mod, label;
     int vk = 0;
+    int with = -1;  // Ctrl, Alt, Shift that must be held with it and no others (a key for a row of the menu); -1: it runs whatever else is held
 };
-// Every pair of rows that have the same key.
+// Every pair of rows that have the same key. Two that each want their own Ctrl, Alt or Shift never run together.
 inline std::vector<std::pair<KeyUse, KeyUse>> keyClashes(const std::vector<KeyUse>& keys) {
     std::vector<std::pair<KeyUse, KeyUse>> out;
     for (size_t a = 0; a < keys.size(); ++a)
         for (size_t b = a + 1; b < keys.size(); ++b)
-            if (keys[a].vk && keys[a].vk == keys[b].vk) out.push_back({keys[a], keys[b]});
+            if (keys[a].vk && keys[a].vk == keys[b].vk && (keys[a].with < 0 || keys[b].with < 0 || keys[a].with == keys[b].with)) out.push_back({keys[a], keys[b]});
     return out;
+}
+// Who else runs on this key whatever is held with it, "Taxi > Ask for a fare, Pet > Call", for the one who is about to give the key
+// a second job. Empty: nobody.
+inline std::string usesOn(const std::vector<KeyUse>& keys, int vk, size_t most = 3) {
+    std::string out;
+    size_t count = 0;
+    for (const KeyUse& use : keys) {
+        if (!vk || use.vk != vk || use.with >= 0) continue;
+        if (++count <= most) out += (out.empty() ? "" : ", ") + use.mod + " > " + use.label;
+    }
+    return count > most ? out + ", ..." : out;
 }
 
 // ---------------------------------------------------------------------------------------------------- export
@@ -617,10 +690,10 @@ inline std::string exportJson(const std::vector<Entry>& all, const std::string& 
         first = false;
         out += "    {\"id\": " + jsonString(e.folder) + ", \"name\": " + jsonString(e.name) + ", \"version\": " + jsonString(e.version) +
                ", \"author\": " + jsonString(e.author) + ",\n     \"origin\": " + jsonString(e.builtIn ? "built-in" : "other") +
-               ", \"category\": " + jsonString(e.category) + ", \"state\": " + jsonString(e.failed ? "error" : e.on ? "on" : "off") +
+               ", \"category\": " + jsonString(e.category) + ", \"state\": " + jsonString(e.failed ? "error" : e.waits ? "waits" : e.on ? "on" : "off") +
                ", \"maturity\": " + jsonString(e.maturity) + ", \"bundle\": " + (e.bundle ? "true" : "false") +
                ", \"favourite\": " + (e.favourite ? "true" : "false") + ",\n     \"summary\": " + jsonString(e.summary);
-        if (e.failed) out += ",\n     \"error\": " + jsonString(scrubPaths(e.error));
+        if (e.failed || e.waits) out += ",\n     \"error\": " + jsonString(scrubPaths(e.error));
         out += ",\n     \"permissions\": [";
         for (size_t i = 0; i < e.perms.size(); ++i) out += (i ? ", " : "") + jsonString(e.perms[i]);
         out += "], \"needs\": [";

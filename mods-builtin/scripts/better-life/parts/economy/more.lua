@@ -6,8 +6,14 @@
 --                     bookings as ever (freezeTick in main.lua), nothing here moves it
 --   the tax return    once a week: what the car and the goods cost you comes off; who cheats may be looked at
 --   the collector     somebody in person when a bill is four days old: pay, instalments, a pledge, or walk away
---   a claim           the car insurance looks at the damage and pays into the account; after it the premium is higher
+--   suspicion.lua     what the insurance thinks of too many reports: over 40 of 100 the expert asks before there is money
+--   a claim           the car insurance looks at the damage and pays into the account; after it the premium is higher. An accident it pays for
+--                     (event "car_claim" {fault = "own" or "other", sum}) counts the same, one that was not your fault changes nothing. A week
+--                     takes one claim off again, and who drives well ("driving_style") pays 15 % less
 --   the market        what the city talks about ("headlines") moves the shares
+--   ledger.lua is loaded last: the account book the menu keeps, who paid what, the four pots, the comparison after a load
+--   taxes.lua and credit.lua are loaded at the end: how income is taxed and audited; the score, loans with a purpose, instalments,
+--   what happens to a debt that is never paid, a plan with a trustee, four more insurances
 
 return function(vh, S, E)
   local M = {}
@@ -24,7 +30,7 @@ return function(vh, S, E)
   -- game. The log measures it ("economy: taxi: 12 jobs, ..., n an hour"). A job with one number pays the same in every rank.
   local HOUR = {taxi = {4000, 4800, 5500, 5800, 6000}, courier = {12700, 13700, 14300, 14300, 14300}, ["police-duty"] = {9000, 10100, 11300, 12400, 13500},
                 ["city-jobs"] = {9900, 10800, 11100, 11100, 11100}, work = {4200, 4000, 4200, 4600, 4600}, business = {4000}, ["air-service"] = {2500, 3600, 4600, 6200, 7000},
-                harbour = {2100, 2600, 3100, 5000, 5600}, ["train-driver"] = {3100}}
+                harbour = {2100, 2600, 3100, 5000, 5600}, ["train-driver"] = {3100}, ["city-careers"] = {4000, 5750, 7500, 9250, 11000}}
   local START, TOP = 4000, 11000                  -- dollars an hour for ordinary work: at first, and in the highest rank
   local MODES = {
     {name = "As before", pay = 1, cost = 1, shops = 1},
@@ -63,21 +69,24 @@ return function(vh, S, E)
   end
 
   -- ---------------------------------------------------------------- where the money comes from
-  local KINDS = {{"wage", "Wages"}, {"rent", "Rent"}, {"shop", "Shops"}, {"sale", "Sales"}, {"prize", "Prizes"}, {"gift", "Gifts"}, {"dirty", "Under the table"}, {"none", "Unexplained"}}
+  local KINDS = {{"wage", "Wages"}, {"rent", "Rent"}, {"shop", "Shops"}, {"sale", "Sales"}, {"prize", "Prizes"}, {"gift", "Gifts"}, {"dirty", "Under the table"}, {"back", "Paid back and the like"}, {"none", "Unexplained"}}
   local WORD = {}
   for _, k in ipairs(KINDS) do WORD[k[1]] = k[2] end
   M.KINDS = KINDS
   -- The share that is taxed. A sale: half, the rest is what you paid for it. Under the table: nobody at the office knows of it.
-  local TAXED = {wage = 1, rent = 1, shop = 1, sale = 0.5, prize = 1, gift = 0, dirty = 0, none = 1}
-  local CLEAN = {wage = true, rent = true, shop = true, sale = true, prize = true, gift = true}
-  local NAMES = {["police-duty"] = "Leonida police", ["city-jobs"] = "The city", taxi = "Downtown Cab", courier = "Courier service", business = "Your business", home = "Your homes", backroom = "Somebody",
+  local TAXED = {wage = 1, rent = 1, shop = 1, sale = 0.5, prize = 1, gift = 0, dirty = 0, back = 0, none = 1}      -- back: a mod booked it and did not call it income
+  local CLEAN = {wage = true, rent = true, shop = true, sale = true, prize = true, gift = true, back = true}
+  local NAMES = {["police-duty"] = "Leonida police", ["city-careers"] = "Your firm", ["city-jobs"] = "The city", taxi = "Downtown Cab", courier = "Courier service", business = "Your business", home = "Your homes", backroom = "Somebody",
                  ["street-race"] = "Race office", ["car-trade"] = "Car trade", work = "Day labour", ["air-service"] = "Air service", harbour = "The harbour", ["photo-mode"] = "A picture agency",
-                 ["train-driver"] = "The railway", bounty = "Bail office", ["speed-records"] = "Duels", ["city-traffic"] = "People you helped", ["street-life"] = "The street", phone = "Small ads"}
+                 ["train-driver"] = "The railway", bounty = "Bail office", ["speed-records"] = "Duels", ["city-traffic"] = "People you helped", ["street-life"] = "The street", phone = "Small ads", economy = "Bank and offices", laundrette = "Laundrette", court = "The court", prison = "The prison", injuries = "Clinics", shops = "Shops", market = "The market", needs = "Food and drink",
+                 rides = "Rides", ["night-out"] = "Going out", conversations = "People you met", friends = "Friends", ["traffic-law"] = "Traffic police", ["traffic-stop"] = "Traffic police", ["city-services"] = "City services",
+                 outdoors = "Hunting and fishing", ["big-jobs"] = "Somebody", licence = "Driving school", ["car-care"] = "Car care", ["two-lives"] = "Jason and Lucia", pet = "Your pet", partner = "Your partner", crew = "Your crew"}
   local function source(from) return NAMES[from] or (tostring(from):gsub("%-", " "):gsub("^%l", string.upper)) end
   M.source = source
   local told = {}                                 -- announced, not seen in the wallet or account yet: {kind, sum, till}
   local worked = {}                               -- from -> {sum, minutes, jobs}: what a job really brings, for the log (this session)
   local G                                         -- glance.lua: the money at a glance
+  local X, C, L, W                                -- taxes.lua, credit.lua, ledger.lua, suspicion.lua
 
   function M.fresh(s)                             -- the fields of a character, out of what was saved
     local my = E.my()
@@ -104,17 +113,21 @@ return function(vh, S, E)
     my.week = {tax = math.max(0, tonumber(w.tax) or 0), way = math.max(0, tonumber(w.way) or 0), goods = math.max(0, tonumber(w.goods) or 0), open = math.max(0, tonumber(w.open) or 0), told = w.told == true or nil}
     local r = type(s.ret) == "table" and s.ret or nil
     my.ret = r and {tax = whole(r.tax), way = tonumber(r.way) or 0, goods = whole(r.goods), day = whole(r.day)} or nil
-    my.audit = type(s.audit) == "table" and whole(s.audit.sum) > 0 and {sum = whole(s.audit.sum)} or nil
+    X.fresh(my, s)
     my.claims, my.claimDay = clamp(whole(s.claims), 0, 5), tonumber(s.claimDay) and whole(s.claimDay) or -99
+    my.hitDay, my.style, my.styleDay = tonumber(s.hitDay) and whole(s.hitDay) or nil, tonumber(s.style) and clamp(whole(s.style), 0, 100) or nil, tonumber(s.styleDay) and whole(s.styleDay) or nil
     my.dunned, my.ratesDay, my.walked = tonumber(s.dunned) and whole(s.dunned) or -99, tonumber(s.ratesDay) and whole(s.ratesDay) or -99, whole(s.walked)
+    C.fresh(my, s)
+    if W then W.fresh(my, s) end
     if G then G.fresh(my, s) end
+    if L then L.fresh(my, s) end
     told = {}
   end
   local function slip(from, what, sum)
     local my = E.my()
     local first = my.slips[1]
     if first and first.day == my.days and first.from == from then first.sum, first.count, first.what = first.sum + sum, first.count + 1, what
-    else table.insert(my.slips, 1, {day = my.days, from = from, what = what, sum = sum, count = 1, rate = E.cfg.tax}); my.slips[9] = nil end
+    else table.insert(my.slips, 1, {day = my.days, from = from, what = what, sum = sum, count = 1, rate = X.rate(M.taxable() + sum)}); my.slips[9] = nil end
   end
   vh.on("income", function(_, v)
     local my = E.my()
@@ -122,13 +135,16 @@ return function(vh, S, E)
     if not sum or sum < 1 or sum > 2000000 then return end
     local kind, from = WORD[v.kind] and v.kind ~= "none" and v.kind or "wage", tostring(v.from or "somebody"):sub(1, 30)
     local paid = kind == "sale" and tonumber(v.cost)      -- a dealer says what it had cost: only the profit is taxed
-    told[#told + 1] = {kind = kind, sum = sum, till = vh.ticks() + 60000, less = paid and clamp(paid / sum, 0, 1) - 0.5 or nil}
+    -- open: what of it the account book has not shown yet; came: what was seen in the wallet or the account
+    told[#told + 1] = {kind = kind, sum = sum, from = from, all = sum, open = sum, came = 0, till = vh.ticks() + 60000, less = paid and clamp(paid / sum, 0, 1) - 0.5 or nil}
+    if L then L.named(from, sum, told[#told]) end
     if #told > 40 then table.remove(told, 1) end
     if kind == "wage" then slip(from, tostring(v.what or "work"):sub(1, 40), sum) end
     if G then G.income(from, sum, kind) end
     log("income: %s, %s, %d, %s", from, kind, sum, tostring(v.what or ""))
   end)
   local WORKSHOP = {business = true, taxi = true, courier = true, ["city-jobs"] = true, ["air-service"] = true, harbour = true}      -- firms of your own
+  M.WORKSHOP = WORKSHOP
   vh.on("expense", function(_, v)                 -- goods and repairs of your own business: they come off in the tax return
     local my = E.my()
     local sum = my and type(v) == "table" and tonumber(v.sum)
@@ -148,19 +164,58 @@ return function(vh, S, E)
     log("logbook: %d m, %s, %d m for work this week", m // 1, v.work and "work" or "private", w.way // 1)
     E.save()
   end)
+  vh.on("trip_fix", function(_, v)                -- a drive of this week is work, or private, after all
+    local my = E.my()
+    local m = my and type(v) == "table" and type(v.work) == "boolean" and tonumber(v.metres)
+    if not m or m < 0 or m > 2000000 or (tonumber(v.day) or 0) < S.day() - (my.days - 1) % 7 then return end
+    my.week.way = math.max(0, my.week.way + (v.work and m or -m))
+    E.save()
+  end)
+  -- An income is over: what neither the book nor your money ever showed was never paid. It goes off the payslip and out of the glance.
+  local function never(t)
+    local rest = t.all - math.max(t.came, t.all - t.open)
+    if not (L and L.on) or rest < 1 then return end
+    log("income: %s said %d, %d of it never came", t.from, t.all, rest)
+    if t.kind == "wage" then
+      for i, s in ipairs(E.my().slips) do if s.from == t.from then s.sum = s.sum - rest; if s.sum < 1 then table.remove(E.my().slips, i) end break end end
+    end
+    if G then G.income(t.from, -rest, t.kind) end
+  end
+  function M.booked(from, sum)                    -- a mod has booked SUM -> what of it no income told so far names
+    for pass = 1, 2 do                            -- the very sum first, then the same mod
+      for _, t in ipairs(told) do
+        if sum > 0 and t.open > 0 and vh.ticks() <= t.till and (pass == 1 and t.open == sum or pass == 2 and t.from == from) then
+          local part = math.min(sum, t.open)
+          t.open, sum = t.open - part, sum - part
+        end
+      end
+    end
+    return sum
+  end
   -- What grew by CHANGE: whose money was it. CASH and BANK: how the two moved. Answers how much of a deposit nobody can explain.
   function M.came(change, cash, bank)
     local my, now = E.my(), vh.ticks()
     local left, clean = math.max(0, change), 0
-    while told[1] and now > told[1].till do table.remove(told, 1) end
+    while told[1] and now > told[1].till do never(table.remove(told, 1)) end
     while left > 0 and told[1] do
       local t = told[1]
       local part = math.min(left, t.sum)
       my.src[t.kind] = my.src[t.kind] + part
       if t.less then my.src.less = math.max(0, math.floor((my.src.less or 0) + part * t.less)) end
       if CLEAN[t.kind] then clean = clean + part end
-      t.sum, left = t.sum - part, left - part
+      t.sum, t.came, left = t.sum - part, t.came + part, left - part
       if t.sum < 1 then table.remove(told, 1) end
+    end
+    if left > 0 and L then                        -- a mod booked it and called it nothing: the account book has its name
+      local list
+      list, left = L.take(left)
+      for _, x in ipairs(list) do
+        local kind = L.DARK[x[1]] and "dirty" or "back"
+        my.src[kind] = my.src[kind] + x[2]
+        if CLEAN[kind] then clean = clean + x[2] end
+        if G then G.income(x[1], x[2], kind) end
+      end
+      L.odd(left)
     end
     if left > 0 then my.src.none = my.src.none + left; if G then G.income("none", left, "none") end end
     if G and change < 0 then G.went(-change) end
@@ -209,6 +264,7 @@ return function(vh, S, E)
   local REPORT = 10000
   local record = {}                               -- of the police: {open, warrant}
   vh.on("record", function(_, v) if type(v) == "table" then record = {open = tonumber(v.open) or 0, warrant = v.warrant == true, at = vh.ticks()} end end)
+  function M.record() return (record.open or 0) > 0 end
   function M.warrant() return record.warrant == true and vh.ticks() - record.at < 30000 end
   function M.frozen(sum)                          -- it begins: what the bank asks about
     local my = E.my()
@@ -238,6 +294,7 @@ return function(vh, S, E)
     vh.emit("offence", {id = string.format("economy:%d.%d", S.minute(), offences), from = "economy", what = what, grade = grade, seen = "officer", evidence = evidence, who = "Bank", fine = fine, area = S.area(), day = S.day()})
     S.deed("fraud", {points = -2, seen = "officer", who = "Bank"})
   end
+  M.offence = offence
   function M.prove()
     local my, a = E.my(), asked()
     if not a then return vh.notify("Bank: nothing is frozen") end
@@ -260,7 +317,8 @@ return function(vh, S, E)
     if a.done then return vh.notify("Bank: we have heard your side") end
     a.done = true
     if math.random() < 0.35 + M.share() * 0.5 then return M.thaw("the bank believed your story") end
-    my.frozen, my.score = my.frozen + 2, clamp(my.score - 20, 300, 850)
+    my.frozen = my.frozen + 2
+    E.rate(-20, "a false statement to the bank")
     E.book("the bank did not believe your story: two more days")
     E.mail("Bank: your statement", "What you told us is not true. We have passed it on to the police, and your account stays frozen for two more days.", "bank", "frozen")
     vh.notify("Bank: that story is false. Two more days, and it goes into your record")
@@ -273,7 +331,7 @@ return function(vh, S, E)
     if not a then return vh.notify("Bank: nothing is frozen") end
     if a.lawyer then return vh.notify("Lawyer: I am at it, " .. a.lawyer .. " more hours") end
     local fee = M.fee()
-    if (vh.cash() or 0) >= fee and vh.cash_take(fee) then E.mine(-fee); E.book("lawyer: " .. money(fee) .. " paid")
+    if (vh.cash() or 0) >= fee and vh.cash_take(fee, "Lawyer") then E.mine(-fee); E.book("lawyer: " .. money(fee) .. " paid")
     else E.bill("Lawyer", "your account at the bank", fee) end      -- the money is held, after all
     a.lawyer = 4
     vh.notify("Lawyer: I talk to the bank. Give me four hours of the clock")
@@ -321,6 +379,9 @@ return function(vh, S, E)
     if E.carCount() > 0 then put("Cars", (12 + (my.carInsured and M.premium() or 0)) * E.carCount() / 7) end
     if my.insured then put("Health insurance", E.PREMIUM * f * M.mode().cost) end
     if my.loan then put("Loan", my.loan.left / my.loan.days + my.loan.left * my.loan.rate) end
+    if my.rates then put("Instalments", my.rates.left / my.rates.days) end
+    if C.mortgage() > 0 then put("Mortgage", C.mortgage()) end
+    for _, c in ipairs(C.COVER) do if my.cover[c.id] then put(c.name, c.price * f * M.mode().cost / 7) end end
     return list
   end
   function M.goal() return GOALS[E.my().goal] end
@@ -363,7 +424,7 @@ return function(vh, S, E)
   -- ---------------------------------------------------------------- the tax return
   local MILE = 0.43                               -- dollars for each km at the wheel; where a day counts as a month, thirty times that
   function M.deduct() local r = E.my().ret; return r and math.floor(r.way / 1000 * MILE * (M.monthly() and 30 or 1)) + r.goods or 0 end
-  function M.refund(cheat) local r = E.my().ret; return r and math.floor(math.min(r.tax, M.deduct() * (cheat and 2.5 or 1) * E.cfg.tax / 100)) or 0 end
+  function M.refund(cheat) local r = E.my().ret; return r and math.floor(math.min(r.tax, M.deduct() * (cheat and 2.5 or 1) * X.refundRate() / 100)) or 0 end
   E.ARRIVED.refund = function(_, got, amount)
     local my = E.my()
     if got < amount then my.held = my.held + amount - got end      -- owed to you all the same: it comes by the way of the held money
@@ -377,9 +438,11 @@ return function(vh, S, E)
     if my.frozen > 0 then return vh.notify("Leonida tax office: your account is frozen, file it later") end
     local why = E.transfer(false, sum, {kind = "refund"})
     if why then return vh.notify("Leonida tax office: not now. " .. why) end
-    if cheat and sum > M.refund(false) and math.random() < ((record.open or 0) > 0 and 0.45 or 0.3) then my.audit = {sum = sum} end
+    if cheat and sum > M.refund(false) and math.random() < ((record.open or 0) > 0 and 0.45 or 0.3) then X.audit(sum, true, my.ret.way, my.ret.goods)
+    elseif not cheat then X.mayAudit(sum, my.ret.way, my.ret.goods) end
     my.ret = nil
     S.undate("return")
+    vh.emit("office_case_drop", {from = "economy", id = "return"})
     E.save()
   end
   local function newWeek()
@@ -410,8 +473,31 @@ return function(vh, S, E)
   local ANY_LOOK = {"a_m_x_aa_genpop_casual_mixed_mid_00", "a_f_x_aa_genpop_casual_mixed_mid_00"}      -- when nobody walks by whose look would fit
   local claim                                     -- {car, key, sum, q, till}: the expert is coming or looks at it
   local claimLived = tonumber(vh.store.get("claim_lived", 4800)) or 4800      -- the two days have to be lived, 40 minutes of play each
-  vh.every(20000, function() if claimLived < 4800 and not vh.paused() then claimLived = claimLived + 20; vh.store.set("claim_lived", claimLived) end end)
-  function M.premium() return 40 * (1 + (E.my().claims or 0) * 0.25) end
+  local claimKept = claimLived                    -- as the store has it: written once a minute and at the end, each write is the whole store of Better Life
+  vh.every(20000, function()
+    if claimLived < 4800 and not vh.paused() then claimLived = claimLived + 20 end
+    if claimLived - claimKept >= 60 or claimLived < claimKept then claimKept = claimLived; vh.store.set("claim_lived", claimLived) end
+  end)
+  local CAREFUL, LESS = 80, 0.85                  -- a mark of Traffic rules, and what it makes of the premium
+  function M.careful() local my = E.my(); return my.style ~= nil and my.style >= CAREFUL and my.days - (my.styleDay or -99) <= 7 end
+  function M.premium() return 40 * (1 + (E.my().claims or 0) * 0.25) * (M.careful() and LESS or 1) end
+  vh.on("driving_style", function(_, v)
+    local my, score = E.my(), type(v) == "table" and tonumber(v.score)
+    if not my or not score then return end
+    local was = M.careful()
+    my.style, my.styleDay = clamp(whole(score), 0, 100), my.days
+    if M.careful() ~= was then E.save(); if my.carInsured then E.book("car insurance: " .. (was and "no discount for careful driving any more" or "15 % less for careful driving")) end end
+  end)
+  vh.on("car_claim", function(_, v)               -- an accident the insurance pays for
+    local my, sum = E.my(), type(v) == "table" and whole(v.sum) or 0
+    if not my or sum < 1 or not my.carInsured then return end
+    if v.fault ~= "own" then return E.book("car insurance: the other driver's pays " .. money(sum) .. ", your premium stays") end
+    my.claims, my.hitDay = math.min(5, my.claims + 1), my.days
+    if W then W.count(type(v.car) == "string" and v.car or nil, v.slow == true, sum) end
+    E.book("car insurance: " .. money(sum) .. " for an accident of yours")
+    E.mail("Car insurance: your accident", "We paid " .. money(sum) .. " for it. From now on your insurance costs " .. money(math.floor(M.premium() + 0.5)) .. " a week for each car. Each week takes a step of that off again.", "bank", "insurance")
+    E.save()
+  end)
   local function part(v) v = tonumber(v) or 1; return clamp(v > 1.5 and v / 1000 or v, 0, 1) end
   local function damage(car) return 1 - part(n("VEHICLE::GET_VEHICLE_BODY_HEALTH", car)) * 0.6 - part(n("VEHICLE::GET_VEHICLE_ENGINE_HEALTH", car)) * 0.4 end
   function M.claimWhy()
@@ -439,16 +525,41 @@ return function(vh, S, E)
     local my = E.my()
     local why = E.transfer(false, sum, {kind = "claim"})
     if why then return endClaim("not now. " .. why) end
-    my.claims, my.claimDay = math.min(5, my.claims + 1), my.days
+    local same = my.hitDay == my.days               -- the accident of today was counted already: one accident, one step
+    if not same then my.claims = math.min(5, my.claims + 1) end
+    my.claimDay, my.hitDay = my.days, nil
+    if W then W.count(claim and claim.key, false, sum, same) end
     claimLived = 0
     vh.store.set("claim_lived", 0)
     E.book("car insurance: " .. money(sum) .. " for the damage")
     E.save()
-    endClaim(money(sum) .. " for the damage. Your premium goes up by a quarter")
+    endClaim(money(sum) .. (same and " for the damage. It belongs to today's accident, so your premium stays" or " for the damage. Your premium goes up by a quarter"))
   end
-  local function askClaim()
+  local askClaim
+  local function doubted(c, share)                -- suspicion.lua: too many reports, and the expert asks first
+    local id = vh.talk{ped = c.q and c.q.ped or nil, name = "Insurance expert", seconds = 60, text = "You report a lot lately. Did it really happen the way you wrote it?",
+      options = {{id = "truth", text = "No. I made it look worse", right = "no money"}, {id = "stick", text = "Every word of it", right = "risky"}, {id = "back", text = "I take the report back"}},
+      on_answer = function(answer)
+        if claim ~= c then return end
+        if answer == "truth" then
+          W.truth() E.save()
+          return endClaim("nothing is paid. Thank you for being honest, they trust you a little more")
+        elseif answer == "stick" then
+          if math.random(100) > share then c.sure = true return askClaim() end
+          local back = W.caught()
+          return endClaim("they do not believe you. No car insurance for seven days" .. (back > 0 and ", and " .. money(back) .. " come back as a bill" or ""))
+        end
+        endClaim("the report is withdrawn")
+      end}
+    if not id then endClaim("another time") end
+  end
+  askClaim = function()
     local c = claim
     c.asked = true
+    if W and not c.sure then
+      local share = E.my().hitDay == E.my().days and W.now() or W.would(c.key, false)
+      if share > W.ASK then return doubted(c, share) end
+    end
     local id = vh.talk{ped = c.q and c.q.ped or nil, name = "Insurance expert", seconds = 60, text = "I make it " .. money(c.sum) .. ". Paid into your account today, and a higher premium from now on.",
       options = {{id = "yes", text = "Agreed", right = money(c.sum)}, {id = "more", text = "That is not enough"}, {id = "no", text = "Then I'd rather leave it"}},
       on_answer = function(answer)
@@ -468,7 +579,7 @@ return function(vh, S, E)
     local car = E.carOf()
     -- Each claim still on your record takes a fifth off the next one, else the insurance would pay better than any job. As before: whole.
     local full = math.floor(S.cost(5000 * damage(car))) - 250
-    claim = {car = car, sum = math.max(100, math.floor(M.monthly() and full * (1 - 0.2 * math.min(4, E.my().claims)) or full)), since = vh.ticks()}
+    claim = {car = car, key = E.carKey(car), sum = math.max(100, math.floor(M.monthly() and full * (1 - 0.2 * math.min(4, E.my().claims)) or full)), since = vh.ticks()}
     vh.notify("Car insurance: an expert is on the way. Stay with the car")
     local c = claim
     vh.after(8000, function()
@@ -502,7 +613,8 @@ return function(vh, S, E)
   end
   local function walkAway()
     local my = E.my()
-    my.walked, my.score = my.walked + 1, clamp(my.score - 10, 300, 850)
+    my.walked = my.walked + 1
+    E.rate(-10, "left the debt collector standing")
     E.book("you left the debt collector standing")
     vh.notify("Debt collector: then I come back tomorrow. This does not get cheaper")
     if my.walked >= 2 then E.bill("Debt collector", "a trip for nothing", S.cost(50)) end
@@ -519,6 +631,7 @@ return function(vh, S, E)
       {id = "pay", text = "Pay it all in cash", right = money(all), why = (cash < all or all > 20000) and "Not enough cash in your wallet" or nil},
       {id = "rates", text = "A third now, the rest later", right = money(third), why = my.days - my.ratesDay < 7 and "Once a week at most" or cash < third and "Not enough cash in your wallet" or third > 20000 and "Too much for a wallet" or nil},
       {id = "pledge", text = "Take it from my savings", why = put < all and "There is not enough in it" or my.frozen > 0 and "The bank holds it" or nil},
+      {id = "account", text = "Take it from my account", right = money(all), why = E.whyAccount(all)},
       {id = "go", text = "Walk away"}},
       on_answer = function(id)
         if visit ~= v then return end
@@ -526,17 +639,22 @@ return function(vh, S, E)
         local now = E.owe()
         if id == "pay" or id == "rates" then
           local sum = math.min(now, id == "pay" and now or third)
-          if E.busy() or sum < 1 or not vh.cash_take(sum) then vh.notify("Debt collector: the money did not come. I'll be back"); return endVisit() end
+          if E.busy() or sum < 1 or not vh.cash_take(sum, "Debt collector") then vh.notify("Debt collector: the money did not come. I'll be back"); return endVisit() end
           E.mine(-sum)
           E.payOff(sum)
           if id == "rates" then my.ratesDay = my.days; for _, b in ipairs(my.bills) do b.age = 0 end end
           E.book("debt collector: " .. money(sum) .. " paid")
           vh.notify(id == "pay" and "Debt collector: all settled. Good day" or "Debt collector: the rest is not late any more. Two days")
         elseif id == "pledge" then
-          if E.busy() or payFromPut(now) > 0 then return endVisit() end
-          E.payOff(now)
-          E.book("debt collector: " .. money(now) .. " out of your savings")
-          vh.notify("Debt collector: taken from your savings. All settled")
+          if E.busy() then return endVisit() end
+          local rest = payFromPut(now)              -- a bill may have come while he asked: what he takes pays bills all the same
+          if now > rest then E.payOff(now - rest); E.book("debt collector: " .. money(now - rest) .. " out of your savings") end
+          vh.notify(rest > 0 and "Debt collector: your savings did not cover it all. " .. money(rest) .. " is still open" or "Debt collector: taken from your savings. All settled")
+        elseif id == "account" then                 -- it counts once the account shows it; until then the bills stay open
+          local why = E.busy() and "The last transfer is still on its way" or E.allFromAccount()
+          if why then vh.notify("Debt collector: the money did not come. I'll be back"); return endVisit() end
+          E.book("debt collector: " .. money(now) .. " out of your account")
+          vh.notify("Debt collector: I see the transfer. Good day")
         else return walkAway() end
         my.walked = 0
         E.save() E.say()
@@ -567,17 +685,19 @@ return function(vh, S, E)
     local v, my = visit, E.my()
     if v then
       if not S.free() then return endVisit() end
+      local off = S.car(S.me()) and (n("ENTITY::GET_ENTITY_SPEED", S.me()) or 0) > 3      -- you drive off: nobody talks to a moving car, or stands on it
       if v.state == "asked" and now - v.at > (v.served and 120000 or 2500) then if v.served then endVisit() else comes() end
       elseif v.state == "walks" then
-        if S.far(S.pos(v.ped), S.pos(S.me())) < 3.5 then n("TASK::TASK_STAND_STILL", v.ped, 60000); talk()
+        if off then walkAway()
+        elseif S.far(S.pos(v.ped), S.pos(S.me())) < 3.5 then n("TASK::TASK_STAND_STILL", v.ped, 60000); talk()
         elseif now - v.at > 60000 then walkAway() end
-      elseif v.state == "talks" and v.ped and S.there(v.ped) and S.far(S.pos(v.ped), S.pos(S.me())) > 25 then walkAway() end
+      elseif v.state == "talks" and v.ped and S.there(v.ped) and (off or S.far(S.pos(v.ped), S.pos(S.me())) > 25) then walkAway() end
       return
     end
     if not E.cfg.collector or my.dunned == my.days or E.busy() or S.car(S.me()) then return end
     local old = false
     for _, b in ipairs(my.bills) do old = old or b.age >= 4 end
-    if not old or E.owe() < 100 or not S.mayCall() then return end
+    if not old or E.owe() < 100 or S.hour() < 8 or S.hour() >= 21 or not S.mayCall() then return end
     S.called()
     my.dunned = my.days
     local at = S.pos(S.me())
@@ -590,6 +710,7 @@ return function(vh, S, E)
   local LIMIT = "_UNNAMED::_0x0E2EAF351DD42328"   -- the road's own limit in m/s, below 0 where it has none (as in Traffic rules)
   local WATCHED = {{"PLAYER::_0x1AD78A0216DC5A93", "a red light", 0}, {"PLAYER::_0x67F00F0822E9711A", "on the pavement", 2000}, {"PLAYER::_0x7BEA0023BBB4007C", "against the traffic", 3000}}
   local function ask(name, ...) local ok, v = pcall(n, name, ...); return ok and type(v) == "number" and v or nil end
+  local lane = load(vh.read_file("lane.lua"), "=lane")()(vh, "economy")
   function M.mistakes(test, now)                  -- once a second: what the examiner writes down; nil, or why it is over
     test.wrong, test.seen, test.quiet = test.wrong or 0, test.seen or {}, test.quiet or {}
     local function wrong(text)
@@ -602,8 +723,13 @@ return function(vh, S, E)
       if test.over == 3 then wrong("too fast for this road") end
     else test.over = 0 end
     local player = ask("PLAYER::GET_PLAYER_INDEX")
+    lane.look(test.car, now)
     for _, w in ipairs(WATCHED) do
       local ago = player and ask(w[1], player)    -- ms since it last happened: a small number means now
+      if w[3] == 3000 and ago then                -- against the traffic: the lane has to say so, too (lane.lua)
+        if ago < 0 or ago >= 1000 then lane.calm()
+        elseif test.quiet[w[2]] and not lane.against(test.car, now) then ago = 1000 end
+      end
       if not ago or ago < 0 or ago >= 1000 then test.quiet[w[2]], test.seen[w[2]] = true, nil
       elseif test.quiet[w[2]] then                -- a counter that never was quiet is not believed
         test.seen[w[2]] = test.seen[w[2]] or now
@@ -671,6 +797,8 @@ return function(vh, S, E)
   -- ---------------------------------------------------------------- the day and the second
   function M.newDay()                             -- before the day's sums are set back
     local my = E.my()
+    C.newDay()
+    if W then W.day() end
     local known = 0
     for k in pairs(CLEAN) do known = known + my.src[k] end
     table.insert(my.proof, 1, known)
@@ -680,25 +808,28 @@ return function(vh, S, E)
     for _, k in ipairs(KINDS) do my.src[k[1]] = 0 end
     my.src.less = 0
     if my.frozen < 1 then my.asked = nil end
-    if my.audit then
-      local a = my.audit
-      my.audit = nil
-      E.bill("Leonida tax office", "tax return, set right", math.floor(a.sum * 1.5))
-      E.mail("Leonida tax office: we have looked at your return", "Some of your drives never took place. You pay the refund back, and half as much on top.", "bank", "bills")
-      offence("tax fraud", 2, 70, math.floor(a.sum / 2))
-    end
+    X.due(my.days)
     if my.ret and my.days - my.ret.day >= 7 then my.ret = nil end
     if my.days % 7 == 1 and my.days > 1 then newWeek() end
-    if my.days % 7 == 0 and my.claims > 0 then my.claims = my.claims - 1 end
+    if my.days % 7 == 0 and my.claims > 0 then
+      my.claims = my.claims - 1
+      if my.carInsured then E.mail("Car insurance: good news", "Another week is over. Your insurance costs " .. money(math.floor(M.premium() + 0.5)) .. " a week for each car now" .. (my.claims == 0 and ", as in the beginning." or "."), "bank", "insurance") end
+    end
     putAside()
     goalReached()
     if G then G.newDay() end
+    L.newDay()
   end
   -- Interest wants days that were lived: after 40 minutes of play since the last accounting it is the full one, before that a part of
   -- it. Who sleeps through a week gets older, not richer.
   local LIVED = 2400
   local lived = clamp(tonumber(vh.store.get("lived", LIVED)) or LIVED, 0, LIVED)
-  vh.every(10000, function() if lived < LIVED and not vh.paused() then lived = lived + 10; vh.store.set("lived", lived) end end)
+  local livedKept = lived                         -- the same: once a minute and at the end
+  vh.every(10000, function()
+    if lived < LIVED and not vh.paused() then lived = lived + 10 end
+    if lived - livedKept >= 60 or lived < livedKept then livedKept = lived; vh.store.set("lived", lived) end
+  end)
+  vh.on_stop(function() vh.store.set("lived", lived); vh.store.set("claim_lived", claimLived) end)
   function M.lived()                              -- for this accounting; the next one counts from now on
     local part = lived / LIVED
     lived = 0
@@ -715,12 +846,15 @@ return function(vh, S, E)
       my.week.way, my.week.open = my.week.way + m, my.week.open + m
     end
     if G then G.tick(now) end
+    L.tick(now)
+    X.tick(now)
+    C.tick(now)
     if now >= nextLook or visit then nextLook = now + 5000; collector(now) end
     if claim and (not S.there(claim.car) or S.far(S.pos(claim.car), S.pos(S.me())) > 60) then endClaim("you left, so nothing was claimed") end
   end
   vh.on("date_ask", function() local my = E.my(); if my and my.ret then S.date("return", "Last day for your tax return", S.day() + math.max(0, my.ret.day + 6 - my.days), S.hour()) end end)
-  vh.on("player_spawned", function() visit, claim, told = nil, nil, {} end)
-  vh.on_stop(function() endVisit() claim = nil end)
+  vh.on("player_spawned", function() visit, claim, told = nil, nil, {} X.stop() C.stop() L.still() end)
+  vh.on_stop(function() endVisit() claim = nil X.stop() C.stop() L.stop() end)
 
   -- ---------------------------------------------------------------- payslips, for Documents
   vh.on("docs_ask", function()
@@ -736,8 +870,16 @@ return function(vh, S, E)
     vh.emit("docs", {from = "economy.slips", list = list})
   end)
 
+  X = load(vh.read_file("taxes.lua"), "=taxes")()(vh, S, E, M)
+  C = load(vh.read_file("credit.lua"), "=credit")()(vh, S, E, M, X)
+  M.X, M.C, M.minute = X, C, S.minute
+  local doubts = vh.read_file and vh.read_file("suspicion.lua")
+  if doubts then W = load(doubts, "=suspicion")()(vh, S, E) end
+  M.W = W
   local text = vh.read_file and vh.read_file("glance.lua")
   if text then G = load(text, "=glance")()(vh, S, E, M) end
   M.G = G
+  L = load(vh.read_file("ledger.lua"), "=ledger")()(vh, S, E, M, G, C)
+  M.L = L
   return M
 end

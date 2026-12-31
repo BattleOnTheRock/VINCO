@@ -6,14 +6,14 @@
 --                       known food items in your bag goes down (_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID)
 --   sleeping            Home and sleep tells this one (event "slept"); a bed: the clock jumps on 4 to 14 hours
 --                       while the screen is dark
---   what you feel       _SET_STAMINA_DEPLETION / RECHARGE_MULTIPLIER, _SET_HEALTH_RECHARGE_MULTIPLIER, SET_PED_MOVE_RATE_
---                       OVERRIDE, _SET_PED_DRUNKNESS (swaying), the health itself; eyes closing: vh.dim
+--   what you feel       _SET_STAMINA_DEPLETION / RECHARGE_MULTIPLIER, _SET_HEALTH_RECHARGE_MULTIPLIER, SET_PED_MAX_MOVE_
+--                       BLEND_RATIO, _SET_PED_DRUNKNESS (swaying), the health itself; eyes closing: vh.dim
 --   weather and cold    rain (MISC::GET_RAIN_LEVEL) or a swim makes you wet, wet and cold for long brings a cold: tired and
 --                       short of breath for up to two days; sleep, food, medicine or a clinic shorten it
 --   fitness             0 to 100: sprinting and swimming raise it slowly, doing nothing lowers it; stamina lasts up to
 --                       20 % longer. Event "body" {fit, cold, on} tells other mods; Status effects sets its share itself.
 --   nerves              0 to 1: shots, wounds and the police fray them, calm time, sleep, a drive at an easy pace and friends
---                       (event "calm" {by}) settle them. Frayed: the view trembles while you aim, sleep gives less rest
+--                       (event "calm" {by}) settle them. Frayed: sleep gives less rest
 --   looks               dirt (sweat, days) and blood (your wounds): washed off by a swim, a shower at home or a paid one.
 --                       Blood also fades by itself: from full to none in two days of the clock, asleep or awake.
 --                       In "body" as look (0 to 100) and blood; Street life and Police Supremacy react to it. The dirt the
@@ -25,6 +25,8 @@
 --                       owner of that walk while it runs: tiredness and a concussion (Injuries) go through it
 --   more                more.lua: what a meal does for hours, coffee, the rhythm of sleep, cooking, a delivery, heat, training, a
 --                       bad stomach, and two habits that are off
+--   the end             collapse.lua: a bar that stays empty lays you down (Realistic), or kills you (Deadly: with Bleeding out you go
+--                       down there first, event "go_down")
 -- Everything is put back when you switch the mod off. Built-in mod of VINCO (PolyForm Noncommercial 1.0.0), off until you switch it on in MODS >
 -- Library. In testing.
 
@@ -44,7 +46,7 @@ for _, g in ipairs({
   -- raw meat: only if nothing else is there
   {{0.2, 0, 0, "raw"}, nil, {0xF4FB87A5}},
   -- small bites and bars
-  {{0.18, 0, 0.02, "snack"}, nil, {0xB8399391, 0x9ACF60DC, 0x9323DAC4, 0x306775F6, 0x36E74621, 0x2BEDA44A, 0xFB46C2FD, 0x71368DCF}},
+  {{0.18, 0, 0.02, "snack"}, nil, {0xB8399391, 0x9ACF60DC, 0x9323DAC4, 0x306775F6, 0x36E74621, 0x2BEDA44A, 0xFB46C2FD, 0x71368DCF, 0x8C89F165}},
   -- fruit
   {{0.12, 0.08, 0, "snack"}, nil, {0xF7680B7A, 0x24EF3D35}},
   -- crisps and sweets: they fill a little and make thirsty
@@ -54,7 +56,7 @@ for _, g in ipairs({
   -- water
   {{0, 0.5, 0}, nil, {0x69BC5388}},
   -- sodas
-  {{0.03, 0.35, 0.03}, nil, {0x8C89F165, 0x40E3C482, 0x74D97430, 0xAA685F49, 0x140FB29A, 0x65F8D66F, 0xC16EC68A, 0x3F9C09B6}},
+  {{0.03, 0.35, 0.03}, nil, {0x40E3C482, 0x74D97430, 0xAA685F49, 0x140FB29A, 0x65F8D66F, 0xC16EC68A, 0x3F9C09B6}},
   -- an energy drink
   {{0.03, 0.3, 0.12}, nil, {0xF1141769}},
   -- smoothies and shakes
@@ -75,10 +77,12 @@ local ORDER = {}
 for id in pairs(ITEMS) do ORDER[#ORDER + 1] = id end
 table.sort(ORDER)
 
-local cfg = vh.store.get("cfg", {mode = 2, pace = 2, pause = true})
+local cfg = vh.store.get("cfg", {mode = 3, pace = 2, pause = true})     -- Realistic: Gentle had next to no consequences (the user on 2026-12-26)
 cfg.use = type(cfg.use) == "table" and cfg.use or {food = true, drink = true, rest = true}
 cfg.speed = tonumber(cfg.speed) or ({50, 100, 200})[cfg.pace] or 100     -- per cent; replaces the three paces
 cfg.warn = cfg.warn ~= false
+cfg.missions = cfg.missions ~= false                        -- a mission of the game: nothing runs down and nothing is taken
+cfg.show = cfg.show ~= false                                -- you eat and drink where you stand
 cfg.cold = cfg.cold ~= false
 cfg.clothes = cfg.clothes ~= false                          -- what you wear counts for wet, cold and heat (vh.outfit)
 cfg.fit = cfg.fit ~= false
@@ -99,27 +103,44 @@ local darkUntil, warned, felt = 0, {}, {}
 local nextBlink, nextLoss, lossRest, swaying, slow = 0, 0, 0, 0, false      -- swaying: the drunkness this part set
 local buying = false
 local dizzyAt, legAt, drunkTold, dizzySway = -99999, -99999, 0, 0.35      -- from Injuries (event "wounds"); how drunk you were last told
-local S, X                               -- stage.lua and more.lua, further down
+local S, X, W                            -- stage.lua, more.lua and collapse.lua, further down
 
 local function n(name, ...) return vh.native(name, ...) end
 local function me() return n("PLAYER::PLAYER_PED_ID") end
 -- The part Bleeding out: you go down at its floor instead of dying. So no health is taken below that, and what is taken is told: it is no hit.
 local downAt, downFloor, isDown = -99999, 0, false
+local saveMe = false                              -- you went down from hunger or thirst: whoever gets you up gives you something
 vh.on("bleeding_out", function(_, v)
   if type(v) == "table" then downAt, downFloor, isDown = vh.ticks(), v.guard and tonumber(v.floor) or 0, v.down == true end
+  if saveMe and isDown then saveMe = "down" elseif saveMe == "down" then
+    saveMe = false
+    if values and n("ENTITY::IS_ENTITY_DEAD", me()) ~= true then values.food, values.drink = math.max(values.food, 0.25), math.max(values.drink, 0.25) end
+  end
 end)
 local function lowest() return vh.ticks() - downAt < 3000 and downFloor or 0 end
 local function took(by) if by > 0 and lowest() > 0 then vh.emit("health_taken", {by = by}) end end
+local modeAt = -99999                            -- a mode with rules of its own runs (Outbreak): nothing of yours runs down meanwhile
+vh.on("mode_on", function(_, v) if type(v) == "table" then modeAt = v.on == true and vh.ticks() or -99999 end end)
+local function inMode() return vh.ticks() - modeAt < 10000 end      -- said every three seconds; a mod that ended in the middle says no end
+local function story() return inMode() or cfg.missions and vh.has("mission") and vh.mission() == true end
 local function lies() return isDown and vh.ticks() - downAt < 3000 end      -- on the ground: nothing of this goes on meanwhile
 local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
 local function save() if who then vh.store.set("who_" .. who, values) end end
+local kept                                        -- what the half-minute save wrote last, as text: the store is a file, and bars that stand still need no new one
+local function keepSafe()
+  if not who then return end
+  local now = who .. vh.json.encode(values)
+  if now == kept then return end
+  kept = now
+  save()
+end
 local function clock()  -- minutes; the day of the month only tells one midnight from the next
   return n("CLOCK::GET_CLOCK_DAY_OF_MONTH") * 1440 + n("CLOCK::GET_CLOCK_HOURS") * 60 + n("CLOCK::GET_CLOCK_MINUTES")
 end
 local function show()
   if not values then return end
   for _, k in ipairs(NEEDS) do
-    if cfg.use[k] then vh.meter(k, LABEL[k], clamp(values[k], 0, 1), ICON[k]) else vh.meter(k, nil) end
+    if cfg.use[k] and not inMode() then vh.meter(k, LABEL[k], clamp(values[k], 0, 1), ICON[k]) else vh.meter(k, nil) end
   end
 end
 local function warn(text) vh.note{kind = "alarm", title = "Your body", text = text} end
@@ -195,6 +216,21 @@ local function sleptHours(hours)
   X.slept(hours)
   lastClock = nil
 end
+-- A save from before, whose values nobody wrote down: those of now are from another time, and somebody who starved since starts there with
+-- empty bars (the user on 2026-12-26, after days of tests in which nobody ate). So at least half of each. A save that is known brings its own.
+local early = false
+local function lift()
+  if not early or not values then return end
+  early = false
+  for _, k in ipairs(NEEDS) do values[k] = math.max(values[k], 0.5) end
+  warned, lastClock = {}, nil
+  save()
+  vh.log("an older save without values of its own: hunger, thirst and rest start at half at least")
+end
+vh.on("save_loaded", function(_, v)
+  early = type(v) == "table" and v.matched == false and v.older == true
+  lift()
+end)
 local function load(ped)
   local key = string.format("%X", vh.model_key(ped))
   if key == who then return end
@@ -211,6 +247,12 @@ local function load(ped)
   values.x = type(b.x) == "table" and b.x or {}  -- more.lua's own
   counts, countAt, warned, lastClock = {}, 1, {}, nil
   felt, swaying, slow = {}, 0, false              -- the other lead has a body of their own: set again what counts
+  lift()
+  if cfg.rev ~= 2 then                             -- the first time with consequences: bars that stood on zero for days do not lay you down at once
+    cfg.rev = 2
+    vh.store.set("cfg", cfg)
+    for _, k in ipairs(NEEDS) do values[k] = math.max(values[k], 0.5) end
+  end
   show()
 end
 
@@ -220,15 +262,24 @@ local function set(name, ped, value)  -- only when it changes: other mods and ro
   n(name, ped, value)
   felt[name] = value ~= 1.0 and value or nil
 end
+local feltOn                                      -- the body all of this stands on
 local function relax(ped)
   ped = ped or me()
   if ped then
     for name in pairs(felt) do n(name, ped, 1.0) end
     if swaying > 0 then n("PED::_SET_PED_DRUNKNESS", ped, false, 0.0) end
-    if slow then n("PED::SET_PED_MOVE_RATE_OVERRIDE", ped, 1.0) end
+    if slow then n("PED::SET_PED_MAX_MOVE_BLEND_RATIO", ped, 3.0) end
     X.back(ped)
   end
   felt, swaying, slow = {}, 0, false
+end
+-- Another body than the one our values stand on (the other of the two is played, or the game made a new one): the one you left gets the
+-- game's values back. Without this the other one kept an empty stomach's breath, the sway and the slow walk for good.
+local function sameBody(ped)
+  if feltOn and feltOn ~= ped then
+    if n("ENTITY::DOES_ENTITY_EXIST", feltOn) == true then relax(feltOn) else felt, swaying, slow = {}, 0, false end
+  end
+  feltOn = ped
 end
 -- How you walk: the strongest of alcohol, no sleep at all and a concussion. The game has one value for it, so one part sets it.
 -- What the game itself made of you (a drink in a mission) is left alone when it is more.
@@ -248,18 +299,26 @@ local STAGES = {
   rest = {"You are getting tired", "You are very tired: your eyes keep closing", "You can hardly stand: sleep now"},
 }
 local function stage(v) return v <= 0 and 3 or v <= BAD and 2 or v <= LOW and 1 or 0 end
+local blink = false                               -- the eyes are closed for a moment
+local USE_BY, BACK_BY = {[0] = 1.0, 1.4, 2.0, 2.5}, {[0] = 1.0, 0.7, 0.4, 0.25}      -- your breath by the step of thirst, and how it comes back by the step of tiredness
 local function feel(ped, now)
   local f, d, r = stage(values.food), stage(values.drink), stage(values.rest)
   for k, s in pairs({food = f, drink = d, rest = r}) do
     if s > (warned[k] or 0) then
       warned[k] = s
-      local extra = s == 3 and k ~= "rest" and (cfg.mode == 4 and " - it will kill you" or cfg.mode == 3 and " - you lose health") or ""
+      local extra = s == 3 and k ~= "rest" and (cfg.mode == 4 and " - it will kill you" or cfg.mode == 3 and " - you will pass out") or ""
       if cfg.warn then warn(STAGES[k][s] .. extra) end
     end
   end
   local concussed = now - dizzyAt < 15000 and dizzySway or 0
   X.strong(ped, now)
   if cfg.mode == 1 then return walk(ped, concussed) end
+  if story() then                                -- a mission of the game: its own values, whatever the bars, the cold, a glass or a bad stomach say
+    for name in pairs(felt) do n(name, ped, 1.0) end
+    if next(felt) then felt = {} end
+    if slow then n("PED::SET_PED_MAX_MOVE_BLEND_RATIO", ped, 3.0) slow = false end
+    return walk(ped, 0)                          -- only what this part made of your walk; what the mission did to it is left alone
+  end
   local hard = cfg.mode >= 3
   -- While a bar is fine and Status effects runs, that part sets breath and recovery (its good effects, with fitness and the cold in them).
   local other = vh.better and vh.better.running and vh.better.running("effects") or false
@@ -268,24 +327,24 @@ local function feel(ped, now)
   -- what more.lua knows (training, a full stomach, a bad one) goes the same two ways
   local breath, recover = not (other and d == 0) and X.breath() or 1, not (other and r == 0 and d < 2) and X.recover() or 1
   -- healing: hunger; breath: thirst; recovery: tiredness. Gentle stops one step earlier.
-  local cap = hard and 3 or 1
+  local cap = story() and 0 or hard and 3 or 1             -- in a mission no bar slows you down
   local fs, ds, rs = math.min(f, cap), math.min(d, cap), math.min(r, cap)
   set("PED::_SET_HEALTH_RECHARGE_MULTIPLIER", ped, ({[0] = 1.0, 0.5, 0.0, 0.0})[fs])
-  set("PED::_SET_STAMINA_DEPLETION_MULTIPLIER", ped, ({[0] = 1.0, 1.4, 2.0, 2.5})[ds] * fit * breath)
-  set("PED::_SET_STAMINA_RECHARGE_MULTIPLIER", ped, ({[0] = 1.0, 0.7, 0.4, 0.25})[math.max(rs, ds - 1, 0)] * cold * recover)
-  slow = hard and (rs >= 3 or fs >= 3)
+  set("PED::_SET_STAMINA_DEPLETION_MULTIPLIER", ped, USE_BY[ds] * fit * breath)
+  set("PED::_SET_STAMINA_RECHARGE_MULTIPLIER", ped, BACK_BY[math.max(rs, ds - 1, 0)] * cold * recover)
+  slow = hard and cap > 0 and (rs >= 3 or fs >= 3)
   local sway = hard and rs >= 3 and n("PED::IS_PED_ON_FOOT", ped) and 0.35 or 0
   local glass = cfg.alcohol and values.drunk >= 0.2 and values.drunk * 0.9 or 0
   walk(ped, math.max(sway, glass, concussed, X.sway()))
   -- the eyes close for a moment: rarely when very tired, often when empty; never in a fight or while wanted
-  if hard and rs >= 2 and now >= nextBlink then
+  if hard and rs >= 2 and now >= nextBlink and not story() and not W.busy() then
     nextBlink = now + (rs >= 3 and math.random(18, 30) or math.random(45, 80)) * 1000
     if n("PLAYER::GET_PLAYER_WANTED_LEVEL", ped) == 0 and not lies() then
-      vh.after(0, function() vh.dim(0.85, 350); vh.wait(rs >= 3 and 900 or 500); vh.dim(0, 450) end)
+      vh.after(0, function() blink = true; vh.dim(0.85, 350); vh.wait(rs >= 3 and 900 or 500); vh.dim(0, 450); blink = false end)
     end
   end
   -- empty food or water costs health: about 1 % in 4 s (thirst) or 8 s (hunger). Realistic stops at a quarter.
-  if hard and (f == 3 or d == 3) and now >= nextLoss then
+  if hard and (f == 3 or d == 3) and now >= nextLoss and not story() and not W.busy() then
     nextLoss = now + (d == 3 and 4000 or 8000)
     local max = n("ENTITY::GET_ENTITY_MAX_HEALTH", ped, false)
     local health = n("ENTITY::GET_ENTITY_HEALTH", ped)
@@ -294,6 +353,10 @@ local function feel(ped, now)
       local to = math.max(floor, health - math.max(1, math.floor(max / 100 + 0.5)))
       n("ENTITY::SET_ENTITY_HEALTH", ped, to, nil, false, false)
       took(health - to)
+    elseif cfg.mode == 4 and lowest() > 0 and not lies() then      -- Bleeding out keeps you at its floor: that is where you go down
+      nextLoss = now + 5000
+      saveMe = true
+      vh.emit("go_down", {from = "needs", why = d == 3 and "thirst" or "hunger"})
     end
   end
 end
@@ -384,8 +447,8 @@ local function tellBody()
 end
 
 -- ---------------------------------------------------------------------------------------------------- nerves and looks
-local AIM_SHAKE = vh.joaat("JOLT_SHAKE")                    -- the one name that moves the view on this build; HAND_SHAKE did nothing on 2026-12-22
-local trembling, nextJolt = false, 0                        -- a short jolt, given again every 0.9 s: IS_GAMEPLAY_CAM_SHAKING always answers no
+local view = vh.has("read_file") and vh.read_file("sway.lua")      -- the view sways while you aim
+view = view and _ENV.load(view, "=sway")()(vh) or {ask = function() end, frame = function() end, stop = function() end}
 local lastHealth, lastPedSeen, nerveTold, nextTremble, nextNerves = nil, nil, 0, 0, 0
 local shot = false                                          -- looked at four times a second: a shot is short
 local function calm(by)                                     -- by: 0 to 1, negative frays them
@@ -445,16 +508,10 @@ end
 local function tremble(now)                                 -- frayed nerves: the view sways while you aim
   if now < nextTremble then return end
   nextTremble = now + 250
-  -- Body feedback does it when it runs: one owner of the camera shake
+  -- Body feedback does it when it runs: one owner
   local want = cfg.mode ~= 1 and cfg.nerves and values.stress >= 0.55 and not (vh.better and vh.better.running("body-feel"))
     and n("PLAYER::IS_PLAYER_FREE_AIMING", n("PLAYER::GET_PLAYER_INDEX")) and true or false
-  if want then
-    if not trembling or now >= nextJolt then
-      nextJolt = now + 900
-      n("CAM::SHAKE_GAMEPLAY_CAM", AIM_SHAKE, values.stress >= 0.8 and 0.8 or 0.4)
-    end
-  elseif trembling then n("CAM::STOP_GAMEPLAY_CAM_SHAKING", true) end
-  trembling = want
+  view.ask(want and (values.stress >= 0.8 and 0.8 or 0.4) or 0, 900)
 end
 
 -- The other two files. Without them (an incomplete copy) the part runs as it did before them.
@@ -469,12 +526,35 @@ do
     local nothing = {word = function() return "-" end, tick = function() return 1, 1, 1 end, breath = function() return 1 end, recover = function() return 1 end, sway = function() return 0 end, KIND = {}}
     X = setmetatable(nothing, {__index = function() return function() end end})
   end
+  local last = _ENV.load(vh.read_file("collapse.lua") or "", "=collapse")
+  last = S and last and last()
+  if last then W = last(vh, {S = S, cfg = cfg, clamp = clamp, me = me, warn = warn, values = function() return values end, moved = function() lastClock = nil save() show() end})
+  else W = {tick = function() end, look = function() end, stop = function() end, busy = function() return false end} vh.log("needs: collapse.lua is missing: nobody passes out") end
 end
 
 -- ---------------------------------------------------------------------------------------------------- the clock
 local function loads(ped)  -- a cutscene, a loading screen or a switch: nothing runs down
   return n("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS") or n("CAM::IS_SCREEN_FADED_OUT")
 end
+-- The part Inventory takes what you eat or put down there out of the bag by itself. It says so before ("item_leaves"), so that the count going
+-- down is not taken for a meal, and says "item_used" when one was really eaten.
+local leaves = {}                                  -- hash -> until when its count means nothing
+vh.on("item_leaves", function(_, v)
+  local id = type(v) == "table" and math.tointeger(v.hash)
+  if id then leaves[id & 0xFFFFFFFF] = vh.ticks() + (v.n == 0 and 6000 or 130000) end
+end)
+vh.on("item_used", function(_, v)
+  local id = type(v) == "table" and math.tointeger(v.hash)
+  if id and values then usedItem = nil useItem(id, "in your inventory") end
+end)
+vh.on("stock_ask", function()                      -- what can be eaten and drunk there
+  local t = {}
+  for id, v in pairs(ITEMS) do
+    local drinks = v[2] > v[1] or ALCOHOL[id] ~= nil
+    t[#t + 1] = {hash = id, word = drinks and "Drink" or "Eat", icon = drinks and (id == 0x69BC5388 and "water" or "soda") or v[4] == "snack" and "bar" or "burger"}
+  end
+  vh.emit("stock", {from = "needs", list = {}, uses = t})
+end)
 local function lookAtBag(ped)  -- four known items a step, the whole list in about four seconds
   local inv = n("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED", ped)
   if not inv or inv == 0 then return end
@@ -484,7 +564,7 @@ local function lookAtBag(ped)  -- four known items a step, the whole list in abo
     countAt = countAt % #ORDER + 1
     local c = n("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID", inv, id, false)
     if c and c >= 0 then
-      if counts[id] and c == counts[id] - 1 then useItem(id, "one less in your bag") end
+      if counts[id] and c == counts[id] - 1 and vh.ticks() > (leaves[id] or 0) then useItem(id, "one less in your bag") end
       counts[id] = c
     end
   end
@@ -494,12 +574,14 @@ vh.on_frame(function()
   local now = vh.ticks()
   if slow and lastTick > 0 and cfg.mode >= 3 then
     local p = me()
-    if p and now - legAt > 15000 and n("PED::IS_PED_ON_FOOT", p) then n("PED::SET_PED_MOVE_RATE_OVERRIDE", p, 0.85) end   -- a hurt leg: Injuries does it
+    if p and now - legAt > 15000 and n("PED::IS_PED_ON_FOOT", p) then n("PED::SET_PED_MAX_MOVE_BLEND_RATIO", p, 2.0) end   -- a hurt leg: Injuries does it
   end
+  view.frame(now)
   if now < nextTick then return end
   nextTick = now + 250
   local ped = me()
-  if not ped or n("ENTITY::IS_ENTITY_DEAD", ped) then lastClock = nil; return end
+  if not ped or n("ENTITY::IS_ENTITY_DEAD", ped) then lastClock = nil; view.ask(0) return end
+  sameBody(ped)
   load(ped)
   local dark = loads(ped)
   if dark then darkUntil = now + 4000 end
@@ -522,7 +604,7 @@ vh.on_frame(function()
     if id and id ~= 0 then useItem(id, "in your hand") end
   end
   lookAtBag(ped)
-  if passed > 0 and not (cfg.pause and n("PLAYER::GET_PLAYER_WANTED_LEVEL", ped) > 0) then
+  if passed > 0 and not story() and not (cfg.pause and n("PLAYER::GET_PLAYER_WANTED_LEVEL", ped) > 0) then
     local hour = n("CLOCK::GET_CLOCK_HOURS")
     local f, d, r = 1.0, 1.0, 1.0
     if n("TASK::IS_PED_SPRINTING", ped) then f, d, r = 2.0, 3.0, 1.5
@@ -549,20 +631,22 @@ vh.on_frame(function()
     body(ped, passed, hour)
     settle(ped, passed)
     for _, k in ipairs(NEEDS) do if not cfg.use[k] then values[k] = 1 end end   -- a need you switched off stays full
+    if not lies() and not W.busy() then W.tick(p) end
   end
   feel(ped, now)
+  if not lies() then W.look(ped, now) end
   shot = shot or n("PED::IS_PED_SHOOTING", ped)
   if now >= nextNerves then nextNerves = now + 1000; strain(ped, now) end
   tremble(now)
   if now >= nextLook then nextLook = now + 1000; show() end
   if now >= nextBody then nextBody = now + 2000; tellBody() end
-  if now >= nextSave then nextSave = now + 30000; save() end
+  if now >= nextSave then nextSave = now + 30000; keepSafe() end
 end)
 
 vh.on("slept", function(_, v)
   local t = type(v) == "table" and v or {}
   sleptHours(t.hours)
-  if values and (t.place == "home" or t.place == "bed") then washed() end   -- the shower in the morning
+  if values and (t.place == "home" or t.place == "bed" or t.place == "sofa") then washed() end   -- the shower in the morning
   if not values or not cfg.cold then return end
   if t.place == "rain" and (tonumber(t.hours) or 0) >= 1 then return catchCold("a night in the rain") end
   values.wet, values.chill = 0, 0
@@ -582,12 +666,40 @@ vh.on("day_ask", function(_, v)                   -- the morning report of Home 
   vh.emit("day_line", {from = "Body", text = string.format("food %s, water %s%s%s", pct("food"), pct("drink"),
     (cfg.fit and ", fitness " .. math.floor(values.fit + .5) or "") .. (cfg.nerves and values.stress >= 0.55 and ", nerves frayed" or ""), (values.cold > 0 and ", a cold for " .. math.ceil(values.cold) .. " h" or "") .. ((values.x and values.x.ill or 0) > 0 and ", a bad stomach" or ""))})
 end)
+local company = nil               -- who is with you: a meal with somebody is worth more than one alone
+vh.on("with", function(_, v)
+  if type(v) == "table" and v.kind ~= "pet" and v.kind ~= "crew" and v.kind ~= "fare" then
+    company = (tonumber(v.n) or 0) > 0 and (type(v.names) == "table" and type(v.names[1]) == "string" and v.names[1] or "somebody") or company
+  end
+end)
+local function together(food)
+  if food < 0.3 then return end
+  company = nil
+  vh.emit("with_ask", {})                         -- asked now: whoever left without a word is not at the table
+  for _ = 1, 4 do vh.wait(150) if company then break end end      -- the answer takes two pictures: with slow ones longer than 150 ms
+  if not company then return end
+  calm(0.1)
+  vh.emit("diary_line", {from = "needs", text = company == "somebody" and "Did not eat alone" or "Ate with " .. company:sub(1, 30)})
+end
 vh.on("fed", function(_, v)                       -- a meal from another mod (the kitchen of Home and sleep, Friends)
   if type(v) ~= "table" then return end
   local food = clamp(tonumber(v.food) or 0, 0, 1)
   give(food, clamp(tonumber(v.drink) or 0, 0, 1), 0)
   X.ate(X.KIND[v.kind] and v.kind or food >= 0.5 and "meal" or food >= 0.15 and "snack" or "", v.what)
   drink(clamp(tonumber(v.alcohol) or 0, 0, 0.5))
+  vh.after(0, function() together(food) end)
+end)
+-- Straight from the hand, from a shelf or a stall: it never lies in the bag, so it was a meal that filled nobody (2026-12-29). The menu sees it.
+local FILLS = {{0.4, 0.05, "meal", "burger", "pizza", "sandwich", "taco", "hot dog", "burrito", "wrap", "chicken", "fries", "noodle"}, {0.05, 0.4, "", "water", "soda", "cola", "juice", "coffee", "tea", "shake", "energy"}}
+vh.on("hand_meal", function(_, v)
+  if type(v) ~= "table" or not values then return end
+  local what = type(v.what) == "string" and v.what or ""
+  local f = v.kind == "drink" and FILLS[2] or {0.2, 0.0, "snack"}
+  for _, x in ipairs(FILLS) do for i = 4, #x do if what:lower():find(x[i], 1, true) then f = x break end end end
+  give(f[1], f[2], 0)
+  X.ate(f[3], what ~= "" and what or nil)
+  vh.log(string.format("needs: from the hand: %s, food %.2f, drink %.2f", what ~= "" and what or tostring(v.kind), f[1], f[2]))
+  vh.after(0, function() together(f[1]) end)
 end)
 vh.on("wounds", function(_, v)                    -- Injuries: a concussion makes you sway, a hurt leg limps there
   if type(v) ~= "table" then return end
@@ -595,11 +707,17 @@ vh.on("wounds", function(_, v)                    -- Injuries: a concussion make
   if v.leg == true then legAt = vh.ticks() end
 end)
 local died = false
-vh.on("player_died", function() died = true; if values then relax() end end)
-vh.on("player_spawned", function()
+local modeWas = -99999                            -- a death in a mode with rules of its own ends it, and you are as hungry as before
+vh.on("mode_on", function(_, v) if type(v) == "table" then modeWas = vh.ticks() end end)
+vh.on("player_died", function() died, saveMe = vh.ticks() - modeWas >= 10000, false; W.stop(); if values then relax() end end)
+vh.on("player_spawned", function(_, v)
+  local why = type(v) == "table" and v.why or nil      -- a save loaded while you lay dead: no hospital has fed you, you are as hungry as in that save
+  if why == "load" or why == "switch" then died = false end
+  local ped = me()
+  if ped then sameBody(ped) end                   -- before what we know is forgotten
   counts, countPed, lastClock, felt, swaying, slow, lastHealth = {}, nil, nil, {}, 0, false, nil
   dizzyAt = -99999
-  X.stop() X.reload()
+  X.stop() X.reload() W.stop()
   if died and values then  -- the hospital: nobody wakes up starving
     for _, k in ipairs(NEEDS) do values[k] = math.max(values[k], 0.5) end
     values.dirt, values.blood, values.stress, values.drunk = 0, 0, math.min(values.stress, 0.5), 0
@@ -608,7 +726,7 @@ vh.on("player_spawned", function()
   end
   died = false
 end)
-vh.on_stop(function() X.stop(); save(); relax(); if trembling then n("CAM::STOP_GAMEPLAY_CAM_SHAKING", true); trembling = false end end)
+vh.on_stop(function() X.stop(); W.stop(); save(); relax(); view.stop(); if blink then vh.dim(0, 300) end end)      -- switched off while the eyes were closed: they open
 
 -- ---------------------------------------------------------------------------------------------------- page
 local function buy(name, price, food, water, rest, alcohol, kind)
@@ -620,6 +738,11 @@ local function buy(name, price, food, water, rest, alcohol, kind)
   if not ok then return vh.notify("Needs: not paid - " .. tostring(why)) end
   vh.emit("expense", {from = "needs", what = name, sum = price})
   buying = true
+  local pose = kind == "meal" and "eat" or "drink"
+  if cfg.show and S and not S.car(ped) and S.free() and S.canPose(pose) then
+    S.pose(ped, pose)
+    vh.after(6000, function() if me() == ped then S.still(ped) end end)
+  end
   vh.after(3000, function()
     buying = false
     give(food, water, rest, string.format("Needs: %s, $%d", name, price))
@@ -647,7 +770,7 @@ local modeRow = page:choice("Strictness", MODES, cfg.mode, function(i)
   vh.store.set("cfg", cfg)
   vh.notify("Needs: " .. MODES[i])
 end)
-page:help("Gentle: low bars slow healing and breath. Realistic: also slower, tired eyes, health down to a quarter. Deadly: empty food or water kills within minutes.")
+page:help("Gentle: low bars slow healing and breath. Realistic: also slower, tired eyes, health down to a quarter, and you pass out when a bar stays empty. Deadly: empty food or water kills within minutes.")
 local speedRow = page:slider("How fast they run down", 25, 400, 25, cfg.speed, function(v) cfg.speed = v; vh.store.set("cfg", cfg) end, "%")
 page:help("100 %: food lasts two days of the game's clock, water one and a half, rest two.")
 vh.on("rules", function(_, v)                    -- Hardcore's rule book: one step for all parts
@@ -661,6 +784,8 @@ vh.on("rules", function(_, v)                    -- Hardcore's rule book: one st
   vh.log("needs: rule book, step " .. step .. ": " .. MODES[cfg.mode] .. ", " .. cfg.speed .. " %")
 end)
 page:toggle("Pause while the police are after me", cfg.pause, function(v) cfg.pause = v; vh.store.set("cfg", cfg) end)
+page:toggle("Pause in missions of the game", cfg.missions, function(v) relax(); cfg.missions = v; vh.store.set("cfg", cfg) end)
+page:help("In testing. In a mission nothing runs down, slows you or takes health. Afterwards it goes on where it was.")
 page:toggle("Warn me", cfg.warn, function(v) cfg.warn = v; vh.store.set("cfg", cfg) end)
 page:section("Which needs")
 for _, k in ipairs(NEEDS) do
@@ -672,6 +797,8 @@ for _, k in ipairs(NEEDS) do
   end)
 end
 page:section("Eat, drink, rest")
+page:toggle("I eat and drink where I stand", cfg.show, function(v) cfg.show = v; vh.store.set("cfg", cfg) end)
+page:help("In testing: what you buy here is eaten or drunk on foot for some seconds. Not seen in the game yet.")
 page:action("Buy a meal ($15)", function() buy("a meal", 15, .6, .1, 0, nil, "meal") end)
 page:action("Buy a drink ($4)", function() buy("a drink", 4, 0, .5, 0) end)
 page:action("Buy a coffee ($5)", function() buy("a coffee", 5, 0, .2, .18, nil, "coffee") end)
@@ -712,7 +839,7 @@ page:status("Nerves", function()
   return (s >= 0.8 and "your hands shake" or s >= 0.55 and "frayed" or s >= 0.25 and "tense" or "calm") .. string.format(" (%d of 100)", math.floor(s * 100 + .5))
 end)
 page:toggle("Stress gets to me", cfg.nerves, function(v) cfg.nerves = v; vh.store.set("cfg", cfg) end)
-page:help("Shots, wounds and the police fray your nerves: the view trembles while you aim and you sleep badly. Sleep, an easy drive, a quiet hour under a roof and friends settle them.")
+page:help("Shots, wounds and the police fray your nerves: you sleep badly. Sleep, an easy drive, a quiet hour under a roof and friends settle them.")
 page:section("Alcohol")
 page:status("In your blood", function()
   if not cfg.alcohol then return "not used" end

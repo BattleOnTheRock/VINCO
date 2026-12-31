@@ -40,6 +40,7 @@ void sceneNeeds(vhscene::Facts& f, ULONGLONG now) {
     const bool drives = f.driver && f.still < kIdleAfter;
     need(SPEED_, drives);
     need(MIRROR_, drives);
+    need(kindOfWidget(W_TRIP), drives);
     need(NAV_, g_nav.on && (g_nav.offRoute || (g_nav.turnIn >= 0.f && g_nav.turnIn < 200.f) || now - g_nav.setAt < 8000));
     need(STORY_, g_mt.ok && g_mt.changedAt && now - g_mt.changedAt < 6000);
     bool low = false;
@@ -54,7 +55,7 @@ void sceneNeeds(vhscene::Facts& f, ULONGLONG now) {
         need(STATUS_, g_st.health < 0.3f, true);
     }
     need(WANTED_, f.stars > 0, true);
-    need(WANTED_, g_wa.witnesses || g_ps.held > 0.f);
+    need(WANTED_, g_wa.witnesses || g_ps.held > 0.f || (g_knows.told() && g_knows.any()));  // what they know stands there without a star, too
     need(WEAPON_, g_wp.info && (g_wp.reloading || (g_wp.size > 0 && g_wp.clip >= 0 && g_wp.clip * 4 <= g_wp.size && f.armed)));
     need(MONEY_, now < g_mo.until);
     need(COMPASS_, g_street.changed && now - g_street.changed < 6500);
@@ -66,15 +67,16 @@ void sceneRead(vhscene::Facts& f, ULONGLONG now) {
     if (::g_open || ::g_arrange) f.menu = true, f.studio = vstudio::g_open || cstudio::g_open || wpstudio::g_open;
     else if (s) (strcmp(s, "shop menu") == 0 ? f.shop : strcmp(s, "front end") == 0 || strcmp(s, "no player yet") == 0 ? f.loading : f.pause) = true;
     else if (!playing()) (sceneRuns() ? f.film : f.loading) = true;
-    f.photo = g_freecam || g_cleanMode;
+    const bool keeps = rideKeeps();
+    f.photo = (g_freecam && !keeps) || g_cleanMode;
     static ULONGLONG foesAt = 0, movedAt = 0;
     static bool foes = false;
     static Vector3 from{}, view{};
-    const Ped p = me();
+    const Ped p = meNow();
     if (f.menu || f.shop || f.loading || f.pause || f.film || !p.valid()) return void((movedAt = now, foes = false));
     f.dead = ENTITY::IS_ENTITY_DEAD(p) != FALSE;
     f.arrested = PLAYER::IS_PLAYER_BEING_ARRESTED(p, TRUE) != FALSE;
-    f.dark = ::luaDimNow() > 0.5f;
+    f.dark = ::luaDimNow() > 0.5f && !keeps;
     const int takes = vhpanels::g_notes.takes();
     f.talk = takes == 1, f.call = takes == 2;
     f.phone = vhphoneui::state(p) >= 0 || vhphoneui::g_phone.isOpen();
@@ -82,9 +84,9 @@ void sceneRead(vhscene::Facts& f, ULONGLONG now) {
     for (const vhnote::TaskLine& t : vhpanels::g_notes.tasks()) f.prison = f.prison || t.key == "better-life:custody";
     f.mission = missionRuns() == 1;
     f.stars = PLAYER::GET_PLAYER_WANTED_LEVEL(p);
-    f.seated = seated();
-    f.driver = f.seated && !ridingAlong();
-    const Vehicle v = myVehicle();
+    f.seated = seatedNow();
+    f.driver = f.seated && !ridingNow();
+    const Vehicle v = carNow();
     f.air = ENTITY::IS_ENTITY_IN_AIR(f.seated && v.valid() ? Entity(v) : Entity(p)) != FALSE;
     f.water = f.seated && v.valid() && ENTITY::IS_ENTITY_IN_WATER(v);
     f.swims = !f.seated && PED::IS_PED_SWIMMING(p);
@@ -101,7 +103,7 @@ void sceneRead(vhscene::Facts& f, ULONGLONG now) {
     }
     f.fight = acts || foes;
     const Vector3 at = ENTITY::GET_ENTITY_COORDS(p, FALSE), look = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    if (std::fabs(at.x - from.x) + std::fabs(at.y - from.y) > 0.3f || std::fabs(look.x - view.x) + std::fabs(look.z - view.z) > 0.02f || acts) from = at, view = look, movedAt = now;
+    if (std::fabs(at.x - from.x) + std::fabs(at.y - from.y) > 0.3f || std::fabs(look.x - view.x) + std::fabs(look.z - view.z) > 0.02f || acts || keeps) from = at, view = look, movedAt = now;
     f.still = movedAt ? static_cast<float>(now - movedAt) / 1000.f : 0.f;
     sceneNeeds(f, now);
     if (acts || (f.armed && PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX()))) f.need |= vhscene::bit(vhscene::WEAPON_);
@@ -129,7 +131,7 @@ void sceneTick() {  // once a frame, before the displays ask
     bool own = false;
     for (int i = 0; i < kWidgets; ++i) own = own || whenOf(i) == vhscene::WHEN_NEEDED;
     if (g_scene.mode == vhscene::AS_BEFORE && !own && !g_sceneHeard) {
-        if (last) g_scene.tick(vhscene::Facts{}, 0.f), last = 0;  // everything is there again
+        if (last) g_scene.allThere(), last = 0;  // everything is there again, in full
         return;
     }
     // The displays themselves still ask in every frame whether a menu, a shop or a scene is there: what is read here may be 0.2 s old.

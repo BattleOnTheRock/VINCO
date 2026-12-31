@@ -12,6 +12,8 @@
 // This file looks at the game, draws, and does what was chosen. The game's settings and pages come through game_bridge.h only:
 // what it cannot do, the player does in the game's own menu, and our page makes room for it. Nothing here saves or loads.
 //
+// The same thread keeps a save away from a borrowed body: it closes the game's page for saving and loading (watchSave, body_save.h).
+//
 // Why a thread: under the pause the script mostly ticks on, but the logs have gaps of 14, 69 and 219 s. The page must not
 // stand still then, and nothing may stay blocked: input is kept from the game for 400 ms at a time, so it is free again by
 // itself, whatever hangs. The thread calls no native; it asks the script (g_orders) and goes on without it if no answer comes.
@@ -28,13 +30,15 @@ namespace ec = vhescui;
 namespace lg = vhesclogic;
 
 int g_style = 0;      // the row: 0 the game's own pause menu, 1 ours over it
+int g_look = ec::OPEN_LOOK;  // the row: how ours looks (ec::Look)
+int g_solid = 7;      // the row: how much of the game the ground of the open look covers, in tenths
 bool g_cover = true;  // the row: the loading page stays until you play, and comes when a save is loaded
 bool g_silent = true;  // the row: no sound of the game while the launch screen or the loading page is up (launch_sound.h)
 
 // What the script tells the thread, once a tick.
 struct Told {
     std::atomic<uint32_t> ticks{0};
-    std::atomic<bool> playing{false}, player{false}, loading{false}, fade{false}, fadeIn{false}, camera{false}, display{false}, talk{false}, cut{false}, menu{false}, pad{false};
+    std::atomic<bool> playing{false}, player{false}, loading{false}, fade{false}, fadeIn{false}, camera{false}, display{false}, talk{false}, cut{false}, menu{false}, pad{false}, taken{false};
     std::atomic<uint64_t> body{0};
     std::atomic<int> wandered{0};  // metres the game's own camera went while the page waited for a key
 } g_told;
@@ -95,12 +99,12 @@ bool anyKeyDown() {
     return false;
 }
 // The launch screen's emergency file keeps both pages away too, at once and without a restart.
-bool emergency() {
-    static ULONGLONG at = 0;
-    static bool there = false;
-    const ULONGLONG now = GetTickCount64();
+bool emergency() {  // asked by the script and by the page's own thread
+    static std::atomic<ULONGLONG> at{0};
+    static std::atomic<bool> there{false};
+    const ULONGLONG now = GetTickCount64(), was = at.load();
     std::error_code ec;
-    if (!at || now - at > 2000) at = now, there = std::filesystem::exists(vhlaunch::besideMenu(L"VINCO_NoLaunch.txt"), ec);
+    if (!was || now - was > 2000) at = now, there = std::filesystem::exists(vhlaunch::besideMenu(L"VINCO_NoLaunch.txt"), ec);
     return there;
 }
 void clearFrame() { overlayDirectBegin(), overlayDirectEnd(); }  // an empty frame takes the picture away
@@ -116,7 +120,7 @@ struct Speech {
         if (now != lang) {
             lang = now;
             dict.clear();
-            if (lang != ui::EN) vhlang::loadFile(vhlaunch::besideMenu(L"lang") / (std::string(vhlang::kCode[lang]) + ".txt"), dict);
+            vhlang::loadWords(dataFolder(), lang, dict);
             calm = vhlaunch::number(vhlaunch::readIni(), "calm", 0, 0, 1) == 1;
         }
         s.lang = lang, s.dict = &dict, s.calm = calm;
@@ -149,7 +153,7 @@ void coverRun(const ui::Canvas& canvas, ui::State& s, bool ofLoad, bool whole, U
         lg::CoverSigns g;
         g.now = GetTickCount64();
         g.screen = l.screen, g.question = l.question, g.ticks = g_told.ticks;
-        g.player = g_told.player, g.loading = g_told.loading, g.fade = g_told.fade, g.fadeIn = g_told.fadeIn, g.camera = g_told.camera, g.playing = g_told.playing, g.display = g_told.display, g.talk = g_told.talk, g.cut = g_told.cut.exchange(false);
+        g.player = g_told.player, g.loading = g_told.loading, g.fade = g_told.fade, g.fadeIn = g_told.fadeIn, g.camera = g_told.camera, g.playing = g_told.playing, g.display = g_told.display, g.talk = g_told.talk, g.cut = g_told.cut.exchange(false), g.taken = g_told.taken;
         g.prompt = vhgs::promptsShown() > 0, g.ourMenu = g_told.menu;
         const bool front = gameInFront(), away = awayDown(), any = anyKeyDown(), click = keyDownRaw(VK_LBUTTON);
         g.away = front && away && !wasAway, g.key = front && any && !wasAny;
@@ -175,7 +179,9 @@ void coverRun(const ui::Canvas& canvas, ui::State& s, bool ofLoad, bool whole, U
             if (c.phase == lg::Cover::FADING) s.coverLine = nullptr;
             s.coverKey = c.phase == lg::Cover::FADING ? nullptr : "Backspace";
             vhlaunch::g_alpha = c.alpha(g.now);
+            s.wide = vhlaunch::windowWide();  // after a load nobody else has told it; and the window may have changed since the launch screen
             overlayDirectBegin();
+            vhlaunch::staysBehind();
             ui::frame(canvas, s, ui::Input{});
             overlayDirectEnd();
             drawn = true;
@@ -209,7 +215,7 @@ void startCover(const ui::Canvas& canvas, ui::State& s, bool autoRun, const std:
 }
 
 // ---------------------------------------------------------------------------------------------------- orders for the script
-enum Order { SET_ROW, RUN_ROW, OPEN_PAGE, CLOSE_PAUSE, OPEN_MENU };
+enum Order { SET_ROW, RUN_ROW, OPEN_PAGE, LEAF_PAGE, CLOSE_PAUSE, OPEN_MENU };
 struct Ask {
     int what = 0, ticket = 0, arg = 0;
     uint64_t id = 0;
@@ -225,8 +231,11 @@ struct Rows {  // what the page shows, read by the script
     std::vector<ec::Save> saves;
     bool progress = false, help = false, gameRows = false;
     uint32_t opens = 0;
-    std::string clock, keys;
-    int modsOn = -1;
+    std::string clock, keys, cash, account;
+    int modsOn = -1, day = -1;
+    int64_t played = -1;
+    vhpanel::Skin skin{};  // the colours are asked for on the script only: theme.h keeps a table without a lock
+    float size = 1.f;
 };
 std::deque<Ask> g_orders;  // under g_lock, as the three below
 std::vector<Answer> g_answers;
@@ -260,9 +269,16 @@ MenuRow* rowOf(size_t i) {
     return page < 0 ? nullptr : rdFind(page, kPicks[i].row, cache[i]);
 }
 constexpr uint64_t kOurs = 1ull << 40;  // ids of our rows; the game's are 32 bit names
-std::string menuKeys() { return "F4" + (g_secondKey[actMenu] ? " / " + vkName(g_secondKey[actMenu]) : std::string()); }
+std::string menuKeys() { const int a = g_secondKey[actOpen], b = g_secondKey[actMenu]; return a && b ? vkName(a) + " / " + vkName(b) : vkName(a ? a : b); }
 // The game's page behind each entry of ours; -1 none.
 constexpr int kPage[ec::ENTRIES] = {-1, vhgame::PAGE_MAP, vhgame::PAGE_SETTINGS, vhgame::PAGE_SAVE, vhgame::PAGE_LOAD, vhgame::PAGE_PROGRESS, vhgame::PAGE_HELP, -1, -1, -1};
+int64_t minutesSince(const std::string& when) {  // of "2026-12-22 14:20", the clock of this computer; -1 when it is no such time
+    std::tm t{};
+    if (sscanf_s(when.c_str(), "%d-%d-%d %d:%d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min) != 5) return -1;
+    t.tm_year -= 1900, t.tm_mon -= 1, t.tm_isdst = -1;
+    const std::time_t then = std::mktime(&t), now = std::time(nullptr);
+    return then == -1 || then > now + 60 ? -1 : static_cast<int64_t>(std::max<std::time_t>(0, now - then) / 60);
+}
 void readRows() {  // on the script
     Rows out;
     try {
@@ -282,7 +298,7 @@ void readRows() {  // on the script
         static ULONGLONG savesAt = 0;
         if (g_pageUp && (!savesAt || GetTickCount64() - savesAt > 10000)) {
             saves.clear(), savesAt = GetTickCount64();
-            for (const vhgame::Slot& v : vhgame::slots(&why)) saves.push_back({v.name, v.when, v.automatic});
+            for (const vhgame::Slot& v : vhgame::slots(&why)) saves.push_back({v.name, v.when, v.automatic, minutesSince(v.when)});
         }
         out.saves = saves;
     } catch (const std::exception&) {
@@ -316,6 +332,14 @@ void readRows() {  // on the script
     int on = 0;
     for (const auto& m : g_lua.mods()) on += m->on;
     out.modsOn = on;
+    // for the open look: what is not known stays away
+    const int64_t cash = vinco::ledger::cash(), account = vinco::ledger::accountAndSavings();
+    if (cash >= 0) out.cash = vinco::moneyText(cash);
+    if (account >= 0) out.account = vinco::moneyText(account);
+    out.day = CLOCK::GET_CLOCK_DAY_OF_WEEK(), out.played = static_cast<int64_t>(vhstats::g_total.playS / 60);
+    out.skin = vhpanel::panelSkin(vhtheme::mode() == vhtheme::DARK, vhtheme::colour);
+    static const float kSize[4] = {0.9f, 1.f, 1.15f, 1.3f};
+    out.size = kSize[std::clamp(vhpanels::g_textSize, 0, 3)];
     std::lock_guard<std::mutex> lock(g_lock);
     g_rows = std::move(out), g_rowsNew = true;
 }
@@ -347,6 +371,8 @@ void serve(const Ask& a) {  // on the script
                               (a.what == RUN_ROW ? ": run" : ": set to " + ec::number(a.value, 0.01)) + (r.ok ? "" : ", NOT taken: " + r.why));
     } else if (a.what == OPEN_PAGE) {
         r.ok = vhgame::canOpen(a.arg, &r.why) && vhgame::open(a.arg, &r.why);
+    } else if (a.what == LEAF_PAGE) {
+        r.ok = vhgame::leaf(a.arg, &r.why);
     } else if (a.what == CLOSE_PAUSE) {
         r.ok = vhgame::close(&r.why);
     } else {
@@ -378,9 +404,10 @@ struct Runner {
     static constexpr int kPads[] = {0, VK_GAMEPAD_A, VK_GAMEPAD_B, VK_GAMEPAD_DPAD_LEFT, VK_GAMEPAD_DPAD_RIGHT, VK_GAMEPAD_DPAD_UP, VK_GAMEPAD_DPAD_DOWN, 0, VK_GAMEPAD_LEFT_SHOULDER};
     bool was[std::size(kKeys)] = {};
     bool wasFront = false;
+    vhbodysave::Guard saveGuard;
 
     void readKeys() {
-        std::ifstream in(layerKeys().file);
+        std::ifstream in(vhlayers::keyFile().file);
         keys = lg::pauseKeys(in);
         std::string list;
         for (const int vk : keys.keys) list += (list.empty() ? "" : ", ") + std::to_string(vk);
@@ -399,7 +426,7 @@ struct Runner {
         if (m.key) keyAt = m.now;
         if (l.pauseMenu != 1) menuAt = 0;
         else if (!menuAt) menuAt = m.now;
-        m.ourMenu = g_told.menu, m.played = g_told.playing, m.screen = l.screen, m.pauseMenu = l.pauseMenu;
+        m.ourMenu = g_told.menu || vhscreens::up(), m.played = g_told.playing, m.screen = l.screen, m.pauseMenu = l.pauseMenu;
         m.pages = l.pages > 0, m.question = l.question;
         return m;
     }
@@ -415,6 +442,8 @@ struct Runner {
         ec::takeRows(page, std::move(fresh.rows), waiting);
         page.saves = std::move(fresh.saves), page.progress = fresh.progress, page.help = fresh.help, page.opens = fresh.opens;
         page.gameRows = fresh.gameRows, page.clock = fresh.clock, page.menuKeys = fresh.keys, page.modsOn = fresh.modsOn;
+        page.cash = std::move(fresh.cash), page.account = std::move(fresh.account), page.day = fresh.day, page.played = fresh.played;
+        page.skin = fresh.skin, page.size = fresh.size;
     }
     void takeAnswers() {
         const ULONGLONG now = GetTickCount64();
@@ -439,6 +468,8 @@ struct Runner {
         page.asleep = now - tickAt > 1500;
         speech.on(page.base);
         page.base.t = static_cast<float>(now % 600000) / 1000.f;
+        page.look = g_look, page.solid = static_cast<float>(g_solid) / 10.f;
+        page.base.wide = vhlaunch::windowWide();  // the page keeps its proportions on a window that is not 16:9
         const ui::Canvas canvas = canvasNow();
         overlayDirectBegin();
         const ec::Action act = ec::frame(canvas, page, in, wheel, tab, leaving);
@@ -478,6 +509,12 @@ struct Runner {
         in.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0u) | ((vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE ? KEYEVENTF_EXTENDEDKEY : 0u);
         SendInput(1, &in, sizeof(in));
     }
+    struct Press {  // let go again in every case
+        int vk;
+        explicit Press(int k) : vk(k) { key(vk, false); }
+        ~Press() { key(vk, true); }
+    };
+    bool stayed = false;  // the pause did not end the last time, and our page stayed
     // Ends the game's pause: by the game's own way if the bridge knows one, else with its pause key. True: the game goes on.
     bool endPause() {
         letGo();
@@ -489,11 +526,6 @@ struct Runner {
         const Look l = look();
         if (l.screen == lg::WORLD && l.pauseMenu != 1) return true;
         if (l.pauseMenu != 1 || l.question || l.pages || !gameInFront()) return false;  // whatever is there now, no key of ours belongs into it
-        struct Press {  // let go again in every case
-            int vk;
-            explicit Press(int k) : vk(k) { key(vk, false); }
-            ~Press() { key(vk, true); }
-        };
         mask.quiet(GetTickCount64() + 2500);
         if (!pauseKeyDown()) {  // still held after all: the game sees it now, a second press would open the pause again
             const Press press(lg::pressFor(keys));
@@ -511,6 +543,19 @@ struct Runner {
     void leave(const ec::Action& act) {
         if (act.what == ec::GAME_MENU) {
             letGo();
+            // One of its pages was chosen, such as Save or Load (2026-12-29: "that only opens the old menu"): on to it, with ours over the way there.
+            if (act.arg > ec::E_MAP && act.arg < ec::ENTRIES && kPage[act.arg] > vhgame::PAGE_MAP) {
+                Answer a;
+                a.why = "the script did not answer";
+                const int ticket = order(LEAF_PAGE, kPage[act.arg]);
+                for (int i = 0; i < 80 && !g_stop && !answered(ticket, a); ++i) {
+                    if (i % 8 == 0) draw({}, 0, false, true);
+                    Sleep(10);
+                }
+                for (const ULONGLONG from = GetTickCount64(); a.ok && !vhgame::leafed() && !g_stop && GetTickCount64() - from < 6000; Sleep(8))
+                    if (GetTickCount64() - drawnAt > 100) draw({}, 0, false, true);
+                if (!a.ok) logTo("pause menu", std::string("the game's page \"") + ec::kEntry[act.arg].name + "\" is yours to choose there: " + a.why);
+            }
             mask.let(false, "you went to the game's own menu");
             return off(mask.why);
         }
@@ -537,6 +582,14 @@ struct Runner {
         }
         const int then = act.what == ec::MENU ? static_cast<int>(MAIN) : act.what == ec::LIBRARY ? static_cast<int>(vhmodlib::g_mode == 0 ? MODS_LIBRARY_P : MODS_BUILTIN_P) : act.what == ec::RUN ? static_cast<int>(KEYS_P) : -1;
         const bool gone = endPause();
+        if (!gone && act.what == ec::CONTINUE) {  // Esc pressed so fast that the pause opened again: our page stays, once. The second time the game's menu takes over, so nobody is locked in
+            const Look l = look();
+            if (l.pauseMenu == 1 && !l.pages && !l.question && !g_told.menu && gameInFront() && !stayed) {
+                stayed = true;
+                return logTo("pause menu", "the pause did not end: our page stays");
+            }
+        }
+        stayed = false;
         mask.let(false, gone ? "the game goes on" : "the pause did not end: the game's own menu takes over");
         off(mask.why);
         if (then >= 0) order(OPEN_MENU, then);
@@ -560,12 +613,12 @@ struct Runner {
             if (vk != VK_ESCAPE && keyAt && GetTickCount64() - keyAt < 20 && keyDownRaw(vk) && GetTickCount64() - upSince > 300) in.esc = true, page.page = ec::P_HOME;
         const int wheel = front ? overlayTakeMouseWheel() / WHEEL_DELTA : 0;
         hold(vhlaunch::kHoldMs);
-        // Drawn when something happens, and else often enough for the coast on the first page.
+        // Drawn when something happens, and else often enough for the coast on the first page; the open look has none.
         const ULONGLONG age = GetTickCount64() - drawnAt;
         const bool moved = in.mx != mouseX || in.my != mouseY;
         bool pressed = in.esc || wheel || jump;
         for (const bool e : edge) pressed = pressed || e;
-        if (!pressed && age < (moved ? 16u : page.page == ec::P_HOME ? 33u : 100u)) return;
+        if (!pressed && age < (moved ? 16u : page.page == ec::P_HOME && page.look == ec::BEFORE ? 33u : 100u)) return;
         mouseX = in.mx, mouseY = in.my;
         ec::Action act;
         {
@@ -574,7 +627,7 @@ struct Runner {
             takeSnapshot();
             if (jump) page.sel = jumpTo.sel, page.page = jumpTo.page, page.area = jumpTo.area, ec::pickRow(page, page.area, rowIndex(jumpRow)), jump = false;
             act = draw(in, wheel, edge[8], false);
-            shown.page = page.page, shown.sel = page.sel, shown.area = page.area, shown.rows = page.rows, shown.opens = page.opens;
+            shown.page = page.page, shown.sel = page.sel, shown.area = page.area, shown.rows = page.rows, shown.opens = page.opens, shown.look = page.look;
         }
         if (act.what == ec::NOTHING) return;
         if ((act.what == ec::SET || act.what == ec::RUN) && act.arg >= 0 && act.arg < static_cast<int>(page.rows.size())) {
@@ -640,6 +693,45 @@ struct Runner {
         }
         if (mask.phase == lg::Mask::UP) pageRound();
     }
+    // ---- the game's page for saving and loading while you are in a borrowed body (body_save.h)
+    // Closes it with the game's pause key, and the pause menu behind it. Nothing you press reaches the page meanwhile, except in the tenth of a
+    // second of our own key. Over after 10 s at the latest, and then every key is free again. True: you stand in the world.
+    bool closeSavePage() {
+        const auto away = [] { const Look l = look(); return !savePageUp() && l.pauseMenu != 1 && l.screen == lg::WORLD; };
+        const ULONGLONG from = GetTickCount64();
+        while (!g_stop && GetTickCount64() - from < 700 && (pauseKeyDown() || anyKeyDown())) hold(200), Sleep(10);
+        for (int i = 0; i < 4 && !g_stop && !away() && !question() && gameInFront(); ++i) {
+            hold(0);
+            Sleep(30);  // the layer looks at the keys again before ours comes
+            mask.quiet(GetTickCount64() + 2500);
+            {
+                const Press press(lg::pressFor(keys));
+                Sleep(80);
+            }
+            // Two seconds, so that no second key opens the pause again while it fades; less when only the first of two pages has gone.
+            ULONGLONG pageGone = 0;
+            for (const ULONGLONG pressed = GetTickCount64(); !g_stop && !away() && GetTickCount64() - pressed < 2000; Sleep(10)) {
+                hold(200);
+                if (savePageUp()) pageGone = 0;
+                else if (!pageGone) pageGone = GetTickCount64();
+                else if (GetTickCount64() - pageGone > 900) break;
+            }
+        }
+        hold(0);
+        return away();
+    }
+    void watchSave() {
+        vhbodysave::Signs s;
+        s.foreign = g_bodySave.foreign, s.canReturn = g_bodySave.canReturn;
+        s.page = s.foreign && savePageUp(), s.front = gameInFront(), s.question = s.page && question();
+        const vhbodysave::Act act = saveGuard.step(s);
+        if (act == vhbodysave::Act::nothing) return;
+        if (act == vhbodysave::Act::warn) return logTo("borrowed body", "the game's page for saving is open and stays open"), void(g_bodySave.came = BodySave::WARNED);
+        const ULONGLONG from = GetTickCount64();
+        const bool gone = closeSavePage();
+        logTo("borrowed body", std::string("the game's page for saving ") + (gone ? "was closed" : "did NOT close") + ", " + seconds(GetTickCount64() - from));
+        g_bodySave.came = gone ? BodySave::CLOSED : BodySave::STAYED;
+    }
     void run() {
         while (!g_stop && !vhlaunch::g_threadDone) Sleep(50);  // the launch screen draws with the same means
         if (g_stop || !vhlaunch::canDraw()) return;
@@ -652,6 +744,8 @@ struct Runner {
         }
         while (!g_stop) {
             round();
+            watchSave();
+            vhscreens::watch();  // a screen of a mod whose script stands still
             Sleep(mask.phase == lg::Mask::UP ? 12 : g_style == 1 ? 10 : 50);
         }
         if (g_pageUp) off("the menu is unloaded");
@@ -669,6 +763,7 @@ DWORD WINAPI escThread(LPVOID) {
         } catch (const std::exception& e) {
             logTo("pause menu", std::string("the page stopped: ") + e.what());
             if (vhlaunch::canDraw()) hold(0), clearFrame();
+            if (g_pageUp && !g_told.menu) overlaySetMouseMode(false);  // the page had the pointer: back to the game with it, as off() does
             g_pageUp = g_covering = false;
             vhsound::said(vhquiet::NONE);
         }
@@ -710,6 +805,15 @@ void addRows() {  // under "Launch screen at start"; menu.cpp stays as it is
                             "the mod library. Settings has the game's and the most used ones of VINC\xC3\x98 side by side. Map, saving, loading and leaving the "
                             "game stay on the game's own pages, and what is not known shows the game's own menu. The game's own: nothing changes. "
                             "Switches at once. Kept in VINCO_Launch.ini. Confirmed in game 2026-12-23."));
+    add.push_back(oneOf("Look of the pause page", &g_look, {"See-through", "As before"}, [](int i) { vhlaunch::changeIni({{"pauselook", std::to_string(i)}}); }).explain(
+                            "How the pause page of VINC\xC3\x98 looks when the row above is on New. See-through: you go on seeing the game behind it, with the "
+                            "entries at the left and a card with your money, your play time and your saved games. As before: the page with the coast. Both can do "
+                            "the same, with the same keys. It takes the panel colours and the panel text size. Works at once. Kept in VINCO_Launch.ini. "
+                            "In testing: not yet seen in the game."));
+    add.push_back(oneOf("How solid the pause page is", &g_solid, {"0 %", "10 %", "20 %", "30 %", "40 %", "50 %", "60 %", "70 %", "80 %", "90 %", "100 %"},
+                        [](int i) { vhlaunch::changeIni({{"pausesolid", std::to_string(i)}}); }).explain(
+                            "The ground of the see-through pause page: how much of the game it covers. Behind words it is always denser, so that they stay "
+                            "readable. Choose more when the game's own pause menu shows through. High contrast keeps it dense. Kept in VINCO_Launch.ini. In testing."));
     rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(at), add.begin(), add.end());
 }
 void watchCamera() {  // while the loading page is up: does the game's own picture jump?
@@ -770,6 +874,8 @@ void tick() {  // at the end of every script tick, after everything of ours was 
         const auto ini = vhlaunch::readIni();
         g_cover = vhlaunch::number(ini, "cover", 1, 0, 1) == 1;
         g_style = vhlaunch::number(ini, "pausepage", 0, 0, 1);
+        g_look = vhlaunch::number(ini, "pauselook", ec::OPEN_LOOK, ec::OPEN_LOOK, ec::BEFORE);
+        g_solid = vhlaunch::number(ini, "pausesolid", 7, 0, 10);
         if (vhgs::ready()) {
             g_running = true;
             if (HANDLE t = CreateThread(nullptr, 0, escThread, nullptr, 0, nullptr)) CloseHandle(t);
@@ -782,7 +888,7 @@ void tick() {  // at the end of every script tick, after everything of ours was 
     const Ped p = me();
     g_told.body = p.valid() ? p.a * 1099511628211ull ^ p.b : 0;
     g_told.player = p.valid(), g_told.playing = plays && clear, g_told.display = plays && clear && !g_restorePending;
-    g_told.menu = static_cast<bool>(g_open), g_told.pad = g_padMenu;
+    g_told.menu = static_cast<bool>(g_open), g_told.pad = g_padMenu, g_told.taken = vhback::holdsPage();
     if (g_covering) {
         const bool stand = framesStand();
         g_told.loading = DLC::GET_IS_LOADING_SCREEN_ACTIVE() || stand;  // these two are what the garages ask (lotsMustRest in menu.cpp)

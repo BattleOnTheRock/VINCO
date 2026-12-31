@@ -15,8 +15,8 @@ return function(vh, H)
   local KITCHEN = {{"eggs", "Eggs", 4}, {"cheese", "Cheese", 5}, {"tomatoes", "Tomatoes", 3}, {"rice", "Rice", 3}, {"beans", "Beans", 2}, {"onions", "Onions", 2}, {"chicken", "Chicken", 8}, {"tortillas", "Tortillas", 3},
     {"peppers", "Peppers", 3}, {"shrimp", "Shrimp", 11}, {"pasta", "Pasta", 2}, {"fish", "Fish", 10}, {"potatoes", "Potatoes", 3}, {"bread", "Bread", 3}, {"pork", "Pork", 9}, {"snacks", "Snacks", 5}}
   -- The ids of the game's things are those of the parts Needs and Backroom.
-  local BAG = {{"meal", "A hot meal", 14, 0x084E4017}, {"warm", "Something warm for the hand", 8, 0xEF98FD0E}, {"bar", "Snack bar", 3, 0xB8399391}, {"fruit", "Fruit", 2, 0xF7680B7A}, {"crisps", "Crisps", 3, 0x590FF684},
-    {"water", "Water", 2, 0x69BC5388}, {"soda", "Soda", 2, 0x8C89F165}, {"smoothie", "Smoothie", 6, 0x24E8FFC5}, {"coffee", "Coffee", 4, 0xB1162090}, {"energy", "Energy drink", 4, 0xF1141769},
+  local BAG = {{"meal", "A hot meal", 14, 0x084E4017}, {"warm", "Something warm for the hand", 8, 0xEF98FD0E}, {"bar", "Snack bar", 3, 0x2BEDA44A}, {"fruit", "Fruit", 2, 0xF7680B7A}, {"crisps", "Crisps", 3, 0x590FF684},
+    {"water", "Water", 2, 0x69BC5388}, {"soda", "Soda", 2, 0x74D97430}, {"smoothie", "Smoothie", 6, 0x24E8FFC5}, {"coffee", "Coffee", 4, 0xB1162090}, {"energy", "Energy drink", 4, 0xF1141769},
     {"gauze", "Gauze", 18, 0xA059B91C}, {"pills", "Painkillers", 25, 0x3ADCAB33}}
   local SHOPS = {kitchen = {name = "For the kitchen", goods = KITCHEN}, bag = {name = "For my bag", goods = BAG}}
   local EVERY = {1, 3, 7}
@@ -27,11 +27,20 @@ return function(vh, H)
   local st = vh.store.get("larder", nil)         -- {orders, kept = baskets, plan, pass = the last day of it, no}
   if type(st) ~= "table" then st = {} end
   st.orders, st.kept, st.no = type(st.orders) == "table" and st.orders or {}, type(st.kept) == "table" and st.kept or {}, tonumber(st.no) or 0
+  st.tips = type(st.tips) == "table" and st.tips or {}
   local basket = {kitchen = {}, bag = {}}
   local every = 3
   local at                                       -- the order that is being brought: {order, place, prompt, set, heard, since}
 
+  local talking                                  -- the driver who still says a word: the id for City services
+
   local function save() vh.store.set("larder", st) end
+  local function again()                         -- whoever brought it, or the box, went with the world before: it is packed again
+    local some
+    for _, o in ipairs(st.orders) do if o.state ~= "packing" then o.state, some = "packing", true end end
+    if some then save() end
+  end
+  again()
   local function note(text, kind) H.note(APP, text, kind) end
   local function needs() return vh.has("better.running") and vh.better.running("needs") == true end
 
@@ -102,14 +111,32 @@ return function(vh, H)
     if not a then return end
     if a.prompt then vh.note_close(a.prompt) end
     if a.set then S.strike(a.set) end
-    if a.heard then vh.emit("service_done", {id = a.id}) end
+    if a.heard then if done == "word" then talking = a.id else vh.emit("service_done", {id = a.id}) end end
     if not done and a.order.state ~= "packing" then a.order.state = "packing"; save() end
     if vh.has("phone_badge") then vh.phone_badge("larder", 0) end
+  end
+  local function go() if talking then vh.emit("service_done", {id = talking}); talking = nil end end
+  local function word(o)                         -- the driver hands it over: a word, a tip, and it is remembered
+    local tips = st.tips
+    local name, tip = H.faces.driver(o.no, tips), S.cost(5)
+    local bag = o.shop == "bag" and (tips[name] or 0) >= 2 and good.bar
+    if bag and goods() and goods()[bag.hash] ~= nil and vh.give_item(bag.hash, 1) then note(name .. " put a snack bar on top, on the house") end
+    local shown = vh.talk{name = name, text = H.faces.hello(name, tips), seconds = 20,
+      options = {{id = "thanks", text = "Thank you"}, {id = "tip", text = "Keep the change", right = money(tip), why = B.why(tip)}, {id = "day", text = "How is the day?"}},
+      on_answer = function(id)
+        if id == "tip" then
+          local no = H.faces.tip(name, tip)
+          if no then H.note(name, no) else tips[name] = math.min(9, (tips[name] or 0) + 1); save(); H.note(name, "Thank you! I will remember this door.") end
+        elseif id == "day" then H.note(name, H.faces.dayOf(o.no + S.day())) end
+        go()
+      end}
+    if not shown then go() else vh.after(25000, go) end
   end
   local function take(o)                         -- off the list first: whatever happens then, it is not there twice
     if not at or at.order ~= o then return end
     drop(o)
-    close(true)
+    local driver = at.heard and H.cfg.people
+    close(driver and "word" or true)
     local back = 0
     for id, much in pairs(o.list) do
       local g = good[id]
@@ -121,7 +148,17 @@ return function(vh, H)
     if back > 0 then
       B.give(math.min(back, o.sum), {app = APP, free = true, text = "What did not fit into your bag"})
     else note("In your bag: " .. words(o.list)) end
+    if driver then word(o) end
   end
+  function L.order(no) for _, o in ipairs(st.orders) do if o.no == no then return o end end end
+  function L.undo(no)                            -- an older save: ordered after it
+    local o = L.order(no)
+    if not o then return end
+    if at and at.order == o then close(true) end
+    drop(o)
+  end
+  function L.nextNo() return st.no + 1 end
+  function L.passFor(days) if days then st.pass = (st.pass or 0) + days; save() end return (st.pass or 0) >= S.day() end
   local function here(a, place, radius)
     a.place = place
     a.prompt = vh.prompt{text = "Take your shopping", at = place, radius = radius, on_use = function() take(a.order) end}
@@ -163,7 +200,7 @@ return function(vh, H)
   end)
   function L.tick(now)
     local p = S.me()
-    local free = p and S.free() and not S.car(p)
+    local free = p and S.free() and not S.car(p) and not H.locked
     if at then
       local far = p and S.far(S.pos(p), at.place) or 0
       if far > (at.heard and 250 or 80) or now - at.since > 420000 then
@@ -195,8 +232,8 @@ return function(vh, H)
       if why then note("Your standing order was left out: " .. why) end
     end
   end
-  function L.loaded() close(false) end           -- the box is gone with the world before; it is packed again and costs nothing
-  function L.stop() close(false) end
+  function L.loaded() close(false) again() end   -- the box is gone with the world before; it is packed again and costs nothing
+  function L.stop() close(false); go() end
 
   -- ---------------------------------------------------------------- the app
   local function press(why) if why then note(why, "error") end end
@@ -206,7 +243,7 @@ return function(vh, H)
     local names = id == "bag" and goods() or {}
     local why = L.whyNot(id, list)
     local p = {title = shop.name, {kind = "head", text = "Basket", right = money(sum + way), sub = (count == 1 and "1 thing" or string.format("%d things", count)) .. (count > 0 and (way > 0 and ", " .. money(way) .. " of it for the delivery" or ", free delivery") or "")},
-      {kind = "button", text = "Order", why = why, confirm = "Order for " .. money(sum + way) .. "?", on = function()
+      {kind = "button", text = "Order it", why = why, confirm = "Order for " .. money(sum + way) .. "?", on = function()
         local no = L.buy(id, list)
         if no then return press(no) end
         st.last = {shop = id, list = copy(list)}
@@ -222,7 +259,7 @@ return function(vh, H)
     for _, row in ipairs(shop.goods) do
       local g = good[row[1]]
       if id == "kitchen" or names and names[g.hash] ~= nil then
-        add(p, {kind = "step", text = g.name, sub = money(priceOf(g)), right = tostring(list[g.id] or 0), on = function(by) basket[id][g.id] = H.clamp((basket[id][g.id] or 0) + (by == 0 and 1 or by), 0, 10) end})
+        add(p, {kind = "step", text = g.name, picture = g.hash or "good_" .. g.id, sub = money(priceOf(g)), right = tostring(list[g.id] or 0), on = function(by) basket[id][g.id] = H.clamp((basket[id][g.id] or 0) + (by == 0 and 1 or by), 0, 10) end})
       end
     end
     if id == "bag" and not names then add(p, {kind = "text", text = "The game's list of goods is still being read."}) end

@@ -7,6 +7,7 @@
 
 }  // namespace
 #include "events_core.h"
+#include "release_wait.h"
 #include "util/windows_help.h"
 namespace {
 
@@ -204,11 +205,21 @@ void tickArrival() {
     STREAMING::REQUEST_COLLISION_AT_COORD(a.at);
     const bool loaded = ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(a.who) != FALSE;
     if (!settled || (!loaded && age < 10000)) return;
-    if (!loaded) logLine("VINCO: saved positions: the ground there did not load in 10 s - you are let go anyway");
+    if (!loaded) logLine("VINCO: teleport: the ground there did not load in 10 s - you are let go anyway");
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(a.who, a.at, FALSE, FALSE, FALSE, 0.f);
     ENTITY::SET_ENTITY_HEADING(a.who, a.heading);  // radians
     ENTITY::SET_ENTITY_VELOCITY(a.who, vec(0.f, 0.f, 0.f));
     arrivalOver();
+}
+void travelTo(Entity who, Vector3 at, float heading) {
+    if (!who.valid()) return;
+    arrivalOver();
+    STREAMING::REQUEST_COLLISION_AT_COORD(at);
+    teleport(who, at);  // also remembers where you were
+    ENTITY::SET_ENTITY_HEADING(who, heading);  // radians
+    if (g_wish.you.throughWalls) return;
+    g_arrival = {who, at, heading, GetTickCount64()};
+    g_arrivalHold.hold(who, true);
 }
 void goToPosition(size_t i) {
     if (i >= g_positions.size()) return;
@@ -216,14 +227,7 @@ void goToPosition(size_t i) {
     if (g_tp.phase != 0) return notify("Saved positions: another teleport is still running");
     const Entity who = mover();
     if (!who.valid() || !ENTITY::DOES_ENTITY_EXIST(who)) return notify("Saved positions: you are not in the game yet");
-    arrivalOver();
-    STREAMING::REQUEST_COLLISION_AT_COORD(place.at);
-    teleport(who, place.at);  // also remembers where you were
-    ENTITY::SET_ENTITY_HEADING(who, place.heading);
-    if (!g_wish.you.throughWalls) {
-        g_arrival = {who, place.at, place.heading, GetTickCount64()};
-        g_arrivalHold.hold(who, true);
-    }
+    travelTo(who, place.at, place.heading);
     notify("Taking you to " + place.name);
 }
 
@@ -288,6 +292,10 @@ void buildLandmarksPage() {
 // ---------------------------------------------------------------------------
 int g_propPick = 0, g_propStep = 1, g_propSetPick = 0;
 std::vector<size_t> g_propIndex;        // into g_spawned: the props that still exist
+std::vector<Entity> g_propThing;        // the same props themselves: a place in g_spawned is another thing once that list has lost an entry
+// The prop of a line of the list, none when it is gone. Never through its place in g_spawned: after the list had moved, MOVE and DELETE
+// took the neighbour, which may be a car or a person.
+Entity propAt(size_t k) { return k < g_propThing.size() && ENTITY::DOES_ENTITY_EXIST(g_propThing[k]) ? g_propThing[k] : Entity{}; }
 std::vector<std::string> g_propSetNames;
 const float kPropMove[] = {0.05f, 0.25f, 1.0f, 5.0f};
 const float kPropTurn[] = {1.f, 5.f, 15.f, 45.f};
@@ -299,16 +307,13 @@ std::filesystem::path propSetFolder() { return menuFile(L"props"); }
 void readPropSetNames() {
     g_propSetNames.clear();
     std::error_code ec;
-    for (const auto& f : std::filesystem::directory_iterator(propSetFolder(), ec))
-        if (f.path().extension() == L".txt") g_propSetNames.push_back(f.path().stem().u8string());
+    for (std::filesystem::directory_iterator it(propSetFolder(), ec), end; !ec && it != end; it.increment(ec))  // a range-for throws when the step fails
+        if (it->path().extension() == L".txt") g_propSetNames.push_back(it->path().stem().u8string());
     std::sort(g_propSetNames.begin(), g_propSetNames.end());
 }
 
 Entity pickedProp() {
-    if (g_propPick < 0 || static_cast<size_t>(g_propPick) >= g_propIndex.size()) return Entity{};
-    const size_t i = g_propIndex[static_cast<size_t>(g_propPick)];
-    if (i >= g_spawned.size() || !ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e)) return Entity{};
-    return g_spawned[i].e;
+    return g_propPick < 0 ? Entity{} : propAt(static_cast<size_t>(g_propPick));
 }
 
 void propMove(float dx, float dy, float dz) {
@@ -341,26 +346,23 @@ void propLevel() {
 
 void propDelete(bool all) {
     int gone = 0;
-    for (size_t k = 0; k < g_propIndex.size(); ++k) {
+    for (size_t k = 0; k < g_propThing.size(); ++k) {
         if (!all && static_cast<int>(k) != g_propPick) continue;
-        const size_t i = g_propIndex[k];
-        if (i >= g_spawned.size() || !ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e)) continue;
-        gone += removeEntity(g_spawned[i].e);
+        if (const Entity e = propAt(k); e.valid()) gone += removeEntity(e);
     }
     notify("Prop editor: " + std::to_string(gone) + " prop(s) deleted");
     rebuildPropEditorPage();
 }
 
 void propSaveSet(std::string name) {
+    name = filecore::asFileName(std::move(name));  // what no file name of Windows may have, a device (CON, NUL), a dot at the end
     if (name.empty()) return notify("Prop set: a name is needed");
-    for (char& c : name)
-        if (strchr("\\/:*?\"<>", c)) c = '_';
     std::string text = "# VINCO prop set: 0xMODEL x y z pitch roll yaw (degrees)\n";
     int n = 0;
     char b[160];
-    for (size_t i : g_propIndex) {
-        if (i >= g_spawned.size() || !ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e)) continue;
-        const Entity e = g_spawned[i].e;
+    for (size_t k = 0; k < g_propThing.size(); ++k) {
+        const Entity e = propAt(k);
+        if (!e.valid()) continue;
         const Vector3 p = ENTITY::GET_ENTITY_COORDS(e, FALSE), r = ENTITY::GET_ENTITY_ROTATION(e, 2);
         snprintf(b, sizeof(b), "0x%016llX %.3f %.3f %.3f %.2f %.2f %.2f\n",
                  static_cast<unsigned long long>(ENTITY::GET_ENTITY_MODEL(e)), p.x, p.y, p.z, r.x / kDegToRad,
@@ -388,6 +390,8 @@ void propLoadSet() {
         unsigned long long key = 0;
         float x, y, z, pitch, roll, yaw;
         if (sscanf(line.c_str(), "%llx %f %f %f %f %f %f", &key, &x, &y, &z, &pitch, &roll, &yaw) != 7 || !key) continue;
+        // A set is a text file anybody can write or pass on: "nan" and "inf" are numbers for sscanf, and no place for the game.
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(pitch) || !std::isfinite(roll) || !std::isfinite(yaw)) continue;
         Object o{};
         if (!spawnObject(key, vec(x, y, z), &o) || !o.valid()) { ++failed; continue; }
         rememberSpawn(o, "object", key);
@@ -400,11 +404,11 @@ void propLoadSet() {
 }
 
 void rebuildPropEditorPage() {
-    g_propIndex.clear();
+    g_propIndex.clear(), g_propThing.clear();
     std::vector<std::string> props;
     for (size_t i = 0; i < g_spawned.size(); ++i) {
         if (g_spawned[i].what != "object" || !ENTITY::DOES_ENTITY_EXIST(g_spawned[i].e)) continue;
-        g_propIndex.push_back(i);
+        g_propIndex.push_back(i), g_propThing.push_back(g_spawned[i].e);
         char b[64];
         snprintf(b, sizeof(b), "Prop %zu (%016llX)", g_propIndex.size(),
                  static_cast<unsigned long long>(ENTITY::GET_ENTITY_MODEL(g_spawned[i].e)));
@@ -464,10 +468,12 @@ int g_carForget = 0;
 int g_carPick = 0;  // 2026-12-20: "Saved car" for Spawn and get in / Update it with the car I'm in
 void rebuildSavedCarsPage();
 
+constexpr size_t kMostCars = 500;
 bool readCars() {  // false: another program holds the file, so nobody knows the cars in it
     return g_carsFile.readNamed(menuFile(L"VINCO_Cars.txt"), [](std::string_view line) {
         const auto f = textcore::splitTabs(line, '|');
-        if (f.size() != 3 || g_cars.size() >= 500) return;
+        if (f.size() != 3) return;
+        if (g_cars.size() >= kMostCars) return g_carsFile.leftOut();  // more cars than the list takes: the file is not written short
         SavedCar c{cleanTypedName(textcore::nameAtStart(f[0])), std::strtoull(f[1].c_str(), nullptr, 16), {}};
         if (!c.model) return;
         for (const auto& id : splitTabs(f[2], ','))
@@ -476,6 +482,9 @@ bool readCars() {  // false: another program holds the file, so nobody knows the
     });
 }
 const char* const kCarsHeld = "Saved cars: VINCO_Cars.txt is in use by another program, so nothing is changed";
+const char* const kCarsCut = "Saved cars: VINCO_Cars.txt holds more than 500 cars, so nothing is changed. Take lines out of the file first";
+const char* const kCarsFull = "Saved cars: 500 is the most - forget one first";
+const char* carsNotWritten() { return g_carsFile.cut() ? kCarsCut : "Saved cars: writing failed"; }
 
 bool writeCars() {
     std::string text = "# VINCO saved cars: name|0xMODEL|part ids (hex, comma separated)\n";
@@ -492,6 +501,11 @@ bool writeCars() {
     return g_carsFile.write(menuFile(L"VINCO_Cars.txt"), text);
 }
 
+// This one is the saved car, as long as it looks like it: for its picture.
+void linkSavedCar(const Vehicle& v, const SavedCar& c) {
+    if (const uint64_t look = vhcarpics::savedLook(c.model, c.parts)) vhcarpics::link(v, vinco::carpics::savedCar(c.model, c.parts), look);
+}
+
 void saveCarHere(std::string name) {
     const Vehicle v = myVehicle();
     if (!v.valid()) return notify("Saved cars: sit in the car first");
@@ -500,9 +514,12 @@ void saveCarHere(std::string name) {
     if (n < 0) return notify("Saved cars: the part list is not readable (VINCOHook log says why)");
     parts.resize(static_cast<size_t>(std::min(n, 4096)));
     if (!readCars()) return notify(kCarsHeld);
+    if (g_carsFile.cut()) return notify(kCarsCut);
+    if (g_cars.size() >= kMostCars) return notify(kCarsFull);  // the next start would read 500 of them and write the others away
     if (name.empty()) name = "Car " + std::to_string(g_cars.size() + 1);
     g_cars.push_back({name, ENTITY::GET_ENTITY_MODEL(v), std::move(parts)});
-    notify(writeCars() ? "Saved car " + name + " (" + std::to_string(n) + " parts)" : std::string("Saved cars: writing failed"));
+    linkSavedCar(v, g_cars.back());
+    notify(writeCars() ? "Saved car " + name + " (" + std::to_string(n) + " parts)" : std::string(carsNotWritten()));
     rebuildSavedCarsPage();
 }
 
@@ -513,6 +530,7 @@ size_t savedCarCount() {
 }
 std::string savedCarName(size_t i) { return i < g_cars.size() ? g_cars[i].name : std::string(); }
 uint64_t savedCarModel(size_t i) { return i < g_cars.size() ? g_cars[i].model : 0; }
+vinco::carpics::Owner savedCarOwner(size_t i) { return i < g_cars.size() ? vinco::carpics::savedCar(g_cars[i].model, g_cars[i].parts) : 0; }
 size_t savedCarParts(size_t i) { return i < g_cars.size() ? g_cars[i].parts.size() : 0; }
 
 void spawnSavedCar(size_t i) {
@@ -524,6 +542,7 @@ void spawnSavedCar(size_t i) {
     if (!spawnVehicle(c.model, at, ENTITY::GET_ENTITY_HEADING(me()), &v) || !v.valid())
         return notify("Saved cars: the game refused " + c.name + " (model missing? VINCOHook log says why)");
     rememberSpawn(v, "vehicle", c.model);
+    vhdown::setDown(v, "vehicle", c.model, ENTITY::GET_ENTITY_COORDS(me(), FALSE));  // before you are put at its wheel
     seatIfAsked(v, c.name.c_str());
     std::vector<uint32_t> has(4096);
     const int n = getVehicleParts(v, has.data(), static_cast<int>(has.size()));
@@ -532,6 +551,7 @@ void spawnSavedCar(size_t i) {
         if (std::find(c.parts.begin(), c.parts.end(), has[static_cast<size_t>(k)]) == c.parts.end())
             removed += removeVehiclePart(v, has[static_cast<size_t>(k)]) ? 1 : 0;
     for (uint32_t id : c.parts) missing += addVehiclePart(v, id) ? 0 : 1;
+    linkSavedCar(v, c);
     char b[160];
     snprintf(b, sizeof(b), "VINCO: saved car %s: %zu parts, %d of the model's own removed, %d not taken", c.name.c_str(),
              c.parts.size(), removed, missing);
@@ -548,9 +568,16 @@ void updateSavedCar(size_t i) {
     const int n = getVehicleParts(v, parts.data(), static_cast<int>(parts.size()));
     if (n < 0) return notify("Saved cars: the part list is not readable (VINCOHook log says why)");
     parts.resize(static_cast<size_t>(std::min(n, 4096)));
+    if (g_carsFile.cut()) return notify(kCarsCut);
+    const auto before = savedCarOwner(i);
     g_cars[i].model = ENTITY::GET_ENTITY_MODEL(v);
     g_cars[i].parts = std::move(parts);
-    notify(writeCars() ? "Updated " + g_cars[i].name + " (" + std::to_string(n) + " parts)" : std::string("Saved cars: writing failed"));
+    if (before != savedCarOwner(i)) {
+        const bool twin = std::any_of(g_cars.begin(), g_cars.end(), [before](const SavedCar& c) { return vinco::carpics::savedCar(c.model, c.parts) == before; });
+        if (!twin) vhcarpics::changed(before, savedCarOwner(i), g_cars[i].model, vhcarpics::savedLook(g_cars[i].model, g_cars[i].parts));  // else the picture is the other one's too
+    }
+    linkSavedCar(v, g_cars[i]);
+    notify(writeCars() ? "Updated " + g_cars[i].name + " (" + std::to_string(n) + " parts)" : std::string(carsNotWritten()));
     rebuildSavedCarsPage();
 }
 
@@ -606,9 +633,12 @@ void rebuildSavedCarsPage() {
         items.push_back(oneOf("Car to forget", &g_carForget, names));
         items.push_back(confirmed(buttonFor("Forget the car", [] {
             if (g_carForget < 0 || static_cast<size_t>(g_carForget) >= g_cars.size()) return;
+            if (g_carsFile.cut()) return notify(kCarsCut);
             const std::string name = g_cars[static_cast<size_t>(g_carForget)].name;
+            const auto owner = savedCarOwner(static_cast<size_t>(g_carForget));
             g_cars.erase(g_cars.begin() + g_carForget);
-            notify(writeCars() ? "Forgot " + name : std::string("Saved cars: writing failed"));
+            vhcarpics::forgotten(owner);
+            notify(writeCars() ? "Forgot " + name : std::string(carsNotWritten()));
             rebuildSavedCarsPage();
         }), "Forget the selected saved car?", true));
     }
@@ -619,8 +649,10 @@ void rebuildSavedCarsPage() {
 // Give weapon, the game's way: VI_GIVE_ITEM_TO_PED_ASYNC as the game's own weapon cheats call it, with the WEAPONSPEC_*
 // keys of our list of weapons (weaponlist.h). Seen working in the game.
 // ---------------------------------------------------------------------------
+namespace vhsaves { bool may(const char* what, std::string* why); }  // save_pages.inc
 int giveWeaponsGame(const vinco::arms::Weapons& list) {  // how many the game took
     int ok = 0;
+    if (std::string why; !vhsaves::may("The weapons you own.", &why)) return notify(why), 0;
     for (const vinco::arms::Weapon* w : list) ok += giveWeapon(me(), w->item) ? 1 : 0;
     return ok;
 }
@@ -684,40 +716,30 @@ void buildWeaponGivePage() {
 // Enter and Backspace. Keys page: pick a row, press the new key (Delete clears it, Esc keeps the old one).
 // VINCO_Keys.ini beside the menu: name=virtual key code.
 // ---------------------------------------------------------------------------
-struct MenuKeyInfo { Act key; const char* name; const char* primary; int def; };
-const MenuKeyInfo kMenuKeys[] = {
-    // B by default (2026-12-19): for keyboards without F keys or with F keys behind Fn. Free in VODKA's default bindings
-// and in the GTA PC style layout for Larp (M is the map there, P the pause menu), on every keyboard layout in the same
-// place, away from W A S D, R, F and G. Typing into a search or a name never opens or closes the menu (handled first).
-    {actMenu, "Open / close menu", "F4", 'B'},  // asked for in issue #2: F4 always works, the second key too
-    {actUp, "Up", "Num 8", VK_UP},           {actDown, "Down", "Num 2", VK_DOWN},
-    {actLeft, "Left", "Num 4", VK_LEFT},     {actRight, "Right", "Num 6", VK_RIGHT},
-    {actChoose, "Select", "Num 5", VK_RETURN}, {actBack, "Back", "Num 0 / Esc", VK_BACK},
-    {actGroupBefore, "Previous group", "Page Up", 0}, {actGroupAfter, "Next group", "Page Down", 0},
-    {actPageBefore, "Previous page", "Num 7", 0}, {actPageAfter, "Next page", "Num 9", 0},
-    {actNextPart, "Next control in a row", "Num .", 0}, {actLauncher, "Catalogues", "Num *", 0}, {actSearch, "Search", "Num /", 0},
-    {actPin, "Pin a row to Home", "Num +", 0},  // menu redesign 2026-12-19
-};
+using vhmenukeys::kMenuKeys;
 void rebuildKeysPage();
 
 std::string vkName(int vk) { return winhelp::vkName(vk); }
+namespace vhkeys { std::string takenBy(int vk, bool always); }  // row_keys.inc
 // The key a press is refused for, or "" when VK may be a second key.
 std::string secondKeyRefusal(Act k, int vk) {
-    if (vk == VK_F4) return "F4 opens the menu";
+    if (vk == VK_F4 && k != actOpen && k != actMenu) return "F4 opens the menu";
     if (vk == VK_INSERT) return "Insert reloads the plugins";
     if (vk >= VK_F5 && vk <= VK_F10) return "F5-F10 are larp's keys";
     if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON) return "mouse buttons are the menu's mouse";
-    if (keyOfPrimary(static_cast<DWORD>(vk)) != actNone) return "it is already a menu key";
+    if (vk != VK_F4 && keyOfPrimary(static_cast<DWORD>(vk)) != actNone) return "it is already a menu key";
     for (int i = 0; i < actCount; ++i)
         if (i != k && g_secondKey[i] == vk) return "it is already the second key of another menu key";
+    if (const std::string row = vhkeys::takenBy(vk, k == actOpen || k == actMenu); !row.empty()) return "it is already the key of " + row;
     return "";
 }
 
 KeptFile g_secondKeysFile;
 bool g_keysPageBehind = false;
 bool writeSecondKeys() {  // false: the player was told
+    vhmenukeys::keepOneOpen(g_secondKey[actOpen], g_secondKey[actMenu]);
     std::string text = "# VINCO second menu keys: name=virtual key code (0 = none)\n";
-    for (const auto& m : kMenuKeys) text += std::string(m.name) + "=" + std::to_string(g_secondKey[m.key]) + "\n";
+    for (const auto& m : kMenuKeys) text += std::string(m.name) + "=" + std::to_string(g_secondKey[m.does]) + "\n";
     if (g_secondKeysFile.write(menuFile(L"VINCO_Keys.ini"), text)) return true;
     notify("Keys: VINCO_Keys.ini could not be written");
     return false;
@@ -726,14 +748,16 @@ bool writeSecondKeys() {  // false: the player was told
 bool readSecondKeys() {  // false: another program holds the file; the usual keys work until it can be read
     static bool set = false;
     if (!std::exchange(set, true))
-        for (const auto& m : kMenuKeys) g_secondKey[m.key] = m.def;
-    return g_secondKeysFile.read(menuFile(L"VINCO_Keys.ini"), [](std::string_view line) {
+        for (const auto& m : kMenuKeys) g_secondKey[m.does] = m.usual;
+    const bool read = g_secondKeysFile.read(menuFile(L"VINCO_Keys.ini"), [](std::string_view line) {
         const size_t eq = line.find('=');
         if (eq == std::string_view::npos) return;
         const int vk = std::atoi(std::string(line.substr(eq + 1)).c_str());
         for (const auto& m : kMenuKeys)
-            if (line.substr(0, eq) == m.name && vk >= 0 && vk < 256) g_secondKey[m.key] = vk;
+            if (line.substr(0, eq) == m.name && vk >= 0 && vk < 256) g_secondKey[m.does] = vk;
     });
+    vhmenukeys::keepOneOpen(g_secondKey[actOpen], g_secondKey[actMenu]);
+    return read;
 }
 bool mayChangeSecondKeys() {  // false: the player was told; a change now would take away the keys in the file
     if (readSecondKeys()) return true;
@@ -779,23 +803,25 @@ void rebuildKeysPage() {
     vhkeys::page(items);
     items.push_back(headline("Second key of each menu key"));
     for (const auto& m : kMenuKeys) {
-        const Act k = m.key;
-        items.push_back(buttonFor(std::string(m.name) + ":  " + m.primary + "  /  " + vkName(g_secondKey[k]), [k] {
+        const Act k = m.does;
+        items.push_back(buttonFor(std::string(m.name) + ":  " + (*m.primary ? std::string(m.primary) + "  /  " : std::string()) + vkName(g_secondKey[k]), [k] {
             g_keyCaptureFor = k;
             g_keyCaptureGot = -1;
             notify("Press the new key (Delete: none, Esc: keep)");
-        }).explain(k == actMenu
-                ? "Select, then press a key that opens and closes the menu too, also while it is closed; F4 keeps working. "
+        }).explain(k == actOpen
+                ? "Select, then press the key that opens and closes the menu, F4 at first. One of the two keys always stays. The same keys are refused as for the others. Saved in VINCO_Keys.ini, works at once."
+                : k == actMenu
+                ? "Select, then press a key that opens and closes the menu too, also while it is closed; the first key keeps working. "
                   "Default B, for keyboards without F keys (Delete sets none, Reset puts B back). "
                   "Pick a key that neither the game nor your layer uses (on VODKA and Larp for example F1 or F2; VIctory "
-                  "uses F1-F3). F4, Insert, F5-F10 (VODKA, larp), mouse buttons and keys already in use are refused. Saved in "
+                  "uses F1-F3). Insert, F5-F10 (VODKA, larp), mouse buttons and keys already in use are refused. Saved in "
                   "VINCO_Keys.ini, works at once."
                 : "Select, then press the key that should do this too. F4, Insert, F5-F10 (VODKA, larp), mouse buttons and keys "
                   "already in use are refused. Saved in VINCO_Keys.ini."));
     }
     items.push_back(confirmed(buttonFor("Reset second keys", [] {
         if (!mayChangeSecondKeys()) return;
-        for (const auto& m : kMenuKeys) g_secondKey[m.key] = m.def;
+        for (const auto& m : kMenuKeys) g_secondKey[m.does] = m.usual;
         const bool saved = writeSecondKeys();
         rebuildKeysPage();
         if (saved) notify("Keys: B, arrows, Enter and Backspace again");
@@ -829,8 +855,8 @@ void tickSettingsWatch() {
 // About: versions, game build, layer, log path; Copy for bug report puts them on the clipboard.
 // ---------------------------------------------------------------------------
 std::string layerName() {
-    std::string name = vhfolders::programFile().filename().u8string();
-    if (GetModuleHandleW(L"SDL3.dll")) name += " (SDL 3: VODKA, larp or a fork)";
+    std::string name = vhlayers::text();
+    if (GetModuleHandleW(L"SDL3.dll")) name += ", SDL 3";
     return name;
 }
 
@@ -848,6 +874,7 @@ const vhcompat::NativeReport& nativeReport() {
         for (size_t i = 0; i < rep.missing.size() && i < 12; ++i) line += (i ? ", " : "; missing: ") + rep.missing[i];
         if (rep.missing.size() > 12) line += " and " + std::to_string(rep.missing.size() - 12) + " more";
         logLine(line.c_str());
+        logLine(("VINCO: layer: " + vhlayers::text() + ", " + std::to_string(vhlayers::saveRoots().size()) + " data folder(s) found").c_str());
         return rep;
     }();
     return r;
@@ -880,15 +907,16 @@ std::string hookLine() {
 }
 std::string lastCrash() { return textOf(getLastCrashReport); }
 }  // namespace vhdiag
-void vhCrumb(const std::string& what) { setBreadcrumb(what.c_str()); }
+std::string g_crumb;  // what you did last
+void vhCrumb(const std::string& what) { setBreadcrumb((g_crumb = what).c_str()); }
 
 // Privacy: only the log's file name goes into the text (no Windows user folder), because users paste it publicly.
 std::string aboutText() {
     const uint32_t hook = getHookVersion();
     char b[512];
     snprintf(b, sizeof(b),
-             "VINCO %s, build %s %s\nVINCOHook %u.%u.%u\nGame build %u%s\nLayer: %s\nLog: %s",
-             vhcompat::kVersion, __DATE__, __TIME__, (hook >> 16) & 0xFF, (hook >> 8) & 0xFF, hook & 0xFF, getGameVersion(),
+             "VINCO %s, build %08lX\nVINCOHook %u.%u.%u\nGame build %u%s\nLayer: %s\nLog: %s",
+             vhcompat::kVersion, vhbuild::number(), (hook >> 16) & 0xFF, (hook >> 8) & 0xFF, hook & 0xFF, getGameVersion(),
              vhcompat::known() ? " (Xbox Series 1.0.2.1, supported)" : " (not supported)", layerName().c_str(),
              ("<mods folder>\\VINCO\\logs\\" + runLogPath("VINCOHook").filename().u8string()).c_str());
     // 0.8.2: the compatibility layer, the native check, the hook register and the last crash in one place
@@ -900,7 +928,8 @@ std::string aboutText() {
     if (!nat.missing.empty()) s += nat.missing.size() > 6 ? ", ...)" : ")";
     s += "\n" + vhdiag::hookLine();
     const std::string crash = vhdiag::lastCrash();
-    s += "\nLast crash report: " + (crash.empty() ? std::string("none") : crash.substr(6, crash.find('\n') - 6));
+    // Its first line without the six letters in front. A report that was cut off while the game went down may be shorter: substr would throw.
+    s += "\nLast crash report: " + (crash.empty() ? std::string("none") : crash.size() <= 6 ? crash : crash.substr(6, crash.find('\n', 6) - 6));
     return s;
 }
 
@@ -938,6 +967,10 @@ std::string fetch(std::string* why) {
     Handle session{WinHttpOpen(L"VINCO-update-check", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
     if (!session.h) return *why = "no internet library", std::string();
     WinHttpSetTimeouts(session.h, kWord, kWord, kWord, kAnswer);
+    // TLS 1.2 or 1.3, nothing older: an older Windows 10 still offers 1.0 and 1.1, which a network in between can push a connection down to.
+    // A Windows that does not know 1.3 keeps 1.2; one that refuses both keeps what it had, and the certificate is checked all the same.
+    for (DWORD tls : {0x00000800ul | 0x00002000ul, 0x00000800ul})  // WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | _TLS1_3, then 1.2 alone
+        if (WinHttpSetOption(session.h, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls, sizeof tls)) break;
     Handle connection{WinHttpConnect(session.h, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0)};
     if (!connection.h) return failed(), std::string();
     // The request lies in g_request from the start: the end of the menu takes it out and closes it. Whoever takes it out closes it.
@@ -948,8 +981,12 @@ std::string fetch(std::string* why) {
                                                  WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
     if (!request) return failed(), std::string();
     g_request = request;
-    DWORD off = WINHTTP_DISABLE_COOKIES;
-    WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off));
+    // No cookies, and no signing in: without the second one Windows answers a proxy or a server that asks for it with the name and the
+    // password hash of the Windows account, by itself. A network that is not the player's own (a hotel, a hostile WPAD) can ask. And a
+    // redirection never leaves https. A request that cannot be limited like this is not sent, as with the test reports.
+    DWORD off = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION, redirect = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
+    if (!WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off)) || !WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &redirect, sizeof(redirect)))
+        return failed(), std::string();
     if (!WinHttpSendRequest(request, L"Accept: application/vnd.github+json", static_cast<DWORD>(-1), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
         !WinHttpReceiveResponse(request, nullptr))
         return failed(), std::string();
@@ -1090,6 +1127,7 @@ void buildAboutPage() {
 // ---------------------------------------------------------------------------
 std::string g_luaOpenFolder;  // vh.open_page asked for a page (tickLua opens it)
 size_t g_luaOpenPage = 0;
+bool g_luaOpenWardrobe = false;  // vh.open_wardrobe
 std::map<uint64_t, std::pair<std::string, lh::ModelKind>> g_luaModelByKey;
 std::map<std::string, std::pair<uint64_t, lh::ModelKind>> g_luaModelByName;
 
@@ -1117,10 +1155,21 @@ struct LuaMarker {
     uint32_t modifier = 0;  // the colour modifier on it (taken off before another goes on)
     Vector3 at{};           // where it was put, and its icon: for our own minimap (minimap_marks.inc)
     uint32_t icon = 0;
+    bool own = false;       // the player marked it: it waits at the edge of our own minimap
 };
 std::vector<LuaMarker> g_luaMarkers;
 constexpr uint64_t kSetBlipCoords = 0x1DC2B631B0098B0Aull, kBlipLabel = 0xDDBB343E2839E45Eull;
 
+uint64_t folderBytes(const std::filesystem::path& dir, size_t* files);
+namespace vhsaves {  // save_pages.inc
+bool may(const char* what, std::string* why);
+bool payLater(int64_t amount, bool account, uint32_t ticket, std::string* why);
+void bookedNow(uint32_t ticket, int64_t came);
+int64_t gameMinute();
+bool nativeMay(uint64_t id, const uint64_t* cells, int count);
+bool rowMay(const MenuRow& row, std::string* why);
+std::string stateForMods();
+}
 #include "forward/L-F.inc"
 
 void tickLuaMarkers() {
@@ -1132,8 +1181,8 @@ void tickLuaMarkers() {
 
 // What Lua mods are done with (vh.release, 2026-12-21): people and cars they spawned. Deleted when nobody looks: beyond
 // 70 m and off the screen, beyond 250 m in any case, after four minutes as soon as it is off the screen and 15 m away.
-struct LuaReleased { Entity e; ULONGLONG at; };
-std::vector<LuaReleased> g_luaReleased;
+// Who waits and who goes is release_wait.h: nothing is dropped from the list, and not more than six are removed in one frame.
+vhrelease::Waiting<Entity> g_luaReleased;
 void tickLuaReleased() {
     static ULONGLONG next = 0;
     const ULONGLONG now = GetTickCount64();
@@ -1143,21 +1192,15 @@ void tickLuaReleased() {
     if (!p.valid()) return;
     const Vector3 mine = ENTITY::GET_ENTITY_COORDS(p, FALSE);
     const Vehicle car = myVehicle();
-    for (size_t i = 0; i < g_luaReleased.size();) {
-        const Entity e = g_luaReleased[i].e;
-        const bool there = ENTITY::DOES_ENTITY_EXIST(e) != FALSE;
-        bool done = !there || (car.valid() && car == e);  // gone, or the player's car now
-        if (!done) {
-            const float d = distanceBetween(mine, ENTITY::GET_ENTITY_COORDS(e, FALSE));
-            const bool seen = ENTITY::IS_ENTITY_ON_SCREEN(e) != FALSE;
-            if (d > 250.f || (!seen && (d > 70.f || (d > 15.f && now - g_luaReleased[i].at > 240000)))) {
-                removeEntity(e);
-                done = true;
-            }
-        }
-        if (done) g_luaReleased.erase(g_luaReleased.begin() + static_cast<std::ptrdiff_t>(i));
-        else ++i;
-    }
+    const bool more = g_luaReleased.pass(
+        [&](const vhrelease::Waiting<Entity>::One& one) {
+            if (ENTITY::DOES_ENTITY_EXIST(one.e) == FALSE || (car.valid() && car == one.e)) return vhrelease::Look::forget;  // gone, or the player's car now
+            if (one.now) return vhrelease::Look::remove;  // more than 256 waited
+            const float d = distanceBetween(mine, ENTITY::GET_ENTITY_COORDS(one.e, FALSE));
+            return vhrelease::goes(d, ENTITY::IS_ENTITY_ON_SCREEN(one.e) != FALSE, now - one.since) ? vhrelease::Look::remove : vhrelease::Look::stays;
+        },
+        [](const Entity& e) { removeEntity(e); });
+    if (more) next = now;  // the rest with the next frame
 }
 
 // Real doors (2026-12-22): the list is menu/doors_core.h. Only ids that were read from it get to the
@@ -1182,12 +1225,13 @@ bool doorsAround(Vector3 at, float radius, std::vector<vhdoors::Door>* out) {
     for (vhdoors::Door& d : *out) g_doorsRead[d.id] = d.flags, d.ours = g_doorsChanged.count(d.id) != 0;
     return ok;
 }
-bool doorLockOf(uint64_t id, bool locked, std::string* why) {
+// any: a door the game never opens by itself, or one without a lock, is asked all the same (vh.door_lock, 2026-12-25).
+bool doorLockOf(uint64_t id, bool locked, std::string* why, bool any = false) {
     const auto f = g_doorsRead.find(id);
     vhdoors::Door d;
     d.ours = g_doorsChanged.count(id) != 0;
     if (f != g_doorsRead.end()) d.flags = f->second;
-    if (!vhgs::ready() || (f == g_doorsRead.end() && !d.ours) || !d.lockable()) return *why = f == g_doorsRead.end() ? "no door from the list" : "this door has no lock", false;
+    if (!vhgs::ready() || (f == g_doorsRead.end() && !d.ours) || (!any && !d.lockable())) return *why = f == g_doorsRead.end() ? "no door from the list" : "this door has no lock", false;
     vh::invoke<void>(0x395269F19E3F424Eull, id, TRUE, 1, locked ? 1 : 0, 0);  // ask for its flags: 1 = locked
     g_doorsChanged.insert(id);
     char b[96];
@@ -1195,32 +1239,140 @@ bool doorLockOf(uint64_t id, bool locked, std::string* why) {
     logLine(b);
     return *why = "asked", true;
 }
+// Places (2026-12-25): the list is menu/places_core.h. The story can shut a place although its doors have no lock; that is one bit, and the
+// game has a function of its own for it. Only ids that were read from the list get to it. The list is read whole once a minute at most.
+vhplaces::Book g_places;
+std::set<uint32_t> g_placesRead;
+bool placesAround(Vector3 at, float radius, std::vector<vhplaces::Place>* out) {
+    if (!vhgs::ready()) return false;
+    const auto rd = [](uint64_t address, auto& v) { return address >= 0x10000 && vhgs::rd(address, v); };
+    static ULONGLONG learnt = 0;
+    static int told = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (learnt == 0 || now - learnt > (g_places.stale() ? 2000u : 60000u)) {
+        learnt = now;
+        const bool ok = g_places.learn(vhgs::at(0), rd);
+        if (told < 3 || !ok) {
+            char b[160];
+            if (ok) snprintf(b, sizeof(b), "VINCO: places: %zu in the list, read in %llu ms", g_places.size(), static_cast<unsigned long long>(GetTickCount64() - now));
+            else snprintf(b, sizeof(b), "VINCO: places: the list is not where it should be, places stay as they are");
+            if (told < 6) logLine(b);
+            ++told;
+        }
+    }
+    if (!g_places.ready()) return false;
+    g_places.around(vhgs::at(0), rd, at.x, at.y, at.z, radius, out);
+    for (const vhplaces::Place& p : *out) g_placesRead.insert(p.id);
+    return true;
+}
+bool placeOpenOf(uint32_t id, bool open, std::string* why) {
+    if (!vhgs::ready() || g_placesRead.count(id) == 0) return *why = "no place from the list", false;
+    vh::invoke<void>(0x4FE6BB85FEA33ED6ull, id, open ? 0 : 1);  // its own switch for the bit "shut"
+    char b[96];
+    snprintf(b, sizeof(b), "VINCO: places: %08X %s", id, open ? "opened" : "shut");
+    logLine(b);
+    return *why = "asked", true;
+}
 std::string g_luaDraws;                                 // the mod, or the part of a bundle, that draws right now
 std::vector<std::pair<std::string, int>> g_luaDrawAs;  // vh.draw_as: part, kind, for this frame
+namespace vhmap { bool windowSize(float& w, float& h); bool drawable(); bool placesSet(const std::string& key, std::vector<vhmapplaces::Place> list); }  // map_names.inc, map_places.inc
+#include "mod_uniform.h"
 struct VincoLuaGame : lh::Game {
     bool release(Entity e) override {
         if (!e.valid()) return false;
-        if (g_luaReleased.size() < 256) g_luaReleased.push_back({e, GetTickCount64()});
+        g_luaReleased.add(e, GetTickCount64());
+        return true;
+    }
+    void tidy() override { g_luaReleased.hurry(); }
+    bool takeBack(Entity e) override {  // vh.take_back: it waits no more, if it is still there
+        return g_luaReleased.take([&e](const Entity& one) { return one == e; }) && ENTITY::DOES_ENTITY_EXIST(e) != FALSE;
+    }
+    // vh.adopt and giving back (2026-12-26; in testing: not seen in the game). Taking over is the call the menu makes for what it spawns
+    // (rememberSpawn) and for a bodyguard from the street, giving back the one a bodyguard is let go with (people.guards.cpp). The log
+    // line says what the game answered about it before and after: that is what a run in the game has to show.
+    std::string adopt(Entity e) override {
+        if (!e.valid() || ENTITY::DOES_ENTITY_EXIST(e) == FALSE) return "gone";
+        if (e == me()) return "you";
+        const bool person = ENTITY::IS_ENTITY_A_PED(e) != FALSE;
+        if (person && (e == otherCharacter() || PED::IS_PED_A_PLAYER(e))) return "story";
+        if (ENTITY::IS_ENTITY_A_MISSION_ENTITY(e)) return "mission";  // a script of the game holds it, or the menu itself
+        if (person && vhgs::storyPerson(e)) return "story";
+        if (!person && ENTITY::IS_ENTITY_A_VEHICLE(e))
+            for (int seat = -1, seats = std::clamp(VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(e), 0, 32); seat < seats; ++seat) {
+                const Ped inside = VEHICLE::GET_PED_IN_VEHICLE_SEAT(e, seat);
+                if (inside.valid() && !(inside == me()) && (inside == otherCharacter() || (vhgs::storyPerson(inside) && !::modOwns(inside) && !isGuard(inside)))) return "story";  // a script holds a mod's people and your guards, too
+            }
+        ENTITY::SET_ENTITY_AS_MISSION_ENTITY(e, TRUE, TRUE);
+        const bool held = ENTITY::IS_ENTITY_A_MISSION_ENTITY(e) != FALSE;
+        logLine((std::string("VINCO: adopt: ") + (person ? "somebody" : "something") + " taken over for a mod: held by a script 0 before, " + (held ? "1" : "0") + " after").c_str());
+        return held ? "" : "refused";
+    }
+    bool giveBack(Entity e, bool forgotten) override {
+        if (!e.valid() || ENTITY::DOES_ENTITY_EXIST(e) == FALSE) return false;
+        const bool person = ENTITY::IS_ENTITY_A_PED(e) != FALSE;
+        if (forgotten && person && alivePed(e)) {  // the mod did not let them go itself: back to their own life, as the talk menu does it
+            PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(e, FALSE);
+            PED::SET_PED_KEEP_TASK(e, FALSE);
+            if (!PED::IS_PED_IN_ANY_VEHICLE(e, FALSE, FALSE, FALSE)) TASK::CLEAR_PED_TASKS(e, FALSE, FALSE), TASK::TASK_WANDER_STANDARD(e, 10.f, 10);
+        }
+        Entity ref = e;
+        ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&ref));
+        const bool held = ENTITY::DOES_ENTITY_EXIST(e) && ENTITY::IS_ENTITY_A_MISSION_ENTITY(e);
+        logLine((std::string("VINCO: adopt: ") + (person ? "somebody" : "something") + " given back to the game" + (forgotten ? " for a mod that ended" : "") +
+                 ": held by a script " + (held ? "1" : "0") + " after").c_str());
         return true;
     }
 #include "forward/L-F.game.inc"
     void notify(const std::string& t) override { ::notify(t); }
+    void notifyFrom(const std::string& folder, const std::string& t) override {  // vh.notify of a mod: it can be read again on the phone, as vh.note
+        if (t.empty()) return;
+        vhnote::Note n;
+        n.text = t;
+        vhphoneui::remember(vhphoneui::clockText(), n);
+        ::notifyFrom(folder, t);
+    }
+    void enters(const std::string& folder) override { setBreadcrumb(("Lua mod " + folder).c_str()); }  // only during the search for the mod that crashes the game
     bool note(const vhnote::Note& n) override {
         const std::string line = (n.title.empty() ? "" : n.title + ": ") + n.text + (n.amount.empty() ? "" : "  " + n.amount);
         logLine(("VINCO: " + line).c_str());
         rememberActivity(line);
-        vhpanels::push(n);
+        vhphoneui::remember(vhphoneui::clockText(), n);
+        vhpanels::push(n);  // whether it stands on the screen or is only kept is decided there (notes_rules.h); the list above has it either way
+        return true;
+    }
+    bool phoneTold(const std::string& folder, const vhnote::Note& n) override {  // the one place where that goes to the phone
+        if (!vhphoneui::told(folder, n)) return false;
+        const std::string line = (n.title.empty() ? "" : n.title + ": ") + n.text + (n.amount.empty() ? "" : "  " + n.amount);
+        logLine(("VINCO: on the phone: " + line).c_str());
+        vhphoneui::remember(vhphoneui::clockText(), n);
+        rememberActivity(line);
         return true;
     }
     void taskLine(const vhnote::TaskLine& t) override { vhpanels::g_notes.task(t); }
     void taskEnd(const std::string& key) override { vhpanels::g_notes.taskEnd(key); }
-    int ask(vhnote::Ask a, Entity ped) override { return vhpanels::ask(std::move(a), ped); }
+    int ask(vhnote::Ask a, Entity ped) override {
+        a.unasked = vhpanels::g_byPlayer <= 0;  // not the answer to a key, a row or a click: it must not be answered by accident (notes_rules.h)
+        if (const int there = vhphoneui::askedNow(a, ped)) return there;
+        return vhphoneui::g_phone.isOpen() ? 0 : vhpanels::ask(std::move(a), ped);
+    }
+    int askNow(vhnote::Ask a, Entity ped) override {
+        a.unasked = vhpanels::g_byPlayer <= 0;
+        return vhpanels::ask(std::move(a), ped);
+    }
+    int phoneCall(vhnote::Ask a, int icon) override { return vhphoneui::g_phone.ring(std::move(a), icon, true); }
     int prompt(vhnote::Prompt p, const Vector3* at, Entity on, float radius) override { return vhpanels::prompt(std::move(p), at, on, radius); }
-    void panelClose(int id) override { vhpanels::close(id); }
+    void panelClose(int id) override { if (!vhphoneui::closed(id)) vhpanels::close(id); }
     bool phoneApp(vhphone::App a) override { return vhphoneui::g_phone.add(std::move(a)); }
     void phoneRemove(const std::string& key) override { vhphoneui::g_phone.remove(key); }
     void phoneBadge(const std::string& key, int n) override { vhphoneui::g_phone.badge(key, n); }
     bool phoneOpen(const std::string& key, const std::string& path) override { return vhphoneui::g_phone.isOpen() && vhphoneui::g_phone.want(key, path); }
+    bool gameScreens(std::vector<std::string>* names) override { return vhscreens::partsNow(names); }
+    bool screenAdd(vhscreen::Def d) override { return vhscreens::g_screens.add(std::move(d)); }
+    void screenRemove(const std::string& key) override { vhscreens::g_screens.remove(key); }
+    bool screenOpen(const std::string& key, const std::string& path, bool alone, std::string* why) override { return vhscreens::open(key, path, alone, why); }
+    void screenClose(const std::string& key) override { vhscreens::g_screens.close(key); }
+    void screenEnd(const std::string& key) override { vhscreens::g_screens.drop(key); }
+    void screenRefresh(const std::string& key) override { vhscreens::g_screens.refresh(key); }
     std::string panelKey(int which) override {
         const int vk = which == 0 ? vhpanels::keyOf(vhpanels::kYesKeys, vhpanels::g_yes) : which == 1 ? vhpanels::keyOf(vhpanels::kNoKeys, vhpanels::g_no)
                                                                                                        : vhpanels::keyOf(vhpanels::kUseKeys, vhpanels::g_use);
@@ -1228,9 +1380,84 @@ struct VincoLuaGame : lh::Game {
     }
     void playerActs(bool begin) override { vhpanels::g_byPlayer += begin ? 1 : -1; }
     bool paused() override { return g_luaStillAt != 0; }
-    int hudHint(const std::string& title, const std::string& body, float seconds) override { return vhhud::hint(title, body, seconds); }
-    int hudNotice(int kind, const std::string& text, float seconds) override { return vhhud::notice(kind, text, seconds); }
-    void hudClear(int id) override { vhhud::hintClear(id); }
+    int hudHint(const std::string& title, const std::string& body, float seconds) override { return vhtips::hint(title, body, seconds); }
+    int hudNotice(int kind, const std::string& text, float seconds) override { return vhtips::notice(kind, text, seconds); }
+    void hudClear(int id) override { vhtips::clear(id); }
+    void offeredActions(std::vector<OfferedAction>& out) override {
+        std::vector<vinco::gamehints::Offer> list;
+        vhgs::offeredActions(list);
+        for (auto& o : list) out.push_back({o.kind, std::move(o.text), o.able});
+    }
+    std::string pickupWhose() override { return vhgs::pickupWhose(); }
+    bool gameHints(std::vector<std::string>& out, std::vector<std::string>& grey) override {
+        std::vector<vinco::gamehints::Hint> list;
+        if (!vhgs::everyHint(list)) return false;
+        for (auto& h : list) (h.able ? out : grey).push_back(std::move(h.text));
+        return true;
+    }
+    bool holdPictures(const std::vector<HeldPicture>& list, int ms, uint32_t* frames, uint32_t* missed) override {
+        if (!vinco::has(&VincoHook::holdPictures)) return false;
+        std::vector<VincoHeld> held;
+        for (const HeldPicture& p : list) held.push_back({p.store, p.picture, p.x, p.y, p.width, p.height, 0.f, p.rgba, p.order});
+        VincoHeldCount count = {};
+        const bool good = vinco::hook->holdPictures(held.data(), static_cast<int>(held.size()), ms, &count) != 0;
+        *frames = count.frames, *missed = count.missed;
+        return good;
+    }
+    bool holdLights(const std::vector<HeldLight>& list, int ms, uint32_t* frames, uint32_t* missed) override {
+        if (!vinco::has(&VincoHook::holdLights)) return false;
+        std::vector<VincoLight> held;
+        for (const HeldLight& l : list) held.push_back({l.x, l.y, l.z, l.r, l.g, l.b, l.range, l.intensity});
+        VincoHeldCount count = {};
+        const bool good = vinco::hook->holdLights(held.data(), static_cast<int>(held.size()), ms, &count) != 0;
+        *frames = count.frames, *missed = count.missed;
+        return good;
+    }
+    bool holdCamera(const CameraWish& w, int ms, CameraNow* now, std::string* why) override {
+        namespace view = vinco::viewing;
+        view::Lend lend;
+        lend.whose = w.whose, lend.from = {w.at, w.pitch, w.yaw, w.lens}, lend.middle = w.middle;
+        lend.reach = w.reach, lend.speed = w.speed, lend.move = w.move, lend.turn = w.turn, lend.jump = w.jump;
+        view::Lent lent;
+        const vinco::Answer a = view::lendCamera(lend, GetTickCount64(), static_cast<uint32_t>(ms), &lent);
+        if (!a.ok()) return *why = a.text, false;
+        *now = {lent.eye.at, lent.eye.pitch, lent.eye.yaw, lent.eye.lens, lent.turnedPitch, lent.turnedYaw, lent.shown};
+        return true;
+    }
+    bool playCamera(const std::string& whose, const RideWish* w, int ms, RideNow* now, std::string* why) override {
+        namespace view = vinco::viewing;
+        view::Playing is;
+        const uint64_t tick = GetTickCount64();
+        const auto time = static_cast<uint32_t>(ms);
+        const vinco::Answer a = w ? view::playCamera({whose, w->ride, w->from, w->wait, w->bars, w->shows}, tick, time, &is) : view::playOn(whose, tick, time, &is);
+        if (!a.ok()) return *why = a.text, false;
+        return *now = {is.eye.at, is.eye.pitch, is.eye.yaw, is.eye.lens, is.at, is.total, is.shown, is.done}, true;
+    }
+    void cameraBack(const std::string& whose) override {
+        if (!g_gameOutOfReach) vinco::viewing::lentCameraBack(whose);  // else leaving.inc leaves word of it for the next menu
+    }
+    bool ray(Vector3 from, Vector3 to, Entity ignore, int what, RayHit* out) override {
+        const vinco::viewing::Hit h = vinco::viewing::ray(from, to, ignore, what);
+        if (!h.any) return false;
+        return *out = {h.at, h.normal, h.thing, h.distance}, true;
+    }
+    bool modelSize(uint64_t key, Vector3* low, Vector3* high) override {
+        alignas(16) float lo[4] = {}, hi[4] = {};
+        vh::invoke<void>(0x2FAB58182347222Aull, key, lo, hi);  // GET_MODEL_DIMENSIONS with the whole key, as set_down.inc reads it
+        for (int i = 0; i < 3; ++i) if (!std::isfinite(lo[i]) || !std::isfinite(hi[i]) || hi[i] - lo[i] <= 0.f || hi[i] - lo[i] > 200.f) return false;
+        return *low = vec(lo[0], lo[1], lo[2]), *high = vec(hi[0], hi[1], hi[2]), true;
+    }
+    bool waterAt(Vector3 at, float* height) override {  // from 10 m over it, so that a bank does not hide its own ground; nothing hit: deep, or not loaded
+        const vinco::viewing::Hit ground = vinco::viewing::ray(vec(at.x, at.y, at.z + 10.f), vec(at.x, at.y, at.z - 60.f), Entity{}, 1);
+        return vinco::moving::waterAbove(at.x, at.y, ground.any ? ground.at.z : at.z - 60.f, height);
+    }
+    bool mapPlaces(const std::string& key, const std::vector<MapPlace>& list) override {
+        static_assert(kPlacesMost == vhmapplaces::kMost);
+        std::vector<vhmapplaces::Place> places;
+        places.reserve(list.size());
+        for (const MapPlace& p : list) places.push_back({p.name, p.group, p.note, p.x, p.y, p.icon, p.colour, p.inside});
+        return vhmap::placesSet(key, std::move(places)) && (list.empty() || vhmap::drawable());
+    }
     bool guide(const std::string& folder, const std::string& title, const std::vector<std::string>& steps) override { return vhlua::guide(folder, title, steps); }
     bool wears(Entity ped, std::vector<uint32_t>* pieces) override {
         const auto all = ped.valid() && ENTITY::DOES_ENTITY_EXIST(ped) ? vinco::dresser::worn(ped) : std::nullopt;
@@ -1280,28 +1507,77 @@ struct VincoLuaGame : lh::Game {
         if (out->uniform.empty() && ped != me() && policePed(ped)) out->uniform = "police";  // an officer in clothes the menu has not seen yet
         return true;
     }
+    // The uniform a mod has put on you: only that one goes again by wearOwn. What you chose yourself in the menu is yours.
+    uint64_t uniformByMod = 0;
+    vhuniform::OfMod uniformOf;  // and which mod it was: when that one is off, the uniform comes off (tickModUniform)
+    void uniformFor(const std::string& mod) override { uniformOf.by(mod); }
+    bool wearUniform(const std::string& job, std::string* why) override {
+        namespace d = vinco::dresser;
+        const Ped p = me();
+        const auto no = [&](const char* text) { return *why = text, false; };
+        if (!p.valid() || !d::readable()) return no("your clothes cannot be read now");
+        if (d::busy()) return no("busy: something goes on or comes off right now");
+        if (d::uniformOn()) return no("a uniform is on already");
+        const bool woman = !PED::IS_PED_MALE(p);
+        const d::Uniform* found = nullptr;
+        for (const d::Uniform& u : d::uniforms())
+            if (!found && u.woman == woman && job == d::jobForMods(u.job)) found = &u;
+        if (!found) return no(d::uniforms().empty() ? "busy: the list of uniforms is not read yet" : "there is no such uniform for your body");
+        const uint64_t key = found->key;
+        const vinco::Answer a = d::wearClothes(key, 0, found->name, true);
+        if (a.ok()) uniformByMod = key;
+        return *why = a.text, a.ok();
+    }
+    bool wearOwn(std::string* why) override {
+        namespace d = vinco::dresser;
+        if (!uniformByMod) return *why = "no uniform of a mod is on", false;
+        if (d::busy()) return *why = "busy: something goes on or comes off right now", false;
+        const auto on = d::uniformOn();
+        const bool ours = on && on->key == uniformByMod;      // after a load the game has dressed you itself; and you may have chosen another one
+        uniformByMod = 0;
+        if (!ours) return *why = "it is off already", false;
+        const vinco::Answer a = d::ownLook();
+        if (!a.ok()) uniformByMod = on->key;
+        return *why = a.text, a.ok();
+    }
     int64_t cash() override {  // with what is still waiting for its turn, so that nobody spends it twice
         return vinco::ledger::cashWithWaiting();
     }
     int64_t bank() override { return vinco::ledger::accountAndSavings(); }
+    std::string saveState() override { return vhsaves::stateForMods(); }
     static bool told(const vinco::Answer& a, std::string* why) {  // taken by the game, or it waits for its turn
         if (why) *why = a.text;
         return a.ok() || a.outcome == vinco::Outcome::waiting;
     }
+    uint32_t ticketNow = 0;
+    bool ticket(uint32_t number) override { return ticketNow = number, true; }
+    int who() override { return host::bodyWho(); }
+    int64_t minute() override { return vhsaves::gameMinute(); }
+    bool booked(const vinco::Answer& a, bool out, std::string* why) const {  // what waits is told by ledger::setSettled
+        if (a.outcome == vinco::Outcome::done) vhsaves::bookedNow(ticketNow, out ? -a.amount : a.amount);
+        return told(a, why);
+    }
     bool bankMove(int64_t amount, std::string* why) override {
-        return told(vinco::ledger::accountForMod(amount), why);
+        if (!vhsaves::may(vhsave::wordsFor(L"bank"), why)) return amount > 0 && vhsaves::payLater(amount, true, ticketNow, why);
+        return booked(vinco::ledger::accountForMod(amount, ticketNow), amount < 0, why);
     }
     bool itemMove(uint32_t item, int count, std::string* why) override {
+        if (!vhsaves::may(vhsave::wordsFor(L"items"), why)) return false;
         return told(vinco::ledger::moveGoods(item, count), why);
     }
     bool storyPerson(Entity e) override { return vhgs::storyPerson(e); }
-    int mission() override { return vhports::wfix::missionNow(); }
+    bool gameWants(Entity e) override { return vhgs::gamesNow(e); }
+    bool byMod(Entity e) override { return ::modOwns(e) || isGuard(e); }
+    int mission() override { return g_modsWait ? 1 : vhports::wfix::missionNow(); }
     bool openPage(const std::string& folder, size_t page) override { return g_luaOpenFolder = folder, g_luaOpenPage = page, true; }
+    bool openWardrobe() override { return g_luaOpenWardrobe = true; }
     bool cashAdd(int64_t amount, std::string* why) override {
-        return told(vinco::ledger::walletForMod(amount), why);
+        if (!vhsaves::may(vhsave::wordsFor(L"wallet"), why)) return vhsaves::payLater(amount, false, ticketNow, why);
+        return booked(vinco::ledger::walletForMod(amount, vinco::ledger::kModCashIn, ticketNow), false, why);
     }
     bool cashTake(int64_t amount, std::string* why) override {
-        return told(vinco::ledger::walletForMod(-amount), why);
+        if (!vhsaves::may(vhsave::wordsFor(L"wallet"), why)) return false;
+        return booked(vinco::ledger::walletForMod(-amount, vinco::ledger::kModCashIn, ticketNow), true, why);
     }
     void dim(float alpha, uint32_t ms, const std::string& caption) override;
     bool imperialUnits() override { return vhgs::g_unit == 1; }  // vh.units()
@@ -1324,12 +1600,15 @@ struct VincoLuaGame : lh::Game {
         if (on) *sx = on.x, *sy = on.y;
         return on.seen;
     }
+    bool drawOver(const Vector3* at) override;
     void drawArrow(float x, float y, float size, float angle, float opacity) override;
     void drawArrow3d(const lh::Arrow3d& a) override;
     void drawMark(float x, float y, float size, float angle, uint32_t rgba) override;
     bool drawIcon(const std::string& name, float x, float y, float size, uint32_t rgba, uint32_t plate) override;
     void drawRect(float x, float y, float w, float h, uint32_t rgba) override;
     void drawText(const std::string& text, float x, float y, float size, uint32_t rgba, int align) override;
+    void drawPoly(const float* xy, int count, uint32_t rgba) override;  // for mods made for other loaders (menu/lua/foreign_scripts.cpp)
+    bool windowSize(float* w, float* h) override { return vhmap::windowSize(*w, *h); }
     // 2026-12-20 (sandbox guns, threat arrows): the aim target, the people nearby (the People scan, at most every
     // 250 ms: a mod asking each frame gets the last answer) and a throw on Shockwave's path.
     // vh.aimed_entity: what is aimed at now, else what was aimed at last, when that was in the past WITHIN ms and it is still
@@ -1358,7 +1637,20 @@ struct VincoLuaGame : lh::Game {
     // vh.nearby_vehicles (2026-12-20): the game's nearby-vehicle list of the player and of the three nearest people
     // (the same guarded scan as People), nearest first, cached 250 ms.
     bool doorsNear(Vector3 at, float radius, std::vector<vhdoors::Door>* out) override { return doorsAround(at, radius, out); }
-    bool doorLock(uint64_t id, bool locked, std::string* why) override { return doorLockOf(id, locked, why); }
+    bool doorLock(uint64_t id, bool locked, bool any, std::string* why) override { return doorLockOf(id, locked, why, any); }
+    bool placesNear(Vector3 at, float radius, std::vector<vhplaces::Place>* out) override { return placesAround(at, radius, out); }
+    bool placeOpen(uint32_t id, bool open, std::string* why) override { return placeOpenOf(id, open, why); }
+    bool hazards(Entity car, bool on, const std::string& mod, std::string* why) override { return vhx::hazards(Vehicle(car), on, mod, why); }
+    bool horn(Entity car, int way, const std::string& mod, std::string* why) override { return vhx::horn(Vehicle(car), way, mod, why); }
+    bool carMine(Entity car, const std::string& mod, const std::string& id, std::string* why) override { return vhcarpics::modCar(car, mod, id, why); }
+    std::string carPicture(const std::string& mod, const std::string& id) override { return vhcarpics::modPicture(mod, id); }
+    std::string facePicture(const std::string& who, FaceDo what, std::string* why) override {
+        const int which = vinco::idpic::whoOf(who);
+        if (which < 0) return "none";
+        if (what == FaceDo::take) vhface::take(which, why);
+        if (what == FaceDo::remove) vhface::remove(which);
+        return vhface::state(which, why);
+    }
     bool nearbyVehicles(float radius, int max, std::vector<Entity>* out) override {
         const ULONGLONG now = GetTickCount64();
         if (g_luaCars.due(now, radius)) {
@@ -1388,6 +1680,7 @@ struct VincoLuaGame : lh::Game {
         return true;
     }
     lh::SharedScan g_luaCars, g_luaPeople;
+    std::string notThrown(Entity e) override { return ::notThrown(e); }
     bool throwEntity(Entity e, Vector3 v) override {
         return ::throwEntity(e, v);  // true only when it really flies: a mod that holds something goes by it
     }
@@ -1399,7 +1692,13 @@ struct VincoLuaGame : lh::Game {
         return is;
     }
     bool runRow(const std::string& tab, const std::string& row, int mode, int value, int* state, std::string* why) override {
-        return vhlua::useRow(tab, rdRowToday(row), mode, value, state, why);  // menu/lua/menu_rows.inc; a mod may still use a name the row had before
+        // Until the clock of the settings has begun it takes what stands for what the file says. A mod that gives a row back in that time
+        // (the game was ended while it had borrowed it) must reach the file too, or the row stands wrong again at the start after this one.
+        const bool early = mode != 2 && !g_restorePending && !g_keepClock.begun();
+        const uint64_t before = early ? settingsNumber() : 0;
+        const bool done = vhlua::useRow(tab, rdRowToday(row), mode, value, state, why);  // menu/lua/menu_rows.inc; a mod may still use a name the row had before
+        if (early && settingsNumber() != before) g_keepClock.owe();
+        return done;
     }
 } g_luaGame;
 void gravityCars(std::vector<Entity>* out) { g_luaGame.nearbyVehicles(80.f, 32, out); }  // Change gravity (menu.cpp)
@@ -1407,8 +1706,9 @@ namespace vhgs { void nearbyPeopleShared(float radius, int max, std::vector<Enti
 
 // Shapes of the Lua mods for one frame: the list is emptied before every vh.on_frame round and drawn by the HUD pass,
 // never over the menu, the pause menu or a shop. At most 400 shapes a frame.
-struct LuaShape { int kind; float x, y, w, h, angle, opacity; uint32_t rgba; int align; std::string text; };
+struct LuaShape { int kind; float x, y, w, h, angle, opacity; uint32_t rgba; int align; std::string text; int over = -1; };  // over: the place of the world it hangs over (world_signs.inc)
 std::vector<LuaShape> g_luaShapes;
+struct { std::string part; int at = -1; } g_luaOver;  // vh.draw_over: which part, and which of vhhung::g_hung
 // What is shown when (hud_scene.h) counts for a mod's drawing too, without the mod doing anything: by the part that draws, by what it
 // draws, or by what it said itself with vh.draw_as (g_luaDrawAs, for this frame).
 float luaStrength(vhscene::Drawn what, float w, float h) {
@@ -1421,11 +1721,12 @@ float luaStrength(vhscene::Drawn what, float w, float h) {
 uint32_t luaFaint(uint32_t rgba, float by) { return by >= 1.f ? rgba : (rgba & 0xFFFFFF00u) | static_cast<uint32_t>(std::lround(static_cast<float>(rgba & 0xFF) * by)); }
 void luaShape(LuaShape s) {
     using vhscene::Drawn;
-    static constexpr Drawn kWhat[] = {Drawn::arrow, Drawn::rect, Drawn::text, Drawn::mark, Drawn::icon};
+    static constexpr Drawn kWhat[] = {Drawn::arrow, Drawn::rect, Drawn::text, Drawn::mark, Drawn::icon, Drawn::rect};
     const float by = g_luaShapes.size() < 400 ? luaStrength(kWhat[s.kind], s.w, s.h) : 0.f;
     if (by <= 0.f) return;
     s.opacity *= by, s.rgba = luaFaint(s.rgba, by);
     if (s.kind == 4) s.align = static_cast<int>(luaFaint(static_cast<uint32_t>(s.align), by));  // a symbol's plate
+    if (g_luaOver.at >= 0 && g_luaOver.part == g_luaDraws && s.kind >= 1 && s.kind <= 4) s.over = g_luaOver.at;
     g_luaShapes.push_back(std::move(s));
 }
 std::vector<lh::Arrow3d> g_luaArrows;  // 3D arrows of this frame (at most 40), drawn by drawLuaArrows
@@ -1612,7 +1913,7 @@ void drawOne(const Cam& c, const lh::Arrow3d& a, float pulse, const Occluder& ca
     if (a.light && op > 0.3f)  // the game's own light on the road, in the arrows' colour, only for the nearest ones
         GRAPHICS::DRAW_LIGHT_WITH_RANGE(Vector3{a.x, a.y, a.z + 0.6f}, static_cast<int>(base[0] * 255), static_cast<int>(base[1] * 240),
                                         static_cast<int>(base[2] * 240), 4.5f * s, a.turn ? 3.f : 1.6f);
-    const float boost = a.turn ? 0.25f + 0.15f * pulse : 0.f;
+    const float boost = a.turn ? (0.25f + 0.15f * pulse) * a.glow : 0.f;
     float buf[16];
     auto fill = [&](float (*pts)[2], int count, uint32_t col) {
         for (int i = 0; i < count; ++i) buf[i * 2] = pts[i][0], buf[i * 2 + 1] = pts[i][1];
@@ -1659,6 +1960,39 @@ void drawOne(const Cam& c, const lh::Arrow3d& a, float pulse, const Occluder& ca
     for (int i = 0; i < n; ++i) sheen[i][0] = fx + (top[i][0] - fx) * 0.62f, sheen[i][1] = fy + (top[i][1] - fy) * 0.62f;
     fill(sheen, n, rgba(0.80f, 1.f, 0.94f, (0.30f + boost * 0.4f) * op));
 }
+// The mark at the goal: a ring on the road, and a pin over it that you see from afar.
+void drawGoal(const Cam& c, const lh::Arrow3d& a) {
+    const float s = std::clamp(a.size, 0.2f, 4.f), op = std::clamp(a.opacity, 0.f, 1.f);
+    static const float kBase[5][3] = {{0.30f, 0.95f, 0.78f}, {0.35f, 0.70f, 1.00f}, {1.00f, 0.74f, 0.25f}, {1.00f, 0.45f, 0.78f}, {0.92f, 0.95f, 0.98f}};
+    const float* base = kBase[std::clamp(a.color, 0, 4)];
+    constexpr int kParts = 24;
+    float in[kParts][2], out[kParts][2];
+    bool seen = true;
+    for (int i = 0; i < kParts && seen; ++i) {
+        const float w = 6.2831853f * static_cast<float>(i) / kParts, x = std::cos(w) * s, y = std::sin(w) * s;
+        seen = project(c, Vector3{a.x + x * 1.55f, a.y + y * 1.55f, a.z + 0.05f}, &in[i][0], &in[i][1]) && project(c, Vector3{a.x + x * 2.0f, a.y + y * 2.0f, a.z + 0.05f}, &out[i][0], &out[i][1]);
+    }
+    for (int i = 0; i < kParts && seen; ++i) {
+        const int j = (i + 1) % kParts;
+        const float q[8] = {in[i][0], in[i][1], out[i][0], out[i][1], out[j][0], out[j][1], in[j][0], in[j][1]};
+        vinco::draw::polygon(q, 4, rgba(base[0], base[1], base[2], 0.85f * op));
+    }
+    float x0, y0, x1, y1;
+    if (!project(c, Vector3{a.x, a.y, a.z + 1.0f * s}, &x0, &y0) || !project(c, Vector3{a.x, a.y, a.z + 3.4f * s}, &x1, &y1)) return;
+    const float tall = std::clamp(y0 - y1, 0.022f, 0.16f), r = tall * 0.34f, cy = y0 - tall + r;  // never too small to see
+    for (const float grow : {1.16f, 1.f}) {
+        float pin[2 * 16];
+        for (int i = 0; i < 15; ++i) {
+            const float w = 1.03f + (6.2831853f - 2.06f) * static_cast<float>(i) / 14.f;  // round, with straight sides down to the tip
+            pin[i * 2] = x0 + std::sin(w) * r * grow * 9.f / 16.f, pin[i * 2 + 1] = cy + std::cos(w) * r * grow;
+        }
+        pin[30] = x0, pin[31] = y0 + (grow - 1.f) * r;
+        vinco::draw::polygon(pin, 16, grow > 1.f ? rgba(0.02f, 0.06f, 0.05f, 0.75f * op) : rgba(base[0], base[1], base[2], 0.95f * op));
+    }
+    float eye[2 * 12];
+    for (int i = 0; i < 12; ++i) eye[i * 2] = x0 + std::sin(0.5236f * static_cast<float>(i)) * r * 0.4f * 9.f / 16.f, eye[i * 2 + 1] = cy + std::cos(0.5236f * static_cast<float>(i)) * r * 0.4f;
+    vinco::draw::polygon(eye, 12, rgba(0.02f, 0.06f, 0.05f, 0.9f * op));
+}
 void drawAll() {
     if (g_luaArrows.empty() || g_open || vhgs::screen() || !vhgs::playing()) return;
     Cam raw;
@@ -1677,7 +2011,7 @@ void drawAll() {
     calibrate(raw, Vector3{bodies.back().a.x, bodies.back().a.y, bodies.back().a.z});  // the game's camera, not the led one
     const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTickCount64() % 100000) * 0.006f);
     const Occluder car = carOnScreen(c);
-    for (const auto& b : bodies) drawOne(c, b.a, pulse, car);
+    for (const auto& b : bodies) b.a.style == 2 ? drawGoal(c, b.a) : drawOne(c, b.a, pulse, car);
 }
 }  // namespace vharrow3d
 void LuaGameImpl_drawArrow(float x, float y, float size, float angle, float opacity) {
@@ -1719,11 +2053,30 @@ void VincoLuaGame::drawText(const std::string& text, float x, float y, float siz
     if (std::isfinite(x) && std::isfinite(y) && size > 0.f && size < 0.2f && !text.empty())
         luaShape({2, x, y, 0.f, size, 0.f, 1.f, rgba, std::clamp(align, 0, 2), text.substr(0, 120)});
 }
+// kind 5: a filled shape; its corners stand as bytes in the text, w and h are its size.
+void VincoLuaGame::drawPoly(const float* xy, int count, uint32_t rgba) {
+    if (count < 3 || count > 32 || !std::all_of(xy, xy + count * 2, [](float n) { return std::isfinite(n) && n > -4.f && n < 5.f; })) return;
+    float low[2] = {xy[0], xy[1]}, high[2] = {xy[0], xy[1]};
+    for (int i = 0; i < count * 2; ++i) low[i % 2] = std::min(low[i % 2], xy[i]), high[i % 2] = std::max(high[i % 2], xy[i]);
+    luaShape({5, low[0], low[1], high[0] - low[0], high[1] - low[1], 0.f, 1.f, rgba, count, std::string(reinterpret_cast<const char*>(xy), static_cast<size_t>(count) * 8)});
+}
+#include "world_signs.inc"
+bool VincoLuaGame::drawOver(const Vector3* at) {
+    g_luaOver = {};
+    if (!at) return true;
+    const auto on = vhgs::screenPlace(*at);
+    if (!on || !on.seen || vhhung::g_hung.size() >= 200) return false;
+    vhhung::g_hung.push_back({*at, on.x, on.y, g_luaDraws});
+    g_luaOver.part = g_luaDraws, g_luaOver.at = static_cast<int>(vhhung::g_hung.size()) - 1;
+    return true;
+}
 void drawLuaShapes() {
     VH_PERF_CALL("lua.arrows3d", vharrow3d::drawAll());
-    if (g_luaShapes.empty() || g_open || vhgs::screen() || !vhgs::playing()) return;
+    const bool show = !g_open && !vhgs::screen() && vhgs::playing(), hung = vhhung::hand(show);
+    if (g_luaShapes.empty() || !show) return;
     const int tex = vhgs::speedoTexture();
     for (const LuaShape& s : g_luaShapes) {
+        if (hung && s.over >= 0) continue;  // the thread of the signs has them
         if (s.kind == 0 && tex >= 0) {  // the navigation's heading arrows: 72 steps of 5 degrees, clockwise from up
             int i = static_cast<int>(std::lround(s.angle / 5.f)) % vhspeedo::kHeads;
             if (i < 0) i += vhspeedo::kHeads;
@@ -1734,6 +2087,10 @@ void drawLuaShapes() {
             luaMark(s);
         } else if (s.kind == 4) {
             vhplace::draw(vhpanels::canvas(), s.text, s.x, s.y, s.w, s.rgba, static_cast<uint32_t>(s.align));
+        } else if (s.kind == 5) {
+            float xy[64];
+            std::memcpy(xy, s.text.data(), s.text.size());
+            vinco::draw::polygon(xy, s.align, s.rgba);
         } else if (s.kind == 1) {
             vhtheme::rect(s.x, s.y, s.w, s.h, s.rgba);
         } else if (s.kind == 2) {
@@ -1777,9 +2134,11 @@ void drawLuaDim() {
 }
 lh::Host g_lua(g_luaGame);
 size_t modNumber(const std::string& folder) { return vinco::modNumberIn(g_lua.mods(), folder); }  // SIZE_MAX: not loaded
-bool modOwns(const Entity& e) {  // a mod brought it (vh.spawn_*)
-    for (const auto& m : g_lua.mods())
+bool modOwns(const Entity& e) {  // a mod brought it (vh.spawn_*) or took it over from the street (vh.adopt)
+    for (const auto& m : g_lua.mods()) {
         for (const Entity& s : m->spawned) if (s == e) return true;
+        for (const Entity& s : m->adopted) if (s == e) return true;
+    }
     return false;
 }
 namespace vhgs { void sceneEvent(const std::string& json) { g_lua.event("scene", json); } }  // hud_scene.inc
@@ -1814,8 +2173,10 @@ void writeLuaChoices() {
     if (g_luaChoicesUnread) return;
     std::string text = "# VINCO Lua mods: folder=on or folder=off (MODS > Built-in and MODS > Lua scripts switch them)\n";
     for (const auto& [folder, on] : g_lua.choices()) text += folder + "=" + (on ? "on" : "off") + "\n";
-    filecore::writeSoon(menuFile(L"VINCO_LuaMods.ini"), text);
+    if (!filecore::writeSoon(menuFile(L"VINCO_LuaMods.ini"), text)) notWritten("VINCO_LuaMods.ini");
 }
+
+#include "lua/mod_start.inc"
 
 void rebuildLuaModsPage();
 std::vector<std::shared_ptr<void>> g_luaHeld;  // the values the shown mod page's rows point at
@@ -1858,6 +2219,10 @@ float secondsFor(const std::string& body) { return std::clamp(4.f + static_cast<
 constexpr int kGuideNextKey = VK_DECIMAL;
 }  // namespace vhguide
 #include "guide_card.inc"
+bool modHasGuide(const lh::Mod& m) {  // with an error code: the plain exists() throws when the folder cannot be asked
+    std::error_code ec;
+    return std::filesystem::exists(std::filesystem::path(m.dir) / L"guide.txt", ec);
+}
 namespace vhguide {
 // NUM . confirms the step on screen (2026-12-20): the next one comes at once, after the last the hint goes. Only while
 // a guide shows and the menu is closed (in the menu NUM . is its secondary action); a press counts once, held or not.
@@ -1899,7 +2264,7 @@ const std::vector<std::string> kLuaGuide = {
 std::vector<std::string> modsWithGuide() {
     std::vector<std::string> names;
     for (auto& m : g_lua.mods())
-        if (std::filesystem::exists(std::filesystem::path(m->dir) / L"guide.txt")) names.push_back(m->name);
+        if (modHasGuide(*m)) names.push_back(m->name);
     if (names.empty()) names.push_back("(no mod has a guide)");
     return names;
 }
@@ -1933,7 +2298,7 @@ void rebuildLuaModsPage() {
             "Reload Lua mods."));
     for (const size_t i : luaModOrder()) {
         const lh::Mod& m = *mods[i];
-        const std::string state = m.on ? "running" : m.switchedOff ? "switched off" : "off: " + m.error;
+        const std::string state = m.on ? "running" : m.switchedOff ? "switched off" : m.waits ? m.error : "off: " + m.error;
         items.push_back(buttonFor(m.name + (m.version.empty() ? "" : " " + m.version) + "  (" + shorten(state, 60) + ", in testing)", [i] {
             auto& mm = g_lua.mods();
             if (i >= mm.size() || !mm[i]->on)
@@ -1967,17 +2332,18 @@ void rebuildLuaModsPage() {
         g_smPick = std::clamp(g_smPick, 0, static_cast<int>(mods.size()) - 1);
         const lh::Mod& s = *mods[static_cast<size_t>(g_smPick)];
         std::string perms;
-        if (!s.permsDeclared) perms = "everything (no permissions line in manifest.ini)";
-        for (const auto& p : s.perms) perms += (perms.empty() ? "" : ", ") + p;
-        if (s.permsDeclared && perms.empty()) perms = "none beyond the menu, timers, markers, the HUD and vh.store";
+        const std::vector<std::string>& groups = s.outside ? s.wants : s.perms;
+        if (!s.permsDeclared && !s.outside) perms = "everything (no permissions line in manifest.ini)";
+        for (const auto& p : groups) perms += (perms.empty() ? "" : ", ") + p;
+        if (perms.empty()) perms = "none beyond the menu, timers, markers, the HUD and vh.store";
         char mem[32];
         snprintf(mem, sizeof(mem), "%.0f KB", s.mem / 1024.0);
-        const std::string state = s.on ? "running" : s.switchedOff ? "switched off" : "stopped by an error";
+        const std::string state = s.on ? "running" : s.switchedOff ? "switched off" : s.waits ? "it waits" : "stopped by an error";
         items.push_back(oneOf("Mod", &g_smPick, names, [](int) { rebuildLuaModsPage(); }).explain(
             s.name + (s.version.empty() ? "" : " " + s.version) + (s.author.empty() ? "" : ". By " + s.author) + ". Folder: scripts\\" +
                 s.folder + ". State: " + state + ". Memory: " + mem + ". Needs " +
                 (s.minVersion.empty() ? "VINCO" : s.minVersion) + ". Permissions: " + perms + "." +
-                (s.error.empty() ? "" : " Last error: " + shorten(s.error.substr(0, s.error.find('\n')), 160))));
+                (s.error.empty() ? "" : s.waits ? " It waits: MODS > Library says for what." : " Last error: " + shorten(s.error.substr(0, s.error.find('\n')), 160))));
         const std::string folder = s.folder;
         auto pickIndex = [folder]() -> long { return static_cast<long>(static_cast<std::ptrdiff_t>(modNumber(folder))); };  // -1: gone
         items.push_back(buttonFor("Reload this mod", [pickIndex] {
@@ -2021,7 +2387,7 @@ void rebuildLuaModsPage() {
         auto& mm = g_lua.mods();
         int k = 0;
         for (auto& m : mm) {
-            if (!std::filesystem::exists(std::filesystem::path(m->dir) / L"guide.txt")) continue;
+            if (!modHasGuide(*m)) continue;
             if (k++ == vhguide::g_pick) { vhguide::playMod(*m); return; }
         }
         notify("Guides: no mod has a guide");
@@ -2031,7 +2397,7 @@ void rebuildLuaModsPage() {
     items.push_back(oneOf("Guides use", &vhguide::g_style, {"The card", "The game's hint box"}, [](int) { vhguide::writeSeen(); }).explain("The card has room, shows keys as key caps and waits for you. The game's hint box is small and goes by itself."));
     items.push_back(onOff("Guide steps go on by themselves", &vhguide::g_cardAuto, [](bool) { vhguide::writeSeen(); }).explain("OFF: a step stays until you press NUM . - steps to try always wait for you."));
     for (auto& m : mods)  // one guide row per mod (MODS > Built-in shows them as the cards' GUIDE buttons)
-        if (std::filesystem::exists(std::filesystem::path(m->dir) / L"guide.txt")) {
+        if (modHasGuide(*m)) {
             const std::string folder = m->folder;
             items.push_back(buttonFor("Guide: " + m->name, [folder] {
                 if (const size_t i = modNumber(folder); i != SIZE_MAX) vhguide::playMod(*g_lua.mods()[i]);
@@ -2053,11 +2419,11 @@ void rebuildBuiltinModsPage() {
     struct Group { const char* title; std::vector<const char*> folders; };
     // Groups of the 1.0 design (2026-12-21): what a mod is about, not how it is built.
     static const Group kGroups[] = {{"Showcase", {"better-life"}},
-                                    {"Life", {"pet", "partner"}},
-                                    {"Driving", {"speed-records", "train-driver"}},
-                                    {"Jobs", {"courier", "taxi", "police-duty", "bounty", "city-jobs", "collector", "crew", "air-service", "harbour", "big-jobs"}},
-                                    {"World", {"come-back", "chaos", "cases", "arena"}},
-                                    {"Tools", {"photo-mode", "sandbox-guns"}},
+                                    {"Life", {"pet", "partner", "my-plane", "match-day"}},
+                                    {"Driving", {"speed-records", "street-race", "train-driver"}},
+                                    {"Jobs", {"courier", "taxi", "police-duty", "bounty", "city-jobs", "city-careers", "collector", "crew", "air-service", "harbour", "big-jobs", "my-boat", "city-hack"}},
+                                    {"World", {"come-back", "chaos", "cases", "arena", "doors", "hit-reactions", "outbreak", "firefights", "riddles"}},
+                                    {"Tools", {"photo-mode", "film", "sandbox-guns", "probe"}},
                                     {"From others", {}}};
     std::vector<MenuRow> items;
     auto& mods = g_lua.mods();
@@ -2076,7 +2442,7 @@ void rebuildBuiltinModsPage() {
         RdPart open;
         open.kind = 0, open.page = MODS_P, open.label = m.name + " ", open.text = "OPEN";  // the row "Name 0.1.0  (state)"
         it.stands.parts.push_back(open);
-        if (std::filesystem::exists(std::filesystem::path(m.dir) / L"guide.txt")) {
+        if (modHasGuide(m)) {
             RdPart guide;
             guide.kind = 0, guide.page = MODS_P, guide.label = "Guide: " + m.name, guide.text = "GUIDE";
             it.stands.parts.push_back(guide);
@@ -2120,18 +2486,28 @@ void tickLuaEvents() {
     static ULONGLONG next = 0;
     const ULONGLONG now = GetTickCount64();
     if (now < next) return;
+    next = now + 200;
+    static bool screen = false;  // the loading screen was up at one of the looks since the last one that saw the player: player_spawned says why
+    const bool screenNow = DLC::GET_IS_LOADING_SCREEN_ACTIVE() != FALSE;
+    screen = screen || screenNow;
     const Ped p = me();
     if (!p.valid()) return;
-    next = now + 200;
     vhevents::Seen seen;
     seen.who[0] = p.a, seen.who[1] = p.b;
     seen.alive = !ENTITY::IS_ENTITY_DEAD(p);
     seen.inVehicle = PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) != FALSE;
     seen.stars = PLAYER::GET_PLAYER_WANTED_LEVEL(p);
     seen.menuOpen = g_open;
+    seen.body = ::bodyWho(), seen.screen = std::exchange(screen, screenNow);
     if (looked)
-        for (const vhevents::Event& e : vhevents::changes(last, seen)) g_lua.event(e.name, e.json);
+        for (const vhevents::Event& e : vhevents::changes(last, seen)) {
+            if (e.name == "player_spawned")  // what the word was made of, so that a game run can say whether the rule holds (events_core.h)
+                logLine(("VINCO: events: player_spawned " + e.json + ": alive before " + std::to_string(last.alive) + ", loading screen since " + std::to_string(seen.screen) + ", character " +
+                         std::to_string(last.body) + " before and " + std::to_string(seen.body) + " now, the game changes characters " + std::to_string(STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() != FALSE)).c_str());
+            g_lua.event(e.name, e.json), vhforeign::tell(e.name, e.json);
+        }
     last = seen, looked = true;
+    vhfaults::looked(seen);
     static vinco::goods::News goods;  // vh.goods has a list now, or another one
     if (goods.come()) g_lua.event("goods_changed", "{}");
 }
@@ -2149,22 +2525,56 @@ void tickLuaKeyCapture() {
     }
     rebuildLuaPage();
 }
+namespace vhmodlib { void tickProfileRest(); void orderForLoading(); }  // lua/mod_set.inc, lua/mod_order_file.inc
+namespace vhmodlib { void foreignLoaded(bool first); void tickForeign(); }  // lua/foreign_page.inc
+namespace vhfind { bool on(); void beforeLoad(); void afterLoad(); void tick(); void rebuildPage(); }  // crash_search.inc
 bool luaRests();  // release_test.inc: the menu's own rows are tested, the mods stand still
+#include "start_place.inc"        // where you start after a load
+#include "scene.inc"              // and who is round you: in development, off
+#include "save_pages.inc"
+#include "save_builder.inc"  // SETTINGS > System > Save builder
+#include "test_reports_page.inc"  // SETTINGS > System > Test reports
+// A uniform a mod put on you comes off when that mod is off (mod_uniform.h; in testing: not seen in the game).
+void tickModUniform() {
+    if (!g_luaGame.uniformByMod && g_luaGame.uniformOf.folder.empty()) return;
+    const std::string line = g_luaGame.uniformOf.step(
+        g_luaGame.uniformByMod != 0, GetTickCount64(),
+        [](const std::string& folder) {
+            for (const auto& m : g_lua.mods()) if (m->folder == folder) return m->on;
+            return false;
+        },
+        [](std::string* why) { return g_luaGame.wearOwn(why); });
+    if (!line.empty()) logLine(("VINCO: " + line).c_str());
+}
 void tickLua() {
+    vhsaves::tick();
+    vhback::tick();
+    vhwhole::tick(DLC::GET_IS_LOADING_SCREEN_ACTIVE() != FALSE);
     if (!me().valid()) return;
     tickLuaReleased();
+    tickModUniform();
     if (vhgs::worldStands() || luaRests()) {
         if (!g_luaStillAt) g_luaStillAt = GetTickCount64();
     } else if (g_luaStillAt) {
         g_luaStillMs += GetTickCount64() - g_luaStillAt;
         g_luaStillAt = 0;
     }
-    if (!g_luaLoaded || g_luaReload) {
+    // It is not clear yet which save this is: no mod reads its store before. Nor before the saved rows are back (tickRestoreSettings): what a
+    // mod had borrowed when the game ended it could not give back, and the file would switch it on again after that.
+    const bool waits = vhsaves::wait() || (!g_luaLoaded && g_restorePending);
+    if ((!g_luaLoaded || g_luaReload) && !waits) {
         const bool first = !g_luaLoaded;
         g_luaLoaded = true, g_luaReload = false;
         liftLuaDim();
-        if (first) g_lua.setChoices(readLuaChoices());
+        if (first)
+            if (const vhsplit::Done moved = vhsplit::carryOver(menuFile(L"VINCO_LuaMods.ini").parent_path(), scriptsFolder()); !moved.say.empty()) logLine(("VINCO: lua: " + moved.say).c_str());
+        if (first) g_lua.setChoices(readLuaChoices()), beforeModsStart(), vhfind::beforeLoad();
+        vhmodlib::orderForLoading();
         const int running = g_lua.loadAll(scriptsFolder().wstring());
+        afterModsStart(first);
+        vhmodlib::foreignLoaded(first);
+        vhfind::afterLoad();
+        vhfaults::modsLoaded();
         if (!first || !g_lua.mods().empty())
             notify("Lua mods: " + std::to_string(running) + " of " + std::to_string(g_lua.mods().size()) + " running");
         g_luaMod = g_luaPage = 0;
@@ -2179,20 +2589,26 @@ void tickLua() {
     if (!keys.empty()) {
         const vhpanels::ByPlayer answer;  // what a mod says now is the answer to its key
         for (DWORD vk : keys)
-            if (vk != VK_DECIMAL || !vhguide::cardOn()) g_lua.hotkey(static_cast<int>(vk));  // NUM . turns the guide's page first
+            if (const vhscreens::ByKey now(static_cast<int>(vk)); vk != VK_DECIMAL || !vhguide::cardOn()) g_lua.hotkey(static_cast<int>(vk));  // NUM . turns the guide's page first
     }
     tickLuaKeyCapture();
+    tickModStart();
+    vhmodlib::tickProfileRest();
+    vhmodlib::tickForeign();
+    vhfind::tick();
     if (g_luaLive && GetTickCount64() - g_luaLiveAt >= 1000) {  // live reload (0.8.5): file dates only, once a second
         g_luaLiveAt = GetTickCount64();
         reloadSavedLuaMods();
     }
-    // In the game's own pause nothing of a mod runs. With this menu open they go on (their pages are alive), but their
+    // In the game's own pause nothing of a mod runs. With this menu or a screen of a mod open they go on (their pages are alive), but their
     // clock stands and vh.paused() says so.
     VH_PERF_CALL("lua.tickLuaEvents", tickLuaEvents());
     VH_PERF_CALL("lua.vhguide.tick", vhguide::tick());
-    g_luaShapes.clear(), g_luaArrows.clear();  // a mod draws again every frame; switched off or failed, its shapes go at once
-    VH_PERF_CALL("lua.frame", g_lua.frame(g_luaStillAt != 0 && (!g_open || luaRests())));
+    if (g_luaLoaded && !waits) vhsaves::beforeFrame(), vhback::beforeFrame();
+    g_luaShapes.clear(), g_luaArrows.clear(), vhhung::g_hung.clear(), g_luaOver = {};  // a mod draws again every frame; switched off or failed, its shapes go at once
+    VH_PERF_CALL("lua.frame", g_lua.frame(waits || (g_luaStillAt != 0 && ((!g_open && !vhscreens::up()) || luaRests()))));
     VH_PERF_CALL("lua.tickLuaMarkers", tickLuaMarkers());
+    if (vhfind::on()) setBreadcrumb(g_crumb.c_str());  // from here on it is none of the mods
     g_luaDrawAs.clear();  // vh.draw_as counts for one picture
     {  // once a minute: what each running mod costs (2026-12-22)
         static ULONGLONG next = GetTickCount64() + 60000;
@@ -2202,6 +2618,7 @@ void tickLua() {
             if (!costs.empty()) logLine(("perf: Lua mods (avg per tick / longest tick, natives per tick): " + costs).c_str());
         }
     }
+    if (std::exchange(g_luaOpenWardrobe, false)) vhonsite::openForMod();
     if (!g_luaOpenFolder.empty()) {  // vh.open_page: after the mods' frame, the menu may rebuild its pages now
         const std::string folder = std::exchange(g_luaOpenFolder, {});
         if (const size_t i = modNumber(folder); i != SIZE_MAX && g_lua.mods()[i]->on && g_luaOpenPage < g_lua.mods()[i]->pages.size()) {
@@ -2234,6 +2651,7 @@ void tickLua() {
 
 // ---------------------------------------------------------------------------
 void buildPlatformPages() {
+    vhsaves::rebuildPage();
     readSecondKeys();
     rebuildPositionsPage();
     g_book.sheets[POSITIONS_P].heading = "Saved Positions";
@@ -2247,6 +2665,7 @@ void buildPlatformPages() {
     g_book.sheets[KEYS_P].heading = "Menu Keys";
     buildAboutPage();
     buildDiagPage();
+    vhfind::rebuildPage();
     rebuildLuaModsPage();
     g_book.sheets[MODS_P].heading = "Lua Mods";
     rebuildLuaPage();
@@ -2270,6 +2689,7 @@ void tickSaveWarning() {
     if (saving == was) return;
     was = saving;
     if (!saving) return logLine("VINCO: save warning: the game finished saving");
+    ::vhfault::step("game-save");
     std::vector<std::string> on;
     int count = 0;
     for (const auto& m : g_lua.mods())
@@ -2299,18 +2719,25 @@ std::string g_diagReport;
 uint64_t folderBytes(const std::filesystem::path& dir, size_t* files) {
     uint64_t sum = 0;
     std::error_code ec;
-    for (auto& e : std::filesystem::directory_iterator(dir, ec))
-        if (e.is_regular_file(ec)) sum += e.file_size(ec), ++*files;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code one;  // of this file alone: the walk goes on
+        if (!it->is_regular_file(one)) continue;
+        const auto bytes = it->file_size(one);
+        if (!one) sum += bytes, ++*files;
+    }
     return sum;
 }
 void buildDiagPage() {
     std::vector<MenuRow> items;
     std::string report = std::string("VINCO diagnostic report, ") + vhcompat::kVersion + "\n";
     int warn = 0;
-    auto line = [&](const char* state, const std::string& what, const std::string& detail) {
+    auto here = [&](const char* state, const std::string& what, const std::string& detail) {  // on this page alone
         if (std::strcmp(state, "OK") != 0) ++warn;
-        report += std::string(state) + "  " + what + ": " + detail + "\n";
         items.push_back(buttonFor(std::string(state) + "  " + what, [] {}).explain(detail));
+    };
+    auto line = [&](const char* state, const std::string& what, const std::string& detail) {
+        report += std::string(state) + "  " + what + ": " + detail + "\n";
+        here(state, what, detail);
     };
     items.push_back(headline("Checks"));
     line(vhcompat::known() ? "OK" : "WARN", "Game build", vhcompat::describe(getGameVersion()));
@@ -2343,6 +2770,11 @@ void buildDiagPage() {
     const bool thumbs = std::filesystem::exists(menuFile(L"VINCO_Thumbs.tsv"), ec) && std::filesystem::exists(menuFile(L"thumbs"), ec);
     line(speedo && thumbs ? "OK" : "WARN", "Menu files", std::string(speedo ? "" : "VINCO_Speedo.png missing (no gauges). ") +
          (thumbs ? "" : "thumbs or VINCO_Thumbs.tsv missing (no pictures). ") + (speedo && thumbs ? "pictures and gauges present" : "Copy the whole release."));
+    {  // the files against the list of the release (files_check.inc). Only on this page: not in the report that is copied for others
+        const vhfiles::Told files = vhfiles::told();
+        here(files.fine ? "OK" : "WARN", "Files of VINCO", files.state);
+        for (size_t i = 0; i < files.rows.size() && i < 40; ++i) items.push_back(buttonFor(files.rows[i], [] {}).explain(files.rows[i]));
+    }
     size_t logFiles = 0;
     const uint64_t logBytes = folderBytes(logsFolder(), &logFiles);
     line(logBytes < (200ull << 20) ? "OK" : "WARN", "Logs", std::to_string(logFiles) + " files, " + std::to_string(logBytes >> 20) +
@@ -2364,8 +2796,9 @@ void buildDiagPage() {
                                                                   : "The clipboard refused it");
     }).explain("The checks above plus the About lines, as plain text for an issue on GitHub. No personal data: versions, the "
         "game build, the layer's file name and counts."));
+    items.push_back(opensPage("Which mod crashes the game?", CRASH_FIND_P).explain("A guided search: half of our mods off, you play and say how it was, then half of the rest, until one is left."));
     items.push_back(buttonFor("Open the logs folder", [] {
-        ShellExecuteW(nullptr, L"open", vhfolders::plain(logsFolder()).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        vhfolders::showFolder(logsFolder());
     }).explain("Opens VINCO/logs in Explorer (the game keeps running)."));
     // Rollback: the settings snapshots, the save backups and the menu files.
     items.push_back(headline("Rollback"));
@@ -2379,15 +2812,19 @@ void buildDiagPage() {
             "Puts every switch and choice of this snapshot back (VINCO_Backups\\" + p.filename().u8string() + "). A "
             "snapshot of the current state is not taken first - use Save to the profile if you want to keep it."));
     }
-    size_t saveCopies = 0;
-    for (const auto& data : vhgaragegame::saveDataRoots())  // larp: <layer>\data; VODKA: its data directory (2026-12-21)
-        for (auto& title : std::filesystem::directory_iterator(data, ec))
-            for (auto& e : std::filesystem::directory_iterator(title.path(), ec))
-                if (e.path().filename().u8string().rfind("saves.before-vinco-", 0) == 0) ++saveCopies;
-    items.push_back(buttonFor("Save backups: " + std::to_string(saveCopies) + " (game's data folder)", [] {}).explain(
-        "Before a row changes the save (bank, garage, 10 spots) the save folder is copied to saves.before-vinco-<what>-<time> "
-        "beside it. To go back: quit the game, rename the saves folder, rename the backup to saves. The menu never "
-        "does this itself."));
+    size_t saveCopies = 0, oldCopies = 0;
+    for (std::filesystem::directory_iterator it(vhsaves::copiesFolder(), ec), end; !ec && it != end; it.increment(ec)) saveCopies += !vhsave::timeIn(it->path().filename().wstring()).empty();
+    for (const auto& data : vhgaragegame::saveDataRoots())  // versions before 1.1 put them beside the saves; they stay where they are
+        for (std::filesystem::directory_iterator title(data, ec), end; !ec && title != end; title.increment(ec)) {
+            std::error_code in;  // a folder that cannot be listed has no copies to count; the others still count
+            for (std::filesystem::directory_iterator e(title->path(), in); !in && e != end; e.increment(in))
+                if (e->path().filename().u8string().rfind("saves.before-vinco-", 0) == 0) ++oldCopies;
+        }
+    items.push_back(buttonFor("Copies of your saves: " + std::to_string(saveCopies), [] {}).explain(
+        "Before the first change of a session that stays in your save, the game's save folder is copied into VINCO's own folder (save-copies, the newest ten). "
+        "SETTINGS > System > Saves shows them and says how to put one back by hand. The menu never does this itself."));
+    if (oldCopies) items.push_back(buttonFor("Older copies beside the game's saves: " + std::to_string(oldCopies), [] {}).explain(
+        "Made by an older version of VINCO (saves.before-vinco-...). They are never deleted by the menu; you can delete them by hand."));
     items.push_back(buttonFor("Menu version: tools\\install-vinco.ps1 -Rollback", [] {}).explain(
         "The release's install script copies the old VINCO.asi, VINCOHook.dll and scripts to mods\\VINCO-backups before "
         "an update; with -Rollback it puts the newest backup back (game closed)."));
@@ -2404,8 +2841,15 @@ void tickPlatform() {
     {  // the diagnostic centre is read when it is opened (0.9.0)
         static bool wasDiag = false;
         const bool diag = g_open && !g_book.way.empty() && g_book.way.back() == DIAG_P;
-        if (diag && !wasDiag) buildDiagPage();
+        const bool compared = vhfiles::tick();
+        if (diag && (!wasDiag || compared)) buildDiagPage();
         wasDiag = diag;
+        static bool wasSaves = false;
+        const bool saves = g_open && !g_book.way.empty() && g_book.way.back() == SAVES_P;
+        if (saves && !wasSaves) vhsaves::rebuildPage();
+        wasSaves = saves;
+        vhreports::tickPage();
+        VH_PERF_CALL("up.vhbuilder.tick", vhbuilder::tick());
     }
     VH_PERF_CALL("up.tickSaveWarning", tickSaveWarning());
     VH_PERF_CALL("up.tickArrival", tickArrival());
@@ -2414,6 +2858,8 @@ void tickPlatform() {
     tickHeldFiles();
     VH_PERF_CALL("up.rowKeys", vhkeys::tick());
     VH_PERF_CALL("up.extraRows", vhx::tick());
+    VH_PERF_CALL("up.carPictures", vhcarpics::tick());
+    VH_PERF_CALL("up.idPictures", vhface::tick());
     VH_PERF_CALL("up.tickSettingsWatch", tickSettingsWatch());
     VH_PERF_CALL("up.tickLua", tickLua());
 }

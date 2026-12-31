@@ -422,6 +422,28 @@ bool shellSpared(const Vector3& spot, const Vector3& at) {
     return g_warLastCar.valid() && ENTITY::DOES_ENTITY_EXIST(g_warLastCar) &&
            distanceBetween(ENTITY::GET_ENTITY_COORDS(g_warLastCar, FALSE), spot) < 10.f;
 }
+// The car that stands where the first impact goes, for as long as it can still go up: asked of the fighter closest to that place, whose list
+// of the vehicles around reaches there, and of you. Your own car and the last one you had are left out, and so is what stands near you.
+Vehicle carUnderFire(const Ped& self, const Vector3& at, const Vector3& hit) {
+    constexpr float kReach = 12.f;
+    std::vector<Entity> cars;
+    const Fighter* close = nullptr;
+    for (const Fighter& f : g_fighters)
+        if (!close || distanceBetween(f.at, hit) < distanceBetween(close->at, hit)) close = &f;
+    if (close && ENTITY::DOES_ENTITY_EXIST(close->ped)) nearbyListOf(close->ped, cars, false);
+    nearbyListOf(self, cars, false);
+    const Vehicle mine = myVehicle();
+    std::vector<vhnear::Candidate> all(cars.size());
+    for (std::size_t i = 0; i < cars.size(); ++i) {
+        const Entity& e = cars[i];
+        if (!e.valid() || e == mine || e == g_warLastCar || !ENTITY::DOES_ENTITY_EXIST(e) || !ENTITY::IS_ENTITY_A_VEHICLE(e) || ENTITY::IS_ENTITY_DEAD(e)) continue;
+        const Vector3 there = ENTITY::GET_ENTITY_COORDS(e, FALSE);
+        all[i].metres = distanceBetween(there, hit);
+        all[i].usable = distanceBetween(there, at) > 20.f;
+    }
+    const std::size_t best = vhnear::nearest(all, kReach);
+    return best < cars.size() ? cars[best] : Vehicle{};
+}
 void warShell(const Ped& self, const Vector3& at, ULONGLONG now) {
     const WarShells& s = kWarShells[std::clamp(g_warShells, 0, 4)];
     if (const Vehicle mine = myVehicle(); mine.valid()) g_warLastCar = mine;
@@ -433,9 +455,7 @@ void warShell(const Ped& self, const Vector3& at, ULONGLONG now) {
         Vector3 hit = g_salvo.at;
         if (g_salvo.car) {  // the first impact of some salvos: a car standing there goes up
             g_salvo.car = false;
-            const Vehicle v = VEHICLE::GET_CLOSEST_VEHICLE(hit, 12.f, 0, 70);
-            if (v.valid() && v != g_warLastCar && v != myVehicle() &&
-                distanceBetween(ENTITY::GET_ENTITY_COORDS(v, FALSE), at) > 20.f) {
+            if (const Vehicle v = carUnderFire(self, at, hit); v.valid()) {
                 VEHICLE::EXPLODE_VEHICLE(v, TRUE, FALSE, Entity{});
                 ++g_shellStats.cars;
                 ++g_shellStats.impacts;

@@ -1,7 +1,7 @@
 -- The pages of the app Homes that came with 0.10, and what the older pages got added. Part of parts/home (estate.lua loads it and
 -- shares the table A). VINCO (PolyForm Noncommercial 1.0.0), own work.
 --   paths   f: what is known, o: the offer, m: the mortgage, x: part exchange, v: the viewing (each with a home id) - up: upkeep, loan:,
---           guests:, post:, sell: (each with the key of a home of yours) - cmp, areas, area:, hammer, agents, goals, sold, dates
+--           guests:, post:, sell:, ask:, furn: (each with the key of something of yours) - cmp, areas, area:, hammer, agents, goals, sold, dates
 return function(vh, A)
   local H, S, G = A.H, A.S, {}
   local add, step, money, short = A.add, A.step, A.money, A.short
@@ -16,18 +16,23 @@ return function(vh, A)
   local function on() return H.cfg().faults ~= false end
   local function save(what, v) A.save(what, v) end
   local ONE = A.ONE
+  local function surety(page)                     -- after a conviction: what it costs, and who vouches
+    local line = A.trust and A.trust.text()
+    if line then add(page, section("Your register"), text(line, "warn"), button("Ask somebody to vouch for you", A.trust.ask, {why = A.trust.whyNoAsk()})) end
+  end
 
   -- ---------------------------------------------------------------- open things: what waits for you, the most urgent first
   function G.waiting()
     local list = {}
     local function row(t, sub, path, tone) list[#list + 1] = {text = t, sub = sub, tone = tone, open = path} end
-    for _, h in ipairs(H.mine()) do
+    for _, h in ipairs(H.all()) do
       local k = H.keyOf(h)
       local l, s, st = A.loan[k], A.sale[k], A.keep.of(k)
       if l and ((l.missed or 0) > 0 or (l.late or 0) >= 3) then row("An instalment is missing", short(h) .. ", " .. money(l.open or 0), "loan:" .. k, "bad") end
-      if s and s.offer then row("An offer for your home", short(h) .. ", " .. money(s.offer), "my:" .. k, "good") end
+      if s and s.offer then row(A.w(h, "An offer for your home", "An offer for your property"), short(h) .. ", " .. money(s.offer), "my:" .. k, "good") end
       if s and s.visit then row("A buyer comes", string.format("%s, %02d:00, ", s.visit.name, s.visit.hour) .. short(h), "my:" .. k, "good") end
       if (st.acct or 0) >= 100 then row("Running costs are open", short(h) .. ", " .. money(st.acct), "up:" .. k, "warn") end
+      if h.land and st.ask then row("Somebody asks for it", short(h) .. ", " .. money(st.ask.sum) .. " a day", "ask:" .. k, "good") end
       if A.keep.letters(k) > 0 then row("A letter for you", short(h), "post:" .. k) end
       if on() and A.looks and h.id and #A.looks.known(h) > 0 then row("Something is broken", short(h) .. ", " .. money(A.looks.sum(h)), "up:" .. k, "warn") end
     end
@@ -70,29 +75,33 @@ return function(vh, A)
     add(page, {text = A.town.work(A.price(h)), sub = "By what you earn in an hour", tone = "quiet"}, text("The price is all of it: the agent and the papers are in it."))
     if s then add(page, {text = s.held and "Reserved for you" or "Agreed price", sub = s.till <= S.day() and "Until tonight" or s.till == S.day() + 1 and "Until tomorrow night" or "For " .. s.till - S.day() .. " more days", right = money(s.deal), tone = "good"}) end
     if r then add(page, {text = r.name .. " wants it too", sub = "Without an answer it is sold at noon tomorrow", right = money(r.bid), tone = "warn", open = "o:" .. h.id}) end
+    if A.furnish and A.furnish.has(h) then add(page, {text = "Furnishing of your choice", sub = "Choose from " .. #A.furnish.LOOKS .. " once it is yours", tone = "quiet"}) end
     add(page, section("Before you buy"), {text = "Meet the agent", sub = L.AGENTS[L.agent(h)][1] .. " · " .. L.AGENTS[L.agent(h)][2], open = "v:" .. h.id})
     if h.kind ~= "room" and on() then
       local n = #L.known(h)
-      add(page, {text = "What is wrong with it", sub = L.survey(h) == true and "The survey is done" or L.survey(h) and "The surveyor is there" or "Nobody has looked behind the walls", right = n > 0 and money(L.sum(h)) or nil, tone = n > 0 and "warn" or nil, open = "f:" .. h.id})
+      add(page, {text = "What is wrong with it", sub = L.survey(h) == true and "The survey is done" or L.survey(h) and "The surveyor is there" or A.w(h, "Nobody has looked behind the walls", "Nobody has looked closer"), right = n > 0 and money(L.sum(h)) or nil, tone = n > 0 and "warn" or nil, open = "f:" .. h.id})
     end
     add(page, {text = "Make an offer", sub = R.why(h), open = "o:" .. h.id}, {text = "Work out a loan", sub = "Down payment, days and rate as you like", open = "m:" .. h.id})
-    if #H.mine() > 0 then add(page, {text = "Give a home of mine for it", open = "x:" .. h.id}) end
+    if #H.mine() > 0 and not h.land then add(page, {text = "Give a home of mine for it", open = "x:" .. h.id}) end
     add(page, {text = "Compare it", right = (cmp[1] == h.id or cmp[2] == h.id) and "on" or "off", tone = "quiet", on = function() G.compare(h.id) end})
-    if vh.has("ask_text") then
-      add(page, {text = "My note", sub = notes[h.id] or "Your own words about it", on = function()
-        vh.ask_text("Note", notes[h.id] or "", function(t) if t then notes[h.id] = #t > 0 and t:sub(1, 60) or nil; save("notes", notes) end end)
-      end})
-    end
+    local function write(t) if t then notes[h.id] = #t > 0 and utf8.len(t) and t:sub(1, (utf8.offset(t, 61) or #t + 1) - 1) or nil; save("notes", notes) end end
+    if vh.has("phone_call") then add(page, {kind = "input", text = "My note", sub = "Your own words about it", value = notes[h.id] or "", max = 60, on = write})      -- written in the phone
+    elseif vh.has("ask_text") then add(page, {text = "My note", sub = notes[h.id] or "Your own words about it", on = function() vh.ask_text("Note", notes[h.id] or "", write) end}) end
   end
   function G.note(id) return notes[id] end
   function G.mine(page, k, h)                     -- a home of yours, over "Furniture"
     local s, l = A.keep.of(k), A.loan[k]
     local post = A.keep.letters(k)
+    if A.grounds then A.grounds.here(page, h) end
     add(page, section("The home"))
     add(page, {text = "Upkeep and builders", sub = s.build and "The builders are at work" or on() and h.kind and h.kind ~= "room" and "Wear " .. math.floor(s.wear or 0) .. " of 100" or nil, right = (s.acct or 0) >= 1 and money(s.acct) or nil, open = "up:" .. k})
+    if A.furnish and A.furnish.has(h) then add(page, {text = "Furnishing", sub = A.furnish.name(h), open = "furn:" .. k}) end
+    if A.decor and A.decor_share then add(page, {text = "Furniture you place", sub = A.decor.open(k) and "The bill is open" or "One by one, where you like", right = #A.decor.live(k) > 0 and tostring(#A.decor.live(k)) or nil, tone = A.decor.open(k) and "warn" or nil, open = "decor:" .. k}) end
     if h.id then add(page, {text = "Mortgage and loan", right = l and money(A.left(k)) or "none", tone = not l and "quiet" or nil, open = "loan:" .. k}) end
     add(page, {text = "Guests by the night", right = s.guests and stars(s.guests.stars) or "off", tone = s.guests and "good" or "quiet", open = "guests:" .. k}, {text = "Letterbox", right = post > 0 and tostring(post) or nil, open = "post:" .. k})
+    if A.shelter then A.shelter.row(page, k, h) end
     if H.people then add(page, {text = "Tenant", sub = H.people.status(h), tone = "quiet"}) end
+    if A.resident then add(page, {text = "Who lives here", sub = A.resident.lives(h) and A.resident.text() or "Nobody", open = "who:" .. k}) end
     if vh.has("phone_open") then add(page, {text = "The deed", sub = "In your Documents", on = function() vh.phone_open("phone.docs", "d:home|" .. k) end}) end
   end
   function G.sell(page, k, h, askAt)              -- under "Sell"
@@ -118,7 +127,7 @@ return function(vh, A)
     local L = A.looks
     local i, v = L.agent(h), L.visit()
     local a = L.AGENTS[i]
-    local page = {title = "The viewing", {kind = "card", text = a[1], sub = a[2], right = L.trust(i) >= 70 and "trusts you" or L.trust(i) < 35 and "does not trust you" or nil, tone = "good", fields = {{"Home", short(h)}, {"Area", h.area}}}}
+    local page = {title = "The viewing", {kind = "card", text = a[1], sub = a[2], right = L.trust(i) >= 70 and "trusts you" or L.trust(i) < 35 and "does not trust you" or nil, tone = "good", fields = {{A.w(h, "Home", "Place"), short(h)}, {"Area", h.area}}}}
     if v and v.id == h.id then
       return add(page, {text = "Your appointment", right = L.when(v), tone = "good"}, button("Lead me there", function() A.E.view(h) end), button("Cancel it", L.cancel))
     end
@@ -132,15 +141,15 @@ return function(vh, A)
     local page = {title = "What is wrong with it"}
     if h.kind == "room" or not on() then return add(page, text("Nothing to look for here. The motel keeps it in order.")) end
     for _, f in ipairs(list) do add(page, {text = f.name, sub = f.repair and "Can be repaired" or "Nobody can repair that", right = money(f.cost), tone = "warn"}) end
-    if #list == 0 then add(page, text(sv == true and "The survey found nothing. The home is sound." or "Nothing is known yet.", sv == true and "good" or nil)) end
+    if #list == 0 then add(page, text(sv == true and A.w(h, "The survey found nothing. The home is sound.", "The survey found nothing. It is sound.") or "Nothing is known yet.", sv == true and "good" or nil)) end
     if #list > 0 then add(page, text("A good reason for a lower price: tell the seller.")) end
     local _, p = A.me()
-    local near = p and A.flat(p, h) < 30 and not H.wanted()
+    local near = p and A.flat(p, h) < math.max(30, h.r or 0) and not H.wanted()
     add(page, section("Look for yourself"), {text = "By day", right = seen and seen.day and "done" or "not yet", tone = "quiet"}, {text = "In the evening", sub = "Some things show only then", right = seen and seen.night and "done" or "not yet", tone = "quiet"},
-      button("Look around now", function() A.say(L.look(h)) end, {why = not near and "On foot at this home only" or nil}), section("A survey"))
+      button("Look around now", function() A.say(L.look(h)) end, {why = not near and A.w(h, "On foot at this home only", "On foot at this place only") or nil}), section("A survey"))
     if sv == true then add(page, text("It is done. There is nothing it did not find."))
     elseif sv then add(page, text("The surveyor is there. The report comes as a letter."))
-    else add(page, button("Order a survey, " .. money(L.price(h)), function() L.order(h) end, {confirm = "Order the survey for " .. money(L.price(h)) .. "?", why = A.busy() or A.have() < L.price(h) and "Not enough money" or nil}), text("It finds everything, within three hours. What nobody found comes to light once the home is yours.")) end
+    else add(page, button("Order a survey, " .. money(L.price(h)), function() L.order(h) end, {confirm = "Order the survey for " .. money(L.price(h)) .. "?", why = A.busy() or A.have() < L.price(h) and "Not enough money" or nil}), text(A.w(h, "It finds everything, within three hours. What nobody found comes to light once the home is yours.", "It finds everything, within three hours. What nobody found comes to light once it is yours."))) end
     return page
   end
   function P.o(h)
@@ -156,7 +165,7 @@ return function(vh, A)
       add(page, {text = s.held and "Reserved for you" or "Agreed price", right = money(s.deal), tone = "good"})
       if not s.held then add(page, button("Reserve it for three days, " .. money(R.deposit(h)), function() R.hold(h) end, {confirm = "Reserve it for " .. money(R.deposit(h)) .. "? Without a purchase the seller keeps the money.", why = R.whyNot(h)}), text("The deposit counts when you buy. If you don't, the seller keeps it.")) end
       if s.cash then add(page, text("You said you pay in full. No mortgage at this price.", "warn")) end
-      return add(page, {text = "To the home", open = "h:" .. h.id})
+      return add(page, {text = A.w(h, "To the home", "To its page"), open = "h:" .. h.id})
     end
     local cuts, says, list = {}, {}, R.reasons(h)
     for i, c in ipairs(R.CUTS) do cuts[i] = money(A.rounded(A.listed(h) * (1 - c / 100))) end
@@ -169,9 +178,11 @@ return function(vh, A)
       {kind = "button", text = "Another reason", on = function() pick.why = pick.why % #list + 1 end}, text(says[pick.why] .. "."),
       button("Make this offer", function() local how, price = R.offer(h, R.CUTS[pick.cut], list[pick.why].id); R.tell(h, how, price) end, {why = left == 0 and "They have heard enough for today" or nil}),
       {text = "Offers left today", right = tostring(left), tone = "quiet"}, button("Reserve it for three days, " .. money(R.deposit(h)), function() R.hold(h) end, {confirm = "Reserve it for " .. money(R.deposit(h)) .. "? Without a purchase the seller keeps the money.", why = R.whyNot(h)}))
+    surety(page)
     return add(page, text("An honest reason helps. A number without one does not."))
   end
   function P.m(h)
+    if A.trust and pick.down < #A.loans.DOWNS and A.loans.DOWNS[pick.down] < A.trust.least() then pick.down = pick.down + (A.loans.DOWNS[pick.down + 1] < A.trust.least() and 2 or 1) end
     local L, cost = A.loans, A.price(h)
     local share, days = L.DOWNS[pick.down], L.TERMS[pick.days]
     local down, rate = math.ceil(cost * share / 100), L.rate(share, days)
@@ -184,7 +195,7 @@ return function(vh, A)
       {text = "Interest a day", sub = A.economy() and "Your score is " .. math.floor(L.score()) or nil, right = string.format("%.1f %%", rate * 100)}, {text = "First instalment", sub = "They get smaller every day", right = money(L.first(rest, days, rate))},
       {text = "All interest", right = money(L.interest(rest, days, rate)), tone = "quiet"}, {text = "Rent if you let it", right = money(rent) .. " a day", tone = rent >= L.first(rest, days, rate) and "good" or "quiet"},
       button("Buy it like this, " .. money(math.max(1, down - A.talks.held(h))) .. " now", function() A.E.buy(h, days, nil, {down = share / 100, rate = rate}) end, {why = A.busy() or L.why(h, share) or A.have() < down and "Not enough money" or nil, confirm = string.format("Pay %s now and borrow %s? One instalment a day.", money(down), money(rest))}),
-      text("Five missed instalments in a row, and the bank takes the home. You are warned each time."))
+      text(A.w(h, "Five missed instalments in a row, and the bank takes the home. You are warned each time.", "Five missed instalments in a row, and the bank takes it. You are warned each time.")))
   end
   function P.x(h)
     local R = A.talks
@@ -198,6 +209,7 @@ return function(vh, A)
 
   -- ---------------------------------------------------------------- a home of yours
   local M = {}
+  function M.who(k, h) return A.resident.page(k, h) end
   function M.up(k, h)
     local K, s = A.keep, A.keep.of(k)
     local firms, list = {}, h.id and on() and A.looks.known(h) or {}
@@ -206,7 +218,7 @@ return function(vh, A)
       add(page, {kind = "bar", text = "Wear", right = math.floor(s.wear or 0) .. " of 100", value = A.clamp((s.wear or 0) / 100), tone = (s.wear or 0) > 50 and "bad" or (s.wear or 0) > 20 and "warn" or "good"})
       local run, insured = K.costs(h)
       add(page, {text = "Running costs", sub = "They come off the rent first", right = money(run) .. " a day"},
-        {text = "Insurance", sub = "Half of what burglars take, and what guests break", right = s.insured and money(insured) .. " a day" or "off", tone = s.insured and "good" or "quiet", on = function() K.insure(k) end})
+        {text = "Insurance", sub = A.w(h, "Half of what burglars take, and what guests break", "Half of what your guests break"), right = s.insured and money(insured) .. " a day" or "off", tone = s.insured and "good" or "quiet", on = function() K.insure(k) end})
       if (s.acct or 0) >= 1 then add(page, button("Pay what is open, " .. money(s.acct), function() K.pay(k) end, {why = A.busy() or A.have() < s.acct and "Not enough money" or nil})) end
     end
     local function fix(id, name, own, firm)
@@ -217,7 +229,7 @@ return function(vh, A)
     for _, f in ipairs(list) do
       if f.repair then fix(f.id, f.name, K.fixCost(h, f.id, true), K.fixCost(h, f.id, false)) else add(page, {text = f.name, sub = "Nobody can repair that", right = money(-f.cost), tone = "quiet"}) end
     end
-    if on() and (s.wear or 0) >= 10 and h.kind and h.kind ~= "room" then fix("fresh", "Paint and small repairs", K.freshCost(h, true), K.freshCost(h, false)) end
+    if on() and (s.wear or 0) >= 10 and h.kind and h.kind ~= "room" then fix("fresh", A.w(h, "Paint and small repairs", "Small repairs"), K.freshCost(h, true), K.freshCost(h, false)) end
     if h.kind and h.kind ~= "room" then
       add(page, section("Builders"))
       if s.build then
@@ -227,9 +239,10 @@ return function(vh, A)
         for i, f in ipairs(K.FIRMS) do firms[i] = f[1] end
         add(page, step("Firm", firms, pick.firm, function(i) pick.firm = i end), text(K.FIRMS[pick.firm][5] .. "."))
         if s.coupon then add(page, text("Your coupon: 10 % off the next work.", "good")) end
-        if (s.up or 0) < #K.UP then
+        local UP = K.ups(h)
+        if (s.up or 0) < #UP then
           local cost = K.upCost(h, pick.firm)
-          add(page, button(K.UP[(s.up or 0) + 1] .. ", " .. money(cost), function() K.build(h, "up", pick.firm) end, {why = K.whyNoBuild(h, cost), confirm = "Pay " .. money(cost) .. " to " .. K.FIRMS[pick.firm][1] .. "?"}), text("The home is worth a tenth more, and brings 5 % more rent."))
+          add(page, button(UP[(s.up or 0) + 1] .. ", " .. money(cost), function() K.build(h, "up", pick.firm) end, {why = K.whyNoBuild(h, cost), confirm = "Pay " .. money(cost) .. " to " .. K.FIRMS[pick.firm][1] .. "?"}), text(A.w(h, "The home is worth a tenth more, and brings 5 % more rent.", "It is worth a tenth more, and brings 5 % more rent.")))
         end
         for _, e in ipairs(K.EXT) do
           if K.fits(h, e[1]) and not K.has(h, e[1]) then
@@ -238,13 +251,14 @@ return function(vh, A)
           end
         end
       end
-      for i = 1, s.up or 0 do add(page, {text = K.UP[i], right = "done", tone = "good"}) end
+      for i = 1, s.up or 0 do add(page, {text = K.ups(h)[i], right = "done", tone = "good"}) end
       for _, e in ipairs(K.EXT) do if K.has(h, e[1]) then add(page, {text = e[2], sub = e[3], right = "done", tone = "good"}) end end
     end
+    if h.land then return add(page, text("Work on it is seen in its price, not in the place itself.")) end
     add(page, section("You and this home"), {text = "My address", sub = "Your papers name it", right = K.address() == k and "here" or "off", tone = K.address() == k and "good" or "quiet", on = K.address() ~= k and function() K.setAddress(k) end or nil},
-      button("Have a housewarming, " .. money(S.cost(K.WARM)), function() K.warming(h) end, {why = K.whyNoWarming(h)}), button("Note where my car stands", function() K.noteCar(k) end))
-    if s.car then add(page, button("Lead me to my car", function() K.toCar(k) end)) end
-    return add(page, text("That is a note, not a garage: the game does not keep the car for you. Work on a home is seen in its price, not in the building."))
+      button("Have a housewarming, " .. money(S.cost(K.WARM)), function() K.warming(h) end, {why = K.whyNoWarming(h)}))
+    if vh.better and vh.better.running("market") then add(page, text("Leave your car before the house or in the driveway. It stands there until you drive it away, and nobody steals it so near to your door.")) end
+    return add(page, text("Work on a home is seen in its price, not in the building."))
   end
   function M.loan(k, h)
     local L, l = A.loans, A.loan[k]
@@ -257,7 +271,7 @@ return function(vh, A)
       if (l.late or 0) > 0 then add(page, {kind = "bar", text = "Days with late bills", right = l.late .. " of 8", value = A.clamp(l.late / 8), tone = "bad"}, text("Pay your late bills in the bank app.")) end
       if L.canQuick(k) then
         local sum = L.quick(k)
-        add(page, button("Sell it to the bank, " .. money(math.max(0, sum)) .. " for you", function() L.sellQuick(k) end, {why = A.busy(), confirm = "The bank pays 80 % of its worth and keeps the debt. The home is gone."}))
+        add(page, button("Sell it to the bank, " .. money(math.max(0, sum)) .. " for you", function() L.sellQuick(k) end, {why = A.busy(), confirm = A.w(h, "The bank pays 80 % of its worth and keeps the debt. The home is gone.", "The bank pays 80 % of its worth and keeps the debt. It is gone.")}))
       end
       add(page, button("Pause for three days", function() L.pause(k) end, {why = L.whyNoPause(k)}))
       if l.left > 0 then
@@ -272,14 +286,14 @@ return function(vh, A)
       end
     end
     local room, names = L.room(k), {}
-    add(page, section("Money on the home"))
+    add(page, section(A.w(h, "Money on the home", "Money on the place")))
     if room >= 5000 then
       local parts = {0.25, 0.5, 1}
       for i, v in ipairs(parts) do names[i] = money(math.floor(room * v)) end
       local sum = math.floor(room * parts[pick.second])
-      add(page, step("How much", names, pick.second, function(i) pick.second = i end), button("Borrow " .. money(sum), function() L.second(k, sum) end, {why = L.whyNoSecond(k), confirm = "Borrow " .. money(sum) .. " on this home? It is paid back in daily instalments."}))
+      add(page, step("How much", names, pick.second, function(i) pick.second = i end), button("Borrow " .. money(sum), function() L.second(k, sum) end, {why = L.whyNoSecond(k), confirm = A.w(h, "Borrow " .. money(sum) .. " on this home? It is paid back in daily instalments.", "Borrow " .. money(sum) .. " on it? It is paid back in daily instalments.")}))
     end
-    return add(page, text("The bank lends up to 60 % of what a home is worth, from $5,000, all loans on it together."))
+    return add(page, text(A.w(h, "The bank lends up to 60 % of what a home is worth, from $5,000, all loans on it together.", "The bank lends up to 60 % of what it is worth, from $5,000, all loans on it together.")))
   end
   function M.guests(k, h)
     local K = A.keep
@@ -300,6 +314,12 @@ return function(vh, A)
     if #list == 0 then add(page, text("The letterbox is empty.")) else add(page, button("I have read them", function() A.keep.read(k) end, {why = A.keep.letters(k) == 0 and "All of them are read" or nil})) end
     return page
   end
+
+  function M.furn(k, h) return A.furnish and A.furnish.has(h) and A.furnish.page(k, h) or {title = "My homes", text("This home keeps the furniture it has.")} end
+
+  for _, what in ipairs(A.decor_share and A.decor_share.PATHS or {}) do M[what] = function(k, h) return A.decor_share.page(what, k, h) end end      -- furniture you place (decor.lua)
+
+  function M.ask(k, h) return h.land and A.grounds and A.grounds.ask(h) or {title = "My homes", text("Nobody asks for it at the moment.")} end
 
   -- ---------------------------------------------------------------- the rest
   function G.compare(id)
@@ -341,7 +361,7 @@ return function(vh, A)
     if t.why then add(page, {text = "What moved it", sub = t.why, tone = "quiet"}) end
     add(page, section("For sale here"))
     local c = 0
-    for _, h in ipairs(A.forSale()) do if h.area == name then c = c + 1; add(page, A.row(h)) end end
+    for _, h in ipairs(A.forSale(nil, nil, "all")) do if h.area == name then c = c + 1; add(page, A.row(h)) end end
     if c == 0 then add(page, text("Nothing at the moment.")) end
     return page
   end
@@ -394,6 +414,8 @@ return function(vh, A)
   local PLAIN = {cmp = compare, areas = areas, hammer = hammer, agents = agents, goals = goals, sold = soldPage, dates = dates}
   function G.page(path)                           -- nil: one of the older pages
     if PLAIN[path] then return PLAIN[path]() end
+    local animals = A.shelter and A.shelter.page(path)
+    if animals then return animals end
     local kind, id = path:match("^(%a+):(.+)$")
     if not kind then return end
     if kind == "area" then return area(id) end
@@ -404,7 +426,7 @@ return function(vh, A)
     local h = A.byId(id)
     local gone = h and not H.owned()[id] and A.talks.gone(h)      -- asked once: a new day may begin between two answers
     if P[kind] or kind == "h" and gone then
-      if not h or H.owned()[id] then return {title = "Homes", text("This home is yours already."), {text = "To the home", open = "my:" .. id}} end
+      if not h or H.owned()[id] then return {title = "Homes", text(A.w(h, "This home is yours already.", "This is yours already.")), {text = A.w(h, "To the home", "To its page"), open = "my:" .. id}} end
       if gone then return {title = short(h), text("Somebody else has it. Now and then such a home comes back after a few days.")} end
       return P[kind](h)
     end

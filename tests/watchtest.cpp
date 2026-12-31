@@ -284,6 +284,32 @@ void failing() {
     check("a refused place is left out", names("REFUSED") == "nothing could be watched, see the log" && names("REFUSED") == "nothing could be watched, see the log");
 }
 
+std::atomic<int32_t> g_frame{100};
+
+// Ten frames: our own ways are there in all but two of them (3 and 7). One native comes in every frame, one only in the two.
+void countingFrames() {
+    count(5);
+    const int32_t first = g_frame += 2;  // it begins two frames later, when all detours are on
+    for (int i = 0; i < 10; ++i) {
+        g_frame = first + i;
+        if (i != 3 && i != 7) watch::wayCame.load()(), watch::wayCame.load()();
+        call(plusOne, {1}), call(plusOne, {1});
+        if (i == 3 || i == 7) call(entity, {1});
+    }
+    g_frame = first + 10;
+    newLines();
+    g_said.clear();
+    stop();
+    const auto list = newLines();
+    check("a count says how many frames our own ways left out", !list.empty() && has(list[0], "10 frames, our own ways left out 2"), joined(list));
+    check("and in how many each native came", list.size() == 3 && has(list[1], "TEST_PLUS_ONE") && has(list[1], "10 frames    2 left out") &&
+                                                  has(list[2], "TEST_ENTITY") && has(list[2], "2 frames    2 left out"), joined(list));
+    int told = 0;
+    for (const auto& line : g_said) told += has(line, "in 10 of 10 frames, in 2 of the 2 left out, 20 calls: TEST_PLUS_ONE");
+    check("the log names the ones that fill the gaps", told == 1);
+    check("after the count nobody is told any more", !watch::wayCame.load());
+}
+
 void counting() {
     const int commits = g_detours.commits;
     g_notices.clear();
@@ -418,6 +444,68 @@ void late() {
     stop(), newLines();
 }
 
+// A plugin answers a native: it changes what goes in and what comes out, and is gone at once when it is taken away.
+std::atomic<int> g_asked{0};
+void moreAndMore(void* with, uint64_t* cells, int count, uint64_t* results, int resultCount, int after) {
+    ++g_asked;
+    if (after) results[0] += *static_cast<uint64_t*>(with) + (count == 1 && resultCount > 0 ? 0 : 1000);
+    else cells[0] *= 10;
+}
+void answers() {
+    static uint64_t more = 7;
+    const uint64_t id = g_lines[0].id;
+    check("answers: a native that is not there", answerNative(0x123, moreAndMore, &more) == 0 && answerNative(id, nullptr, nullptr) == 0);
+    check("answers: both sides", answerNative(id, moreAndMore, &more) == 1 && call(plusOne, {4}) == 48 && g_asked == 2);
+    check("answers: only one for each native", answerNative(id, moreAndMore, &more) == 0);
+    uint64_t cells[1] = {4}, results[4] = {};
+    NativeCall c{cells, results, 1, 4};
+    go(plusOne, &c);
+    check("answers: the script's own values stay as they are", cells[0] == 4 && results[0] == 48);
+    ours = true;
+    check("answers: our own call goes past it", call(plusOne, {4}) == 5);
+    ours = false;
+    names("TEST_PLUS_ONE"), stop();
+    check("answers: the end of a watching does not take it away", call(plusOne, {4}) == 48);
+    std::atomic<bool> end{false};
+    std::vector<std::thread> crowd;
+    for (int i = 0; i < 4; ++i) crowd.emplace_back([&end] { while (!end) call(plusOne, {1}); });
+    bool gone = true;
+    for (int i = 0; i < 200; ++i) {
+        gone = gone && answerNative(id, nullptr, nullptr) == 1;
+        const int before = g_asked;
+        for (int k = 0; k < 50; ++k) SwitchToThread();
+        gone = gone && g_asked == before && answerNative(id, moreAndMore, &more) == 1;
+    }
+    end = true;
+    for (std::thread& t : crowd) t.join();
+    check("answers: taken away means nobody is in it any more", gone);
+
+    // An answer that throws: the caller sees it, his values are his own again, and nobody waits for it for good.
+    const auto throws = [](void*, uint64_t*, int, uint64_t*, int, int) { throw 1; };
+    answerNative(id, nullptr, nullptr);
+    bool thrown = false;
+    if (answerNative(id, throws, nullptr) == 1) try { c.cells = cells, cells[0] = 4, go(plusOne, &c); } catch (int) { thrown = true; }
+    std::atomic<bool> away{false};
+    std::thread taker([&] { answerNative(id, nullptr, nullptr), away = true; });
+    for (int i = 0; i < 200 && !away; ++i) Sleep(5);
+    check("answers: one that throws holds nobody up", thrown && c.cells == cells && cells[0] == 4 && away);
+    away ? taker.join() : taker.detach();
+    // An answer that takes itself away does not wait for itself.
+    static std::atomic<int> leaves{0};
+    const auto goes = [](void* own, uint64_t*, int, uint64_t*, int, int) { ++leaves, answerNative(*static_cast<uint64_t*>(own), nullptr, nullptr); };
+    static uint64_t itself = 0;
+    itself = id;
+    std::atomic<bool> back{false};
+    std::thread caller([&] { back = answerNative(id, goes, &itself) == 1 && call(plusOne, {4}) == 5; });
+    for (int i = 0; i < 200 && !back; ++i) Sleep(5);
+    check("answers: one that takes itself away", back && leaves == 1);
+    back ? caller.join() : caller.detach();
+    answerNative(id, moreAndMore, &more);
+    watch::resetAfterPlugin();
+    check("answers: gone with the plugin", call(plusOne, {4}) == 5 && g_detours.countOn() == 0);
+    g_said.clear(), g_read = 0;
+}
+
 // The native for the thread's id faults. Last: after three of them it is not asked any more.
 void faultingThreadId() {
     names("TEST_PLUS_ONE"), newLines(), g_said.clear();
@@ -473,6 +561,7 @@ void giveLockBack(uint32_t before, const char* what) {
     if (t_lockDepth > before) t_lockDepth = before, say("%s: given back", what);
 }
 void overlay::notify(const char* utf8) { g_notices.push_back(utf8); }
+int32_t frameNow() { return g_frame; }
 }  // namespace vinco
 
 int main() {
@@ -499,10 +588,12 @@ int main() {
     lostLines();
     failing();
     counting();
+    countingFrames();
     manyThreads();
     reset();
     wrongRow();
     late();
+    answers();
     faultingThreadId();
     return vtest::finish("watchtest");
 }

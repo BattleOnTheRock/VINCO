@@ -18,7 +18,7 @@ local function luck(v)                                        -- math.random ans
   T.later(function() math.random = was end)
 end
 local function plain()                                        -- the four jobs as they were: what came later is switched on by its own case
-  for _, row in ipairs({"Three questions at the patient", "Drive patients to a hospital", "Bus lines with names", "Ask me before each call"}) do T.toggle(row, false) end
+  for _, row in ipairs({"Real cases at the patient", "Three questions at the patient", "Drive patients to a hospital", "Bus lines with names", "Ask me before each call", "A fire that lives", "Clothes of the fire service"}) do T.toggle(row, false) end
   T.slide("Big call-outs", 0) T.fake("CLOCK::GET_CLOCK_HOURS", 10)
 end
 local function stage()
@@ -56,6 +56,8 @@ local function stage()
   T.later(function() for _, e in ipairs(got) do delete(e) end end)
   T.later(function() T.need("clear")() T.set("working", false) T.set("lastCar", nil) end)
   T.set("lastCar", nil) T.purse(1000)
+  T.fakeVh("nearby_vehicles", function() return did.cars or {} end) T.fakeVh("nearby_people", function() return {} end) T.fake("MISC::IS_POSITION_OCCUPIED", function(p) return did.taken ~= nil and did.taken(p) end)
+  T.set("toldFull", -1e9)
   plain()
 end
 local function paid() return T.purse() - 1000 end
@@ -77,26 +79,36 @@ T.case("the shift", function()
   T.choose("Job", PATIENT)
   T.mark() T.press("Start work")
   T.ok("on duty", T.told("paramedic: on duty") and T.says("Now") == "Waiting for a call", T.notices())
+  do T.wait(60) local n, v = T.sent("job_on") T.ok("the others hear that you work", n == 1 and v.on == true and v.id == "shift", n) end
   T.mark() T.press("Start work") T.ok("once is enough", T.told("you are at work"), T.notices())
+  T.press("End of shift") T.emit("job_on", {from = "police-duty", id = "duty", on = true}) T.wait(60) T.mark() T.press("Start work")
+  T.ok("a job of another mod runs: no shift beside it, and it says why", T.need("working") == false and T.told("first finish the job you are doing"), T.notices())
+  T.emit("hospital_state", {who = "player", state = "bed"}) T.wait(60) T.mark() T.press("Start work") T.ok("also straight out of a hospital bed", T.need("working") == false and T.told("first finish the job you are doing"), T.notices())
+  T.emit("hospital_state", {who = "player", state = "over"})
+  T.emit("body", {on = true, drunk = 60}) T.emit("job_on", {from = "police-duty", id = "duty", on = false}) T.wait(60) T.mark() T.press("Start work")
+  T.ok("that job is over, but you are drunk (Needs says so): no shift, and it says why", T.need("working") == false and T.told("you have been drinking"), T.notices())
+  T.emit("body", {on = true, drunk = 10}) T.wait(60) T.press("Start work") T.ok("a glass is no reason: on duty", T.need("working") == true, T.notices()) T.mark()
   stars = 1 T.set("nextCall", 0) tick() T.ok("no call while the police are after you", call() == nil, T.says("Now"))
   stars = 0 tick() T.ok("then the first call", call() ~= nil and marks == 1 and T.says("Now") == "A patient to help", T.says("Now"))
   T.mark() T.press("Skip this call")
   T.ok("skipped, the next in a moment", call() == nil and marks == 0 and T.told("handed on") and T.need("nextCall") - vh.ticks() <= 4000, T.notices())
   T.set("nextCall", 0) tick()
   T.mark() T.press("End of shift") T.ok("the end takes the call away too", call() == nil and T.told("off duty") and T.says("Now") == "Off duty", T.notices())
+  do T.wait(60) local n, v = T.sent("job_on") T.ok("and that it is over", n == 1 and v.on == false, n) end
   T.set("nextCall", 0) tick() T.ok("off duty nobody calls", call() == nil, T.says("Now"))
   T.key("Start work / end of shift") T.ok("the key: on duty", T.need("working") == true, T.says("Now"))
   T.key("Start work / end of shift") T.ok("the key again: off duty", T.need("working") == false, T.says("Now"))
   work(FIRE) T.choose("Job", PATIENT)
   T.ok("another job: the old call goes, a new one comes", call() == nil and T.need("working") and T.need("nextCall") > vh.ticks(), T.says("Now"))
   T.set("nextCall", 0) tick() T.ok("of the new job", call() ~= nil and call().kind == PATIENT, T.says("Now"))
-  dead[id(me())] = true tick() T.ok("you die: the shift is over", call() == nil and T.need("working") == false, T.says("Now"))
+  T.mark() dead[id(me())] = true tick() T.ok("you die: the shift is over, and you hear it", call() == nil and T.need("working") == false and T.told("you were hurt, so your shift is over"), T.notices())
   dead = {} work(PATIENT) T.emit("player_spawned", {}) T.wait(100)
   T.ok("back in the world: no old call", call() == nil and marks == 0, T.says("Now"))
 end)
 
 T.case("where the calls are", function()
   stage()
+  local wreck = car() T.fakeVh("spawn_vehicle", function() return wreck end)      -- thirty calls: one wreck will do for all of them
   for _, p in ipairs({50, 100, 250}) do
     T.slide("Distance of the calls", p)
     local least, most = 1e9, 0
@@ -110,6 +122,8 @@ T.case("where the calls are", function()
   for _, j in ipairs({FIRE, PATIENT}) do
     T.mark() work(j)
     T.ok("nobody can be spawned: it says which switch, job " .. j, call() == nil and T.need("working") == false and T.told("experimental spawning"), T.notices())
+    T.wait(60) local n, v = T.sent("job_on")
+    T.ok("and the shift is over for everybody else too, job " .. j, n >= 1 and v.on == false and T.get("sheet") == nil, n .. " " .. tostring(v and v.on))
   end
 end)
 
@@ -130,6 +144,31 @@ T.case("a fire", function()
   T.till(9000, function() return call() == nil end)
   T.near("six seconds and it is out", (vh.ticks() - from) / 1000, 6, 1.2)
   T.ok("paid, put out, taken away", paid() == math.floor(c.pay) and T.told("the fire is out - $" .. paid()) and T.called(OUT) >= 1 and let[id(c.wreck)] == "delete" and marks == 0 and T.sent("city_job_done") == 1, T.notices())
+end)
+
+T.case("other cars in the way", function()
+  stage()
+  local first did.taken = function(p) first = first or p return math.abs(p.x - first.x) < 6 and math.abs(p.y - first.y) < 6 end
+  local c = work(FIRE)
+  T.ok("a car stands there: a little further along the same road", c ~= nil and away({x = c.at.x - first.x, y = c.at.y - first.y}) >= 6 and away({x = c.at.x - first.x, y = c.at.y - first.y}) <= 41, c and string.format("%.1f m", away({x = c.at.x - first.x, y = c.at.y - first.y})) or T.notices())
+  for _, j in ipairs({FIRE, 4}) do
+    T.need("clear")() did.taken, did.spawn_vehicle = function() return true end, nil T.set("toldFull", -1e9) T.mark() work(j)
+    T.ok("every road is full: no car is made, it says so and tries again, job " .. j, call() == nil and did.spawn_vehicle == nil and T.need("working") and T.told("no room for a call") and T.need("nextCall") - vh.ticks() > 25000, T.notices())
+  end
+  T.mark() T.set("nextCall", 0) tick() T.ok("it does not say so again at once", not T.told("no room for a call"), T.notices())
+  did.taken = nil c = work(FIRE) local was, other = c.at, car() put(other, c.at.x + 1, c.at.y) did.cars = {other, c.wreck}
+  off(100) T.ok("near it, it turns out to stand in another one: it moves", c.looked and away({x = c.at.x - was.x, y = c.at.y - was.y}) >= 5 and T.called("ENTITY::SET_ENTITY_COORDS") == 1, string.format("%.1f m", away({x = c.at.x - was.x, y = c.at.y - was.y})))
+  T.need("clear")() did.cars = nil c = work(FIRE) was = c.at off(100) T.ok("alone it stays", c.looked and c.at == was, "")
+end)
+
+T.case("a mission or a cell in the middle", function()
+  stage()
+  local on T.fakeVh("mission", function() return on == true end)
+  work(PATIENT) on = true T.mark() tick() local _, o = T.sent("job_over")
+  T.ok("a mission: the call goes to somebody else, you stay on duty", call() == nil and marks == 0 and T.need("working") and T.told("something else to do") and o and o.good == false and o.why == "cut short", T.notices())
+  T.set("nextCall", 0) tick() T.ok("none comes while it runs", call() == nil, T.says("Now")) on = nil
+  work(PATIENT) T.mark() T.emit("custody", {on = false}) T.emit("custody", "x") T.wait(50) T.ok("out of a cell: nothing", call() ~= nil, T.says("Now"))
+  T.emit("custody", {on = true, place = "prison"}) T.wait(50) T.ok("into one: the shift is over", call() == nil and not T.need("working") and T.told("they have you"), T.notices())
 end)
 
 T.case("water, and fires that end otherwise", function()
@@ -169,8 +208,9 @@ T.case("a patient", function()
   T.ok("they walk off", T.called(WANDER) == 1 and let[id(who)] == "release" and marks == 0, T.effects())
   c = work(PATIENT) c.till = vh.ticks() - 1 T.mark() off(100)
   T.ok("too late: another ambulance", call() == nil and paid() == 0 and T.told("too late"), T.notices())
-  c = work(PATIENT) dead[id(c.people[1])] = true T.mark() off(100)
-  T.ok("the patient dies: no pay", call() == nil and paid() == 0 and T.told("did not make it"), T.notices())
+  c = work(PATIENT) who = c.people[1] dead[id(who)] = true T.mark() off(100)
+  T.ok("the patient dies: no pay", call() == nil and paid() == 0 and T.told("did not make it") and select(2, T.sent("job_over")).why == "cut short", T.notices())
+  T.ok("and the game gets them back: nobody stays in the world for the rest of the session", let[id(who)] == "release" and T.called(WANDER) == 0, tostring(let[id(who)]))
 end)
 
 T.case("a bus line", function()
@@ -208,6 +248,35 @@ T.case("a bus line", function()
   T.ok("too late for the first stop: nothing", call() == nil and paid() == 0 and T.told("too late"), T.notices())
   c = work(BUS) off(5) c.till = vh.ticks() - 1 T.mark() tick()
   T.ok("later it pays what the line has earned", call() == nil and paid() == math.floor(c.pay) and paid() > 0, T.notices())
+end)
+
+T.case("who gets off the bus goes their way", function()
+  stage()
+  T.slide("Stops of a bus line", 4)
+  local bus = car() sits[id(me())], seats = bus, 8
+  luck(.99) local c = work(BUS)                               -- three wait at each stop, and everybody gets off at the next
+  off(5) for _, r in ipairs(c.riders) do sits[id(r)] = bus end
+  local first = {c.riders[1], c.riders[2], c.riders[3]}
+  c.since = vh.ticks() - 4000 tick() T.ok("three on board, on to stop 2", c.stop == 2 and #c.riders == 3 and #c.people == 6, #c.people .. " people")
+  off(5) T.ok("at stop 2 they get off", T.called(LEAVE) == 3 and c.state == "stop", T.effects())
+  tick() local gone = 0 for _, r in ipairs(first) do if let[id(r)] == "release" then gone = gone + 1 end end
+  T.ok("and are let go there and then, not at the end of the line", gone == 3 and call() == c, gone .. " of 3 let go")
+  T.ok("the call counts only who is still part of it", #c.people == 3, #c.people .. " people")
+  local stuck = c.riders[1] for _, r in ipairs(c.riders) do sits[id(r)] = bus end
+  c.since = vh.ticks() - 4000 tick() T.fake(LEAVE, function() end)       -- a door that does not open
+  off(5) tick() T.ok("somebody who cannot get out is waited for", let[id(stuck)] == nil and c.left and #c.left == 3, tostring(let[id(stuck)]))
+  for _, l in ipairs(c.left) do l.at = vh.ticks() - 9000 end tick()
+  T.ok("but not for ever", let[id(stuck)] == "release" and #c.left == 0, tostring(let[id(stuck)]))
+end)
+
+T.case("after a load the others hear again that you work", function()
+  stage()
+  work(PATIENT) T.wait(60) T.mark()
+  T.emit("player_spawned", {}) T.wait(1200)
+  local n, v = T.sent("job_on")
+  T.ok("the shift goes on, and it is said again", T.need("working") == true and n == 1 and v.on == true and v.id == "shift", n)
+  T.press("End of shift") T.wait(60) T.mark() T.emit("player_spawned", {}) T.wait(1200)
+  T.ok("off duty nothing is said", T.sent("job_on") == 0, T.sent("job_on"))
 end)
 
 T.case("the right vehicle: half as much again", function()
@@ -263,9 +332,10 @@ T.case("pay, time, breaks and the clock", function()
   sits[id(me())] = car() T.slide("Stops of a bus line", 3) work(BUS) T.wait(100) text, line = T.task("call")
   T.ok("a bus line counts its stops", line ~= nil and line.left == "Bus stop 1 of 3", text)
   call().stop = 2 T.wait(100) text, line = T.task("call") T.ok("the second one", line ~= nil and line.left == "Bus stop 2 of 3", text)
-  T.fakeVh("cash_add", function() return false, "the wallet is full" end)
+  local owed = T.need("owed", "=job") T.later(function() vh.store.set("job_owed", owed) end) T.keep(owed)      -- else the wage comes in the next case, 2026-12-27
+  T.fakeVh("cash_add", function() return false, "the wallet is full" end) T.fakeVh("bank_add", function() return false, "the bank does not answer" end)
   local done = T.says("Calls done") T.mark() worth()
-  T.ok("a full wallet: it says so and counts nothing", T.told("not paid: the wallet is full") and T.says("Calls done") == done, T.notices())
+  T.ok("neither the wallet nor the account takes it: it says so, and the call is done all the same", T.told("not paid yet: the bank does not answer") and T.says("Calls done") ~= done, T.notices())
 end)
 
 -- ------------------------------------------------------------------ since 0.3.0
@@ -332,6 +402,8 @@ T.case("the ride to the hospital", function()
   T.ok("handed over and paid by condition", call() == nil and math.abs(paid() - math.floor(c.pay + c.way / 8 + 49 * 3)) <= 3 and T.told("handed over at Vice City Hospital, condition 49 %"), T.notices())
   c, a = treat(60, true) sits[id(c.people[1])] = a tick() c.condition = 0 T.mark() T.purse(1000) tick()
   T.ok("too rough: they do not make it", call() == nil and paid() == 0 and T.told("did not make it"), T.notices())
+  c, a = treat(60, true) T.mark() T.purse(1000) dead[id(a)] = true tick() tick()
+  T.ok("your vehicle is wrecked while they get in: nobody waits for ever", call() == nil and paid() > 0 and T.told("another crew takes them"), c.state .. " " .. T.notices())
   T.mark() c = treat(60, false)
   local times, ev = T.sent("hospital_ask")
   T.ok("no car: the part Hospital is asked", c.state == "handed" and times == 1 and ev.who == "person" and ev.hurt == 40 and ev.ped == id(c.people[1]), c.state)
@@ -371,6 +443,27 @@ T.case("a bus line with a name", function()
   T.ok("no line near: stops anywhere on the road", call() ~= nil and call().line == nil and T.told("the first one is on your map"), T.notices())
 end)
 
+-- As unkind as the game: a road is known only about 400 m around you, and who is put down further away stands on nothing.
+T.case("where roads are known only near you", function()
+  stage() local far = 0
+  T.fakeVh("road_near", function(p) local m = at[id(me())] if math.sqrt((p.x - m.x) ^ 2 + (p.y - m.y) ^ 2) > 420 then return nil end return {x = p.x, y = p.y + 12, z = 5}, 90 end)
+  local put_ = vh.spawn_ped T.fakeVh("spawn_ped", function(k, p, h) local m = at[id(me())] far = math.max(far, math.sqrt((p.x - m.x) ^ 2 + (p.y - m.y) ^ 2)) return put_(k, p, h) end)
+  for _, p in ipairs({50, 100, 250}) do
+    T.slide("Distance of the calls", p) local c = work(FIRE)
+    T.ok("a call at " .. p .. " %", c ~= nil and away(c.at) > 100, T.says("Now")) T.need("clear")()
+  end
+  T.slide("Distance of the calls", 100) T.toggle("Bus lines with names", true) T.slide("Stops of a bus line", 6) far = 0
+  local bus = car() sits[id(me())] = bus T.need("clear")() T.choose("Job", BUS) if not T.need("working") then T.press("Start work") end
+  put(me(), 3400, 1700) T.set("nextCall", 0) tick() local c = call() local first = c.route[1]
+  T.ok("nobody is put down further away", c ~= nil and #c.waiting == 0 and far < 420, string.format("%.0f m", far))
+  put(me(), first.x - 300, first.y) tick() T.ok("near it they stand at the road", #c.waiting > 0 and far < 420 and c.at.y == first.y + 12, #c.waiting .. " wait, " .. far)
+  local many = #c.waiting tick() T.ok("once", #c.waiting == many, #c.waiting) T.ok("the line rides", c.state == "drive" and c.stop == 1, c.state)
+  -- the hospital: the map has it in the middle of the building
+  T.need("clear")() T.toggle("Drive patients to a hospital", true) luck(.45) sits, speed = {}, 0 c = work(PATIENT) c.condition = 60 local a = car() T.set("lastCar", a) put(a, c.at.x + 8, c.at.y) off(3) c.held = 19 off(2)
+  sits[id(c.people[1])] = a sits[id(me())] = a tick() T.ok("the ride begins", c.state == "ride" and c.at.y == c.goal.y, c.state)
+  speed = 10 put(me(), c.goal.x + 200, c.goal.y) tick() T.ok("near it: the road before the hospital", c.at.y == c.goal.y + 12 and call() == c, tostring(c.at.y - c.goal.y))
+end)
+
 T.case("a breakdown", function()
   stage()
   local RIGHT = {"battery", "wheel", "water"}
@@ -386,7 +479,8 @@ T.case("a breakdown", function()
     T.ok("the car is theirs", let[id(c.car2)] == "release", let[id(c.car2)])
   end
   local c = there(1) local pay = c.pay
-  T.answer("water") hold(24, 3)
+  c.till = vh.ticks() + 100 T.answer("water") hold(24, 3)
+  T.ok("time for the other look", c.till - vh.ticks() > 50000, c.till - vh.ticks())
   T.ok("the wrong thing: 30 % less, and another look", c.state == "drive" and c.tries == 1 and math.abs(c.pay - pay * .7) < 1 and T.told("that was not it"), T.notices())
   off(3) T.answer("wheel") hold(24, 3) off(3)
   T.ok("two wrong: only towing is left", c.tries == 2 and T.panel() ~= nil and T.panel().options[1].why ~= "" and T.panel().options[4].why == "", T.panel() and T.panel().text)
@@ -397,8 +491,13 @@ T.case("a breakdown", function()
   T.ok("it comes: you wait", call() == c and c.truck == "coming", c.truck)
   T.emit("service_state", {id = c.service, state = "working"}) T.wait(200) c.since = vh.ticks() - 7000 tick()
   T.ok("it takes the car, 60 %", call() == nil and math.abs(paid() - math.floor(c.pay * .6)) <= 1 and T.told("the tow truck takes it") and T.sent("service_done") == 1, T.notices())
+  c = there(3) T.mark() T.purse(1000) T.answer("tow") tick() do local _, q = T.sent("service_ask") local car = c.wreck T.ok("the car is lent to the tow service", q and q.car == tostring(car) and q.lent == true and q.to == "asker")
+    T.emit("service_state", {id = c.service, state = "working", hook = true}) T.wait(100) c.since = vh.ticks() - 7000 tick() T.ok("they hook it up: you wait", call() == c) T.emit("service_state", {id = c.service, state = "towing", hook = true}) T.wait(100) tick()
+    T.ok("it hangs: you are paid, the car goes with them and nobody calls them off", call() == nil and T.sent("service_done") == 0 and let[id(car)] == "release", T.notices()) end
   c = there(2) T.mark() T.purse(1000) T.answer("tow") T.wait(2200)
   T.ok("without City services one fetches it later", call() == nil and paid() > 0 and T.told("fetches it later"), T.notices())
+  c = there(1) c.till = vh.ticks() + 100 T.answer("battery") T.ok("begun late: a minute to finish it", c.state == "fix" and c.till >= vh.ticks() + 59000, c.till - vh.ticks())
+  off(300) tick() T.ok("you drive off: they wait a while", call() == c, c.state) c.till = vh.ticks() - 1 T.mark() tick() T.ok("and then somebody else helps", call() == nil and T.told("somebody else helped"), T.notices())
 end)
 
 T.case("a big call-out", function()
@@ -460,17 +559,55 @@ T.case("the control room", function()
   T.set("nextCall", 0) tick() T.press("End of shift") T.ok("the end takes the question away", T.panel() == nil and T.get("control") == nil, "nothing")
 end)
 
+T.case("the fire station", function()
+  stage() T.press("End of shift") T.choose("Job", FIRE) T.toggle("Somebody at the fire station", true) rankOf(0)
+  local R = T.need("R") T.later(function() R.stop() T.set("sheet", nil) T.set("working", false) end)
+  local hour, room, sees = 8, 0, false
+  T.fake("CLOCK::GET_CLOCK_HOURS", function() return hour end) T.fake("CLOCK::GET_CLOCK_MINUTES", 0)
+  T.fake("INTERIOR::GET_INTERIOR_FROM_ENTITY", function() return room end) T.fake("INTERIOR::GET_INTERIOR_AT_COORDS", 9) T.fake("INTERIOR::UNPIN_INTERIOR", nil) T.fake("INTERIOR::PIN_INTERIOR_IN_MEMORY", nil) T.fake("INTERIOR::IS_INTERIOR_READY", true)
+  T.fake("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY", true) T.fake("ENTITY::SET_ENTITY_VISIBLE", nil)
+  T.fakeVh("doors_near", function() return {{x = 563.2, y = -582.4, z = 5.0}} end) T.fakeVh("world_to_screen", function() if sees then return 1, 1 end end) T.fakeVh("nearby_people", function() return {} end)
+  T.ok("the nearest one", T.says("Fire station") ~= "-", T.says("Fire station"))
+  put(me(), 563.2, -552.4, 6) T.wait(2500)
+  local p = T.panel() T.ok("at station 35: a key, and somebody in front", p and p.text == "Talk to the station officer" and #got == 1, p and p.text or "none")
+  T.answer("use") T.wait(100) p = T.panel() T.ok("the officer asks", p and p.name == "Station officer" and p.text:find("on the rota", 1, true) ~= nil, p and p.text)
+  T.answer("start") T.wait(200) T.ok("the shift begins there", T.need("working") and T.need("sheet").station == true)
+  T.set("nextCall", vh.ticks() + 600000)
+  T.need("sheet").calls, T.need("sheet").good, T.need("sheet").pay = 3, 3, 900
+  room = 9 put(me(), 563.2, -578.4, 6) T.wait(1200) put(got[2], 563.2, -574.9, 6) T.wait(2500)
+  T.ok("you go in: they stand inside", #got == 2 and let[id(got[1])] ~= nil, #got .. " people")
+  hour = 12 T.set("nextCall", 0) T.mark() tick()
+  T.ok("the hours are over: bring the sheet back, no more calls", T.need("working") and call() == nil and T.told("Bring the sheet back") and marks == 1, T.notices())
+  p = T.panel() T.ok("the key beside them", p and p.text == "Talk to the station officer", p and p.text) T.answer("use") T.wait(100) p = T.panel() T.ok("three calls on the sheet", p and p.text:find("3 calls on your sheet", 1, true) ~= nil, p and p.text)
+  T.purse(1000) T.mark() local earned = T.need("stats").earned T.answer("stop") T.wait(200)
+  T.ok("and the page's Earned counts it as the sheet does", T.need("stats").earned == earned + 90 and T.says("Earned") == "$" .. (earned + 90), T.says("Earned"))
+  T.ok("signed off: a tenth on top, and the sheet", not T.need("working") and T.purse() == 1090 and T.told("signed off, $90") and T.told("Sheet of your shift") and marks == 0, "$" .. T.purse() .. ", " .. T.notices())
+  put(me(), 563.2, -400, 6) room = 0 T.wait(1200) T.ok("you go: nobody stays, no key", T.panel() == nil and let[id(got[2])] ~= nil, T.panel() and T.panel().text)
+  T.choose("Job", PATIENT) put(me(), 563.2, -552.4, 6) T.wait(1500) T.ok("another job: nobody waits there", #got == 2 and T.panel() == nil)
+  T.choose("Job", FIRE) T.toggle("Somebody at the fire station", false) T.wait(1500) T.ok("switched off: the same", #got == 2 and T.panel() == nil)
+end)
+T.case("the fire station: a tenth on top, with a full wallet", function()
+  stage() local R = T.need("R") T.set("sheet", {from = 0, calls = 3, good = 3, pay = 900, late = 0, station = true}) T.later(function() T.set("sheet", nil) end) T.purse(20000, 100) T.fakeVh("cash_add", function() return false, "the wallet is full" end)
+  T.ok("into the account", T.need("sign", "=station")() == 90 and vh.bank() == 190, vh.bank())
+end)
+T.case("the fire station: ten minutes to come back", function()
+  stage() T.press("End of shift") T.choose("Job", FIRE) T.toggle("Somebody at the fire station", true)
+  local hour = 8 T.fake("CLOCK::GET_CLOCK_HOURS", function() return hour end) T.fake("CLOCK::GET_CLOCK_MINUTES", 0) T.later(function() T.need("R").stop() end)
+  put(me(), 563.2, -500, 6) T.press("Start work") T.need("sheet").station = true hour = 12 T.set("nextCall", 0) tick()
+  T.ok("on the way back", T.says("Now"):find("Back to the station", 1, true) ~= nil and marks == 1, T.says("Now"))
+  T.need("sheet").back = vh.ticks() - 600001 T.set("nextCall", 0) T.mark() tick() T.ok("too late: it just ends", not T.need("working") and T.told("your shift is over") and marks == 0, T.notices())
+end)
 T.case("the shift and its sheet", function()
   stage() T.slide("Length of a shift", 4) T.press("End of shift")
   local hour = 8 T.fake("CLOCK::GET_CLOCK_HOURS", function() return hour end) T.fake("CLOCK::GET_CLOCK_MINUTES", 0)
   T.need("cfg") local c = work(FIRE) off(40) c.litAt = vh.ticks() - 20000 fires = 0 off(40) fires = 1
-  T.ok("it counts", T.says("This shift"):find("^1 calls, 1 done well") ~= nil, T.says("This shift"))
+  T.ok("it counts", T.says("This shift"):find("^Calls: 1, done well: 1") ~= nil, T.says("This shift"))
   hour = 11 T.set("nextCall", 0) tick() T.ok("three hours: it goes on", T.need("working") and call() ~= nil, T.says("Now"))
   hour = 12 tick() T.ok("four hours, but a call runs: that first", T.need("working") and call() ~= nil, T.says("Now"))
   T.press("Skip this call") T.set("nextCall", 0) T.mark() tick()
   T.ok("then the shift is over", T.need("working") == false and T.told("your shift is over") and T.told("Sheet of your shift"), T.notices())
   T.mark() T.emit("docs_ask", {}) T.wait(100) local times, ev = T.sent("docs")
-  T.ok("the sheet lies in the Documents", times == 1 and ev.list[1].items[1].text:find("^2 calls, 1 done well") ~= nil, ev and ev.list[1].items[1].text)
+  T.ok("the sheet lies in the Documents", times == 1 and ev.list[1].items[1].text:find("^Calls: 2, done well: 1") ~= nil, ev and ev.list[1].items[1].text)
 end)
 
 T.case("the part Work, a court, and Economy", function()
@@ -499,8 +636,8 @@ end)
 T.case("somebody another mod reports, siren and kneeling", function()
   stage()
   local who = vh.spawn_ped(vh.find_model("a_m_y_aa_tourist_casual_mixed_mid_00"), {x = 100, y = 50, z = 5}, 0)
-  T.fakeVh("nearby_people", function() return {who} end)
-  T.emit("hospital_ask", {id = "h1", from = "city-traffic", who = "person", ped = id(who), at = {x = 100, y = 50, z = 5}}) T.wait(100)
+  T.fakeVh("nearby_people", function() return {who} end) T.fakeVh("story_person", function(p) return p == who end)      -- made by a script: one of the story's for the game
+  T.emit("hospital_ask", {id = "h1", from = "city-traffic", who = "person", ped = id(who), ours = true, at = {x = 100, y = 50, z = 5}}) T.wait(100)
   local c = work(PATIENT)
   T.ok("they are the next patient", c.people[1] == who and c.at.x == 100, T.says("Distance"))
   T.need("clear")()
@@ -545,3 +682,104 @@ T.case("a real road, a real patient, a real fire", function()
   vh.native(OUT, spot, 12.0) T.wait(1000)
   T.game("and can be put out", vh.native(FIRES, spot, 9.0) == 0, vh.native(FIRES, spot, 9.0) .. " fires")
 end)
+
+-- Every kind of call against every end that is not its own: you die, the game is loaded, the shift is ended, a cell, a mission, the mod is
+-- switched off. Nothing of the call may be left in the world, on the map or in the count of the other mods, and they hear whether you work.
+T.case("every call ends cleanly, however it ends", function()
+  stage()
+  local on T.fakeVh("mission", function() return on == true end)
+  local bus = car()
+  local function begin(kind)
+    dead, sits = {}, {}
+    if kind == BUS then sits[id(me())] = bus end
+    if kind == BIG then work(FIRE) T.need("clear")() T.need("START")[5]() else work(kind) end
+    return call()
+  end
+  local ENDS = {
+    {"you die", function() dead[id(me())] = true tick() end, shift = false, told = "you were hurt"},
+    {"a load", function() T.emit("player_spawned", {}) T.wait(60) end, shift = true},
+    {"the end of the shift", function() T.press("End of shift") T.wait(60) end, shift = false, over = true},
+    {"a cell", function() T.emit("custody", {on = true, place = "x"}) T.wait(60) end, shift = false, over = true, told = "they have you", why = "arrested"},
+    {"a mission", function() on = true tick() on = nil end, shift = true, over = true, why = "cut short"},
+    {"another job in the settings", function() T.choose("Job", call().kind == BUS and FIRE or BUS) T.wait(60) end, shift = true, over = true, told = "call handed on"},
+    {"the mod is switched off", function() T.need("stopped")() T.wait(60) end, off = true},
+  }
+  for _, kind in ipairs({FIRE, PATIENT, BUS, BREAKDOWN, BIG}) do
+    for _, e in ipairs(ENDS) do
+      local from = #got + 1
+      local c = begin(kind)
+      local name = e[1] .. ", kind " .. kind
+      if not c then T.fail("a call to end: " .. name, T.notices()) else
+        local people = #(c.people or {})
+        T.wait(60) T.mark() e[2]()
+        local left = 0 for i = from, #got do if not let[id(got[i])] then left = left + 1 end end
+        local rooms, room = T.sent("stage_people") local jobs, job = T.sent("job_on") local overs, over = T.sent("job_over")
+        T.ok(name .. ": no call, no marker, no question, no line at the top", call() == nil and marks == 0 and T.panel() == nil and T.task("call") == nil, marks .. " markers, " .. tostring(T.task("call")))
+        T.ok(name .. ": everybody and everything is given back", left == 0, left .. " of " .. (#got - from + 1) .. " left, " .. people .. " people")
+        T.ok(name .. ": the others count nobody of it any more", rooms >= 1 and room.n == 0, rooms)
+        if e.off then T.ok(name .. ": the others hear that you work no longer", jobs >= 1 and job.on == false, jobs)
+        elseif e.shift then T.ok(name .. ": you stay on duty", T.need("working") == true and (jobs == 0 or job.on == true), jobs)
+        else T.ok(name .. ": the shift is over, for the others too", T.need("working") == false and jobs >= 1 and job.on == false and T.get("sheet") == nil, jobs) end
+        if e.over then T.ok(name .. ": Work hears of a call that was left", overs == 1 and over.good == false and over.why == e.why, over and tostring(over.why)) end
+        if e.told then T.ok(name .. ": you are told", T.told(e.told), T.notices()) end
+      end
+      T.set("working", false) T.set("onDuty", false) T.set("sheet", nil) T.need("clear")()
+    end
+  end
+end)
+
+T.case("what your register says", function()
+  stage() plain()
+  T.choose("Job", 2)
+  local function says(id, ok, why, help) T.emit("may", {id = "city-jobs." .. id, ok = ok, why = why, help = help}) T.wait(60) end
+  local n, q
+  for _ = 1, 2 do                                -- it asks every 20 seconds as well: on 2026-12-27, 15:06, that fell into these 400 ms, and six were counted
+    T.mark() T.emit("register_changed", {id = "x"}) T.wait(400)
+    n, q = T.sent("may_ask")
+    if n <= 3 then break end
+  end
+  T.ok("the register is asked about three jobs", n == 3 and q.need.grade == 2 and q.from == "city-jobs", n)
+  for _, k in ipairs({"1", "2", "3"}) do says(k, false, "Convicted: robbery. 12 days to go", "What you can do stands in Documents, Register") end
+  T.later(function() for _, k in ipairs({"1", "2", "3"}) do says(k, true) end end)
+  T.mark() T.press("Start work") T.wait(60)
+  T.ok("a crime: no ambulance, the reason and what helps", not T.get("working") and T.told("Convicted: robbery") and T.told("Documents, Register"), T.notices())
+  T.ok("and it stands on the page", T.says("Your register"):find("Convicted", 1, true) ~= nil, T.says("Your register"))
+  T.choose("Job", 1) T.mark() T.emit("job_ask", {}) T.wait(100) local _, last = T.sent("job_offer")
+  T.ok("the board shows it as closed", last.ok == false and last.why:find("Convicted", 1, true) and last.need:find("Documents", 1, true), tostring(last.why))
+  T.need("community").left = 2 T.press("Start work") T.wait(60) T.ok("but whom the court sends may work", T.get("working") == true) T.press("End of shift") T.need("community").left = 0
+  T.choose("Job", 4) T.press("Start work") T.wait(60) T.ok("the breakdown service takes everybody", T.get("working") == true, T.notices()) T.press("End of shift")
+  T.choose("Job", 1) says("1", true) T.press("Start work") T.wait(60) says("1", false, "Convicted: a robbery. 30 days to go") T.mark() T.set("nextCall", 0) tick()
+  T.ok("something new during the shift: it ends at the next call", not T.get("working") and call() == nil and T.told("your shift ends here"), T.notices())
+end)
+
+-- ---------------------------------------------------------------- on duty: a licence, the police, a crash, a storm (way.lua)
+local function tidy() T.later(function() for _, k in ipairs({"stop", "storm"}) do T.set(k, nil, "=way") end T.set("saidAt", -1e9, "=way") T.set("licAt", -1e9, "=job") end) end
+local function hear(event, v) T.emit(event, v) T.wait(60) end
+T.case("every job at the wheel asks for a licence", function()
+  stage() tidy() hear("licence", {kinds = {car = "suspended"}})
+  for i, name in ipairs({"firefighter", "paramedic", "bus driver", "breakdown"}) do T.choose("Job", i) T.mark() T.press("Start work") T.ok(name .. ": not without one", T.need("working") == false and T.told("Your licence is suspended"), T.notices()) end
+  T.emit("job_ask", {}) T.wait(60) local n, v = T.sent("job_offer") T.ok("the board says it", n == 3 and v.ok == false and v.why == "Your licence is suspended", tostring(v.why))
+  T.need("cfg").way = false T.choose("Job", 4) T.press("Start work") T.ok("switched off: only the bus asks", T.need("working") == true, "") T.press("End of shift") T.need("cfg").way = true
+  hear("licence", {kinds = {car = "valid"}}) work(PATIENT) T.ok("with one you are on duty", call() ~= nil, "") T.mark() hear("licence", {kinds = {car = "expired"}}) T.till(3000, function() return not T.need("working") end) T.wait(60)
+  T.ok("gone during the shift: the control room rings, no mark against you", call() == nil and T.need("working") == false and T.panel() and T.panel().kind == "call" and T.panel().text:find("Come back when you have your licence", 1, true) ~= nil and T.sent("job_over") == 0, T.notices()) T.answer("yes") T.wait(2300) T.ok("once", T.panel() == nil, "")
+  hear("licence", {kinds = {car = "valid"}})
+end)
+
+T.case("the police and a crash with people in the bus", function()
+  stage() tidy() local body = 1.0 T.fake("VEHICLE::GET_VEHICLE_BODY_HEALTH", function() return body end) local bus = car() sits[id(me())] = bus work(BUS) local c = call()
+  body = .8 tick() T.ok("an empty bus: nobody says a word", T.need("saidAt", "=way") ~= nil and not T.told("people in here"), "") c.riders = {me()} local till = c.till
+  T.mark() body = .5 tick() T.ok("a crash with riders: one remark, no more", T.notices() ~= "" and call() == c, T.notices()) T.mark() body = .3 tick() T.ok("not at every bump", T.notices() == "", T.notices())
+  T.mark() hear("stop_state", {id = "s", state = "talk"}) for _ = 1, 8 do tick(300) end T.ok("while the officer talks your time stands still, and somebody says something", c.till - till >= 1800 and c.cops == true and T.notices() ~= "", (c.till - till) .. " ms")
+  hear("stop_state", {id = "s", state = "over", result = "ticket"}) till = c.till tick(300) T.ok("then it runs again", c.till == till, "") c.riders = {} T.mark() hear("stop_state", {id = "s", state = "over", result = "arrest"}) T.ok("an arrest ends the shift", T.need("working") == false and call() == nil and T.told("they have you") and T.sent("job_over") == 1, T.notices())
+end)
+
+T.case("a storm on duty", function()
+  stage() tidy() T.slide("Break between two calls", 100) work(FIRE) T.mark() hear("storm_state", {state = "on", name = "storm", level = 2}) T.ok("the control room says so", T.told("All hands, please"), T.notices())
+  luck(.2) local W = T.need("way") T.ok("many calls are people who need help", W.kind(FIRE, function() end) == 2, "") T.ok("not when your register keeps you from it", W.kind(4, function() return "no" end) == 4, "") T.ok("a bus stays a bus, with more time", W.kind(BUS, function() end) == BUS and W.time(BUS) == 1.5, "")
+  luck(.5) T.need("finish")("test", nil, nil) T.near("half the break", T.need("nextCall") - vh.ticks(), 50000, 1500) hear("storm_state", {state = "over", name = "storm", level = 2}) work(FIRE) T.need("finish")("test", nil, nil) T.near("over: the whole break", T.need("nextCall") - vh.ticks(), 100000, 2500) T.ok("and only your own calls", W.kind(FIRE, function() end) == FIRE, "")
+end)
+
+load(vh.read_file("fire_test.lua"), "=fire_test.lua")()(T, {stage = stage, work = work, luck = luck, car = car, put = put, paid = paid, call = call, tick = tick, id = id, me = me,
+  world = function() return {at = at, sits = sits, dead = dead, did = did, let = let, got = got} end, set = function(o) fires, model, speed = o.fires or fires, o.model or model, o.speed or speed end})
+-- The ambulance call with real cases: medic_test.lua
+load(vh.read_file("medic_test.lua"), "=medic_test")()(vh, T, {stage = stage, work = work, tick = function() T.set("nextTick", 0) T.wait(1) end, off = function(m) put(me(), call().at.x + m, call().at.y) T.set("nextTick", 0) T.wait(1) end, me = me, put = put, car = car, luck = luck, sits = function(p, v) sits[id(p)] = v end, free = function() sits, speed = {}, 0 end, speed = function(v) speed = v end, kill = function(p) dead[id(p)] = true end, let = function(p) return let[id(p)] end, where = function(p) return at[id(p)] end, again = function(e, p) let[id(e)], sits[id(e)], dead[id(e)] = nil, nil, nil put(e, p.x, p.y, p.z) end})

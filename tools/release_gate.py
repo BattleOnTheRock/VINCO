@@ -1,6 +1,6 @@
 """Release gate: a release is built only when everything below passes (ROADMAP.md, P0 quality).
 
-Usage: python -I tools/release_gate.py [--version X.Y.Z] [--root DIR] [--skip-tests]
+Usage: python -I tools/release_gate.py [--version X.Y.Z] [--root DIR] [--skip-tests] [--zip FILE]
 
 Checks, in order:
   1. tests      every tests/*_test.py and source_sanity.py, and build/Release/luatest.exe and modtest.exe (CTest: build-windows.ps1);
@@ -17,8 +17,16 @@ Checks, in order:
      data       no list of ours that ships says of itself that it is NOT COMPLETE
      colours    every colour word of vh.marker_colour has the game's number in menu/marker_colours.h
      checksums  the SHA-256 printed in the pages are those of the files (tools/export_public_repo.py --check-sums)
+     mods only  the mods of the source fit into the signed list of the archive "only the mods" (tools/mods_pack.py): every name is one the
+                menu reads, every file of a kind its own update takes, and menu/mods_key.h is whole. The archive itself: tests/mods_only_test.py
+     files      the menu can read the name of every file in package/bin out of the signed list of all files (tools/file_check.py). With --zip,
+                a finished VINCO-<version>-win64.zip: that list names exactly the files of the zip, and is signed with the key of
+                menu/mods_key.h. make_release.py asks the same of the zip it has just written
   5. privacy    no user folder paths or private mail addresses in the text files that are published; the made-up ones of tests stand
                 in KNOWN_PUBLIC, which tools/export_public_repo.py reads as well
+  6. reports    with --version, when the test reports are built in with an address: the release time is there, was written for this version and
+                this channel (preview or stable) and its 7 days are not over (tools/release_time.py). Without an address it only says
+                that they are off. Nothing here goes online: whether the server is open is asked by server/test-reports/check_server.py
 Exit 0 when all pass, 1 with the reasons otherwise. make_release.py runs it first.
 """
 import argparse
@@ -35,25 +43,36 @@ sys.dont_write_bytecode = True
 
 MORE = {"page_links_test": ["--strict"],  # here everything is there: a missing gallery or a page that still waits for its writer is a fault
         "release_page_test": ["--numbers"]}  # the numbers of the release page are counted again: python -I tests/release_page_test.py --fix writes them
-TEXT = {".md", ".txt", ".py", ".cpp", ".h", ".inc", ".lua", ".ini", ".toml", ".ps1", ".bat", ".yml", ".tsv", ".json", ".cmake"}
+TEXT = {".md", ".txt", ".py", ".cpp", ".h", ".inc", ".lua", ".ini", ".toml", ".ps1", ".bat", ".yml", ".tsv", ".json", ".cmake",
+        ".sh", ".cmd", ".mjs", ".js", ".jsonc", ".svg", ".in", ".c", ".asm", ".html", ".css"}
 PRIVATE = [
-    (re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+(?!<|%|\$|\.\.\.|Public\b|you\b|USER\b|name\b)[^\\/\s\"'`]+", re.I), "a user folder path"),
+    (re.compile(r"(?:[A-Za-z]:[\\/]+|/[a-z]/|/mnt/[a-z]/)Users[\\/]+(?!<|%|\$|\.\.\.|Public\b|you\b|USER\b|name\b)[^\\/\s\"'`]+", re.I), "a user folder path"),
     (re.compile(r"\b[\w.+-]+@(?:gmail|googlemail|outlook|hotmail|gmx|web|yahoo|icloud)\.\w+", re.I), "a private mail address"),
 ]
 # Nobody's data: these exact words, only in that one file, are taken out before a text is looked at. The export takes the same list.
 KNOWN_PUBLIC = {
     "studio/third_party/miniz/miniz.h": ["richgel99@" + "gmail.com"],  # the author's own address in the library's licence header
     "tests/modindextest.cpp": [r"Users\\Some One", r"Users\\Me"],  # made-up folders for the test that takes such paths out
+    # the project's own address for questions and deletions, only where the players and the operator read it
+    "menu/launch_reports.h": ["info.vinco@" + "gmx.de"],
+    "docs/PRIVACY.md": ["info.vinco@" + "gmx.de"],
+    "docs/PRIVACY.de.md": ["info.vinco@" + "gmx.de"],
+    "docs/PRIVACY.es.md": ["info.vinco@" + "gmx.de"],
+    "server/test-reports/README.md": ["info.vinco@" + "gmx.de"],
+    "server/test-reports/OPERATING.md": ["info.vinco@" + "gmx.de"],
     "hook/log.cpp": ["Users/Ann"],  # an example in a comment
     "tests/crashtest.cpp": [r"Users\Ann Lee", r"Users\Ann", r"Users\\Ann", "users/ann", r"USERS\ANN~1", r"Users\O'Hara", r'Users\)"'],  # the log takes names out
+    "tests/reportstest.cpp": [r"users\\ann", r"Users\\annika", "Users/x", r"Users\\Al"],  # and so does the filter of the test reports
+    "tests/reportsruntest.cpp": [r"users\\annika", r"Users\\Annika", r"users\\ben"],
 }
-SKIP_DIRS = {"build", "package", ".git", "thumbs", "logs", "__pycache__", "_deps"}
+SKIP_DIRS = {"build", "build-test", "package", "package-test", ".git", "thumbs", "logs", "__pycache__", "_deps"}
 
 
 def without_known(name, text):
     """The text of a published file without the words of KNOWN_PUBLIC. "Users/Ann" does not cover "Users/Annabel"."""
     for word in KNOWN_PUBLIC.get(name, []):
-        text = re.sub(re.escape(word) + (r"(?!\w)" if word[-1].isalnum() else ""), "<known>", text)
+        before = r"(?<![\w.+-])" if "@" in word else ""  # a longer address that ends the same is another one
+        text = re.sub(before + re.escape(word) + (r"(?!\w)" if word[-1].isalnum() else ""), "<known>", text)
     return text
 
 
@@ -186,6 +205,19 @@ def check_version(root, version):
     return fails
 
 
+def check_file_list(root, zip_file, version):
+    """The list of all files that the menu compares with (menu/files_check.h): names it could not read, and a finished zip that differs."""
+    sys.path.insert(0, str(root / "tools"))
+    import file_check
+    package = root / "package" / "bin"
+    names = [f.relative_to(package).as_posix() for f in package.rglob("*") if f.is_file()] if package.is_dir() else []
+    ours = [n for n in names if not n.startswith("VINCO/foreign/") and n not in file_check.LISTS]
+    fails = [f"files: package/bin/{n} has a name the menu does not read out of its list" for n in ours if not file_check.file_path(n)][:5]
+    if zip_file:
+        fails += file_check.problems_of_zip(zip_file, root, version) if zip_file.is_file() else [f"files: {zip_file} is not there"]
+    return fails
+
+
 def check_marker_colours(root):
     """A colour word without the game's number does nothing: the marker keeps the colour of its style. The menu says so in its log and
     in the Release test; a release is not made that way."""
@@ -207,18 +239,44 @@ def check_complete(root):
     return fails
 
 
+def check_test_reports(root):
+    """What tools/release_time.py finds wrong; the note says that they are off, or from when on they are open."""
+    if not (root / "tools" / "release_time.py").exists():
+        return ["reports: tools/release_time.py is missing"], ""
+    spec = importlib.util.spec_from_file_location("release_time", root / "tools" / "release_time.py")
+    rt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rt)
+    if not rt.address(root):
+        return [], "test reports: off, this version has no address for them"
+    fails = ["reports: " + p for p in rt.problems(root)]
+    return fails, "" if fails else f"test reports: built in, open for 7 days from {rt.said(root)[0]}. The server is asked by server/test-reports/check_server.py, not here"
+
+
+def check_test_version(root):
+    """The Release test is in the test version only, a build of its own (tests-in-game/README.md)."""
+    fails = []
+    head, build = root / "menu" / "release_test.h", (root / "CMakeLists.txt").read_text(encoding="utf-8")
+    if not head.exists() or "#ifndef VINCO_RELEASE_TEST\n#define VINCO_RELEASE_TEST 0\n#endif" not in head.read_text(encoding="utf-8"):
+        fails.append("release test: menu/release_test.h has to leave it out by itself (0), the test version switches it on in CMakeLists.txt")
+    if not re.search(r'option\(VINCO_TEST_VERSION "[^"]+" OFF\)', build) or "VINCO_RELEASE_TEST=1" not in build:
+        fails.append("release test: CMakeLists.txt has to make the test version with VINCO_TEST_VERSION, OFF by itself")
+    for name in ("tests-in-game/README.md", "tools/build-test-version.ps1", "menu/lua_tests.inc", "menu/release_test.inc"):
+        if not (root / name).is_file():
+            fails.append(f"release test: {name} is missing")
+    return fails
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--version")
     ap.add_argument("--root", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent.parent)
     ap.add_argument("--skip-tests", action="store_true", help="only when the tests just ran in the same tree")
+    ap.add_argument("--zip", type=pathlib.Path, help="a finished release, whose list of files is compared with what is in it")
     args = ap.parse_args()
     root = args.root.resolve()
     py = sys.executable
     fails = []
-    temp = root / "menu" / "release_test.h"
-    if not temp.exists() or "#define VINCO_RELEASE_TEST 1" not in temp.read_text(encoding="utf-8"):
-        fails.append("release test: the tab with the automatic tests is missing (menu/release_test.h)")
+    fails += check_test_version(root)
 
     if not args.skip_tests:
         writes = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -322,12 +380,24 @@ def main():
         code, out = run([py, "-I", "-B", "tools/export_public_repo.py", "--check-sums"], root)
         if code:
             fails += [l.replace("export: ", "checksums: ", 1) for l in out] or ["checksums: export_public_repo --check-sums failed"]
+    else:  # nothing else compares the library with its list
+        code, out = run([py, "-I", "-B", "tools/check_all.py", "--only", "library-sums"], root)
+        if code:
+            fails += ["checksums: " + l.strip() for l in out if l.startswith("  ")] or ["checksums: LIBRARY-SHA256SUMS.txt does not fit the library files"]
 
     fails += check_version_source(root)
     if args.version:
         fails += check_version(root, args.version)
+        reports, about = check_test_reports(root)
+        fails += reports
+        if about:
+            print("release_gate: note: " + about)
     fails += check_marker_colours(root)
     fails += check_complete(root)
+    sys.path.insert(0, str(root / "tools"))
+    import mods_pack  # the archive "only the mods"
+    fails += mods_pack.source_problems(root)
+    fails += check_file_list(root, args.zip, args.version)
 
     for f in [root / "docs" / "MODS.md", *(root / "docs" / "releases").glob("*.md")]:  # places left open on purpose while others worked
         if f.exists() and "<!-- OPEN" in f.read_text(encoding="utf-8"):
@@ -347,7 +417,7 @@ def main():
         candidates = None
     fails += check_privacy(root, [p.relative_to(root).as_posix() for p in root.rglob("*")] if candidates is None else candidates)
 
-    for leftover in list((root / "mods-builtin").rglob("store.json*")) + list((root / "package" / "bin" / "scripts").rglob("store.json*")):
+    for leftover in [f for folder in (root / "mods-builtin", root / "package" / "bin" / "scripts") for pattern in ("store.json*", "settings.json*") for f in folder.rglob(pattern)]:
         fails.append(f"package: {leftover.relative_to(root).as_posix()} is a mod's saved settings - delete it")
 
     for line in fails:

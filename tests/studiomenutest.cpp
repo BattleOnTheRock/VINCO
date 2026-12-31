@@ -9,9 +9,11 @@
 #include <cwchar>
 
 using Sink = int (*)(int texture, const uint32_t* bgra, int width, int height);
-struct Ask { wchar_t id[64]; int texture; float yaw, elevation, zoom; int fine; unsigned paint; };
+#include "../studio/src/pieces.h"
+
+struct Ask { wchar_t id[64]; int texture; float yaw, elevation, zoom; int fine; unsigned paint; int count; VsPiece pieces[8]; };  // the first eight are enough here
 struct StandIn {
-    int version = 2, available = 1, takes = 1;     // takes 0: vsTurn refuses
+    int version = 3, available = 1, takes = 1;     // takes 0: vsTurn refuses
     int state = 0, ends = 1;                       // ends 0: vsRelease says that something still runs
     int turns = 0, releases = 0;
     float loadMs = 0, viewMs = 0;
@@ -32,11 +34,12 @@ StandIn& table() {
 OUT_OF_HERE int vsVersion() { return table().version; }
 OUT_OF_HERE int vsAvailable() { return table().available; }
 OUT_OF_HERE int vsHas(const wchar_t* id) { return id && (!wcsncmp(id, L"cars/", 5) || !wcsncmp(id, L"items/", 6)); }
-OUT_OF_HERE int vsTurn(Sink sink, int texture, const wchar_t* id, float yaw, float elevation, float zoom, int fine, unsigned paint) {
+OUT_OF_HERE int vsTurn(Sink sink, int texture, const wchar_t* id, float yaw, float elevation, float zoom, int fine, unsigned paint, const VsPiece* pieces, int count) {
     StandIn& t = table();
     if (!t.takes || !vsHas(id)) return 0;
     ++t.turns, t.sink = sink, t.state = 1;
-    t.last = {L"", texture, yaw, elevation, zoom, fine, paint};
+    t.last = {L"", texture, yaw, elevation, zoom, fine, paint, count, {}};
+    for (int i = 0; i < count && i < 8; ++i) t.last.pieces[i] = pieces[i];
     wcsncpy_s(t.last.id, id, _TRUNCATE);
     if (t.heard) t.heard();
     return 1;
@@ -54,6 +57,7 @@ OUT_OF_HERE int vsRelease() {
 #else
 #include "support/check.h"
 #include "support/temp_folder.h"
+#include "../menu/features/studio_parts.h"
 #include "vinco/hook.h"
 
 #include <algorithm>
@@ -321,6 +325,84 @@ void otherModel() {
     check("and the next one comes back", g_screen == kBlue);
 }
 
+// ---------------------------------------------------------------- parts on and off
+void parts() {
+    start(withModule());
+    vs3d::Orbit o;
+    const auto show = [&](const wchar_t* id, const std::vector<VsPiece>* p) { g_screen = 0; return vs3d::drawFree(id, o, 0, kRect, p); };
+    std::vector<VsPiece> one(1), two(2), none;
+    one[0].key = 1, two[0].key = 1, two[1].key = 2;
+    check("a weapon with its pieces", show(L"items/0000000A", &one) && g_module.last.count == 1 && g_module.last.pieces[0].key == 1 && !g_module.last.fine);
+    deliver(kRed), show(L"items/0000000A", &one);
+    check("is shown", g_screen == kRed);
+    int turns = g_module.turns;
+    std::vector<VsPiece> copy = one;
+    for (int i = 0; i < 10; ++i) show(L"items/0000000A", &copy);
+    check("the same pieces: not asked again", g_module.turns == turns);
+    show(L"items/0000000A", &two);
+    check("a part comes on: asked at once, quick", g_module.turns == turns + 1 && g_module.last.count == 2 && g_module.last.pieces[1].key == 2 && !g_module.last.fine);
+    check("the picture before stays until the new one is there", g_screen == kRed);
+    deliver(kGreen), show(L"items/0000000A", &two);
+    check("then the new one", g_screen == kGreen && filled() == 1, std::to_string(filled()));
+    const Ask late = g_module.last;
+    show(L"items/0000000A", &one), show(L"items/0000000A", &two), show(L"items/0000000A", &one);
+    deliver(late, kBlue, 30.f, false), show(L"items/0000000A", &one);
+    check("a late picture of a set two changes ago comes to nothing", g_screen != kBlue);
+    deliver(kRed), show(L"items/0000000A", &one);
+    check("and the newest set wins", g_screen == kRed);
+    show(L"items/0000000B", &one);
+    check("another weapon: never the picture of the one before", !g_screen);
+    deliver(kBlue), show(L"items/0000000B", &one);
+    check("but its own", g_screen == kBlue);
+    show(L"items/0000000B", nullptr);
+    check("without pieces: as the index has it, asked anew", g_module.last.count == 0 && g_screen == kBlue);
+    turns = g_module.turns;
+    show(L"items/0000000B", &none);
+    check("an empty list is the same as none", g_module.turns == turns);
+    check("a model the index does not know, with pieces: asked for", vs3d::has(L"boats/x") == false && (show(L"boats/x", &one), g_module.turns >= turns));
+
+    // out of the tables
+    constexpr uint32_t kRifle = 0x298D4E30, kMuzzle = 0x9BA8A4F5;
+    std::vector<uint32_t> sold = vinco::studioparts::soldWith(kRifle);
+    const auto* p = vs3d::withParts(false, kRifle, sold);
+    const size_t all = p ? p->size() : 0;
+    check("a rifle with what it is sold with", all > 9 && vs3d::withParts(false, kRifle, sold) == p);
+    sold.erase(std::remove(sold.begin(), sold.end(), kMuzzle), sold.end());
+    p = vs3d::withParts(false, kRifle, sold);
+    check("its muzzle taken off", p && p->size() == all - 1);
+    check("a weapon the tables do not know: null, the index counts", !vs3d::withParts(false, 0x12345678, sold));
+}
+
+// Which tile is tried on.
+void tryingOn() {
+    start(withModule());
+    vs3d::Preview t;
+    std::vector<uint32_t> on{1, 2};
+    const vhhub::Rect tiles[3] = {{100, 800, 100, 100}, {200, 800, 100, 100}, {300, 800, 100, 100}};
+    const auto frame = [&](float x, float y, int chosen, uint64_t list = 1, uint32_t what = 7) {
+        g_mouse[0] = x, g_mouse[1] = y, wait(16);
+        for (int i = 0; i < 3; ++i) t.tile(tiles[i], i);
+        return t.shown(chosen, list, what, on);
+    };
+    g_hasMouse = true;
+    check("the chosen tile", frame(0, 0, 2) == 2);
+    check("the mouse only crosses a tile: not yet", frame(150, 850, 2) == 2 && frame(150, 850, 2) == 2);
+    int tile = 0;
+    for (int i = 0; i < 12; ++i) tile = frame(150, 850, 2);
+    check("it rests there: that one", tile == 0, std::to_string(tile));
+    for (int i = 0; i < 20; ++i) tile = frame(0, 0, 2);
+    check("it leaves: the chosen one again", tile == 2, std::to_string(tile));
+    on = {1, 2, 3};
+    check("fitted or taken off: what is really on", frame(0, 0, 2) == -1 && frame(0, 0, 2) == -1);
+    check("until another tile is meant", frame(0, 0, 1) == 1 && frame(0, 0, 2) == 2);
+    on = {9};
+    check("another weapon has other parts: that is no fitting", frame(0, 0, 2, 1, 8) == 2);
+    check("the same tile of another list", (on = {5}, frame(0, 0, 2, 1, 8) == -1) && frame(0, 0, 2, 2, 8) == 2);
+    g_hasMouse = false;
+    check("no mouse: the chosen one", frame(150, 850, 1) == 1);
+    g_hasMouse = true;
+}
+
 // ---------------------------------------------------------------- the module goes
 void letGo() {
     start(withModule());
@@ -565,6 +647,8 @@ int wmain(int count, wchar_t** args) {
     noModule(folder);
     asking();
     otherModel();
+    parts();
+    tryingOn();
     letGo();
     brake();
     turning();

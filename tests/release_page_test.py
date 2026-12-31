@@ -7,7 +7,7 @@
 
   origin     whoever the code of a mod names for an idea, a finding or a list stands in its block of docs/MODS.md, everybody named there
              stands in the last column of the release page, and what NOTICE.md lists under a licence of others is named with that licence
-  runs       the column "Game run" is the second run, as the block says
+  runs       the column "Game run" is the newest run in the game, as the block says
   names      a row or tab the release page writes in *stars* is a text of the menu or of a mod
   models     nobody says "every weapon has its own model" while the list of the models says otherwise
   risky      docs/USING.md names every row the menu marks as risky
@@ -17,7 +17,9 @@
   homes      how many homes there are and what the cheapest and the dearest cost, from the list the mod reads (homes.txt); --fix writes these, too
   contents   how many models, names, places, pieces of clothing, 3D models and translated lines come with VINCØ, from the files themselves; --fix writes these, too
   notice     the release page ends with the notice about the licence, and tools/make_release.py puts it directly above the files, once
-The release page is the one of the version in CMakeLists.txt; those of older versions are history.
+  draft      a page for the next version says {version} wherever its number belongs, and that it is a draft
+Which page: while there are drafts for the next version (docs/releases/next.md, tools/next_release.py), these; else the one of the version in CMakeLists.txt.
+Pages of versions that are out are history and stay as they were published.
 """
 import contextlib
 import importlib.util
@@ -85,6 +87,7 @@ def mods():
     """Name of a mod -> its folder. The bundle's own files are those at its top."""
     out = {}
     for ini in [*SCRIPTS.glob("*/manifest.ini"), *SCRIPTS.glob("better-life/parts/*/manifest.ini")]:
+        if ini.parent.name == "probe": continue  # of the test version only: no page for players names it
         out[re.search(r"(?m)^name *= *(.+?) *$", ini.read_text(encoding="utf-8-sig"))[1]] = ini.parent
     return out
 
@@ -126,10 +129,12 @@ def check_runs(block_of, tables):
     out = []
     for page, rows in tables.items():
         for name, (_, run, _) in rows.items():
-            m = re.search(r"(?:Complete|Short) run in the game[^:]*: (\d+) checks passed, (\d+|none) failed", block_of.get(name, ""))
+            said = block_of.get(name, "")
+            m = (re.search(r"Its own test ran in the game[^:]*: (\d+) checks passed, (\d+|none) failed", said)
+                 or re.search(r"(?:Complete|Short) run in the game[^:]*: (\d+) checks passed, (\d+|none) failed", said))
             wanted = f"{m[1]} / {m[2].replace('none', '0')}" if m else None
             if run != wanted and (wanted or re.match(r"\d", run)):
-                out.append(f"{page}, {name}: {run} as the second run, docs/MODS.md says {wanted or 'nothing about that run'}")
+                out.append(f"{page}, {name}: {run} as the newest run, docs/MODS.md says {wanted or 'nothing about that run'}")
     return out
 
 
@@ -195,7 +200,6 @@ def check_tabs(texts):
 
 
 HOMES = "mods-builtin/scripts/better-life/parts/home/homes.txt"
-HOMES_PAGES = {"CHANGELOG.md": "en", "docs/releases/1.0.0.md": "en", "docs/releases/1.0.0.de.md": "de", "docs/releases/1.0.0.es.md": "es"}  # history once 1.0.0 is out
 # What the cheapest and the dearest home cost, in the words of these pages. "Room" and "villa" are the kinds in homes.txt
 HOMES_PRICES = {"en": (r"homes from a room for \$([\d,]+) to a villa for", r"to a villa for \$([\d,]+)"), "de": (r"vom Zimmer für ([\d.]+) \$ bis zur Villa für", r"bis zur Villa für ([\d.]+) \$"),
                 "es": (r"desde una habitación por ([\d ]+) \$ hasta una villa por", r"hasta una villa por ([\d ]+) \$")}
@@ -249,8 +253,8 @@ def contents():
         return [line for line in read(name).splitlines() if line.strip() and not line.startswith("#")]
     base = [line.split("\t")[0] for line in rows("VINCO_BaseCatalog.tsv")]
     places = [line.split("|")[0] for line in rows("mods-builtin/scripts/better-life/parts/map-markers/places.txt")]
-    index = read("studio/data/model_index.inc")
-    drawn = {what: len(re.findall(r"(?m)^\s*\{", re.search(rf"(?ms)^static const {table} \w+\[\].*?^\}};", index)[0])) for what, table in (("3D vehicles", "VehicleRow"), ("3D weapons", "ItemRow"))}
+    head = read("studio/data/studio_parts.inc")[:2000]  # the list our studios draw from says at its top what is in it
+    drawn = {what: int(re.search(rf"\b(\d+) {word}[,.]", head)[1]) for what, word in (("3D vehicles", "vehicles"), ("3D weapons", "weapons"))}
     return {"models": len(base), **{kind: base.count(kind) for kind in ("vehicle", "ped", "animal", "object")}, "clothes": len(rows("VINCO_Clothing.tsv")),
             "names": sum(len(rows(p.relative_to(ROOT).as_posix())) - 1 for p in sorted((ROOT / "mapnames").glob("*.tsv"))),  # without the heads of the columns
              "places": len(places), "kinds": len(set(places)), **drawn, "lines": min(len(rows("lang/de.txt")), len(rows("lang/es.txt")))}
@@ -380,6 +384,14 @@ def check_numbers(page, text, numbers):
     return out + more, text
 
 
+def the_pages(version, there, drafts):
+    """({language: name of the page}, the version the pages are of). THERE(name): whether the file exists. DRAFTS: language -> name, from tools/next_release.py."""
+    if drafts:
+        return dict(drafts), "next"
+    pages = {lang: f"docs/releases/{version}{'' if lang == 'en' else '.' + lang}.md" for lang in ("en", "de", "es")}
+    return (pages if there(pages["en"]) else {}), version
+
+
 # ---- each check finds what it is there for
 
 def self_test():
@@ -397,7 +409,20 @@ def self_test():
     spanish = ("3.234 modelos con sus\n303 vehículos, 958 personas, 177 animales y 1.796 objetos vistos\n4831 prendas\n726 nombres de ciudades\n**2384 lugares reales** de 46 tipos\n327 vehículos y 114 armas\n"
                "Más de 12 300 líneas\n| Personas | 958 |\n| Objetos | 1.796 |\n")
     weapons = "# x\nid\tname\thow\troot\tv\tw\tm\tnote\n1\tA\tfamily\ta_hi\t\t\t\t{}\n2\tB\tfamily\t{}\t\t\t\t\n"
+    out_now, drafts = {"docs/releases/1.0.0.md"}, {"en": "docs/releases/next.md", "de": "docs/releases/next.de.md", "es": "docs/releases/next.es.md"}
+    draft = ("# VINCØ {version}\n[de](https://x/docs/releases/next.de.md) [1.0.0](https://x/docs/releases/1.0.0.md)\n\n<!-- draft:start -->\n> a draft\n<!-- draft:end -->\n\n"
+             "[new](https://x/docs/releases/next.md#new) in {version}\n")
+    ready = "# VINCØ 1.2.0\n[de](https://x/docs/releases/1.2.0.de.md) [1.0.0](https://x/docs/releases/1.0.0.md)\n\n[new](https://x/docs/releases/1.2.0.md#new) in 1.2.0\n"
+    upcoming = load("tools/next_release.py")
     cases = [
+        ("the page of the version, no drafts", [1] * (the_pages("1.0.0", out_now.__contains__, {}) == ({"en": "docs/releases/1.0.0.md", "de": "docs/releases/1.0.0.de.md", "es": "docs/releases/1.0.0.es.md"}, "1.0.0")), 1),
+        ("drafts come before the page that is out", [1] * (the_pages("1.0.0", out_now.__contains__, drafts) == (drafts, "next")), 1),
+        ("no page at all", the_pages("1.2.0", out_now.__contains__, {})[0], 0),
+        ("a good draft", upcoming.faults({"next.md": draft}), 0),
+        ("a draft with the working name, without its note", upcoming.faults({"next.md": f"# VINCØ {{version}}\nnew in {upcoming.WORKING_NAME}\n"}), 2),
+        ("a draft with a wrong place for the name", upcoming.faults({"next.md": draft.replace("in {version}", "in {next_version}")}), 1),
+        ("a draft without the name in its title", upcoming.faults({"next.md": draft.replace("# VINCØ {version}", "# VINCØ")}), 1),
+        ("the page out of a draft", [1] * (upcoming.published(draft, "1.2.0") == ready), 1),
         ("a good origin", check_origin(block, {"Needs": "-- a finding of Kerosene"}, [("Needs", "MIT")], good), 0),
         ("the code names somebody the page does not", check_origin(single, {"Needs": "-- a finding of Kerosene"}, [], {}), 1),
         ("a list of NOTICE.md the pages do not name", check_origin(single, {}, [("Needs", "MIT")], bare), 2),
@@ -405,6 +430,7 @@ def self_test():
         ("a good run", check_runs(block, good), 0),
         ("a run with another number", check_runs(block, {"p": table(row.format("7 / 0", "x"))}), 1),
         ("a run that was another one", check_runs({"Needs": "Third automatic run in the game: 8 checks passed, none failed"}, good), 1),
+        ("a newer run that the page does not have", check_runs({"Needs": block["Needs"] + "Its own test ran in the game on 2: 9 checks passed, 1 failed."}, good), 1),
         ("a run left out", check_runs(block, {"p": table(row.format("–", "x"))}), 1),
         ("names", check_names("p", "*Fog* and *Map › No fog* **bold** *Tyre grip*", "map fog"), 1),
         ("models of their own", [1] * own_models(weapons.format("", "b_hi")), 1),
@@ -437,11 +463,14 @@ def self_test():
 def main():
     faults, cases = self_test()
     version = re.search(r"(?m)^project\(VINCO VERSION (\d+\.\d+\.\d+)", read("CMakeLists.txt"))[1]
-    pages = {lang: f"docs/releases/{version}{'' if lang == 'en' else '.' + lang}.md" for lang in ("en", "de", "es")}
-    pages = {lang: (name, read(name)) for lang, name in pages.items() if (ROOT / pages["en"]).exists()}
+    upcoming = load("tools/next_release.py")
+    names, version = the_pages(version, lambda name: (ROOT / name).exists(), upcoming.there())
+    pages = {lang: (name, read(name)) for lang, name in names.items()}
+    if version == "next":
+        faults += upcoming.faults({name: text for name, text in pages.values()})
     block_of, folder_of = blocks(read("docs/MODS.md")), mods()
     # The bundle's own files. Its main.lua knows the parts by name and is not theirs
-    code_of = {name: "\n".join(f.read_text(encoding="utf-8") for f in sorted(folder.glob("*")) if f.suffix in (".lua", ".txt") and f.name not in ("test.lua", "guide.txt")) for name, folder in folder_of.items()}
+    code_of = {name: "\n".join(re.sub(r"(?m)^[a-z]+\|-?[\d.]+\|.*$", "", f.read_text(encoding="utf-8")) for f in sorted(folder.glob("*")) if f.suffix in (".lua", ".txt") and f.name not in ("test.lua", "guide.txt")) for name, folder in folder_of.items()}
     tables = {name: table(text) for name, text in pages.values()}
     if len(code_of) < 50 or any(len(rows) < 50 for rows in tables.values()):
         faults.append(f"the test cannot read the mods any more: {len(code_of)}, {[len(r) for r in tables.values()]}")
@@ -450,8 +479,9 @@ def main():
     code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for d in ("menu", "mods-builtin", "studio") for p in sorted((ROOT / d).rglob("*")) if p.suffix in (".inc", ".cpp", ".h", ".lua", ".ini", ".txt") and "data" not in p.parts)
     known = " ".join(re.sub(r'(?<!\\)"[ \t\r\n]+"', "", code).split()).casefold()
     alone = own_models(read("tools/studio_models/weapons.tsv"))
-    for name, text in pages.values():
-        faults += check_names(name, text, known)
+    for lang, (name, text) in pages.items():       # a page may name a row as the menu shows it in that language
+        shown = ROOT / "lang" / f"{lang}.txt"
+        faults += check_names(name, text, known + ("\n" + shown.read_text(encoding="utf-8").casefold() if shown.exists() else ""))
         faults += [f"{name}: {m[0]!r}: tools/studio_models/weapons.tsv says otherwise" for m in EVERY_MODEL.finditer(text) if not alone]
     texts = {name: read(name) for name in (*MAIN_PAGES, "docs/wiki/Home.md", "docs/wiki/Feature-maturity.md")}
     faults += check_rows(read("docs/FEATURES.md"), texts, read("docs/KNOWN-ISSUES.md"))
@@ -461,8 +491,8 @@ def main():
     faults += check_dates(read("ROADMAP.md"), read("CHANGELOG.md"), read("menu/menu.cpp"))
     faults += check_notice(pages)
     fix = "--fix" in sys.argv[1:]
-    priced = HOMES_PAGES if version == "1.0.0" else {}
-    wrong, right = check_homes({name: read(name) for name in dict.fromkeys([*(n for n in own if version == "1.0.0" or not n.startswith("docs/releases/")), "docs/MOD-PLANS.md", *priced])}, read(HOMES), priced)
+    priced = {name: lang for lang, name in names.items()}
+    wrong, right = check_homes({name: read(name) for name in dict.fromkeys([*(n for n in own if not n.startswith("docs/releases/")), "docs/MOD-PLANS.md", *priced])}, read(HOMES), priced)
     if fix:
         for name, text in right.items():
             if text != read(name):
@@ -472,7 +502,7 @@ def main():
         pages = {lang: (name, read(name)) for lang, (name, _) in pages.items()}
     faults += wrong
     main_ones = {"README.md": "en", "docs/README.de.md": "de", "docs/README.es.md": "es", "docs/MODS.md": "en", "docs/BUILDING.md": "en", "docs/DISCOVERY-LOGGER.md": "en"}
-    said = {**main_ones, **({"CHANGELOG.md": "en"} if version == "1.0.0" else {}), **{name: lang for lang, (name, _) in pages.items()}}
+    said = {**main_ones, **{name: lang for lang, name in names.items()}}
     counts, complete = {}, [name for name, _ in pages.values()]
     if (ROOT / "VINCO_BaseCatalog.tsv").exists():
         counts = contents()
@@ -515,7 +545,7 @@ def main():
         print("FAIL: " + fault)
     if not fix and "--numbers" not in sys.argv[1:]:
         print("release_page_test: the table \"In numbers\" was not counted again; --numbers does that, --fix after the last change writes it")
-    print(f"release_page_test: {'FAIL' if faults else 'PASS'} ({len(code_of)} mods and parts, {len(pages)} pages of {version}, {cases} cases of the self test, {len(faults)} faults)")
+    print(f"release_page_test: {'FAIL' if faults else 'PASS'} ({len(code_of)} mods and parts, {len(pages)} pages of {'the next version, working name ' + upcoming.WORKING_NAME if version == 'next' else version}, {cases} cases of the self test, {len(faults)} faults)")
     return 1 if faults else 0
 
 

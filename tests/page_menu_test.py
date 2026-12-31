@@ -4,7 +4,7 @@ Usage: python -I tests/page_menu_test.py [folder of the source]
 
   ways      *GROUP › Tab › Row* in every page that page_links_test.py reads word by word: the group has this tab, and the tab has
             this row (menu/redesign_layout.inc). What stands behind the row, and a way that begins with a row, has to be a text of the menu
-  names     the German and the Spanish main page name groups, tabs and rows as lang/de.txt and lang/es.txt do
+  names     the German and the Spanish pages name groups, tabs and rows as lang/de.txt and lang/es.txt do
   numbers   what a page counts is what the source counts: the tabs of the mini bar, the last long test run in the game
   privacy   the main pages name everything *Copy for bug report* puts on the clipboard, and what stands in a log for the player's name
   plans     docs/MOD-PLANS.md calls nothing missing or planned that a built-in mod does already
@@ -26,6 +26,9 @@ spec.loader.exec_module(pages)
 NOT_OURS = {
     "Mods › Folders › Open folder": "the launcher of VODKA",
     "GARAGE › Driving › My vehicles": "the menu of 2026-12-14, in the diary docs/GARAGE-RESEARCH.md",
+    "OPTIONEN › Labs › experimentelles Spawnen": "how the guides of the mods name the switch *Enable experimental library spawning*",
+    "AJUSTES › Labs › generación experimental": "the same in Spanish",
+    "Rest": "in docs/MOD-GUIDE.de.md what is left of a sentence, not the row",
 }
 NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
 RUNS = "docs/releases/1.0.0.md"  # the table of the long test runs in the game
@@ -291,10 +294,11 @@ def main():
     faults, cases = self_test()
     code = [p.read_text(encoding="utf-8", errors="replace") for p in sorted((root / "menu").rglob("*")) if p.suffix in (".cpp", ".inc", ".h")]
     menu = Menu(read("menu/redesign_layout.inc"), code, {lang: read(f"lang/{lang}.txt") for lang in ("de", "es")})
+    menu.texts |= {plain(m[1]) for f in (root / "mods-builtin" / "scripts").rglob("manifest.ini") if (m := re.search(r"(?m)^name *= *(.+?) *$", f.read_text(encoding="utf-8")))}  # MODS › Library › the mod
     texts = {name: read(name) for name in pages.OWN_PAGES}
     count = 0
     for name, text in texts.items():
-        lang = next((lang for lang, page in pages.MAIN.items() if page == name), "en")
+        lang = name.split(".")[-2] if name.endswith((".de.md", ".es.md")) else "en"
         count += sum("›" in way for _, way, _ in ways(text))
         faults += [f"{name}:{line}: {fault}" for line, fault in check_ways(text, lang, menu)]
     bar = re.search(r"\bkMiniTabs\[[^\]]*\] = \{([^}]*)\}", read("menu/mini_bar.inc"))

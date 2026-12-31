@@ -12,7 +12,7 @@ inline std::vector<Row> ourRows() {
         {"Language", {"English", "Deutsch", "Espa\xC3\xB1ol"}},
         {"Widget units", {"Like the game", "\xC2\xB0" "C, kph, km", "\xC2\xB0" "F, mph, miles"}},
         {"VINC\xC3\x98 pause menu", {"The game's own", "New"}},
-        {"Menu look", {"Classic", "Studio (new)"}},
+        {"Menu look", {"Classic", "Studio"}},
         {"Menu skin", {"Standard", "Slate"}},
         {"Panel colours", {"Dark", "Light", "High contrast"}},
         {"Panel style", {"Full screen", "Mini bar (left)"}},
@@ -20,7 +20,7 @@ inline std::vector<Row> ourRows() {
         {"Navigation widget", {"Off", "On"}},
         {"Notification place", {"Bottom left", "Top left", "Top centre", "Top right", "Bottom right"}},
         {"Notification style", {"Panels", "Cards as before"}},
-        {"Panels shown", {"All", "Results and warnings", "Warnings only"}},
+        {"Amount of messages", {"Everything", "Normal", "Little"}},
         {"Sharp drawing on scaled displays", {"Off", "On", "Only the widgets"}},
     };
     std::vector<Row> out;
@@ -68,7 +68,8 @@ inline State state(bool games, bool mapOnly = false) {
         for (Row& r : gameRows()) s.rows.push_back(r);
         s.gameRows = true, s.progress = s.help = !mapOnly;
         s.opens = mapOnly ? 1u << E_MAP : 1u << E_MAP | 1u << E_SETTINGS | 1u << E_SAVE | 1u << E_LOAD | 1u << E_PROGRESS | 1u << E_HELP;
-        s.saves = {{"", "2026-12-22 14:20", true}, {"The long way to the lighthouse", "2026-12-22 13:05", false}, {"Garage", "2026-12-21 23:41", false}};
+        s.saves = {{"", "2026-12-22 14:20", true, 12}, {"The long way to the lighthouse", "2026-12-22 13:05", false, 87}, {"Garage", "2026-12-21 23:41", false, 891}};
+        s.cash = "$4,350", s.account = "$128,400", s.day = 2, s.played = 63 * 60;
     }
     return s;
 }

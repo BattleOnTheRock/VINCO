@@ -24,6 +24,13 @@ NAMES = re.compile(r"""\b(?:VISE|LeonidaX|oakboat|gta6master|ghst-trainer|Vice\ 
     |gta\d?_v\d[\d.]*|\b[\w.-]+\.CT\b            # a table of somebody else by the name of its file
     |VODKA's\ notes|Notizen\ von\ VODKA|notas\ de\ VODKA|,\ MIT\b|\(MIT\)""", re.X)
 MADE_FOR = re.compile(r"made for ViceHook ")  # a mod says so of itself: the player has to know which one it was written for
+# Mods made for other loaders (docs/COMPATIBILITY.md): the player has to know for which one a file was made, as with the layers. Only these files, only these names.
+FOREIGN = re.compile(r"(?:menu/(?:lua/)?foreign_|hook/foreign/)")
+LOADER = re.compile(r"\b(?:ViceHook|vicehook|VISE|vise|ScriptHook(?:VDotNet| VI)?|scripthook|vicerpf)\b")
+def without_loaders(name, text):
+    return LOADER.sub("", text) if FOREIGN.match(name) else text
+
+
 problems = []
 
 texts = cov.collect()
@@ -31,15 +38,16 @@ shown = [t for t in texts if t.kind not in ("credits", "history", "internal")]
 if len(shown) < 5000:
     problems.append(f"only {len(shown)} texts found: tools/lang_coverage.py no longer reads the sources")
 for t in shown:
-    if NAMES.search(t.text) and not MADE_FOR.search(t.text):
+    if NAMES.search(without_loaders(t.file, t.text)) and not MADE_FOR.search(t.text):
         problems.append(f"{t.file}:{t.line}: {t.text[:160]!r}")
 
 # The tables: the texts of the credits and of the history are in them too, but only as themselves.
 of_credits = {f(t.text) for t in texts if t.kind in ("credits", "history") for f in (str, lambda s: re.sub(r"[0-9][0-9.,]*", "#", s))}
+of_loaders = {t.text for t in texts if FOREIGN.match(t.file)}
 for code in ("de", "es"):
     for n, line in enumerate((ROOT / "lang" / f"{code}.txt").read_text(encoding="utf-8-sig").split("\n"), 1):
         key, arrow, value = line.partition(" => ")
-        if not arrow or line.startswith("# ") or not NAMES.search(line) or MADE_FOR.search(key):
+        if not arrow or line.startswith("# ") or not NAMES.search(line) or MADE_FOR.search(key) or (key in of_loaders and not NAMES.search(LOADER.sub("", line))):
             continue
         if key.replace("\\n", "\n") not in of_credits and re.sub(r"[0-9][0-9.,]*", "#", key) not in of_credits:
             problems.append(f"{code}:{n}: {line[:160]}")
@@ -76,7 +84,7 @@ for folder in ("menu", "hook", "studio", "mods-builtin"):
                 problems.append("menu/menu.cpp: the credits page was not found")
             free = range(first, last)
         for n, line in enumerate(lines):
-            if n not in free and (SOURCE.search(line) or IN_A_FILE.search(line)) and not OF_OTHERS.search(line) and not MARKED.search(line):
+            if n not in free and (SOURCE.search(without_loaders(name, line)) or IN_A_FILE.search(line)) and not OF_OTHERS.search(line) and not MARKED.search(line):
                 problems.append(f"{name}:{n + 1}: {line.strip()[:160]}")
 if looked < 300:
     problems.append(f"only {looked} files of the source were found")

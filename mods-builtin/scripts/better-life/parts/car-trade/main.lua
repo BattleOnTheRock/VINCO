@@ -3,8 +3,9 @@
 --   the ads      four a day, 40 to 110 % of what the car is worth. A sentence in the ad may hint at what is wrong with it
 --   the worth    ours, by the kind of car: the game's own price list can't be read from Lua, and we found no way to it
 --   looking      yard.lua: the car and its seller by the road. Five things to check, time for two of them, then the price
---   your cars    two at once, in a yard that exists on paper; bring one here, wash it, have it put right, sell it within three days
+--   your cars    two at once. Each stands where you bought it, and then where you park it; wash it, have it put right, sell it within three days
 --   selling      an ad of your own brings one to three people: who hunts bargains, who looks at everything, who is in love
+--   the people   folk.lua: sellers and buyers with names and a memory, regulars, and complaints about a fault you hid
 --   the risk     a car may be stolen (its papers show it) or a dazzler with several faults. A stolen one is fetched by the police
 --   money        purse.lua: up to $5,000 through the wallet, more through the account. "income" says what a car had cost you, so Economy
 --                taxes the profit only
@@ -21,6 +22,8 @@ local function log(...) vh.log("car-trade: " .. string.format(...)) end
 local function say(text) vh.notify("Car trade: " .. text) end
 local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
 local function whole(v) return math.floor(tonumber(v) or 0) end
+local function minute() return S.minute() end
+local locked = false                              -- in a cell ("custody"): nobody shows a car, nobody rings
 local function money(v)
   local s = tostring(math.floor(v + 0.5)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
   return "$" .. s
@@ -90,6 +93,8 @@ local function dealerPrice(c) return round(worth(c) * 0.6) end
 
 -- ---------------------------------------------------------------------------------------------------- what we remember, for each character
 local who, my = nil, nil
+local folk                                        -- folk.lua
+local DONE = {}
 local function save() if who then vh.store.set("who_" .. who, my) end end
 local function dice(seed)                         -- the same four all day, also after a restart
   local x = (seed * 2654435761 + 12345) & 0x7FFFFFFF
@@ -100,7 +105,13 @@ end
 -- New ads want a day that was lived: 40 minutes of play since the last ones. Else a week in bed would bring thirty cars.
 local LIVED = 2400
 local lived = tonumber(vh.store.get("lived", LIVED)) or LIVED
-vh.every(20000, function() if lived < LIVED and not vh.paused() then lived = lived + 20; vh.store.set("lived", lived) end end)
+local livedKept = lived                           -- what the store has: written once a minute and when the part stops, not every 20 s
+local function livedTick()
+  if lived >= LIVED or vh.paused() then return end
+  lived = lived + 20
+  if math.abs(lived - livedKept) >= 60 or lived >= LIVED then livedKept = lived; vh.store.set("lived", lived) end
+end
+vh.every(20000, function() livedTick() end)
 local function newAds()                           -- the four of this day
   local roll, used, open, out = dice(my.salt + S.day() * 13), {}, {}, {}
   my.ads, my.day = {}, S.day()
@@ -129,26 +140,29 @@ end
 local function marks(t) local out = {} for _, id in ipairs(ORDER) do if type(t) == "table" and t[id] then out[id] = true end end return out end
 local function mine()                             -- of the character you are now, with the ads of today
   local p = S.me()
-  if not p or not cfg then return my end
+  if not p or not cfg or not folk then return my end
   local key = string.format("%X", vh.model_key(p) or 0)
   if key ~= who then
     who = key
     local s = vh.store.get("who_" .. key, nil)
     s = type(s) == "table" and s or {}
-    my = {deals = math.max(0, whole(s.deals)), profit = whole(s.profit), best = whole(s.best), cars = {}, ads = {}, day = tonumber(s.day), salt = tonumber(s.salt) or math.random(1, 9999) * 100}
+    local loaded = {deals = math.max(0, whole(s.deals)), profit = whole(s.profit), best = whole(s.best), cars = {}, ads = {}, day = tonumber(s.day), salt = tonumber(s.salt) or math.random(1, 9999) * 100}
+    folk.load(loaded, s)
+    my = loaded
     for _, c in ipairs(type(s.cars) == "table" and s.cars or {}) do
       if type(c) == "table" and BY[c.model] and #my.cars < MOST and tonumber(c.state) then
         my.cars[#my.cars + 1] = {id = tostring(c.id), model = c.model, state = clamp(c.state, 0, 1), faults = marks(c.faults), known = marks(c.known), paid = math.max(1, whole(c.paid)), spent = math.max(0, whole(c.spent)), due = whole(c.due), clean = c.clean == true, looked = c.looked == true,
-          work = tonumber(c.work), life = type(c.life) == "table" and c.life or nil, sale = type(c.sale) == "table" and tonumber(c.sale.price) and {price = whole(c.sale.price), wait = tonumber(c.sale.wait) or 60, n = clamp(whole(c.sale.n), 0, 3)} or nil}
+          at = type(c.at) == "table" and tonumber(c.at.x) and tonumber(c.at.y) and {x = c.at.x, y = c.at.y, z = tonumber(c.at.z) or 0, h = tonumber(c.at.h) or 0} or nil, wreck = c.wreck == true or nil,
+          work = tonumber(c.work), life = type(c.life) == "table" and c.life or nil, sale = type(c.sale) == "table" and tonumber(c.sale.price) and {price = whole(c.sale.price), wait = tonumber(c.sale.wait) or 60, n = clamp(whole(c.sale.n), 0, 4)} or nil}
       end
     end
     for _, a in ipairs(type(s.ads) == "table" and s.ads or {}) do
       if type(a) == "table" and BY[a.model] and tonumber(a.state) and whole(a.price) > 0 and #my.ads < 4 then
-        my.ads[#my.ads + 1] = {id = tostring(a.id), model = a.model, state = clamp(a.state, 0, 1), faults = marks(a.faults), known = marks(a.known), checked = type(a.checked) == "table" and a.checked or {}, seller = tostring(a.seller), note = tostring(a.note), price = whole(a.price), asked = whole(a.asked), gone = a.gone == true}
+        my.ads[#my.ads + 1] = {id = tostring(a.id), model = a.model, state = clamp(a.state, 0, 1), faults = marks(a.faults), known = marks(a.known), checked = type(a.checked) == "table" and a.checked or {}, seller = tostring(a.seller), note = tostring(a.note), price = whole(a.price), asked = whole(a.asked), heard = a.heard == true or nil, gone = a.gone == true}
       end
     end
   end
-  if #my.ads == 0 or my.day ~= S.day() and lived >= LIVED then lived = 0; vh.store.set("lived", 0); newAds() end
+  if #my.ads == 0 or my.day ~= S.day() and lived >= LIVED then lived, livedKept = 0, 0; vh.store.set("lived", 0); newAds() end
   return my
 end
 local function adOf(id) for _, a in ipairs(my.ads) do if a.id == id then return a end end end
@@ -194,22 +208,40 @@ end
 vh.on("car_wanted", function() if mine() then tellOffers() end end)
 
 -- ---------------------------------------------------------------------------------------------------- money
-local DONE = {}
-local P = load(vh.read_file("purse.lua"), "=purse")()(vh, ID, DONE)
+local P = load(vh.read_file("purse.lua"), "=purse")()(vh, ID, DONE, minute)
+-- A payment that arrives while you are the other character belongs to the one who made it: into that store, not to whoever you are now.
+local function elsewhere(w, fn)
+  if not w.who or w.who == who then return false end
+  local s = vh.store.get("who_" .. w.who, nil)
+  if type(s) ~= "table" then return false end
+  s.cars, s.ads = type(s.cars) == "table" and s.cars or {}, type(s.ads) == "table" and s.ads or {}
+  fn(s)
+  vh.store.set("who_" .. w.who, s)
+  log("booked for the other character: %s", tostring(w.kind))
+  return true
+end
+local function among(list, id) for i, x in ipairs(list) do if x.id == id then return x, i end end end
 local yard                                        -- yard.lua
+local receipts                                    -- receipts.lua: an older save gives the money back, so what it paid for is asked about
 local function buyWhy(a)
   if not a or a.gone then return "It is sold" end
+  if locked then return "Not while you are locked up" end
   if #my.cars >= MOST then return "Two cars at once are the most" end
   if P.busy() then return "Your last payment is still on its way" end
   if (vh.cash() or 0) < a.price and (not vh.has("bank") or (vh.bank() or 0) <= a.price) then return "Not enough money" end
 end
 local function buy(a)
-  local why = buyWhy(a) or P.pay(a.price, {kind = "buy", id = a.id, ad = {model = a.model, state = a.state, faults = a.faults, known = a.known, price = a.price}, untaxed = true, text = name(a)})
+  local why = buyWhy(a) or P.pay(a.price, {kind = "buy", who = who, id = a.id, ad = {seller = a.seller, model = a.model, state = a.state, faults = a.faults, known = a.known, price = a.price}, untaxed = true, text = name(a)})
   if why then say("not bought: " .. why) else setGone(a, true) end      -- yours, or kept for you until the bank has booked it
   return why
 end
 function DONE.buy(w, ok)
   if not mine() then return end
+  if elsewhere(w, function(s)
+    local a = among(s.ads, w.id)
+    if a then a.gone = ok end
+    if ok then s.cars[#s.cars + 1] = {id = tostring(w.id), model = w.ad.model, state = w.ad.state, faults = w.ad.faults, known = w.ad.known, paid = w.ad.price, spent = 0, due = S.day() + DAYS}; vh.emit("expense", {from = ID, what = BY[w.ad.model].name, sum = w.ad.price, kind = "firm", free = true, t = minute()}) end
+  end) then return end
   local a = adOf(w.id)
   if not ok then
     if a then setGone(a, false) end
@@ -217,13 +249,16 @@ function DONE.buy(w, ok)
   end
   local c = {id = tostring(w.id), model = w.ad.model, state = w.ad.state, faults = marks(w.ad.faults), known = marks(w.ad.known), paid = w.ad.price, spent = 0, due = S.day() + DAYS}
   my.cars[#my.cars + 1] = c
+  vh.emit("car_bought", {from = ID, model = c.model, name = name(c), sum = c.paid, trade = true, t = minute()})      -- trade: stock, it needs no papers of yours
   askLife(c)
+  folk.bought(w.ad.seller)
   save()
   S.date("car-" .. c.id, "Sell the " .. name(c), c.due, 12)
-  vh.emit("expense", {from = ID, what = name(c), sum = c.paid, kind = "firm", free = true})
+  vh.emit("expense", {from = ID, what = name(c), sum = c.paid, kind = "firm", free = true, t = minute()})
   log("bought: %s for %d, worth %d, faults: %s", c.model, c.paid, math.floor(worth(c)), next(c.faults) and "yes" or "none")
   vh.note{kind = "receipt", title = "Car trade", text = name(c) .. " is yours. Sell it within three days", amount = "- " .. money(c.paid)}
   yard.bought(c)
+  receipts.bought("car", c.paid, name(c), {id = c.id}, "car-" .. c.id)
 end
 local function fixWhy(c)
   if c.work then return "It is in the workshop" end
@@ -233,16 +268,18 @@ local function fixWhy(c)
 end
 local function fix(c)
   local sum = fixCost(c)
-  local why = fixWhy(c) or P.pay(sum, {kind = "fix", id = c.id, cost = sum})
+  local why = fixWhy(c) or P.pay(sum, {kind = "fix", who = who, id = c.id, cost = sum, text = "Repair, " .. name(c)})
   if why then say("not put right: " .. why) end
 end
 function DONE.fix(w, ok)
+  if mine() and elsewhere(w, function(s) local c = among(s.cars, w.id) if c and ok then c.spent, c.work = whole(c.spent) + w.cost, 120; vh.emit("expense", {from = ID, what = "repair, " .. tostring(BY[c.model] and BY[c.model].name), sum = w.cost, kind = "firm", t = minute()}) end end) then return end
   local c = mine() and carOf(w.id)
   if not c then return end
   if not ok then return say("the bank did not book it, so nobody has started") end
+  receipts.bought("fix", w.cost, "Repair, " .. name(c), {id = c.id, state = c.state, faults = marks(c.faults), known = marks(c.known), looked = c.looked == true, spent = c.spent})
   c.spent, c.work = c.spent + w.cost, 120
   yard.away(c)
-  vh.emit("expense", {from = ID, what = "repair, " .. name(c), sum = w.cost, kind = "firm"})
+  vh.emit("expense", {from = ID, what = "repair, " .. name(c), sum = w.cost, kind = "firm", t = minute()})
   save()
   vh.note{kind = "receipt", title = "Car trade", text = name(c) .. " is in the workshop for two minutes", amount = "- " .. money(w.cost)}
 end
@@ -251,7 +288,8 @@ local function lookOver(c)                        -- an expert finds everything
   local sum = 150
   local ok, why = vh.cash_take(sum)
   if not ok then return say("not paid: " .. tostring(why)) end
-  vh.emit("expense", {from = ID, what = "an expert, " .. name(c), sum = sum, kind = "firm"})
+  vh.emit("expense", {from = ID, what = "an expert, " .. name(c), sum = sum, kind = "firm", t = minute()})
+  receipts.bought("fix", sum, "An expert, " .. name(c), {id = c.id, state = c.state, faults = marks(c.faults), known = marks(c.known), looked = false, spent = c.spent})
   c.looked, c.spent = true, c.spent + sum
   local found = {}
   for _, id in ipairs(ORDER) do if c.faults[id] then c.known[id] = true; found[#found + 1] = FAULTS[id].text end end
@@ -266,24 +304,61 @@ local function removeCar(c, sold)
   save()
 end
 local function sellWhy(c) return c.work and "It is in the workshop" or P.busy() and "Your last payment is still on its way" or nil end
-local function sell(c, sum, buyer, quiet)         -- it changes hands once the money is there
-  local why = sellWhy(c) or P.into(sum, {kind = "sold", id = c.id, got = sum, buyer = buyer})
+local function sell(c, sum, buyer, quiet, more)   -- it changes hands once the money is there. more: for folk.lua, {sort, hidden, missed, fair}
+  local w = {kind = "sold", who = who, id = c.id, got = sum, buyer = buyer, text = name(c)}
+  for k, v in pairs(more or {}) do w[k] = v end
+  local why = sellWhy(c) or P.into(sum, w)
   if why and not quiet then say("not sold: " .. why) end
   return why
 end
 function DONE.sold(w, ok)
+  if mine() and elsewhere(w, function(s)
+    local c, i = among(s.cars, w.id)
+    if not c or not ok then return end
+    local cost = whole(c.paid) + whole(c.spent)
+    table.remove(s.cars, i)
+    s.deals, s.profit = whole(s.deals) + 1, whole(s.profit) + w.got - cost
+    vh.emit("income", {from = ID, what = BY[c.model].name, sum = w.got, kind = "sale", cost = cost, t = minute()})
+  end) then return end
   local c = mine() and carOf(w.id)
   if not c then return end
   if not ok then return say("the money never came, so the car is still yours") end
   local cost = c.paid + c.spent
   local gain = w.got - cost
-  vh.emit("income", {from = ID, what = name(c), sum = w.got, kind = "sale", cost = cost})
+  vh.emit("income", {from = ID, what = name(c), sum = w.got, kind = "sale", cost = cost, t = minute()})
   my.deals, my.profit, my.best = my.deals + 1, my.profit + gain, math.max(my.best, gain)
   log("sold: %s for %d to %s, paid %d, spent %d, %d %%", c.model, w.got, tostring(w.buyer), c.paid, c.spent, math.floor(gain * 100 / cost))
   removeCar(c, true)
+  c.sale = nil
+  folk.sold(c, {who = tostring(w.buyer), kind = w.sort, got = w.got, gain = gain, hidden = w.hidden, missed = w.missed, fair = w.fair})
+  save()
+  receipts.sold("sold", w.got, name(c), {car = c, gain = gain}, "car-" .. c.id)
   for _, k in ipairs(KINDS) do if k.deals == my.deals and k.deals > 0 then say("your name gets around: " .. ({muscle = "muscle cars", sports = "sports cars", classic = "classics"})[k.id] .. " are in the ads from tomorrow") end end
   vh.note{kind = "receipt", title = "Car trade", text = name(c) .. " is sold, " .. (gain >= 0 and money(gain) .. " of it is profit" or money(-gain) .. " less than it cost you"), amount = "+ " .. money(w.got)}
 end
+
+receipts = load(vh.read_file("receipts.lua"), "=receipts")()(vh, ID, S, {
+  car = {has = function(d) return mine() and carOf(d.id) ~= nil end, undo = function(d)
+    removeCar(carOf(d.id))
+    local a = adOf(d.id)
+    if a then setGone(a, false) end               -- still the same day: it is in the paper again
+  end},
+  sold = {undo = function(d)
+    if not mine() or #my.cars >= MOST then return false end
+    if carOf(d.car.id) then return end
+    folk.undo(d.car.id)
+    d.car.due = math.max(whole(d.car.due), S.day() + 1)
+    my.cars[#my.cars + 1] = d.car
+    my.deals, my.profit = math.max(0, my.deals - 1), my.profit - whole(d.gain)
+    save()
+    S.date("car-" .. d.car.id, "Sell the " .. name(d.car), d.car.due, 12)
+  end},
+  fix = {has = function(d) return mine() and carOf(d.id) ~= nil end, undo = function(d)      -- as it was before the workshop or the expert
+    local c = carOf(d.id)
+    c.state, c.faults, c.known, c.looked, c.spent, c.work = d.state, marks(d.faults), marks(d.known), d.looked == true, whole(d.spent), nil
+    save()
+  end},
+})
 
 -- ---------------------------------------------------------------------------------------------------- your own ad, and who rings
 local STEPS = {{"Low", 0.92}, {"Fair", 1.0}, {"High", 1.1}}
@@ -292,7 +367,7 @@ local function advertise(c, step)
   local no = sellWhy(c)
   if no then return say(no) end
   if c.sale then return say("there is an ad for it already") end
-  c.sale = {price = adPrice(c, step), wait = math.random(60, 150), n = 4 - step}
+  c.sale = {price = adPrice(c, step), wait = math.random(60, 150), n = folk.ringers(4 - step)}
   save()
   say(name(c) .. " is in the paper for " .. money(c.sale.price) .. ". Somebody will ring you")
 end
@@ -317,6 +392,13 @@ local function offerFor(c, b, v, told)
   end
   return round(math.min(sum, c.sale and c.sale.price * (b.id == "love" and 1.02 or 1) or sum))
 end
+local function takeBack(c)                        -- a buyer has the money again, and you the car
+  if carOf(c.id) then return end
+  c.due, c.sale, c.work, c.told = S.day() + DAYS, nil, nil, nil
+  my.cars[#my.cars + 1] = c
+  save()
+  S.date("car-" .. c.id, "Sell the " .. name(c), c.due, 12)
+end
 local ring                                        -- the call that runs: {car, buyer, at, rang, missed}
 local function afterBuyer(c)                      -- one of those who ring has been here, or did not come
   if not c.sale then return end
@@ -339,9 +421,9 @@ local function answered(id)
 end
 local ANSWERS = {{id = "come", text = "Come and see it"}, {id = "later", text = "Another day"}, {id = "sold", text = "It is not for sale any more"}}
 local function callFor(c)
-  local this = {car = c.id, buyer = buyerFor(c), at = vh.ticks()}
+  local this = {car = c.id, buyer = folk.caller(buyerFor(c)), at = vh.ticks()}
   ring = this
-  local text = "I saw your ad for the " .. name(c) .. ". Is it still there?"
+  local text = "I saw your ad for the " .. name(c) .. ". Is it still there?" .. (this.buyer.reason ~= "" and " " .. this.buyer.reason or "")
   vh.emit("phone_call", {from = ID, id = "buyer", name = this.buyer.name, text = text, voice = text .. " Ring me back.", answers = ANSWERS})
   vh.after(600, function()                        -- without the part Phone apps nobody has said "phone_rings"
     if ring ~= this or this.rang then return end
@@ -349,9 +431,26 @@ local function callFor(c)
     if not ok then ring = nil; if c.sale then c.sale.wait = 30 end end
   end)
 end
-vh.on("phone_rings", function(_, v) if type(v) == "table" and v.from == ID and ring then ring.rang = true end end)
+local complaint                                   -- the call of somebody who complains: {id, rang}
+vh.on("phone_rings", function(_, v)
+  if type(v) ~= "table" or v.from ~= ID then return end
+  if tostring(v.id):find("^claim:") then if complaint then complaint.rang = true end
+  elseif ring then ring.rang = true end
+end)
+local function callAbout(k, text, options)        -- through Phone apps, else yes or no; without an answer the letter stays
+  local this, answers = {id = k.id}, {}
+  complaint = this
+  for i, o in ipairs(options) do answers[i] = {id = o.act, text = o.text, right = o.right, why = o.why} end
+  vh.emit("phone_call", {from = ID, id = "claim:" .. k.id, name = k.who, text = text, voice = text .. " Ring me back.", answers = answers})
+  vh.after(600, function()
+    if complaint ~= this or this.rang then return end
+    vh.call{name = k.who, text = text:sub(1, 250), yes = "I pay for it", no = "I will think about it", seconds = 25, on_answer = function(id) if complaint == this then complaint = nil; if id == "yes" then folk.answer(k.id, "repair") end end end}
+  end)
+end
 vh.on("phone_answer", function(_, v)
   if type(v) ~= "table" or v.from ~= ID then return end
+  local about = tostring(v.id):match("^claim:(.+)$")
+  if about then complaint = nil; if not v.missed and mine() then folk.answer(about, tostring(v.answer)) end return end
   if v.missed then if ring then ring.missed = true end return end      -- they can be rung back for ten minutes
   if not ring then return say("they have found another one") end
   answered(tostring(v.answer))
@@ -359,8 +458,21 @@ end)
 
 -- ---------------------------------------------------------------------------------------------------- the yard, and the days
 local stand = load(vh.read_file("stand.lua"), "=stand")()(vh, S, function(text) log("%s", text) end)
-yard = load(vh.read_file("yard.lua"), "=yard")()(vh, S, {ID = ID, FAULTS = FAULTS, ORDER = ORDER, PATIENCE = PATIENCE, say = say, log = log, money = money, clamp = clamp, name = name, round = round, save = save, stand = stand, cfg = function() return cfg end,
-  deals = function() return my and my.deals or 0 end, carOf = function(id) return my and (carOf(id)) end, buy = buy, buyWhy = buyWhy, setGone = setGone, sell = sell, sellWhy = sellWhy, offerFor = offerFor, past = past, afterBuyer = afterBuyer})
+local free = load(vh.read_file("free.lua"), "=free")()(vh, S)
+folk = load(vh.read_file("folk.lua"), "=folk")()(vh, S, {ID = ID, FAULTS = FAULTS, ORDER = ORDER, DONE = DONE, say = say, log = log, money = money, clamp = clamp, round = round, name = name, save = save, pay = P.pay, busy = P.busy, takeBack = takeBack, call = callAbout,
+  my = function() return my end, cfg = function() return cfg end, room = function() return MOST - #my.cars end, known = function(m) return BY[m] ~= nil end, worthOf = function(m) return BY[m].worth end})
+yard = load(vh.read_file("yard.lua"), "=yard")()(vh, S, {ID = ID, FAULTS = FAULTS, ORDER = ORDER, PATIENCE = PATIENCE, say = say, log = log, money = money, clamp = clamp, name = name, round = round, save = save, stand = stand, free = free, cfg = function() return cfg end,
+  deals = function() return my and my.deals or 0 end, carOf = function(id) return my and (carOf(id)) end, cars = function() return my and my.cars or {} end, buy = buy, buyWhy = buyWhy, setGone = setGone, sell = sell, sellWhy = sellWhy, offerFor = offerFor, past = past, afterBuyer = afterBuyer, folk = folk, locked = function() return locked end})
+-- Whoever shows one of these cars asks what is wrong with it, when somebody looks at it or has bought it: the same car has the same faults
+-- wherever you find it. In the words of Market apps; a wrong number in the papers has no word there.
+local WORDS = {engine = "engine", tyres = "tyres", crash = "frame", gears = "gears"}
+vh.on("car_facts_ask", function(_, v)
+  local a = type(v) == "table" and mine() and adOf(tostring(v.id))
+  if not a then return end
+  local list = {}
+  for _, id in ipairs(ORDER) do if a.faults[id] and WORDS[id] then list[#list + 1] = WORDS[id] end end
+  vh.emit("car_facts", {from = ID, id = a.id, faults = list})
+end)
 vh.on("car_taken", function(_, v)                 -- another mod sold it: not a second time here
   local a = type(v) == "table" and mine() and adOf(tostring(v.id))
   if not a or a.gone then return end
@@ -372,8 +484,9 @@ local lastDay
 local function overdue(today)                     -- three days are over: a dealer takes it, once a payment or a buyer is through
   for _, c in ipairs(my.cars) do
     if c.due - today > DAYS then c.due = today + DAYS; save() end      -- an older save: the days begin again
-    if today >= c.due and not P.busy() and yard.busy() ~= c.id and vh.ticks() - (c.triedAt or -1e9) > 60000 then
-      c.triedAt, c.sale, c.work = vh.ticks(), nil, nil
+    -- not out of the workshop: the repair is paid, so it is finished first (two minutes) and the dealer pays for a car that was put right
+    if today >= c.due and not c.work and not P.busy() and yard.busy() ~= c.id and vh.ticks() - (c.triedAt or -1e9) > 60000 then
+      c.triedAt, c.sale = vh.ticks(), nil
       if not c.told then c.told = true; say("the three days for the " .. name(c) .. " are over. A dealer takes it") end
       return sell(c, dealerPrice(c), "a dealer", true)
     end
@@ -386,41 +499,67 @@ local function police(today)                      -- a new day: is one of them l
       local knew = c.known.stolen == true
       removeCar(c)
       vh.emit("offence", {id = ID .. ":" .. S.minute() .. ":" .. c.id, from = ID, what = "a stolen car in your yard", grade = knew and 2 or 1, seen = "officer", evidence = knew and 60 or 35, fine = knew and 900 or 250, area = S.area(), day = today})
-      vh.emit("mail", {sender = "Leonida police", subject = "A stolen car", text = "The " .. name(c) .. " in your yard was stolen. It is back with its owner. " .. (knew and "You could have known: the papers did not fit." or "We believe that you did not know, this time.")})
+      vh.emit("mail", {from = ID, sender = "Leonida police", subject = "A stolen car", text = "The " .. name(c) .. " in your yard was stolen. It is back with its owner. " .. (knew and "You could have known: the papers did not fit." or "We believe that you did not know, this time.")})
       say("the police have fetched the " .. name(c) .. ": it was stolen")
     end
   end
 end
-local kept = 0
+local function aDayMore()                         -- a cell or a mission held you: nobody sells a car from there, at least a day is left
+  for _, c in ipairs(my.cars) do c.due = math.max(c.due, S.day() + 1) end
+  for _, k in ipairs(my.claims) do if k.till then k.till = math.max(k.till, S.day() + 1) end end
+  save()
+end
+local kept, moved, story = 0, false, false        -- moved: a time that is left went on, so the store is worth a write
 vh.every(1000, function()
   if not mine() then return end
   local now, today = vh.ticks(), S.day()
   P.tick(now)
-  if vh.paused() or vh.has("mission") and vh.mission() then return end
+  if vh.has("mission") and vh.mission() then story = true return end
+  if vh.paused() then return end
+  if story then story = false; aDayMore() end
   if lastDay and lastDay ~= today then police(today) end
   lastDay = today
+  if locked then return end                       -- the days stand still in a cell, see "custody"
   overdue(today)
+  folk.tick(ring ~= nil or yard.busy() ~= nil)
   for _, c in ipairs(my.cars) do
     if c.work then
-      c.work = c.work - 1
+      c.work, moved = c.work - 1, true
       if c.work <= 0 then
-        c.work, c.state = nil, 1
+        c.work, c.state, c.wreck = nil, 1, nil
         for id in pairs(marks(c.known)) do if id ~= "stolen" then c.faults[id], c.known[id] = nil, nil end end
         save()
-        say(name(c) .. " is ready. " .. (c.looked and "Everything is in order" or "What nobody has found is still wrong with it"))
+        say(name(c) .. " is ready. " .. (c.looked and "Everything is in order" or "What nobody has found is still wrong with it") .. ". It stands where it stood")
       end
     elseif c.sale and not ring and not yard.busy() then
-      c.sale.wait = c.sale.wait - 1
+      c.sale.wait, moved = c.sale.wait - 1, true
       if c.sale.wait <= 0 then if S.free() then callFor(c) else c.sale.wait = 20 end end
     end
   end
   if ring and now - ring.at > (ring.missed and 600000 or 60000) then answered(nil) end
   kept = kept + 1
-  if kept >= 60 and #my.cars > 0 then kept = 0; save() end      -- the time that is left
+  if kept >= 60 then kept = 0; if moved then moved = false; save() end end      -- the time that is left
 end)
-vh.on("player_spawned", function() ring = nil; yard.stop("the game was loaded"); mine() end)
+vh.on("custody", function(_, v)
+  if type(v) ~= "table" then return end
+  local was = locked
+  locked = v.on == true
+  if locked then ring = nil; yard.stop("you are locked up")
+  elseif was and mine() then aDayMore() end
+end)
+vh.on("contacts_ask", function()
+  if not mine() then return end
+  local list = {}
+  folk.contacts(list)
+  if #list > 0 then vh.emit("contacts", {from = ID, list = list}) end
+end)
+vh.on("contact_call", function(_, v)
+  local id = type(v) == "table" and (v.from == nil or v.from == ID) and tostring(v.id):match("^claim:(.+)$")
+  if id and mine() then folk.answer(id, tostring(v.act)) end
+end)
+vh.on("player_spawned", function() ring, complaint = nil, nil; yard.stop("the game was loaded"); mine() end)
 vh.on("player_died", function() yard.stop("you are down") end)
-vh.on_stop(function() yard.stop("switched off"); save() end)
+vh.on_stop(function() yard.stop("switched off"); vh.store.set("lived", lived); save() end)
 vh.on("date_ask", function() if mine() then for _, c in ipairs(my.cars) do S.date("car-" .. c.id, "Sell the " .. name(c), c.due, 12) end end end)
 
 -- ---------------------------------------------------------------------------------------------------- on the phone
@@ -436,19 +575,22 @@ vh.on("web_ask", function()
   local items, pages = {{kind = "head", text = "Used cars", right = my.deals .. (my.deals == 1 and " deal" or " deals"), sub = my.deals > 0 and "Profit so far: " .. (my.profit < 0 and "-" or "") .. money(math.abs(my.profit)) or "Buy, put right, sell"}, {kind = "section", text = "In the paper today"}}, {}
   local busy = yard.what()
   if busy then items[#items + 1] = {kind = "button", text = "Call it off: " .. busy, act = "off"} end
+  folk.page(items, pages)
   for i, a in ipairs(my.ads) do
     items[#items + 1] = {text = name(a), sub = a.seller .. ", " .. stateWord(a.state), right = a.gone and "sold" or money(a.price), tone = a.gone and "quiet" or nil, open = "ad" .. i}
     local seen = {}
     for _, id in ipairs(ORDER) do if a.checked[FAULTS[id].check] then seen[#seen + 1] = a.faults[id] and FAULTS[id].text or FAULTS[id].fine end end
     pages["ad" .. i] = {{kind = "head", text = name(a), right = money(a.price), sub = a.seller .. ", " .. stateWord(a.state)}, {kind = "text", text = a.note}, #seen > 0 and {kind = "text", text = "You know: " .. table.concat(seen, ". ") .. "."} or {kind = "text", tone = "quiet", text = "A good one of these goes for about " .. money(BY[a.model].worth) .. "."},
-      {kind = "button", text = "Go and look at it", act = "view:" .. a.id, why = a.gone and "It is sold" or yard.why()}}
+      {kind = "button", text = "Go and look at it", act = "view:" .. a.id, why = a.gone and "It is sold" or folk.refuses(a) or yard.why()}}
+    local p = pages["ad" .. i]
+    p[#p + 1] = a.heard and {kind = "text", text = a.seller .. ": " .. folk.reason(a).text} or {kind = "button", text = "Ask why it is for sale", act = "why:" .. a.id, why = a.gone and "It is sold" or nil}
   end
   items[#items + 1] = {kind = "section", text = "Your cars, " .. #my.cars .. " of " .. MOST}
   for i, c in ipairs(my.cars) do
     items[#items + 1] = {text = name(c), sub = c.work and "In the workshop" or c.sale and "For sale at " .. money(c.sale.price) or stateWord(c.state), right = daysLeft(c), open = "car" .. i}
     local p = {{kind = "head", text = name(c), right = daysLeft(c), sub = "Cost you " .. money(c.paid + c.spent) .. " so far"}, {kind = "bar", text = "State", right = math.floor(c.state * 100) .. " %", value = c.state},
       {kind = "text", text = (faultText(c) or (c.looked and "Nothing is wrong with it." or "You know of nothing that is wrong with it. That does not mean much.")) .. (past(c) and " What it went through counts: " .. past(c) .. "." or "")},
-      {kind = "button", text = "Bring it here", act = "bring:" .. c.id, why = c.work and "It is in the workshop" or yard.why()},
+      {kind = "text", text = "Where it stands: " .. yard.where(c) .. "."},
       {kind = "button", text = "Have an expert look at it, $150", act = "look:" .. c.id, why = c.looked and "Done" or nil},
       {kind = "button", text = "Put it right, " .. money(fixCost(c)), act = "fix:" .. c.id, why = fixWhy(c), confirm = "Pay " .. money(fixCost(c)) .. "? It takes two minutes."}}
     if c.sale then p[#p + 1] = {kind = "button", text = "Take the ad down", act = "down:" .. c.id}
@@ -461,23 +603,24 @@ vh.on("web_ask", function()
   vh.emit("web_site", {from = ID, id = "cars", name = "Used cars", about = "Look, bargain, put right, sell", items = items, pages = pages})
 end)
 local function view(a) local why = a.gone and "it is sold" or yard.view(a) if why then say(why) end end
-local function bring(c) local why = c.work and "it is in the workshop" or yard.bring(c) if why then say(why) end end
 vh.on("web_do", function(_, v)
   if type(v) ~= "table" or v.from ~= ID or not mine() then return end
   local act = tostring(v.act)
   if act == "off" then return yard.stop("called off") end
   local what, id = act:match("^(%w+):(.+)$")
   local a, c = id and adOf(id), id and carOf(id)
+  if id and folk.answer(id, what) then return end
+  if what == "why" and a then return say(a.seller .. ": " .. folk.ask(a)) end
   if what == "view" and a then return view(a) end
   if not c then return say("it is not there any more") end
-  if what == "bring" then bring(c) elseif what == "look" then lookOver(c) elseif what == "fix" then fix(c) elseif what == "down" then adDown(c) elseif what == "dealer" then sell(c, dealerPrice(c), "a dealer")
+  if what == "look" then lookOver(c) elseif what == "fix" then fix(c) elseif what == "down" then adDown(c) elseif what == "dealer" then sell(c, dealerPrice(c), "a dealer")
   else local k = tonumber(what:match("^sell(%d)$")); if STEPS[k] then advertise(c, k) end end
 end)
 vh.on("docs_ask", function()
   if not mine() then return end
   local list = {}
   for _, c in ipairs(my.cars) do
-    list[#list + 1] = {id = "car-" .. c.id, name = "Purchase contract: " .. name(c), group = "Vehicles", sub = daysLeft(c), tone = "good", items = {{kind = "card", text = name(c), sub = "Bought to be sold", fields = {{"Paid", money(c.paid)}, {"Repairs", money(c.spent)}, {"State", math.floor(c.state * 100) .. " %"}, {"To be sold", daysLeft(c)}}},
+    list[#list + 1] = {id = "car-" .. c.id, name = "Purchase contract: " .. name(c), group = "Vehicles", sub = daysLeft(c), tone = "good", items = {{kind = "card", picture = c.model, text = name(c), sub = "Bought to be sold", fields = {{"Paid", money(c.paid)}, {"Repairs", money(c.spent)}, {"State", math.floor(c.state * 100) .. " %"}, {"To be sold", daysLeft(c)}}},
       {kind = "text", text = faultText(c) or "Bought as seen. No fault was named."}}}
   end
   vh.emit("docs", {from = ID, list = list})
@@ -502,7 +645,7 @@ page:status("A dealer pays", function() local c = my and my.cars[slot] return c 
 page:status("What it went through", function() local c = my and my.cars[slot] return c and (past(c) or "nothing that counts") or "-" end)
 page:help("Needs Car care: crashes and missed services since you bought it bring the price down, a car well looked after brings a little more.")
 local function own(fn) return function() local c = mine() and my.cars[slot] if c then fn(c) else say("you have no car with that number") end end end
-page:action("Bring it here", own(bring))
+page:status("Where it stands", function() local c = my and my.cars[slot] return c and yard.where(c) or "-" end)
 page:action("Wash and polish it", own(function(c) local why = yard.wash(c) if why then say(why) end end))
 page:help("By hand, beside the car, three times ten seconds. A clean car brings a little more, and people fall in love with it.")
 page:action("Have an expert look at it", own(lookOver))
@@ -514,8 +657,10 @@ page:action("Put an ad in the paper", own(function(c) advertise(c, step) end))
 page:action("Let a dealer take it", own(function(c) sell(c, dealerPrice(c), "a dealer") end))
 page:help("60 % of what it is worth, at once. After three days this happens by itself.")
 page:section("So far")
+page:status("Your name in town", function() return my and folk.line() or "-" end)
 page:status("Deals and profit", function() return my and my.deals .. ", " .. (my.profit < 0 and "-" or "") .. money(math.abs(my.profit)) or "-" end)
 cfg = page:settings({
   {id = "people", label = "Sellers and buyers in person", section = "Settings", default = true, help = "In testing. Needs experimental spawning. Off, or when nobody can come: the talk is the same, at the marker, and the seller drives the car round the block for you."},
+  {id = "after", label = "Buyers come back to you", default = true, help = "In testing. Some buy again and expect a price for it. Who finds a fault you hid complains a day or two later. Off: nobody comes back, and what is open waits."},
   {id = "stolen", label = "Some cars are stolen", default = true, help = "The papers show it. The police fetch such a car sooner or later, and it goes on your record."},
 })

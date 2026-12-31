@@ -1,0 +1,41 @@
+# Land, water and air: what the agency of Home and sleep sells beside homes.
+# id|kind|name|x|y|z|size in square metres|how many things stand there|price|area|what fits (small, medium, large, - nothing)|metres round x, y that belong to it[|worn]
+# kind: airstrip, helipad, hangar, dock, boathouse, shop, plot. A plot where something fits can get a jetty. worn: needs work, sold cheaper.
+# The automatic test stood at all of them on 2026-12-25. The position is the one of the map: the middle of an airfield, the entrance of a marina. Where exactly your
+# plane or boat stands you choose there yourself, and the mod looks at the ground then. An id never changes: it is what the player's store holds.
+# Left out on purpose: public airports as a whole, the grounds of VCIA, police, hospital, coast guard and army pads, and places of the story.
+# Positions: "Open GTA 6 Map" by fbritoferreira and contributors (https://github.com/fbritoferreira/gta6) and "GTA VI Landmarks Data" by
+# gtadb.org and its contributors (https://map.gtadb.org, heights from https://api.gtadb.org), both licensed CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). Changed: places picked, only the position kept, names of our own, heights of the pads measured in the game. This file is under CC BY 4.0,
+# too; the mod around it has its own licence.
+sundown|airstrip|Sundown Private Airfield|-816.0|4358.4|19|42000|3|620000|Vice City|medium|450
+padsouthwind|helipad|Southwind Helipad|-6251.0|-6596.0|1.9|420|1|95000|Leonida Keys|medium|35
+padtallaloko|helipad|Lake Tallaloko Helipad|-1863.0|7260.0|32.4|500|1|62000|Lummox County|medium|35
+padcrude|helipad|Crude Islands Helipad|-8505.0|2020.0|5|380|1|48000|Port Gellhorn|medium|35
+padcrystal|helipad|Crystal Beach Helipad|1986.0|1397.0|55.9|440|1|185000|Vice Beach|medium|35
+leonardfield|hangar|Leonard County Hangar|-1574.4|3337.6|29|650|2|142000|Leonard County|medium|250
+marianafield|hangar|Mariana County Stand|-4105.6|-2918.4|2|480|1|96000|Mariana County|medium|250
+kellyfield|hangar|Kelly County Stand|-4256.0|5552.0|108|520|1|84000|Kelly County|medium|250
+ambrosiafield|hangar|Ambrosia Airfield Stand|-4236.8|4070.4|32|450|1|72000|Ambrosia|small|250
+lummoxfield|hangar|Lummox County Stand|-3606.4|7824.0|96|560|1|88000|Lummox County|small|250|worn
+harbourdock|dock|Harbour Docks|-1923.0|730.3|0|140|1|28000|Vice City|small|120
+abismoramp|dock|Abismo Key Ramp|-4904.5|-7184.4|2|90|1|16000|Leonida Keys|small|120
+flamingoramp|dock|Flamingo Island Ramp|1126.0|3088.0|1|110|1|22000|Vice Beach|small|120
+captainspier|dock|Captain's Pier|-5236.7|-3447.4|0|180|1|45000|Watson Bay|medium|120
+waningberth|dock|Berth at Waning Sands|319.0|3859.0|0|200|1|52000|Leonard County|medium|120
+gooseberth|dock|Berth at Goose Key|-6259.2|-6560.0|0|220|2|64000|Leonida Keys|medium|120
+baysideberth|dock|Berth at Bayside|-195.2|934.4|0|240|1|98000|Vice City|large|120
+waxmanberth|dock|Berth at Waxman Island|668.8|12.8|0|300|2|128000|Vice City|large|120
+lakesidehouse|boathouse|Lakeside Boathouse|-2554.7|5068.8|22|260|1|54000|Ambrosia|medium|120
+overkeelhouse|boathouse|Overkeel Boathouse|-1174.5|7619.5|3|420|2|78000|Lummox County|small|120|worn
+peacockhouse|boathouse|Peacock Bay Boathouse|-921.6|-2358.4|0|380|2|165000|Vice City|large|120
+unitsouthwind|shop|Unit at the Strip Mall|-6425.9|-6308.5|2|90|1|38000|Leonida Keys|-|30
+unitevergreen|shop|Unit at Evergreen Mall|-333.5|4052.1|6|120|1|72000|Vice City|-|30
+unitgator|shop|Unit at Gator Plaza|-1828.7|-2443.2|4|140|1|88000|Vice City|-|30
+unitsynergy|shop|Unit at Synergy Plaza|-1190.2|989.5|6|110|1|98000|Vice City|-|30
+unitnewquay|shop|Unit at New Quay Plaza|-474.7|-167.7|2|130|1|142000|Vice City|-|30
+buckskinland|plot|Buckskin Swamp|-3845.4|1432.1|1|3200|1|9000|Kelly County|small|60
+creekland|plot|Manifest Creek|-5478.7|4875.9|1|2600|1|14000|Port Gellhorn|small|60
+mapleland|plot|Maple Syrup Hill|-5298.0|6315.9|141|5200|1|24000|Kalaga|-|60
+attawayland|plot|Saint Attaway Island|-3157.0|8508.4|2|4100|1|32000|Lummox County|small|60
+corsairland|plot|Corsair Key|-1254.0|-4532.5|2|6400|1|58000|Leonida Keys|small|60

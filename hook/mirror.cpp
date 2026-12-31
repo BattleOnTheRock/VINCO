@@ -24,8 +24,24 @@
 // The four detours are placed at the first use with one stop of the game and stay in place. On and off is a flag that each of them
 // reads first: placing them or taking them away costs a pause of 100 ms and more.
 //
+// Held by the camera of the very picture (mirrorHold, 2026-12-31) [Lab]: a glass that a script hangs on a car is put by a tick that runs
+// before the game moves the car and the camera for the picture, so it is where the script reckoned the camera would be (mirror_math.h, Held).
+// The set-up above runs once in every picture, whether there is a mirror or not, after both have moved: it copies the camera of the picture
+// from the view the phase belongs to. Read in the game file (2026-12-31):
+//   game+0x13370A1 the set-up calls game+0x655840 with the phase, that one game+0x51D12B0, which takes the pointer at phase+0x768,
+//                  asks game+0x4E3BFA0 for its camera (the pointer plus 0x10) and copies 0x730 bytes of it to phase+0x20.
+//   a camera       its right, up and back at +0xC0, +0xD0, +0xE0, its place at +0xF0 (written at game+0x4FA33B2 from the matrix that
+//                  game+0x24931B0 is given; game+0x65586E takes the forward as minus +0xE0); the tangents of half its view across and up
+//                  at +0x6F0 and +0x6F4 (written at game+0x51D1665 and game+0x51D1650).
+// So right before the game's own set-up the detour reads that camera and the car, reckons the same place as the script did, now for the
+// picture that is being made, and writes it into the object: its three axes at +0x40 and its place at +0x70, the tile left as it is (or,
+// asked only to measure, writes nothing and counts how far the script's place was from it: the release test's measure of the old way). No
+// detour of its own and no stop of the game: it is one more thing the set-up's detour does, while a plugin asks for it. What is NOT known
+// without the game: whether everything that draws the object takes its place after this moment. If not, nothing is worse than before.
+//
 // Build 1.0.2.1 only, found by reading the game file; the bytes at every address are compared before anything is
 // detoured. Whose finding the number of the phase is stands in the credits.
+#include "crash.h"
 #include "inner.h"
 #include "mirror_math.h"
 
@@ -66,6 +82,22 @@ const Expect kExpectView[] = {
     {0x25E7410, {0xC5, 0xF8, 0x28, 0x01, 0x8B, 0x05, 0xF6, 0x98, 0xC2, 0x07, 0x48, 0x8D, 0x15, 0x3F, 0x12, 0x07, 0x05}, 17},  // the shaders' table and which of its rows
     {0x25E7421, {0x48, 0x8D, 0x04, 0x40, 0x48, 0xC1, 0xE0, 0x07, 0xC5, 0xF8, 0x29, 0x04}, 12},                                 // 0x180 bytes each
 };
+// What the holding relies on. Nothing of it is detoured or called, it is only read: but a camera read from the wrong place would move the glass.
+const Expect kExpectHold[] = {
+    {0x13370A1, {0xE8, 0x9A, 0xE7, 0x31, 0xFF}, 5},                                  // the set-up: call game+0x655840
+    {0x655848, {0xE8, 0x63, 0xBA, 0xB7, 0x04}, 5},                                   // which calls game+0x51D12B0
+    {0x51D12B8, {0x48, 0x8B, 0x89, 0x68, 0x07, 0x00, 0x00, 0x48, 0x85, 0xC9, 0x74, 0x1F}, 12},  // the view of the phase: the pointer at +0x768, may be none
+    {0x51D12C4, {0xE8, 0xD7, 0xAC, 0xC6, 0xFF}, 5},                                  // its camera: call game+0x4E3BFA0
+    {0x4E3BFA0, {0x48, 0x8D, 0x41, 0x10, 0xC3}, 5},                                  // the pointer plus 0x10
+    {0x51D12CD, {0x41, 0xB8, 0x30, 0x07, 0x00, 0x00}, 6},                            // 0x730 bytes of it are the phase's camera
+    {0x4FA33B2, {0xC5, 0x78, 0x29, 0x91, 0xC0, 0x00, 0x00, 0x00, 0xC5, 0xF8, 0x29, 0xA9, 0xD0, 0x00, 0x00, 0x00}, 16},  // a camera's right and up
+    {0x4FA33C2, {0xC5, 0xF8, 0x29, 0x99, 0xE0, 0x00, 0x00, 0x00}, 8},                // its back
+    {0x4FA33D0, {0xC5, 0xF8, 0x29, 0x89, 0xF0, 0x00, 0x00, 0x00}, 8},                // its place
+    {0x65585E, {0xC5, 0xF8, 0x28, 0x80, 0xF0, 0x00, 0x00, 0x00}, 8},                 // the place is read from there
+    {0x65586E, {0xC5, 0xF0, 0x57, 0x88, 0xE0, 0x00, 0x00, 0x00}, 8},                 // and forward is minus the back
+    {0x51D1650, {0xC5, 0xFA, 0x11, 0x86, 0xF4, 0x06, 0x00, 0x00}, 8},                // the tangent of half the view, up
+    {0x51D1665, {0xC5, 0xFA, 0x11, 0x86, 0xF0, 0x06, 0x00, 0x00}, 8},                // and across
+};
 
 using Find = void (*)();
 using Outdoors = uint8_t (*)();
@@ -93,6 +125,22 @@ std::atomic<bool> g_own{false};    // and the camera in it is not the mirrored o
 std::atomic<uint32_t> g_views{0};
 std::atomic<uint32_t> g_frames{0}, g_drawn{0}, g_games{0}, g_faults{0};
 
+// Held by the camera of the picture. The wish is the script's, said anew at every tick; the detour of the set-up reads it.
+std::atomic<bool> g_holdWanted{false};  // on: a plugin asks for it. Without it the detour does nothing more than before
+bool g_setUpOn = false;                 // the set-up's detour is in place
+int g_holdMade = 0;                     // 0 not tried, 1 the game file is as it was read, -1 not in this run
+uint8_t* g_holdGlass = nullptr;         // under g_lock, as are the next three
+const uint8_t* g_holdCar = nullptr;
+vhmirror::HoldAsk g_holdAsk;
+ULONGLONG g_holdAt = 0;
+std::atomic<uint32_t> g_holdFaults{0};
+std::atomic<ULONGLONG> g_heldAt{0};     // when a picture last had it held
+SRWLOCK g_tallyLock = SRWLOCK_INIT;
+vhmirror::HoldTally g_tally;            // under g_tallyLock, as are the next four
+uint32_t g_holdWhy[4] = {};
+float g_holdLens[2] = {}, g_holdMs = 0.f, g_holdMsMost = 0.f;
+double g_perTick = 0.0;                 // milliseconds for a tick of the clock that counts them
+
 // An object's matrix: right, forward, up, and its place as metres within a 32 m tile plus the tile's two numbers.
 void where(const uint8_t* object, float (&m)[3][4], float (&at)[4]) {
     int16_t tile[2];
@@ -104,6 +152,7 @@ bool put() {
     const uint8_t* glass;
     AcquireSRWLockShared(&g_lock);
     glass = GetTickCount64() - g_at < 250 ? g_glass : nullptr;
+    const bool reflection = !g_on || GetTickCount64() - g_viewAt >= 250;
     memcpy(local, g_corner, sizeof(local));
     ReleaseSRWLockShared(&g_lock);
     if (!glass) return false;
@@ -113,7 +162,10 @@ bool put() {
     where(glass, m, at);
     Record mine{};
     if (!vhmirror::place(m, at, local, mine)) return false;
-    mine.scale = 0.75f;  // what the game gives a mirror that asks for nothing else
+    // Picture points for each point on the screen. The game gives a mirror that asks for nothing else 0.75 and multiplies it by its
+    // graphics setting; what comes out is cut off at the size of the target (read in the set-up at game+0x1336F70), so 1 cannot
+    // write beyond it. It counts for our record alone: every mirror of the game's own brings its own number.
+    mine.scale = reflection ? 1.f : 0.75f;
     mine.name = kOurs;
     mine.flags = 0x300;  // the scan then takes in as much as it does for the game's larger mirrors
     mine.visible = 1;
@@ -183,15 +235,78 @@ bool view(uint8_t* phase) {
     g_views.fetch_add(1);
     return true;
 }
+// An object from the tile ORIGIN: the numbers stay small, so nothing of a millimetre is lost far out on the map.
+void whereFrom(const uint8_t* object, const int16_t origin[2], vhmirror::V3 axis[3], vhmirror::V3& at) {
+    float m[3][4], p[3];
+    int16_t tile[2];
+    memcpy(m, object + 0x40, sizeof(m)), memcpy(p, object + 0x70, sizeof(p)), memcpy(tile, object + 0x7C, sizeof(tile));
+    for (int i = 0; i < 3; ++i) axis[i] = {m[i][0], m[i][1], m[i][2]};
+    at = {p[0] + 32.f * static_cast<float>(tile[0] - origin[0]), p[1] + 32.f * static_cast<float>(tile[1] - origin[1]), p[2]};
+}
+// The glass where the camera of this picture has to see it. PHASE: the game's mirror phase, before its own set-up has run.
+void pin(const uint8_t* phase) {
+    using namespace vhmirror;
+    LARGE_INTEGER began, ended;
+    QueryPerformanceCounter(&began);
+    AcquireSRWLockShared(&g_lock);
+    const bool fresh = GetTickCount64() - g_holdAt < 250;
+    uint8_t* const glass = fresh ? g_holdGlass : nullptr;
+    const uint8_t* const car = fresh ? g_holdCar : nullptr;
+    const HoldAsk ask = g_holdAsk;
+    ReleaseSRWLockShared(&g_lock);
+    if (!glass || !car) return;
+    HoldSays says = HoldSays::noView;
+    float aside = 0.f, down = 0.f, deep = 0.f, lens[2] = {};
+    if (const uint8_t* const view = *reinterpret_cast<const uint8_t* const*>(phase + 0x768)) {
+        const uint8_t* const cam = view + 0x10;
+        int16_t tile[2];
+        memcpy(tile, glass + 0x7C, sizeof(tile));
+        float c[4][4];
+        memcpy(c, cam + 0xC0, sizeof(c)), memcpy(lens, cam + 0x6F0, sizeof(lens));
+        const V3 rows[3] = {{c[0][0], c[0][1], c[0][2]}, {c[1][0], c[1][1], c[1][2]}, {c[2][0], c[2][1], c[2][2]}};
+        const V3 eye = {c[3][0] - 32.f * static_cast<float>(tile[0]), c[3][1] - 32.f * static_cast<float>(tile[1]), c[3][2]};
+        Follow::Car stands;
+        Held is, to;
+        whereFrom(car, tile, stands.axis, stands.at), whereFrom(glass, tile, is.axis, is.at);
+        says = vhmirror::hold(ask, rows, eye, lens[0], lens[1], stands, is, to, aside, down, deep);
+        if (says == HoldSays::held && !ask.measure) {
+            float m[3][4];
+            memcpy(m, glass + 0x40, sizeof(m));  // the fourth number of each row stays the game's
+            for (int i = 0; i < 3; ++i) m[i][0] = to.axis[i].x, m[i][1] = to.axis[i].y, m[i][2] = to.axis[i].z;
+            const float at[3] = {to.at.x, to.at.y, to.at.z};
+            memcpy(glass + 0x40, m, sizeof(m)), memcpy(glass + 0x70, at, sizeof(at));
+        }
+        if (says == HoldSays::held) g_heldAt.store(GetTickCount64(), std::memory_order_relaxed);
+    }
+    QueryPerformanceCounter(&ended);
+    AcquireSRWLockExclusive(&g_tallyLock);
+    if (says == HoldSays::held) g_tally.saw(aside, down, deep);
+    else ++g_tally.left, ++g_holdWhy[static_cast<int>(says) - 1];
+    if (lens[0] > 0.f && lens[1] > 0.f) g_holdLens[0] = 0.5f / lens[0], g_holdLens[1] = 0.5f / lens[1];
+    const float ms = static_cast<float>(static_cast<double>(ended.QuadPart - began.QuadPart) * g_perTick);
+    g_holdMs += ms, g_holdMsMost = std::max(g_holdMsMost, ms);
+    ReleaseSRWLockExclusive(&g_tallyLock);
+}
 void setUpDetour(uint8_t* phase) {
+    if (g_holdWanted.load(std::memory_order_relaxed) && g_holdFaults.load(std::memory_order_relaxed) < kMostFaults) {
+        Fault fault;
+        __try {
+            pin(phase);
+        } __except (keepFault(GetExceptionInformation(), &fault)) {
+            afterFault(fault);
+            g_holdFaults.fetch_add(1);
+        }
+    }
     g_setUp(phase);
     bool own = false;
     if (g_live.load(std::memory_order_relaxed) && g_faults.load(std::memory_order_relaxed) < kMostFaults) {
+        Fault fault;
         __try {
             own = view(phase);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        } __except (keepFault(GetExceptionInformation(), &fault)) {
             g_faults.fetch_add(1);
         }
+        afterFault(fault);  // view() calls the game's own camera functions
     }
     g_own.store(own, std::memory_order_relaxed);
 }
@@ -248,6 +363,7 @@ bool place() {
     }
     if (on) g_made = 1;
     if (own) g_viewMade = 1;
+    g_setUpOn = on && isOn(kSetUpRva);
     say("mirror: %s", !on ? "cannot be used in this run" : own ? "in place, with a camera of its own" : "in place, without a camera of its own");
     return on;
 }
@@ -257,15 +373,17 @@ bool some(const VincoRef* ref) { return ref && (ref->a | ref->b) != 0; }
 uint32_t g_glassFaults = 0, g_viewFaults = 0;
 const uint8_t* entityOf(const VincoRef* ref, uint32_t& faults) {  // script thread
     const uint32_t depth = lockDepth();
+    Fault fault;
     __try {
         const uint8_t* const at = reinterpret_cast<ToEntity>(g_base + kEntityRva)(ref);
         faults = 0;
         return at;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        giveLockBack(depth, "mirror: finding the object");
-        ++faults;
-        return nullptr;
+    } __except (keepFault(GetExceptionInformation(), &fault)) {
     }
+    afterFault(fault);
+    giveLockBack(depth, "mirror: finding the object");
+    ++faults;
+    return nullptr;
 }
 bool drawnLast() {
     __try {
@@ -274,8 +392,77 @@ bool drawnLast() {
         return false;
     }
 }
+constexpr int kSaidMost = 6;  // on and off are said so often in a run: it goes off with every menu
+int g_holdSaid = 0;
+void holdOff() {
+    if (!g_holdWanted.exchange(false)) return;
+    AcquireSRWLockExclusive(&g_lock);
+    g_holdGlass = nullptr, g_holdCar = nullptr, g_holdAt = 0;
+    ReleaseSRWLockExclusive(&g_lock);
+    if (g_holdSaid < kSaidMost) say("mirror: the glass is not held by the picture's camera any more");
+}
+// The plugin's wish in the words of mirror_math.h. False: numbers that are none.
+bool askOf(const VincoMirrorHold& h, vhmirror::HoldAsk& a) {
+    const float all[] = {h.lo[0], h.lo[1], h.lo[2], h.hi[0], h.hi[1], h.hi[2], h.lean, h.cx, h.cy, h.width, h.top[0], h.top[1], h.top[2], h.lensX, h.lensY};
+    for (const float f : all)
+        if (!std::isfinite(f)) return false;
+    if (h.out < 0 || h.out > 2 || h.along < 0 || h.along > 2 || h.up < 0 || h.up > 2 || h.out == h.along || h.out == h.up || h.along == h.up) return false;
+    for (int i = 0; i < 3; ++i) {
+        if (!(h.hi[i] >= h.lo[i]) || h.hi[i] - h.lo[i] > 12.f || std::fabs(h.lo[i]) > 12.f) return false;
+        a.box.lo[i] = h.lo[i], a.box.hi[i] = h.hi[i];
+    }
+    a.box.out = h.out, a.box.along = h.along, a.box.up = h.up, a.box.turned = h.turned != 0, a.box.flip = h.flip != 0, a.box.lean = h.lean;
+    if (!(a.box.hi[a.box.along] - a.box.lo[a.box.along] > 0.05f) || !(a.box.hi[a.box.up] - a.box.lo[a.box.up] > 0.02f) || std::fabs(h.lean) > 2.f) return false;
+    if (!(h.cx > -0.5f && h.cx < 1.5f && h.cy > -0.5f && h.cy < 1.5f && h.width > 0.01f && h.width < 1.f)) return false;
+    float top[3] = {h.top[0], h.top[1], h.top[2]};
+    if (!vhmirror::unit(top) || h.lensX < 0.f || h.lensY < 0.f) return false;
+    a.cx = h.cx, a.cy = h.cy, a.width = h.width, a.top = {top[0], top[1], top[2]}, a.lensX = h.lensX, a.lensY = h.lensY, a.measure = h.measure != 0;
+    return true;
+}
+uint32_t g_holdGlassFaults = 0, g_holdCarFaults = 0;  // script thread, in a row
 }  // namespace
 
+int hold(const VincoRef* glassRef, const VincoRef* carRef, const VincoMirrorHold* how, VincoMirrorHeld* out) {
+    if (out) {
+        *out = {};
+        AcquireSRWLockShared(&g_tallyLock);
+        const vhmirror::HoldTally t = g_tally;
+        out->held = t.held, out->left = t.left, out->aside = t.aside, out->down = t.down, out->most = t.most, out->deepMost = t.deepMost;
+        if (t.held) out->mean = static_cast<float>(t.sum / t.held), out->deep = static_cast<float>(t.deep / t.held);
+        memcpy(out->why, g_holdWhy, sizeof(out->why)), out->ms = g_holdMs, out->msMost = g_holdMsMost, out->lensX = g_holdLens[0], out->lensY = g_holdLens[1];
+        ReleaseSRWLockShared(&g_tallyLock);
+        out->faults = g_holdFaults.load();
+    }
+    if (!how || !some(glassRef) || !some(carRef)) return holdOff(), 0;
+    if (g_holdMade < 0 || !place() || !g_setUpOn) return holdOff(), -1;
+    if (!g_holdMade) {
+        g_holdMade = 1;
+        for (const Expect& e : kExpectHold)
+            if (!same(e)) g_holdMade = -1;
+        LARGE_INTEGER hz;
+        QueryPerformanceFrequency(&hz);
+        g_perTick = hz.QuadPart > 0 ? 1000.0 / static_cast<double>(hz.QuadPart) : 0.0;
+        say("mirror: holding the glass by the picture's camera: %s", g_holdMade == 1 ? "possible" : "not with this game file");
+        if (g_holdMade < 0) return -1;
+    }
+    const auto never = [](const char* why) {
+        g_holdMade = -1;
+        say("mirror: %u faults in a row %s, so the glass is not held by the picture's camera in this run", kMostFaults, why);
+        return holdOff(), -1;
+    };
+    if (g_holdFaults.load() >= kMostFaults) return never("while holding it");
+    vhmirror::HoldAsk ask;
+    if (!askOf(*how, ask)) return holdOff(), 0;
+    const uint8_t* const glass = entityOf(glassRef, g_holdGlassFaults);
+    const uint8_t* const car = glass ? entityOf(carRef, g_holdCarFaults) : nullptr;
+    if (g_holdGlassFaults >= kMostFaults || g_holdCarFaults >= kMostFaults) return never("while finding the glass or the car");
+    if (!glass || !car || glass == car) return holdOff(), 0;
+    AcquireSRWLockExclusive(&g_lock);
+    g_holdGlass = const_cast<uint8_t*>(glass), g_holdCar = car, g_holdAsk = ask, g_holdAt = GetTickCount64();
+    ReleaseSRWLockExclusive(&g_lock);
+    if (!g_holdWanted.exchange(true) && ++g_holdSaid <= kSaidMost) say("mirror: the glass is held by the picture's camera%s", g_holdSaid == kSaidMost ? " (not said again in this run)" : "");
+    return GetTickCount64() - g_heldAt.load() < 250 ? 2 : 1;
+}
 void off() {
     const bool was = g_wanted.exchange(false);
     g_live.store(false), g_own.store(false);
@@ -322,8 +509,12 @@ int view(const VincoRef* on, const float* v, uint32_t* count) {
     return !good ? -1 : g_own.load() ? 2 : 1;
 }
 void resetAfterPlugin() {
-    off();
+    off(), holdOff();
     for (auto* n : {&g_views, &g_frames, &g_drawn, &g_games}) n->store(0);  // the faults stay: hands off means for the whole run
+    AcquireSRWLockExclusive(&g_tallyLock);
+    g_tally = {}, g_holdMs = g_holdMsMost = 0.f;
+    for (uint32_t& n : g_holdWhy) n = 0;
+    ReleaseSRWLockExclusive(&g_tallyLock);
 }
 
 }  // namespace vinco::mirror

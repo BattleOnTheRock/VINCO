@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "model_index.h"
+#include "pieces.h"
 
 namespace fs = std::filesystem;
 
@@ -45,7 +46,7 @@ struct Module {
     int (*version)() = nullptr;
     int (*available)() = nullptr;
     int (*has)(const wchar_t*) = nullptr;
-    int (*turn)(Sink, int, const wchar_t*, float, float, float, int, unsigned) = nullptr;
+    int (*turn)(Sink, int, const wchar_t*, float, float, float, int, unsigned, const VsPiece*, int) = nullptr;
     int (*state)() = nullptr;
     void (*cost)(float*, float*) = nullptr;
     const char* (*why)() = nullptr;
@@ -77,7 +78,7 @@ std::vector<Shown> taken() {
     const std::lock_guard<std::mutex> hold(g_mutex);
     return std::move(g_shown);
 }
-bool turn(const wchar_t* id, int texture, float yaw = 145, int fine = 0, unsigned paint = 0xB42238) { return vs.turn(&sink, texture, id, yaw, 12, 1.45f, fine, paint) == 1; }
+bool turn(const wchar_t* id, int texture, float yaw = 145, int fine = 0, unsigned paint = 0xB42238) { return vs.turn(&sink, texture, id, yaw, 12, 1.45f, fine, paint, nullptr, 0) == 1; }
 template <class Until> bool waitFor(const Until& until, double limit = 10000) {
     for (const auto begin = Clock::now(); !until(); rest(1))
         if (msSince(begin) > limit) return false;
@@ -119,7 +120,7 @@ void theFile(const fs::path& path) {
         if (const HGLOBAL loaded = LoadResource(vs.dll, found)) details.assign(static_cast<const wchar_t*>(LockResource(loaded)), SizeofResource(vs.dll, found) / sizeof(wchar_t));
     check("Windows shows its name, version and licence", details.find(L"VincoStudio.dll") != std::wstring::npos && details.find(L"ProductVersion") != std::wstring::npos && details.find(L"PolyForm Noncommercial") != std::wstring::npos,
           std::to_string(details.size()));
-    check("version 2, nothing asked, nothing to release", vs.version() == 2 && vs.state() == 0 && vs.release() == 1 && std::string(vs.why()).empty());
+    check("version 3, nothing asked, nothing to release", vs.version() == 3 && vs.state() == 0 && vs.release() == 1 && std::string(vs.why()).empty());
     int known = 0;
     for (const wchar_t* id : {L"cars/buffalo", L"cars/flatdeck", L"CARS/Bmx", L"items/01b42dd9"}) known += vs.has(id);
     int unknown = 0;
@@ -129,9 +130,9 @@ void theFile(const fs::path& path) {
 
 void refusals() {
     constexpr float kNan = std::numeric_limits<float>::quiet_NaN(), kInf = std::numeric_limits<float>::infinity();
-    int accepted = vs.turn(nullptr, 1, L"cars/buffalo", 0, 0, 1, 0, 0);
+    int accepted = vs.turn(nullptr, 1, L"cars/buffalo", 0, 0, 1, 0, 0, nullptr, 0);
     accepted += turn(L"cars/buffalo", -1) + turn(L"cars/nothing", 1) + turn(nullptr, 1) + turn(L"cars/buffalo", 1, kNan) + turn(L"cars/buffalo", 1, kInf);
-    accepted += vs.turn(&sink, 1, L"cars/buffalo", 0, kNan, 1, 0, 0) + vs.turn(&sink, 1, L"cars/buffalo", 0, 0, -kInf, 0, 0);
+    accepted += vs.turn(&sink, 1, L"cars/buffalo", 0, kNan, 1, 0, 0, nullptr, 0) + vs.turn(&sink, 1, L"cars/buffalo", 0, 0, -kInf, 0, 0, nullptr, 0);
     check("bad requests are refused and leave no trace", accepted == 0 && vs.state() == 0 && taken().empty());
 }
 
@@ -368,7 +369,10 @@ int main(int count, char** words) {
     if (vtest::failed) return vtest::finish("studiotest");
     if (game.empty() || !fs::exists(fs::path(game) / "levels.rpf")) {
         std::puts("note  the game's files are not here (VINCO_GAME_EXE or --game-dir): everything that makes pictures was left out");
-        return vtest::finish("studiotest");
+        const int end = vtest::finish("studiotest");
+        // The last line is what a record keeps: it must not read as if the module had made a picture.
+        if (!end) std::puts("studiotest: ONLY THE FIRST PART (the file and its exports), no picture was made: the game's files are not here");
+        return end;
     }
     starts::withoutConsole();
     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);  // the limits are for this module, not for the compilers that may run beside it

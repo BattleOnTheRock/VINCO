@@ -1,0 +1,50 @@
+# Where City careers begins a shift, teaches and helps: kind|x|y|z|name (z: the ground there, metres, a little off), taken from Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+post|1431.5|1208.3|2|Go Postal Office
+post|-1290.6|603.0|2|Go Postal, Vice City
+post|-4950.6|-3417.4|2|Go Postal, Watson Bay
+post|-1533.0|2848.8|11|U.S. National Mail Service, Belville
+post|-5649.4|6788.1|7|U.S. National Mail Service, Grayson
+post|1665.7|542.3|2|U.S. National Mail Service, Vice Beach
+post|-236.5|2117.8|2|U.S. National Mail Service, Vice City
+law|-1504.7|890.8|3|Harper Simmons Legal Services
+law|-6971.6|230.4|13|Dean Taylor & Associates Attorneys
+law|1647.6|1713.6|4|Injury Attorney
+law|-537.5|198.2|2|Lucretia Law Group
+law|-1011.0|1373.7|4|Patrice Legal Service
+law|-4891.0|-3406.6|2|The Parker's Law Firm of Watson Bay
+law|-705.1|778.2|2|J.C. Anglin United States Courthouse
+law|-732.9|-6.5|4|Vice-Dale County Courthouse
+site|-1356.8|784.5|4|Cipher Mall
+site|-333.5|4052.1|6|Evergreen Mall
+site|-649.1|-111.8|2|Sun International Mall
+site|-6425.9|-6308.5|2|Strip Mall
+site|-744.0|264.3|2|Kensinger Tower
+site|-886.3|313.3|2|Harrelson Building
+site|-464.9|687.4|2|Palaestra Tower
+site|-837.9|-1295.0|5|One Stracathro Tower
+site|-1405.4|-1282.7|2|Southside Storage
+yard|-2525.6|610.2|2|Buddy's Auto Scrap
+yard|-1968.5|-1929.3|4|Cash For Scrap Scrapyard
+freight|-879.2|1678.7|5|Junior's Storage & Shipping
+freight|-3273.6|-2956.8|8|Leonida Truck Stop
+freight|-1420.4|589.7|2|Vanaro Shipping Terminal
+freight|-1405.4|-1282.7|2|Southside Storage
+school|-1378.8|2696.5|10|Cecilia Richardson Public Library
+school|-3232.9|111.1|4|Novak-Burgess Aeronautical College
+school|1561.2|634.4|4|VC Bartending School
+school|-2123.9|-5359.9|4|Donovan Roeder Jr. Community Center
+school|-955.1|-1510.5|3|Harrison B. Copeland Community Center
+school|-2753.1|-6207.2|3|Key Lento Community Center
+school|-558.7|-865.5|2|Shaw Community Hall
+school|-2856.0|-3208.2|6|The Harvest Community Center
+school|-2097.5|-1999.8|4|WLC Community Centre
+centre|-2123.9|-5359.9|4|Donovan Roeder Jr. Community Center
+centre|-955.1|-1510.5|3|Harrison B. Copeland Community Center
+centre|-2753.1|-6207.2|3|Key Lento Community Center
+centre|-558.7|-865.5|2|Shaw Community Hall
+centre|-2856.0|-3208.2|6|The Harvest Community Center
+centre|-2097.5|-1999.8|4|WLC Community Centre

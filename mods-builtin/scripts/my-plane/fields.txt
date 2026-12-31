@@ -1,0 +1,31 @@
+# Where a plane of your own may stand: kind|id|x|y|z|r|rent|name (z: the ground there, metres), taken from Air service's fields.txt and Map markers' places.txt.
+# Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+#   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
+#   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
+# Changed: the heights of the helicopter pads are our own measurements in the game (2026-12-25); only a few places chosen, some names shortened, and three columns of our own added: id, r (metres round the place that we take
+# for the grounds; nobody has measured them) and rent (a factor for the stand). This file stays under CC BY 4.0.
+# kind  air: an airfield, sea: a strip on the water, pad: one helicopter, apron: a hangar of the airfield named in the last column, in front of
+# which there should be room; r and rent mean nothing there. The air station of the military is left out on purpose.
+air|vcia|-2374.4|-774.4|4|900|2.5|Vice City International Airport
+air|watson|-5910.4|-2473.6|2|450|1.2|Watson Bay Airport
+air|gellhorn|-7334.4|3251.2|5|450|1.0|Port Gellhorn Airfield
+air|ambrosia|-4236.8|4070.4|32|450|0.8|Ambrosia Airfield
+air|kelly|-4256.0|5552.0|108|450|0.7|Kelly County Airfield
+air|leonard|-1574.4|3337.6|29|450|0.9|Leonard County Airfield
+air|ltf|-2774.4|-4422.4|1|400|0.7|LTF Airfield
+air|lummox|-3606.4|7824.0|96|450|0.6|Lummox County Airfield
+air|mariana|-4105.6|-2918.4|2|450|0.9|Mariana County Airfield
+air|sundown|-816.0|4358.4|19|400|1.1|Sundown Private Airfield
+sea|sherwin|-6300.0|-6420.0|2|350|1.0|Sherwin Boatworks Seaplane Strip
+pad|capri|-6526.0|-490.0|1|35|1.3|Capri Helipad
+pad|crystal|1986.0|1397.0|55.9|35|1.8|Crystal Beach Club Helipad
+pad|crosstown|-787.0|768.0|24|35|1.5|Crosstown Helipad
+pad|gloriana|47.0|-1075.0|158.3|35|1.9|Gloriana Key Helipad
+pad|kellypad|-8505.0|2020.0|5|35|0.9|Kelly County Helipad
+pad|maroon|-4513.0|-6798.0|1|35|1.2|Maroon Key Helipad
+pad|southwind|-6251.0|-6596.0|1.9|35|1.1|Southwind Helipad
+pad|washington|1622.0|2514.0|204.6|35|1.6|Washington Beach Helipad
+apron|vcia1|-2604.3|-74.8|3|0|0|vcia
+apron|vcia2|-2508.1|-92.2|3|0|0|vcia
+apron|vcia3|-2147.0|-475.7|4|0|0|vcia
+apron|vcia4|-2896.3|-1325.9|4|0|0|vcia

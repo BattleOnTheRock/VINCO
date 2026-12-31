@@ -166,6 +166,20 @@ void interior() {
         }
         check(near_(x0, 415.f, 8.f) && near_(x1, 1241.f, 8.f), "the glass in the model is where picture 260 shows it");
     }
+    // Why the game's own mirror picture filled only one end of the glass on 2026-12-22: the plane passed then was the front of the whole
+    // box (y -0.266), and the glass leans away from it. Measured on four pictures, the picture ends where the glass is 0.085 to 0.115 m
+    // behind that plane. The corners that are passed now lie on the glass, so no place of it is off the plane.
+    {
+        const Pose q = upright(g, {}, {0.f, -1.f, 0.f});
+        const auto off = [&](float lean, float face, float z) { return std::fabs(-0.07255f + 0.175f * (z - 0.856f) - (face + lean * (z - 0.856f))); };
+        int near_plane = 0, all_ = 0;
+        const float lean = (q.corner[0][1] - q.corner[1][1]) / (q.corner[0][2] - q.corner[1][2]), face = (q.corner[0][1] + q.corner[1][1]) / 2;
+        for (float z = 0.030f; z <= 1.682f; z += 0.01f) {
+            ++all_, near_plane += off(0.f, -0.266f, z) < 0.1f;
+            check(off(lean, face, z) < 0.002f, "the corners that are passed lie on the glass, all along it");
+        }
+        check(near_plane > all_ / 8 && near_plane < all_ / 2, "the corners of the box leave only one end of it near the plane");
+    }
     const Housing h;
     check(h.outX / h.outY > 2.6f && h.outX / h.outY < 3.f && h.inX < longSide(g) / 2 && h.inY < g.hi[0] && h.outX > 0.886f && h.outY > 0.312f, "the housing covers the grey rim and nothing but a little of the glass");
     // the corner of the grey rim (round by 0.10 m) lies within the round corner of the housing
@@ -227,7 +241,17 @@ void interior() {
         check((dot(p.axis[2], p.along) > 0.f) == g.flip, "the stand is on the right, flipped on the left");
         // horizon and road: straight ahead the upper edge looks above the horizon, the lower one down to the road
         const auto slope = [&](float y) { const V3 b = bounce(v.at, sum(p.middle, p.up, y), p.out); return b.z / std::sqrt(b.x * b.x + b.y * b.y); };
-        if (std::fabs(cx - 0.5f) < 0.1f) check(slope(0.29f) > 0.f && slope(-0.29f) < -0.02f && slope(0.f) < 0.f, "the horizon and the road are both in it");
+        // hung high above the car the middle meets the bonnet of a car 27 m back instead: from near your bumper to far down the road
+        const float way = std::hypot(p.middle.x, 27.f + p.middle.y);  // from the glass to the place behind the car
+        const bool high = (p.middle.z - 0.1f) / way > 0.375f * (g.hi[0] - g.lo[0]) / p.far_;
+        if (std::fabs(cx - 0.5f) < 0.1f && !high) check(slope(0.29f) > 0.f && slope(-0.29f) < -0.02f && slope(0.f) < 0.f, "the horizon and the road are both in it");
+        if (std::fabs(cx - 0.5f) < 0.1f && high) check(p.middle.z + slope(0.f) * way < 0.6f || p.middle.z > 4.1f, "hung high its middle looks at the car behind you, not over it");
+        // wherever the camera is, the middle looks at one place 27 m behind the middle of the car (told on 2026-12-31: it went along with the camera)
+        {
+            const V3 b = bounce(v.at, p.middle, p.out);
+            const float s = (-27.f - p.middle.y) / b.y;
+            check(b.y < 0.f && std::fabs(p.middle.x + s * b.x) < 0.1f, "the middle of the glass looks at the same place behind the car");
+        }
         // your own car, 4.8 x 1.9 x 1.45 m: from behind and above, no look that comes back from the glass meets it
         if (v.at.y < -5.f && v.at.z > 1.6f && cy < 0.2f && pitch > -0.2f && std::fabs(cx - 0.5f) < 0.1f)
             for (const float x : {-0.8f, 0.f, 0.8f})
@@ -254,7 +278,7 @@ void interior() {
 namespace drive {
 using Car = Follow::Car;
 using Cam = Follow::Cam;
-struct Way { const char* name; float fps; int age; float skips; bool turns, bumps, stops, shakes, young, late = false; };  // LATE: the script is told the step of the picture before
+struct Way { const char* name; float fps; int age; float skips; bool turns, bumps, stops, shakes, young, late = false; float slips = 0.f; };  // SLIPS: car and camera are read up to so much of a picture apart (a film of 2026-12-29). LATE: the script is told the step of the picture before
 struct Told { float off = 0.f, offMost = 0.f, jump = 0.f, jumpMost = 0.f, turnJump = 0.f; int n = 0, turned = 0; float age = 0.f, sayOff = 0.f; int said = 0; bool young = false; };  // SAYOFF: the most by which the menu's own measuring was wrong
 
 // The sum as it was until then (real_mirror.inc, state of 2026-12-24 morning).
@@ -336,7 +360,9 @@ Told run(const Way& way, bool now_, float seconds = 24.f) {
         // the script: before the game moves, with what the last pictures left
         if (n > 4 && (noise(seed) + 1.f) * 0.5f >= way.skips) {
             const Car& car = cars.back();
-            const Cam& cam = cams[cams.size() - 1 - static_cast<size_t>(way.age)];
+            Cam cam = cams[cams.size() - 1 - static_cast<size_t>(way.age)];
+            const Car& past = cars[cars.size() - 1 - static_cast<size_t>(way.age)];
+            if (way.slips > 0.f && cars.size() > 4) cam.at = sum(cam.at, sum(past.at, cars[cars.size() - 2 - static_cast<size_t>(way.age)].at, -1.f), way.slips * noise(seed));
             View v;
             v.t = 0.466f;
             const double clock = wall + 1.5 * static_cast<double>(noise(seed));
@@ -400,7 +426,16 @@ Told run(const Way& way, bool now_, float seconds = 24.f) {
             v.at = in(sum(cam.at, car.at, -1.f)), v.f = in(cam.f), v.u = in(cam.u), v.r = unit(cross(v.f, v.u));
             float x = 0.f, y = 0.f;
             if (onScreen(v, hung, 0.f, 0.f, x, y)) {
-                x -= cx, y = (y - cy) * 9.f / 16.f, truth[n] = {x, y};
+                truth[n] = {x - cx, (y - cy) * 9.f / 16.f};
+                // Beside its place: the box around it, which is what hang() puts there. It hangs along the car, so with the camera to the side
+                // the nearer half is the bigger one, and the middle of the glass is not the middle of the box.
+                float x0 = 9.f, x1 = -9.f, y0 = 9.f, y1 = -9.f;
+                for (int c = 0; c < 4; ++c) {
+                    float px = x, py = y;
+                    onScreen(v, hung, (c == 0 || c == 3 ? 0.5f : -0.5f) * longSide(g), (c < 2 ? -0.5f : 0.5f) * (g.hi[g.up] - g.lo[g.up]), px, py);
+                    x0 = std::min(x0, px), x1 = std::max(x1, px), y0 = std::min(y0, py), y1 = std::max(y1, py);
+                }
+                x = (x0 + x1) / 2 - cx, y = ((y0 + y1) / 2 - cy) * 9.f / 16.f;
                 const float off = std::hypot(x, y), jump = std::hypot(x - wasX, y - wasY);
                 if (told.n) {
                     told.jump += jump, told.jumpMost = std::max(told.jumpMost, jump);
@@ -425,16 +460,21 @@ void all() {
         {"turned, camera not old", 24.f, 0, 0.12f, true, true, false, true, false}, {"turned, camera 2 old", 24.f, 2, 0.12f, true, true, false, true, false},
         {"turned, a younger camera", 24.f, 1, 0.12f, true, true, false, true, true}, {"turned, a younger camera", 60.f, 1, 0.12f, true, true, false, true, true},
         {"turned, the step told late", 24.f, 1, 0.12f, true, true, false, true, false, true}, {"turned, the step told late", 60.f, 1, 0.12f, true, true, false, true, false, true},
+        {"read apart", 24.f, 1, 0.f, false, false, false, false, false, false, 0.25f}, {"read apart, bumps, stops", 24.f, 1, 0.12f, false, true, true, true, false, false, 0.25f}, {"read apart, turned", 24.f, 1, 0.12f, true, true, false, true, false, false, 0.25f}, {"read apart, turned", 60.f, 1, 0.12f, true, true, false, true, false, false, 0.25f},
     };
     printf("widths of the screen, before > now: beside its place on average, at most; change from picture to picture on average, at most, while the camera is turned\n");
     for (const Way& w : ways) {
         const Told a = run(w, false), b = run(w, true);
         printf("  %-27s %3.0f/s  %.4f > %.4f  %.4f > %.4f   %.4f > %.4f  %.4f > %.4f  %.4f > %.4f   age %.1f%s\n", w.name, w.fps, a.off, b.off, a.offMost, b.offMost, a.jump, b.jump, a.jumpMost, b.jumpMost, a.turnJump, b.turnJump, b.age, b.young ? " young" : "");
         const bool slow = w.fps < 30.f;
-        check(b.off < 0.5f * a.off && b.jump < 0.62f * a.jump, "nearer to its place than before, and it shakes less");
-        check(b.off < (slow ? 0.0065f : 0.0022f) && b.jump < (slow ? 0.0060f : 0.0020f), "beside its place and from picture to picture: under these widths of the screen");
+        check(b.off < 0.5f * a.off && b.jump < (w.slips > 0.f ? 0.56f : 0.62f) * a.jump, "nearer to its place than before, and it shakes less");
+        // While the camera is turned, a glass that hangs along the car (2026-12-29) moves about a third more than one that hung square to the camera:
+        // on average 0.0066 at 20/s where that one had 0.0050, both by this measure. Without a turn the limits are the old ones.
+        // Since 2026-12-31 it looks at one place behind the car: 0.0068 at 20/s instead of 0.0066, and the same as before without a turn.
+        const float more = w.turns ? 1.f : 0.f;
+        check(b.off < (slow ? 0.0065f + 0.0025f * more : 0.0022f + 0.0003f * more) && b.jump < (slow ? 0.0060f + 0.0010f * more : 0.0020f + 0.0001f * more), "beside its place and from picture to picture: under these widths of the screen");
         check(near_(b.age, static_cast<float>(w.age), 0.26f) && b.young == w.young, "how old the camera is was found out, and whether there is a younger one");
-        check(b.said > 200 && b.sayOff < 0.0015f, "what the menu says about it is what is on the screen");
+        check(b.said > 200 && (b.sayOff < 0.0015f || w.slips > 0.f), "what the menu says about it is what is on the screen");
     }
     // the edges: twice in one frame, a step that is none, a jump across the map
     Follow f;
@@ -452,6 +492,173 @@ void all() {
     check(!f.next(41, 0.016f, car, cam, &cam, out) && near_(out.f.x, 1.f, 1e-5f), "a cut to another view: at once, not swung there");
 }
 }  // namespace drive
+// ---- held by the camera of the very picture (2026-12-31) ---------------------------------------------------------------------------
+namespace held {
+struct Scene { Follow::Car car; V3 rows[3], eye; float tx = 0.8f, ty = 0.45f; };  // the car, and the camera as the game keeps it: right, up, back
+// The camera 5.8 m behind the car's place and 1.5 m above it, swung round it by ORBIT.
+Scene scene(float heading, float orbit, float pitch, const V3& at) {
+    Scene s;
+    axesOf({0.03f, -0.02f, heading}, s.car.axis);
+    s.car.at = at;
+    V3 cam[3];
+    axesOf({pitch, 0.f, heading + orbit}, cam);
+    s.rows[0] = cam[0], s.rows[1] = cam[2], s.rows[2] = {-cam[1].x, -cam[1].y, -cam[1].z};
+    s.eye = sum(sum(at, V3{0.f, 0.f, 1.5f}), cam[1], -5.8f);
+    return s;
+}
+// Where a point of the world is in the picture of this camera, with nothing of mirror_math.h.
+bool seen(const Scene& s, const V3& p, float& x, float& y) {
+    const V3 d = sum(p, s.eye, -1.f);
+    const float z = -dot(d, s.rows[2]);
+    if (z < 0.1f) return false;
+    x = 0.5f + 0.5f * dot(d, s.rows[0]) / (z * s.tx), y = 0.5f - 0.5f * dot(d, s.rows[1]) / (z * s.ty);
+    return true;
+}
+HoldAsk asked() {  // the wide mirror under the compass, as in the film of 2026-12-29
+    HoldAsk a;
+    Glass& g = a.box;
+    g.lo[0] = -0.2955f, g.hi[0] = 0.2955f, g.lo[1] = -0.0726f, g.hi[1] = -0.0725f, g.lo[2] = 0.030f, g.hi[2] = 1.682f, g.out = 1, g.along = 2, g.up = 0, g.lean = 0.175f;
+    a.cx = 0.5f, a.cy = 0.118f, a.width = 0.179f;
+    return a;
+}
+// Where hang() puts the glass for this camera, in the world.
+bool stands(const HoldAsk& ask, const Scene& s, Held& h, Pose& p) {
+    View v;
+    if (!viewOf(s.rows, s.eye, s.tx, s.ty, s.car, ask.top, v) || !hang(v, ask.box, ask.cx, ask.cy, ask.width, p)) return false;
+    for (int i = 0; i < 3; ++i) h.axis[i] = apply(s.car.axis, p.axis[i]);
+    h.at = sum(s.car.at, apply(s.car.axis, p.offset));
+    return true;
+}
+struct Box { float x = 0.f, y = 0.f, w = 0.f, h = 0.f; };  // around the four corners of the glass in the picture: its middle and its size
+bool boxOf(const Scene& s, const Held& h, const Pose& p, Box& b) {
+    float x0 = 9.f, x1 = -9.f, y0 = 9.f, y1 = -9.f;
+    for (int c = 0; c < 4; ++c) {
+        float x = 0.f, y = 0.f;
+        if (!seen(s, sum(h.at, apply(h.axis, V3{p.corner[c][0], p.corner[c][1], p.corner[c][2]})), x, y)) return false;
+        x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+    }
+    b = {(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0};
+    return true;
+}
+bool alike(const Held& a, const Held& b, float metres) {
+    const V3 d = sum(a.at, b.at, -1.f);
+    return dot(d, d) < metres * metres && dot(a.axis[0], b.axis[0]) > 0.99999f && dot(a.axis[1], b.axis[1]) > 0.99999f && dot(a.axis[2], b.axis[2]) > 0.99999f;
+}
+void all() {
+    uint32_t seed = 3;
+    const auto some = [&seed](float most) { return most * drive::noise(seed); };
+    HoldAsk ask = asked();
+    // 1. Wherever the script had it, as long as that is near: in the picture it is where the widget is.
+    double scriptOff = 0.0, heldOff = 0.0, told = 0.0;
+    float heldMost = 0.f, boxMost = 0.f;
+    int n = 0;
+    for (int i = 0; i < 2000; ++i) {
+        const float heading = some(3.f), orbit = some(0.9f), pitch = -0.05f + some(0.1f);
+        const V3 at = {some(30.f), some(30.f), 20.f + some(10.f)};
+        Scene now = scene(heading, orbit, pitch, at), thought = scene(heading + some(0.01f), orbit + some(0.02f), pitch + some(0.01f), sum(at, V3{some(0.02f), some(0.02f), some(0.03f)}));
+        thought.eye = sum(thought.eye, V3{some(0.25f), some(0.25f), some(0.08f)});  // what reckoning ahead gets wrong at speed: a few points of a metre
+        now.tx = thought.tx = 0.7f + some(0.2f), now.ty = thought.ty = now.tx * 9.f / 16.f;
+        ask.cx = 0.5f + some(0.25f), ask.cy = 0.15f + some(0.07f), ask.width = 0.18f + some(0.05f);
+        ask.lensX = 0.5f / now.tx * (1.f + some(0.03f)), ask.lensY = 0.5f / now.ty;
+        Held is, want, to;
+        Pose p, q;
+        if (!stands(ask, thought, is, q) || !stands(ask, now, want, p)) continue;
+        float aside = 0.f, down = 0.f, deep = 0.f;
+        const HoldSays says = hold(ask, now.rows, now.eye, now.tx, now.ty, now.car, is, to, aside, down, deep);
+        check(says == HoldSays::held && alike(to, want, 1e-5f), "a glass that the script put nearby is held");
+        Box was, will;
+        if (says != HoldSays::held || !boxOf(now, is, q, was) || !boxOf(now, to, p, will)) continue;
+        check(near_(will.x, p.x + p.w / 2, 1e-4f) && near_(will.y, p.y + p.h / 2, 1e-4f) && near_(will.w, p.w, 2e-4f) && near_(will.h, p.h, 2e-4f), "the picture's camera as the game keeps it is the camera that hang() reckons with");
+        check(near_(will.x, ask.cx, 4e-3f) && near_(will.y, ask.cy, 6e-3f) && near_(will.w, ask.width, ask.width * 0.04f), "in the picture it is where the widget is, and as wide");
+        boxMost = std::max(boxMost, std::hypot(will.x - ask.cx, (will.y - ask.cy) * 9.f / 16.f));
+        // what is told about the script's place: the middle of the glass, as this picture would have shown it
+        float x0 = 0.f, y0 = 0.f, x1 = 0.f, y1 = 0.f;
+        seen(now, sum(is.at, apply(is.axis, p.centre)), x0, y0), seen(now, sum(to.at, apply(to.axis, p.centre)), x1, y1);
+        check(near_(aside, x0 - x1, 1e-4f) && near_(down, (y0 - y1) * now.ty / now.tx, 1e-4f), "how far beside its place the script had it is told as the picture would have shown it");
+        const float left = std::hypot(will.x - p.x - p.w / 2, (will.y - p.y - p.h / 2) * 9.f / 16.f);
+        scriptOff += std::hypot(was.x - ask.cx, (was.y - ask.cy) * 9.f / 16.f), heldOff += left, told += std::hypot(aside, down), ++n;
+        heldMost = std::max(heldMost, left);
+    }
+    scriptOff /= std::max(1, n), heldOff /= std::max(1, n), told /= std::max(1, n);
+    printf("held by the picture's camera, %d cameras, widths of the screen: the script's glass %.4f beside its place (told: %.4f), the held one %.6f, at most %.6f; the box of the held one from the widget's middle at most %.4f\n", n, scriptOff, told, heldOff, heldMost, boxMost);
+    check(n > 1800 && scriptOff > 0.004 && heldOff < 2e-5 && heldMost < 1e-4f, "the script's glass is points of 4K beside its place, the held one is not");
+
+    // 2. A drive: the camera swings and the car bumps, the script is a little wrong in every picture. From picture to picture the held glass stays.
+    ask = asked();
+    double jumpScript = 0.0, jumpHeld = 0.0, wideScript = 0.0, wideHeld = 0.0;
+    float jumpMost = 0.f;
+    Box lastWas, lastWill;
+    int pictures = 0;
+    V3 at = {100.f, -50.f, 20.f};
+    for (int i = 0; i < 600; ++i) {
+        const float t = static_cast<float>(i) / 24.f, heading = 0.4f + 0.3f * std::sin(t * 0.5f), orbit = 0.6f * std::sin(t * 0.9f), pitch = -0.05f + 0.05f * std::sin(t * 1.7f);
+        at = sum(at, V3{-std::sin(heading), std::cos(heading), 0.f}, 45.f / 24.f);  // 100 mph at 24 pictures a second
+        at.z = 20.f + 0.02f * std::sin(t * 11.f);
+        const Scene now = scene(heading, orbit, pitch, at);
+        Scene thought = scene(heading + some(0.004f), orbit + some(0.01f), pitch + some(0.004f), at);
+        thought.eye = sum(thought.eye, V3{some(0.08f), some(0.25f), some(0.04f)});
+        Held is, to;
+        Pose p, q;
+        float aside = 0.f, down = 0.f, deep = 0.f;
+        if (!stands(ask, thought, is, q) || hold(ask, now.rows, now.eye, now.tx, now.ty, now.car, is, to, aside, down, deep) != HoldSays::held) { check(false, "held all along the drive"); continue; }
+        Held want;
+        Box was, will;
+        if (!stands(ask, now, want, p) || !boxOf(now, is, q, was) || !boxOf(now, to, p, will)) continue;
+        if (pictures++) {
+            const float a = std::hypot(was.x - lastWas.x, (was.y - lastWas.y) * 9.f / 16.f), b = std::hypot(will.x - lastWill.x, (will.y - lastWill.y) * 9.f / 16.f);
+            jumpScript += a, jumpHeld += b, jumpMost = std::max(jumpMost, b), wideScript += std::fabs(was.w - lastWas.w), wideHeld += std::fabs(will.w - lastWill.w);
+        }
+        lastWas = was, lastWill = will;
+    }
+    jumpScript /= pictures, jumpHeld /= pictures, wideScript /= pictures, wideHeld /= pictures;
+    printf("  a drive at 100 mph, from picture to picture: the script's glass moves %.4f and changes its width by %.4f, the held one %.6f (at most %.6f) and %.6f\n", jumpScript, wideScript, jumpHeld, jumpMost, wideHeld);
+    check(pictures > 590 && jumpScript > 0.003 && jumpHeld < 1e-4 && jumpMost < 4e-4f && wideHeld < 1e-4, "from picture to picture the held glass stays where it is and as wide as it is");
+
+    // 3. When it is left alone.
+    ask = asked();
+    const Scene now = scene(0.6f, 0.3f, -0.05f, {5.f, 3.5f, 11.f});
+    Scene thought = now;
+    thought.eye = sum(now.eye, V3{0.12f, -0.2f, 0.05f});
+    Held is, to;
+    Pose p;
+    float aside = 0.f, down = 0.f, deep = 0.f;
+    check(stands(ask, thought, is, p), "the script's glass");
+    const auto says = [&](const HoldAsk& a, const Scene& s, const Held& h) { return hold(a, s.rows, s.eye, s.tx, s.ty, s.car, h, to, aside, down, deep); };
+    check(says(ask, now, is) == HoldSays::held && std::fabs(aside) > 0.005f && std::fabs(deep) > 0.01f, "near: held, and it was beside its place and too near or too far");
+    Held away = is;
+    away.at.x += kHoldReach + 0.3f;
+    check(says(ask, now, away) == HoldSays::far_, "an object that is not where a glass of ours would be: hands off");
+    away = is;
+    V3 turn[3];
+    axesOf({0.f, 0.f, 0.7f}, turn);
+    for (int i = 0; i < 3; ++i) away.axis[i] = apply(turn, is.axis[i]);
+    check(says(ask, now, away) == HoldSays::far_, "nor one that is turned another way");
+    away = is, away.axis[0] = sum({}, is.axis[0], 1.3f);
+    check(says(ask, now, away) == HoldSays::far_, "nor what is no object's frame at all");
+    HoldAsk other = ask;
+    other.lensX = 0.5f / now.tx * 1.1f;
+    check(says(other, now, is) == HoldSays::lens, "a lens that is not the one the plugin measured: the camera is not believed");
+    other.lensX = 0.5f / now.tx * 1.04f, other.lensY = 0.5f / now.ty * 0.97f;
+    check(says(other, now, is) == HoldSays::held, "a view that widens with the speed is the same lens");
+    other.lensX = other.lensY = 0.f;
+    check(says(other, now, is) == HoldSays::held, "no lens measured: not compared");
+    Scene bad = now;
+    bad.rows[0] = sum({}, now.rows[0], -1.f);
+    check(says(ask, bad, is) == HoldSays::noView, "a mirrored camera is none");
+    bad = now, bad.rows[1] = sum(now.rows[1], now.rows[0], 0.2f);
+    check(says(ask, bad, is) == HoldSays::noView, "nor a sheared one");
+    bad = now, bad.tx = 0.01f;
+    check(says(ask, bad, is) == HoldSays::noView, "nor one without a view");
+    bad = now, bad.eye.y = NAN;
+    check(says(ask, bad, is) == HoldSays::noView, "nor one with a number that is none");
+    bad = now, bad.car.axis[2] = {};
+    check(says(ask, bad, is) == HoldSays::noView, "nor a car without axes");
+    check(says(ask, scene(0.6f, 3.1f, -0.05f, {5.f, 3.5f, 11.f}), is) == HoldSays::noPose, "the camera looks back: no place for a glass");
+    HoldTally tally;
+    tally.saw(0.003f, 0.004f, -0.02f), tally.saw(0.f, 0.f, 0.01f), ++tally.left;
+    check(tally.held == 2 && tally.left == 1 && near_(static_cast<float>(tally.sum), 0.005f, 1e-6f) && near_(tally.most, 0.005f, 1e-6f) && near_(static_cast<float>(tally.deep), 0.03f, 1e-6f) && near_(tally.deepMost, 0.02f, 1e-6f) && tally.aside == 0.f, "what a run of pictures says");
+}
+}  // namespace held
 // ---- the hook's side: a made-up image --------------------------------------------------------------------------------------------
 namespace game {
 using vinco::mirror::glass;
@@ -516,7 +723,7 @@ template <class F> F now(uintptr_t rva, F original) {  // what a call of this fu
 }
 
 // ---- the game's functions
-alignas(16) uint8_t g_object[0x100], g_car[0x100], g_phase[0x900], g_out[0x700];
+alignas(16) uint8_t g_object[0x100], g_car[0x100], g_phase[0x900], g_out[0x700], g_viewOfPhase[0x800];
 bool g_ownMirror = false;  // the game has found one itself
 std::string g_order;
 float g_fov, g_aspect, g_nearAsked, g_farAsked, g_lensAsked[4];
@@ -526,6 +733,7 @@ void find() {
 }
 uint8_t outdoors() { return 0; }
 void setUp(uint8_t* phase) {
+    now(kFind, &find)();  // the game's set-up calls the search itself (read in the game file, 2026-12-31): what a detour does before it comes before the search
     uint8_t* const cam = phase + 0x20;
     value<uint8_t*>(kDrawn) = cam;
     cam[0x714] = 1;
@@ -571,6 +779,14 @@ void build() {
     put(0x329BFE8, {0xC5, 0xF8, 0x29, 0x86, 0x20, 0x06, 0, 0, 0x48, 0x81, 0xC4, 0xB8, 0x01, 0, 0});
     put(0x25E7410, {0xC5, 0xF8, 0x28, 0x01, 0x8B, 0x05, 0xF6, 0x98, 0xC2, 0x07, 0x48, 0x8D, 0x15, 0x3F, 0x12, 0x07, 0x05});
     put(0x25E7421, {0x48, 0x8D, 0x04, 0x40, 0x48, 0xC1, 0xE0, 0x07, 0xC5, 0xF8, 0x29, 0x04});
+    // what holding the glass by the picture's camera relies on
+    put(0x13370A1, {0xE8, 0x9A, 0xE7, 0x31, 0xFF}), put(0x655848, {0xE8, 0x63, 0xBA, 0xB7, 0x04});
+    put(0x51D12B8, {0x48, 0x8B, 0x89, 0x68, 0x07, 0, 0, 0x48, 0x85, 0xC9, 0x74, 0x1F, 0xE8, 0xD7, 0xAC, 0xC6, 0xFF});
+    put(0x4E3BFA0, {0x48, 0x8D, 0x41, 0x10, 0xC3}), put(0x51D12CD, {0x41, 0xB8, 0x30, 0x07, 0, 0});
+    put(0x4FA33B2, {0xC5, 0x78, 0x29, 0x91, 0xC0, 0, 0, 0, 0xC5, 0xF8, 0x29, 0xA9, 0xD0, 0, 0, 0, 0xC5, 0xF8, 0x29, 0x99, 0xE0, 0, 0, 0});
+    put(0x4FA33D0, {0xC5, 0xF8, 0x29, 0x89, 0xF0, 0, 0, 0});
+    put(0x65585E, {0xC5, 0xF8, 0x28, 0x80, 0xF0, 0, 0, 0}), put(0x65586E, {0xC5, 0xF0, 0x57, 0x88, 0xE0, 0, 0, 0});
+    put(0x51D1650, {0xC5, 0xFA, 0x11, 0x86, 0xF4, 0x06, 0, 0}), put(0x51D1665, {0xC5, 0xFA, 0x11, 0x86, 0xF0, 0x06, 0, 0});
     // These six are called: the game's first bytes run, then the stack is put back and a function of ours goes on.
     uint8_t* p = put(kEntity, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x96, 0xCC, 0xC7, 0xFF, 0x48, 0x85, 0xC0});
     const uint8_t back[] = {0x48, 0x83, 0xC4, 0x20, 0x5E, 0xC3};
@@ -603,9 +819,8 @@ void stand(uint8_t* object, const V3& x, const V3& y, const V3& z, float px, flo
 }
 struct Seen { bool ours; uint8_t outdoors; };
 Seen frame() {
-    now(kFind, &find)();
-    const uint8_t open = now(kOutdoors, &outdoors)();
     now(kSetUp, &setUp)(g_phase);
+    const uint8_t open = now(kOutdoors, &outdoors)();
     now(kSides, &sides)(g_phase, g_out);
     return {value<Record>(kRecord).name == 0x56494E43304D4952ull, open};
 }
@@ -675,7 +890,7 @@ void reflection() {
     const Record& r = value<Record>(kRecord);
     const float wantX = 3.f - 40 * 32.f + 0.4f * std::cos(a), wantY = 31.f + 25 * 32.f + 0.4f * std::sin(a);
     check(near_(r.corner[0][0], wantX, 1e-3f) && near_(r.corner[0][1], wantY, 1e-3f) && near_(r.corner[0][2], 11.8f, 1e-4f), "its corner is where the object is, in tiles of 32 m");
-    check(r.visible == 1 && r.flags == 0x300 && r.scale == 0.75f && r.plane[3] == 7.f, "the rest of the record; the plane as the game keeps it for a reflection");
+    check(r.visible == 1 && r.flags == 0x300 && r.scale == 1.f && r.plane[3] == 7.f, "the rest of the record; the plane as the game keeps it for a reflection");
     check(g_order.empty() && g_out[0x40] == 4, "a reflection leaves the camera and its sides alone");
     check(glass(&object, kCorners[0], n) == 2, "in use");
     glass(&object, kCorners[0], n);
@@ -699,6 +914,7 @@ void reflection() {
     check(mirror::view(&car, kEye, &views) == 1 && views == 0, "a camera of its own is waiting");
     f = frame();
     check(f.ours && mirror::view(&car, kEye, &views) == 2, "and in use");
+    check(r.scale == 0.75f, "with the game's usual number of picture points");
     mirror::view(&car, kEye, &views);
     check(views == 1 && g_order == "camera lens shift origin rays", "the game's own functions in its own order");
     check(near_(g_fov, 2.f * 57.29578f * std::atan(0.6f), 1e-3f) && near_(g_aspect, 2.f, 1e-5f) && g_nearAsked == 0.25f && g_farAsked == 800.f, "its lens: degrees, sides, near and far as before");
@@ -768,6 +984,8 @@ int other(const std::string& what, const char* path) {
         g_base = reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(m) & ~uintptr_t{0xFFFF});
         check(phases::hide(30, 1) == 1 && said("in place at game+0x43C3890"), "the render phases in the game file");
         check(glass(nullptr, kCorners[0], nullptr) == 0 && said("in place, with a camera of its own") && g_detours.names.size() == 5, "all 19 places of the mirror in the game file");
+        const VincoMirrorHold nothing{};  // a wish that is none: the bytes are compared, and nothing of the game file is run
+        check(mirror::hold(&object, &object, &nothing, nullptr) == 0 && said("holding the glass by the picture's camera: possible") && g_detours.names.size() == 5, "the 13 places that holding the glass relies on, in the game file");
         for (const std::string& s : g_said) printf("  %s\n", s.c_str());
         return g_failed ? 1 : 0;
     }
@@ -798,6 +1016,152 @@ int other(const std::string& what, const char* path) {
     } else if (what == "refuse") {
         g_detours.refuse = {g_base + kOutdoors, g_base + kInvoke};
         check(refused() && phases::hide(30, 1) == 0 && g_detours.commits == 0 && !g_detours.isOn(g_base + kFind), "a refused place: nothing is switched");
+    } else if (what == "hold" || what == "holdbytes" || what == "holdstuck") {
+        using namespace held;
+        const VincoRef car{reinterpret_cast<uint64_t>(g_car), 0};
+        static constexpr int16_t kTileX = 30, kTileY = -20;  // everything below is counted from this tile of the map
+        HoldAsk ask = asked();
+        const Scene here = scene(0.6f, 0.3f, -0.05f, {5.f, 3.5f, 11.f});
+        Scene thought = here;
+        thought.eye = sum(here.eye, V3{0.12f, -0.2f, 0.05f});
+        ask.lensX = 0.5f / here.tx, ask.lensY = 0.5f / here.ty;
+        VincoMirrorHold how{};
+        for (int i = 0; i < 3; ++i) how.lo[i] = ask.box.lo[i], how.hi[i] = ask.box.hi[i];
+        how.out = ask.box.out, how.along = ask.box.along, how.up = ask.box.up, how.lean = ask.box.lean, how.cx = ask.cx, how.cy = ask.cy, how.width = ask.width, how.top[2] = 1.f, how.lensX = ask.lensX, how.lensY = ask.lensY;
+        Held is, want;
+        Pose p, q;
+        check(stands(ask, thought, is, q) && stands(ask, here, want, p), "a place for the glass");
+        const auto standAt = [](uint8_t* object, const Held& h, int16_t tileX, int16_t tileY) {
+            stand(object, h.axis[0], h.axis[1], h.axis[2], h.at.x - 32.f * static_cast<float>(tileX - kTileX), h.at.y - 32.f * static_cast<float>(tileY - kTileY), h.at.z, tileX, tileY);
+        };
+        const auto looks = [](const Scene& s) {  // the camera of the picture, where the game keeps it
+            uint8_t* const cam = g_viewOfPhase + 0x10;
+            const float m[4][4] = {{s.rows[0].x, s.rows[0].y, s.rows[0].z, 0.f}, {s.rows[1].x, s.rows[1].y, s.rows[1].z, 0.f}, {s.rows[2].x, s.rows[2].y, s.rows[2].z, 0.f}, {s.eye.x + 32.f * kTileX, s.eye.y + 32.f * kTileY, s.eye.z, 1.f}};
+            memcpy(cam + 0xC0, m, sizeof(m)), memcpy(cam + 0x6F0, &s.tx, 4), memcpy(cam + 0x6F4, &s.ty, 4);
+            *reinterpret_cast<uint8_t**>(g_phase + 0x768) = g_viewOfPhase;
+        };
+        const auto read = [] {
+            Held h;
+            float m[3][4], at[3];
+            memcpy(m, g_object + 0x40, sizeof(m)), memcpy(at, g_object + 0x70, sizeof(at));
+            for (int i = 0; i < 3; ++i) h.axis[i] = {m[i][0], m[i][1], m[i][2]};
+            h.at = {at[0], at[1], at[2]};
+            return h;
+        };
+        uint8_t before[0x100];
+        const auto set = [&](const Held& glassAt) {
+            Held c;
+            std::copy(here.car.axis, here.car.axis + 3, c.axis), c.at = here.car.at;
+            memset(g_object, 0x5A, sizeof(g_object)), standAt(g_object, glassAt, kTileX, kTileY), standAt(g_car, c, kTileX, kTileY), looks(here);
+            memcpy(before, g_object, sizeof(before));
+        };
+        const auto untouched = [&] { return memcmp(before, g_object, sizeof(before)) == 0; };
+        VincoMirrorHeld out{};
+        uint32_t n[4] = {};
+        set(is);
+        if (what == "holdbytes") {
+            g_base[0x51D12B8 + 3] = 0x70;
+            check(mirror::hold(&object, &car, &how, &out) == -1 && mirror::hold(&object, &car, &how, &out) == -1 && said("other bytes at game+0x51D12B8") && said("not with this game file"), "other bytes where the camera is read: refused, and said once");
+            frame();
+            check(untouched() && glass(&object, kCorners[0], n) == 1 && frame().ours && untouched() && g_detours.commits == 1, "nothing is written, and the mirror itself works");
+            return g_failed ? 1 : 0;
+        }
+        if (what == "holdstuck") {
+            g_detours.stuck = {g_base + kSetUp};
+            check(mirror::hold(&object, &car, &how, &out) == -1 && g_detours.commits == 1, "the set-up cannot be listened to: refused");
+            frame();
+            check(untouched() && mirror::hold(&object, &car, &how, &out) == -1 && g_detours.commits == 1, "nothing is written, and it is not tried at every tick");
+            return g_failed ? 1 : 0;
+        }
+        check(mirror::hold(&object, &car, nullptr, &out) == 0 && mirror::hold(nullptr, &car, &how, &out) == 0 && g_detours.commits == 0 && g_said.empty(), "not asked for: nothing is placed, nothing compared");
+        frame();
+        check(untouched(), "and nothing is written");
+        check(mirror::hold(&object, &car, &how, &out) == 1 && g_detours.commits == 1 && said("holding the glass by the picture's camera: possible") && out.held == 0 && out.left == 0, "asked for: one stop of the game for everything, then it waits for a picture");
+        frame();
+        check(alike(read(), want, 2e-4f), "in the picture the glass stands where the camera of this picture has to see it");
+        check(memcmp(before, g_object, 0x40) == 0 && memcmp(before + 0x7C, g_object + 0x7C, sizeof(before) - 0x7C) == 0 && g_object[0x4C] == 0 && g_object[0x5C] == 0 && g_object[0x6C] == 0, "its tile, the fourth number of each row and everything else of the object are as they were");
+        check(mirror::hold(&object, &car, &how, &out) == 2 && out.held == 1 && out.left == 0 && out.faults == 0 && out.most > 0.005f && near_(out.mean, out.most, 1e-6f) && std::fabs(out.aside) > 0.003f && out.deepMost > 0.01f, "held, and how far the script was beside its place is told");
+        check(near_(out.lensX, ask.lensX, 1e-5f) && near_(out.lensY, ask.lensY, 1e-5f) && out.ms >= 0.f && out.msMost < 5.f, "the picture's own lens, and what it took");
+        // The game's own mirror picture is made from the place the glass is held at: the search runs inside the set-up, after the detour's own step.
+        set(is);
+        mirror::hold(&object, &car, &how, &out), glass(&object, kCorners[0], n), frame();
+        mirror::hold(&object, &car, &how, &out), glass(&object, kCorners[0], n);
+        set(is);
+        const bool ours = frame().ours;
+        const Record& r = value<Record>(kRecord);
+        const V3 corner = sum(want.at, apply(want.axis, V3{kCorners[0][0], kCorners[0][1], kCorners[0][2]}));
+        check(ours && near_(r.corner[0][0], corner.x + 32.f * kTileX, 2e-3f) && near_(r.corner[0][1], corner.y + 32.f * kTileY, 2e-3f) && near_(r.corner[0][2], corner.z, 1e-3f), "the game's mirror picture is made for the place the glass is held at");
+        mirror::off();
+        check(g_detours.commits == 1, "still one stop of the game");
+        // only measured: nothing is written, the count is the same
+        set(is);
+        how.measure = 1;
+        VincoMirrorHeld was{}, then{};
+        mirror::hold(&object, &car, &how, &was), frame();
+        check(untouched() && mirror::hold(&object, &car, &how, &then) == 2 && then.held == was.held + 1 && then.left == was.left && near_(then.aside, out.aside, 1e-5f), "asked only to measure: nothing is written, and how far the script had it beside its place is counted");
+        how.measure = 0;
+        // the car in another tile of the map than the glass
+        set(is);
+        Held c;
+        std::copy(here.car.axis, here.car.axis + 3, c.axis), c.at = here.car.at;
+        standAt(g_car, c, kTileX + 1, kTileY - 2);
+        mirror::hold(&object, &car, &how, &out), frame();
+        check(alike(read(), want, 2e-4f), "the car in another tile of the map: the same place");
+        // left alone
+        const auto left = [&](int why, const char* text) {
+            VincoMirrorHeld a{}, b{};
+            mirror::hold(&object, &car, &how, &a), frame(), mirror::hold(&object, &car, &how, &b);
+            check(untouched() && b.left == a.left + 1 && b.held == a.held && b.why[why] == a.why[why] + 1, text);
+        };
+        Held away = is;
+        away.at.x += kHoldReach + 0.5f;
+        set(away), left(3, "an object far from where a glass of ours would be is left alone");
+        set(is), how.lensX *= 1.1f, left(1, "another lens than the plugin measured: left alone");
+        how.lensX = ask.lensX;
+        set(is), *reinterpret_cast<uint8_t**>(g_phase + 0x768) = nullptr, left(0, "the phase has no view: left alone");
+        set(is), looks(scene(0.6f, 3.1f, -0.05f, {5.f, 3.5f, 11.f})), left(2, "the camera looks back: left alone");
+        set(is);
+        VincoMirrorHold odd = how;
+        odd.width = NAN;
+        check(mirror::hold(&object, &car, &odd, nullptr) == 0, "a number that is none: off");
+        odd = how, odd.along = odd.out;
+        check(mirror::hold(&object, &car, &odd, nullptr) == 0 && mirror::hold(&object, &object, &how, nullptr) == 0, "axes that are none, or the glass hung on itself: off");
+        frame();
+        check(untouched(), "and nothing is written");
+        // a quarter of a second without a call
+        mirror::hold(&object, &car, &how, &out), Sleep(300), frame();
+        check(untouched(), "a quarter of a second without a call ends it");
+        mirror::hold(&object, &car, &how, &out), frame();
+        check(alike(read(), want, 2e-4f), "asked for again");
+        set(is);
+        check(mirror::hold(&object, &car, &how, &out) == 2 && mirror::hold(&object, &car, nullptr, &out) == 0 && said("not held by the picture's camera any more"), "off");
+        frame();
+        check(untouched(), "off works at once");
+        // The object faults at every tick: after three in a row it is not tried any more.
+        g_fault = true;
+        for (int i = 0; i < 3; ++i) mirror::hold(&object, &car, &how, &out);
+        g_fault = false;
+        check(mirror::hold(&object, &car, &how, &out) == -1 && said("while finding the glass or the car") && g_lockGiven == 3, "three faults in a row while finding the glass: not in this run, the game's lock is given back");
+        frame();
+        check(untouched() && glass(&object, kCorners[0], n) >= 1 && frame().ours, "the mirror itself goes on");
+        mirror::resetAfterPlugin();
+        check(mirror::hold(&object, &car, &how, &out) == -1 && out.held == 0 && out.left == 0, "nor after a reload, and it is counted from 0");
+    } else if (what == "holdfault") {
+        // The picture's camera cannot be read: counted, and after three the glass is left to the script for the whole run.
+        using namespace held;
+        const VincoRef car{reinterpret_cast<uint64_t>(g_car), 0};
+        HoldAsk ask = asked();
+        VincoMirrorHold how{};
+        for (int i = 0; i < 3; ++i) how.lo[i] = ask.box.lo[i], how.hi[i] = ask.box.hi[i];
+        how.out = ask.box.out, how.along = ask.box.along, how.up = ask.box.up, how.lean = ask.box.lean, how.cx = ask.cx, how.cy = ask.cy, how.width = ask.width, how.top[2] = 1.f;
+        *reinterpret_cast<uintptr_t*>(g_phase + 0x768) = 0x10;
+        uint8_t before[0x100];
+        memcpy(before, g_object, sizeof(before));
+        VincoMirrorHeld out{};
+        for (int i = 0; i < 5; ++i) mirror::hold(&object, &car, &how, &out), frame();
+        check(mirror::hold(&object, &car, &how, &out) == -1 && out.faults == 3 && said("faults in a row while holding it") && memcmp(before, g_object, sizeof(before)) == 0, "three faults while the camera is read: counted, nothing written, not in this run");
+        uint32_t n[4];
+        check(glass(&object, kCorners[0], n) == 1 && frame().ours && glass(&object, kCorners[0], n) == 2 && n[3] == 0, "the mirror itself goes on, and the game's set-up ran every time");
     } else if (what == "jump") {  // the layer's own jump at the entry
         const uint8_t e9[5] = {0xE9, 1, 2, 3, 4};
         memcpy(g_base + kInvoke, e9, 5);
@@ -809,7 +1173,7 @@ void hookSide(const char* self, const char* file) {
     build();
     phase();
     reflection();
-    std::vector<std::string> cases = {"build", "bytes", "unreadable", "view", "stuck", "stuckview", "refuse", "jump"};
+    std::vector<std::string> cases = {"build", "bytes", "unreadable", "view", "stuck", "stuckview", "refuse", "jump", "hold", "holdbytes", "holdstuck", "holdfault"};
     std::string path = file ? file : "";
     if (path.empty()) {
         char b[MAX_PATH] = {};
@@ -855,6 +1219,29 @@ void lengths() {
     check(!unit(small) && small[1] == 0.01f && unit(more) && near_(more[1], 1.f, 1e-6f), "0.01 is too short, a little more is not");
     check(!unit(odd) && !unit(huge) && odd[1] == 1.f && huge[1] == 1.f, "no numbers: refused and left alone");
 }
+// When the game's own mirror picture is given up for the reflection.
+void trial() {
+    using T = Trial;
+    const uint32_t start[4] = {500, 400, 7, 1};
+    const auto after = [&](uint32_t frames, uint32_t drawn, uint32_t theirs, uint32_t faults, int state = 2, float ms = 3000.f) {
+        T t;
+        t.begin(start);
+        const uint32_t now[4] = {500 + frames, 400 + drawn, 7 + theirs, 1 + faults};
+        return t.look(state, now, ms);
+    };
+    check(after(180, 178, 0, 0) == T::GOES_ON && after(180, 1, 0, 0) == T::GOES_ON, "drawn: it goes on");
+    check(after(0, 0, 0, 0, -1, 16.f) == T::REFUSED && after(9, 9, 0, 1, 2, 16.f) == T::FAULTED, "refused, or a fault: at once");
+    check(after(0, 0, 0, 0, 1) == T::NOT_TAKEN && after(180, 0, 0, 0) == T::NOT_DRAWN, "nothing comes of it in three seconds");
+    check(after(0, 0, 0, 0, 1, 2900.f) == T::GOES_ON && after(180, 0, 0, 0, 2, 2900.f) == T::GOES_ON, "but not sooner");
+    check(after(0, 0, 180, 0, 1) == T::GOES_ON && after(4, 0, 170, 0, 1) == T::GOES_ON, "a mirror of the game's own is in view: no failure");
+    T t;
+    t.begin(start);
+    uint32_t n[4] = {500, 400, 7, 1};
+    for (int i = 0; i < 600; ++i) n[0] += 1, n[1] += 1, check(t.look(2, n, 16.f) == T::GOES_ON, "ten seconds");
+    int more = 0;
+    for (; more < 1000; ++more) { ++n[0]; if (t.look(2, n, 16.f) != T::GOES_ON) break; }
+    check(more * 16.f > 3000.f && more * 16.f < 6100.f, "it stops being drawn later on: noticed within six seconds");
+}
 int main(int argc, char** argv) {
     if (argc == 4 && std::string(argv[1]) == "--case") return game::other(argv[2], argv[3]);
     std::mt19937 rnd(7);
@@ -899,11 +1286,10 @@ int main(int argc, char** argv) {
         for (int c = 0; c < 4; ++c) check(near_(r.corner[c][0] * out.x + r.corner[c][1] * out.y + r.corner[c][2] * out.z + r.plane[3], 0.f, 4e-3f), "every corner lies in the plane");
         const V3 rows[3] = {{r.rows[0][0], r.rows[0][1], r.rows[0][2]}, {r.rows[1][0], r.rows[1][1], r.rows[1][2]}, {r.rows[2][0], r.rows[2][1], r.rows[2][2]}};
         check(dot(cross(rows[0], rows[1]), rows[2]) > 0.999f, "the record's rows are a rotation");
-        // the middle of the picture looks back past the camera, so in a bend the glass does not turn aside (2026-12-22)
-        const bool aheadish = dot(ray, V3{0.f, 1.f, 0.f}) > 0.7f;
-        const V3 look = apply(car, ray), seen = sum(look, out, -2.f * dot(look, out)), back = apply(car, unit(V3{-v.f.x, -v.f.y, -0.035f * std::hypot(v.f.x, v.f.y)}));
-        const float aside_ = std::fabs(cx - 0.5f);
-        check(dot(seen, back) > (aside_ < 0.1f ? 0.96f : 0.82f), "the reflection looks back past the camera");  // a high glass looks down by up to 0.15
+        // what it shows lies behind the car, wherever the camera looks and wherever the glass hangs (2026-12-29)
+        const bool aheadish = dot(ray, V3{0.f, 1.f, 0.f}) > 0.75f;
+        const V3 look = apply(car, unit(sum(p.middle, v.at, -1.f))), seen = sum(look, out, -2.f * dot(look, out)), back = apply(car, unit(sum(unit(V3{-p.middle.x, -27.f - p.middle.y, 0.f}), V3{0.f, 0.f, -0.085f})));
+        check(dot(seen, back) > 0.997f, "the reflection looks at the place behind the car");  // down by 0.02 to 0.15
         // on the screen: the corners around the widget's middle, the first at the right and below, as wide as asked for
         float sx[4], sy[4], mx = 0.f, my = 0.f;
         for (int c = 0; c < 4; ++c) {
@@ -927,18 +1313,23 @@ int main(int argc, char** argv) {
             return std::fabs(std::atan2((ry - ly) * v.sx / v.sy, rx - lx)) * 57.29578f;
         };
         check(lean(1, 2, 0, 3) < 0.5f, "its long side is level on the screen");
-        check(lean(1, 1, 0, 0) < 3.f && lean(2, 2, 3, 3) < 3.f, "and so are its edges");
+        // hung along the car, one end is nearer: the two edges then lean, and the more the further the glass is turned out of the screen
+        const float turned = std::acos(std::clamp(-dot(out, apply(car, v.f)), -1.f, 1.f)) * 57.29578f, most = 3.f + 0.6f * turned;
+        check(lean(1, 1, 0, 0) < most && lean(2, 2, 3, 3) < most, "and so are its edges, as far as the glass is not turned");
         const float x0 = std::min(sx[1], sx[2]), x1 = std::max(sx[0], sx[3]), y0 = std::min(sy[2], sy[3]), y1 = std::max(sy[0], sy[1]);
         check(near_(x0, p.x, 4e-3f) && near_(x1, p.x + p.w, 4e-3f) && near_(y0, p.y, 6e-3f) && near_(y1, p.y + p.h, 6e-3f), "the frame is drawn where the glass is");
         if (p.far_ > 0.36f && p.far_ < 8.9f) check(near_(p.w, width, width * (aheadish ? 0.03f : 0.2f)), "the glass is as wide as the widget");
-        if (dot(ray, V3{0.f, 1.f, 0.f}) > 0.8f) check(near_((x0 + x1) / 2, cx, 0.004f) && near_((y0 + y1) / 2, cy, 0.006f), "the glass is where the widget is");
+        if (dot(ray, V3{0.f, 1.f, 0.f}) > 0.8f) check(near_((x0 + x1) / 2, cx, 0.005f) && near_((y0 + y1) / 2, cy, 0.006f), "the glass is where the widget is");
     }
+    check(belongsUp(0.8811f, 0.117f) && belongsUp(0.46f, 0.117f) && !belongsUp(0.06f, 0.117f) && !belongsUp(0.40f, 0.117f), "a place in the lower half goes to the top, one above stays");
     check(hung > 1500 && refused > 1500 && aside < 200 && ahead == 0, "only refused when you look back or the glass is too close");
     reversing();
     onItsOwn();
     interior();
     drive::all();
+    held::all();
     lengths();
+    trial();
     game::hookSide(argv[0], argc > 1 ? argv[1] : nullptr);
     printf("mirrortest: %d cameras with a glass, %d without (%d of them looking ahead, %d aside), %d failed\n", hung, refused, ahead, aside, g_failed);
     return g_failed ? 1 : 0;

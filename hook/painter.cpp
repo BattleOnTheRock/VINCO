@@ -17,6 +17,8 @@
 #include <tuple>
 #include <unordered_map>
 
+#include "plain_painter.h"
+
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "windowscodecs.lib")
@@ -115,8 +117,10 @@ struct Painter::Parts {
     ComPtr<IDWriteRenderingParams> asBitmaps;  // letters of every size as bitmaps, not as outlines
 
     // ---- the target and what is made with it
-    int kind = 0;                  // 1 picture of WIC, 2 DIB
-    bool good[3] = {};             // this kind finished a pass
+    int kind = 0;                  // 1 picture of WIC, 2 DIB, 3 without Direct2D
+    std::unique_ptr<plain::Painter> plain;  // kind 3 only
+    bool ready = false;            // the target of this kind is made
+    bool good[4] = {};             // this kind finished a pass
     bool off = false, whole = false;  // no kind works; the picture is complete
     int failures = 0;
     uint64_t notBefore = 0;
@@ -167,7 +171,8 @@ struct Painter::Parts {
 
     // ---- target ---------------------------------------------------------------------------------------------------------
     void letGo() {
-        whole = false;
+        whole = ready = false;
+        if (plain) plain->letGo();
         blends.clear(), names.clear(), shown.clear(), large.clear();
         groundBitmap.Reset(), brush.Reset(), target.Reset(), picture.Reset();
         if (dc) SelectObject(dc, before), DeleteDC(dc);
@@ -175,7 +180,22 @@ struct Painter::Parts {
         dc = nullptr, dib = nullptr, before = nullptr, bits = nullptr;
     }
 
+    // From here on without Direct2D. Everything that was measured with DirectWrite is measured again.
+    bool goPlain() {
+        auto made = std::make_unique<plain::Painter>();
+        if (!made->works()) return false;
+        letGo();
+        plain = std::move(made);
+        kind = 3, failures = 0, notBefore = 0;
+        layouts.clear(), formats.clear(), nameSizes.clear(), reaches.clear();
+        return true;
+    }
+
     HRESULT make() {
+        if (kind == 3) {
+            plain->size(w, h, row);
+            return ready = true, S_OK;
+        }
         const D2D1_RENDER_TARGET_PROPERTIES how{D2D1_RENDER_TARGET_TYPE_SOFTWARE, {DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED}, 96.f, 96.f,
                                                 D2D1_RENDER_TARGET_USAGE_NONE, D2D1_FEATURE_LEVEL_DEFAULT};
         HRESULT hr = S_OK;
@@ -201,7 +221,7 @@ struct Painter::Parts {
         if (FAILED(hr)) return hr;
         target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);  // the ground is see-through: coloured edges would show
         target->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        return S_OK;
+        return ready = true, S_OK;
     }
 
     // Something failed: everything made with the target goes, the next paint starts anew.
@@ -215,9 +235,11 @@ struct Painter::Parts {
         if (kind == 1 && options.target == 0) {
             kind = 2, failures = 0, notBefore = 0;
             say("painter: the picture of WIC cannot be painted on here, a device context is used in its place (0x%08X)", static_cast<unsigned>(hr));
+        } else if (kind == 2 && failures >= 3 && options.target == 0 && goPlain()) {
+            say("painter: Direct2D does not paint here (0x%08X), the plain painter takes over", static_cast<unsigned>(hr));
         } else if (failures >= 3) {
             off = true;
-            say("painter: Direct2D does not paint here (0x%08X): nothing will be drawn", static_cast<unsigned>(hr));
+            say("painter: nothing paints here (0x%08X): nothing will be drawn", static_cast<unsigned>(hr));
         }
     }
 
@@ -319,9 +341,9 @@ struct Painter::Parts {
             found->second.state = state;
             return &found->second;
         }
-        const ComPtr<IDWriteTextLayout> layout = nameLayout(look);
         DWRITE_TEXT_METRICS m{};
-        if (!layout || FAILED(layout->GetMetrics(&m))) return nullptr;
+        if (plain) plain->nameSize(std::get<0>(look), static_cast<float>(std::get<1>(look)) / 4.f, std::get<2>(look), std::get<3>(look), m.widthIncludingTrailingWhitespace, m.height);
+        else if (const ComPtr<IDWriteTextLayout> layout = nameLayout(look); !layout || FAILED(layout->GetMetrics(&m))) return nullptr;
         const float px = static_cast<float>(std::get<1>(look)) / 4.f, rim = rimOf(px), side = std::ceil(px * 0.5f + rim);
         NameSize& made = nameSizes[look];
         made = {std::min(std::ceil(m.widthIncludingTrailingWhitespace + side * 2.f), std::ceil(std::hypot(static_cast<float>(w), static_cast<float>(h))) * 2.f), std::ceil(m.height + rim * 2.f), state};
@@ -497,7 +519,37 @@ struct Painter::Parts {
         }
     }
 
+    HRESULT passPlain(const std::vector<Area>& areas) {
+        plain->tidy();
+        for (const Area& a : areas) {
+            plain->clear(a, groundPixels, groundRow);
+            for (const Spot& s : spots) {
+                const Area on = plain::Painter::cut(s.box, a);
+                if (on.right <= on.left || on.bottom <= on.top) continue;
+                const Item& item = *s.item;
+                const List& list = *s.layer->list;
+                switch (item.kind) {
+                    case Kind::rect: plain->rect(item, s.box, on); break;
+                    case Kind::text: plain->text(list, item, pixelsOf(item.n[2]), on); break;
+                    case Kind::picture:
+                        if (s.use && s.use->copy) plain->picture(item, *s.use, on);
+                        break;
+                    case Kind::shape: plain->shape(list, item, s.box, on); break;
+                    case Kind::name: {
+                        const int quarters = quartersOf(item, h);
+                        const float px = static_cast<float>(quarters) / 4.f;
+                        if (const NameSize* size = nameSize({std::wstring(list.letters(item), item.count), quarters, item.flags, item.weight}))
+                            plain->name(list, item, px, size->w, size->h, rimOf(px), state, kMostNames, on);
+                        break;
+                    }
+                }
+            }
+        }
+        return S_OK;
+    }
+
     HRESULT pass(const std::vector<Area>& areas) {
+        if (kind == 3) return passPlain(areas);
         largeBytes = 0;
         target->BeginDraw();
         for (const Area& a : areas) {
@@ -523,6 +575,11 @@ bool Painter::open(const PainterOptions& options) {
     Parts& p = *parts_;
     p.options = options;
     if (p.isOpen) return true;
+    if (options.target == 3) {
+        if (p.goPlain()) return p.isOpen = true;
+        p.say("painter: no device context: nothing will be drawn");
+        return false;
+    }
     // Loaded by hand and only from the system's folder: without them the hook still runs, and a file of that name beside the game is not taken.
     const HMODULE d2d = LoadLibraryExW(L"d2d1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), write = LoadLibraryExW(L"dwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     using MakeD2d = HRESULT(WINAPI*)(D2D1_FACTORY_TYPE, REFIID, const D2D1_FACTORY_OPTIONS*, void**);
@@ -536,8 +593,9 @@ bool Painter::open(const PainterOptions& options) {
     if (SUCCEEDED(hr)) hr = makeWrite(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(p.write.GetAddressOf()));
     if (SUCCEEDED(hr)) hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&p.wic));
     if (FAILED(hr)) {
-        p.say("painter: Direct2D, DirectWrite or WIC is missing (0x%08X): nothing will be drawn", static_cast<unsigned>(hr));
-        return false;
+        const bool other = options.target == 0 && p.goPlain();
+        p.say("painter: Direct2D, DirectWrite or WIC is missing (0x%08X): %s", static_cast<unsigned>(hr), other ? "the plain painter takes over" : "nothing will be drawn");
+        return p.isOpen = other;
     }
     p.kind = options.target == 2 ? 2 : 1;
     return p.isOpen = true;
@@ -567,6 +625,10 @@ bool Painter::box(const List& list, const Item& item, const Use* use, float out[
             if (!use) return set(0, 0, 0, 0);
             return use->known && set(use->left, use->top, use->right, use->bottom);
         case Kind::text: {
+            if (p.plain) {
+                const plain::TextBox b = p.plain->textBox(list, item, p.pixelsOf(item.n[2]));
+                return set(b.left, b.top, b.right, b.bottom);
+            }
             const Layout* text = p.write ? p.layoutOf(list, item) : nullptr;
             const float x = item.n[0] * W, y = item.n[1] * H;
             return text && set(x + text->left, y + text->top, x + text->right, y + text->bottom);
@@ -581,7 +643,7 @@ bool Painter::box(const List& list, const Item& item, const Use* use, float out[
             return set(l * W - 2.f, t * H - 2.f, r * W + 2.f, b * H + 2.f);
         }
         case Kind::name: {
-            const NameSize* size = p.write ? p.nameSize({std::wstring(list.letters(item), item.count), Parts::quartersOf(item, p.h), item.flags, item.weight}) : nullptr;
+            const NameSize* size = p.write || p.plain ? p.nameSize({std::wstring(list.letters(item), item.count), Parts::quartersOf(item, p.h), item.flags, item.weight}) : nullptr;
             if (!size) return false;
             const float a = item.n[3] * 0.0174532925f, c = std::fabs(std::cos(a)), s = std::fabs(std::sin(a));
             const float halfW = (size->w * c + size->h * s) / 2.f + 3.f, halfH = (size->w * s + size->h * c) / 2.f + 3.f, x = item.n[0] * W, y = item.n[1] * H;
@@ -626,7 +688,7 @@ bool Painter::paint(const Layer* layers, size_t count, const Area* areas, size_t
     painted_.clear();
     if (!p.isOpen || p.off || !p.w || pause()) return false;
     try {
-        if (!p.target) {
+        if (!p.ready) {
             const HRESULT hr = p.make();
             if (FAILED(hr)) {
                 p.lost(hr);
@@ -666,7 +728,7 @@ bool Painter::paint(const Layer* layers, size_t count, const Area* areas, size_t
             }
             until(items.size());
         }
-        if (p.groundPixels && !p.groundBitmap) {
+        if (p.groundPixels && !p.groundBitmap && p.kind != 3) {
             const D2D1_BITMAP_PROPERTIES how{{DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED}, 96.f, 96.f};
             p.target->CreateBitmap({static_cast<UINT32>(p.w), static_cast<UINT32>(p.h)}, p.groundPixels, static_cast<UINT32>(p.groundRow * 4), &how, &p.groundBitmap);
         }
@@ -719,7 +781,7 @@ uint64_t Painter::pause() const {
     return parts_->notBefore > now ? parts_->notBefore - now : 0;
 }
 bool Painter::dead() const { return !parts_->isOpen || parts_->off; }
-int Painter::target() const { return parts_->target ? parts_->kind : 0; }
+int Painter::target() const { return parts_->ready ? parts_->kind : 0; }
 void Painter::startAgain() { parts_->letGo(); }
 
 void Painter::ground(const uint32_t* bgra, size_t row) {
@@ -728,12 +790,16 @@ void Painter::ground(const uint32_t* bgra, size_t row) {
     parts_->whole = false;
 }
 
-Painter::Counts Painter::counts() const { return {parts_->layouts.size(), parts_->blends.size(), parts_->names.size(), parts_->shown.size()}; }
+Painter::Counts Painter::counts() const { return {parts_->layouts.size(), parts_->blends.size(), parts_->plain ? parts_->plain->names() : parts_->names.size(), parts_->shown.size()}; }
 
 Painter::View Painter::view() {
     Parts& p = *parts_;
     View out;
     if (!p.whole) return out;
+    if (p.kind == 3) {
+        out.pixels_ = p.plain->pixels(), out.row_ = static_cast<size_t>(p.row);
+        return out;
+    }
     if (p.kind == 2) {
         GdiFlush();
         out.pixels_ = p.bits, out.row_ = static_cast<size_t>(p.row);

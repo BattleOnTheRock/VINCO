@@ -1,6 +1,9 @@
 // A folder of its own for one test, gone with everything in it when the object goes (header only, standard library only).
 // The name holds the process id and a number, so that two runs at the same time, or two folders in one run, never meet.
+// No number comes twice in one run either: the thread that writes files (menu/late_writer.h) may still have one on the way to a folder that
+// is gone, and a second folder of that name would begin with it.
 #pragma once
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -18,7 +21,8 @@ class TempFolder {
 public:
     explicit TempFolder(const std::string& name) {
         namespace fs = std::filesystem;
-        for (int n = 1; n < 10000; ++n) {
+        for (int tries = 1; tries < 10000; ++tries) {
+            const int n = ++last();
             fs::path p = fs::temp_directory_path() / (name + "-" + std::to_string(_getpid()) + "-" + std::to_string(n));
             std::error_code ec;
             if (fs::create_directory(p, ec)) { path_ = std::move(p); return; }
@@ -57,6 +61,7 @@ public:
     }
 
 private:
+    static std::atomic<int>& last() { static std::atomic<int> n{0}; return n; }
     std::filesystem::path path_;
 };
 

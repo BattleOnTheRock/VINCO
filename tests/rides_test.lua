@@ -84,6 +84,9 @@ local function world(store)
   vh.units = function() return w.units or "metric" end
   vh.mission = function() return w.mission or false end
   vh.store = {get = function(k, d) if w.store[k] == nil then return d end return w.store[k] end, set = function(k, v) w.store[k] = v end}
+  vh.read_file = function(name) if name == "whose.lua" then return slurp(folder .. "/whose.lua") end end      -- stage.lua stays away: the ring of spot()
+  vh.model_key = function() return 1 end
+  vh.model_name = function() return w.model or "", "ped" end      -- who is played: "player_jason", "player_lucia", else somebody
   local function run(t, co)
     local ok, ms = coroutine.resume(co)
     if not ok then w.bad[#w.bad + 1] = tostring(ms) end
@@ -416,10 +419,31 @@ do
   clean(v, "  that")
   local u = aboard(world()); u.noAdd = true; u.jam = true
   u.till(function() return u.state() == "off" end, 300); u.tick(5)
-  expect(u.store.owed == 35 and u.cash == 965, "a full wallet: the money is noted")
+  expect(u.store.owed_by.you == 35 and u.cash == 965, "a full wallet: the money is noted")
   u.noAdd = false; u.tick(12)
-  expect(u.store.owed == 0 and u.cash == 1000, "and comes later")
-  local x = world({owed = 40}); x.tick(12); expect(x.cash == 1040 and x.store.owed == 0, "also after a restart")
+  expect(u.store.owed_by.you == 0 and u.cash == 1000, "and comes later")
+  local x = world({owed = 40}); x.tick(12); expect(x.cash == 1040 and x.store.owed == 0, "also after a restart, from a store of 1.0.0")
+  -- a store of 1.0.0 (one list for both, one sum, a driver of your own) played as Jason, then as Lucia
+  local old = {rides = {{name = "The pier", x = 1, y = 2, who = "Otis"}}, good = {Otis = 3}, regular = "Otis", owed = 60}
+  local j = world(old); j.model = "player_jason"; j.tick(12)
+  expect(j.cash == 1060 and j.store.owed == 0, "1.0.0: what was owed goes to whoever is played, once ($" .. j.cash .. ")")
+  expect(type(j.store.rides_jason) == "table" and j.store.rides_jason[1].name == "The pier" and j.store.regular_jason == "Otis" and (j.store.good_jason or {}).Otis == 3,
+    "1.0.0: Jason, played first, has the rides, the drivers and the driver of his own")
+  expect(j.store.rides[1].name == "The pier" and j.store.regular == "Otis", "1.0.0: the old lists stay for whoever goes back")
+  j.model = "player_lucia"; j.tick(3)
+  local rows = 0
+  for _, it in ipairs(j.page("app", "")) do if type(it) == "table" and it.open and it.open:find("^to:") then rows = rows + 1 end end
+  expect(rows == 0 and j.store.regular_lucia == nil, "1.0.0: Lucia starts with none of it, and takes nothing from Jason (" .. rows .. ")")
+  j.model = "player_jason"; j.tick(3)
+  rows = 0
+  for _, it in ipairs(j.page("app", "")) do if type(it) == "table" and it.open and it.open:find("^to:") then rows = rows + 1 end end
+  expect(rows == 1, "1.0.0: back as Jason the ride is there again (" .. rows .. ")")
+  local l = world({owed = 40, owed_for = "lucia"}); l.model = "player_jason"; l.tick(25)
+  expect(l.cash == 1000 and l.store.owed == 40, "a store of 1.1 before this change: what is noted for Lucia is not Jason's")
+  l.model = "player_lucia"; l.tick(25); expect(l.cash == 1040 and l.store.owed == 0, "and reaches Lucia")
+  local b = world({owed_by = {jason = 30, lucia = 50, you = "x"}}); b.model = "player_lucia"; b.tick(25)
+  expect(b.cash == 1050 and b.store.owed_by.jason == 30 and b.store.owed_by.lucia == 0, "a sum for each: Lucia gets hers, Jason's waits ($" .. b.cash .. ")")
+  b.model = "player_jason"; b.tick(25); expect(b.cash == 1080 and b.store.owed_by.jason == 0, "and Jason his")
   local y = aboard(world()); y.stay = true; y.press("app", "", "Get out here")
   expect(y.till(function() return y.state() == "off" end, 60), "you stay in your seat: the ride ends all the same")
   clean(y, "  that")
@@ -472,7 +496,7 @@ do                                               -- the test ride: nobody presse
 end
 do                                               -- what it costs
   local w = world(); w.natives = 0; w.tick(20)
-  expect(w.natives == 0, "no ride: no game function is called")
+  expect(w.natives <= 20, "no ride: one look a second at who is played (whose.lua), and no other game function (" .. w.natives .. " in 20 s)")
   aboard(w); w.natives = 0; w.tick(20)
   expect(w.natives / 20 < 120, string.format("a ride: %.0f game functions a second", w.natives / 20))
   w.units = "imperial"; expect(w.item("app", "way", "Cab") and w.page("app", "way")[1].right:find("mi"), "miles for those who have them")

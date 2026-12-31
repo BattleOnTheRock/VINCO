@@ -13,9 +13,15 @@ struct MinimapRun {
 } g_mmRun;
 #define VH_IN " \xE2\x80\xBA "
 #define VH_MAP(row) "View" VH_IN row
+constexpr const char* kMapOff[] = {VH_MAP("Minimap: zoom by speed"), VH_MAP("Minimap: next turn"), VH_MAP("Minimap: higher and lower"), VH_MAP("Minimap: street names"),  // off for the bare picture
+                                   VH_MAP("Minimap: street and district below"), VH_MAP("Minimap: water"), VH_MAP("Minimap: closer before a turn")};
+// However the run ends (finish() calls it). The rows too: this part presses them without rowsBegin(), so nothing else puts them back.
+// Until 2026-12-26 only the last step did, and a stop before it left your minimap rows as the test had set them.
 void minimapEnd() {
     if (!g_mmRun.set) return;
     vhports::wfix::g_missionTest = -2;
+    for (const char* k : kMapOff) putBack(k);
+    for (const char* k : {VH_MAP("Minimap: vehicles"), VH_MAP("Minimap: hide the game's own"), VH_MAP("Minimap: ground"), VH_MAP("Minimap")}) putBack(k);
     vhgs::designOf(vhgs::W_MINIMAP) = g_mmRun.design, vhgs::g_place[vhgs::W_MINIMAP] = g_mmRun.place, vhgs::standsAgain();
     vhgs::g_map.wideUntil = 0;
     g_mmRun = MinimapRun{};
@@ -180,17 +186,18 @@ void addMinimap() {
         wait(1200, "minimap: the game draws it");
         if (runs) shot("minimap-in-a-mission");
     }
+    // Asked at the wheel: on foot the game made no route in either of the two runs that looked (2026-12-24 and 25).
+    if (!rehearsal()) takeCar("minimap: a car for the route", true);
     add("minimap: the route meanwhile", 12000, [](ULONGLONG t) {
         const char* const name = "Minimap: the route with the game's own map away";
         const auto& n = vhgs::g_nav;
         vhgs::g_routeWantedAt = GetTickCount64();  // it is read with the navigation widget off, too
         if (!n.haveRoute && t < 9000) return false;
         if (!n.on) result(rehearsal() ? SKIP : LOOK, name, "there is no waypoint: the test could not set one (\"map: a destination\" in the log)");
-        else result(n.haveRoute ? PASS : LOOK, name, n.haveRoute ? fmt("%d points, %.0f m, %d turns after %.1f s", n.n, n.length, n.turnCount, static_cast<double>(t) / 1000.0) : std::string("no route, only the direction"));
+        else result(n.haveRoute ? PASS : LOOK, name, n.haveRoute ? fmt("%d points, %.0f m, %d turns after %.1f s", n.n, n.length, n.turnCount, static_cast<double>(t) / 1000.0) : std::string("no route, only the direction") + (myVehicle().valid() ? ", at the wheel" : ", on foot"));
         return true;
     });
     shot("minimap-with-a-route", [] { return vhgs::g_nav.on; });
-    once("minimap: the destination goes", mapGoalAway);
     add("minimap: the game's own back", 14000, [](ULONGLONG t) {
         if (t == 0) press(VH_MAP("Minimap: hide the game's own"), 0);
         if (g_mmRun.gameMap < 0) return true;
@@ -202,6 +209,16 @@ void addMinimap() {
         result(back && !note ? PASS : FAIL, "Minimap: the game's own given back", fmt("the setting is %.0f, it was %d; the note is %s", now, g_mmRun.gameMap, note ? "still there" : "gone"));
         return true;
     });
+    add("minimap: the route with the game's own map there", 12000, [](ULONGLONG t) {  // is it the hidden map that costs the route?
+        const auto& n = vhgs::g_nav;
+        vhgs::g_routeWantedAt = GetTickCount64();
+        if (!n.on) return true;
+        if (t < 2000 || (!n.haveRoute && t < 9000)) return false;
+        result(n.haveRoute ? PASS : LOOK, "Minimap: the route with the game's own map there", (n.haveRoute ? fmt("%d points, %.0f m", n.n, n.length) : std::string("no route either")) + (myVehicle().valid() ? ", at the wheel" : ", on foot"));
+        return true;
+    });
+    once("minimap: the destination goes", mapGoalAway);
+    if (!rehearsal()) leaveCar(true);
     // At the wheel: new ground all the time. Does it keep up, and does it keep to its share of the time.
     if (!rehearsal()) {
         takeCar("minimap: a car", true);
@@ -234,36 +251,31 @@ void addMinimap() {
         leaveCar(true);
     }
     // How it looks.
-    for (int d = 0; d < vhgs::kDesigns; ++d) {
-        once(std::string("minimap: ") + vhgs::kDesignNames[d], [d] { vhgs::designOf(vhgs::W_MINIMAP) = d; });
+    for (int d = 0; d < vhwlook::kLooks; ++d) {
+        if (!vhwlook::offered(vhgs::W_MINIMAP, d)) continue;
+        once(std::string("minimap: ") + vhwlook::kAll[d].name, [d] { vhgs::designOf(vhgs::W_MINIMAP) = d; });
         wait(700, "minimap: the skin");
         shot("minimap-skin-" + std::to_string(d));
     }
     once("minimap: your skin", [] {
         vhgs::designOf(vhgs::W_MINIMAP) = g_mmRun.design;
-        result(LOOK, "Minimap: the six skins", "a picture each: do the streets lie where the streets are, and do the names fit them");
+        result(LOOK, "Minimap: its skins", "a picture each: do the streets lie where the streets are, and do the names fit them");
     });
     for (const char* k : {VH_MAP("Minimap: shape"), VH_MAP("Minimap: turns with"), VH_MAP("Minimap: laid back"), VH_MAP("Minimap: ground")}) look(k, 1, -1, 900);
     look(VH_MAP("Minimap: zoom"), 0, -1, 2500);
     look(VH_MAP("Minimap: people"), 2, 2, 1500);
     for (const char* k : {VH_MAP("Minimap: vehicles"), VH_MAP("Minimap: markers of the mods")}) look(k, 1, 1, 1500);
     add("minimap: every row off", 4000, [](ULONGLONG t) {
-        static constexpr const char* kOff[] = {VH_MAP("Minimap: zoom by speed"), VH_MAP("Minimap: next turn"), VH_MAP("Minimap: higher and lower"), VH_MAP("Minimap: street names"),
-                                               VH_MAP("Minimap: street and district below"), VH_MAP("Minimap: water")};
         if (t == 0) {
             int there = 0;
-            for (const char* k : kOff) there += press(k, 0);
+            for (const char* k : kMapOff) there += press(k, 0);
             press(VH_MAP("Minimap: look around for 8 seconds"));
-            result(there == static_cast<int>(std::size(kOff)) && vhgs::g_map.wideUntil > GetTickCount64() ? PASS : FAIL, "Minimap: the rows", fmt("%d of %zu switched off, and the wide look begun", there, std::size(kOff)));
+            result(there == static_cast<int>(std::size(kMapOff)) && vhgs::g_map.wideUntil > GetTickCount64() ? PASS : FAIL, "Minimap: the rows", fmt("%d of %zu switched off, and the wide look begun", there, std::size(kMapOff)));
         }
         return t >= 2000;
     });
     shot("minimap-bare-and-wide");
-    once("minimap: as before", [] {
-        for (const char* k : {VH_MAP("Minimap: zoom by speed"), VH_MAP("Minimap: next turn"), VH_MAP("Minimap: higher and lower"), VH_MAP("Minimap: street names"), VH_MAP("Minimap: street and district below"),
-                              VH_MAP("Minimap: water"), VH_MAP("Minimap: vehicles"), VH_MAP("Minimap: hide the game's own"), VH_MAP("Minimap: ground"), VH_MAP("Minimap")}) putBack(k);
-        minimapEnd();
-    });
+    once("minimap: as before", [] { minimapEnd(); });
 }
 #undef VH_MAP
 #undef VH_IN

@@ -5,3 +5,80 @@ GET_ENTITY_QUATERNION	0x2EDAE1E0ED4ED0A7	0	entity	by name
 GET_ENTITY_ROTATION_VELOCITY	0x9749C5EA51F1FB46	0	entity	by name
 _GET_ENTITY_FORWARD_VECTOR_YX	0x7704EFEB6CA5CF55	0	entity	by name
 _GET_ENTITY_WORLD_POSITION_OF_DIMENSIONS	0xE85EAEBA0C025659	0	entity	by name
+GET_CLOSEST_OBJECT_OF_TYPE	0xB6C9BC961EBC05DD	0	vector3	in the game: the menu has asked with a place since 2026-12-22 (menu/phone.inc)
+GET_CLOSEST_OBJECT_OF_TYPE	0xB6C9BC961EBC05DD	2	any	read in the game's code: the whole 64-bit key of a model
+DOES_OBJECT_OF_TYPE_EXIST_AT_COORDS	0x0BE8DEC0405B71D0	2	any	read in the game's code: the whole 64-bit key of a model
+PIN_CLOSEST_MAP_ENTITY	0x75B661AD90CF97DA	0	any	read in the game's code: the whole 64-bit key of a model
+CREATE_MODEL_HIDE	0x04C3BBD9F967B74C	2	any	read in the game's code: the whole 64-bit key of a model
+CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS	0x65554E822EC9F6F5	2	any	read in the game's code: the whole 64-bit key of a model
+CREATE_MODEL_SWAP	0xDF490A53EF4DDE7C	2	any	read in the game's code: the whole 64-bit key of a model
+CREATE_MODEL_SWAP	0xDF490A53EF4DDE7C	3	any	read in the game's code: the whole 64-bit key of a model
+IS_ENTITY_TOUCHING_MODEL	0x21468974D51C1437	1	any	read in the game's code: the whole 64-bit key of a model
+REMOVE_MODEL_HIDE	0x8909DEC5C0C7567A	2	any	read in the game's code: the whole 64-bit key of a model
+REMOVE_MODEL_SWAP	0x5EB347E87DB1E3D9	2	any	read in the game's code: the whole 64-bit key of a model
+REMOVE_MODEL_SWAP	0x5EB347E87DB1E3D9	3	any	read in the game's code: the whole 64-bit key of a model
+ATTACH_ENTITY_TO_ENTITY_PHYSICALLY	0x5E9BCB7E49D65BC3	1	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+CLEAR_AREA	0x15882A4EC477D569	2	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+CREATE_PICKUP	0xC22A05A7045F73AF	5	any	read in the game's code: the whole 64-bit key of a model
+DOES_STREAMED_TXD_EXIST	0x883D2D2F45FE9C4D	0	any	read in the game's code: all 64 bits of the cell; by the name the key of a file
+GET_CLOSEST_VEHICLE	0xC9BAE7E4AD0BA2FC	2	any	read in the game's code: the whole 64-bit key of a model
+GET_MATCHING_ENTITIES	0xD6BD37C27B33065E	4	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+GET_MODEL_DIMENSIONS	0x2FAB58182347222A	0	any	read in the game's code: the whole 64-bit key of a model
+GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION	0x9F9D0EB5D053DCA5	3	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+GET_PED_WEAPON_GUID_AT_ATTACH_POINT	0xA71ADD9A96D61DDE	1	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+GET_VEHICLE_MODEL_NUMBER_OF_SEATS	0x00C5E83C65A878C9	0	any	read in the game's code: the whole 64-bit key of a model
+GIVE_PLAYER_RAGDOLL_CONTROL	0xC10B2518DEDEC47C	1	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+HAS_MODEL_LOADED	0x622A2E49ED7C4747	0	any	read in the game's code: the whole 64-bit key of a model
+HAS_STREAMED_TXD_LOADED	0xEAF6001B418DA6E2	0	any	read in the game's code: all 64 bits of the cell; by the name the key of a file
+HAS_VEHICLE_ASSET_LOADED	0xB436EC3746CA0CEA	0	any	read in the game's code: all 64 bits of the cell; by the name the key of a vehicle's model
+IS_DOOR_CLOSED	0xEEBA5EB63ACE1175	0	any	read in the game's code: all 64 bits of the cell; by the name a handle or an id
+IS_MODEL_A_PED	0x292E82253C0F6216	0	any	read in the game's code: the whole 64-bit key of a model
+IS_MODEL_A_VEHICLE	0xD21824F5CAB09D98	0	any	read in the game's code: the whole 64-bit key of a model
+IS_MODEL_IN_CDIMAGE	0x8E930071290C4928	0	any	read in the game's code: the whole 64-bit key of a model
+IS_MODEL_VALID	0xF848F103C6D37271	0	any	read in the game's code: the whole 64-bit key of a model
+IS_PED_MODEL	0xCA75A408362AA4E5	1	any	read in the game's code: the whole 64-bit key of a model
+IS_THIS_MODEL_A_BOAT	0xA48BC4EA86630383	0	any	read in the game's code: the whole 64-bit key of a model
+IS_THIS_MODEL_A_TRAIN	0x3E120E8B03F73707	0	any	read in the game's code: the whole 64-bit key of a model
+IS_VEHICLE_MODEL	0x385DDBAAFFBA5AB1	1	any	read in the game's code: the whole 64-bit key of a model
+NETWORK_HANDLE_FROM_MEMBER_ID	0x29E1A3B35F02DE41	1	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+NETWORK_HANDLE_FROM_USER_ID	0x078513A3232AE227	1	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+REMOVE_VEG_MODIFIER_SPHERE	0xFC04985D630E7C93	0	any	read in the game's code: all 64 bits of the cell; by the name a handle or an id
+REMOVE_VEHICLE_ASSET	0xA4C70A527775B198	0	any	read in the game's code: all 64 bits of the cell; by the name the key of a vehicle's model
+REPORT_CRIME	0xF787567009FC7988	0	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+REQUEST_IPL_HASH	0x85651925A68983A5	0	any	read in the game's code: all 64 bits of the cell; by the name the key of a file
+REQUEST_MODEL	0x9DB903CF05D701C5	0	any	read in the game's code: the whole 64-bit key of a model
+REQUEST_STREAMED_TXD	0x4B9BA7B224E42F80	0	any	read in the game's code: all 64 bits of the cell; by the name the key of a file
+REQUEST_VEHICLE_ASSET	0xB9F054C57E5EA7EE	0	any	read in the game's code: all 64 bits of the cell; by the name the key of a vehicle's model
+SET_AMMO_IN_CLIP	0x29A34B68232D56CB	1	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+SET_MODEL_AS_NO_LONGER_NEEDED	0xD742B065B5269106	0	any	read in the game's code: the whole 64-bit key of a model
+SET_PLAYER_MODEL	0x895CEAF912BFC7FF	1	any	read in the game's code: the whole 64-bit key of a model
+SET_VEHICLE_MODEL_IS_SUPPRESSED	0x7991D342A806DA20	0	any	read in the game's code: the whole 64-bit key of a model
+STAT_ID_SET_BOOL	0xCD98285EC4AEF8CA	0	any	read in the game's code: all 64 bits of the cell; by the name a handle or an id
+TASK_CONFRONT	0x20A33A96C5D5DF8E	1	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+TASK_ENTER_ANIM_SCENE	0xF9BD99BB3DCD64FD	1	any	read in the game's code: all 64 bits of the cell; by the name a handle or an id
+TASK_FLEE_COORD	0x40B49B1BA7BD7DB7	3	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+TASK_FLEE_PED	0x9202831602BAE8A5	3	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+TASK_GRAPPLE	0x310515848865D005	0	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+TASK_PUT_PED_DIRECTLY_INTO_GRAPPLE	0x776285A45FA0C0DF	0	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+TASK_PUT_PED_DIRECTLY_INTO_MELEE	0x789001C6E3932EB5	0	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+WOULD_ENTITY_BE_OCCLUDED	0x6C00D67ECAB9054D	0	any	read in the game's code: the whole 64-bit key of a model
+_ADD_MODEL_TO_EVENT_MONITOR	0x9BB568019F752C95	0	any	read in the game's code: the whole 64-bit key of a model
+_ADD_PROP_TO_MINIMAP	0x57744004EC6DEFA2	0	any	read in the game's code: the whole 64-bit key of a model
+_CLEAR_VOLUME_AREA	0xC681A377D032AD75	1	any	read in the game's code: all 64 bits of the cell; by the name a handle or an id
+_DOOR_SYSTEM_CHECK_ACTION_FLAG	0x4F3FC8D791D557F4	0	any	read in the game's code: all 64 bits of the cell; by the name a handle or an id
+_GET_CONSTRUCTED_DISCOVERED_CHARACTER_NAME	0xDC3E99DC717BEE65	0	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+_GET_ENTITIES_FROM_PROP_SET	0x9F01F96A8C7D8E49	2	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+_GET_ENTITY_CARRYING_FLAG	0x87A9219D7F7F889B	1	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+_INVENTORY_GET_FULL_INVENTORY_ITEM_DATA	0x4FC0409EFDA5E4E0	1	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+_INVENTORY_USE_MISSION_INVENTORY	0x439300A7595560A9	2	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+_IS_MODEL_AN_OBJECT	0xF3059961D8B11E46	0	any	read in the game's code: the whole 64-bit key of a model
+_ITEMDATABASE_GET_BUNDLE_ITEM_INFO	0xB49974A8A2B75881	2	any	read in the game's code: all 64 bits of the cell; by the name and the other arguments an address
+_REMOVE_PROP_FROM_MINIMAP	0x5DD14C111FA80156	0	any	read in the game's code: the whole 64-bit key of a model
+_SET_ENTITY_CARRYING_FLAG	0x30B8EEA2E700CEEF	1	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+_SET_FISHING_BAIT	0x9C1989D664F3805F	2	any	read in the game's code: all 64 bits of the cell; what they hold is not known
+SET_WIND_DIRECTION	0xA0A82DD5D52BBF6E	name	VINCO_SET_GROUND_WETNESS	in the game: fixes how wet the ground is, 0 to 1; 0xA117AF47CF2C2E11 gives it back to the weather
+GET_TV_VOLUME	0xCEA3CA9CBC0E6009	name	VINCO_GET_SUNSET_HOUR	not confirmed: read in the game's code, the hour of sunset
+SET_SPECIAL_FLIGHT_MODE_RATIO	0x097595D7B800F25D	name	VINCO_SET_DRIVER_TOP_SPEED	not confirmed: read in the game's code, the most a vehicle's driver may drive, in m/s; 0x5A75DDC1186C4668 takes it away
+IS_CINEMATIC_IDLE_CAM_RENDERING	0xE140157F368C1995	name	VINCO_IS_CLOCK_STOPPED	not confirmed: read in the game's code, whether the clock stands still
+SET_VEHICLE_ALLOW_HOMING_MISSLE_LOCKON_SYNCED	0x330984446DA4D737	name	VINCO_SET_LEFT_THEN_RIGHT_INDICATOR	not confirmed: read in the program, it lights the left indicator and then the right one, and the second puts the first out
+GET_CITY_DENSITY	0x026AE368712401DA	name	VINCO_GET_VIEW_ZOOM	not confirmed: read in the game's code, how far the player's view is zoomed in, 0 to 1

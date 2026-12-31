@@ -1,4 +1,5 @@
 title: Weapon display and crosshair
 The gun in your hand with calibre and rounds, and a crosshair while the game's own is hidden with its HUD.
 With *Hardcore* and its switch *Guns can jam* the page also says how dirty your guns are.
+With *Gun permits* it says whether the gun in your hand has its permit; a switch puts that on the screen.
 Everything about it is set on its own page.

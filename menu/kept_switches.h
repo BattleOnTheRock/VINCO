@@ -61,6 +61,12 @@ void halfSecondStep(const Switch (&record)[N], About about, const Ped& you) {
     for (const Switch& s : record)
         if (*s.on && s.about == about && s.everyHalfSecond) s.everyHalfSecond(you);
 }
+// What is on is about somebody else from now on: this one gets back what it had.
+template <std::size_t N>
+void leave(const Switch (&record)[N], About about, const Ped& who) {
+    for (const Switch& s : record)
+        if (*s.on && s.about == about && s.off) s.off(who);
+}
 
 template <std::size_t N>
 const Switch* find(const Switch (&record)[N], std::string_view caption) {

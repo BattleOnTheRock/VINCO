@@ -1,4 +1,4 @@
--- Map markers: your own markers on the map with a name and a colour, the car you left, 2,384 real places of Leonida with symbols, and an
+-- Map markers: your own markers on the map with a name and a colour, the car you left, 2,423 real places of Leonida with symbols, and an
 -- arrow at the top of the screen that leads you to any of them. mine.lua holds the markers and the car, this file all the rest.
 -- Part of Better Life. VINCO (PolyForm Noncommercial 1.0.0).
 --
@@ -13,17 +13,17 @@
 --                    kinds: those of KINDS below, or a group (food, shop, fun, sight, hotel, service, transport, help, gas); kind is
 --                    what was asked for, what the exact kind, ground the height there (a few metres off, may be missing), open whether
 --                    such a place is usually open now (missing: always)
--- more.lua: the part of town, opening hours, signs for dates and work.
+-- more.lua: the part of town, opening hours, signs for dates and work. world.lua: all places on the map of the pause menu, and which you can walk into.
 -- places.txt: "Open GTA 6 Map" and "GTA VI Landmarks Data" (gtadb.org), both CC BY 4.0 (its head says what was changed).
 
 -- The players' stores hold the number of a colour, so the order stays.
 local COLOURS = {"red", "orange", "yellow", "gold", "green", "light_blue", "purple", "pink", "white", "grey"}
 local NAMES = {"Red", "Orange", "Yellow", "Gold", "Green", "Light blue", "Purple", "Pink", "White", "Grey"}
-local cfg = {car = true, arrow = true}           -- the settings; the page fills the rest in
+local cfg = {car = true, arrow = true, hours = true}           -- the settings; the page fills the rest in
 local others, pick = {}, 1                       -- places of other mods: name of the mod -> {list, at}; the one chosen of them
 local target                                     -- where the arrow leads: {name, x, y, z, from, kind, ground, of} or nil
 local page, build
-local more                                       -- more.lua
+local more, world                                -- more.lua, world.lua
 
 local function n(name, ...) return vh.native(name, ...) end
 local function here() local p = n("PLAYER::PLAYER_PED_ID"); return p and n("ENTITY::GET_ENTITY_COORDS", p, true) end
@@ -119,12 +119,12 @@ local KINDS = {
 local PLATE = {0xE5484DFF, 0xF28C28FF, 0xE0B400FF, 0xC99700FF, 0x2EA66FFF, 0x3B8FE0FF, 0x8B5CF6FF, 0xE05297FF, 0xE8ECF2FF, 0x6B7684FF}
 local OTHER = {id = "other", icon = "flag", colour = 3}      -- a goal that is no place of ours
 local KIND, KIND_NAMES = {}, {}
-local keptKinds = vh.store.get("kinds", {})      -- what the player changed: id -> {see = bool, map = bool, colour = number}
+local keptKinds = vh.store.get("kinds", {})      -- what the player changed: id -> {see = bool, map = bool, colour = number, world = bool}
 for i, k in ipairs(KINDS) do
   local m = type(keptKinds[k[1]]) == "table" and keptKinds[k[1]] or {}
   local see = m.see
   if see == nil then see = k[7] == true end
-  KINDS[i] = {id = k[1], name = k[2], icon = k[3], colour = COLOURS[m.colour] and m.colour or k[4], sprite = k[5], group = k[6], see = see, map = m.map == true}
+  KINDS[i] = {id = k[1], name = k[2], icon = k[3], colour = COLOURS[m.colour] and m.colour or k[4], sprite = k[5], group = k[6], see = see, map = m.map == true, world = m.world ~= false}      -- map: markers of the game; world: with its name on the world map, all of them at first
   KIND[k[1]], KIND_NAMES[i] = KINDS[i], k[2]
 end
 local CELL = 250                                 -- metres: the places lie in squares, so looking around costs next to nothing
@@ -184,6 +184,7 @@ local mine                                       -- mine.lua: your markers and y
 -- and towards the middle of the view, where you aim and drive. The menu leaves them out in cutscenes, menus and clean mode.
 local canDraw = vh.has("draw_icon") and vh.has("world_to_screen") and vh.has("draw_text")
 local around, nextLook = {}, 0
+local indoors = false                            -- in a room only the goal shows: the others hung in its walls (seen 2026-12-26, a pharmacy 75 yd away)
 local function lookAround(p)                     -- twice a second: the places in reach whose symbol is on
   readTown()
   local range, seen, list = cfg.range or 150, {}, {}
@@ -205,7 +206,23 @@ local function lookAround(p)                     -- twice a second: the places i
 end
 local function clamp(v) return math.max(0, math.min(1, v)) end
 local drawn = {}
-local function symbol(s, kind, p, full)          -- true when it is on the screen; full: the goal, which does not fade with the distance
+-- What stands under a symbol: how far it is, and whether it is shut. Put together twice a second for each place (until 2026-12-26 in every
+-- picture: the units and the hour were asked and two texts built for each symbol, sixty times a second).
+local words = setmetatable({}, {__mode = "k"})   -- place -> {till, far, shut}
+local function wordsOf(key, s, d)
+  local now = vh.ticks()
+  local w = words[key]
+  if not w or now >= w.till then
+    w = {till = now + 500, far = (s.sub and s.sub .. ", " or "") .. distText(d), shut = s.kind and more.shut(s.kind) or nil}
+    words[key] = w
+  end
+  return w
+end
+local function line(text, x, y, size, alpha)
+  vh.draw_text(text, x + 0.0006, y + 0.001, size, 0x00000000 | alpha * 3 // 4, 1)
+  vh.draw_text(text, x, y, size, 0xF2F5F900 | alpha, 1)
+end
+local function symbol(s, kind, p, full, key)     -- true when it is on the screen; full: the goal, which does not fade with the distance; key: whose words these are
   local d = flat(p, s)
   -- 4 m over the ground there; without a height, over your own head
   local x, y = vh.world_to_screen(s.x, s.y, (s.ground or p.z) + 4 + math.min(6, d * 0.02))
@@ -216,16 +233,17 @@ local function symbol(s, kind, p, full)          -- true when it is on the scree
   if a < 0.06 then return false end
   for _, o in ipairs(drawn) do if math.abs(o.x - x) < 0.075 and math.abs(o.y - y) < 0.075 then return false end end
   drawn[#drawn + 1] = {x = x, y = y}
+  if vh.has("draw_over") then vh.draw_over(s.x, s.y, (s.ground or p.z) + 4 + math.min(6, d * 0.02)) end      -- it stays with the place between two pictures too
   local size = 0.026 + 0.014 * clamp(1 - d / 150)
   local alpha = math.floor(235 * a)
   local ink = (kind.colour == 3 or kind.colour == 9) and 0x10141A00 or 0xFFFFFF00      -- dark on yellow and white
   vh.draw_icon(kind.icon, x, y, size, ink | alpha, (PLATE[kind.colour] & 0xFFFFFF00) | alpha)
   local below = y + size * 0.56
-  local shut = s.kind and more.shut(s.kind)
-  for _, t in ipairs({{s.name, 0.016, 0}, {(s.sub and s.sub .. ", " or "") .. distText(d), 0.014, 0.018}, shut and {shut, 0.014, 0.034} or nil}) do
-    vh.draw_text(t[1], x + 0.0006, below + t[3] + 0.001, t[2], 0x00000000 | alpha * 3 // 4, 1)
-    vh.draw_text(t[1], x, below + t[3], t[2], 0xF2F5F900 | alpha, 1)
-  end
+  local w = wordsOf(key or s, s, d)
+  line(s.name, x, below, 0.016, alpha)
+  line(w.far, x, below + 0.018, 0.014, alpha)
+  if w.shut then line(w.shut, x, below + 0.034, 0.014, alpha) end
+  if vh.has("draw_over") then vh.draw_over() end
   return true
 end
 vh.on_frame(function()
@@ -238,15 +256,18 @@ vh.on_frame(function()
     drawn = {}
     if target then symbol(target, KIND[target.kind] or OTHER, p, true) end
     local now = vh.ticks()
-    if now >= nextLook then nextLook = now + 500; lookAround(p) end
-    local left = cfg.most or 4
+    if now >= nextLook then
+      nextLook, indoors = now + 500, (n("INTERIOR::GET_INTERIOR_FROM_ENTITY", n("PLAYER::PLAYER_PED_ID")) or 0) ~= 0
+      lookAround(p)
+    end
+    local left = indoors and 0 or cfg.most or 4
     for _, s in ipairs(more.near()) do           -- dates and work first
       if left <= 0 or s.d > 400 then break end
       if symbol(s, s, p) then left = left - 1 end
     end
     for _, s in ipairs(mine.spots()) do
       if left <= 0 then break end
-      if s.star and s ~= (target and target.of) and symbol({name = mine.name(s), x = s.x, y = s.y, ground = s.z ~= 0 and s.z or nil}, {icon = "star", colour = s.colour}, p) then left = left - 1 end
+      if s.star and s ~= (target and target.of) and symbol({name = mine.name(s), x = s.x, y = s.y, ground = s.z ~= 0 and s.z or nil}, {icon = "star", colour = s.colour}, p, false, s) then left = left - 1 end
     end
     for _, s in ipairs(around) do
       if left <= 0 then break end
@@ -271,6 +292,7 @@ end)
 -- The nearest places of the kinds you switched on, with the game's icon where it has one, else as a coloured marker. Without the
 -- place's name: a marker's name is a key of the game's own text table (docs/lua-api.md, vh.marker_name), not free text.
 -- A few at a time, and only looked at again after 200 m: the game's map has a limited number of markers for everything.
+-- Only where the menu cannot draw places with their names (world.lua): both together would show everything twice.
 local MOST_MARKS, STEP = 40, 6
 local marks, markedAt, markAgain, noMarks = {}, nil, true, false      -- marks: place -> marker id
 local function dressPlace(id, s)
@@ -284,13 +306,13 @@ local function newMarks(kind)                    -- a kind was switched or chang
 end
 local function placeMarks()
   local on = false
-  for _, k in ipairs(KINDS) do on = on or k.map end
+  for _, k in ipairs(KINDS) do on = on or k.map and not world.can() end
   if not on and not next(marks) then return end
   local p = here()
   if not p or noMarks or not markAgain and markedAt and flat(p, markedAt) < 200 then return end
   local lists, all, want = {}, {}, {}
   for _, s in ipairs(readTown()) do
-    if KIND[s.kind].map then
+    if on and KIND[s.kind].map then
       lists[s.kind] = lists[s.kind] or {}
       table.insert(lists[s.kind], s)
       s.d = flat(p, s)
@@ -325,7 +347,7 @@ end
 vh.every(1000, placeMarks)
 vh.on("player_spawned", function() vh.after(3000, function() newMarks() end) end)      -- a load may have taken them off the map
 local function keepKind(k)
-  keptKinds[k.id] = {see = k.see, map = k.map, colour = k.colour}
+  keptKinds[k.id] = {see = k.see, map = k.map, colour = k.colour, world = k.world}
   vh.store.set("kinds", keptKinds)
 end
 local function findTown()
@@ -393,10 +415,16 @@ function build()
   local kind = KINDS[kindPick]
   page:toggle("Show their symbol when I am near", kind.see, function(on) kind.see = on; nextLook = 0; keepKind(kind) end)
   page:help("The kind chosen above: a symbol in the world over each place, with its name and distance.")
-  page:toggle("Show them on the map", kind.map, function(on) kind.map = on; newMarks(kind.id); keepKind(kind) end)
-  page:help("The nearest of this kind as markers on the map and the minimap. At most " .. MOST_MARKS .. " of all kinds together.")
-  page:choice("Their colour", NAMES, kind.colour, function(i) kind.colour = i; newMarks(kind.id); keepKind(kind) end)
+  if world.can() then
+    page:toggle("Show them on the map", kind.world, function(on) kind.world = on; keepKind(kind); world.again(); world.build() end)
+    page:help("All of this kind with their names on the map of the pause menu. The page *World map* has all kinds in one list.")
+  else
+    page:toggle("Show them on the map", kind.map, function(on) kind.map = on; newMarks(kind.id); keepKind(kind) end)
+    page:help("The nearest of this kind as markers on the map and the minimap. At most " .. MOST_MARKS .. " of all kinds together.")
+  end
+  page:choice("Their colour", NAMES, kind.colour, function(i) kind.colour = i; newMarks(kind.id); keepKind(kind); world.again() end)
   page:action("Take all kinds off the map", function()
+    if world.can() then world.none(); return build() end
     for _, k in ipairs(KINDS) do if k.map then k.map = false; keepKind(k) end end
     newMarks()
     build()
@@ -414,25 +442,33 @@ function build()
     page:action("Nearest first again", function() pick = 1; build() end)
     page:help("Your homes, clinics and race tracks, when those mods are on.")
   end
-  cfg = page:settings({
+  local rows = {
     {id = "car", label = "Keep my parked car on the map", section = "Settings", default = true},
+    {id = "cars", label = "All my cars on the map", default = false, help = "Those you own, from Market apps. Off: you have to know where you parked."},
     {id = "arrow", label = "Arrow on the screen", default = true, help = "Points the way as the crow flies, with the distance."},
-    {id = "symbols", label = "Symbols in the world", default = true, help = "A cross over a hospital, a pump over a fuel station: over places near you and the one you are led to. Never in the middle of the view. Each kind can be switched in Places in Leonida."},
+    {id = "symbols", label = "Symbols in the world", default = true, help = "A cross over a hospital, a pump over a fuel station: over places near you and the one you are led to. In a room only that one. Never in the middle of the view. Each kind can be switched in Places in Leonida."},
     {id = "range", label = "Symbols up to", min = 50, max = 400, step = 25, default = 150, unit = "m"},
     {id = "most", label = "Symbols at once", min = 1, max = 6, step = 1, default = 4},
-    {id = "each", label = "On the map: how many of a kind", min = 5, max = 20, step = 5, default = 10},
-    {id = "icons", label = "The game's icons on the map", default = true, help = "Off: plain coloured markers. In testing."},
     {id = "area", label = "Name of the part of town when I get there", default = true},
     {id = "hours", label = "Usual opening hours at the symbols", default = true, help = "By the kind of place. The game does not tell its own, so a single shop may differ."},
     {id = "dates", label = "Signs for my dates and for work", default = true, help = "Dates of the next game day stand on the map, too. They come from the parts that make dates and offer work."},
     {id = "others", label = "Other mods may lead me", default = true, help = "Street life shows the way to a tourist's goal, for example. Your own choice always comes first."},
-  }, function(id)
-    if id == "car" then mine.car_setting() elseif id == "each" or id == "icons" then newMarks() elseif id == "range" then nextLook = 0 end
+  }
+  if not world.can() then                        -- the markers of the game need these two
+    table.insert(rows, 7, {id = "each", label = "On the map: how many of a kind", min = 5, max = 20, step = 5, default = 10})
+    table.insert(rows, 8, {id = "icons", label = "The game's icons on the map", default = true, help = "Off: plain coloured markers. In testing."})
+  end
+  cfg = page:settings(rows, function(id)
+    if id == "car" or id == "cars" then mine.car_setting() elseif id == "each" or id == "icons" then newMarks() elseif id == "range" then nextLook = 0 elseif id == "hours" then world.again() end
   end)
   page:section("Keys")
   page:key("mark", "Mark this spot", nil, mine.here)
 end
 
+world = load(vh.read_file("world.lua"), "=world")()(vh, {
+  kinds = KIND, colours = COLOURS, cells = cells, cell = cell, town = readTown, flat = flat, here = here, hours = more.usual, keep = keepKind,
+  cfg = function() return cfg end, old = function() newMarks() build() end,
+})
 mine.start()
 build()
 mine.car_setting()                               -- shows the car you left: the settings came with the page
@@ -443,4 +479,4 @@ vh.every(60000, function()
   if gone then build() end
   vh.emit("places_ask", {})
 end)
-vh.on_stop(function() more.stop() newMarks() end)      -- the last one: it takes everything off the map
+vh.on_stop(function() more.stop() world.stop() newMarks() end)      -- the last one: it takes everything off the map

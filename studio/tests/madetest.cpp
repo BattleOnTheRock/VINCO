@@ -321,6 +321,40 @@ void vehicles() {
     check("without the bone it stays where it is", near3(extent(assembleVehicle(drawable(made::vehicleBody()), &bedRead, nullptr, nullptr), 1).most, {1, 0.5f, 0.25f}));
 }
 
+// What the owner changed: parts on bones, what they hide, wheels of another kind behind.
+void changes() {
+    made::Model body = made::vehicleBody();
+    body.bones.push_back({"bumper_f", 0, made::turnZ(90, {0, 2, 0})});
+    made::addBox(body.geometries[0], {-1, 2, -0.2f}, {1, 2.2f, 0.2f}, 0, 7);
+    Drawable rim = drawable(made::rim()), tyre = drawable(made::tyre());
+    check("the hash of a bone", boneHash("wheel_lf") == boneHash("Wheel_LF") && boneHash("optic") == 0x1301CC6F);
+    const Assembled stock = assembleVehicle(drawable(body), nullptr, &rim, &tyre);
+    made::Model spoiler;
+    spoiler.name = "spoiler_hi", spoiler.geometries.push_back(made::box({0, 0, 0}, {1, 0.1f, 0.1f}));
+    const Drawable wing = drawable(spoiler);
+    Changes c;
+    c.parts = {{&wing, boneHash("bumper_f")}, {&wing, 0}, {&wing, 0x12345678}};
+    c.hidden = {boneHash("bumper_f"), boneHash("wheel_rf")};
+    c.rimColour = 0xF0AA5500;
+    rim = drawable(made::rim()), tyre = drawable(made::tyre());  // the first car has taken the others
+    Drawable small = drawable(made::rim("small_hi")), fat = drawable(made::tyre("fat_hi"));
+    fat.most.y = 1.4f;  // twice as large: on the same disc it is drawn half as large
+    c.rimRear = &small, c.tyreRear = &fat;
+    const Assembled a = assembleVehicle(drawable(body), nullptr, &rim, &tyre, {}, &c);
+    check("parts on their bones and in the middle; one whose bone is not there is left out", a.parts == 2, std::to_string(a.parts));
+    check("turned like the bone", near3(extent(a, 1).least, {-0.1f, 2, 0}) && near3(extent(a, 1).most, {0, 3, 0.1f}), say(extent(a, 1).least));
+    check("no bone: the middle of the model", near3(extent(a, 2).most, {1, 0.1f, 0.1f}));
+    check("what the body has there is gone, the rest stays", std::count(a.look[0].begin(), a.look[0].end(), kGone) == 12 && a.look[0].size() == 24 && std::count(stock.look[0].begin(), stock.look[0].end(), kGone) == 0);
+    check("a hidden hub has no wheel", a.wheels == 3 && stock.wheels == 4, std::to_string(a.wheels));
+    const Extent front = extent(a, 5), rear = extent(a, 8);
+    check("other wheels behind than in front", std::fabs(front.most.z - front.least.z - 0.7f) < 0.001f && std::fabs(rear.most.z - rear.least.z - 0.35f) < 0.001f, say(front.most - front.least) + say(rear.most - rear.least));
+    check("the rims in their colour", a.own.size() == 1 && a.own[0].colour == 0xAA5500 && a.look[3][0] == kLookCount && a.look[5][0] == kTyre);
+    Changes none;
+    rim = drawable(made::rim()), tyre = drawable(made::tyre());
+    const Assembled same = assembleVehicle(drawable(body), nullptr, &rim, &tyre, {}, &none);
+    check("no change: as it leaves the shop", same.placed.size() == stock.placed.size() && same.wheels == 4 && same.own.empty() && near3(same.most, stock.most));
+}
+
 made::Model part(const char* name, std::vector<Bone> bones, std::vector<made::Geometry> boxes) {
     made::Model m;
     m.name = name, m.bones = std::move(bones), m.geometries = std::move(boxes);
@@ -355,8 +389,36 @@ void items() {
     check("the first socket of a name counts", near3(extent(a, 0).least, {-0.4f, -0.03f, -0.05f}), say(extent(a, 0).least));
     check("tones become looks", a.look[0][0] == kItemDark && a.look[1][0] == kItemBright);
 
+    // in any order, and with the colours of a finish by the zones of the points
+    std::vector<ItemPart> turned = madeWeapon();
+    std::swap(turned[1], turned[2]);  // the knob before the receiver that has its socket
+    const uint32_t zones[8] = {0xF0112233, 0x0F445566, 0xF0112233, 0xF0112233, 0xF0112233, 0xF0112233, 0xF0112233, 0xF0112233};
+    std::copy_n(zones, 8, turned[1].zone);
+    turned[1].drawable.geometries[0].zone.assign(4, 1);
+    turned[1].drawable.geometries[0].zone[0] = 0;
+    check("and the picture knows that something is missing", a.loose);
+    const Assembled other = assembleItem(turned);
+    check("a part that waits for its socket", other.parts == 3 && other.placed.size() == 2);
+    const size_t knobAt = other.geometries[0].at.size() == 4 ? 0 : 1;
+    check("two colours of a finish, each once, by the first corner of the triangle", other.own.size() == 2 && other.own[0].colour == 0x112233 && other.own[0].gloss == 1 && other.own[0].metal == 0 && other.own[1].metal == 1 &&
+          other.look[knobAt][0] == kLookCount && other.look[knobAt][3] == kLookCount + 1 && other.look[1 - knobAt][0] == kItemDark, std::to_string(other.own.size()));
+
+    // the game says for some parts which bone they sit on: another name than their plug's, or a part without a plug
+    const auto on = [&](const char* bone, std::vector<Bone> bones) {
+        const Frame there = made::turnZ(90, {1, 2, 3});
+        return assembleItem({{drawable(part("r_hi", {{"wap_body", -1, there}, {"wpn_loc_ammo_01", -1, made::at(0, 0, 1)}, {"wap_scope", -1, made::at(5, 5, 5)}}, {})), 0},
+                             {drawable(part("p_hi", std::move(bones), {made::box({0, 0, 0}, {1, 0.5f, 0.5f})})), 0, {}, bone ? boneHash(bone) : 0}});
+    };
+    const auto low = [](const Assembled& a) { return a.placed.empty() ? Vec3{99, 99, 99} : apply(a.placed[0].frame, {0, 0, 0}); };
+    check("on the bone the game names, not on that of its plug", near3(low(on("wap_body", {{"aap_scope", -1, made::at(0, 0, 0)}})), {1, 2, 3}), say(low(on("wap_body", {{"aap_scope", -1, made::at(0, 0, 0)}}))));
+    check("by its plug", near3(low(on("wap_body", {{"aap_scope", -1, made::at(1, 0, 0)}})), {1, 1, 3}));
+    check("without a plug by its own middle", near3(low(on("wpn_loc_ammo_01", {})), {0, 0, 1}));
+    check("a bone that is nowhere: by the name of the plug", near3(low(on("wap_nothing", {{"aap_scope", -1, made::at(0, 0, 0)}})), {5, 5, 5}));
+    check("neither: left out, and that is no fault", on(nullptr, {}).parts == 1 && !on(nullptr, {}).loose);
+
     parts.erase(parts.begin() + 1, parts.end());
     const Assembled root = assembleItem(std::move(parts));
+    check("a root alone misses nothing", !root.loose);
     check("a root alone is drawn", root.parts == 1 && root.placed.size() == 1 && root.geometries.size() == 1);
     check("nothing at all is no fault", assembleItem({}).placed.empty());
 
@@ -596,6 +658,66 @@ void loading() {
     check("a part that was only cut off is never taken for one that cannot be read", wrong == 0 && whole > 0, std::to_string(wrong));
     std::atomic<int> asked{0};
     check("stop ends the loading without a reason", !loadModel(archives, index, 0, g_crew, a, [&] { return ++asked > 2; }, why) && why.empty(), why);
+}
+
+// The same with the pieces the menu gives.
+void loadingPieces() {
+    made::Game game;
+    const int body = game.add(0, made::vehicleBody()), rim = game.add(0, made::rim()), tyre = game.add(1, made::tyre());
+    made::Parts broken = made::layOut(made::tyre("broken_hi"));
+    made::Bytes packed = made::pack(broken);
+    packed.back() ^= 1;
+    const int bad = game.add(0, "broken_hi", packed, broken);
+    const int root = game.add(1, part("w_hi", {{"wap_receiver", -1, {}}}, {made::box({0, 0, 0}, {5, 5, 5})}));
+    const int receiver = game.add(1, part("w_receiver_hi", {{"aap_receiver", -1, {}}, {"wap_sight", 0, made::at(0.5f, 0, 0.2f)}}, {made::box({0, 0, 0}, {1, 0.1f, 0.2f})}));
+    const int sight = game.add(0, part("w_sight_hi", {{"aap_sight", -1, {}}}, {made::box({0, 0, 0}, {0.1f, 0.1f, 0.1f})}));
+    game.vehicle("cart", body, -1, rim, tyre);
+    game.write();
+    Archives archives;
+    archives.open(game.folder().path().wstring());
+    const Index index = game.index();
+    const auto of = [&](int row, uint8_t kind, uint32_t bone = 0) { return made::piece(game.row(row), kind, bone); };
+    Assembled a;
+    std::string why;
+    Kept kept;
+    const auto load = [&](int model, const std::vector<VsPiece>& pieces) { return loadPieces(archives, index, model, pieces, kept, g_crew, a, kNever, why); };
+    check("a weapon out of its pieces, not in the index", load(-1, {of(root, kVsRoot), of(sight, kVsPart), of(receiver, kVsPart)}) && a.parts == 3 && kept.count() == 3, why);
+    check("the sight sits on its bone", near3(a.most, {1, 0.1f, 0.3f}), say(a.most));
+    check("the sight comes off, nothing is read", load(-1, {of(root, kVsRoot), of(receiver, kVsPart)}) && a.parts == 2 && kept.count() == 3 && near3(a.most, {1, 0.1f, 0.2f}), why);
+    check("a part that cannot be read is left out", load(-1, {of(root, kVsRoot), of(receiver, kVsPart), of(bad, kVsPart)}) && a.parts == 2, why);
+    check("a root that cannot be read is a failure", (kept = Kept(), !load(-1, {of(bad, kVsRoot), of(receiver, kVsPart)})) && why == "wrong checksum", why);
+    VsPiece moved = of(sight, kVsPart);
+    moved.key ^= 1;
+    check("another model at that place is not shown", load(-1, {of(root, kVsRoot), of(receiver, kVsPart), moved}) && a.parts == 2, why);
+    check("no pieces and no number in the index", !load(-1, {}) && !load(99, {of(sight, kVsBody)}) && why == "not in the index", why);
+    check("a vehicle with a part and its own wheels", load(0, {of(sight, kVsBody)}) && a.wheels == 4 && a.parts == 1, why);
+    check("with others", load(0, {of(tyre, kVsRim), of(rim, kVsTyre)}) && a.wheels == 4 && a.parts == 0, why);
+    int wrong = 0, whole = 0;
+    for (int n = 1; n < 160; ++n) {  // cut off anywhere: no reason, and nothing half stays behind
+        Kept fresh;
+        std::atomic<int> count{0};
+        const std::vector<VsPiece> pieces{of(root, kVsRoot), of(receiver, kVsPart), of(sight, kVsPart)};
+        const bool good = loadPieces(archives, index, -1, pieces, fresh, g_crew, a, [&] { return ++count >= n; }, why);
+        whole += good;
+        wrong += good ? a.parts != 3 : !why.empty();
+        wrong += !loadPieces(archives, index, -1, pieces, fresh, g_crew, a, kNever, why) || a.parts != 3;
+    }
+    check("cut off and asked again it is whole", wrong == 0 && whole > 0, std::to_string(wrong) + " " + std::to_string(whole));
+
+    // what is kept: the oldest goes, what is in use stays whatever it weighs
+    Kept small;
+    const auto heavy = [] {
+        Drawable d;
+        d.geometries.resize(1);
+        d.geometries[0].index.resize(Kept::kMostKept / 4 / 3);
+        return d;
+    };
+    for (uint64_t key = 1; key <= 6; ++key) small.tidy(), small.put(key, heavy()), small.trim();
+    check("the oldest go", !small.find(1) && !small.find(4) && small.find(5) && small.find(6) && small.bytes() <= Kept::kMostKept, std::to_string(small.count()));
+    small.tidy();
+    for (uint64_t key = 11; key <= 14; ++key) small.put(key, heavy());
+    small.trim();
+    check("what is in use stays", small.count() == 4 && small.find(11) && small.find(14), std::to_string(small.count()));
 }
 
 // Work for another model has to end within 20 ms, so every step asks again and again, also behind the reading.
@@ -850,10 +972,12 @@ int main() {
     unpacking();
     geometry();
     vehicles();
+    changes();
     items();
     looks();
     pictures();
     loading();
+    loadingPieces();
     cuttingOff();
     helpers();
     helpersOnAFullComputer();

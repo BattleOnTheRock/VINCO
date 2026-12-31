@@ -46,7 +46,10 @@ struct Bytes {
     const uint8_t* buffers() const { return data.get() + system; }
 };
 
-// False: `why` says what is wrong, or stays empty when `stop` said so.
-bool readResource(const Archives& archives, const FileRow& row, Bytes& out, const Stop& stop, std::string& why);
+// The game's 64-bit key of a model's name, given in small letters; tools/make_studio_parts.py has the same.
+uint64_t keyOf(const std::string& name);
+
+// False: `why` says what is wrong, or stays empty when `stop` said so. A row without a name is held against `key` instead.
+bool readResource(const Archives& archives, const FileRow& row, Bytes& out, const Stop& stop, std::string& why, uint64_t key = 0);
 
 }  // namespace studio

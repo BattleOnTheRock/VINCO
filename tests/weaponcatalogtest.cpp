@@ -125,15 +125,28 @@ int main(int count, char** args) {
     if (count > 1) {
         std::ifstream file(args[1], std::ios::binary);
         std::string nobody;
+        std::set<std::uint32_t> pictured;
         int pictures = 0;
         for (std::string line; std::getline(file, line);) {
             const std::string start = "weapon\tnative_hash32\t";
             if (line.rfind(start, 0) != 0) continue;
             ++pictures;
             const auto type = static_cast<std::uint32_t>(std::strtoul(line.c_str() + start.size(), nullptr, 16));
+            pictured.insert(type);
             if (!types.count(type)) nobody += line + " ";
         }
         check("every picture of a weapon belongs to a weapon of the list", pictures >= 70 && nobody.empty(), std::to_string(pictures) + " " + nobody);
+        if (count > 2) {  // the gun shop sells by the number of the item (menu/library_pictures.inc goes from it to the type)
+            std::ifstream shop(args[2], std::ios::binary);
+            std::string bare;
+            int guns = 0;
+            for (std::string line; std::getline(shop, line);) {
+                if (line.rfind("0x", 0) != 0 || line.rfind("0xACBF3E81", 0) == 0 || line.rfind("0x1CDD313E", 0) == 0) continue;  // Hillinger M306 and Heathen
+                ++guns;
+                if (!pictured.count(vhweapons::typeOf(static_cast<std::uint32_t>(std::strtoul(line.c_str(), nullptr, 16))))) bare += line + " ";
+            }
+            check("every gun of the shop has a picture, but for the two nobody has one of", guns >= 30 && bare.empty(), std::to_string(guns) + " " + bare);
+        }
     }
     return vtest::finish("weaponcatalogtest");
 }

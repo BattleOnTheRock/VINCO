@@ -9,8 +9,12 @@
 #include "../menu/file_core.h"
 #include "../menu/hud_scene.h"
 #include "../menu/key_names.h"
+#include "../menu/last_run.h"
 #include "../menu/lua/inside.h"
 #include "../menu/mod_index.h"
+#include "../menu/mod_links_view.h"
+#include "../menu/mod_foreign.h"
+#include "../menu/mod_profiles.h"
 #include "../menu/mod_text.h"
 #include "../menu/page_rows.h"
 
@@ -25,6 +29,7 @@
 
 #include "support/check.h"
 #include "support/fake_game.h"
+#include "support/own_mods.h"
 #include "support/temp_folder.h"
 
 namespace {
@@ -62,6 +67,9 @@ void replacePageItems(int page, std::vector<MenuRow> items) {
     g_gone.push_back(std::move(rows));
     rows = std::move(items);
 }
+namespace vhsaves { bool rowMay(const MenuRow& row, std::string* why) { return row.caption != "In the save" || (*why = "protected", false); } }  // save_pages.inc
+namespace vhupdate { bool g_atStart = false, g_beta = false; }
+bool asksForUpdates(const MenuRow& row) { return row.onOff.at == &vhupdate::g_atStart || row.onOff.at == &vhupdate::g_beta || row.caption.rfind("Check for updates now", 0) == 0; }  // as in menu.cpp
 #include "../menu/lua/menu_rows.inc"
 
 // ---- The host over it -------------------------------------------------------------------------------------------------------
@@ -94,10 +102,43 @@ void writeLuaChoices() { ++g_written; }
 size_t g_luaMod = 0, g_luaPage = 0;
 void rebuildLuaPage() {}
 void rebuildLuaModsPage();
+#include "../menu/kept_file.h"
+bool g_luaReload = false;
+#include "../menu/lua/mod_start.inc"
 #include "../menu/lua/mod_switch.inc"
 namespace vhmodlib {  // the sets of the mod library
 bool g_ixDirty = false;
 #include "../menu/lua/mod_set.inc"
+// and what belongs together: the real mod_links_page.inc over an index made here
+struct { std::vector<vhmods::Entry> entries; } g_ix;
+vhmods::Library g_lib;
+enum { C_LINKS = 1 };
+size_t modOfFolder(const std::string& folder) { return modNumber(folder); }
+std::string readSmall(const std::filesystem::path& path, size_t = 0) { std::ifstream in(path, std::ios::binary); return {std::istreambuf_iterator<char>(in), {}}; }
+void switchMod(size_t i, bool want) { switchLuaMod(i, want); }
+bool mayChangeLibrary() { return true; }
+int g_librarySaved = 0;
+bool saveLibrary() { return ++g_librarySaved, true; }
+struct LinkHit { int what, index; };
+std::vector<LinkHit> g_linkHits;
+void hit(const vhlinks::Rect&, int, int index) { g_linkHits.push_back({index / 256, index % 256}); }
+void ensureIndex() {
+    g_ix.entries.clear();
+    for (const auto& m : g_lua.mods()) {
+        vhmods::Entry e;
+        e.key = e.folder = e.name = m->folder, e.on = m->on;
+        g_ix.entries.push_back(e);
+        if (m->folder != "better-life") continue;
+        for (const char* name : {"First part", "Second part", "Third part"}) {
+            vhmods::Entry p;
+            size_t at = 0;
+            const lh::Item* const it = partRowOf(*m, name, &at);
+            p.folder = m->folder, p.name = name, p.part = true, p.on = it && *it->on;
+            g_ix.entries.push_back(p);
+        }
+    }
+}
+#include "../menu/lua/mod_links_page.inc"
 }  // namespace vhmodlib
 
 // A switch for each mod, a choice of one, and the cards that use them: as rebuildLuaModsPage and rebuildBuiltinModsPage build them.
@@ -152,6 +193,7 @@ void buildView() {
         i.oneOf.then = [](int) { g_less = 7, rowOf(VIEW_P, "Fewer")->oneOf.texts = {"A", "B"}; };
     });
     add("Danger", [](MenuRow& i) { i.onOff.at = &g_clock, i.held.reach = "much"; });
+    add("In the save", [](MenuRow& i) { i.onOff.at = &g_clock; });
     add("Asks", [](MenuRow& i) { i.button.run = [] {}, i.held.question = "Sure?"; });
     add("Off", [](MenuRow& i) { i.button.run = [] {}, i.held.locked = true; });
     add("[Lab] Try", [](MenuRow& i) { i.onOff.at = &g_clock, i.held.lab = true, i.held.locked = true; });
@@ -511,9 +553,247 @@ void heldFiles() {
     useSet({{"dog", true}});
     check("a set leaves one that runs alone", said() == "Set \"Quiet\": 0 mods switched" && on("dog"));
     useSet({});
-    is("a set: none was chosen", said(), "Choose a set on MODS > Library > Sets first");
+    is("a set: none was chosen", said(), "Choose a set on MODS > Library > Profiles first");
+}
+
+// ---- A profile: mods, parts and settings in one step, and one step back ----------------------------------------------------------
+void profiles() {
+    using namespace vhmodlib;
+    const auto put = [](const char* name, const std::string& code, const char* more) { g_folder.put(std::string("profiles/") + name + "/main.lua", code), g_folder.put(std::string("profiles/") + name + "/manifest.ini", more); };
+    put("card", "cfg = vh.settings{{id = 'size', label = 'Size', min = 1, max = 9}, {id = 'k', label = 'Key', type = 'key', default = 'F7'}, changed = function(id, v) vh.log('card', id, v) end}", "name = Card\ndefault = off\n");
+    put("row", "local p = vh.page('Row') p:toggle('Loud', false, function(v) vh.log('loud', v) end) p:toggle('On duty', false, function(v) vh.log('duty', v) end) p:no_profile()", "name = Row\n");
+    put("set", "vh.bundle{{id = 'a', name = 'First part', on = true}, {id = 'b', name = 'Second part'}}", "name = Set\n");
+    put("late", "vh.page('Late'):toggle('Flag', false, function(v) vh.log('flag', v) end)", "name = Late\nrequires = card\n");
+    put("far", "vh.log('far')", "name = Far\n");
+    for (const char* id : {"a", "b"}) g_folder.put(std::string("profiles/set/parts/") + id + "/main.lua", "vh.log(vh.part.id, 'here')");
+    g_lua.setChoices({}), g_lua.loadAll((g_folder.path() / "profiles").wstring()), nextTick(), said();
+    const auto on = [](const char* folder) { return g_lua.mods()[modNumber(folder)]->on; };
+    check("before: what the manifests say", !on("card") && on("row") && on("set") && !on("late") && on("far"));
+
+    vhmods::Profile p;
+    p.name = "Mine", p.restOff = true;
+    p.mods["card"].on = true, p.mods["card"].hasSettings = true, p.mods["card"].settings = "{\"size\":4}";
+    p.mods["row"].on = true, p.mods["row"].rows = {{"Row", "Loud", "on"}, {"Row", "On duty", "on"}, {"Row", "Gone", "on"}};
+    p.mods["set"].on = true, p.mods["set"].parts = {{"First part", false}, {"Second part", true}};
+    p.mods["late"].on = true, p.mods["late"].rows = {{"Late", "Flag", "on"}};
+    p.mods["nobody"].on = true;
+    std::string why;
+    vhmods::Profile read;
+    check("a profile: written and read back", vhmods::parseProfile(vhmods::writeProfile(p), &read, &why) && read.mods.size() == 5 && read.mods["set"].parts["Second part"], why);
+    g_game.lines.clear();
+    g_pendingProfile = read, applyPendingProfile(), nextTick();
+    is("a profile: said in one line", said(), "Profile \"Mine\": 2 mods switched, 4 settings changed. 2 settings are not in this version of the mods");
+    check("a profile: its mods run, one it does not name does not", on("card") && on("row") && on("set") && on("late") && !on("far"));
+    check("a profile: settings, rows and parts", g_lua.settings(modNumber("card")).find("\"size\":4") != std::string::npos && g_game.wasLogged("loud\ttrue") && g_game.wasLogged("b\there") && g_game.wasLogged("flag\ttrue") &&
+                                                      !g_game.wasLogged("duty") && !g_game.wasLogged("a\there"));
+    check("a profile: the key of the mod is its own still", g_lua.hotkey(VK_F7) || g_lua.mods()[modNumber("card")]->pages[0].rows[1].vk == VK_F7);
+    int missing = 0;
+    check("a profile: used again it changes nothing", vhmods::changesOf(read, profileOfNow(true), &missing).empty() && missing == 1);
+
+    g_game.lines.clear();
+    undoProfile(), nextTick();
+    is("one step back: said", said(), "Your mods are as they were before \"Mine\"");
+    check("one step back: everything as before", !on("card") && on("row") && on("set") && !on("late") && on("far") && g_game.wasLogged("loud\tfalse") && g_game.wasLogged("a\there"));
+    g_profileBefore = {}, g_profileBeforeRead = false;  // the game was started again meanwhile
+    check("one step back is known after a restart", canUndoProfile() && g_profileBefore.name == "Mine");
+    undoProfile(), nextTick(), said();
+    check("and forward again", on("card") && on("late") && !on("far") && g_lua.settings(modNumber("card")).find("\"size\":4") != std::string::npos);
+
+    // A mod that cannot start at once gets the rest when it does.
+    p = {}, p.name = "Late", p.mods["card"].on = false, p.mods["row"].on = false;
+    g_pendingProfile = p, applyPendingProfile(), nextTick(), said();
+    p.mods["row"].on = true, p.mods["row"].rows = {{"Row", "Loud", "off"}};
+    byHand("Row", true), nextTick(), said();
+    {
+        const Holder other("profiles/row/main.lua");
+        byHand("Row", false), nextTick();
+        g_game.lines.clear();
+        g_pendingProfile = p, applyPendingProfile(), tickProfileRest();
+        check("a held mod: it waits, and its settings with it", !on("row") && g_profileRest.size() == 1);
+    }
+    tryAgain(), tickProfileRest();
+    check("a held mod: set once it runs", on("row") && g_profileRest.empty());
+    said();
+    applyPendingProfile();
+    is("no profile was chosen", said(), "Choose a profile on MODS > Library > Profiles first");
+    // the order of loading is a part of it when it says so, and one step back brings it back as well
+    {
+        const auto folders = [] {
+            std::string out;
+            for (const auto& m : g_lua.mods()) out += m->folder + " ";
+            return out;
+        };
+        const auto loadAgain = [&] { g_luaReload = false, orderForLoading(), g_lua.loadAll((g_folder.path() / "profiles").wstring()), nextTick(), tickProfileRest(), said(); };
+        loadAgain();
+        const std::string normal = folders();
+        vhmods::Profile o = profileOfNow(false);
+        check("the order: no file, the normal one", o.hasOrder && o.order.empty() && !g_luaReload && loadedInOrder(orderables(), vhmods::arrange(orderables(), orderNow())));
+        o.name = "Ordered", o.order = {"set", "row"};
+        g_pendingProfile = o, applyPendingProfile();
+        check("the order: a profile brings its own, and the mods are loaded again", g_luaReload && orderNow() == o.order && said().find("The mods are loaded again in its order") != std::string::npos);
+        check("the order: until then it says so", !loadedInOrder(orderables(), vhmods::arrange(orderables(), orderNow())));
+        const size_t rest = g_profileRest.size();
+        tickProfileRest();
+        check("the order: parts and rows wait for the loading", rest > 0 && g_profileRest.size() == rest);
+        loadAgain();
+        check("the order: loaded like it", folders().rfind("set row ", 0) == 0 && !g_profileRest.count("set") && !g_profileRest.count("row") && loadedInOrder(orderables(), vhmods::arrange(orderables(), orderNow())), folders());
+        check("the order: nothing else is another one now", vhmods::changesOf(o, profileOfNow(true)).empty());
+        undoProfile();
+        check("the order: one step back", g_luaReload && orderNow().empty());
+        loadAgain();
+        check("the order: the normal one again", folders() == normal, folders());
+        g_folder.put("VINCO_ModOrder.txt", "set\r\nSET\r\n\x01\r\nnobody\r\n");  // by hand
+        loadAgain();
+        check("the order: what somebody writes by hand counts at the next loading", folders().rfind("set ", 0) == 0, folders());
+        {
+            const Holder other("VINCO_ModOrder.txt");
+            check("the order: a held file is left alone", !setPlayerOrder({"row"}) && orderNow().front() == "set");
+            said(), loadAgain();
+            check("the order: held at a loading, the known one stays", folders().rfind("set ", 0) == 0);
+        }
+        g_folder.put("VINCO_ModOrder.txt", std::string(700 * 1024, 'x'));
+        loadAgain();
+        check("the order: a file that is no list is left alone", g_orderFile.unread && !setPlayerOrder({}));
+        said();
+        g_folder.put("VINCO_ModOrder.txt", "");
+        loadAgain();
+        check("the order: an empty file is the normal order", folders() == normal);
+    }
+}
+
+// ---- What belongs together: the question before a switch, and what an answer does -------------------------------------------------------
+void linked() {
+    using namespace vhmodlib;
+    const auto put = [](const char* name, const std::string& code, const char* more) { g_folder.put(std::string("linked/") + name + "/main.lua", code), g_folder.put(std::string("linked/") + name + "/manifest.ini", more); };
+    put("better-life", "vh.bundle{\n  {id = \"a\", name = \"First part\", on = true},\n  {id = \"b\", name = \"Second part\", on = true},\n  {id = \"c\", name = \"Third part\"},\n}", "name = Better Life\n");
+    for (const char* id : {"a", "b", "c"}) g_folder.put(std::string("linked/better-life/parts/") + id + "/main.lua", "vh.log(vh.part.id)");
+    put("job", "vh.log('job')", "name = Job\n");
+    put("far", "vh.log('far')", "name = Far\ndefault = off\n");
+    g_folder.put("linked/better-life/links.txt", "b | needs | a | No second.\njob | better | a | More work.\nc | needs | far | No third.\na | better | gone | Nothing.\n");
+    g_lua.setChoices({}), g_lua.loadAll((g_folder.path() / "linked").wstring()), nextTick(), said();
+    const auto look = [] { ensureIndex(), readLinks(); };
+    const auto state = [&look](const char* id) { look(); return linkIs(id).state; };
+    check("linked: a part and a mod are found", state("a") == vhlinks::ON && state("c") == vhlinks::OFF && state("job") == vhlinks::ON && state("far") == vhlinks::OFF && state("gone") == vhlinks::MISSING);
+    is("linked: one that is not here has a name all the same", linkIs("gone-away").name, "Gone away");
+
+    const size_t life = modNumber("better-life");
+    check("linked: the first part goes off: the question comes", partAsksFirst(life, "First part", false) && g_linkAsk.q.open && g_linkAsk.q.hard.size() == 1 && g_linkAsk.q.soft.size() == 1 && g_linkAsk.focus == 0);
+    check("linked: until an answer nothing is switched", state("a") == vhlinks::ON && state("b") == vhlinks::ON);
+    check("linked: Esc", linkBack() && !g_linkAsk.q.open && !linkBack() && state("a") == vhlinks::ON);
+    partAsksFirst(life, "First part", false), linkClick(vhlinks::H_BLOCK * 256);
+    check("linked: a click beside it does nothing", g_linkAsk.q.open);
+    linkClick(vhlinks::H_KEEP * 256), nextTick();
+    check("linked: keep it", !g_linkAsk.q.open && state("a") == vhlinks::ON);
+    partAsksFirst(life, "First part", false), linkClick(vhlinks::H_ONLY * 256), nextTick();
+    check("linked: only this one", state("a") == vhlinks::OFF && state("b") == vhlinks::ON);
+    check("linked: the check says what runs without what it needs", linksLacking().size() == 1 && linksLacking()[0].second == "First part");
+    linkCard("b"), linkClick(vhlinks::H_ALL * 256), nextTick();
+    check("linked: switched on from the card", state("a") == vhlinks::ON && said() == "1 switched on" && linksLacking().empty());
+    partAsksFirst(life, "First part", false), linkKeys(1, false), linkKeys(1, false), linkKeys(1, false);
+    check("linked: the keys stop at the last button", g_linkAsk.focus == 2);
+    linkKeys(0, true), nextTick();
+    check("linked: those too", state("a") == vhlinks::OFF && state("b") == vhlinks::OFF && state("job") == vhlinks::ON);
+    check("linked: without the question, no key is taken", !linkKeys(1, true));
+
+    check("linked: the third part needs a mod that is off", partAsksFirst(life, "Third part", true) && g_linkAsk.q.on && g_linkAsk.focus == 2);
+    linkKeys(0, true), nextTick();
+    check("linked: both run", state("c") == vhlinks::ON && state("far") == vhlinks::ON && on("far"));
+    check("linked: that mod goes off: the part would stop", asksFirst("far", false) && g_linkAsk.q.hard.size() == 1);
+    linkKeys(1, false), linkKeys(1, false), linkKeys(0, true), nextTick();
+    check("linked: both are off", state("c") == vhlinks::OFF && state("far") == vhlinks::OFF);
+
+    switchLinked({{"a", true}}), nextTick();
+    check("linked: only something less for the job: asked", asksFirst("a", false));
+    linkClick(vhlinks::H_QUIET * 256), linkBack();
+    check("linked: unless the player wants no such question", g_lib.onlyStops && g_librarySaved == 1 && !asksFirst("a", false) && vhmods::parseLibrary(vhmods::writeLibrary(g_lib)).onlyStops);
+
+    switchMod(life, false), nextTick(), look();
+    check("linked: the bundle is off, and so are its parts", state("a") == vhlinks::OFF);
+    switchLinked({{"c", true}, {"far", true}}), nextTick(), tickProfileRest(), nextTick();
+    check("linked: a part of a bundle that was off", state("c") == vhlinks::ON && state("far") == vhlinks::ON && state("b") == vhlinks::OFF);
+    linkCard("c"), g_linkHits.clear();
+    g_folder.put("linked/better-life/links.txt", "\xFF|||\n"), g_links = {}, look();
+    check("linked: a broken file is no link at all", g_links.book.all.empty() && !partAsksFirst(life, "First part", false) && linkCard("a").rows().empty());
+}
+
+// ---- The start of the mods: the answers of the player, and the safe start -----------------------------------------------------------
+void safeStarts() {
+    g_folder.put("starts/far/main.lua", "vh.log('far', vh.allowed('cash'))"), g_folder.put("starts/far/manifest.ini", "name = Far\npermissions = cash\n");
+    g_folder.put("starts/taxi/main.lua", "vh.log('own')"), g_folder.put("starts/taxi/manifest.ini", "name = Taxi\nauthor = VINC\xC3\x98\n");
+    const vtest::OwnModsAsNow own((g_folder.path() / "starts").wstring(), {"taxi"});  // ours by its files, not by its name (menu/mod_grants.h)
+    const auto start = [] {  // the game starts: nothing is left of the session before
+        g_modSaidFile = {}, g_modSaidDue = false, g_luaReload = false;
+        g_modStart.until = 0, g_modStart = ModStart{};
+        g_lua.setChoices({});
+        beforeModsStart(), g_lua.loadAll((g_folder.path() / "starts").wstring()), afterModsStart(true), nextTick(), tickModStart();
+    };
+    const auto runs = [](const char* folder) { return g_lua.mods()[modNumber(folder)]->on; };
+    start(), said();
+    check("the first start", runs("far") && runs("taxi") && g_folder.read("VINCO_ModStart.ini").find("failed=1") != std::string::npos);
+    g_lua.decide(modNumber("far"), {"cash"}), tickModStart();
+    check("an answer is written at once", g_folder.read("VINCO_ModPermissions.ini").find("|cash|1") != std::string::npos, g_folder.read("VINCO_ModPermissions.ini"));
+    g_game.lines.clear(), start();
+    check("after one crash the mods start, with the answers", runs("far") && g_game.wasLogged("far\tfalse") && g_folder.read("VINCO_ModStart.ini").find("failed=2") != std::string::npos);
+    said(), start();
+    check("after the second one mods from others stay off", !runs("far") && runs("taxi") && g_lua.mods()[modNumber("far")]->waits == lh::Mod::FOR_SAFETY && !g_lua.mods()[modNumber("far")]->switchedOff);
+    is("and the player hears why", said(), "The game ended twice right after mods from others had started. They stay off this time: MODS > Library starts them");
+    check("the count begins anew", g_folder.read("VINCO_ModStart.ini").find("failed=0") != std::string::npos);
+    endSafeStart();
+    check("the player starts them", g_luaReload);
+    g_lua.loadAll((g_folder.path() / "starts").wstring()), afterModsStart(false);
+    check("they run", runs("far") && g_folder.read("VINCO_ModStart.ini").find("failed=1") != std::string::npos);
+    g_modStart.until = GetTickCount64(), tickModStart();
+    check("a minute later the start was a good one", g_folder.read("VINCO_ModStart.ini").find("failed=0") != std::string::npos);
+    g_keyDown = VK_BACK, start(), g_keyDown = 0;
+    is("the key held: a safe start as well", said(), "Safe start: mods from others stay off this time. MODS > Library starts them");
+    check("the key held: only for this time", !runs("far") && (start(), runs("far")));
+    // one of ours with a changed file: the log names the mod and the file, and in a safe start it stays off like a mod from others
+    const auto logged = [](const char* text) { return std::any_of(g_logged.begin(), g_logged.end(), [text](const std::string& line) { return line.find(text) != std::string::npos; }); };
+    check("ours as it came: the log has nothing to say", !logged("is not the version that came with VINCO") && logged("1 mods came with this build, known by their files"));
+    g_folder.put("starts/taxi/main.lua", "vh.log('not ours any more')"), g_logged.clear(), start();
+    check("a changed file: it is a mod from outside now, and the log says which file", g_lua.mods()[modNumber("taxi")]->outside && logged("Lua mod taxi is not the version that came with VINCO (main.lua was changed): it is asked about like a mod from others"));
+    g_keyDown = VK_BACK, start(), g_keyDown = 0;
+    check("... and a safe start keeps it off", !runs("taxi") && g_lua.mods()[modNumber("taxi")]->waits == lh::Mod::FOR_SAFETY);
+    g_folder.put("starts/taxi/main.lua", "vh.log('own')"), g_logged.clear(), g_keyDown = VK_BACK, start(), g_keyDown = 0;
+    check("whole again: ours again, also in a safe start", runs("taxi") && !g_lua.mods()[modNumber("taxi")]->outside && !logged("is not the version"));
+    // "Without mods this time" on the launch screen: ours stay off as well, no switch is changed, and one button brings them all
+    said(), vhlastrun::g_withoutMods = true, start(), vhlastrun::g_withoutMods = false;
+    const auto rests = [](const char* folder) { const lh::Mod& m = *g_lua.mods()[modNumber(folder)]; return !m.on && m.waits == lh::Mod::FOR_SAFETY && !m.switchedOff; };
+    is("without mods: the player hears it", said(), "This start is without mods, as you chose. MODS > Library starts them");
+    check("without mods: nobody runs, ours neither, and all stay switched on", rests("far") && rests("taxi"));
+    check("without mods: such a start is none that failed", g_folder.read("VINCO_ModStart.ini").find("failed=0") != std::string::npos);
+    endSafeStart(), g_lua.loadAll((g_folder.path() / "starts").wstring()), afterModsStart(false);
+    check("without mods: the button starts all of them", runs("far") && runs("taxi"));
+    start();
+    check("without mods: only for that one start", runs("far") && runs("taxi"));
+    g_lua.askForOutside({}), g_modStart.good();
 }
 }  // namespace
+
+// The menu asks GitHub only when the player says so: no mod does it for them.
+void updates() {
+    auto& rows = g_book.sheets[VIEW_P].rows;
+    auto& tab = g_book.sheets[VIEW_TAB_P].rows;  // it shows the rows of the page
+    const size_t before = rows.size(), shownBefore = tab.size();
+    static int asked = 0;
+    MenuRow one;
+    one.caption = "Check for updates at start", one.onOff.at = &vhupdate::g_atStart, rows.push_back(one);
+    one.caption = "Beta channel (pre-releases)", one.onOff.at = &vhupdate::g_beta, rows.push_back(one);
+    MenuRow now;
+    now.caption = "Check for updates now", now.button.run = [] { ++asked; }, rows.push_back(now);
+    for (size_t k = before; k < rows.size(); ++k) {
+        MenuRow& shown = tab.emplace_back();
+        shown.caption = rows[k].caption, shown.stands.page = VIEW_P, shown.stands.caption = rows[k].caption;
+    }
+    for (const char* row : {"Check for updates at start", "Beta channel (pre-releases)", "Check for updates now"}) {
+        int state = 0;
+        std::string why;
+        const bool set = vhlua::useRow("View", row, 1, 1, &state, &why), used = vhlua::useRow("View", row, 0, 0, &state, &why);
+        check(std::string("a mod may not: ") + row, !set && !used && why.find("player's own") != std::string::npos, why);
+    }
+    check("nothing was asked, nothing switched", !asked && !vhupdate::g_atStart && !vhupdate::g_beta);
+    rows.resize(before), tab.resize(shownBefore);
+}
 
 int main() {
     const auto mod = [&](const char* name, const std::string& code, const char* more = "") { putMod(std::string("rows/") + name, code, more); };
@@ -527,7 +807,7 @@ vh.hotkey('F4', function() say(vh.row('Built-in', 'Mod', 2)) say(vh.row('Built-i
 vh.hotkey('F5', function() say(vh.row('Built-in', 'Again')) say(vh.row('Built-in', 'Again  (in testing) › RUN')) end)
 vh.hotkey('F6', function() say(vh.row('View', 'Stubborn', true)) say(vh.row('View', 'Fewer', 3)) end)
 vh.hotkey('F7', function() say(vh.row('View', 'Clock')) say(vh.row('View', 'Units', 3)) say(vh.row('View', 'Units')) say(vh.row_state('View', 'Units')) end)
-vh.hotkey('F8', function() for _, r in ipairs({'Danger', 'Asks', 'Off', 'Try', 'Nothing', 'Unknown'}) do say(vh.row('View', r)) end say(vh.row('Views', 'Clock')) end)
+vh.hotkey('F8', function() for _, r in ipairs({'Danger', 'In the save', 'Asks', 'Off', 'Try', 'Nothing', 'Unknown'}) do say(vh.row('View', r)) end say(vh.row('Views', 'Clock')) end)
 vh.hotkey('F9', function() say(vh.row('Built-in', 'user', false)) say(vh.row_state('Built-in', 'user')) end)
 vh.on_stop(function() vh.log('stopped') end)
 )");
@@ -557,14 +837,18 @@ vh.on_stop(function() vh.log('stopped') end)
     is("a row that refuses says what stands there; a list that became shorter ends at its end", key(VK_F6), "user: true false; user: true 2");
     is("rows that change nothing else", key(VK_F7), "user: true true; user: true 3; user: true 1; user: true 1");
     is("rows a mod must not use, or that are not there", key(VK_F8),
-       "user: nil risky or confirmed rows can only be used in the menu; user: nil risky or confirmed rows can only be used in the menu; user: nil the row is not available; "
+       "user: nil risky or confirmed rows can only be used in the menu; user: nil protected; user: nil risky or confirmed rows can only be used in the menu; user: nil the row is not available; "
        "user: nil a Lab row: SETTINGS > Labs > Experimental features is OFF; user: nil the row has nothing to run; user: nil no row \"Unknown\" in the tab \"View\"; "
        "user: nil no row \"Clock\" in the tab \"Views\"");
 
+    updates();
     is("a mod switches itself off: it hears so, ends its function, and stops", key(VK_F9), "user: true false; user: true false; user: stopped");
     nextTick();
     check("now it is off", !on("user") && on("pet") && !g_luaSwitch["user"] && key(VK_F1).empty());
     firstGuides();
     heldFiles();
+    profiles();
+    linked();
+    safeStarts();
     return vtest::finish("luarowstest");
 }

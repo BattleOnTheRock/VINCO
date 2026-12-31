@@ -3,14 +3,18 @@
 -- The game's phone itself is left alone: the menu shows its apps over the glass only while the phone is out (vh.phone_app).
 -- This part knows nobody. Other mods talk to it with events:
 --   a letter     vh.emit("mail", {sender = "Bank", subject = "...", text = "...", app = "economy.bank", path = "bills"})
+--                with from = ID, id = "..." and replies = {{id = "yes", text = "I will come"}, ... up to three} it can be answered: "mail_reply"
+--                {from, id, reply}, once. A letter thrown away or never answered sends nothing
 --   contacts     on "contacts_ask" answer vh.emit("contacts", {from = ID, list = {{id = "...", name = "...", sub = "...",
 --                acts = {{act = "...", text = "...", right = "$50", confirm = "...?", why = "Not now"}}}}}); a choice comes back as
 --                "contact_call" {from = ID, id = "...", act = "..."}
 --   a site       on "web_ask" answer vh.emit("web_site", {from = ID, id = "...", name = "...", about = "...", items = {...}}) with the
---                items of a phone page (kind, text, sub, right, confirm, why, act); a choice comes back as "web_do" {from, id, act}
+--                items of a phone page (kind, text, sub, right, confirm, why, act); a choice comes back as "web_do" {from, id, act}.
+--                picture = the name or the key of a model, or the hash of a thing, on a row, a step or a card, and the kind "photo" for a
+--                large one; the same in documents and for what a contact can do
 --   documents    on "docs_ask" answer vh.emit("docs", {from = ID, list = {{id = "...", name = "...", group = "Money", sub = "...", tone = "good",
 --                items = {...}, app = "economy.bank", path = "loan"}}}); an empty list when there are none any more. Items as for a site, and
---                also kind "card" (with fields) and "button". A choice comes back as "doc_do" {from, id, act}. A letter leads to one with
+--                also kind "card" (with fields, and face = true for a licence with a place for a face) and "button". A choice comes back as "doc_do" {from, id, act}. A letter leads to one with
 --                app = "phone.docs", path = "d:" .. from .. "|" .. id. Groups: Home, Money, Insurance, Vehicles, Health, Work, or your own
 --   more pages   a site may have some: pages = {prices = {...items...}}, and an item with open = "prices" leads there. An item of the kind
 --                "step" with an act comes back with dir = -1 or 1. A contact may have say = "what they say when they pick up"
@@ -30,6 +34,14 @@ local M                                            -- more.lua; without it the B
 local compile = load                               -- "load" is somebody else below
 
 local function text(v, most) return type(v) == "string" and v ~= "" and v:sub(1, most) or type(v) == "number" and tostring(v) or nil end
+local function picture(v)                         -- a model or a thing of the menu's libraries, as vh.phone_app takes it
+  return math.type(v) == "integer" and v ~= 0 and v or type(v) == "string" and #v <= 60 and text(v, 60) or nil
+end
+local function replies(v)                         -- up to three answers to a letter
+  local out = {}
+  for _, r in ipairs(type(v) == "table" and v or {}) do if type(r) == "table" and text(r.id, 40) and text(r.text, 70) and #out < 3 then out[#out + 1] = {id = text(r.id, 40), text = text(r.text, 70)} end end
+  return #out > 0 and out or nil
+end
 local function unread() local c = 0; for _, m in ipairs(mails) do if not m.read then c = c + 1 end end return c end
 local function sign() vh.phone_badge("mail", unread()) end
 local function save() if who then vh.store.set("mail_" .. who, mails) end; sign() end
@@ -44,15 +56,16 @@ local function load()                             -- each character has letters 
   for _, m in ipairs(type(s) == "table" and s or {}) do
     if type(m) == "table" and text(m.subject, 70) and #mails < KEEP then
       last = last + 1
-      mails[#mails + 1] = {no = last, sender = text(m.sender, 40) or "Somebody", subject = text(m.subject, 70), text = text(m.text, 500) or "", app = text(m.app, 40), path = text(m.path, 60), read = m.read == true, at = text(m.at, 20)}
+      mails[#mails + 1] = {no = last, sender = text(m.sender, 40) or "Somebody", subject = text(m.subject, 70), text = text(m.text, 500) or "", app = text(m.app, 40), path = text(m.path, 60), read = m.read == true, at = text(m.at, 20),
+        from = text(m.from, 40), id = text(m.id, 60), replies = replies(m.replies), said = text(m.said, 70), part = m.part == true or nil}
     end
   end
   sign()
 end
-local function ask(what, event, value)
+local function ask(what, event, value, every)    -- every: ms until the next question, when it is not the usual three seconds
   local now = vh.ticks()
   if now < nextAsk[what] then return end
-  nextAsk[what] = now + ASK
+  nextAsk[what] = now + (every or ASK)
   vh.emit(event, value or {})
 end
 local function fresh(list) for k, v in pairs(list) do if vh.ticks() - v.at > OLD then list[k] = nil end end return list end
@@ -65,11 +78,13 @@ vh.on("mail", function(_, v)
   if not who then return end
   last = last + 1
   local m = {no = last, sender = text(v.sender, 40) or "Somebody", subject = text(v.subject, 70):gsub("^%l", string.upper), text = text(v.text, 500) or "", app = text(v.app, 40), path = text(v.path, 60), read = false,
+             from = text(v.from, 40), id = text(v.id, 60), replies = text(v.from, 40) and text(v.id, 60) and replies(v.replies) or nil,
              at = string.format("%02d:%02d", n("CLOCK::GET_CLOCK_HOURS") or 0, n("CLOCK::GET_CLOCK_MINUTES") or 0)}
+  m.part = m.from and M and M.runs(m.from) or nil      -- a part of Better Life that runs: when it is off later, nobody reads an answer
   table.insert(mails, 1, m)
   while #mails > KEEP do table.remove(mails) end
   save()
-  if cfg.tell then vh.note{kind = "info", title = "Mail", text = m.sender .. ": " .. m.subject} end
+  if cfg.tell and not (M and M.story()) then vh.note{kind = "info", title = "Mail", text = m.sender .. ": " .. m.subject} end      -- in a mission the number on the app says it
 end)
 vh.on("player_spawned", load)                     -- another character: the number on the app is theirs
 local function mailView(path)
@@ -81,6 +96,18 @@ local function mailView(path)
     if not m then return {title = "Mail", {kind = "text", text = "This letter is gone."}} end
     if not m.read then m.read = true; save() end
     local p = {title = m.sender, {kind = "section", text = m.subject}, {kind = "text", text = m.text ~= "" and m.text or m.subject}}
+    if m.said then p[#p + 1] = {kind = "section", text = "You wrote back"}; p[#p + 1] = {kind = "text", text = m.said}
+    elseif m.replies then
+      p[#p + 1] = {kind = "section", text = "Write back"}
+      local off = M and M.rests(m.part, m.from) and "Nobody reads it now: that part is switched off" or nil      -- an answer nobody hears would be lost
+      for _, r in ipairs(m.replies) do p[#p + 1] = {text = r.text, why = off, on = function()
+        if m.said or M and M.rests(m.part, m.from) then return end
+        m.said, m.replies = r.text, nil
+        save()
+        vh.log("phone: letter answered, " .. m.from .. " " .. r.id)
+        vh.emit("mail_reply", {from = m.from, id = m.id, reply = r.id})
+      end} end
+    end
     if m.app then p[#p + 1] = {kind = "button", text = "Open the app", on = function() if not vh.phone_open(m.app, m.path) then vh.notify("Mail: this app is not there now") end end} end
     p[#p + 1] = {text = "Delete this letter", danger = true, confirm = "Delete this letter?", on = function()
       for k, x in ipairs(mails) do if x == m then table.remove(mails, k) break end end
@@ -89,8 +116,13 @@ local function mailView(path)
     end}
     return p
   end
-  local p = {title = "Mail"}
-  for _, m in ipairs(mails) do p[#p + 1] = {text = m.sender, sub = m.subject, right = m.read and (m.at or "") or "new", tone = not m.read and "good" or "quiet", open = "letter:" .. m.no} end
+  local answer = path == "answer"                 -- only those that wait for an answer
+  local p = {title = answer and "To answer" or "Mail"}
+  for _, m in ipairs(mails) do if not answer or m.replies and not m.said then p[#p + 1] = {text = m.sender, sub = m.subject, right = m.read and (m.at or "") or "new", tone = not m.read and "good" or "quiet", open = "letter:" .. m.no} end end
+  if answer then
+    if #p == 0 then p[1] = {kind = "text", text = "No letter waits for an answer."} end
+    return p
+  end
   if #mails == 0 then return {title = "Mail", {kind = "text", text = "No letters. Bills, reminders and answers of the offices come here."}} end
   p[#p + 1] = {text = "Delete all letters", danger = true, confirm = "Delete all " .. #mails .. " letters?", on = function() mails = {}; save() end}
   return p
@@ -102,7 +134,7 @@ vh.on("contacts", function(_, v)
 end)
 local function item(a, on, base)                 -- what another mod sent, as an item of a page: only texts are taken over. base: the site it may lead within
   if type(a) ~= "table" then return nil end
-  local kind = ({head = 1, section = 1, text = 1, bar = 1, card = 1})[a.kind] and a.kind or nil
+  local kind = ({head = 1, section = 1, text = 1, bar = 1, card = 1, photo = 1, notice = 1})[a.kind] and a.kind or nil
   local name = text(a.text, kind == "text" and 500 or 70)
   if not name then return nil end
   local fields
@@ -113,9 +145,9 @@ local function item(a, on, base)                 -- what another mod sent, as an
     end
   end
   if (a.kind == "button" or a.kind == "step") and a.act ~= nil then kind = a.kind end
-  local does = not kind or kind == "button" or kind == "step"
-  return {kind = kind, fields = fields, danger = a.danger == true or nil, text = name, sub = text(a.sub, 90), right = text(a.right, 40), why = text(a.why, 80), confirm = text(a.confirm, 200), value = tonumber(a.value) or 0,
-          tone = ({good = 1, warn = 1, bad = 1, quiet = 1})[a.tone] and a.tone or nil, on = does and a.act ~= nil and on or nil, open = base and not kind and a.act == nil and text(a.open, 40) and base .. text(a.open, 40) or nil}
+  local does = not kind or kind == "button" or kind == "step" or kind == "photo"
+  return {kind = kind, picture = picture(a.picture), face = kind == "card" and a.face == true or nil, paper = kind == "card" and a.paper == true or nil, half = (not kind or kind == "button") and a.half == true or nil, fields = fields, danger = a.danger == true or nil, text = name, sub = text(a.sub, 90), right = text(a.right, 40), why = text(a.why, 80), confirm = text(a.confirm, 200), value = tonumber(a.value) or 0,
+          tone = ({good = 1, warn = 1, bad = 1, quiet = 1})[a.tone] and a.tone or nil, on = does and a.act ~= nil and on or nil, open = base and (not kind or kind == "photo") and a.act == nil and text(a.open, 40) and base .. text(a.open, 40) or nil}
 end
 local function contactView(path)
   load()
@@ -162,7 +194,12 @@ local function webView(path)
     if #p == 0 then p[1] = {kind = "text", text = "Nothing to report."} end
     return p
   end
-  ask("web", "web_ask")
+  -- The first page and a site show what the sites say now: asked every three seconds. A page of the phone's own (garage, notes, small ads)
+  -- only needs to know which sites there are: every fifteen seconds keeps them known (OLD) and spares every site its answer, City news its pages.
+  local page = path:match("^(%a+):")
+  local mine = page ~= nil and page ~= "site"
+  if not mine and nextAsk.web - vh.ticks() > ASK then nextAsk.web = 0 end      -- back from such a page: at once
+  ask("web", "web_ask", nil, mine and 15000 or nil)
   load()
   local own = M and M.view(path)
   if own then return own end
@@ -239,7 +276,7 @@ vh.phone_app{id = "docs", name = "Documents", icon = "note", colour = 0x7A6A55, 
 
 local page = vh.page("Phone apps")
 page:section("On the phone")
-page:info("Take the phone out, then press the key (ME > View > Phone apps key, K at first).")
+page:info("Tap the key (ME > View > Phone apps key, K at first): the phone comes out of your pocket with these apps.")
 page:status("Letters", function() return #mails .. (unread() > 0 and ", " .. unread() .. " new" or "") end)
 local rows = {{id = "tell", label = "Tell me about new letters", default = true}}
 if M then

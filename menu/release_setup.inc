@@ -151,8 +151,8 @@ void addSetup() {
         auto& r = g_setup;
         r.s = State{}, r.dict.clear(), r.at = Input{}, r.handed = vhiface::Interface{}, r.acts = 0;
         r.canvas = Canvas{vhlaunch::cRect, vinco::has(&VincoHook::polygon) ? vhlaunch::cPoly : nullptr, vhlaunch::cText, vhlaunch::cImage, false, nullptr, vhlaunch::blendFn()};
-        r.s.lang = std::clamp(vhlang::current().load(), 0, 2);
-        if (r.s.lang) vhlang::loadFile(vhlaunch::besideMenu(L"lang") / (std::string(vhlang::kCode[r.s.lang]) + ".txt"), r.dict);
+        r.s.lang = vhlang::current().load(), r.s.tongues = vhtongues::choicesNow();
+        vhlang::loadWords(dataFolder(), r.s.lang, r.dict);
         r.s.dict = &r.dict, r.s.version = std::string(vhcompat::kVersion).substr(0, std::string(vhcompat::kVersion).rfind('.'));
         r.s.wide = vhlaunch::windowWide();
         interfaceKeep();

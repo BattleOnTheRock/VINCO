@@ -12,7 +12,9 @@
     X(textureBitmap) X(textureUpdate) X(textureFree) X(image) X(directBegin) X(directEnd) X(textFilter) X(sharp) X(notify) \
     X(notifyPlace) X(freezeClock) X(hidePhase) X(showPhase) X(mirrorGlass) X(mirrorView) X(mirrorOff) X(startPed) X(startVehicle) \
     X(startObject) X(startGive) X(taskState) X(vehicleParts) X(addVehiclePart) X(dropVehiclePart) X(log) X(logPath) X(hookList) \
-    X(lastCrash) X(setDoing) X(watchNames) X(watchCount) X(watchStop) X(watchState) X(watchNext) X(padStick)
+    X(lastCrash) X(setDoing) X(watchNames) X(watchCount) X(watchStop) X(watchState) X(watchNext) X(padStick) \
+    X(keepPicture) X(holdPictures) X(holdLights) X(answerNative) X(limitShots) X(ownPixels) X(padFeel) \
+    X(noteStep) X(noteState) X(steps) X(padButtons) X(directStays) X(mirrorHold)
 #define LAYOUT(f) {#f, (unsigned)offsetof(VincoHook, f), (unsigned)sizeof(((VincoHook*)0)->f)},
 typedef struct Field { const char* name; unsigned at, bytes; } Field;
 
@@ -79,7 +81,11 @@ FITS(startVehicle, tasks::startVehicle); FITS(startObject, tasks::startObject); 
 FITS(taskState, tasks::state); FITS(vehicleParts, parts::list); FITS(addVehiclePart, parts::add); FITS(dropVehiclePart, parts::drop);
 FITS(log, sayText); FITS(logPath, logPath); FITS(hookList, hookList); FITS(lastCrash, lastCrash); FITS(setDoing, setDoing);
 FITS(watchNames, watchNames); FITS(watchCount, watchCount); FITS(watchStop, watchStop); FITS(watchState, watchText); FITS(watchNext, watchNext);
-FITS(padStick, padStick);
+FITS(padStick, padStick); FITS(keepPicture, overlay::keepPicture); FITS(holdPictures, onhold::hold);
+FITS(holdLights, onhold::light); FITS(answerNative, answerNative); FITS(limitShots, onhold::limitShots);
+FITS(ownPixels, ownpixels::hold); FITS(padFeel, feel::set);
+FITS(noteStep, noteStep); FITS(noteState, noteState); FITS(steps, stepList); FITS(padButtons, input::padButtons); FITS(directStays, overlay::directStays);
+FITS(mirrorHold, mirror::hold);
 
 // ---- a table that writes down who was called with what ------------------------------------------------------------------------------
 static std::string g_seen, g_all;  // the last call, and all of them
@@ -242,6 +248,9 @@ static void names() {
     NAME(getHookReport, uint32_t(char*, uint32_t), (nullptr, 0), "hookList null 0", "7");
     NAME(getLastCrashReport, uint32_t(char*, uint32_t), (g_text, 8), "lastCrash text 8", "7");
     NAME(setBreadcrumb, void(const char*), ("page"), "setDoing 'page'", "nothing");
+    NAME(noteStep, void(const char*, const char*), ("pause", nullptr), "noteStep 'pause' null", "nothing");
+    NAME(noteState, void(const char*), ("on=car"), "noteState 'on=car'", "nothing");
+    NAME(getSteps, uint32_t(char*, uint32_t), (g_text, 8), "steps text 8", "7");
     NAME(vhTraceNatives, void(const char*, char*, int), ("GET_*", g_text, 8), "watchNames 'GET_*' text 8", "nothing");
     NAME(vhTraceCount, void(int, char*, int), (10, g_text, 8), "watchCount 10 text 8", "nothing");
     NAME(vhTraceStop, void(char*, int), (g_text, -1), "watchStop text 0", "nothing");
@@ -259,7 +268,7 @@ static void names() {
     // 68 names of today; two of them went with the old way to load a plugin: scriptUnregister and scriptSetUnloadCallback.
     // Eight for drawing are in vinco::draw now (drawing()). Not in this list of calls: the 4 of a raw call (rawCalls), the 4 that wait
     // (waitingCalls), the 3 facts.
-    check("58 names are there", g_names.size() + 4 + 4 + 3 == 58, std::to_string(g_names.size()));
+    check("61 names are there", g_names.size() + 4 + 4 + 3 == 61, std::to_string(g_names.size()));
 }
 
 // ---- vinco::draw --------------------------------------------------------------------------------------------------------------------------
@@ -302,11 +311,15 @@ static void drawing() {
 
 // ---- layout ---------------------------------------------------------------------------------------------------------------------------
 static void layout() {
-    check("the whole table", sizeof(VincoHook) == 480 && borderInCSize == 480);
+    check("the whole table", sizeof(VincoHook) == 584 && borderInCSize == 584);
     check("the first function", offsetof(VincoHook, addScript) == 56);
-    check("callNative, fill, freezeClock, log, watchNext, padStick",
+    check("callNative, fill, freezeClock, log, watchNext, padStick, keepPicture, holdPictures, holdLights",
           offsetof(VincoHook, callNative) == 72 && offsetof(VincoHook, fill) == 160 && offsetof(VincoHook, freezeClock) == 280 &&
-              offsetof(VincoHook, log) == 392 && offsetof(VincoHook, watchNext) == 464 && offsetof(VincoHook, padStick) == 472);
+              offsetof(VincoHook, log) == 392 && offsetof(VincoHook, watchNext) == 464 && offsetof(VincoHook, padStick) == 472 &&
+              offsetof(VincoHook, keepPicture) == 480 && offsetof(VincoHook, holdPictures) == 488 && offsetof(VincoHook, holdLights) == 496 &&
+              offsetof(VincoHook, answerNative) == 504 && offsetof(VincoHook, limitShots) == 512 && offsetof(VincoHook, ownPixels) == 520 &&
+              offsetof(VincoHook, padFeel) == 528 && offsetof(VincoHook, noteStep) == 536 && offsetof(VincoHook, padButtons) == 560 && offsetof(VincoHook, directStays) == 568 &&
+              offsetof(VincoHook, mirrorHold) == 576 && sizeof(VincoMirrorHold) == 84 && sizeof(VincoMirrorHeld) == 68);
     const unsigned look[] = {sizeof(VincoTextLook), offsetof(VincoTextLook, height), offsetof(VincoTextLook, side), offsetof(VincoTextLook, degrees),
                              offsetof(VincoTextLook, flags), sizeof(VincoArea), sizeof(VincoPixels)}, wanted[] = {36, 4, 12, 24, 32, 16, 16};
     check("the records for drawing, in C++ and in C", std::equal(look, look + 7, wanted) && std::equal(look, look + 7, borderInCLook) &&
@@ -513,6 +526,7 @@ static struct Tasks {
     uint32_t ticket = 5;
     int readyAfter = 0, end = 2;      // so many ticks under way, then this state
     int ticks = 0, asked = 0, early = 0;
+    std::vector<int> kept;            // in which ticks the picture was asked to stay
     VincoRef made = {51, 52};
 } g_tasks;
 template <class... A>
@@ -533,6 +547,7 @@ static VincoHook taskTable() {
     h.startVehicle = [](uint64_t model, const float* at, float heading) { return started("startVehicle", model, at, heading); };
     h.startObject = [](uint64_t model, const float* at) { return started("startObject", model, at); };
     h.startGive = [](const VincoRef* ped, uint32_t weapon) { return started("startGive", ped, weapon); };
+    h.keepPicture = [] { if (g_tasks.kept.empty() || g_tasks.kept.back() != g_tasks.ticks) g_tasks.kept.push_back(g_tasks.ticks); };
     h.taskState = [](uint32_t ticket, VincoRef* out) {
         if (++g_tasks.asked > g_tasks.ticks) ++g_tasks.early;  // asked before the game had a tick for it
         if (ticket != g_tasks.ticket) return 3;
@@ -567,6 +582,7 @@ static void waitingCalls() {
         vinco::lastCall = VINCO_CALL_CUT_OFF, g_seen.clear();
         check(name + "done after some ticks", run(&out) == TRUE && g_tasks.ticks == 13 && !g_tasks.early && (!thing || out == Entity{51, 52}), std::to_string(g_tasks.ticks));
         check(name + "one start, of its own kind and with what it was given", g_seen == row.asks, g_seen);
+        check(name + "the picture stays in the tick of the asking, in each one it waits in and in the last", g_tasks.kept.size() == 14 && g_tasks.kept.back() == 13, std::to_string(g_tasks.kept.size()));
         if (row.kind == 0) check(name + "a new person is made visible", g_told.calls == 1 && g_told.id == 0x37B27ED0E86B4B03ull && told({51, 52, 1}));
         else check(name + "calls no native", g_told.calls == 0);
         check(name + "leaves the answer of the last native alone", vinco::lastCall == VINCO_CALL_CUT_OFF);
@@ -574,7 +590,7 @@ static void waitingCalls() {
         if (thing) check(name + "the thing is not asked for", run(nullptr) == TRUE);
 
         out = before, g_tasks = {}, g_tasks.ticket = 0, g_told = {};
-        check(name + "refused: at once, nothing written", run(&out) == FALSE && g_tasks.ticks == 0 && g_tasks.asked == 0 && out == before && !g_told.calls);
+        check(name + "refused: at once, nothing written", run(&out) == FALSE && g_tasks.ticks == 0 && g_tasks.kept.empty() && g_tasks.asked == 0 && out == before && !g_told.calls);
         g_tasks = {}, g_tasks.readyAfter = 3, g_tasks.end = 3;
         check(name + "failed: nothing written", run(&out) == FALSE && g_tasks.ticks == 4 && out == before && !g_told.calls);
         g_tasks = {}, g_tasks.readyAfter = 299;

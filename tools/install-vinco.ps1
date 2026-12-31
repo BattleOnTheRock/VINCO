@@ -4,22 +4,30 @@ VINCO: install, update and go back. Ships in the release zip beside the "mods" f
   Install or update:   powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "D:\Games\vodka-win64\mods"
   Go back one version: powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "..." -Rollback
   Show the backups:    powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "..." -List
+  Find a mods folder:  powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Find   (looks only, changes nothing)
+  Only the mods:       powershell -ExecutionPolicy Bypass -File install-vinco.ps1 -Mods "..." -ModsOnly
+                       from VINCO-<version>-mods-only.zip (or the whole zip): the built-in Lua mods are replaced, the menu is not
+                       touched. What it replaces goes to VINCO-backups\mods-<version>-<time>; the newest three of those are kept.
 
   -Force             go on although another hook (ViceHook.dll) that is not ours lies in the folder; it is not touched
   -SkipProgramCheck  do not look for a running game by its name (files that are in use are still noticed)
 
 Before anything new is copied, the program files that are there move to <mods>\VINCO-backups\<version>-<time>; the newest
-three backups are kept; any other folder you put into VINCO-backups is left alone. When a step fails, everything is put back
+three backups are kept, and with them each that may hold more than ours (from versions up to 0.10.0, or with a ViceHook.dll):
+those stay until you delete them. Any other folder you put into VINCO-backups is left alone. When a step fails, everything is put back
 as it was. Your settings, your logs, what mods have saved (store.json) and mods and plugins of others are never changed or
 taken away. A mod of somebody else in a folder with the name of one of ours (scripts\taxi) stays, too: ours is left out then, and
 the script says so. Files of our mods that you changed are kept in VINCO-backups\changed-files-<time>. Nothing is downloaded.
 #>
 # old names on purpose, whole file: versions up to 0.10.0 are recognised by the names of their files
+[CmdletBinding(DefaultParameterSetName = 'Install')]
 param(
-    [Parameter(Mandatory = $true)][string]$Mods,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Install')][string]$Mods,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Find')][switch]$Find,
     [switch]$Rollback,
     [switch]$List,
     [switch]$Force,
+    [switch]$ModsOnly,
     [switch]$SkipProgramCheck
 )
 $ErrorActionPreference = 'Stop'
@@ -34,13 +42,19 @@ $OldFiles = 'VINCO-VERSION.txt', 'VINCO_Logo.png', 'VINCO_Speedo.png', 'VINCO-LI
 $OldTexts = 'lang\de.txt', 'lang\es.txt', 'mapnames\10-leonida.tsv'
 # Single mods of older versions that are parts of Better Life now. Others have mods of these names, too: see Get-Strangers.
 $RetiredMods = 'cruise-control', 'economy', 'flash-to-pass', 'hardcore', 'houses', 'injuries', 'map-markers', 'needs',
-               'police-supremacy', 'route-arrows', 'sleep', 'street-race', 'threat-arrows', 'world-events'
-$OwnMods = 'air-service', 'arena', 'better-life', 'big-jobs', 'bounty', 'cases', 'chaos', 'city-jobs', 'collector', 'come-back', 'courier', 'crew', 'harbour', 'partner', 'pet',
-           'photo-mode', 'police-duty', 'sandbox-guns', 'speed-records', 'taxi', 'train-driver'
+               'police-supremacy', 'route-arrows', 'sleep', 'threat-arrows', 'world-events'
+$OwnMods = 'air-service', 'arena', 'better-life', 'big-jobs', 'bounty', 'cases', 'chaos', 'city-careers', 'city-hack', 'city-jobs', 'collector', 'come-back', 'courier', 'crew', 'doors', 'film', 'firefights', 'harbour', 'hit-reactions', 'match-day', 'my-boat', 'my-plane', 'partner', 'pet',
+           'outbreak', 'photo-mode', 'police-duty', 'probe', 'riddles', 'sandbox-guns', 'speed-records', 'street-race', 'taxi', 'train-driver'
 # A 1.x that was copied by hand from a self-made build may have no VINCO-FILES.txt.
 $NewFiles = @('VINCOHook.dll') + ('VINCO.asi', 'VincoStudio.dll', 'VINCO_Logo.png', 'VINCO_Speedo.png', 'VINCO_BaseCatalog.tsv',
             'VINCO_Clothing.tsv', 'VINCO_ModelNames.tsv', 'VINCO_Thumbs.tsv', 'VINCO_Workshop.tsv', 'lang\de.txt', 'lang\es.txt',
             'mapnames\10-leonida.tsv', 'lua-api.md', 'LICENSE.md', 'LICENSE-EXPLAINED.md', 'NOTICE.md', 'CREDITS.md' | ForEach-Object { "VINCO\$_" })
+
+# The programs of the game layers (menu/layers.h has the same ones; tests/layerstest.cpp compares).
+$LayerPrograms = '^(vodka|tequila|larp|larp-znver5|larp-amd|minixs|bandaid|revictory-rdna3|clancy|yotikz|jaxe|victory|victory-amd|bogdy|bogdy-engine|darner|justcity|revictory|' +
+                 'kestrel-next|leila|revive-runtime|victoryx|darlinglucia|kelvaroq-engine|palmline|gdk-run|winmac|vcrr|sixseven|victory-suspect|foxhound|game_scarlett.*|gta.*)$'
+# Mods folders that layers keep in the user's folder. Others have theirs beside their program: only a running one can be found.
+$LayerMods = @(('VODKA', 'vodka\mods'), ('Larp and forks, older VODKA', 'larp\mods'), ('clancy-larp', 'clancy\mods'), ('ReVive', 'VictoryX\mods'), ('VIctory', 'victory\mods'), ('victory-bogdy for NVIDIA', 'Bogdy\mods'))
 
 $NoteName = 'VINCO-BACKUP.txt'   # what a backup says about itself
 $HalfName = 'VINCO-COPYING.part' # every copy is made under this name in the backup folder, and gets its own name when it is whole
@@ -209,10 +223,10 @@ function Test-ListedPath([string]$path) {
     if ($path -notmatch '^(VINCOHook\.dll|VINCO\\.+|scripts\\[^\\]+\\.+)$') { return $false }
     if ($path -match '(^|\\)\.\.?(\\|$)|[:*?"<>|]|\\\\') { return $false }
     # The same as SAVED and PLAYERS in make_release.py.
-    if ($path -match '\\store\.(json|before-)[^\\]*$') { return $false }
-    return $path -notmatch ('^VINCO\\((logs|plugins|props|VINCO_Backups)\\.*|[^\\]*\.(ini|ini\.old|log|jsonl|try|run|part)|VINCO_Launch\.(png|jpe?g)|VINCO_Mods\.json|' +
-        'VINCO_(Cars|People|NoLaunch|Silent|NameGuesses|Takeover|ModReport|Untranslated|ReleaseTest|FullRepaint)[^\\]*\.txt|' +
-        'VINCO_(MyVehicles|Catalog|Candidates|UserNames|ModelTraits)[^\\]*\.tsv)$')
+    if ($path -match '\\(store|settings)\.(json|before-)[^\\]*$') { return $false }
+    return $path -notmatch ('^VINCO\\((logs|foreign|plugins|props|content|VINCO_Backups|sent-reports|reports-to-send|reports-preview|save-states|save-templates|car-pictures|id-pictures|keep-round|radio|radio-test|VINCO_ModProfiles|VINCO_ReleaseTestKept)\\.*|[^\\]*\.(ini|ini\.old|log|jsonl|try|run|part)|VINCO_Launch\.(png|jpe?g)|VINCO_Mod(s|ProfileBefore)\.json|(account-book|keep-round[^\\]*)\.txt|' +
+        'VINCO_(Cars|People|NoLaunch|Silent|NameGuesses|ModOrder|Foreign|Takeover|ModReport|Untranslated|ReleaseTest|SceneTest|FullRepaint|TestReports|Faults|TestRounds|RadioFile|RadioVolume|MapKinds)[^\\]*\.txt|' +
+        'VINCO_(MyVehicles|CarPictures|Catalog|Candidates|UserNames|ModelTraits|PartsRefused)[^\\]*\.tsv)$')
 }
 
 function Read-FileList([string]$root) {
@@ -318,7 +332,7 @@ function Select-Changed($paths, $lists) {
     # Files of our mods that somebody worked on, or laid files of another mod over: they differ from every list of files. Backups go
     # after three updates, the folder "changed-files-<time>" never does.
     foreach ($rel in $paths) {
-        if (-not (Get-ModName $rel) -or -not [IO.File]::Exists((Join-Path $Mods $rel))) { continue }
+        if ((-not (Get-ModName $rel) -and $rel -notmatch '^VINCO\\(lang|mapnames)\\') -or -not [IO.File]::Exists((Join-Path $Mods $rel))) { continue }
         $sums = @(foreach ($l in $lists) { if ($l[$rel]) { $l[$rel] } })
         if ($sums -and $sums -notcontains (Get-Sum (Join-Path $Mods $rel))) { $rel }
     }
@@ -421,8 +435,12 @@ function Get-FreeName([string]$name) {
 }
 
 function Clear-OldBackups {
+    # Only what surely holds nothing but ours goes. Without the list of files (up to 0.10.0, or copied by hand) files of somebody else, or
+    # some the player changed, may lie in it, and a ViceHook.dll may be another mod's: such a backup stays until the player deletes it.
     foreach ($b in @(Get-Backups | Select-Object -Skip 3) + @(Get-Backups -SetAside | Select-Object -Skip 3)) {
         if (-not $b) { continue }
+        if ([IO.File]::Exists((Join-Path $b.FullName 'ViceHook.dll'))) { continue }
+        if (-not ($b.Note -and $b.Note.state -eq 'aside') -and -not [IO.File]::Exists((Join-Path $b.FullName 'VINCO\VINCO-FILES.txt'))) { continue }  # aside: what a rollback left, copies
         try { Remove-Tree $b.FullName } catch { Write-Output "The old backup $($b.Name) could not be deleted: $($_.Exception.GetBaseException().Message)" }
     }
 }
@@ -501,7 +519,7 @@ function Restore-Backup([string]$backup) {
         if ([IO.File]::Exists($at)) {
             if (Test-Same $from $at) { continue }
             # What the update never moved is the player's and at least as new as the copy; the same for what a mod has saved since.
-            if ($kept[$rel] -or [IO.Path]::GetFileName($rel) -match '^store\.(json|before-)' -or
+            if ($kept[$rel] -or [IO.Path]::GetFileName($rel) -match '^(store|settings)\.(json|before-)' -or
                 ($cut -and $rel -like 'scripts\*' -and $rel -notmatch '(\.lua|manifest\.ini)$' -and $note.new -notcontains $rel)) { $stays++; continue }
             Move-Aside $rel $aside
         }
@@ -569,7 +587,8 @@ function Restore-SwitchedOff($programs) {
 # ---- there ----------------------------------------------------------------------------------------------------
 function Get-Package {
     # The "mods" folder beside this script (release zip) or beside the tools folder (repository, after SETUP-AND-BUILD.bat).
-    foreach ($p in (Join-Path $PSScriptRoot 'mods'), (Join-Path (Split-Path $PSScriptRoot) 'mods')) {
+    $above = Split-Path $PSScriptRoot  # nothing when the script lies at the top of a drive
+    foreach ($p in @(Join-Path $PSScriptRoot 'mods') + @(if ($above) { Join-Path $above 'mods' })) {
         if ([IO.File]::Exists((Join-Path $p 'VINCO\VINCO.asi'))) { return $p }
     }
     Stop-Install 'There is no "mods" folder with VINCO beside this script. Unzip the whole download first and start the script from there.'
@@ -643,7 +662,7 @@ function Install-Package([string]$new, $package) {
         if (-not $taken.ContainsKey($rel) -and [IO.File]::Exists((Join-Path $Mods $rel))) { $move += $rel; $taken[$rel] = 1 }
     }
     $copy = @($copy | Where-Object { -not $taken.ContainsKey($_) })
-    $changed = @(if ($had.Count) { Select-Changed $move @($had, $brings) })
+    $changed = @(if ($had.Count) { Select-Changed $move @($had, $brings, (Get-RawModsList)) })
     $own = Get-FreeName "changed-files-$Stamp"
     if ($changed) { $script:Remarks += Get-ChangedText $changed $own }
 
@@ -671,8 +690,161 @@ function Install-Package([string]$new, $package) {
     if ($move -or $copy) { return [IO.Path]::GetFileName($backup) }
 }
 
+# ---- only the mods --------------------------------------------------------------------------------------------
+$ModsListName = 'VINCO\VINCO-MODS.txt'; $ModsSignName = 'VINCO\VINCO-MODS.sig'
+$ModsNoteName = 'VINCO-MODS-BACKUP.txt'
+
+function Get-PlainSum([string]$file) {
+    # The SHA-256 with every line end as LF: so the list of the mods names its files (tools/mods_pack.py, menu/mod_signed.h).
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $bytes = $latin.GetBytes($latin.GetString([IO.File]::ReadAllBytes($file)).Replace("`r`n", "`n"))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+}
+
+function Read-ModsList([string]$root) {
+    # VINCO-MODS.txt: the version of the mods, the menu they need, and each file of each mod. $null: not there, or not as it is written.
+    $file = Join-Path $root $ModsListName
+    if (-not [IO.File]::Exists($file)) { return $null }
+    $lines = [IO.File]::ReadAllText($file) -split "`n"
+    if ($lines.Length -lt 5 -or $lines[0] -cne 'VINCO-MODS 1' -or $lines[1] -notmatch '^version (\d{1,4}(\.\d{1,4}){2,3})$') { return $null }
+    $version = $Matches[1]
+    if ($lines[2] -notmatch '^menu (\d{1,4}\.\d{1,4}\.\d{1,4})$') { return $null }
+    $menu = $Matches[1]
+    $files = @{}; $mods = @(); $mod = ''
+    foreach ($line in $lines[3..($lines.Length - 1)]) {
+        if ($line -cmatch '^mod ([a-z0-9][a-z0-9-]{0,63}) \d+$') { $mod = $Matches[1]; $mods += $mod }
+        elseif ($mod -and $line -cmatch '^file ([A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)*) ([0-9a-f]{64})$') {
+            $rel = "scripts\$mod\" + ($Matches[1] -replace '/', '\')
+            if (-not (Test-ListedPath $rel)) { return $null }
+            $files[$rel] = $Matches[3]
+        }
+        elseif ($line -ne '') { return $null }
+    }
+    if (-not $mods) { return $null }
+    return [pscustomobject]@{ Version = $version; Menu = $menu; Mods = $mods; Files = $files }
+}
+
+function Get-RawModsList {
+    # What an update of the mods alone brought, for the update of everything: such a file is not one the player changed. The sums of that
+    # list count line ends as LF, which is what our files have.
+    $list = Read-ModsList $Mods
+    if ($list) { return $list.Files } else { return @{} }
+}
+
+function Get-FourNumbers([string]$text) {
+    if ($text -match '^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?') { return [version]"$($Matches[1]).$($Matches[2]).$($Matches[3]).$([int]$Matches[4])" }
+}
+
+function Test-ModTest([string]$rel) { return $rel -match '\\(test|[^\\]*_test)\.lua$' }  # they come with the pack of the mod tests, not with the mods
+
+function Get-ModsPackage {
+    foreach ($p in (Join-Path $PSScriptRoot 'mods'), (Join-Path (Split-Path $PSScriptRoot) 'mods')) {
+        if ([IO.File]::Exists((Join-Path $p $ModsListName))) { return $p }
+    }
+    Stop-Install 'There is no "mods" folder with VINCO\VINCO-MODS.txt beside this script. Unzip the whole download first and start the script from there.'
+}
+
+function Clear-OldModsBackups {
+    # The newest three stay. Only folders this part made: they hold its note.
+    $all = @(if ([IO.Directory]::Exists($Backups)) { [IO.Directory]::GetDirectories($Backups) | Where-Object {
+        [IO.Path]::GetFileName($_) -match '^mods-[\w.]+-\d{8}-\d{6}(-\d+)?$' -and -not (Test-Link $_) -and [IO.File]::Exists((Join-Path $_ $ModsNoteName)) } })
+    foreach ($b in @($all | Sort-Object { [IO.Path]::GetFileName($_) -replace '^mods-[\w.]+-', '' } -Descending | Select-Object -Skip 3)) {
+        try { Remove-Tree $b } catch { Write-Output "The old backup $([IO.Path]::GetFileName($b)) could not be deleted: $($_.Exception.GetBaseException().Message)" }
+    }
+}
+
+function Install-ModsOnly([string]$new, $brings, $hadMods) {
+    $again = 'Unzip the download once more, or download it again.'
+    # 1. The download is whole: every file the list names is there as the list says, and no other file lies in the folder of a mod of ours.
+    $put = @()
+    foreach ($rel in $brings.Files.Keys) {
+        $file = Join-Path $new $rel
+        if (-not [IO.File]::Exists($file)) {
+            if (Test-ModTest $rel) { continue }
+            Stop-Install "$rel is missing in this download (a virus scanner may have taken it). $again"
+        }
+        if ((Get-PlainSum $file) -ne $brings.Files[$rel]) { Stop-Install "$rel is damaged or was changed. $again" }
+        $put += $rel
+    }
+    foreach ($m in $brings.Mods) {
+        foreach ($f in Get-FilesBelow (Join-Path $new "scripts\$m")) {
+            if (-not $brings.Files.ContainsKey("scripts\$m\$f")) { Stop-Install "scripts\$m\$f is not in the list of this download. $again" }
+        }
+    }
+    # 2. What is there. A mod of somebody else in a folder with one of our names is never touched.
+    $had = Read-FileList $Mods
+    $hadPlain = if ($hadMods) { $hadMods.Files } else { @{} }
+    $others = Get-Strangers $brings.Mods @($had, $hadPlain, $brings.Files)
+    $script:Remarks = @()
+    foreach ($m in $brings.Mods) {
+        if ($others[$m]) { $script:Remarks += "scripts\$m is not VINCO's, or nothing in it says so: it stays as it is, and VINCO's own mod of this name was left out. To have that one, move the folder $m out of scripts and start this script once more." }
+    }
+    $put = @(Select-NotOf $put $others | Sort-Object)
+    # Files of ours that the new version no longer has: one that stays would make the menu take the mod for a changed one.
+    $ours = @{}; foreach ($m in $brings.Mods) { if (-not $others[$m]) { $ours[$m] = 1 } }
+    $gone = @(@($had.Keys) + @($hadPlain.Keys) | Sort-Object -Unique | Where-Object {
+        $ours[(Get-ModName $_)] -and -not $brings.Files.ContainsKey($_) -and [IO.File]::Exists((Join-Path $Mods $_)) })
+    $replace = @(); $fresh = @()
+    foreach ($rel in $put) {
+        $at = Join-Path $Mods $rel
+        if (-not [IO.File]::Exists($at)) { $fresh += $rel }
+        elseif ((Get-PlainSum $at) -ne $brings.Files[$rel]) { $replace += $rel }
+    }
+    # Files of our mods that somebody worked on: they differ from what the versions before brought. A copy of them stays for good.
+    $changed = @(foreach ($rel in $replace + $gone) {
+        $known = @(if ($had[$rel]) { $had[$rel] -eq (Get-Sum (Join-Path $Mods $rel)) }) + @(if ($hadPlain[$rel]) { $hadPlain[$rel] -eq (Get-PlainSum (Join-Path $Mods $rel)) })
+        if ($known.Count -and $known -notcontains $true) { $rel }
+    })
+    $lists = @($ModsListName, $ModsSignName)
+    $from = if ($hadMods) { $hadMods.Version } else { 'before' }
+    $backup = Get-FreeName "mods-$from-$Stamp"
+    $own = Get-FreeName "changed-files-$Stamp"
+    if ($changed) { $script:Remarks += Get-ChangedText $changed $own }
+
+    $longest = @($replace + $gone + $lists | ForEach-Object { (Join-Path $backup $_).Length }) + @($changed | ForEach-Object { (Join-Path $own $_).Length }) + @($put | ForEach-Object { (Join-Path $Mods $_).Length }) | Measure-Object -Maximum
+    if ($PSVersionTable.PSVersion.Major -lt 6 -and $longest.Maximum -ge 260) { Stop-Install "The path of the mods folder is too long for Windows: $Mods. Move the layer to a shorter one, for example D:\Games." }
+    $size = 0; foreach ($rel in $replace + $fresh) { $size += (New-Object IO.FileInfo (Join-Path $new $rel)).Length }
+    try { $free = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Mods))).AvailableFreeSpace } catch { $free = -1 }
+    if ($free -ge 0 -and $free -lt $size + 50MB) { Stop-Install ("Not enough space: {0:N0} MB are needed, {1:N0} MB are free." -f (($size + 50MB) / 1MB), ($free / 1MB)) }
+
+    # 3. Old ones into the backup, new ones in. A step that fails puts everything back (Undo-Steps, at the end of the script).
+    $script:Making = $backup
+    New-Folder $backup
+    foreach ($rel in $changed) { Copy-Thing (Join-Path $Mods $rel) (Join-Path $own $rel) }
+    foreach ($rel in $replace + $gone) { Move-Thing (Join-Path $Mods $rel) (Join-Path $backup $rel) }
+    foreach ($rel in $lists) { if ([IO.File]::Exists((Join-Path $Mods $rel))) { Move-Thing (Join-Path $Mods $rel) (Join-Path $backup $rel) } }
+    foreach ($rel in $replace + $fresh) { Copy-Thing (Join-Path $new $rel) (Join-Path $Mods $rel) }
+    # The list comes last: until it is there the menu takes the new mods for changed ones, never changed ones for ours.
+    foreach ($rel in $lists) { if ([IO.File]::Exists((Join-Path $new $rel))) { Copy-Thing (Join-Path $new $rel) (Join-Path $Mods $rel) } }
+    [IO.File]::WriteAllLines((Join-Path $backup $ModsNoteName), [string[]]@("What install-vinco.ps1 -ModsOnly replaced: the mods $from, when the mods $($brings.Version) came.",
+        'To go back, close the game and copy the folders "scripts" and "VINCO" of this folder over the ones in the mods folder.'), $script:Utf8)
+    $script:Steps.Clear()  # from here on it counts
+    $script:Making = ''
+    Invoke-Tidy { Remove-EmptyAbove $gone } | ForEach-Object { $script:Remarks += $_ }
+    return [pscustomobject]@{ Backup = [IO.Path]::GetFileName($backup); New = $fresh.Count; Replaced = $replace.Count; Gone = $gone.Count }
+}
+
 # ---- the run --------------------------------------------------------------------------------------------------
 try {
+    if ($Find) {
+        $seen = @{}
+        $show = { param($name, $folder)
+            if ($folder -and [IO.Directory]::Exists($folder) -and -not $seen.ContainsKey($folder.ToLowerInvariant())) {
+                $seen[$folder.ToLowerInvariant()] = 1
+                Write-Output "$folder   ($name$(if ([IO.File]::Exists((Join-Path $folder 'VINCOHook.dll'))) { ', VINCO is in it' }))"
+            }
+        }
+        foreach ($setting in 'LARP_MODS_DIR', 'BOGDY_MODS_DIR') { & $show "named by $setting" ([Environment]::GetEnvironmentVariable($setting)) }
+        foreach ($pair in $LayerMods) { if ($env:LOCALAPPDATA) { & $show $pair[0] (Join-Path $env:LOCALAPPDATA $pair[1]) } }
+        foreach ($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $LayerPrograms })) {
+            $file = try { $p.Path } catch { $null }
+            if ($file) { & $show "beside $($p.ProcessName), which is running" (Join-Path (Split-Path $file) 'mods') }
+        }
+        if (-not $seen.Count) { Write-Output 'No mods folder found. Most layers have it beside their program: look for "mods" there, or let the launcher open it.' }
+        else { Write-Output 'Install with: install-vinco.ps1 -Mods "<one of these folders>"' }
+        exit 0
+    }
     $Mods = $Mods.Trim().Trim('"').TrimEnd('\', '/')  # "D:\mods\" arrives with a quote at its end
     if ($Mods.Contains('"')) { Stop-Install 'Write the folder without a backslash at its end: Windows takes \" for a quote, and what follows is lost.' }
     if ($Mods -match ':$') { $Mods += '\' }
@@ -695,7 +867,7 @@ try {
 
     # 1. The game is closed
     if (-not $SkipProgramCheck) {
-        $game = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(vodka|larp|victory|darner|foxhound|game_scarlett.*|gta.*)$' })
+        $game = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $LayerPrograms })
         if ($game) { Stop-Install "Close the game and its launcher first ($($game[0].ProcessName) is running)." }
     }
     foreach ($f in 'VINCOHook.dll', 'VINCO\VINCO.asi', 'VINCO\VincoStudio.dll', 'ViceHook.dll', 'ViceMenu.asi', 'VincoStudio.dll') {
@@ -731,6 +903,27 @@ try {
         exit 0
     }
 
+    if ($ModsOnly) {
+        $new = Get-ModsPackage
+        if ($new.TrimEnd('\') -eq $Mods) { Stop-Install 'This is the mods folder of the download itself. Give the mods folder of the layer that starts your game.' }
+        $brings = Read-ModsList $new
+        if (-not $brings) { Stop-Install 'VINCO\VINCO-MODS.txt is damaged in this download. Unzip the download once more, or download it again.' }
+        if ($unfinished) { Stop-Install 'The last run of this script was interrupted. Run it once without -ModsOnly first (with the whole download), or with -Rollback.' }
+        $menu = Get-FourNumbers $Have.Version
+        if ($Have.Kind -ne 'new' -or -not $menu) { Stop-Install "These are the mods alone. They need VINCO $($brings.Menu) or newer in this folder, and there is none: install VINCO-<version>-win64.zip first." }
+        if ($menu -lt (Get-FourNumbers $brings.Menu)) { Stop-Install "These mods need VINCO $($brings.Menu) or newer. This folder has VINCO $($Have.Version): install the whole new version, or keep the mods you have. Nothing was changed." }
+        $hadMods = Read-ModsList $Mods
+        if ($hadMods -and (Get-FourNumbers $hadMods.Version) -gt (Get-FourNumbers $brings.Version) -and -not $Force) {
+            Stop-Install "The mods in this folder are newer ($($hadMods.Version)) than the ones of this download ($($brings.Version)). Nothing was changed. -Force installs the older ones."
+        }
+        $made = Install-ModsOnly $new $brings $hadMods
+        $done = $true
+        Clear-OldModsBackups
+        $script:Remarks | ForEach-Object { Write-Output $_ }
+        if (-not [IO.File]::Exists((Join-Path $Mods $ModsSignName))) { Write-Output 'This download is not signed: the menu asks you about each of these mods as it does for a mod of somebody else.' }
+        Write-Output "The mods $($brings.Version) are installed in $Mods ($($made.New) new files, $($made.Replaced) replaced, $($made.Gone) no longer needed). What was replaced: VINCO-backups\$($made.Backup). The menu is VINCO $($Have.Version), as before."
+        exit 0
+    }
     $new = Get-Package
     if ($new.TrimEnd('\') -eq $Mods) { Stop-Install 'This is the mods folder of the download itself. Give the mods folder of the layer that starts your game.' }
     $package = Test-Package $new

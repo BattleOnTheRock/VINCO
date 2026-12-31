@@ -57,7 +57,21 @@ T.case("the phone", function()
   vh.phone_app({id = "app", name = "App", icon = "bank", colour = 0x112233, view = function(p) path = p return {title = "Page " .. p, "A text", {text = "Row", sub = "below", right = "$1", open = "two"}, {kind = "button", text = "Press", on = function(d) pressed = d end}} end})
   local page, words = T.phone("app", "one") T.ok("the view is asked with the path", path == "one" and page.title == "Page one" and words:find("Row; below; $1", 1, true) ~= nil, words)
   page[3].on(1) T.ok("a button", pressed == 1)
+  do
+    local got = {}
+    vh.phone_app({id = "blocks", name = "Blocks", view = function() return {title = "Blocks", {kind = "switch", text = "Light", is = true, on = function() got[1] = true end},
+      {kind = "choice", text = "Show", fields = {{"All", "3"}, {"Boats"}}, chosen = 2, on = function(n) got[2] = n end}, {kind = "notice", text = "Late", sub = "Pay it", tone = "warn"},
+      {kind = "button", text = "Buy", half = true, on = print}, {kind = "button", text = "Sell", half = true, on = print}, {kind = "card", text = "Paper", paper = true, fields = {{"Number", "7"}}}} end})
+    local p, w = T.phone("blocks") T.ok("switch, choice, notice, halves and a paper", #p == 6 and w:find("Late", 1, true) ~= nil, w) p[1].on(0) p[2].on(1) T.ok("their presses", got[1] and got[2] == 1)
+    vh.phone_remove("blocks")
+  end
   T.ok("badge and open", (pcall(vh.phone_badge, "app", 5)) and vh.phone_open("app", "x") == false)
+  T.ok("a call with the phone away: nil", vh.phone_call({name = "Ann", text = "Well?", options = {"Yes"}}) == nil)
+  if T.in_phone then
+    local got T.in_phone(true) T.ok("a call on the glass", vh.phone_call({name = "Ann", text = "Well?", options = {{id = "a", text = "Yes"}, "No"}, on_answer = function(id, why) got = tostring(id) .. " " .. tostring(why) end}) ~= nil and T.panel().kind == "phone_call")
+    T.answer("a") vh.wait(100) T.ok("its answer", got == "a nil", got) T.in_phone(false)
+  end
+  fails("a call of nobody", vh.phone_call, {text = "Well?", options = {"Yes"}}) fails("a call without an answer", vh.phone_call, {name = "Ann"})
   T.ok("the same id again replaces it", (pcall(vh.phone_app, {id = "app", view = function() return {title = "New"} end})) and T.phone("app").title == "New")
   vh.phone_remove("app") fails("removed", T.phone, "app") T.ok("again is no fault", (pcall(vh.phone_remove, "app")))
   fails("no id", vh.phone_app, {view = print}) fails("no view", vh.phone_app, {id = "x"}) fails("no table", vh.phone_app, "x")

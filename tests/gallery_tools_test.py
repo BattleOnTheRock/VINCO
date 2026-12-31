@@ -35,17 +35,17 @@ same("faults and shortened texts", shared.text_faults("check: a.png: CUT\tNight 
      (["a.png: WIDER\tlong  sticks 4 px out of its box  (at 1, 2)"], 1))
 
 # MODS: the first page tells which views there are, and each picture has to be the one of its view.
-LISTS = ["Every category", "16", "Life", "2", "Jobs", "1", "BUNDLES", "As one mod", "MORE", "Sets", "Check and tools"]
-first = ["CLOSE MENU", "Library", *LISTS, "16 mods"]
+LEFT = ["MOD MANAGER", "Order of loading", "Profiles", "CLOSE MENU", "Categories", "All mods", "16", "Life", "2", "Jobs", "1", "As one mod", "Every part", "Classic view of this page"]
+LISTS = [*LEFT, "Search mods  (NUM /)"]
+first = [*LISTS, "16 mods"]
 views = render_gallery.library_views(first)
-same("the views of the mod library", views, [("Library", 16), ("Life", 2), ("Jobs", 1), ("Sets", None), ("Check and tools", None)])
-pages = [first, ["CLOSE MENU", "Library", *LISTS, "2 mods"], ["CLOSE MENU", "Library", *LISTS, "1 mod"], ["CLOSE MENU", "Library", *LISTS, "Sets", "9 mods"],
-         ["CLOSE MENU", "Library", *LISTS, "Check and tools"]]
+same("the views of the mod library", views, [("Library", 16), ("Life", 2), ("Jobs", 1), ("Order of loading", None), ("Profiles", None), ("Made for other loaders", None), ("Check and tools", None)])
+pages = [first, [*LISTS, "2 mods"], [*LISTS, "1 mod"], [*LEFT, "Order of loading"], [*LEFT, "Profiles", "2 mods"], [*LEFT, "Made for other loaders"], [*LEFT, "Check and tools"]]
 for i, (name, mods) in enumerate(views):
     same(f"the pages that show {name}", [k for k, texts in enumerate(pages) if render_gallery.shows_view(texts, name, mods)], [i])
 same("a page of its own for each view", render_gallery.library_views(["CLOSE MENU", "Built-in", "BUILT-IN"]), [])
-empty = render_gallery.library_views(["CLOSE MENU", "Library", "Every category", "0", "BUNDLES", "NO MODS YET"])
-same("an empty library", render_gallery.shows_view(["CLOSE MENU", "Library", "NO MODS YET", "0 mods"], *empty[0]), False)
+none = ["Categories", "All mods", "0", "As one mod", "Classic view of this page", "Search mods  (NUM /)", "NO MODS YET", "0 mods"]
+same("an empty library", render_gallery.shows_view(none, *render_gallery.library_views(none)[0]), False)
 
 # The groups and their tabs come from the menu's source.
 groups, tabs, labels = render_gallery.menu_tables()

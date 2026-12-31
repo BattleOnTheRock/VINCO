@@ -1,0 +1,243 @@
+# Which parts and mods belong together. The one place for it: the library (menu/mod_links.h) and
+# tests/links_test.py read it. A name is that of a folder: a part of Better Life or a mod beside it.
+#   needs    who | needs | what it cannot work without | what does not happen while that is off
+#   better   who | better | what it does more with | what it gets from it
+#   small    who | small | others     a detail passes between them, not worth a line on a page; named so that the test knows it was looked at
+# The words on the right are read by players: one short sentence, with a line in lang/de.txt and lang/es.txt.
+
+car-dealer | needs | market | They talk and advise, and sell nothing.
+crime-scene | needs | city-services | Nobody comes to close the road.
+neighbours | needs | home | Without a home there are no neighbours.
+gamehud | needs | status | The game's own HUD stays as it is.
+effects | better | needs | Eating, drinking and sleeping well does you good.
+
+first-week | better | needs | One of the seven days.
+first-week | better | conversations | One of the seven days.
+first-week | better | street-life | One of the seven days.
+first-week | better | city-traffic | One of the seven days.
+first-week | better | phone | One of the seven days, and its letter.
+first-week | better | work | One of the seven days.
+first-week | better | home | One of the seven days.
+first-week | better | city-services | The town hall hands out the first identity card.
+first-week | better | economy | Bank account and car papers are steps of the start.
+first-week | better | licence | The driving licence is a step of the start.
+two-lives | better | planner | What the other one did is kept in the diary.
+two-lives | better | economy | Each of the two has an account of their own.
+needs | better | shops | Counters where you eat and drink.
+needs | better | home | A full fridge and a bed.
+needs | better | inventory | Food you carry with you.
+needs | better | effects | Full bars do you good, empty ones cost you.
+injuries | better | hospital | Medics and doctors treat your wounds.
+injuries | better | inventory | Bandages and medicine come out of your bag.
+injuries | better | city-services | A real ambulance comes when you call.
+injuries | better | body-feel | You feel a wound on the screen.
+bleeding-out | better | injuries | It matters where you were hit.
+bleeding-out | better | hospital | The ambulance takes you to a hospital.
+bleeding-out | better | city-services | A real ambulance comes.
+inventory | better | phone | Your bag as an app.
+inventory | better | injuries | Bandages do something.
+inventory | better | needs | Food and drink do something.
+inventory | better | gun-law | The papers of your guns.
+home | better | needs | Sleep fills a bar, and the fridge feeds you.
+home | better | economy | Rent, electricity and living costs.
+home | better | neighbours | People live around you.
+home | better | phone | Offers and letters come to your phone.
+neighbours | better | court-office | A quarrel can go before a judge.
+economy | better | work | Your wages count for the taxes.
+economy | better | shops | Bank and cash machines have counters.
+economy | better | phone | Bank, bills and taxes as apps and letters.
+economy | better | licence | Driving without a licence costs you.
+economy | better | home | Homes cost something every month.
+economy | better | dashboard | The trip computer keeps the logbook for the tax.
+planner | better | home | Rent and visits stand in the calendar.
+planner | better | work | Shifts stand in the calendar.
+planner | better | court | Hearings stand in the calendar.
+planner | better | phone | The calendar as an app.
+planner | better | map-markers | Ideas for today know real places.
+work | better | economy | Wages reach your account.
+work | better | city-careers | Five careers with an evening school.
+work | better | city-jobs | Fire, ambulance, bus and breakdown on one board.
+work | better | taxi | Driving a taxi stands on the board.
+work | better | courier | Parcels stand on the board.
+work | better | licence | Some jobs want to see a licence.
+work | better | hospital | A sick note when you cannot work.
+licence | better | traffic-stop | Somebody wants to see your papers.
+licence | better | traffic-law | Points for what you do on the road.
+licence | better | economy | Fees and the papers of your car.
+licence | better | city-services | Offices with a counter and opening hours.
+licence | better | phone | Your wallet as an app.
+gun-law | better | police-supremacy | Officers ask for the permit.
+gun-law | better | shops | Shops ask for it before they sell.
+gun-law | better | court | A judge can take the permit away.
+gun-law | better | licence | The permit lies in your wallet.
+phone | better | economy | The bank, bills and taxes.
+phone | better | news | What the city talks about.
+business | better | economy | Loans, taxes and one account for it all.
+business | better | city-services | Permits from the town hall.
+business | better | friends | Friends help out in the shop.
+backroom | better | inventory | What you bought lies in your bag.
+backroom | better | police-supremacy | The police look for hot goods.
+friends | better | night-out | Go out with them in the evening.
+friends | better | rides | They come along in a cab.
+friends | better | home | They sleep on your sofa and cook with you.
+night-out | better | friends | The evening is for them.
+night-out | better | rides | A cab takes you home.
+night-out | better | needs | Dinner fills you up.
+night-out | better | map-markers | Real bars and restaurants.
+rides | better | friends | A friend rides along.
+casino | better | rides | A cab waits outside.
+casino | better | economy | Winnings stand in your books.
+channel | better | photo-mode | Your pictures become posts.
+channel | better | phone | Your page in the browser.
+channel | better | cases | A solved case brings followers.
+outdoors | better | camper | Your camper stands on the site.
+outdoors | better | gun-law | Hunting with a licence.
+outdoors | better | licence | Hunting and fishing licences in your wallet.
+camper | better | outdoors | Camp sites, fire and cooking.
+camper | better | home | You sleep in it as in a home.
+market | better | car-care | A car's care decides its price.
+market | better | economy | Loans, and cars that can be taken from you.
+market | better | needs | Groceries are delivered.
+market | better | phone | It says so on your phone when an auction ends.
+shops | better | economy | Your account at the bank counter and the cash machine.
+shops | better | needs | What you buy fills you up.
+shops | better | map-markers | It knows where the shops are.
+shops | better | gun-law | The gun shop asks for your permit.
+hardcore | better | injuries | Its rules for wounds.
+hardcore | better | hospital | Its rules for the hospital.
+hardcore | better | economy | Its rules for money.
+hardcore | better | firefights | Its rules for gun fights.
+body-feel | better | needs | Hunger and tiredness show, too.
+body-feel | better | injuries | Wounds show, too.
+city-traffic | better | city-rhythm | Rush hour comes with the clock.
+city-traffic | better | city-services | Help comes to an accident.
+city-traffic | better | police-supremacy | Officers see to accidents.
+street-life | better | conversations | You can talk to those you helped.
+street-life | better | police-supremacy | The police come when somebody calls.
+street-life | better | hospital | Somebody hurt gets help.
+people-talk | better | conversations | A shout can become a talk.
+conversations | better | people-talk | They shout before they talk.
+conversations | better | friends | Somebody you get on with becomes a friend.
+conversations | better | street-life | They heard what you did.
+police-supremacy | better | traffic-stop | A stop with an officer at your window.
+police-supremacy | better | court | A charge goes to court.
+police-supremacy | better | prison | A sentence is really served.
+police-supremacy | better | licence | They ask for your papers.
+police-supremacy | better | city-services | A patrol car takes you to the station.
+police-supremacy | better | wanted | What they know about you stands on the screen.
+crime-scene | better | police-supremacy | What they find is used against you.
+crime-scene | better | court | Evidence for the hearing.
+crime-scene | better | news | The press writes about it.
+prison | better | court | The judge says how long.
+prison | better | city-services | A patrol car takes you there.
+prison | better | shops | A cell, a canteen and a workshop.
+court | better | police-supremacy | It keeps the record that is judged.
+court | better | prison | A sentence can be served.
+court | better | planner | You are reminded of the day.
+court | better | licence | A judge can take the licence away.
+court-office | better | work | Sue for a wage that was not paid.
+court-office | better | home | Sue for your deposit.
+court-office | better | car-care | Sue for a bad repair.
+court-office | better | city-services | A counter with opening hours.
+traffic-stop | better | licence | There are papers to show.
+traffic-stop | better | traffic-law | They stop you for what you really did.
+traffic-stop | better | court | You can fight a ticket.
+traffic-stop | better | rides | A cab when they keep your car.
+traffic-stop | better | city-services | A patrol car for an arrest.
+traffic-law | better | traffic-stop | Somebody stops you for it.
+traffic-law | better | police-supremacy | It goes on your record.
+traffic-law | better | car-care | Indicators count.
+city-rhythm | better | city-traffic | Jams at rush hour.
+city-rhythm | better | storm | Empty streets in bad weather.
+news | better | street-life | It writes about your street.
+news | better | crime-scene | It writes about real crimes.
+news | better | phone | The page in the browser.
+storm | better | city-rhythm | The streets empty before it comes.
+storm | better | city-traffic | Crashes and closed roads.
+storm | better | home | Windows to secure.
+hospital | better | injuries | They treat real wounds.
+hospital | better | city-services | A real ambulance brings you.
+hospital | better | bleeding-out | Somebody can still save you.
+hospital | better | rides | A cab home.
+hospital | better | map-markers | It knows where the hospitals are.
+city-services | better | hospital | The ambulance has somewhere to go.
+city-services | better | injuries | Paramedics stop the bleeding.
+city-services | better | crime-scene | The road is closed where it happened.
+city-services | better | licence | Your papers from the counter.
+city-services | better | phone | The City app.
+city-services | better | map-markers | The tow service knows where the garages are.
+car-care | better | city-services | A tow truck brings your car to a garage.
+car-care | better | shops | Fuel stations and a car wash with counters.
+car-care | better | map-markers | It knows where the fuel stations are.
+car-care | better | economy | Bills for repairs stand in your books.
+route-arrows | better | map-markers | It leads you to your own places.
+car-trade | better | market | Your offers stand on the market.
+car-trade | better | car-care | Its care counts when you sell.
+car-trade | better | phone | Buyers call you.
+car-dealer | better | map-markers | Somebody stands in front of ten dealers.
+car-dealer | better | licence | You can drive before you buy.
+dashboard | better | economy | Business trips for the tax.
+status | better | needs | Hunger, thirst and sleep as bars.
+weather | better | needs | Whether you are cold or hot.
+wanted | better | police-supremacy | What the police know about you.
+weapon | better | hardcore | Worn guns that jam.
+map-markers | better | market | Your cars on the map.
+threat-arrows | better | bounty | Who hunts you.
+enemy-bars | better | bounty | Who hunts you.
+taxi | better | licence | A licence for passengers.
+taxi | better | economy | Your fares are taxed.
+taxi | better | rides | One firm for your cab and theirs.
+courier | better | licence | They ask who drives.
+courier | better | traffic-stop | A patrol can look for the parcel.
+city-jobs | better | city-services | Calls from the control room.
+city-jobs | better | work | Ranks and a name you make for yourself.
+city-jobs | better | hospital | Patients arrive somewhere.
+city-careers | better | work | Its careers stand on the job board.
+city-careers | better | licence | Courses and papers.
+police-duty | better | city-services | Calls from the control room, and a patrol car for the arrested.
+police-duty | better | police-supremacy | Your badge counts.
+police-duty | better | pet | Your dog follows a trail.
+police-duty | better | crime-scene | Scenes to work on.
+pet | better | home | It has a place at home.
+pet | better | police-duty | It can work with you.
+bounty | better | police-supremacy | Giving up is an answer, too.
+partner | better | traffic-stop | They drive on when you may not.
+crew | better | friends | Friends can join.
+crew | better | big-jobs | Three jobs to do together.
+big-jobs | better | crew | Your own people come along.
+big-jobs | better | backroom | Somebody buys what you took.
+cases | better | crime-scene | A real scene to look at.
+my-plane | better | licence | A pilot licence.
+air-service | better | licence | A pilot licence.
+harbour | better | licence | A boat licence.
+firefights | better | hardcore | Its rules for gun fights.
+match-day | better | city-rhythm | The streets around the stadium fill up.
+match-day | better | friends | They come along.
+match-day | better | storm | A match without anybody in the stands.
+riddles | better | channel | A solved riddle brings followers.
+street-race | better | crew | Your own people race you.
+street-race | better | market | You can lose the car you race with.
+passport | better | licence | Guests want to see your papers.
+
+backroom | small | gun-law
+bleeding-out | small | needs
+bounty | small | news wanted
+casino | small | street-life
+channel | small | collector
+chaos | small | news
+city-services | small | neighbours
+city-traffic | small | market
+collector | small | planner
+conversations | small | planner
+crew | small | news
+doors | small | home
+economy | small | traffic-law
+firefights | small | gun-law news
+friends | small | work
+home | small | licence police-supremacy
+hospital | small | police-supremacy
+market | small | police-supremacy
+news | small | partner pet street-race train-driver
+outbreak | small | pet
+people-talk | small | pet
+police-duty | small | injuries street-life

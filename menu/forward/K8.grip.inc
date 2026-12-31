@@ -15,7 +15,7 @@ vinco::carcare::Kind vehicleKind(uint64_t model) {
 bool roadVehicle(uint64_t model) { return vehicleKind(model) != vinco::carcare::Kind::other; }
 void tickTyreRows();
 void tickGrip() {
-    vinco::carcare::pressDown(g_gripPick);
+    vinco::carcare::pressDown(vinco::modeldrive::g_now.of(vinco::modeldrive::grip, g_gripPick));
     vinco::carcare::tick(GetTickCount64());
     tickTyreRows();
 }

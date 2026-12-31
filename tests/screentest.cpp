@@ -19,6 +19,7 @@
 
 #include "../menu/forward/M3.state.h"
 #include "../menu/game/image.h"
+#include "../menu/parts_read.h"
 #include "../sdk/vinco/invoke.h"
 #include "support/check.h"
 #include "support/hook_table.h"
@@ -103,9 +104,13 @@ void parts() {
     g.put(up + 0x38, uint16_t{0});
     for (uint32_t h = 1000; d.count < 300; ++h) d.add(h, 2, 0);
     d.add(7, 2, 0);  // at the end, out of order: the list is being changed
+    std::vector<uint32_t> all;
+    check("parts: every one that is up, in the order of the list", vhstate::partsShown(vinco::image::copyOut, g.base(), all) && all.size() == 298 && all[0] == 10 && all[1] == 30 && all.back() == 7, std::to_string(all.size()));
     check("part: far behind in the list, and out of order", d.shown(7) == 1 && d.shown(1063) == 1 && d.shown(1064) == 1);
     g.put(Display::kKind + 0x28, g.base() + 0x1234);
     check("part: another kind of part", d.shown(10) == -1);
+    std::vector<uint32_t> up_;
+    check("parts: none of another kind", vhstate::partsShown(vinco::image::copyOut, g.base(), up_) && up_.empty());
     g.put(Display::kKind + 0x28, g.base() + vhstate::kHudStdStateVfn), g.put(Display::kList + 8, uint64_t{0x999000000000});
     check("part: a pointer to nowhere", d.shown(10) == -1 && d.shown(20) == 0);
     g.put(Display::kList + 8, g.base() + up);
@@ -117,6 +122,20 @@ void parts() {
     check("part: 4,097 entries are no list", d.shown(10) == -1 && d.shown(0x5000 + 4096) == -1);
     g.put(Display::kManager + 0x28, d.count), g.put(Display::kManager + 0x20, uint64_t{0});
     check("part: no list", d.shown(10) == -1);
+    check("parts: no list, so it cannot tell", !vhstate::partsShown(vinco::image::copyOut, g.base(), all) && all.empty());
+}
+void names() {
+    const auto joaat = [](const char* s) {
+        uint32_t h = 0;
+        for (; *s; ++s) h += static_cast<uint8_t>(*s), h += h << 10, h ^= h >> 6;
+        return h += h << 3, h ^= h >> 11, h += h << 15;
+    };
+    for (const auto& p : vhstate::kPartNames) {
+        check("names: the hash of the word", joaat(p.name) == p.hash, p.name);
+        check("names: there and back", vhstate::partHash(p.name) == p.hash && vhstate::partName(p.hash) == p.name, p.name);
+    }
+    check("names: one without a word", vhstate::partName(0x04802F75) == "0x04802F75" && vhstate::partHash("0x04802F75") == 0x04802F75);
+    check("names: no part", !vhstate::partHash("") && !vhstate::partHash("shop") && !vhstate::partHash("0x4802F75") && !vhstate::partHash("0x04802F7G"));
 }
 void covers() {
     Image g;
@@ -154,6 +173,61 @@ void covers() {
     for (const uint32_t at : {vhstate::kUiFrontend, vhstate::kUserPause, vhstate::kMenuPause, vhstate::kSysPause}) g.put(at, uint8_t{0});
     g.put(vhstate::kLocalPlayer, g.base()), g.put(menu + 0x3A, uint8_t{1});
     check("covers: a pause menu that is closing is none", word() == "shop menu");
+}
+// What vhgs::gamePhases() asks in one frame (menu/parts_read.h): ten parts, then what covers the world. The same answers as asking one by
+// one, with one walk through the game's list in place of twelve.
+void readOnce() {
+    Image g;
+    g.put(vhstate::kLocalPlayer, g.base());
+    for (const uint32_t at : {vhstate::kUiFrontend, vhstate::kUserPause, vhstate::kMenuPause, vhstate::kSysPause}) g.put(at, uint8_t{0});
+    g.put(vhstate::kExtraPause, uint32_t{0}), g.put(vhstate::kModalMgr, uint64_t{0});
+    Display d(g);
+    const uint32_t asked[] = {vhstate::kHudPauseMenu, 0x8646B488u, 0x72417E17u, 0xD18A333Eu, 0x40F57733u, 0x89979773u, 0xA053BDA2u, vhstate::kHudShopMenu, 0x81B00DFBu, 0x2C790E9Cu};
+    for (uint32_t h = 1000; d.count < 290; ++h) d.add(h, 2, 0);  // the other parts of the display, all of them up
+    std::map<uint32_t, uint32_t> at;
+    for (const uint32_t h : asked) at[h] = d.add(h, 1, 0);  // the player plays: none of the ten is up; 300 entries are five pieces of the list
+    int reads = 0;
+    const auto counted = [&](uint64_t address, void* out, std::size_t bytes) { return ++reads, vinco::image::copyOut(address, out, bytes); };
+    struct Frame { std::vector<int> parts; std::string word; int reads = 0; };
+    const auto oneByOne = [&] {  // as it was
+        Frame f;
+        reads = 0;
+        for (const uint32_t h : asked) f.parts.push_back(vhstate::partShown(counted, g.base(), h));
+        const char* const s = vhstate::coveredBy(counted, g.base());
+        return f.word = s ? s : "-", f.reads = reads, f;
+    };
+    vhstate::PartsRead once(counted);
+    const auto readOnce = [&] {
+        Frame f;
+        reads = 0, once.again(g.base());
+        for (const uint32_t h : asked) f.parts.push_back(once.shown(h));
+        const char* const s = once.coveredBy();
+        return f.word = s ? s : "-", f.reads = reads, f;
+    };
+    const auto same = [](const Frame& a, const Frame& b) { return a.parts == b.parts && a.word == b.word; };
+    const auto both = [](const Frame& a, const Frame& b) { return std::to_string(a.reads) + " reads one by one, " + std::to_string(b.reads) + " with the list read once, " + a.word + " / " + b.word; };
+    Frame old = oneByOne(), now = readOnce();
+    check("read once: the player plays, the same answers", same(old, now) && now.word == "-" && now.parts == std::vector<int>(10, 0), both(old, now));
+    // one by one: twelve walks (manager, list, five pieces, the part's two) and the seven places of the cover; once: one walk, ten parts
+    check("read once: 115 reads of the game's memory became 34", old.reads == 12 * (2 + 5 + 2) + 7 && now.reads == 2 + 5 + 10 * 2 + 7, both(old, now));
+    g.put(at[0x8646B488u] + 0x3A, uint8_t{2}), g.put(at[vhstate::kHudShopMenu] + 0x3A, uint8_t{2});
+    old = oneByOne(), now = readOnce();
+    check("read once: the map and a shop are up", same(old, now) && now.word == "shop menu" && now.parts[1] == 1 && now.parts[7] == 1 && now.parts[0] == 0, both(old, now));
+    g.put(at[vhstate::kHudPauseMenu] + 0x3A, uint8_t{2});
+    check("read once: within one frame the answer stays", once.shown(vhstate::kHudPauseMenu) == 0);
+    old = oneByOne(), now = readOnce();
+    check("read once: the next frame sees the pause menu", same(old, now) && now.word == "pause menu" && now.parts[0] == 1, both(old, now));
+    check("read once: a part that is not in the list", once.shown(60) == -1 && vhstate::partShown(counted, g.base(), 60) == -1);
+    g.put(Display::kList + 290 * 16 + 8, uint64_t{0x999000000000});  // the pause menu's part
+    old = oneByOne(), now = readOnce();
+    check("read once: a part that leads nowhere cannot be told, the others can", same(old, now) && now.parts[0] == -1 && now.parts[1] == 1 && now.word == "shop menu", both(old, now));
+    g.put(Display::kList + 290 * 16 + 8, g.base() + at[vhstate::kHudPauseMenu]);
+    g.put(Display::kManager + 0x20, uint64_t{0});
+    old = oneByOne(), now = readOnce();
+    check("read once: no list, nothing can be told", same(old, now) && now.parts == std::vector<int>(10, -1) && now.word == "-" && now.reads < old.reads, both(old, now));
+    Image none;
+    once.again(none.base());
+    check("read once: no game yet", once.shown(vhstate::kHudPauseMenu) == -1 && std::string(once.coveredBy() ? once.coveredBy() : "-") == "no player yet");
 }
 
 // ---- A car's mass ---------------------------------------------------------------------------------------------------------------------
@@ -401,6 +475,8 @@ void notices() {
     check("text: 256 are cut", shown(std::string(256, 'x')) == std::string(252, 'x') + "...");
     check("text: never inside a letter", shown(std::string(251, 'x') + "\xC3\xA4\xC3\xA4\xC3\xA4") == std::string(251, 'x') + "...");
 
+    check("the manager, for whoever only reads", vhhud::managerNow() == g.base());
+
     // the menu's own notification in place of it
     stand::number = 0;
     check("not taken: the menu's notification", vhhud::hint("Title", "Body", 5.f) == 0 && lastNote() == "Title: Body");
@@ -493,7 +569,9 @@ int main() {
     g_table = vtest::makeHook();
     vinco::hook = &g_table;
     parts();
+    names();
     covers();
+    readOnce();
     mass();
     reader();
     page();

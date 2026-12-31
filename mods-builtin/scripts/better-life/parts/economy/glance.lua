@@ -1,6 +1,7 @@
 -- Economy, third file: the money at a glance. Loaded by more.lua, which gives it E (what main.lua shares) and M (its own functions).
 --   the book of the days    eight days of what came in by where it is from, and what went out by what it was for. Told by the events
---                           "income", "expense" and "bill"; what nobody told of is "Shopping and the rest" or "Unexplained"
+--                           "income", "expense" and "bill"; what nobody told of has the name the account book of the menu gives it, and
+--                           what is not in there either is "Shopping and the rest" or "Unexplained"
 --   an hour of work         what each job brought lately, from "job_over" {pay, minutes}; without it the $4,000 of the first jobs
 --   the next goal           "money_goal_ask" is answered by "money_goal" {from, text, sum} (Home and sleep, Car trade, Small businesses);
 --                           each is told in hours of your own work
@@ -28,7 +29,7 @@ return function(vh, S, E, M)
   for _, p in ipairs(PURPOSES) do NAME[p[1]], FREE[p[1]] = p[2], p.free end
   local OF = {home = "home", ["car-trade"] = "car", ["car-care"] = "car", market = "shop", needs = "food", ["night-out"] = "fun", conversations = "people", friends = "people", partner = "people", crew = "people", pet = "people",
               rides = "way", ["city-services"] = "way", hospital = "health", injuries = "health", court = "law", ["traffic-law"] = "law", ["traffic-stop"] = "law", prison = "law", ["police-supremacy"] = "law", licence = "law", hardcore = "law",
-              business = "firm", taxi = "firm", courier = "firm", ["city-jobs"] = "firm", ["air-service"] = "firm", harbour = "firm", work = "firm", backroom = "dark", ["big-jobs"] = "dark", outdoors = "fun", ["street-race"] = "fun",
+              business = "firm", taxi = "firm", courier = "firm", ["city-jobs"] = "firm", ["city-careers"] = "firm", ["air-service"] = "firm", harbour = "firm", work = "firm", backroom = "dark", ["big-jobs"] = "dark", outdoors = "fun", ["street-race"] = "fun",
               ["speed-records"] = "fun", phone = "shop", ["street-life"] = "people", ["city-traffic"] = "law", ["photo-mode"] = "fun"}
   local BILLS = {["Living costs"] = "living", Landlord = "living", ["Leonida Power"] = "living", ["City water"] = "living", ["Health insurance"] = "health", ["Car insurance"] = "car", ["Motor vehicle office"] = "car", ["Leonida tax office"] = "tax",
                  County = "tax", Bank = "tax", Lawyer = "law", Police = "law", Crew = "people", ["Leonida Homes"] = "home", ["Car care"] = "car", ["Trade office"] = "firm", ["Storm repairs"] = "home"}
@@ -44,6 +45,9 @@ return function(vh, S, E, M)
     end
     return out
   end
+  local pool, poolTill = 0, 0                     -- told by "expense", not seen in the wallet yet
+  local lately, latelyTill = {}, 0                -- the other way round: gone from the wallet, not explained yet: {{what it was put under, sum, the mod if known}, ...}
+  local due = {}                                  -- told by "expense", not in the account book yet: mod -> {sum, till}
   function G.fresh(my, s)                         -- out of what was saved; an older store has none of it
     local old = type(s.look) == "table" and s.look or {}
     local look = {days = {}, jobs = {}, budget = clamp(whole(old.budget), 1, #BUDGET), row = clamp(whole(old.row), 0, 7), due = clamp(whole(old.due), 0, MOST), said = whole(old.said)}
@@ -56,19 +60,19 @@ return function(vh, S, E, M)
       if c < KEEP and type(id) == "string" and type(j) == "table" and (tonumber(j.m) or 0) > 0 then look.jobs[id], c = {s = math.max(0, tonumber(j.s) or 0), m = tonumber(j.m)}, c + 1 end
     end
     my.look = look
+    pool, lately, due = 0, {}, {}
   end
   local function look() local my = E.my(); if my and not my.look then G.fresh(my, {}) end return my and my.look end
   local function today() local l = look(); return l and l.days[1] end
-  local pool, poolTill = 0, 0                     -- told by "expense", not seen in the wallet yet
-  local lately, latelyTill = 0, 0                 -- the other way round: gone from the wallet, not explained yet
   local nextLook
 
   function G.income(from, sum, kind)
     local d = today()
     if not d then return end
     local id = kind == "none" and "none" or from
-    d.inn[id] = (d.inn[id] or 0) + sum
-    if kind == "wage" then d.wage = d.wage + sum end
+    d.inn[id] = math.max(0, (d.inn[id] or 0) + sum)      -- below 0: it was told, and never came
+    if d.inn[id] == 0 then d.inn[id] = nil end
+    if kind == "wage" then d.wage = math.max(0, d.wage + sum) end
   end
   function G.expense(from, sum, kind, free)       -- free: told as "untaxed" too, so the wallet never shows it as spending
     local d = today()
@@ -76,11 +80,27 @@ return function(vh, S, E, M)
     local id = NAME[kind] and kind or OF[from] or "shop"
     d.out[id] = (d.out[id] or 0) + sum
     if not free then
-      local seen = vh.ticks() <= latelyTill and math.min(lately, sum, d.out.shop or 0) or 0
-      if seen > 0 then lately, d.out.shop = lately - seen, d.out.shop - seen; if d.out.shop < 1 then d.out.shop = nil end end
+      local seen = 0
+      for pass = 1, 2 do                          -- what this mod booked first, then what nobody did
+        for _, x in ipairs(vh.ticks() <= latelyTill and lately or {}) do
+          local part = x[3] == (pass == 1 and from or nil) and math.min(x[2], sum - seen, d.out[x[1]] or 0) or 0
+          if part > 0 then
+            x[2], seen, d.out[x[1]] = x[2] - part, seen + part, d.out[x[1]] - part
+            if d.out[x[1]] < 1 then d.out[x[1]] = nil end
+          end
+        end
+      end
+      local rest = M.L and M.L.on and sum > seen and math.abs(M.L.named(from, -(sum - seen))) or 0
+      if rest > 0 then due[from] = {(due[from] and vh.ticks() <= due[from][2] and due[from][1] or 0) + rest, vh.ticks() + 45000} end
       pool, poolTill = (vh.ticks() <= poolTill and pool or 0) + sum - seen, vh.ticks() + 45000
     end
     G.budgetLook()
+  end
+  function G.booked(from, sum)                    -- the account book: a mod paid SUM -> what of it no expense told before names
+    local t = due[from]
+    local part = t and vh.ticks() <= t[2] and math.min(t[1], sum) or 0
+    if part > 0 then t[1] = t[1] - part end
+    return sum - part
   end
   function G.went(sum)                            -- the wallet and the account together got smaller by that
     local d = today()
@@ -89,8 +109,13 @@ return function(vh, S, E, M)
     local part = math.min(pool, sum)
     pool, sum = pool - part, sum - part
     if sum > 0 then
-      d.out.shop = (d.out.shop or 0) + sum
-      lately, latelyTill = (vh.ticks() <= latelyTill and lately or 0) + sum, vh.ticks() + 5000
+      if vh.ticks() > latelyTill or #lately > 20 then lately = {} end
+      local function under(id, part, mod) d.out[id] = (d.out[id] or 0) + part; lately[#lately + 1] = {id, part, mod} end
+      local list = {}
+      if M.L then list, sum = M.L.take(-sum) end      -- the account book knows which mod it was
+      for _, x in ipairs(list) do under(OF[x[1]] or "shop", x[2], x[1]) end
+      if sum ~= 0 then under("shop", math.abs(sum)) end
+      latelyTill = vh.ticks() + 5000
       nextLook = vh.ticks() + 3000                -- a word about the budget waits until it is clear what it was
     end
   end

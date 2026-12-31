@@ -256,8 +256,9 @@ void readGeometries(const Part& s, const Part& g, uint64_t drawable, std::vector
             one.bone.assign(vertices, kNoBone);
             readBoneNumbers(slot(20), slot(16), vertices, one.bone);
             one.part.assign(vertices, 0);
+            one.zone.assign(vertices, 0);
             if (const Slot c = slot(24); c.size == 4)
-                for (uint32_t v = 0; v < vertices; ++v) one.part[v] = c.data[size_t{v} * 4 + 3];
+                for (uint32_t v = 0; v < vertices; ++v) one.part[v] = c.data[size_t{v} * 4 + 3], one.zone[v] = c.data[size_t{v} * 4 + 1] >> 2 & 7;
             out.push_back(std::move(one));
         }
     }

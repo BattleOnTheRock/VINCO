@@ -24,6 +24,7 @@ WORLD = ["native 0x6471F11FF69D8A77 2", "native 0xD1F0E9882BD42914 1", "native 0
 # page and what lies over it: see screen().
 CATALOGUE = [("NUM* NUM6", "Now, launcher"), ("NUM5", "Props, open")]
 HEADER, STUDIO, LAUNCHER = "at:600,38", "at:1212,38", "at:278,38"  # in the menu's header: its search, and two buttons
+MODERN = {HEADER: "at:1500,145", STUDIO: "at:110,812", LAUNCHER: "at:110,774", "click:MINI_BAR": "click:Mini_bar"}  # the same in the look Modern
 # Signal Recorder, seven rows down: "Type custom pattern". Then a pattern that is not finished with Enter.
 PATTERN = [("NUM* NUM2 NUM6 NUM6 NUM6 NUM5", "Signal Recorder, open"),
            ("NUM2 NUM2 NUM2 NUM2 NUM2 NUM2 NUM2 NUM5 type:XYZ", "Signal Recorder, open, pattern SET_PED_*XYZ")]
@@ -141,10 +142,14 @@ WALKS = {
 }
 
 
-def screen(t):
+WINDOWS = {"Library": None, "Discovery": None, "Discovery Candidates": "DISCOVERY CENTRE"}  # pages without a window, and one whose window has another title
+
+
+def screen(t, modern=False):
     if not t:
         return "closed"
-    if any(x.startswith("Near the middle a widget centres itself") or x.startswith("ENTER or F4 keeps") for x in t):
+    # without the menu around it: beside a result of the search stands the same sentence, as the help of the row
+    if "CLOSE MENU" not in t and any(x.startswith("Near the middle a widget centres itself") or x.startswith("ENTER or F4 keeps") for x in t):
         return "arranging"
     if "CLOSE MENU" not in t:
         for name, mark in (("mini bar", "FULL SCREEN"), ("weapon studio", "Weapon workshop"), ("vehicle studio", "Vehicle workshop"), ("inspector", "Inspector"),
@@ -157,7 +162,8 @@ def screen(t):
         return "unknown: " + " | ".join(t[:12])
     out = [t[t.index("CLOSE MENU") + 1]]
     launcher = any(x.startswith("CLICK a tile") for x in t)
-    if t.count("X") > launcher:  # each window has its X
+    # each window has its X; in the look Modern that is a drawn cross, and the window is told by its title in capitals
+    if t.count("X") > (launcher and not modern) or modern and WINDOWS.get(out[0], out[0].upper()) in t:
         out.append("open")
     if launcher:
         out.append("launcher")
@@ -190,9 +196,10 @@ def screen(t):
     return ", ".join(out)
 
 
-def steps_of(press):
+def steps_of(press, modern=False):
     out = []
     for word in press.split():
+        word = MODERN.get(word, word) if modern else word
         what, _, rest = word.partition(":")
         rest = rest.replace("_", " ")
         if not rest:
@@ -202,16 +209,17 @@ def steps_of(press):
         elif what == "click":
             out.append(["click", rest])
         elif what == "group":
-            out.append(["clickin", 0, 0, 240, 900, rest])
+            out.append(["clickin", 330, 32, 1820, 108, rest] if modern else ["clickin", 0, 0, 240, 900, rest])
         elif what == "tab":
-            out.append(["clickin", 240, 165, 1500, 215, rest])
+            out.append(["clickin", 24, 216, 256, 720, rest.capitalize()] if modern else ["clickin", 240, 165, 1500, 215, rest])
         else:
             out.append([what, *rest.split(",")])
         out.append(["settle", 40 if what in ("at", "click") else 1 if what in ("front", "slow") else 6])
     return out
 
 
-def play(name, renderer, menu, work):
+def play(name, look, renderer, menu, work):
+    modern = look == 2
     options, env, walk = WALKS[name]
     run, out = work / "run", work / "out"
     run.mkdir(parents=True)
@@ -219,13 +227,14 @@ def play(name, renderer, menu, work):
     shutil.copy2(menu, run / "VINCO.asi")
     for f in ("VINCO_BaseCatalog.tsv", "VINCO_ModelNames.tsv", "VINCO_Workshop.tsv"):
         shutil.copy2(ROOT / f, run)
-    (run / "VINCO_Theme.ini").write_text(f"theme=0\nstyle={options.get('style', 0)}\nbarplay=0\nlook=1\nskin=0\nmodlib=0\n")
+    (run / "VINCO_Theme.ini").write_text(f"theme=0\nstyle={options.get('style', 0)}\nbarplay=0\nlook={look}\nlooks=3\nskin=0\nmodlib=0\n")
+    (run / "VINCO_ModLibrary.ini").write_text("classic=1\n")  # the page beside the menu's own column: its places are the ones below
     (run / "VINCO_Launch.ini").write_text("lang=en\nshow=0\nsetup=1\n")
     if options.get("labs"):
         (run / "VINCO_Unlock.ini").write_text("unlock=1\n")
     lines = [w.replace(" ", "\t") for w in WORLD] + [f"settle\t{options.get('wait', 60)}"]
     for i, (press, _) in enumerate(walk):
-        lines += ["\t".join(map(str, s)) for s in steps_of(press)] + [f"shot\t{i:02d}.png"]
+        lines += ["\t".join(map(str, s)) for s in steps_of(press, modern)] + [f"shot\t{i:02d}.png"]
     (work / "steps.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     code = subprocess.run([str(renderer), str(run), str(out)], env={**os.environ, **env, "VH_RENDER_SCRIPT": str(work / "steps.txt")},
                           timeout=240, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
@@ -239,14 +248,14 @@ def play(name, renderer, menu, work):
             cells = line.split("\t")
             pages[cells[0]] = [c for c in cells[1:] if c]
     for i, (press, want) in enumerate(walk):
-        got = screen(pages[f"{i:02d}.png"]) if f"{i:02d}.png" in pages else "no picture"
+        got = screen(pages[f"{i:02d}.png"], modern) if f"{i:02d}.png" in pages else "no picture"
         # these are only said where a walk asks for them
         for extra in (", nothing pinned", ", finds god", ", first 1", ", moved"):
             if extra in got and extra not in want:
                 got = got.replace(extra, "")
         if got != want:
             bad.append(f"{name}, step {i + 1} ({press or 'start'}): {got} instead of {want}")
-    return bad
+    return [f"{'Modern' if modern else 'Studio'}: {b}" for b in bad]
 
 
 def main():
@@ -263,10 +272,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vinco_walk_", ignore_cleanup_errors=True) as tmp:
         work = (a.keep or pathlib.Path(tmp)).resolve()
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
-            bad = [b for part in pool.map(lambda n: play(n, renderer, menu, work / n.replace(" ", "_").replace("'", "")), WALKS) for b in part]
+            bad = [b for part in pool.map(lambda w: play(*w, renderer, menu, work / f"{w[1]}_{w[0]}".replace(" ", "_").replace("'", "")),
+                                                 [(name, look) for look in (1, 2) for name in WALKS]) for b in part]
     for b in bad:
         print("FAIL", b)
-    print(f"input_walk_test: {'FAILED' if bad else 'PASS'} ({len(WALKS)} walks, {sum(len(w[2]) for w in WALKS.values())} screens, {len(bad)} faults)")
+    print(f"input_walk_test: {'FAILED' if bad else 'PASS'} ({len(WALKS)} walks in two looks, {sum(len(w[2]) for w in WALKS.values())} screens, {len(bad)} faults)")
     return 1 if bad else 0
 
 

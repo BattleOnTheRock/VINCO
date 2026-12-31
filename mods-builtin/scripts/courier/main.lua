@@ -3,11 +3,13 @@
 -- cost you) and hot goods (double pay, but the police may have heard of it). Punctual runs in a row raise the pay. Near
 -- the drop the recipient steps out: walk up to them to hand it over. Goods come from real shops (shops.txt): food gets cold,
 -- medicine has little time, electronics take no knocks, big things want a van or a lorry. Recipients have their ways and give
--- stars. Ranks and the firm of your own are in job.lua. Built-in mod of VINCO (PolyForm Noncommercial 1.0.0), off until you
+-- stars. The box itself (own switch) is in parcel.lua. Ranks and the firm of your own are in job.lua. Built-in mod of VINCO (PolyForm Noncommercial 1.0.0), off until you
 -- switch it on in MODS > Library. The recipient is spawned, so SETTINGS > Labs > experimental spawning must be ON.
 -- The pay goes into your wallet through the game's own pay-in (the save keeps it; the wallet holds up to $20,000).
 
--- Not seen in the game yet: the car that comes after hot goods (TASK_VEHICLE_CHASE, as City traffic uses it), and the box postures.
+-- Not seen in the game yet: the car that comes after hot goods, how its driver gets out and walks up to you, and the box postures.
+-- TASK_VEHICLE_CHASE stops some 40 m short of somebody on foot and never comes nearer. So it is only given while you drive; else they drive to the
+-- road beside you, and once they are near they get out (as in pursuit.lua of Bounty and Cases).
 local ID = "courier"
 local S = load(vh.read_file("stage.lua"), "=stage")()(vh, ID)
 local KINDS = {
@@ -42,6 +44,7 @@ local SIZES = {
   {label = "Large", want = "a van", rank = 2, models = {"youga2", "yougaxl", "journey", "moocher", "trotter", "burrito", "boxville", "rumpo", "shifter", "shuttle", "minivan", "speedo", "spritz", "taco", "vivanite", "voyager"}},
   {label = "A pallet", want = "a lorry", rank = 3, needs = true, models = {"benson", "mule", "packer", "hauler", "phantom3", "biff", "tiptruck", "rubble", "guardiantx2"}},
 }
+local STYLE, CALM = 1074528293, 786603            -- how somebody drives: after you, past the others; by the rules. The only place in this mod for these numbers
 local cfg
 local job                  -- {x, y, z, pay, due, mark, recipient, kind, state, car, health, tipAt, name}
 local tour                 -- {left, at, sum}: a tour of several addresses
@@ -51,11 +54,13 @@ local streak = vh.store.get("streak", 0)       -- delivered in a row
 local bestTour = vh.store.get("best_tour", 0)
 local nextTick = 0
 local stars, rated = vh.store.get("stars", 0), vh.store.get("rated", 0)      -- the sum of all ratings, and how many
+local O = load(vh.read_file("onejob.lua"), "=onejob")()(vh, ID)      -- one job at a time: "job_on"
 local J = load(vh.read_file("job.lua"), "=job")()(vh, S, ID, {
   label = "Courier", names = {"Runner", "Courier", "Carrier", "Freight agent", "Head of the firm"},
   opens = {"", "Large goods come in: a van pays more.", "Pallets come in: they need a van or a lorry.", "You may open a firm of your own.", "A second driver may work for you."},
   count = function() return done end})
 local SHOPS = J.places("shops.txt")
+local parcel                                     -- parcel.lua: the box one can see
 local chaser                                     -- who is after hot goods: {q, car, since, far, near, asked}
 local lastCar
 local regulars = vh.store.get("regulars", {})    -- customers of your firm: {name, x, y, z, hour, last = day}
@@ -84,13 +89,14 @@ local function endChase(why)
   people(0)
   if c.ask then vh.note_close(c.ask) end
   if c.mark then vh.marker_remove(c.mark) end
-  if S.alive(c.q.ped) and S.there(c.car) then n("TASK::TASK_VEHICLE_DRIVE_WANDER", c.q.ped, c.car, 20.0, 786603, false) end
-  S.leave(c.q, why, "stay")
+  if S.alive(c.q.ped) and S.there(c.car) and S.car(c.q.ped) == c.car then n("TASK::TASK_VEHICLE_DRIVE_WANDER", c.q.ped, c.car, 20.0, CALM, false) end
+  S.leave(c.q, why, S.alive(c.q.ped) and not S.car(c.q.ped) and "walk" or "stay")
   if S.there(c.car) then vh.release(c.car) end
 end
 local function clear()
   endChase("over")
   if not job then return end
+  parcel.clear(job)
   if job.ask then vh.note_close(job.ask) end
   if job.mark then vh.marker_remove(job.mark) end
   if job.recipient and n("ENTITY::DOES_ENTITY_EXIST", job.recipient) then
@@ -107,13 +113,19 @@ local function endTour()
   tour = nil
   return sum > 0 and string.format(" - the tour brought $%d", sum) or ""
 end
-local function lost(text, left)      -- the run is over without a delivery; left: you gave it back yourself
-  if job then J.over{id = job.regular and "regular" or "parcel", title = job.kind.name, good = false, stars = left and 0 or 1, since = job.since} end
+local function lost(text, left, why)  -- the run is over without a delivery; left: you gave it back yourself; why: "arrested", or "cut short": nobody's fault, and your row stays
+  if job then J.over{id = job.regular and "regular" or "parcel", title = job.kind.name, good = false, stars = (left or why == "cut short") and 0 or 1, since = job.since, why = why} end
   clear()
-  streak = 0
-  vh.store.set("streak", 0)
+  if why ~= "cut short" then
+    streak = 0
+    vh.store.set("streak", 0)
+  end
   vh.notify(text .. endTour())
 end
+
+-- What happens on the way: the police, a search, a licence that is gone, a storm.
+local way = load(vh.read_file("way.lua"), "=way")()(vh, S, {ID = ID, J = J, cfg = function() return cfg end, job = function() return job end, touring = function() return tour ~= nil end, lost = lost,
+  drop = function() lost("Courier: the run is over", nil, "cut short") end})
 
 -- Units as the menu shows them.
 local function distText(d)
@@ -156,7 +168,7 @@ local function markFetch()
   if job.mark then vh.marker_colour(job.mark, "green"); vh.marker_name(job.mark, "Fetch: " .. job.from.name) end
 end
 local function pose(name)                        -- you pick the box up or put it down (in testing)
-  if not cfg.boxes then return end
+  if not cfg.boxes or parcel.on(job) then return end
   local me = myPed()
   if not n("PED::IS_PED_ON_FOOT", me) then return end
   S.pose(me, name, function(what, ok) vh.log("courier: " .. name .. ": " .. tostring(what) .. " " .. (ok and "runs" or "did not start")) end)
@@ -167,7 +179,7 @@ local function loaded()
   local right = rightVehicle(size)
   if size.needs and not right then
     if not job.toldSize then job.toldSize = true; vh.notify("Courier: the pallet does not fit - come with a van or a lorry") end
-    return
+    return false
   end
   pose("box_up")
   job.from, job.rightCar = nil, right == true
@@ -175,7 +187,10 @@ local function loaded()
   if job.rightCar then job.pay = math.min(5000, math.floor(job.pay * 1.4)) end
   marker()
   vh.notify("Courier: loaded - now to " .. job.name .. (job.rightCar and ". The right vehicle: 40 % more" or ""))
+  return true
 end
+parcel = load(vh.read_file("parcel.lua"), "=parcel")()(vh, S, {job = function() return job end, cfg = function() return cfg end, car = function() return lastCar end, loaded = loaded,
+  log = function(text) vh.log("courier: " .. text) end})
 local function fetching(me, p, now)
   local f = job.from
   if job.spotFrom and flat(p, f) < 300 then
@@ -183,20 +198,31 @@ local function fetching(me, p, now)
     job.spotFrom = nil
     if road and flat(q, f) > 10 then f.x, f.y, f.z = q.x, q.y, q.z; markFetch() end
   end
+  if job.box and parcel.tick(me, p) then return end      -- the box is lifted by hand
+  if not job.from then return end
   local car = myCar()
   local there = flat(p, f) < (car and 15 or 8) and (not car or n("ENTITY::GET_ENTITY_SPEED", car) < 1.0)
   if not there then job.loading = nil; return end
   job.loading = job.loading or now
   if now - job.loading >= 2000 then loaded() end
 end
+local function clock(now)                        -- the line at the top; it stands for a second, so twice a second is enough
+  if not job or not cfg.show or job.held then return end
+  local left = math.max(0, (job.due - now) // 1000)
+  vh.task_line("parcel", {left = job.from and "Fetch: " .. job.from.name or tour and string.format("Parcel %d of %d", tour.at, tour.at + tour.left) or "Parcel", mid = string.format("%d:%02d", left // 60, left % 60),
+    right = "$" .. job.pay .. ((job.kind.fragile or job.goods and (job.goods.knocks or job.goods.cools)) and ("   " .. job.state .. " %") or ""), warn = left < 20})
+end
 -- Recipients have their ways. "here" is the plain one.
 local WAYS = {"look", "neighbour", "wrong"}
 local function start(w, name)
   local k = KINDS[cfg.kind]
   local d = flat(posOf(myPed()), w)
-  local pay = math.min(5000, math.floor(math.min(2000, 100 + d / 10) * k.pay * bonus() * cfg.pay / 100))
-  local seconds = math.floor((60 + d / 10) * k.time * cfg.time / 100)
-  job = {x = w.x, y = w.y, z = w.z, pay = pay, due = vh.ticks() + seconds * 1000, kind = k, state = 100, name = name, since = vh.ticks(), way = "here", faults = 0}
+  local pay = math.min(5000, math.floor(math.min(2000, 100 + d / 10) * k.pay * bonus() * cfg.pay / 100 * way.pay()))
+  local seconds = math.floor((60 + d / 10) * k.time * way.time() * cfg.time / 100)
+  job = {x = w.x, y = w.y, z = w.z, pay = pay, due = vh.ticks() + seconds * 1000, kind = k, state = 100, name = name, since = vh.ticks(), way = "here", faults = 0, storm = way.storm() == "on" or nil}
+  way.hot(job)
+  O.look()                                       -- the others hear of the parcel at once
+  pay = job.pay
   if cfg.ways and math.random(100) <= 45 then job.way = WAYS[math.random(#WAYS)] end
   marker()
   if cfg.collect and not k.hot and (not tour or tour.at == 1) then
@@ -220,12 +246,31 @@ local function start(w, name)
       end)
     end
   end
+  parcel.begin(job)
   if k.hot and cfg.chase > 0 and math.random(100) <= cfg.chase then job.chaseAt = vh.ticks() + math.random(30, 70) * 1000 end
   if k.hot and math.random(100) <= cfg.tips then job.tipAt = vh.ticks() + math.random(15, 60) * 1000 end
   vh.notify(string.format("Courier: %s%s parcel for %s, %s away - $%d within %d:%02d", tour and string.format("stop %d of %d, ", tour.at, tour.at + tour.left) or "",
     k.name:lower(), name, distText(d), pay, seconds // 60, seconds % 60))
+  clock(vh.ticks())
 end
-local function busy() if job or tour then vh.notify("Courier: you already have a parcel - deliver it or give it back") return true end end
+local function inMission() return vh.has("mission") and vh.mission() == true end
+-- Your register (the parts Court and Police Supremacy, "may_ask"): with a crime in it no shop gives you its goods. Hot goods are another matter: the backroom asks nobody.
+-- Nobody answers, or the switch is off: everything is allowed.
+J.asks{parcel = {what = "Carrying parcels", need = {grade = 2}}}
+local function barred()                          -- the reason and what helps, or nil
+  if cfg and cfg.register == false then return nil end
+  local ok, why, help = J.let("parcel")
+  if not ok then return why .. (help and ". " .. help or "") end
+end
+local function busy() if job or tour then vh.notify("Courier: you already have a parcel - deliver it or give it back") return true end
+  if inMission() then vh.notify("Courier: not during a mission") return true end
+  local other = O.why()
+  if other then vh.notify("Courier: " .. other) return true end
+  local may, why = way.may()
+  if not may then vh.notify("Courier: " .. why .. ". By bicycle or on foot you may") return true end
+  local past = not KINDS[cfg.kind].hot and barred()
+  if past then vh.notify("Courier: " .. past .. ". Hot goods ask no questions") return true end
+end
 local function toWaypoint()
   if busy() then return end
   local w = n("MAP::_GET_WAYPOINT_COORDS")
@@ -245,11 +290,16 @@ local function office()       -- one of the named places in reach, or a street c
   end
   local x = #near > 0 and near[math.random(#near)]
   if not x or (tour and math.random() < 0.5) then
-    local a, d = math.random() * 2 * math.pi, 400 + math.random() * math.max(200, math.min(1500, cfg.far * 1000 - 400))
-    local s = vh.road_near({x = p.x + math.cos(a) * d, y = p.y + math.sin(a) * d, z = p.z})
-    if s and flat(p, s) > 200 then return start(roadside(s, 5), "someone in the street") end
+    for _ = 1, 6 do                              -- the game knows roads about 400 m around you
+      local a, d = math.random() * 2 * math.pi, 260 + math.random() * 140
+      local s = vh.road_near({x = p.x + math.cos(a) * d, y = p.y + math.sin(a) * d, z = p.z})
+      if s and flat(p, s) > 200 then return start(roadside(s, 5), "someone in the street") end
+    end
   end
-  if not x and #all > 0 then x = all[math.random(#all)] end
+  if not x then                                  -- further than you want it, but no further than it has to be
+    table.sort(all, function(b, c) return flat(p, {x = b[2], y = b[3]}) < flat(p, {x = c[2], y = c[3]}) end)
+    x = all[1]
+  end
   if not x then return vh.notify("Courier: no address in reach, try it somewhere else" .. endTour()) end
   last = x
   local spot = {x = x[2], y = x[3], z = x[4]}
@@ -260,6 +310,11 @@ local function anywhere() if not busy() then office() end end
 local function startTour()
   if busy() then return end
   tour = {left = cfg.stops - 1, at = 1, sum = 0}
+  office()
+end
+local function nextStop()                        -- the next address of a tour; while a mission runs it waits
+  if not tour or job then return end
+  if inMission() then return vh.after(2500, nextStop) end
   office()
 end
 
@@ -287,6 +342,7 @@ end
 local function deliver()
   local sum = math.max(1, math.floor(job.pay * job.state / 100))
   local before, r, tip = J.rank(), nil, 0
+  parcel.give(job)
   if cfg.ways then
     r = rating(vh.ticks())
     if r == 5 then tip = math.floor(sum * math.random(0, 3) / 10) end
@@ -307,7 +363,7 @@ local function deliver()
     if tour then tour.sum = tour.sum + sum end
   end
   local text = ok and ("Courier: delivered - $" .. sum .. " paid" .. (job.state < 100 and " (parcel at " .. job.state .. " %)" or ""))
-    or ("Courier: delivered, but not paid - " .. tostring(why))
+    or ("Courier: delivered, but not paid yet - " .. tostring(why))
   J.over{id = regular and "regular" or "parcel", title = job.kind.name, pay = ok and sum or 0, good = true, stars = r or 5, since = job.since}
   if regular then regular.last = S.day(); vh.store.set("regulars", regulars) end
   pose("box_down")
@@ -318,7 +374,7 @@ local function deliver()
   if tour and tour.left > 0 then
     tour.left, tour.at = tour.left - 1, tour.at + 1
     vh.notify(text)
-    return vh.after(2500, function() if tour and not job then office() end end)
+    return vh.after(2500, function() nextStop() end)
   end
   vh.notify(text .. endTour())
 end
@@ -356,6 +412,7 @@ local function atTheDoor(p)
   if job.way == "wrong" then job.pay = math.min(5000, math.floor(job.pay * 1.15)); job.due = job.due + 45000 else job.due = job.due + 15000 end
   vh.notify(job.way == "wrong" and "Courier: \"That is not for me. The right house is further on.\" - 15 % more for the way" or "Courier: \"They are not at home. The neighbour takes it.\"")
   job.x, job.y, job.z, job.recipient, job.spot, job.settled = to.x, to.y, to.z, nil, nil, true
+  job.rung = nil
   marker()
   return false
 end
@@ -374,7 +431,7 @@ local function thief(at)
   return {ped = ped, name = "Thief"}
 end
 local function chase()
-  if not job or chaser or not S.mayCall() or S.room() < 1 then return end
+  if not job or chaser or not S.mayCall() or not S.mayHarm(20) or S.room() < 1 then return end
   local me = S.me()
   local p = S.pos(me)
   local at, h, seen, how = S.approach(p, 90, 130)      -- its lane has to lead to you
@@ -383,10 +440,10 @@ local function chase()
   if not car then return end
   local q = thief(at)
   if not q then vh.release(car); return end
-  S.called()
+  S.called(true)
   n("PED::SET_PED_INTO_VEHICLE", q.ped, car, -1)
   n("TASK::TASK_VEHICLE_CHASE", q.ped, me, 0)
-  chaser = {q = q, car = car, since = vh.ticks(), how = how, from = p, best = 1e9}
+  chaser = {q = q, car = car, since = vh.ticks(), how = how, from = p, best = 1e9, way = "chase"}
   chaser.mark = vh.marker_add_for(q.ped, "objective")
   if chaser.mark then vh.marker_colour(chaser.mark, "red"); vh.marker_name(chaser.mark, "After your parcel") end
   vh.log(string.format("courier: a car comes after the parcel, %.0f m away, road %.2f rad", flat(at, p), h))
@@ -406,15 +463,53 @@ local function again(c)
     return vh.notify("Courier: they gave up")
   end
   vh.log(string.format("courier: the car after the parcel went the wrong way: put nearer, now %.0f m away, road %.2f rad", flat(at, p), h))
-  c.how2, c.from, c.best = how, p, 1e9
+  c.how2, c.from, c.best, c.way, c.to = how, p, 1e9, "chase", nil
   n("ENTITY::SET_ENTITY_COORDS", c.car, {x = at.x, y = at.y, z = at.z + 0.5}, false, false, false, false, -1.0)
   n("ENTITY::SET_ENTITY_HEADING", c.car, h)
   n("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", c.car, true, 0, false)
   n("TASK::TASK_VEHICLE_CHASE", c.q.ped, me, 0)
 end
+-- What the thief does: "chase" while you drive, "road" to the road beside you when you do not, "foot" from the car up to you, "in" back to the car.
+local OUT, AFOOT, INTO = 24, 30000, 12000        -- metres from you where they get out; ms they walk at the most; ms to get in again
+local function hunt(c, now, me, p, d, mine)
+  local ped = c.q.ped
+  local fast = mine and (n("ENTITY::GET_ENTITY_SPEED", mine) or 0) > 6
+  if c.way == "foot" then
+    if fast or d > 60 or now - c.wayAt > AFOOT and d > 9 then      -- you drove off, or they do not get to you: into the car again
+      c.way, c.wayAt = "in", now
+      return n("TASK::TASK_ENTER_VEHICLE", ped, c.car, INTO, -1, 2.0, 1)
+    end
+    if now - c.wayAt > 1800 and now - (c.stepAt or 0) > 4000 and d > 3 and not S.car(ped) then
+      c.stepAt = now
+      n("TASK::TASK_GO_TO_ENTITY", ped, me, -1, 2.0, 2.0)
+    end
+    return
+  end
+  if c.way == "in" then
+    if S.car(ped) ~= c.car then return end       -- too long: chased() gives up
+    c.way, c.to = "road", nil
+  end
+  if fast then
+    if c.way ~= "chase" then c.way, c.to = "chase", nil; n("TASK::TASK_VEHICLE_CHASE", ped, me, 0) end
+    return
+  end
+  local still = (n("ENTITY::GET_ENTITY_SPEED", c.car) or 0) < 1
+  c.stillAt = still and (c.stillAt or now) or nil
+  if (not mine or (n("ENTITY::GET_ENTITY_SPEED", mine) or 0) < 1.5) and (d < OUT or d < 60 and c.way == "road" and still and now - c.stillAt > 6000) then
+    vh.log(string.format("courier: the car after the parcel came to %.0f m of you%s: they get out", d, mine and "" or ", you are on foot"))
+    c.way, c.wayAt, c.stepAt, c.stillAt = "foot", now, nil, nil
+    n("VEHICLE::BRING_VEHICLE_TO_HALT", c.car, 3.0, 2, false, false)
+    return n("TASK::TASK_LEAVE_ANY_VEHICLE", ped, 0, 0)
+  end
+  if c.way == "chase" or not c.to or now - c.wayAt > 6000 or flat(c.to, p) > 25 then
+    c.way, c.wayAt, c.to = "road", now, {x = p.x, y = p.y, z = p.z}
+    n("TASK::TASK_VEHICLE_DRIVE_TO_COORD", ped, c.car, vh.road_near(p) or p, 24.0, 1, 0, STYLE, 6.0, -1.0)
+  end
+end
 local function chased(now, me, p)
   local c = chaser
-  if not S.alive(c.q.ped) or not S.there(c.car) or not S.car(c.q.ped) or now - c.since > 180000 then
+  local out = c.way == "foot" or c.way == "in" and now - c.wayAt <= INTO + 2000
+  if not S.alive(c.q.ped) or not S.there(c.car) or not S.car(c.q.ped) and not out or now - c.since > 180000 then
     endChase("tired")
     return vh.notify("Courier: they gave up")
   end
@@ -432,30 +527,40 @@ local function chased(now, me, p)
     end
   else c.far = nil end
   local car = myCar()
-  if d < 9 and (not car or n("ENTITY::GET_ENTITY_SPEED", car) < 1.5) then c.near = c.near or now else c.near = nil end
+  hunt(c, now, me, p, d, car)
+  if d < 9 and (not car or n("ENTITY::GET_ENTITY_SPEED", car) < 1.5) then
+    if not c.near then vh.log(string.format("courier: the thief is with you after %.0f s, %s", (now - c.since) / 1000, S.car(c.q.ped) and "in the car" or "on foot")) end
+    c.near = c.near or now
+  else c.near = nil end
   if c.near and now - c.near > 2500 and not c.ask and (not c.asked or now - c.asked > 20000) then
     c.asked = now
     c.ask = J.ask("Hand over the parcel and you can go.", "Thief", "Take it", "Never", function(yes)
       if chaser ~= c then return end
       c.ask = nil
-      if yes and job then lost("Courier: the parcel is gone, but you are in one piece", true) end
+      if yes and job then return lost("Courier: the parcel is gone, but you are in one piece", true) end
+      if not c.near or not job then return end   -- you are away from them
+      c.no = (c.no or 0) + 1
+      if c.no < 2 then return end                -- the second time they do not ask again: they try to take it
+      if math.random() < 0.5 then return lost("Courier: they were faster than you - the parcel is gone") end
+      endChase("over")
+      vh.notify("Courier: you hold on to it, and they gave up")
     end, c.q.ped)
   end
 end
 
-vh.on_frame(function()
-  if not job then return end
-  local now = vh.ticks()
-  local left = math.max(0, (job.due - now) // 1000)
-  if cfg.show then
-    vh.task_line("parcel", {left = job.from and "Fetch: " .. job.from.name or tour and string.format("Parcel %d of %d", tour.at, tour.at + tour.left) or "Parcel", mid = string.format("%d:%02d", left // 60, left % 60),
-      right = "$" .. job.pay .. ((job.kind.fragile or job.goods and (job.goods.knocks or job.goods.cools)) and ("   " .. job.state .. " %") or ""), warn = left < 20})
-  end
-  if now < nextTick then return end
-  nextTick = now + 500
+local function step(now)                         -- twice a second while you carry something
   local me = myPed()
   if not me then return end
-  if n("ENTITY::IS_ENTITY_DEAD", me) then return lost("Courier: you are down - the parcel is lost") end
+  if n("ENTITY::IS_ENTITY_DEAD", me) then return lost("Courier: you are down - the parcel is lost", nil, "cut short") end
+  if inMission() then                            -- your time stands still: nobody is made, nobody rings the police, nothing counts against you
+    local passed = now - (job.held or now)
+    job.held, job.due = now, job.due + passed
+    endChase("a mission")
+    for _, k in ipairs({"chaseAt", "tipAt", "freshTill"}) do if job[k] then job[k] = job[k] + passed end end
+    return
+  end
+  job.held = nil
+  way.tick(now)
   if now > job.due then return lost("Courier: too late - the customer cancelled") end
   local mine = myCar()
   if mine then lastCar = mine end
@@ -493,14 +598,17 @@ vh.on_frame(function()
       d = flat(p, job)
     end
   end
-  if job.recipient == nil and d < 60 then
+  parcel.tick(me, p)
+  if job.recipient == nil and d < 60 and not parcel.bell(me, p) then
     local key = vh.find_model(MODELS[math.random(#MODELS)])
-    job.recipient = key and vh.spawn_ped(key, {x = job.x, y = job.y, z = p.z + 1.0}, 0)
+    local x, y = parcel.spot(job)
+    job.recipient = key and vh.spawn_ped(key, {x = x, y = y, z = p.z + 1.0}, 0)
     if job.recipient then
       n("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY", job.recipient, true)  -- the waypoint has no height of its own
       n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", job.recipient, true, true)
       n("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", job.recipient, true)
       n("TASK::TASK_STAND_STILL", job.recipient, -1)
+      parcel.out(job.recipient, me)
       vh.notify("Courier: the customer is waiting - walk up to them")
     else
       job.recipient = false  -- no spawning: reaching the spot on foot is enough
@@ -509,21 +617,30 @@ vh.on_frame(function()
   local handOver
   if job.recipient then
     if not n("ENTITY::DOES_ENTITY_EXIST", job.recipient) or n("ENTITY::IS_ENTITY_DEAD", job.recipient) then
-      return lost("Courier: the customer can't take it any more")
+      return lost("Courier: the customer can't take it any more", nil, not S.byYou(job.recipient) and "cut short" or nil)
     end
     handOver = flat(p, posOf(job.recipient)) < 3
   else
-    handOver = d < 6
+    handOver = d < 6 and (job.recipient == false or not parcel.on(job))      -- nobody has opened yet
   end
-  if handOver and n("PED::IS_PED_ON_FOOT", me) then
+  if handOver and n("PED::IS_PED_ON_FOOT", me) and parcel.ready(job) then
     if job.kind.hot and n("PLAYER::GET_PLAYER_WANTED_LEVEL", me) > 0 then
       if not job.told then job.told = true; vh.notify("Courier: \"Not with the police behind you!\" - lose them first") end
       return
     end
     if atTheDoor(p) then deliver() end
   end
+end
+vh.on_frame(function()
+  if not job then return end
+  local now = vh.ticks()
+  if now < nextTick then return end              -- every frame only this look at the clock
+  nextTick = now + 500
+  step(now)
+  clock(now)                                     -- after the step: with what it changed
 end)
-vh.on_stop(function() tour = nil; clear() end)
+vh.on_stop(function() tour = nil; clear(); parcel.stop() end)
+O.watch(function() return job ~= nil or tour ~= nil end, "parcel")
 
 local function giveBack()
   if not job and not tour then return vh.notify("Courier: no parcel") end
@@ -574,6 +691,8 @@ J.offers(function()
   local list = {{id = "office", title = "Parcel run", pay = 250, minutes = 4, need = "Any vehicle", ok = not job}, {id = "tour", title = "Parcel tour", pay = 250 * cfg.stops, minutes = 3 * cfg.stops, need = "Any vehicle", ok = not job and not tour}}
   local r = dueNow()
   if r then list[#list + 1] = {id = "regular", title = "Regular customer", pay = 380, minutes = 4, place = r.name, at = {x = r.x, y = r.y, z = r.z}, need = "Any vehicle", ok = not job} end
+  local may, why = way.may()
+  if not may then for _, v in ipairs(list) do v.ok, v.why = false, why end return list end
   for _, v in ipairs(list) do if not v.ok then v.why = "You have a parcel already" end end
   return list
 end)
@@ -593,6 +712,7 @@ page:status("Parcel", function()
 end)
 page:status("Fetch at", function() return job and job.from and (job.from.name .. ", " .. distText(flat(posOf(myPed()), job.from))) or "-" end)
 page:status("Goods", function() return job and job.goods and job.goods.label .. ", " .. job.size.label:lower() .. ": " .. job.goods.text or "-" end)
+page:status("The box", function() return parcel.text(job) end)
 page:status("Goes to", function() return job and (job.name .. ", " .. distText(flat(posOf(myPed()), job))) or "-" end)
 page:status("Pays", function() return job and ("$" .. math.floor(job.pay * job.state / 100)) or "-" end)
 page:status("In a row", function() return string.format("%d (+%d %% pay)", streak, 5 * math.min(10, streak)) end)
@@ -627,7 +747,10 @@ cfg = page:settings({
   {id = "size", label = "Size of the goods", options = {"What comes", "Small", "Large", "A pallet"}, default = 1, help = "Small: best with a motorcycle. Large: a van. A pallet needs a van or a lorry. The right one pays 40 % more. Your rank says how big it gets."},
   {id = "ways", label = "Customers with their ways, stars and tips", default = true, help = "Some want to look first, some are not at home, some live elsewhere. Knocks, haste and a red light cost stars; five stars bring a tip."},
   {id = "chase", label = "Somebody comes after hot goods", min = 0, max = 100, step = 10, default = 30, unit = "%", help = "One car, never while the police are after you. Shake it off for 20 % more, or hand the parcel over."},
+  {id = "register", label = "Your register counts (in testing)", default = true, help = "With a crime in your register no shop gives you its goods, and it says what helps. Hot goods ask no questions. Needs the part Court or Police Supremacy: without them nothing changes."},
+  {id = "way", label = "Police, a licence and storms on the way (in testing)", default = true, help = "While an officer talks to you your time stands still. When the police search your car, hot goods are found and gone. Without a licence only by bicycle or on foot. In a storm you get more time and more pay."},
   {id = "boxes", label = "Pick up and put down the box (in testing)", default = false},
+  {id = "real", label = "The box is really there (in testing)", default = false, help = "Pick it up at the shop, carry it to the car, take it out again, ring the bell and hand it over. Not seen in the game yet, so it is off. A pallet is loaded as before. Counts from the next parcel."},
 })
 firm.rows(page)
 page:section("Keys")

@@ -452,6 +452,22 @@ void look() {
     const int orders = g.orders;
     pass(5000);
     check("look: no order for a car that is gone", g.orders == orders && orders >= 2 && orders < 8, std::to_string(orders));
+    // the game never takes it: it stays unseen, and the order does not come four times a second for the rest of the session
+    world(), g.goesAfter = 60, g.cannotDelete = true, fleet::policeLook(g.now), pass(12000);
+    const int first = g.orders;
+    pass(60000);
+    check("look: a copy the game never takes is asked for more seldom after five seconds", fleet::helpers().size() == 1 && g.orders - first >= 10 && g.orders - first <= 14 && newest() && !newest()->seen && !newest()->solid,
+          std::to_string(g.orders - first));
+    check("look: and the log says so once", g.log.find("a car that was to go is still there after 5 s") != std::string::npos && g.log.find("still there after 5 s") == g.log.rfind("still there after 5 s"), g.log);
+    g.cannotDelete = false, pass(6000);
+    check("look: it still goes when the game takes it at last", alone() && fleet::helpers().empty(), std::to_string(g.cars.size()));
+    // a load: the copy of before went with its world. Whoever has its number now is not asked to leave
+    world(), g.goesAfter = 60, g.cannotDelete = true, fleet::policeLook(g.now), pass(12000);
+    const int beforeLoad = g.orders;
+    vinco::loadCame();
+    pass(60000);
+    check("look: after a load nobody is asked to go for the number of an old copy", g.orders == beforeLoad && fleet::helpers().empty() && g.log.find("a load: 1 car(s) that were to go") != std::string::npos,
+          std::to_string(g.orders - beforeLoad) + " " + g.log);
 }
 
 // The game's list is not there: being read, or given up.
@@ -559,6 +575,20 @@ void siren() {
     check("siren: the roof made room", !holds(yours(), kRoof) && holds(yours(), kMount));
     g.refused.clear(), fleet::toggleSiren(g.now), pass(400), fleet::toggleSiren(g.now), pass(400);
     check("siren: and comes back after two presses", yours().parts == before, g.last());
+    // after a load the number of a car that is gone may name another one: the roof of the old car is not put on that
+    world(), g.refused.insert(kPlate), g.places[kMount] = joaat("roof");
+    fleet::toggleSiren(g.now), pass(400);
+    g.refused.clear(), yours().model = kBrigade, yours().parts = {kRims, kBody, kSound, kRadio, kLight, kPlate};
+    const auto stranger = yours().parts;
+    fleet::toggleSiren(g.now), pass(400);
+    check("siren: another model under the same number: only its siren goes, nothing of the old car comes", !holds(yours(), kRoof) && !holds(yours(), kSound) && holds(yours(), kRims) && holds(yours(), kBody) &&
+                                                                                                             yours().parts.size() == 2 && g.log.find("another model than the one remembered") != std::string::npos, g.last());
+    // and after a load the same model under the same number is another car as well
+    world(), g.refused.insert(kPlate), g.places[kMount] = joaat("roof");
+    fleet::toggleSiren(g.now), pass(400);
+    g.refused.clear(), vinco::loadCame(), yours().parts = {kRims, kBody, kSound, kRadio, kLight, kPlate};
+    fleet::toggleSiren(g.now), pass(400);
+    check("siren: after a load only the siren goes, nothing of the car of before comes", !holds(yours(), kRoof) && !holds(yours(), kSound) && holds(yours(), kRims) && holds(yours(), kBody) && yours().parts.size() == 2, g.last());
     world(), g.refused.insert(kPlate);
     fleet::toggleSiren(g.now), pass(400), yours().parts.erase(kMount), g.refused.clear();
     fleet::toggleSiren(g.now), pass(400), yours().parts.insert(kMount), fleet::toggleSiren(g.now), pass(400);

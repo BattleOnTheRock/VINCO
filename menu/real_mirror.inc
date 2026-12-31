@@ -9,11 +9,21 @@
 //   the picture  the game's ordinary reflection of any shiny thing. It is ray traced, so it shows what is behind the camera
 // Seen in the game on 2026-12-22 (pictures 250 to 264, 17:41 to 17:43): the wide mirror, the hand mirror and the curved one
 // show the road behind, the wide one also a lorry and a parked car. The game's own mirror picture, which it draws in its
-// bathrooms, broke the right quarter of the wide one, so it is left out; only the reversing camera's small picture still asks
-// for it (mirrorGlass), and no glass has shown that one. The game's wall mirrors stay invisible outside their rooms: they are
+// bathrooms, broke the right quarter of the wide one, so it is off unless asked for (g_rmPhase, [Lab], 2026-12-25). That quarter:
+// the test had passed the corners of the whole box, a plane square to the box, while the glass leans in it; the picture was there
+// only where the glass was within about 0.1 m of that plane. The corners passed now lie on the glass itself. Open: below the horizon
+// that quarter was plain white, so whether the road is in this picture is not known. The reversing camera's small picture asks for
+// it too (mirrorGlass), and no glass has shown that one. The game's wall mirrors stay invisible outside their rooms: they are
 // fixed parts of a room, these three are movable objects (its data: "fragment", flag 0x20000). Included by hud_widgets.inc.
+// The cut down the middle (reported 2026-12-29): the wide glass has 54 points and an edge right across it at z 0.8628 of its height, which is its
+// middle when it lies on its side, and in a film the cut goes along with the glass. Both pieces have the same normals, the same way round of
+// the picture on them and lie in one plane to 0.02 degrees, so the object's shape alone does not explain it. Open.
 int g_rmGlass = 0;
+int g_rmPhase = 0;       // [Lab] 1: the wide glass shows the game's own mirror picture, 0: the reflection. Goes back to 0 by itself
+int g_rmHold = 0;        // [Lab] 1: VINCOHook puts the glass once more in every picture, for the camera of that very picture (mirror_math.h, Held);
+                         // 0: only as it is reckoned ahead here. Goes back to 0 by itself
 bool g_rmForce = false;  // the release test: also what is known to show nothing
+bool g_rmMeasure = false;  // the release test: while g_rmHold is 0, VINCOHook still measures in every picture how far the glass is beside its place
 struct GlassModel {
     const char* name;
     uint64_t key;
@@ -75,9 +85,24 @@ struct RealMirror {
     uint32_t views = 0;
     ULONGLONG proved[2] = {};      // how long the mirror and the camera have run in this session
     uint32_t counts[4] = {}, first[4] = {};
+    vhmirror::Trial trial;         // of the game's own mirror picture in the wide glass
+    const char* back = "";         // why it went back to the reflection in this session
+    bool holdAsked = false;        // VINCOHook is asked to put the glass in every picture (g_rmHold)
+    int hold = 0;                  // and what it says: -1 not possible, 0 no object, 1 waiting for a picture, 2 held
+    VincoMirrorHeld held{}, heldFirst{};  // its count: now, and when it was first asked
+    ULONGLONG holdSince = 0;       // the last tick at which a picture had it held, or it was first asked
+    std::string holdBack;          // why it went back to reckoning ahead in this session
 } g_rm;
 const vhmirror::Housing& rmHousing() { return kGlasses[std::clamp(g_rmGlass, 0, kGlassCount - 1)].housing; }
 bool rmWide() { return g_rmGlass <= 0 && !g_rearPic; }
+bool realMirrorPhase() { return g_rmPhase == 1 && ::g_labsEnabled && rmWide(); }
+bool realMirrorHolds() { return g_rmHold == 1 && ::g_labsEnabled && vinco::has(&VincoHook::mirrorHold); }
+// VINCOHook lets go of the glass: before it is hidden or removed, and when the row is switched off. Costs nothing while it was not asked.
+void realMirrorHoldOff() {
+    if (!g_rm.holdAsked) return;
+    g_rm.holdAsked = false, g_rm.hold = 0;
+    if (vinco::has(&VincoHook::mirrorHold)) vinco::hook->mirrorHold(nullptr, nullptr, nullptr, nullptr);
+}
 bool realMirrorFailed() { return g_rm.failed != 0 && g_rm.failed == kGlasses[std::clamp(g_rmGlass, 0, kGlassCount - 1)].key; }
 bool realMirrorReady() { return g_rm.shown && !g_rm.pic && g_rm.glass.valid(); }
 // The height against the width on the screen (0: not known yet): of the glass with its rim.
@@ -86,9 +111,11 @@ float realMirrorShape() {
 }
 
 std::filesystem::path realMirrorMark() { return menuFile(L"VINCO_RealMirror.try"); }
+// The mark says which of the two had started: the reversing camera's picture or the one in the rear-view mirror.
+constexpr const char* kMarkMirror = "the rear-view mirror's picture was just started";
 void realMirrorMarkOn() {  // until it has run for twenty seconds, and only while it is seen: a game that ends otherwise leaves no mark
     if (g_rm.marked || g_rm.proved[g_rm.pic] > 20000) return;
-    std::ofstream(realMirrorMark(), std::ios::binary) << "the mirror phase was just started\n";
+    std::ofstream(realMirrorMark(), std::ios::binary) << (g_rm.pic ? "the mirror phase was just started" : kMarkMirror) << '\n';
     g_rm.marked = true;
 }
 void realMirrorMarkOff() {
@@ -103,8 +130,23 @@ void realMirrorPassOff() {
     mirrorOff();
     realMirrorMarkOff();
 }
+// Back to the reflection, for good until it is chosen again.
+void realMirrorBack(const char* why) {
+    g_rmPhase = 0, g_rm.back = why;
+    realMirrorPassOff();
+    logLine((std::string("VINCO: real mirror: the game's own mirror picture: back to the reflection (") + why + ")").c_str());
+    notify("Real mirror: the game's own mirror picture did not work here, so the glass shows the reflection again");
+}
+// Back to the place that is reckoned ahead, for good until the row is chosen again.
+void realMirrorHoldBack(const std::string& why) {
+    g_rmHold = 0, g_rm.holdBack = why;
+    realMirrorHoldOff();
+    logLine(("VINCO: real mirror: set in every picture: back to the place reckoned ahead (" + why + ")").c_str());
+    notify("Real mirror: the glass cannot be set in every picture here, so its place is reckoned ahead again");
+}
 void realMirrorHide(const char* why) {
     g_rm.why = why;
+    realMirrorHoldOff();
     if (!g_rm.shown) return;
     g_rm.shown = g_rm.wanted = false;  // it is put in its place first when it comes back, and shown a tick later
     g_rm.gap = g_rm.tilt = g_rm.jump = 0.f, g_rm.looks = 0;
@@ -113,6 +155,7 @@ void realMirrorHide(const char* why) {
 }
 void realMirrorGone(const char* why) {
     realMirrorPassOff();
+    realMirrorHoldOff();  // before the object goes: VINCOHook must not write into what is not ours any more
     if (!g_rm.glass.valid()) return;
     removeEntity(g_rm.glass);
     g_rm.glass = Object{};
@@ -278,6 +321,7 @@ void realMirrorCheck(const CarFrame& car) {
     const vhmirror::V3 stray = vhmirror::sum(inFrame(car, vhmirror::sum(is.at, car.at, -1.f)), g_rm.hung.offset, -1.f);
     g_rm.strayed = std::sqrt(vhmirror::dot(stray, stray));  // above a few centimetres while driving: the game holds it to the car of another moment
     float off = 0.f;
+    if (g_rm.hold == 2 && realMirrorHolds()) return;  // VINCOHook put it for the picture's camera: it does not stand as it was asked to here, and is not meant to
     for (int i = 0; i < 3; ++i) off = std::max(off, 1.f - vhmirror::dot(inFrame(car, is.axis[i]), g_rm.want[i]));
     if (off < 0.02f) { g_rm.wrong = 0; return; }
     if (++g_rm.wrong < 8) return;
@@ -298,10 +342,15 @@ void realMirrorTick() {
         looked = true;
         std::error_code ec;
         if (std::filesystem::exists(realMirrorMark(), ec)) {
+            std::string mark;
+            { std::ifstream in(realMirrorMark(), std::ios::binary); std::getline(in, mark); }
             std::filesystem::remove(realMirrorMark(), ec);
-            g_rearHow = 0;
-            logLine("VINCO: real mirror: the last run ended just after the game's own mirror picture started - reversing camera back to the whole view");
-            notify("Reversing camera: the game ended right after the small picture started last time, so the whole view turns again");
+            if (mark == kMarkMirror) realMirrorBack("the game ended right after it started last time");
+            else {
+                g_rearHow = 0;
+                logLine("VINCO: real mirror: the last run ended just after the game's own mirror picture started - reversing camera back to the whole view");
+                notify("Reversing camera: the game ended right after the small picture started last time, so the whole view turns again");
+            }
         }
     }
     const ULONGLONG now = GetTickCount64();
@@ -311,7 +360,7 @@ void realMirrorTick() {
     const bool pic = g_rearPic, ready = g_rearCam && rearHow() > 0;  // ready: the glass waits, unseen, for the car to roll back
     const bool show = pic || (g_mirrorWidget && g_mirrorLook == 0), on = show || ready;
     if (!on && !g_rm.glass.valid() && !g_rm.passing) return;
-    Vehicle mine = on ? wheelVehicle() : Vehicle{};
+    Vehicle mine = on ? roadVehicle() : Vehicle{};
     if (!on || !mine.valid() || !playing()) return realMirrorGone(!on ? "switched off" : !mine.valid() ? "not at the wheel" : "a scene or a load");
     if (g_rm.glass.valid() && !ENTITY::DOES_ENTITY_EXIST(g_rm.glass)) realMirrorGone("the game took it away");
     if (g_rm.glass.valid() && g_rm.key != kGlasses[std::clamp(g_rmGlass, 0, kGlassCount - 1)].key) realMirrorGone("another glass was chosen"), g_rm.retry = 0;
@@ -374,6 +423,35 @@ void realMirrorTick() {
         ENTITY::SET_ENTITY_VISIBLE(g_rm.glass, TRUE);
         g_rm.shown = true, g_rm.why = "", g_rm.since = now, g_rm.before = g_rm.ms;
     }
+    // Once more in every picture, for the camera of that picture (g_rmHold). The place above stays what VINCOHook starts from and the way
+    // back: when it says no, or no picture has had the glass held for three seconds, the row goes back by itself.
+    if (!pic && (realMirrorHolds() || (g_rmMeasure && vinco::has(&VincoHook::mirrorHold)))) {
+        VincoMirrorHold how{};
+        for (int i = 0; i < 3; ++i) how.lo[i] = g_rm.box.lo[i], how.hi[i] = g_rm.box.hi[i];
+        how.out = g_rm.box.out, how.along = g_rm.box.along, how.up = g_rm.box.up, how.turned = g_rm.box.turned, how.flip = g_rm.box.flip, how.lean = g_rm.box.lean;
+        how.cx = cx, how.cy = cy, how.width = glassW;
+        const vhmirror::V3 top = g_rm.follow.upright();
+        how.top[0] = top.x, how.top[1] = top.y, how.top[2] = top.z;
+        how.lensX = v.sx / v.t, how.lensY = v.sy / v.t, how.measure = !realMirrorHolds();
+        const VincoRef glass = vinco::detail::ref(g_rm.glass), carRef = vinco::detail::ref(mine);
+        g_rm.hold = vinco::hook->mirrorHold(&glass, &carRef, &how, &g_rm.held);
+        if (!g_rm.holdAsked) {
+            static int lines = 0;  // the log line with its numbers: for the first times in a run, it is asked anew after every menu
+            g_rm.holdAsked = true, g_rm.holdSince = now, g_rm.heldFirst = g_rm.held;
+            if (lines++ < 8) g_rm.told = false, g_rm.since = now;
+        }
+        if (g_rm.hold == 2) g_rm.holdSince = now;
+        if (how.measure) {  // nothing depends on it: when it cannot be measured, it is not
+            if (g_rm.hold < 0) g_rmMeasure = false, realMirrorHoldOff();
+        } else if (g_rm.hold < 0) realMirrorHoldBack("VINCOHook cannot do it in this run, see its log");
+        else if (now - g_rm.holdSince > 3000) {
+            const VincoMirrorHeld &a = g_rm.heldFirst, &b = g_rm.held;
+            char why[420];
+            snprintf(why, sizeof(why), "no picture had it held for three seconds: %u pictures went by, no camera in %u, another lens in %u (the picture's %.4f x %.4f, measured here %.4f x %.4f), no place in %u, too far from its place in %u, faults %u",
+                     b.left - a.left, b.why[0] - a.why[0], b.why[1] - a.why[1], b.lensX, b.lensY, how.lensX, how.lensY, b.why[2] - a.why[2], b.why[3] - a.why[3], b.faults);
+            realMirrorHoldBack(why);
+        }
+    } else realMirrorHoldOff();
 
     if (pic) {
         rearEyeSet((p.w / v.sx) / std::max(1e-4f, p.h / v.sy));
@@ -387,22 +465,31 @@ void realMirrorTick() {
             return realMirrorHide("no second camera");
         }
     }
-    if (pic) {
+    if (pic || realMirrorPhase()) {
         realMirrorMarkOn();
         if (!g_rm.passing) {
             g_rm.passing = true, g_rm.told = false, g_rm.since = now;
+            if (!pic) g_rm.before = g_rm.ms, g_rm.back = "";  // what it costs: a tick's length against the reflection's
             uint32_t start[4] = {};
             g_rm.state = ::mirrorGlass(g_rm.glass, &p.corner[0][0], start);
-            memcpy(g_rm.first, start, sizeof(start));
+            memcpy(g_rm.first, start, sizeof(start)), memcpy(g_rm.counts, start, sizeof(start));
+            g_rm.trial.begin(start);
         } else g_rm.state = ::mirrorGlass(g_rm.glass, &p.corner[0][0], g_rm.counts);
-        if (g_rm.state < 0) {
+        if (!pic) {
+            constexpr const char* kWhy[] = {"", "VINCOHook refused it", "a fault", "the game did not take it", "the game did not draw it"};
+            const vhmirror::Trial::Verdict is = g_rm.trial.look(g_rm.state, g_rm.counts, static_cast<float>(passed));
+            if (is != vhmirror::Trial::GOES_ON) realMirrorBack(kWhy[is]);
+        } else if (g_rm.state < 0) {
             g_rearHow = 0;
             realMirrorPassOff();
             notify("Reversing camera: a small picture cannot be shown here (see the VINCOHook log) - now the whole view turns");
         }
         if (g_rm.state == 2) g_rm.proved[pic] += passed;
         if (g_rm.marked && g_rm.proved[pic] > 20000) realMirrorMarkOff();
-    } else realMirrorPassOff();
+    } else if (g_rm.passing) {
+        realMirrorPassOff();
+        g_rm.told = false, g_rm.since = now, g_rm.before = g_rm.ms;  // the log line once more, now for the reflection
+    }
 
     if (!g_rm.told && now - g_rm.since > 5000) {
         g_rm.told = true;
@@ -413,12 +500,20 @@ void realMirrorTick() {
         vhmirror::V3 lands;
         float metres = 0.f;  // the middle of the glass meets the road that far behind it
         vhmirror::looksAt(v.at, p.middle, p.out, g_rm.carLo[2], lands, metres);
-        char b[560];
+        char b[700];
         snprintf(b, sizeof(b), "VINCO: real mirror: %s, %s: %.2f m away, on screen %.3f %.3f (asked %.3f %.3f), size %.3f x %.3f, "
                  "it looks at the road %.0f m behind it, the camera is read %.1f frames late%s, %.4f of the screen beside its place, state %d, frames %u, drawn %u, the game's own %u, faults %u, own camera %d (%u pictures), tick %.1f ms (%.1f before)",
-                 kGlasses[std::clamp(g_rmGlass, 0, kGlassCount - 1)].name, pic ? "the reversing camera" : "a mirror", p.far_, gx, gy, cx, cy,
+                 kGlasses[std::clamp(g_rmGlass, 0, kGlassCount - 1)].name, pic ? "the reversing camera" : g_rm.passing ? "a mirror with the game's own mirror picture" : "a mirror", p.far_, gx, gy, cx, cy,
                  g_rm.w, g_rm.h, metres, g_rm.follow.age, g_rm.follow.young ? " and a younger one is used" : "", g_rm.gap, g_rm.state, g_rm.counts[0] - g_rm.first[0], g_rm.counts[1] - g_rm.first[1], g_rm.counts[2] - g_rm.first[2], g_rm.counts[3], g_rm.own, g_rm.views, g_rm.ms, g_rm.before);
         logLine(b);
+        if (g_rm.holdAsked) {  // what VINCOHook counted since it was asked: its own measure of how far reckoning ahead was wrong, picture by picture
+            const VincoMirrorHeld &a = g_rm.heldFirst, &n = g_rm.held;
+            snprintf(b, sizeof(b), "VINCO: real mirror: set in every picture: state %d, held in %u pictures, left alone in %u (no camera %u, another lens %u, no place %u, too far %u), faults %u; "
+                     "reckoned ahead it was %.4f of the screen beside its place on average and %.4f at most, and up to %.1f %% too near or too far; %.4f ms a picture, %.3f at most; lens %.4f x %.4f, measured here %.4f x %.4f",
+                     g_rm.hold, n.held - a.held, n.left - a.left, n.why[0] - a.why[0], n.why[1] - a.why[1], n.why[2] - a.why[2], n.why[3] - a.why[3], n.faults, n.mean, n.most, 100.f * n.deepMost,
+                     n.ms / static_cast<float>(std::max(1u, n.held + n.left)), n.msMost, n.lensX, n.lensY, v.sx / v.t, v.sy / v.t);
+            logLine(b);
+        }
     }
 }
 // For Arrange, where no glass hangs: a slim black housing with a small mount. AT says where a point of the glass (metres from its middle) is on the screen. Solid at every opacity of

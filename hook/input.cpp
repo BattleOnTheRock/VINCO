@@ -5,6 +5,7 @@
 #include <iterator>
 
 #include "blocks.h"
+#include "held.h"
 #include "inner.h"
 #include "overlay.h"
 #include "pads.h"
@@ -24,6 +25,24 @@ uint64_t clock() { return GetTickCount64(); }
 bool swapped(uint64_t now) { return g_swap.on(now, GetSystemMetrics); }
 bool mouseBlocked() { return !g_blocks.idle() && (g_blocks.active(clock()) & VINCO_BLOCK_MOUSE); }
 GamePointer::Real pointerFunctions() { return {g_real.where, g_real.move, g_real.clip, g_real.show}; }
+
+// ---- the trigger, for limitShots -------------------------------------------------------------------------------------------------------------
+// A pad's trigger that is let go in the middle of a burst is held on by the answers the game gets below. A clock of Windows lets it go, also when
+// the game stands. The mouse button is never held on: that would take an input of ours, and with it the burst ends when it is let go.
+
+enum Finger : int { kNobody, kMouse, kXInput, kSdlPad };
+constexpr int kRightTriggerAxis = 5;                 // SDL_GAMEPAD_AXIS_RIGHT_TRIGGER
+constexpr DWORD kHeldOnAtMost = 1500;                // ms
+std::atomic<int> g_finger{kNobody};                  // who held it last
+std::atomic<int> g_heldOn{kNobody};                  // whose is held on now
+std::atomic<uint64_t> g_pulled[XUSER_MAX_COUNT];     // the right trigger of each XInput pad: when it was read << 1 | held
+bool pulledOnXInput(uint64_t now) {
+    for (const auto& pad : g_pulled)
+        if (const uint64_t p = pad.load(std::memory_order_relaxed); (p & 1) && age(p >> 1, now) < 1000) return true;
+    return false;
+}
+
+void CALLBACK heldTooLong(PTP_CALLBACK_INSTANCE, void*, PTP_TIMER) { g_heldOn.store(kNobody); }
 
 // ---- keys --------------------------------------------------------------------------------------------------------------------------------
 
@@ -100,6 +119,10 @@ int WINAPI show(BOOL on) { return g_pointer.show(on, mouseBlocked(), pointerFunc
 
 DWORD WINAPI pad(DWORD place, XINPUT_STATE* state) {
     const DWORD answer = g_real.pad(place, state);
+    if (answer == ERROR_SUCCESS && state && place < XUSER_MAX_COUNT) {
+        g_pulled[place].store(clock() << 1 | (state->Gamepad.bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD ? 1 : 0), std::memory_order_relaxed);
+        if (g_heldOn.load(std::memory_order_relaxed) == kXInput) state->Gamepad.bRightTrigger = 255;
+    }
     if (answer == ERROR_SUCCESS && state && !g_blocks.idle()) state->Gamepad.wButtons &= static_cast<WORD>(~g_blocks.padTaken(clock()));
     return answer;
 }
@@ -112,6 +135,7 @@ bool __cdecl sdlButton(void* pad, int button) {
 int16_t __cdecl sdlAxis(void* pad, int axis) {
     const int16_t value = g_real.sdlAxis(pad, axis);
     g_sdl.axis(pad, axis, value, clock());
+    if (axis == kRightTriggerAxis && g_heldOn.load(std::memory_order_relaxed) == kSdlPad) return 32767;
     return value;
 }
 
@@ -225,6 +249,7 @@ void start() {
     if (state) prepare(g_pad, state);
     else g_pad.told = true, say("input: there is no xinput1_4.dll with XInputGetState: Xbox pads do not work in the menu");
     g_sdlModule.look(clock(), false);
+    onhold::trigger = {triggerHeld, canHoldTrigger, holdTrigger};
 }
 
 void endTick() {
@@ -236,6 +261,29 @@ int keyDown(int vk) {
     if (vk < 1 || vk > 255) return 0;
     // The function counts the physical buttons, the player means the logical ones.
     return g_real.asyncKey(isMouseButton(vk) ? swapButtons(vk, swapped(clock())) : vk) & 0x8000 ? 1 : 0;
+}
+
+bool triggerHeld() {
+    const uint64_t now = clock();
+    XINPUT_GAMEPAD sdl{};
+    g_sdl.merge(sdl, now);
+    const int finger = keyDown(VK_LBUTTON) ? kMouse : pulledOnXInput(now) ? kXInput : triggersPressed(sdl) & kRightTrigger ? kSdlPad : kNobody;
+    if (finger != kNobody) g_finger.store(finger, std::memory_order_relaxed);
+    return finger != kNobody;
+}
+bool canHoldTrigger() {
+    const int finger = g_finger.load(std::memory_order_relaxed);
+    return (finger == kXInput || finger == kSdlPad) && overlay::gameInFront() && !overlay::pointerFreed();
+}
+void holdTrigger(bool on) {
+    if (!on) return g_heldOn.store(kNobody);
+    if (!canHoldTrigger()) return;
+    static PTP_TIMER const timer = CreateThreadpoolTimer(heldTooLong, nullptr, nullptr);
+    if (!timer || g_heldOn.exchange(g_finger.load(std::memory_order_relaxed)) != kNobody) return;
+    FILETIME due;
+    const int64_t wait = -static_cast<int64_t>(kHeldOnAtMost) * 10000;  // from now on, in 100 ns
+    due.dwLowDateTime = static_cast<DWORD>(wait), due.dwHighDateTime = static_cast<DWORD>(wait >> 32);
+    SetThreadpoolTimer(timer, &due, 0, 0);
 }
 
 Pads pads() {
@@ -254,6 +302,29 @@ Pads pads() {
     g_news.now(there, [](bool came, bool sdl, int number) { say("input: pad %d of %s %s", number, sdl ? "the layer (SDL)" : "Windows (XInput)", came ? "is there" : "is gone"); });
     const uint8_t triggers = triggersPressed(all);
     return {all.wButtons, (triggers & kLeftTrigger) != 0, (triggers & kRightTrigger) != 0, all.sThumbLX, all.sThumbLY, all.sThumbRX, all.sThumbRY};
+}
+
+// The pages before the game's scripts run have no tick that calls pads(). An XInput pad answers at any time; what the layer reads through SDL is
+// known once our detours are in it, which is with the first tick (g_sdlModule belongs to that thread).
+int padButtons(uint32_t* buttons) {
+    static std::mutex lock;
+    static XInputPlaces places;
+    if (buttons) *buttons = 0;
+    if (!g_started || !overlay::gameInFront()) return 0;
+    std::lock_guard<std::mutex> alone(lock);
+    const uint64_t now = clock();
+    XINPUT_GAMEPAD all{};
+    bool there = false;
+    for (int i = 0; g_real.pad && i < XInputPlaces::kCount; ++i) {
+        if (!places.due(i, now)) continue;
+        XINPUT_STATE state{};
+        const bool answers = g_real.pad(static_cast<DWORD>(i), &state) == ERROR_SUCCESS;
+        places.answered(i, answers, now);
+        if (answers) mergePad(all, state.Gamepad), there = true;
+    }
+    there = g_sdl.merge(all, now) != 0 || there;
+    if (buttons) *buttons = all.wButtons;
+    return there ? 1 : 0;
 }
 
 int keySide(int vk) { return g_messages.keySide(vk, clock()); }

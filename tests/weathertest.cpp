@@ -197,6 +197,13 @@ namespace {
 
 uint64_t g_now = 1000000;
 weather::Rows g_rows;
+// seasonText() is the first part of status(), word for word, and asks the game for less.
+void seasonAgrees(const char* when, const weather::Rows& rows, const char* begins) {
+    const std::string all = weather::status(rows, g_now);
+    const std::size_t before = w.calls.size();
+    const std::string season = weather::seasonText(g_now);
+    check(std::string("season text: the first part of the status, ") + when, season == all.substr(0, all.find(weather::kStatusDot)) && season.rfind(begins, 0) == 0 && w.calls.size() == before, season + " | " + all);
+}
 void seconds(int n, bool clockRuns = true) {  // so many seconds of play, 20 ticks each
     for (int i = 0; i < n; ++i) {
         if (clockRuns) w.epoch += 30;
@@ -307,6 +314,7 @@ void following() {
     check("season: asked with the two hashes", lastOf(kSetSeason) && lastOf(kSetSeason)->cells == std::vector<uint64_t>{0x5EA50001, 0x9A270001});
     check("season: told once it was read back", has(w.notes, "Weather fix: season set to Late spring"), w.notes);
     check("status: words", has(weather::status(g_rows, g_now), "season Late spring, story Late spring") && has(weather::status(g_rows, g_now), "put right so far: seasons 1, stuck weathers 0, blocked changes 0"), weather::status(g_rows, g_now));
+    seasonAgrees("while it works", g_rows, "season Late spring, story Late spring");
     seconds(30);
     check("season: once is enough", asked(kSetSeason) == 1);
 
@@ -359,6 +367,7 @@ void story() {
     on();
     seconds(12);
     check("story: not readable, no change", asked(kSetSeason) == 0 && has(weather::status(g_rows, g_now), "story ?"));
+    seasonAgrees("without the story's season", g_rows, "season ");
 }
 
 void lettingGo() {
@@ -388,6 +397,7 @@ void lettingGo() {
     seconds(100);
     check("stuck: never in a mission", w.calls.empty());
     check("status: a mission", has(weather::status(g_rows, g_now), "paused: the mission or activity decides the weather"));
+    seasonAgrees("in a mission", g_rows, "season ");
     put<uint8_t>(kMission, 0);
     n = secondsUntil(400, freed);
     check("stuck: 20 s after a mission", n >= 20 && n <= 22, many(n));
@@ -507,6 +517,7 @@ void notPossible() {
     on();
     check("not possible: the row goes off and says which place", !g_rows.on && has(w.notes, "Fix game weather: not available - the weather code is not where 1.0.2.1 has it: seasons"), w.notes);
     check("not possible: nobody reads", !weather::ready() && weather::seasonNow() == -1 && weather::stuckNow() == -1 && has(weather::status(g_rows, g_now), "not available: "));
+    seasonAgrees("when the code is not there", g_rows, "not available: ");
     seconds(20);
     check("not possible: nothing is called or changed", w.calls.empty() && get<uint8_t>(kPatch + 1) == 0xB0);
     for (std::size_t i = 0; i < image::kLinkCount; ++i) {
@@ -514,7 +525,10 @@ void notPossible() {
         put<int32_t>(image::kLinks[i].build[0].rva + image::kLinks[i].build[0].distanceAt, 77);
         image::startAnew();
         const uint32_t id = image::kLinks[i].id;
-        const bool notices = id == 0x44CD502 || id == 0x23C0425 || id == 0x23C0433;  // of menu/hud.inc: the weather goes on without them
+        const bool notices = id == 0x44CD502 || id == 0x237EA62 || id == 0x23C0425 || id == 0x23C0433 ||  // of menu/hud.inc and features/snow.cpp: the weather goes on without them
+                             id == 0x022F352 || id == 0x0F6C919 || id == 0x3A07D10 || id == 0x3A07D1C || id == 0x5BFE728 || id == 0x5BFE88C || id == 0x3A07945 || id == 0x0E5F985 || id == 0x33A30F6 || id == 0x0E5F9BC || id == 0x0E5FBA0 || id == 0x0E5FB90 || id == 0x0E5FA8E || id == 0x0E5F923 ||
+                             id == 0x506F4AC || id == 0x3A0797A || id == 0x3A0796B || id == 0x3A079AB || id == 0x0498219 ||  // of menu/air_probe.inc
+                             id == 0x0E4B224 || id == 0x0206ED7 || id == 0x11A9430;  // only for the log of the snow
         check(std::string(notices ? "a place of others does not count: " : "every place counts: ") + image::kLinks[i].name, weather::ready() == notices);
     }
     for (const uint64_t id : {kSetWeather, kClearPersist, kClearOverride, kFreeze, kSetSeason, 0xED1BC94D87027417ull, 0x09D5557CAEFDE2C9ull}) {
@@ -541,6 +555,7 @@ void notPossible() {
     put<uint16_t>(kSeasonCount, 5), put<int32_t>(kForced, 2);
     seconds(20);
     check("not readable: rests after three rounds", has(w.log, "cannot be read - rests") && has(weather::status(g_rows, g_now), "cannot be read now"));
+    seasonAgrees("when the weather cannot be read", g_rows, "the game's weather cannot be read now");
     put<uint16_t>(kSeasonCount, 4);
     seconds(100);
     check("not readable: until the next load", w.calls.empty());
@@ -674,6 +689,17 @@ void setting() {
     check("keep: not fooled by a script in the first moment", get<int32_t>(kForced) == 3);
 
     fresh();
+    check("once: there, and the game goes on from it", weather::once(kThunder, g_now) && !weather::owned() && get<int32_t>(kForced) == -1 && lastOf(kSetWeather) && lastOf(kSetWeather)->cells[2] == 0);
+    fresh();
+    weather::set(kThunder, g_now), seconds(3), weather::letGoOn();
+    check("no longer kept: it stays for now, and nothing holds it", !weather::owned() && get<int32_t>(kForced) == -1 && lastOf(kSetWeather)->cells[0] == kThunder);
+    weather::letGoOn();
+    fresh(), weather::set(kThunder, g_now), seconds(3), put<int32_t>(kForced, 3), w.lateHeld = 0;
+    const auto before = asked(kSetWeather);
+    weather::letGoOn();
+    check("no longer kept, but a mission has its own by now: that one stays", asked(kSetWeather) == before && get<int32_t>(kForced) == 3);
+
+    fresh();
     w.mapsFog = true;
     weather::set(kFog, g_now);
     for (int i = 0; i < 100; ++i) weather::keep(kFog, g_now += 16);
@@ -740,6 +766,51 @@ void setting() {
     weather::back(g_now);
     check("back: nothing held: no weather is set", asked(kSetWeather) == 0);
 }
+// The sky that comes with the snow. The player comes first, and what was there goes on afterwards.
+void lending() {
+    const auto lend = [](int times, bool holds = false) { bool has = false; for (int i = 0; i < times; ++i) has = weather::lend(kThunder, g_now += 16, holds); return has; };
+    fresh();
+    w.next = kFog;
+    check("lend: there, and held", lend(100) && weather::lent() && weather::owned() && get<int32_t>(kForced) == 2 && asked(kSetWeather) == 1, many(asked(kSetWeather)));
+    weather::lendBack();
+    const Call* c = lastOf(kSetWeather);
+    check("lend: the one from before goes on, and does not stay", !weather::lent() && !weather::owned() && get<int32_t>(kForced) == -1 && c && c->cells[0] == kFog && c->cells[2] == 0);
+    const int sets = asked(kSetWeather);
+    weather::lendBack();
+    check("lend: given back once", asked(kSetWeather) == sets);
+
+    fresh(), weather::set(kRain, g_now);
+    check("lend: the player's own weather stays", !lend(50) && get<int32_t>(kForced) == 3 && !weather::lent());
+    weather::lendBack();
+    check("lend: and is not given back with it", weather::owned() && get<int32_t>(kForced) == 3);
+    weather::back(g_now += 16);
+    check("lend: once the player let it go, the next snow has its sky", lend(5) && get<int32_t>(kForced) == 2);
+
+    fresh(), lend(20), weather::set(kRain, g_now += 16);
+    check("lend: a weather chosen meanwhile takes the place", !lend(50) && get<int32_t>(kForced) == 3 && weather::owned() && !weather::lent());
+    weather::lendBack();
+    check("lend: and stays when the snow goes", weather::owned() && get<int32_t>(kForced) == 3);
+
+    fresh(), lend(20), weather::back(g_now += 16);
+    check("lend: \"let the game choose\" counts as well", !lend(50) && !weather::owned() && get<int32_t>(kForced) == -1);
+    weather::lendBack();
+    check("lend: until the snow comes the next time", lend(2) && weather::lent());
+
+    fresh(), lend(20);
+    check("lend: the row that holds a weather comes first", !lend(3, true) && !weather::lent() && weather::owned());
+    weather::lendBack();
+    check("lend: the held one is the player's now", get<int32_t>(kForced) == 2 && weather::owned());
+
+    fresh(), lend(80), put<int32_t>(kForced, 0);
+    check("lend: something else takes it in free roam: ours again", lend(100) && get<int32_t>(kForced) == 2);
+    put<int32_t>(kForced, 3);
+    weather::lendBack();
+    check("lend: a mission has its own weather by now: left alone", get<int32_t>(kForced) == 3 && !weather::owned() && asked(kClearPersist) == 0);
+
+    fresh(), w.missing[kSetWeather] = true;
+    check("lend: the game does not take it: nothing is ours", !lend(20) && !weather::lent());
+    weather::lendBack();
+}
 void raining() {
     fresh();
     const char* const looks[] = {"w_mod_precip_0", "w_mod_precip_100_drizzle", "w_mod_precip_40_rain", "w_mod_precip_100_rain", "w_mod_precip_100_heavyrain"};
@@ -788,9 +859,17 @@ void raining() {
     check("rain: the first straggler goes", w.look == -1);
     weather::tickRain(-1, g_now += 16), w.look = 13, weather::tickRain(-1, g_now += 50);
     check("rain: the second one, too", w.look == -1);
+    // A number outside of the row: above it the heaviest rain, below it "by the weather", which asks for no look and takes ours back.
     fresh();
-    weather::rain(99, g_now), weather::rain(-5, g_now);
-    check("rain: a wrong number is no crash", true);
+    weather::rain(99, g_now);
+    const Call* const most = lastOf(kLook);
+    check("rain: a number above the row is the heaviest rain", asked(kLook) == 1 && most && most->cells[0] == textcore::nameHash("w_mod_precip_100_heavyrain") && number(most->cells[1]) == 1.f);
+    w.look = 15, weather::tickRain(-1, g_now += 100);
+    weather::rain(-5, g_now += 100);
+    check("rain: a number below it is \"by the weather\": no look is asked for, ours is taken back", asked(kLook) == 1 && asked(kClearLook) == 1 && w.look == -1);
+    fresh();
+    weather::rain(-5, g_now);
+    check("rain: and with nothing on it asks the game for nothing", asked(kLook) == 0 && asked(kClearLook) == 0);
 }
 void others() {
     fresh();
@@ -924,6 +1003,7 @@ int main(int argc, char** argv) {
     threeBytes();
     ownWeather();
     setting();
+    lending();
     raining();
     others();
     if (argc > 1) inLanguages(argv[1]), atTheEnd(argv[1]);

@@ -45,13 +45,16 @@ NO_NAME = {"Cave", "Cove", "Iguana", "Intersection", "Fingerpost", "Atlantic Oce
 
 def places(path: pathlib.Path):
     by_kind = collections.defaultdict(list)
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
-        kind, x, y, z, name = line.split("|", 4)
-        if z == "-":
-            continue  # no height known: no place to be put down at
-        by_kind[kind].append((name.strip(), float(x), float(y), float(z)))
+        try:
+            kind, x, y, z, name = line.split("|", 4)
+            if z == "-":
+                continue  # no height known: no place to be put down at
+            by_kind[kind].append((name.strip(), float(x), float(y), float(z)))
+        except ValueError:  # the list is kept by hand: say where, not a traceback
+            sys.exit(f"make_lists: {path}:{number}: not a line of the form kind|x|y|z|name: {line[:120]}")
     out = []
     for title, kinds in PLACE_GROUPS:
         rows = sorted((r for k in kinds for r in by_kind[k] if r[0] not in NO_NAME), key=lambda r: (r[0].lower(), r[1]))

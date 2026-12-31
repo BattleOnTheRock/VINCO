@@ -2,6 +2,7 @@
 -- The game draws its crosshair and its ammunition in the same layer as the rest of its HUD, so both go when that is
 -- hidden. With VINCO's menu this part shows the menu's Weapon widget (name, class, calibre, magazine, spare rounds) and
 -- the menu's crosshair, and puts both choices back when it goes off. Without the menu it draws a plain dot while aiming.
+-- Whether the gun in your hand has its permit is known only where Gun permits runs ("gun_law" {list = {{key, state, why}}}).
 -- How dirty your guns are is known only where Hardcore counts the shots ("gun_wear" {shots, risk}); the game tells it no mod.
 
 local page = vh.page("Weapon display and crosshair")
@@ -21,9 +22,16 @@ local function apply(r)
   if before[r.id] == nil then before[r.id] = was end
   if was ~= r.value then vh.row("View", r.row, r.value) end
 end
+-- What you chose here are settings: kept as "cfg.show" and so on, which a loaded save leaves alone ("show", "cross", "look", "size",
+-- "papers" and "warn" until 2026-12-26, which went back to what they were in that save).
+local function kept(id, default)
+  local v = vh.store.get("cfg." .. id, nil)
+  if v == nil then v = vh.store.get(id, default) end
+  return v
+end
 for _, r in ipairs(ROWS) do
-  r.value = vh.store.get(r.id, r.default)
-  page:choice(r.label, r.options, r.value, function(i) r.value = i; vh.store.set(r.id, i); apply(r) end)
+  r.value = kept(r.id, r.default)
+  page:choice(r.label, r.options, r.value, function(i) r.value = i; vh.store.set("cfg." .. r.id, i); apply(r) end)
   apply(r)
 end
 if page.help then page:help("The crosshair shows while you aim and turns red over someone who fights you. Move the weapon display with Move widgets with the mouse.") end
@@ -45,13 +53,34 @@ if page.status then
   page:status("Condition", function() return condition() or "only with Hardcore and its switch Guns can jam" end)
   page:status("Shots since the last cleaning", function() return condition() and wear.shots or "-" end)
 end
-local warn = vh.store.get("warn", false) == true
-page:toggle("Say on the screen when it is dirty", warn, function(on) warn = on; vh.store.set("warn", on) end)
+-- The permit: heard from Gun permits, forgotten when it stops telling.
+local law                                          -- {list = key -> entry, at}
+vh.on("gun_law", function(_, v)
+  if type(v) ~= "table" or type(v.list) ~= "table" then return end
+  law = v.off ~= true and {list = {}, at = vh.ticks()} or nil
+  for _, g in ipairs(v.list) do if law and type(g) == "table" and math.tointeger(g.key) then law.list[math.tointeger(g.key)] = g end end
+end)
+local STATE = {free = "in order", waiting = "not released yet", locked = "no valid permit"}
+local function papers()                            -- words, and whether something is wrong
+  if not law or vh.ticks() - law.at > 25000 then return nil end
+  local p = n("PLAYER::PLAYER_PED_ID")
+  local key = p and vh.has("weapon") and vh.weapon(p)
+  local g = math.type(key) == "integer" and law.list[key & 0xFFFFFFFF]
+  if not g or not STATE[g.state] then return "none needed", false end
+  return STATE[g.state], g.state ~= "free"
+end
+if page.status then page:status("Permit for the gun in your hand", function() return papers() or "only with Gun permits" end) end
+local ask = kept("papers", false) == true
+page:toggle("Say on the screen when its permit is missing", ask, function(on) ask = on; vh.store.set("cfg.papers", on) end)
+local warn = kept("warn", false) == true
+page:toggle("Say on the screen when it is dirty", warn, function(on) warn = on; vh.store.set("cfg.warn", on) end)
 if vh.has("draw_text") then
   vh.on_frame(function()
-    if not warn or not wear then return end
-    local words, risk = condition()
-    if not words or risk <= 0 or vh.has("paused") and vh.paused() then return end
+    if not (warn and wear) and not (ask and law) or vh.has("paused") and vh.paused() then return end
+    local words, risk = nil, 0
+    if ask then local w, wrong = papers(); if wrong then words, risk = w, 1 end end
+    if not words and warn then words, risk = condition() end      -- one line only: the permit comes first
+    if not words or risk <= 0 then return end
     local p = n("PLAYER::PLAYER_PED_ID")
     if not p or not n("WEAPON::IS_PED_ARMED", p, 4) then return end      -- 4: a firearm
     local x, y, align = 0.985, 0.93, 2

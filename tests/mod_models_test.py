@@ -34,7 +34,8 @@ for path in sorted(SCRIPTS.rglob("*.lua")):
     text = path.read_text(encoding="utf-8")
     where = path.relative_to(SCRIPTS).as_posix()
     for m in re.finditer(r'"((?:[acsgu]_[mfx]_[a-z0-9]_[a-z0-9_]+|a_c_[a-z0-9_]+|prop_[a-z0-9_]+))"', text):
-        if not m[1].endswith("_"):  # a beginning, put together with something
+        searched = text[max(0, m.start() - 6):m.start()] == ":find("  # a part of a name that is looked for in the names of others
+        if not searched and not m[1].endswith("_"):  # a beginning, put together with something
             want(m[1], where)
     for m in re.finditer(r"\b(?:cars|boats|models?)\s*=\s*\{([^{}]*)\}", text):
         for name in re.findall(r'"([a-z][a-z0-9_]+)"', m[1]):

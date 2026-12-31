@@ -1,0 +1,420 @@
+# The questions of the rounds in SETTINGS > Release test, in their order: number|round|seconds|who|title, and behind it |who waits for the answer
+# (menu/release_rounds.h). who: probe = measured by this part (questions.lua has the same number, title and seconds);
+# mod:<id> = the test.lua of that mod or part, mod:<id>/<case> ; <case> = only these cases of it, mod:<id>/!<case> = all but these;
+# @x,y,z behind it = you are taken to that place first and back afterwards;
+# anything else = a part of the release test by its word. A mod or case that is not there is skipped and asked when a package brings it.
+# Numbers are never given twice: M1 to M79 are questions of questions.lua, M80 to M100 are asked by the menu, from 101 on they are the
+# parts of the release test and the mods, from 301 on single cases of the mods. Round c, with you, is evening.lua.
+# stand|<n>|<numbers> = their measuring was changed, so an answer of an older stand counts for nothing and they are asked anew. Without
+# such a line it is stand 1. Raise the number when you change how something is measured.
+# 2 (2026-12-25): the first run in the game shot nothing, found no room anywhere, had no second look without protection, and sought lakes at the height of the sea.
+# 3 (2026-12-25): still no shot, the real mouse presses now; a lake without ground read was as deep as it lies high.
+# all but the measuring of the part itself, one up (2026-12-26): the audit touched the menu and every mod.
+# calm|streets|<numbers> = they need no strangers: no traffic and nobody walking by while they run, only what the test makes itself.
+# Without it people and drivers walk into the test, and some attack (2026-12-26). Not for a question that looks for people, cars or guards of the game.
+calm|streets|1 15 16 19 20 21 22 23 36 48 52 53 60 61 62 63 64 65 77 80 81 84 85 101 102 103 104 105 106 108 109 110 112 113 114 117 118 119 122 201 202 203 214 838 215 216 217 218 219 222 224 227 229 230 234 239 241 242 246 247 249 255 257 258 259 261 262 271 274 275 277 278 281 283 285 286 302 303 304 313 315 337 340 345 357 358 359 360 361 362 363 364 365 366 367 371 372 373 376 380 381 385 388 395 396 397 399 413 414 415 416 417 419 420 428 470 803 804 805 806 808 810 812 813 814 815
+stand|2|17 19 20 21 25 41 42 43 46 48 52 53 57 58 65 72 80 81 83 101 102 103 104 107 108 112 115 116 117 118 119 120 121 123 124 216 222 224 226 235 245 256 258 259 261 264 270 271 274 275 280 283 287 301 303 304 305 307 308 309 311 313 316 318 337 338 339 349 350 367 377 378 382 724
+stand|3|26 39 49 59 64 84 106 109 111 113 122 210 219 220 231 233 246 249 253 262 263 266 268 272 286 306 314 317 340 345 376 381 257
+stand|4|56 60 63 82 85 105 110 204 212 221 223 234 236 237 238 250 254 260 265 273 276 278 281 282 285 302 310 312 315 267
+stand|5|205 207 229 232 240 242 247 251 252 346 357 359 214
+stand|6|202 358 203
+stand|7|38 371
+stand|8|54 76 248 277 372 373
+stand|9|362 366
+stand|10|77 215 217 363 364 365
+stand|11|18 225 361
+stand|12|201 206 209 213
+stand|13|218 374 360
+stand|14|208
+stand|16|227
+stand|22|211
+stand|2|474
+stand|3|475 476
+stand|30|803 804 812 813 814 740 255 729 730 516
+stand|31|811 850 851 852 853 854 855 856 860 864 243 269
+stand|32|863 244 871 873 228
+stand|33|239
+stand|34|816 817 857 858 859 230 891 894 865
+stand|36|874 896 641 642 643 644 645 241 380
+stand|37|910 911 914
+stand|38|640
+stand|39|114
+stand|42|897
+38|a|60|probe|Your own hits
+39|a|30|probe|Not your hits
+40|a|20|probe|An old hit is not a new one
+41|a|35|probe|Hit by your car
+42|a|230|probe|Airfields: the ground
+43|a|105|probe|A plane left standing
+44|a|240|probe|Police at airfields, on foot
+46|a|380|probe|Holding the airfield police off
+45|a|125|probe|Police at airfields, by car
+51|a|45|probe|A car a mod keeps
+50|a|45|probe|A boat at anchor
+49|a|100|probe|Docks
+1|b|180|probe|Postures
+15|b|45|probe|Parachute
+16|b|45|probe|Air under water
+36|b|25|probe|Depth of diving
+17|b|25|probe|Who shot, who killed
+74|b|85|probe|Getting into a car|taxi, bus, partner, crew, police
+75|b|45|probe|Stun gun|police duty
+76|b|150|probe|Roads after a jump|hospital, city services, homes
+77|b|35|probe|The view sways|body feedback, injuries, needs
+18|b|80|probe|Who stole
+19|b|10|probe|Gun away, on foot
+20|b|15|probe|Gun away, in a car
+21|b|25|probe|Gun away, in the water
+22|b|15|probe|Gun away, in cover
+23|b|10|probe|A new gun
+3|b|45|probe|Many people
+47|b|60|probe|Gates of the airfields
+48|b|480|probe|Landing pads
+52|b|12|probe|A window rolled down
+53|b|20|probe|Motorbike and helicopter on the ground
+54|b|25|probe|Things in the way of a car
+55|b|15|probe|Is a place free
+56|b|35|probe|Hands up without end
+57|b|15|probe|Who can see whom
+58|b|45|probe|An officer sees your gun
+59|b|150|probe|Ground where mods meet you
+60|b|45|probe|Out of a helicopter
+61|b|20|probe|Things under water
+62|b|15|probe|Ground 150 m away
+63|b|60|probe|Locking a door
+64|b|30|probe|Setting ammunition
+65|b|22|probe|Breath of a runner
+72|b|560|probe|Land, stands and docks for sale|homes, my plane, my boat
+27|b|35|probe|A fight that ends in time
+24|b|40|probe|Animals of our own
+25|b|12|probe|Who killed an animal
+6|b|15|probe|A car on a car
+7|b|40|probe|Things that stay
+26|b|90|probe|Cars in formation
+33|b|20|probe|Knowing a car again
+28|b|100|probe|Doors of the gun shops
+29|b|35|probe|Doors of the ranges
+30|b|45|probe|Doors of the car dealers
+31|b|25|probe|Doors of the community centres
+32|b|60|probe|Doors of the offices
+13|b|30|probe|Animals nearby
+82|b|360|mirror|The rear-view mirror: in its place, steady, sharp|mirror
+83|b|360|mirrorcompare|The rear-view mirror: reflection or the game's own picture|mirror picture
+954|b|420|mirrorhold|The rear-view mirror while driving: does it hang still when it is set in every picture|mirror steadying
+84|b|110|callcount|Which calls of the game come in every frame|the light of the rooms
+85|b|270|map|The world map: names, places of the mods, the pointer|places on the map
+80|b|50|loader|Order of loading, profiles and mods of others
+81|b|45|hitch|How long the picture stands still when mods are switched on
+301|b|154|mod:two-lives/the city: the real person|Two lives: what only the game can tell|two-lives
+302|b|146|mod:courier/the box: how it sits in the game|Courier jobs: what only the game can tell|courier
+303|b|281|mod:pet/the ball in the game|Pet dog: what only the game can tell|pet
+304|b|280|mod:car-care/an old car in the game|Car care: what only the game can tell|car-care
+305|b|292|mod:collector/in the game: the real list ; in the game: lists, the way and the museum|Collector: what only the game can tell|collector
+306|b|358|mod:police-duty/the patrol car and the search in the game|Police duty: what only the game can tell|police-duty
+307|b|185|mod:arena/in the game: is a weapon in your hand|Arena: what only the game can tell|arena
+308|b|68|mod:harbour/real quays|Harbour jobs: what only the game can tell|harbour
+309|b|102|mod:train-driver/in the game: are there trains|Train driver: what only the game can tell|train-driver
+310|b|262|mod:my-boat/real marinas ; real boats|My boat: what only the game can tell|my-boat
+311|b|84|mod:city-hack/real cars|City hack: what only the game can tell|city-hack
+312|b|87|mod:storm/the streets: how it really looks@1749.8,1292.0,4|Storm: what only the game can tell|storm
+313|b|80|mod:my-plane/which planes stand on their wheels@-816.0,4358.4,19|My plane: fifteen planes on their wheels, at Sundown|my-plane
+314|b|170|mod:police-duty/the station of Hamlet from inside, in the game ; the stun gun in the game@-2646.4,-3529.6,8|Police duty: the station of Hamlet from inside, a stun gun|police station
+315|b|95|mod:car-care/a car on its roof in the game|Car care: a car on its roof|car on its roof
+316|b|110|mod:police-supremacy/you hit back beside an officer|Police Supremacy: who began|self-defence
+317|b|330|mod:hospital/all hospitals from close by|Hospital: thirteen entrances and two halls|hospital
+318|b|400|mod:home/the real doors of all homes, in the game|Homes: which of them has a real door with a lock|real door
+413|b|320|mod:home/the motel rooms of the game, what is there|Motel rooms: door, lock, floor, a picture each|motel rooms
+101|b|15|saves|Save protection and states of the mods
+102|b|40|money|Money and goods, there and back
+103|b|30|backroom|A parcel and a car of Backroom
+104|b|320|rides|A cab ride
+105|b|260|widgets|Clock, finds, weapons, water, flight, cabin
+106|b|100|radio|Your own radio
+107|b|45|launch|The pages of the launch screen
+108|b|75|setup|The setup of the interface
+109|b|150|screens|The screens of the mods
+110|b|220|interface|Every set of displays
+111|b|210|minimap|Our own minimap
+112|b|90|markers|Map icons and symbols
+113|b|90|panels|Notifications and questions
+114|b|320|phone|Apps on the phone
+115|b|75|streets|Street names
+116|b|260|voices|Voices of the street
+117|b|320|bridge|The game's own menu
+118|b|150|escmenu|Pause menu
+119|b|240|homes|Homes and real doors
+120|b|260|talk|Talking to people
+121|b|260|peds|Hands up, fight, run
+122|b|320|scenes|What is shown when
+123|b|150|pickup|A patrol car fetches somebody
+124|b|320|prison|Prison: yard, guards and night
+201|b|303|mod:backroom|Backroom
+202|b|290|mod:bleeding-out|Bleeding out
+203|b|240|mod:body-feel|Body feedback
+204|b|157|mod:business|Small businesses
+205|b|215|mod:car-care/!an old car in the game ; a car on its roof in the game ; a car that lies there: ; a car on its roof: ; a car on its side:|Car care
+206|b|190|mod:car-dealer|Car dealers
+207|b|311|mod:car-trade|Car trade
+208|b|140|mod:casino|Casino night
+209|b|268|mod:channel|Your channel
+210|b|74|mod:city-rhythm|City rhythm
+211|b|220|mod:city-services/!for real: ; a vehicle that does not roll ; towing: ; in the game: your own hands in cuffs ; riding along: ; your own arrest ; a real scene: ; a real tow truck@-816.0,4358.4,19|City services
+731|b|200|mod:city-services/a real tow truck@-2286.3,-696.3,9.1|City services: a real tow truck comes
+212|b|290|mod:city-traffic/!in the game: cars wait behind you|City traffic
+213|b|216|mod:conversations|Conversations
+214|b|170|mod:court/!late, not there ; money: bills ; the witness: ask ; somebody speaks for you ; the hearing in the court room ; lawyers, the bondsman ; your lawyer in person ; jury duty: ; the hearing as a window ; small claims: ; in the serious tone ; the money is there ; a killing is no robbery ; probation is the longer part ; without Prison the rest ; the small panel says ; a killing comes before ; X9 a night ; the real hall: ; the real hall, for real|Record and court
+838|b|180|mod:court/late, not there ; money: bills ; the witness: ask ; somebody speaks for you ; the hearing in the court room ; lawyers, the bondsman ; your lawyer in person ; jury duty: ; the hearing as a window ; small claims: ; in the serious tone ; the money is there ; a killing is no robbery ; probation is the longer part ; without Prison the rest ; the small panel says ; a killing comes before ; X9 a night ; the real hall:|Record and court: juries, small claims, probation and the hall
+215|b|238|mod:court-office|Court office
+216|b|251|mod:cruise-control|Cruise control
+217|b|200|mod:dashboard|Speedometer and trip computer
+218|b|331|mod:economy|Economy & money balancer
+219|b|61|mod:effects|Status effects
+220|b|45|mod:enemy-bars|Enemy health bars
+221|b|171|mod:firefights|Firefights
+222|b|80|mod:first-week|First week
+223|b|170|mod:friends|Friends
+224|b|138|mod:gamehud|Game HUD automatic
+225|b|162|mod:gun-law|Gun permits
+226|b|188|mod:hardcore|Hardcore
+227|b|289|mod:home/!homes with rooms ; the bed of your camper van ; sleep heals ; lying low at home ; what ends lying low ; somebody saw you go in ; other places to hide ; in the game: lying low ; the real doors of all homes ; the motel rooms of the game ; a motel room ; two more motel rooms, for real ; the Sandbar House, for real ; lying down, for real ; the shelter ; animals at a home ; you and your animals, and the eggs ; every kind of animal, at a home ; an animal that never comes ; who lives here ; the other one at home, for real ; furniture: ; furnishing: ; in the game: furniture of your own ; in the game: sixty things in rows ; every page of the app ; waiting: ; in the game: waiting an hour|Home and sleep
+650|b|90|mod:home/a motel room: |Homes: a motel room, the rules
+228|b|323|mod:hospital/!a real ambulance ; the whole ride to the hospital ; St. Vitus by its own doors ; a hospital without rooms@-816.0,4358.4,19|Hospital
+729|b|290|mod:hospital/a real ambulance@-2286.3,-696.3,9.1|Hospital: a real ambulance comes, the medics look after you, and it drives off with you
+730|b|295|mod:hospital/the whole ride to the hospital@-2895.0,-6421.3,4.6|Hospital: the whole ride in the ambulance, until the doctor asks
+229|b|274|mod:injuries/!for real: |Injuries
+230|b|337|mod:licence/!for real: ; the picture on the identity card|Licence and wallet
+231|b|346|mod:map-markers/!the doors of the town, for real|Map markers
+232|b|255|mod:market/!real cars with a tracker ; does a worn car start ; a wreck: the insurance|Market apps
+233|b|155|mod:match-day|Match day
+234|b|286|mod:needs|Needs
+235|b|166|mod:neighbours|Neighbours
+236|b|91|mod:news|City news
+237|b|58|mod:night-out|Night out
+238|b|193|mod:outdoors|Outdoors
+239|b|295|mod:passport|Stamp book
+240|b|162|mod:people-talk|People answer
+241|b|67|mod:phone|Phone apps
+242|b|190|mod:planner|Planner
+243|b|305|mod:police-supremacy/!for real: ; on your knees at gunpoint ; tackled: ; spiked: ; describes: |Police Supremacy
+244|b|306|mod:prison|Prison
+245|b|45|mod:riddles|Strange Leonida
+246|b|233|mod:rides|Rides
+247|b|94|mod:route-arrows|Route arrows
+248|b|180|mod:shops/!the hotel ; a hire car ; the car wash ; switched off in the middle ; pump and wash ; you arrive behind ; the pictures are taken ; you see the counter ; walls that the menu ; the rooms: ; a lobby: ; every kind of counter ; a mode of its own: ; Map markers asks ; offices show ; jeweller, fence ; nothing here: ; off: nothing ; receptions of the game, for real ; counters of real shops, for real ; shops where nobody was, for real ; doors beside the windows ; a room: ; into real rooms, for real ; into real houses, for real ; a house: ; the light of a fire at night, for real ; setting somebody down, for real ; the till: ; the pump: ; goods:|Shops and counters
+840|b|190|mod:shops/the hotel ; a hire car ; the car wash ; switched off in the middle ; pump and wash ; you arrive behind ; the pictures are taken ; you see the counter ; walls that the menu ; the rooms: ; a lobby: ; every kind of counter ; a mode of its own: ; Map markers asks ; offices show ; jeweller, fence ; nothing here: ; off: nothing ; doors beside the windows: the table|Shops and counters: hotel, hire car, car wash, the rooms and the offices
+249|b|57|mod:status|Status display
+250|b|79|mod:storm/!the streets: how it really looks|Storm season
+251|b|196|mod:street-life/!for real: ; in the game: panic and a clip ; panic is catching ; passers-by film you|Street life
+252|b|292|mod:street-race/!in the game: fair opponents ; fair opponents:|Street race
+253|b|45|mod:threat-arrows|Threat arrows
+254|b|111|mod:traffic-law|Traffic rules
+255|b|296|mod:traffic-stop|Traffic stop
+256|b|144|mod:two-lives/!the city: the real person|Two lives
+257|b|49|mod:wanted|Wanted display
+258|b|45|mod:weapon|Weapon display and crosshair
+259|b|82|mod:weather|Weather display
+260|b|224|mod:work|Work
+261|b|45|mod:air-service|Air service
+262|b|174|mod:arena/!in the game: is a weapon in your hand|Arena
+263|b|247|mod:better-life/!story: a start from the beginning|Better Life
+264|b|145|mod:big-jobs|Big jobs
+265|b|216|mod:bounty|Bounty
+266|b|307|mod:cases|Cases
+267|b|103|mod:chaos|Chaos
+268|b|286|mod:city-careers|City careers
+269|b|230|mod:city-jobs|City jobs
+270|b|276|mod:collector/!in the game: the real list ; in the game: lists, the way and the museum|Collector
+271|b|153|mod:come-back|Come back here
+272|b|136|mod:courier/!the box: how it sits in the game|Courier jobs
+273|b|66|mod:crew|Crew
+274|b|77|mod:doors|Doors
+275|b|61|mod:harbour/!real quays|Harbour jobs
+276|b|170|mod:partner|Partner
+277|b|266|mod:pet/!the ball in the game|Pet dog
+278|b|48|mod:photo-mode|Photo mode
+279|b|294|mod:police-duty/!for real: ; the patrol car and the search in the game ; casework: ; patrol: ; tackle: ; spikes: ; check: ; block: ; backup by patrol car ; behind a car, stuck, or late ; the patrol car drives away from you ; the patrol car does not come ; every end of the patrol car ; the doors of the station of Hamlet, for real|Police duty
+280|b|89|mod:sandbox-guns|Sandbox guns
+281|b|289|mod:speed-records|Speed records
+282|b|146|mod:taxi|Taxi fares
+283|b|94|mod:train-driver/!in the game: are there trains|Train driver
+285|b|202|mod:my-plane/!which planes stand on their wheels|My plane
+286|b|238|mod:my-boat/!real marinas ; real boats|My boat
+287|b|77|mod:city-hack/!real cars|City hack
+337|b|60|mod:home/lying down, for real|Lying down before you sleep
+338|b|240|mod:market/real cars with a tracker|Which cars have a tracker
+339|b|90|mod:hospital/on foot, past an empty car, for real|Walking without taking a car
+340|b|75|mod:prison/hands empty after a posture, for real|What stays in the hands
+345|b|150|mod:home/the Sandbar House, for real|Sandbar House: rooms and furnishings
+346|b|160|mod:market/does a worn car start ; a wreck: the insurance|Whether a worn car still starts, and what becomes of a wreck
+349|b|60|mod:city-services/out of a real bus|Getting out of a bus
+350|b|150|mod:hospital/all hospitals from close by|Hospitals: you see the doctor when you come in
+357|b|200|mod:shops/into real rooms, for real: food and drink|Rooms: cafés, fast food, small shops
+358|b|140|mod:shops/into real rooms, for real: electronics, pharmacy, pawn|Rooms: electronics, pharmacy, pawn shop
+359|b|140|mod:shops/into real rooms, for real: jeweller, print, gifts, bank|Rooms: jeweller, print shop, gifts, bank
+360|b|190|mod:shops/into real rooms, for real: clothes and mixed shops|Rooms: clothes and mixed shops
+361|b|115|mod:shops/into real rooms, for real: hair, nails and tattoos|Rooms: hair, nails, tattoos
+362|b|215|mod:shops/into real rooms, for real: offices and waiting rooms|Rooms: offices and practices
+363|b|140|mod:shops/into real rooms, for real: hotels and motels|Rooms: hotels and motels
+364|b|60|mod:shops/into real rooms, for real: stores|Rooms: stores
+365|b|165|mod:shops/into real rooms, for real: flats one to six|Rooms: flats, the first six
+366|b|140|mod:shops/into real rooms, for real: flats seven to eleven|Rooms: flats, the other five
+367|b|50|mod:shops/the light of a fire at night, for real|How strong the light of a fire has to be
+371|b|110|mod:shops/a house: |Church, court room, classroom, cell: the way in and out
+372|b|150|mod:shops/into real houses, for real: church and classroom|Church and evening school, through their own doors
+373|b|130|mod:shops/into real houses, for real: church and court room|Church and court room, brought in from where you stand
+374|b|160|mod:shops/into real houses, for real: the rooms of the prison|Cell, canteen and workshop of the prison
+474|b|200|mod:prison/the cell block of the game, for real ; the cell block of the game, and what stands in for it ; the cell block of the game without a floor, and no other room ; cell, canteen and workshop|Prison: the real cell block of the game (pictures)
+475|b|330|mod:city-services/large rooms of the game, for real: the courthouse and the lawyers|Large real rooms of the game: the courthouse and the lawyers (pictures)
+476|b|330|mod:city-services/large rooms of the game, for real: the offices|Large real rooms of the game: the offices (pictures)
+800|b|180|mod:shops/receptions of the game, for real|Shops: the four real receptions, somebody at the desk and the page (pictures)
+801|b|290|mod:city-services/lifts of the game, for real|Lifts of the game: nine doors, does one open, is there a key or a cabin (pictures)
+802|b|200|mod:city-services/the storeys above, for real|Large buildings: seven places on the storeys above (pictures)
+803|b|150|mod:police-duty/for real: the sobriety scenes|Police duty: do the three sobriety scenes play, and which half is the officer (pictures)
+804|b|75|mod:police-duty/for real: a suspect kneels|Police duty: hands up while they turn, on the knees, on the ground, in cuffs (pictures)
+805|b|60|mod:police-duty/for real: a driver gets out|Police duty: a driver gets out and in again, and the car stands still
+806|b|50|mod:police-duty/for real: your backup obeys|Police duty: your backup stays, comes along and goes
+807|b|60|mod:police-duty/for real: the cars in the street|Police duty: colours, kinds and speed limits of the cars in the street, a description that fits
+808|b|60|mod:better-life/story: a start from the beginning|Start from the beginning: the card at the counter and by phone, every step, the old life there and back
+809|b|140|mod:street-life/for real: a thief changes hands|Street life: is a thief yours in the moment the street lets go of them
+810|b|80|mod:police-supremacy/for real: on your knees|Your own knees: which way takes you down, does it hold, are you up again at once (pictures)
+811|b|180|mod:police-supremacy/for real: you obey, do they stop shooting|Two stars and you obey: do the officers of the game stop shooting
+812|b|150|mod:city-services/for real: your knees and then the cuffs|Your own arrest: on your knees, up, in cuffs and free again (pictures)
+813|b|75|mod:injuries/for real: you lie and somebody kneels|You lie on your back and an officer kneels beside you: do both hold (pictures)
+814|b|60|mod:injuries/for real: where a shot hits you|Shots at hand, forearm, thigh, lower leg and foot: which bone does the game name
+815|b|15|mod:injuries/for real: what you wear|What you wear: is an empty vest told apart from a full one
+816|b|290|mod:city-services/for real: hurt, officers round you|Hurt at your arrest: do the officers of the game stay on their knees, does the ambulance reach you (pictures)
+817|b|140|mod:injuries/for real: a passer-by and your blood|A passer-by kneels beside you: do they stay although you bleed (pictures)
+376|b|30|mod:city-services/in the game: your own hands in cuffs|Your own hands in cuffs, behind your back|your own arrest
+377|b|40|mod:crime-scene/in the game: barriers on a real road|Crime scene: barriers and floodlights on a real road|crime scene
+378|b|30|mod:crime-scene/!in the game: barriers on a real road|Crime scene
+380|b|15|review|Two rows hold while Labs is off
+381|b|100|mod:city-services/your own arrest|City services: your own arrest|own arrest
+382|b|40|mod:shops/the till: ; the pump: ; goods: |Shops: the till, a pump debt, the count of the bag|shops
+741|b|60|mod:city-services/riding along: |City services: somebody climbs out of the patrol car|riding along
+389|b|270|mod:city-services/a real scene: |City services: two real scenes|a real scene
+388|b|110|mod:car-care/a car that lies there: ; a car on its roof: ; a car on its side:|Car care: a car that lies there|a car that lies there
+411|b|40|nearest|Into the closest vehicle
+385|b|300|standing|What you spawn stands on the ground
+395|b|110|horn|The horn sounds and ends by itself
+396|b|100|hazards|Hazard lights: both sides together
+509|b|200|faults|What an error report would say: page, row, in and out of a car, where you are
+640|b|60|lifeerror|A part of Better Life fails once: does the error report know it, and does the part go on?
+397|b|240|sunset|Longer sunsets: slower, no jump, and its own pace again
+414|b|90|mod:home/a motel room, for real|A motel room for a day: pay, go in, the door|motel rooms
+392|b|110|mod:map-markers/the doors of the town, for real|Doors you can walk through: signs on the map and the minimap|doors on the map
+399|b|170|head|Do a hat, a mask and glasses stay on together
+416|b|200|drive|A model drives the way that is kept for it
+780|b|180|launch|Setup: the pages about the keys, and all keys on a picture
+781|b|70|gametalk|A passer-by: two rows of the game at the end of our window, then our hint, then the game's own answers while the right button is held?
+782|b|110|softdrive|Smooth driving with the keyboard: pedals, wheel, the whole brake, without gaps
+783|b|200|mod:home/waiting: ; in the game: waiting an hour|Homes: waiting by key, its rules, and an hour of the real clock
+784|b|180|mod:city-traffic/in the game: cars wait behind you@-2238.0,2963.0,3.0|Traffic: cars behind you with nothing, with the game's switch alone, with everything (listen for horns)
+785|b|60|tips|Tips and hints: is the game's box gone each time ours stands, and is ours readable?
+786|b|120|mod:film/one real ride|Film: points, preview and take, nothing of ours or the game's in the middle of the take
+787|b|120|mod:film/a take with the displays and one with everything|Film: does the take keep what the mods show?
+788|b|260|gametalkwatch|Go to somebody who wants something of you, hold the right button on them and answer with the game's key. Does the game's event begin, and does our window stay away?
+789|b|270|trainingwindow|Do one workout within four minutes. Does our note come with the game's own window, and do the two lie on each other?
+417|b|170|stickers|Stickers of the workshop: on, still on, off
+418|b|290|mod:street-race/fair opponents: ; in the game: fair opponents@-5917.0,2.0,5|Fair races: two real rivals on a real road, near you and far off|fair opponents
+419|b|150|radioheard|Your own radio plays, gets quieter and stops|your own radio
+420|b|150|builder|The save builder: does it read what it would change
+428|b|290|crashsearch|The search for the mod that crashes the game, with a pretended one
+415|b|90|dualsense|DualSense: light bar and triggers, with the pad in your hand
+422|b|200|mod:street-life/in the game: panic and a clip ; panic is catching ; passers-by film you@-816.0,4358.4,19|Panic is catching, and somebody films you|street life
+423|b|220|mod:home/in the game: lying low ; lying low at home ; what ends lying low ; somebody saw you go in ; other places to hide ; sleep heals@-816.0,4358.4,19|Lying low: one star after the other|street life
+424|b|150|mod:camper/in the game: the camper vans ; which van is a home ; a night in the van ; a camp site ; wild camping ; cooking and clothes ; the box ; when the van is gone ; a loaded save@-816.0,4358.4,19|Camper van: the three motorhomes, a night and a knock|camper van
+470|b|110|mod:shops/doors beside the windows, for real|Hotels and shops: is there a door before you?|walk-in rooms
+471|b|200|mod:home/two more motel rooms, for real|Velvet Palm and Easy Inn: to the door on foot, pay, go in|motel rooms
+472|b|30|mod:shops/setting somebody down, for real|Setting people down: do they keep facing the way they were turned?
+473|b|160|mod:shops/a room: |Shops: a made-up room, in and out, people, walls and doors
+610|b|60|mod:film/an even ride, moved by the game|Film: a straight ride that the game itself takes. Does the picture ever stand or go back?
+611|b|60|mod:film/a gentle ride, moved by the menu|Film: the same way with a gentle start, in pieces, to compare
+612|b|120|mod:film/one real ride|Film: points, preview and take
+553|b|120|mod:hit-reactions|Hits and falls: every reaction once
+575|b|200|mod:outbreak/in the game: one short night with pictures|Outbreak: a short night, a horde, and everything as before
+576|b|240|mod:outbreak/in the game: a day of the campaign|Outbreak: a companion, an infected animal, a night and the next morning
+641|b|60|mod:inventory/rules: |Inventory: twenty thousand moves, a slow bag and a game that ends in the middle: is anything lost or doubled?
+642|b|60|mod:inventory/window: |Inventory: the window over the game with a made-up bag, its buttons, the ground, and what closes it
+643|b|40|mod:inventory/with Needs|Inventory and Needs: does eating there fill you once, and putting down not at all?
+644|b|40|mod:inventory/in the game: what you really carry|Inventory: is the game's own list of what you carry complete, with names and numbers? Only read
+645|b|40|mod:inventory/in the game: the window stands there|Inventory: open for ten seconds and closed again: does the game stand as before, and do the keys work?
+512|b|300|mod:home/homes with rooms, for real: tour 1|Homes with rooms: 1 to 6|rooms
+513|b|300|mod:home/homes with rooms, for real: tour 2|Homes with rooms: 7 to 12|rooms
+514|b|300|mod:home/homes with rooms, for real: tour 3|Homes with rooms: 13 to 18|rooms
+515|b|300|mod:home/homes with rooms, for real: tour 4|Homes with rooms: 19 to 24|rooms
+516|b|300|mod:home/homes with rooms, for real: tour 5|Homes with rooms: 25 to 30|rooms
+865|b|300|mod:home/homes with rooms, for real: tour 6|Homes with rooms: 31 to 36, four trailers and two small flats (pictures)|rooms
+517|b|180|mod:home/homes with rooms, for real: the guarded ones|Homes with rooms: the guarded ones|rooms
+518|b|60|mod:home/homes with rooms: |Homes with rooms: the switch|rooms
+710|b|290|mod:home/furniture: ; furnishing: |Homes: furniture of your own, the list, the bill and placing it by hand
+711|b|290|mod:home/in the game: furniture of your own ; in the game: sixty things in rows|Homes: furniture in the game, one by one and sixty at once (pictures)|home
+712|b|290|mod:home/the shelter ; animals at a home ; you and your animals, and the eggs ; an animal that never comes ; who lives here ; every page of the app ; the bed of your camper van|Homes: the shelter, animals and who lives there, without anything in the street
+713|b|290|mod:home/every kind of animal, at a home ; the other one at home, for real|Homes: every kind of animal beside a home, and the other one of the two at home (pictures)|home
+720|b|240|mod:police-supremacy/in the game: a witness, their call and the way here|Police: a witness sees it, calls, and the police come to the place (pictures)
+721|b|240|mod:people-talk/in the game: hands up and a look|People: hands up or away when you aim, and they look at you (pictures)
+722|b|240|mod:city-traffic/in the game: calm and hot-headed drivers|Traffic: calm and hot-headed drivers (pictures)
+723|b|200|mod:city-traffic/in the game: slowly past an accident ; in the game: patience at a light@-2238.0,2963.0,3.0|Traffic: the speed of three cars past an accident and at a light, with and without
+724|b|170|mod:storm/in the game: a tornado@-746.6,2883.5,8.0|Storm season: the warning, the tornado passing, and the damage afterwards
+725|b|290|mod:outbreak/!in the game: one short night with pictures ; in the game: a day of the campaign|Outbreak: its rules, without anything in the street
+943|b|120|mod:police-duty/backup by patrol car ; behind a car, stuck, or late ; the patrol car drives away from you ; the patrol car does not come ; every end of the patrol car|Police duty: backup by patrol car, and every way it can end
+740|b|120|mod:police-duty/casework: |Police duty: doors for a prisoner, people stuck in a posture, and what a case is made of
+870|b|75|mod:police-duty/patrol: |Police duty: the radar, stops in stages, orders and incidents (checked without the game)
+871|b|140|mod:police-duty/the doors of the station of Hamlet, for real@-2646.4,-3529.6,8|Police: in by the two doors of the station of Hamlet (pictures)
+873|b|260|mod:shops/shops where nobody was, for real|Shops: seven shops entered from the street, who is there (pictures)
+874|b|120|mod:hospital/St. Vitus by its own doors ; a hospital without rooms@1026.6,2060.0,2.0|Hospital: into St. Vitus by its own sliding doors, the doctor inside, out again (pictures)
+850|b|30|mod:police-duty/tackle: |Police duty: bring somebody down, its rules (checked without the game)
+851|b|20|mod:police-supremacy/tackled: |Police Supremacy: an officer brings you down, its rules
+852|b|45|mod:police-duty/spikes: |Police duty: the way along a road and the spike strip, its rules (checked without the game)
+853|b|15|mod:police-supremacy/spiked: |Police Supremacy: a spike strip on your way, its rules
+854|b|15|mod:police-duty/check: |Police duty: Check vehicle, what the radio says and what not (checked without the game)
+855|b|10|mod:police-supremacy/describes: |Police Supremacy: your car by its paint and its plate, new paint is another car
+856|b|45|mod:police-duty/block: |Police duty: half a roadblock, its rules (checked without the game)
+857|b|220|mod:police-duty/for real: the strip, four drives without and four with@-926.6,1263.9,3.6|Police duty: a spike strip, up to four drives each: without one, with one, with the net alone, and a stranger who comes (measured by itself)
+858|b|280|mod:police-duty/for real: ten places in the city@-627.0,355.0,8.0|Police duty: ten places for a spike strip along the roads of the city, found and driven over
+859|b|280|mod:police-duty/for real: ten places in the country@-926.6,1263.9,3.6|Police duty: ten places for a spike strip along a country road, found and driven over
+860|b|250|mod:police-duty/for real: how many patrols, day and night@-627.0,355.0,8.0|Police duty: how many officers are near, by name and by the game's group, day and night
+861|b|280|mod:police-duty/for real: three stars, cars across the road@-627.0,355.0,8.0|Police duty: four minutes with three stars at the wheel, does the game close a road (pictures)
+862|b|100|mod:police-duty/for real: catching up with somebody who runs@-816.0,4358.4,19.0|Police duty: do you catch up with somebody who runs, and do they stand again when brought down
+863|b|230|mod:police-duty/for real: half a roadblock and the traffic@-926.6,1263.9,3.6|Police duty: half a roadblock and ordinary traffic, a minute without it and a minute with it (pictures)
+864|b|60|mod:police-duty/for real: ten cars checked, twice each@-627.0,355.0,8.0|Police duty: ten cars checked, twice each, their colours and plates (pictures)
+890|b|20|mod:licence/for real: a picture|Licence and wallet: your face for the identity card, two pictures to look at
+891|b|60|mod:licence/for real: the ranger|Licence and wallet: a ranger comes, asks for the fishing licence and goes again
+892|b|80|mod:licence/an identity card ; the picture on the identity card ; one list ; begun at nothing ; a real passport ; a fishing licence ; a ranger looks ; when they come ; on duty|Licence and wallet: identity card, passport and fishing licence, their states and both sides of the check
+893|b|30|mod:licence/for real: a rod away from water@-816.0,4358.4,19.0|Licence and wallet: a rod in your hand away from water, does the game say so
+894|b|50|mod:licence/for real: a rod beside water@-271.5,975.0,4.6|Licence and wallet: a rod in your hand by the water in Bayside, does the game say so, is the water found
+895|b|190|mod:shops/souvenir shops of the game, for real|Shops: nine souvenir shops entered from the street, are you served (pictures)
+896|b|100|mod:shops/receptions of real hotels, for real|Shops: the receptions of four hotels, are you served (pictures)
+897|b|80|mod:licence/for real: the picture on the identity card@-816.0,4358.4,19.0|Licence and wallet: your picture for the identity card with a plain wall behind you, and the card on the phone (pictures)
+910|b|120|mod:home/homes with rooms, for real: bought|Homes: a small flat in Hamlet bought with made-up money, walked into, slept in, given back (pictures)
+911|b|160|mod:police-duty/for real: a roadblock called off, they drive on@-926.6,1263.9,3.6|Police duty: a roadblock is called off while they drive to it, do they drive on (picture)
+912|b|50|mod:police-supremacy/for real: first aid, and the stars come back@-816.0,4358.4,19.0|Police Supremacy: a star comes back during first aid, one arrest afterwards and not two
+913|b|70|mod:shops/a shop with two tills, for real|Shops: a threat at one till, is it remembered at the other (picture)
+914|b|150|phonehouses|Phone: fifteen apps with tabs: from the pocket to the home screen, E and Q, every app with a picture, past notes, away again (pictures)
+915|b|60|mod:phone/a letter you can answer|Phone apps: a letter waits under To answer and goes once answered
+916|b|90|mod:first-week|First week: Today shows two steps at most and the way to all
+917|b|120|menulook|The menu in its new look: a page of each group over the game, pictures a second with it shut and open (pictures)
+941|b|220|mod:prison/for real: the cell of the station@-816.0,4358.4,19.0|Prison: written down, led into a cell in the station, then the prison and home (pictures)
+942|b|280|mod:better-life/for real: arrested, and on into the prison@-869.2,167.6,3.0|Arrested, asked, fetched and written down: how long is the picture black (pictures)
+970|b|290|mod:city-services/towing: |City services: the tow service, its rules (checked without the game)
+938|b|120|mod:city-services/a vehicle that does not roll|City services: a vehicle that does not roll, and the next one (checked without the game)
+971|b|150|mod:city-services/for real: a small car on the hook@-2286.3,-696.3,9.1|City services: a small car on the hook of the pickup, measured each second for a minute (pictures from the side)
+972|b|150|mod:city-services/for real: a large car on the hook@-2286.3,-696.3,9.1|City services: a large one on the hook, measured each second for a minute (pictures from the side)
+973|b|160|mod:city-services/for real: an overturned car on the hook@-2286.3,-696.3,9.1|City services: a car on its roof is turned over and hooked up, a minute measured (pictures from the side)
+955|b|160|mod:dashboard/for real: the mirror while the camera goes round@-2286.3,-696.3,9.1|The real mirror: the camera goes round a parked car, does the mirror go on showing the same place behind it (pictures)
+945|b|290|mod:city-services/for real: a car on the bed@-869.2,167.6,3.0|City services: a car winched onto the real tow truck, driven for a minute, and let down again (pictures)
+946|b|290|mod:city-services/for real: what keeps a heavy truck standing@-2791.9,593.7,2.8|City services: why the tow truck and the fire engine sometimes stand still, one difference at a time
+947|b|290|mod:city-services/for real: what keeps a heavy truck standing@-2286.3,-696.3,9.1|City services: why the tow truck and the fire engine sometimes stand still, one difference at a time, at the airport
+948|b|200|mod:city-services/for real: the body of the tow truck@-2791.9,593.7,2.8|City services: which body the tow truck comes with, and which parts make it (pictures)
+949|b|200|mod:city-services/for real: the body of the tow truck@-2286.3,-696.3,9.1|City services: which body the tow truck comes with, and which parts make it (pictures), at the airport
+950|b|200|mod:city-services/for real: does a truck with a changed body drive@-2286.3,-696.3,9.1|City services: tow trucks whose body was changed in several ways, does each drive off (at the airport, pictures)
+953|b|200|mod:city-services/for real: does a truck with a changed body drive@-2791.9,593.7,2.8|City services: the same on a road where heavy trucks drove
+944|b|280|mod:better-life/for real: no mugger while you are led away, and on past a jam@-869.2,167.6,3.0|Arrested while a mugger is there: he goes, nobody else comes, and the police car gets past a jam (pictures)
+939|b|160|mod:prison/for real: blows in the prison@-869.2,167.6,3.0|Prison: a blow at an inmate and at an officer costs time (pictures)
+976|b|240|mod:city-services/for real: somebody's broken car is taken away@-869.2,167.6,3.0|City services: a broken car is hooked up and taken away, the whole way (pictures)
+974|b|240|mod:city-services/for real: it burns: first the fire service, then the tow truck@-869.2,167.6,3.0|City services: a broken car beside a fire: the fire engine comes first, then the tow truck (pictures)
+977|b|280|mod:city-services/for real: the police have the road cleared@-869.2,167.6,3.0|City services: two broken cars in the road, the police have them towed (pictures)
+978|b|200|mod:city-services/for real: fetched when nobody looks@-869.2,167.6,3.0|City services: the hook fails, the car stays while you look and is gone when you turn away
+979|b|140|mod:city-services/for real: the carrier under the real tow truck@-2286.3,-696.3,9.1|City services: the real tow truck held on a pickup nobody sees, 45 s measured (pictures)
+stand|53|941
+stand|54|942
+stand|55|279 943

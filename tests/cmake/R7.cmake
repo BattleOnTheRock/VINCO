@@ -10,7 +10,7 @@ if(NOT TARGET VINCO)  # built alone; in the whole program every tests/*_test.py 
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
     add_test(NAME mod_sim_test COMMAND Python3::Interpreter -I -B ${S}/tests/mod_sim_test.py --lua $<TARGET_FILE:lua>)
-    foreach(name arrest_copies_test stage_copies_test mod_models_test events_doc_test mods_page_test throw_answer_test source_sanity)
+    foreach(name arrest_copies_test stage_copies_test mod_models_test events_doc_test mod_map_test mods_page_test throw_answer_test rounds_cases_test source_sanity)
       add_test(NAME ${name} COMMAND Python3::Interpreter -I -B ${S}/tests/${name}.py)
     endforeach()
   endif()

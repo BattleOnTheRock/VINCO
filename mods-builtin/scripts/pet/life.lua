@@ -5,6 +5,8 @@
 -- there -> "dog_trail_done" {from, ok}. A sealed packet it finds goes to Backroom as "loot" {id, what, value}; whoever takes it answers
 -- "loot_taken" {id}. Without an answer there is money in it.
 return function(vh, S, C)
+  local isPolice = load(vh.read_file("police.lua"), "=police")()(vh)      -- by the model and by the group COP
+  local V = load(vh.read_file("vouch.lua"), "=vouch")()(vh, "pet")      -- bookings of the account
   local L = {}
   local function n(name, ...) return vh.native(name, ...) end
   local function log(...) vh.log("pet: " .. string.format(...)) end
@@ -38,12 +40,14 @@ return function(vh, S, C)
   local function atHome()                         -- at home there is a full bowl
     need.food, need.water = clamp(need.food + 1 / 6, 0, math.max(need.food, 90)), clamp(need.water + 1 / 6, 0, math.max(need.water, 90))
   end
+  local receipts
   local function buy(what, sum, text)
     sum = S.cost(sum)
     local ok, why = vh.cash_take(sum)
     if not ok then return C.say("Pet: not paid: " .. tostring(why)) end
     vh.emit("expense", {from = "pet", what = what == "food" and "pet food" or "a bowl of water", sum = sum})
     need[what] = need[what] + 10
+    receipts.bought("bag", sum, text, {what = what, count = 10})
     save(); C.build()
     C.say(text .. ", $" .. sum)
   end
@@ -121,6 +125,33 @@ return function(vh, S, C)
     end)
   end
 
+  -- Somebody may pet it (People answer): it sits down, they kneel before it, and all three of you feel better.
+  local pettedAt = -1e9
+  vh.on("pet_asked", function(_, v)
+    local dog = C.dog()
+    if not dog or C.busy() or S.car(dog) or type(v) ~= "table" or vh.ticks() - pettedAt < 20000 then return end
+    for _, p in ipairs(vh.nearby_people(12, 16)) do
+      if tostring(p) == v.who and S.alive(p) then
+        pettedAt = vh.ticks()
+        C.hold(10000)
+        S.pose(dog, "dog_sit")
+        if not S.borrow(p, nil, 9000) then return end
+        local at = S.pos(dog)
+        n("TASK::TASK_GO_TO_COORD_ANY_MEANS", p, {x = at.x + 0.9, y = at.y, z = at.z}, 1.0, nil, false, 0, -1.0)
+        vh.after(2500, function()
+          if not S.alive(p) or not S.alive(dog) then return end
+          n("TASK::TASK_TURN_PED_TO_FACE_ENTITY", p, dog, 800, 0.0, 0.0, 0.0)
+          vh.after(900, function() if S.alive(p) then S.pose(p, "inspect") end end)
+          vh.emit("talk_say", {who = v.who, moment = "dog_yes"})
+          vh.emit("calm", {by = 0.05})
+          C.closer(1)
+          log("somebody pets it")
+        end)
+        return
+      end
+    end
+  end)
+
   -- ---------------------------------------------------------------- the nose: it goes ahead and waits for you
   local hunt, nextHunt = nil, 0                   -- hunt = {kind, at, till, from, sat}
   function L.hunt() return hunt end
@@ -141,8 +172,7 @@ return function(vh, S, C)
       local a = math.random() * 2 * math.pi
       local r, h = vh.road_near({x = p.x + math.cos(a) * far, y = p.y + math.sin(a) * far, z = p.z})
       if r and S.far(r, p) > 35 and S.far(r, p) < far * 2 and math.abs(r.z - p.z) < 12 then
-        h = math.rad(h or 0)
-        return {x = r.x + math.cos(h) * 7, y = r.y + math.sin(h) * 7, z = r.z}
+        return (S.beside(r, nil, h, 7))
       end
     end
   end
@@ -199,7 +229,7 @@ return function(vh, S, C)
       vh.after(1500, function()
         if taken == id then return C.say(C.name() .. " found a sealed packet. Backroom knows who buys it") end
         local half = value // 2
-        if vh.cash_add(half) then vh.emit("income", {from = "pet", what = "a sealed packet", sum = half, kind = "dirty"}) end
+        if vh.cash_add(half) or vh.bank_add(half) then vh.emit("income", {from = "pet", what = "a sealed packet", sum = half, kind = "dirty"}) end
         C.say(C.name() .. " found a sealed packet with $" .. half .. " in it")
       end)
       S.deed("packet_found", {points = -1})
@@ -212,7 +242,7 @@ return function(vh, S, C)
       S.deed("rescue", {points = 4, seen = "witness", who = "a missing person"})
       S.news("A dog finds a missing person", {kind = "people"})
       local sum = S.wage(150)
-      if vh.cash_add(sum) then vh.emit("income", {from = "pet", what = "a finder's reward", sum = sum, kind = "prize"}) end
+      if vh.cash_add(sum) or vh.bank_add(sum) then vh.emit("income", {from = "pet", what = "a finder's reward", sum = sum, kind = "prize"}) end
       C.say("The family thanks " .. C.name() .. " with $" .. sum)
       C.closer(3)
       vh.after(1500, function() S.leave(p, "done") end)
@@ -255,11 +285,11 @@ return function(vh, S, C)
       local key = tostring(p)
       if p ~= dog and not warned[key] and S.alive(p) then
         local gun = vh.weapon(p)
-        local name = string.lower(vh.model_name(vh.model_key(p) or 0) or "")
-        if gun and not UNARMED[gun] and n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", p) ~= group and not vh.story_person(p) and
+        local name = gun and not UNARMED[gun] and string.lower(vh.model_name(vh.model_key(p) or 0) or "")      -- only of somebody with a weapon: most have none
+        if name and n("PED::GET_PED_RELATIONSHIP_GROUP_HASH", p) ~= group and not vh.story_person(p) and not isPolice(p) and
           not name:find("police") and not name:find("cop") and not name:find("sheriff") and not name:find("security") and not name:find("guard") then
           warned[key], warnedAt = true, now
-          C.say(C.name() .. string.format(" growls: somebody with a weapon, %d m away", math.floor(S.far(S.pos(p), mine))))
+          C.say(C.name() .. string.format(vh.units() == "imperial" and " growls: somebody with a weapon, %d yd away" or " growls: somebody with a weapon, %d m away", math.floor(S.far(S.pos(p), mine) * (vh.units() == "imperial" and 1.0936 or 1))))
           if S.canPose("dog_growl") then C.hold(4000); S.pose(dog, "dog_growl") end
           return
         end
@@ -295,7 +325,7 @@ return function(vh, S, C)
     end
     local sum = S.cost(250)
     local ok, why
-    if (vh.cash() or 0) >= sum then ok, why = vh.cash_take(sum) else ok, why = vh.bank_take(sum) end
+    if (vh.cash() or 0) >= sum then ok, why = vh.cash_take(sum) else ok, why = V.take(sum, "the animal clinic") end
     if not ok then return C.say("Pet: not paid: " .. tostring(why)) end
     vh.emit("expense", {from = "pet", what = "the animal clinic", sum = sum})
     hurtTill = 0
@@ -316,6 +346,7 @@ return function(vh, S, C)
     for _, h in ipairs(v.list) do if type(h) == "table" and tonumber(h.x) and tonumber(h.y) and not tostring(h.name):find("^For sale") then homes[#homes + 1] = h end end
   end)
   local function homeNear(p, far) for _, h in ipairs(homes) do if S.far(p, h) < far then return h end end end
+  L.homeNear = homeNear
   function L.adoptCat()
     if cat then return C.say("Pet: you have a cat already") end
     if not homeNear(S.pos(S.me()), 30) then return C.say("Pet: a cat needs a home. Stand at the door of a home of yours (Better Life > Home and sleep)") end
@@ -325,6 +356,7 @@ return function(vh, S, C)
     vh.emit("expense", {from = "pet", what = "a cat", sum = sum})
     cat = {name = "Mimi", model = CATS[math.random(#CATS)]}
     vh.store.set("cat", cat)
+    receipts.bought("cat", sum, "A cat")
     C.build()
     C.say("A cat lives with you now, $" .. sum)
   end
@@ -332,11 +364,19 @@ return function(vh, S, C)
     if not cat then return end
     vh.ask_text("Your cat's name", cat.name, function(text) if text and #text > 0 then cat.name = text:sub(1, 24); vh.store.set("cat", cat) end end)
   end
-  function L.giveCat()
+  local function noCat()
     cat = nil
     vh.store.set("cat", nil)
     if puss then S.leave(puss, "given away", "now"); puss = nil end
     C.build()
+  end
+  receipts = load(vh.read_file("receipts.lua"), "=receipts")()(vh, "pet", S, {      -- an older save gives the money back
+    bag = {has = function(d) return (need[d.what] or 0) > 0 end, undo = function(d) need[d.what] = math.max(0, (need[d.what] or 0) - (tonumber(d.count) or 0)); save(); C.build() end},
+    cat = {has = function() return cat ~= nil end, undo = noCat},
+  })
+  L.receipts = receipts
+  function L.giveCat()
+    noCat()
     C.say("Pet: the cat has a new home")
   end
   local function catStep(now, me)
@@ -353,7 +393,7 @@ return function(vh, S, C)
     vh.after(0, function()
       local h = n("ENTITY::GET_ENTITY_HEADING", me)
       local q = S.person{model = {cat.model, CATS[1]}, at = {x = p.x + math.sin(h) * 2.2, y = p.y - math.cos(h) * 2.2, z = p.z}, heading = h, pose = "cat_sit", guest = true, name = cat.name, text = "Stroke the cat", on_use = function()
-        if now - (puss and puss.stroked or -1e9) < 60000 then return end
+        if vh.ticks() - (puss and puss.stroked or -1e9) < 60000 then return end      -- once a minute (it was the time the cat came, so once for good)
         if puss then puss.stroked = vh.ticks() end
         vh.emit("calm", {by = 0.1})
         C.say(cat.name .. " purrs")
@@ -364,7 +404,7 @@ return function(vh, S, C)
   end
 
   -- ---------------------------------------------------------------- once a second, from main.lua
-  local savedAt, askedAt = 0, -1e9
+  local savedAt, askedAt, kept = 0, -1e9, nil
   function L.step(now)
     local me = S.me()
     if not me or not S.alive(me) then return end
@@ -384,9 +424,15 @@ return function(vh, S, C)
     end
     guardHome(now)
     catStep(now, me)
-    if now - savedAt > 30000 then savedAt = now; save() end
+    if now - savedAt > 30000 then                 -- only what has changed: at home with a full bowl nothing does
+      savedAt = now
+      local is = string.format("%.0f %.0f %.0f", need.food, need.water, need.walk)
+      if is ~= kept then kept = is; save() end
+    end
   end
-  vh.on("player_spawned", function() hunt = nil; puss = nil; homeOn = nil end)
+  -- A trail ends as every other does: main.lua leaves the mode "hunt", and whoever asked for it hears that it is over. Until 2026-12-26 the
+  -- trail was only forgotten here, and after a death the dog stood there for good, "leading you to something".
+  vh.on("player_spawned", function() endHunt(false); puss = nil; homeOn = nil end)
   vh.on("day_ask", function() if L.hurt() then vh.emit("day_line", {from = "Pet", text = C.name() .. " is hurt"}) end end)
   function L.stop() endHunt(false); vh.emit("dog_home", {on = false}); save() end
   return L

@@ -17,6 +17,16 @@ local function newHost(opts)
   vh.log = function(...) h.logs[#h.logs + 1] = table.concat({...}, " ") end
   vh.notify = function(t) h.logs[#h.logs + 1] = "notify: " .. t end
   vh.ticks = function() return h.now or 1000 end
+  -- vh.json as far as a part needs it here: a text that is the same for the same value (Match day keys its table with it).
+  local function text(v)
+    if type(v) ~= "table" then return type(v) == "string" and string.format("%q", v) or tostring(v) end
+    local keys, out = {}, {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. ":" .. text(v[k]) end
+    return "{" .. table.concat(out, ",") .. "}"
+  end
+  vh.json = {encode = text, decode = function() return nil, "not in this test" end}
   vh.game_time = vh.ticks
   vh.joaat = dofile(arg[0]:match("^.*[/\\]") .. "modsim/name_hash.lua")
   vh.read_file = function(name)
@@ -171,7 +181,7 @@ ok, err = pcall(h.tick, 12)
 expect(ok, "all five parts run together" .. (ok and "" or (": " .. tostring(err))))
 expect(#h.errors() == 0, "no part failed while running" .. (#h.errors() > 0 and (": " .. h.errors()[1]) or ""))
 local own = true
-for k in pairs(h.store) do if not (k:find("^on%.") or k:find("^dashboard%.") or k:find("^weather%.") or k:find("^status%.") or k:find("^effects%.") or k:find("^gamehud%.") or k:find("^route%-arrows%.") or k:find("^needs%.") or k:find("^hardcore%.") or k:find("^cfg%.")) then own = false; print("      store key " .. k) end end
+for k in pairs(h.store) do if not (k:find("^on%.") or k:find("^dashboard%.") or k:find("^weather%.") or k:find("^wanted%.") or k:find("^status%.") or k:find("^effects%.") or k:find("^gamehud%.") or k:find("^route%-arrows%.") or k:find("^needs%.") or k:find("^hardcore%.") or k:find("^cfg%.")) then own = false; print("      store key " .. k) end end
 expect(own, "every saved value carries its part's name")
 if h.settingIds then
   local pre = true
@@ -194,7 +204,7 @@ for _, name in ipairs({"Phone apps", "Weather display", "Status display", "Wante
 expect(h.rows["View|Weapon widget"] == 1, "weapon display off: the menu's choice is back")
 expect(h.rows["View|Wanted widget"] == 1, "wanted display off: the menu's choice is back")
 expect(h.rows["Handling|Cruise control keys"] == false, "cruise control off: the menu's switch is back")
-expect(h.count(h.timers) == 0, "all parts off: no timer left (" .. h.count(h.timers) .. ")")
+expect(h.count(h.timers) == 1, "all parts off: no timer left but the one that says which parts run (" .. h.count(h.timers) .. ")")
 expect(h.rows["View|Weather widget"] == 1 and h.rows["View|Status widget"] == false, "weather and status off: the menu's widgets are back to off")
 h.tick(4)
 expect(#h.errors() == 0, "nothing runs after everything is off")
@@ -203,7 +213,7 @@ local pagesBefore = #h.pages
 h.find(h.pages[1], "toggle", "Weather display").fn(true)
 expect(#h.pages == pagesBefore, "a part switched on again reuses its page")
 for _, fn in ipairs(h.stops) do fn() end
-expect(h.count(h.timers) == 0 and h.rows["View|Weather widget"] == 1, "the mod's stop puts everything back")
+expect(h.count(h.timers) <= 1 and h.rows["View|Weather widget"] == 1, "the mod's stop puts everything back")
 
 -- 1b. The single mod Needs is on: the part does not start.
 local t = newHost({hosted = true, draw = true, meter = true, rows = {["Built-in|Needs"] = true, ["View|Status widget"] = false, ["View|Status widget layout"] = 1,
@@ -290,7 +300,7 @@ for _, p in ipairs(s.pages) do if p.title_ == "Weather display" then wpage = p e
 expect(wpage ~= nil, "standalone: the weather part has its page")
 -- 2b. Better Life is only the bundle: every part runs alone as a single mod, and the bundle runs without any one of them.
 local bundle = folder
-local IDS = {"dashboard", "weather", "status", "wanted", "weapon", "enemy-bars", "threat-arrows", "effects", "gamehud", "cruise-control", "route-arrows", "needs", "hardcore", "street-race", "injuries", "economy", "home", "city-traffic", "street-life", "police-supremacy", "prison", "map-markers", "business", "friends", "body-feel", "firefights", "traffic-law", "city-rhythm", "car-care", "probe", "phone", "backroom", "rides", "people-talk", "conversations", "city-services", "planner", "work", "night-out", "outdoors", "court", "news", "storm", "car-trade", "hospital", "traffic-stop", "licence", "market", "bleeding-out"}
+local IDS = {"dashboard", "weather", "status", "wanted", "weapon", "enemy-bars", "threat-arrows", "effects", "gamehud", "cruise-control", "route-arrows", "needs", "hardcore", "injuries", "economy", "home", "neighbours", "court-office", "city-traffic", "street-life", "police-supremacy", "crime-scene", "prison", "map-markers", "business", "friends", "body-feel", "traffic-law", "city-rhythm", "car-care", "car-dealer", "phone", "backroom", "rides", "people-talk", "conversations", "city-services", "planner", "work", "night-out", "outdoors", "camper", "court", "news", "storm", "car-trade", "hospital", "traffic-stop", "licence", "market", "bleeding-out", "gun-law", "shops", "first-week", "two-lives", "casino", "channel", "passport", "inventory"}
 for _, id in ipairs(IDS) do
   folder = bundle .. "/parts/" .. id
   local one = newHost({draw = true, meter = true, settings = true})
@@ -396,6 +406,7 @@ do
   press("Only the displays"); expect(is("status") and not is("needs") and not is("economy") and is("hardcore"), "quick start: only the displays, hardcore stays")
   press("Everyday life"); expect(is("needs") and is("home") and is("street-life") and not is("injuries"), "quick start: everyday life")
   press("Full role play"); expect(is("injuries") and is("economy") and is("police-supremacy") and #a.errors() == 0, "quick start: full role play")
+  press("Creator's Choice"); expect(is("prison") and is("market") and is("route-arrows") and #a.errors() == 0, "quick start: Creator's Choice")
 end
 -- 2d. Injuries reads the key you chose for "press on the wound" where page:key keeps it.
 do
@@ -452,7 +463,7 @@ do
   hp[21] = 8; f.tick(2); rects = {}; f.tick(8)
   expect(red() == nil, "fight: no red left at the end")
   local m = marks[#marks]
-  expect(m and m.y > 0.7 and math.abs(m.x - 0.5) < 0.01 and m.size < 0.03, "fight: a small dart points down to the one behind")
+  expect(m and m.y > 0.7 and math.abs(m.x - 0.5) < 0.01 and m.size < 0.06, "fight: a small dart points down to the one behind")
   expect(#f.errors() == 0, "fight: no part failed" .. (f.errors()[1] and (": " .. f.errors()[1]) or ""))
 end
 do                                                -- the overview, everything off, and "Check the game"

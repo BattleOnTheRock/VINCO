@@ -396,9 +396,10 @@ Pictures::Kept* Pictures::find(Picture& p, const Place& at) {
 Pictures::Kept* Pictures::straight(Picture& p, const Part& part) {
     Place own;
     own.part = part, own.w = part.w, own.h = part.h, own.seen = own.cut = {0, 0, part.w, part.h};
+    auto copy = wholeOf(p);  // first: without the memory for it no entry without a copy is left behind (trim reads every copy)
     Kept* k = find(p, own);
     if (!k) k = &p.kept.emplace_back();
-    k->part = part, k->w = part.w, k->h = part.h, k->x = part.x, k->y = part.y, k->cut = own.cut, k->version = p.version, k->copy = wholeOf(p);
+    k->part = part, k->w = part.w, k->h = part.h, k->x = part.x, k->y = part.y, k->cut = own.cut, k->version = p.version, k->copy = std::move(copy);
     return k;
 }
 
@@ -620,10 +621,11 @@ bool Pictures::step(std::unique_lock<std::mutex>& hold) {
         if (!made || q.state != State::ready || !q.sized) continue;
         if (at.large)  // cuts are as large as the window, and a zoom makes a new one each time: only the ones in use stay
             q.kept.erase(std::remove_if(q.kept.begin(), q.kept.end(), [&](const Kept& old) { return !old.all() && old.round + kCopyStates <= round_; }), q.kept.end());
+        auto copy = std::make_shared<Copy>(Copy{std::move(to), ++serial_});  // first, as in straight()
         Kept* k = find(q, at);
         if (!k) k = &q.kept.emplace_back();
         k->part = at.part, k->w = at.w, k->h = at.h, k->x = k->y = 0, k->cut = at.cut, k->version = version, k->round = round_, k->when = now();
-        k->copy = std::make_shared<Copy>(Copy{std::move(to), ++serial_});
+        k->copy = std::move(copy);
         ++counts_.scales;
         counts_.scaleMs += milliseconds() - start;
         return ready();

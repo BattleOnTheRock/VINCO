@@ -7,15 +7,17 @@ local function best() return T.need("best") end
 local function own(model) return T.need("perModel")[tostring(model)] or {} end
 
 local seated, model, units, air, from, start, rate, top    -- in a car; which one; the drive: v = start + rate * seconds, not above top
+local driver                                               -- who sits at the wheel; nil: you
 local function speed()
   local v = start + rate * (vh.ticks() - from) / 1000
   return math.max(0, math.min(top or 999, v))
 end
 local function go(v, a, most) start, rate, top, from = v, a, most, vh.ticks() end
 local function stage()
-  seated, model, units, air = true, 1111, "metric", false
+  seated, model, units, air, driver = true, 1111, "metric", false, nil
   go(0, 0)
   T.fake(CAR, function() return seated and me() or nil end)
+  T.fake("VEHICLE::GET_PED_IN_VEHICLE_SEAT", function() return driver end)
   T.fake(SPEED, speed)
   T.fake(AIR, function() return air end)
   T.fakeVh("model_key", function() return model end)
@@ -68,6 +70,19 @@ T.case("every model has its own records", function()
   T.toggle("Tell me when I beat a record", false)
   T.mark() go(0, 7, 30) T.wait(4600) go(30, -7) stopped()
   T.ok("without telling: kept, but quiet", own(2222).sprint < KPH100 / 5 - 1 and T.notices() == "", T.notices())
+end)
+
+T.case("only at the wheel", function()
+  stage()
+  driver = 4711 T.wait(2200) T.mark()                         -- somebody else drives: a taxi, a train
+  go(0, 9, 40) T.wait(4600) go(40, -10) stopped() air = true T.wait(1300) air = false T.wait(300)
+  T.ok("as a passenger nothing is a record of yours", best().top == 0 and best().sprint == 0 and best().brake == 0 and best().air == 0 and T.notices() == "", best().top .. " " .. T.notices())
+  T.press("Quarter mile from the lights") T.ok("no drag run, and it says why", T.need("drag") == nil and T.told("Drag run: you are not at the wheel"), T.notices())
+  driver = nil T.wait(2200) go(0, 9, 30) T.wait(3700)
+  T.ok("at the wheel again: it counts", best().sprint > 0, best().sprint)
+  stage() model = nil T.set("run", {}) T.wait(300) go(0, 9, 30) T.wait(3700)      -- until 2026-12-26 the mod went off at the first record
+  T.ok("a vehicle the game names no model of: nothing is kept, and nothing breaks", best().sprint == 0 and next(T.need("perModel")) == nil and T.says("Class") == "-" and T.says("Top speed") == "-", best().sprint)
+  model = 1111 T.set("run", {}) T.wait(300) T.ok("the mod still runs", T.says("Model") == "Banshee", T.says("Model"))
 end)
 
 T.case("what is no braking test", function()
@@ -127,6 +142,8 @@ T.case("the drag run", function()
   T.till(6000, function() return vh.ticks() >= green + 500 end)
   T.ok("3, 2, 1, GO!", shown["3"] and shown["2"] and shown["1"] and shown["GO!"])
   T.ok("the line at the top: standing still, 0 %", T.task("drag") ~= nil and T.task("drag"):find("^Drag run | 0%.%d s | 0 %%$") ~= nil, T.task("drag"))
+  local moved                                                 -- the picture in which it is seen to roll first: with slow ones a quarter of a second later
+  T.fake(SPEED, function() local v = speed() if v > 1 and not moved then moved = vh.ticks() end return v end)
   T.mark() go(0, 8, 90) from = green + 600
   T.till(8000, function() return vh.ticks() >= green + 7600 end)
   local line, v = T.task("drag")                                -- 7 s at 8 m/s more each second: 196 of 402 m
@@ -134,7 +151,7 @@ T.case("the drag run", function()
   T.till(20000, function() return T.need("drag") == nil end)
   local want = .6 + math.sqrt(2 * STRIP / 8)
   T.near("the time from the green light", vh.store.get("drag"), want, .25)
-  T.ok("it says time, speed and reaction", T.told("your best") and T.told("kph at the line") and (T.told("reaction 0.7") or T.told("reaction 0.8")), T.notices())
+  T.ok("it says time, speed and reaction", T.told("your best") and T.told("kph at the line") and moved - green > 720 and moved - green < 1000 and T.told(string.format("reaction %.2f", (moved - green) / 1000)), T.notices())
   T.ok("the panel", T.says("Best drag run"):find("^10") ~= nil, T.says("Best drag run"))
   T.wait(1100)
   T.ok("the line goes with the run", T.task("drag") == nil, T.task("drag"))
@@ -151,13 +168,14 @@ T.case("the drag run", function()
 end)
 
 T.case("medals, measured against the car", function()
-  stage() T.toggle("Tell me of medals", true)
+  stage() T.toggle("Tell me of medals", true) T.set("newsAt", 0)
   local of = T.need("medalOf")
   T.ok("top speed: 95, 82 and 68 % of what the game expects", of("top", 247, 72) == "gold" and of("top", 213, 72) == "silver" and of("top", 177, 72) == "bronze" and of("top", 170, 72) == nil)
   T.ok("a van gets gold for less", of("top", 120, 35) == "gold")
   T.ok("the sprint and the quarter mile", of("sprint", 3.5, 72) == "gold" and of("sprint", 4.0, 72) == "silver" and of("sprint", 6, 72) == nil and of("quarter", 11.5, 72) == "gold")
   go(0, 6, 72) T.wait(12500) go(72, -8) stopped()
   T.ok("one drive: gold for the top speed and the quarter mile, bronze for the sprint", T.told("Gold medal: top speed (Banshee)") and T.told("Gold medal: quarter mile") and T.told("Bronze medal: sprint"), T.notices())
+  do local c, v = T.sent("news") T.ok("two golds in one drive: one line for the paper, sport", c == 1 and v.kind == "sport" and v.from == "speed-records" and v.text == "Somebody got everything out of a Banshee on the open road", tostring(c) .. " " .. tostring(v and v.text)) end
   T.ok("counted", T.says("Medals") == "2 gold, 0 silver, 1 bronze" and T.says("Medals of this vehicle") == "top speed: gold  ·  sprint: bronze  ·  quarter mile: gold", T.says("Medals") .. "; " .. T.says("Medals of this vehicle"))
   T.mark() go(0, 7.5, 30) T.wait(4300) go(30, -8) stopped()
   T.ok("a better one takes the place of the old one", T.told("Silver medal: sprint") and T.says("Medals") == "2 gold, 1 silver, 0 bronze", T.says("Medals"))
@@ -216,7 +234,8 @@ T.case("the duel at the lights", function()
     local short = name:match("::(.*)")
     if short == "GET_ENTITY_HEADING" then return e == THEM and w.h or 0.0 end
     if short == "GET_ENTITY_COORDS" then return e == THEM and {x = w.x, y = w.y, z = 5} or {x = 0, y = 0, z = 5} end
-    if short == "GET_PED_IN_VEHICLE_SEAT" then return e == THEM and MAN or 0 end
+    if short == "GET_PED_IN_VEHICLE_SEAT" then return e == THEM and MAN or w.driver or 0 end
+    if short == "IS_ENTITY_A_MISSION_ENTITY" then return e == w.claimed end
     if e == THEM or e == MAN then
       if short == "GET_ENTITY_SPEED" then return w.v or 0.0 elseif short == "DOES_ENTITY_EXIST" then return not w.gone elseif short == "IS_ENTITY_DEAD" then return w.dead == true
       elseif short == "GET_VEHICLE_PED_IS_USING" then return THEM elseif short == "GET_VEHICLE_ESTIMATED_MAX_SPEED" then return 60.0 end
@@ -224,25 +243,44 @@ T.case("the duel at the lights", function()
     end
     return real(name, ...)
   end)
-  T.fakeVh("nearby_vehicles", function() return w.ok and {THEM} or {} end) T.fakeVh("story_person", function() return w.story == true end) T.fakeVh("mission", function() return false end)
+  T.fakeVh("nearby_vehicles", function() return w.ok and {THEM} or {} end) T.fakeVh("story_person", function() return w.story == true end) T.fakeVh("mission", function() return w.mission == true end)
   T.fakeVh("model_key", function(e) return e == THEM and 2222 or 1111 end) T.fakeVh("road_near", function() return nil end) T.fakeVh("draw_text", function() end)
+  -- What the mod holds with vh.adopt. As the menu answers it: a car with somebody at the wheel whom a mod holds already is one of the story.
+  local held, no_ = {}, {}
+  T.fakeVh("adopt", function(e)
+    if no_[e] then return false, no_[e] end
+    if e == THEM and held[MAN] then return false, "story" end
+    held[e] = true return true
+  end)
+  T.fakeVh("release", function(e) if not held[e] then return false, "not yours" end held[e] = nil return true end)
+  local function free(how) T.ok("given back: " .. how, next(held) == nil, tostring(next(held))) end
   T.keep(math) math.random = function(a) return a and a or 0.1 end
   T.keep(T.need("duels")) local list = T.need("duels") list.won, list.lost = 0, 0 T.set("owed", 0) T.later(function() vh.store.set("duels", T.need("duels")) vh.store.set("owed", 0) end)
   local ROW = "Challenge the car beside you"
   local function no(what, text) T.mark() T.press(ROW) T.ok(what, T.told(text) and not T.get("duel"), T.notices()) end
   w.ok = false no("nobody there", "nobody stands beside you") w.ok = true w.h = math.pi no("oncoming traffic", "nobody stands beside you") w.h = 0.0 w.x = 12 no("two lanes away", "nobody stands beside you") w.x = 3.5
   w.y = 9 no("the one in front", "nobody stands beside you") w.y = 0 w.v = 8.0 no("somebody driving", "nobody stands beside you") w.v = 0.0 w.story = true no("somebody of the story", "nobody stands beside you") w.story = false
+  w.claimed = THEM no("a car of a mission or of another mod", "nobody stands beside you") w.claimed = MAN no("a driver of a mission or of another mod", "nobody stands beside you") w.claimed = nil
+  w.driver = MAN no("not as a passenger", "you are not at the wheel") w.driver = nil
   go(10, 0) no("not while you drive", "stand still") go(0, 0) seated = false no("not on foot", "get into a car") seated = true
   math.random = function(a) return a and a or .99 end no("not everybody dares", "shakes the head") math.random = function(a) return a and a or .1 end
+  local asked
   local function begin(stake)
-    w.y, w.told = 0, {} go(0, 0) T.choose("Stake of a duel", stake) T.mark() T.press(ROW) T.answer("yes") T.wait(150)
+    w.y, w.told = 0, {} go(0, 0) T.choose("Stake of a duel", stake) T.mark() T.press(ROW) asked = vh.ticks() T.answer("yes") T.wait(150)
     return T.get("duel")
   end
   T.purse(1000)
-  T.press(ROW) T.answer("no") T.wait(100) T.ok("not today", T.get("duel") == nil)
+  T.press(ROW) T.answer("no") T.wait(100) T.ok("not today", T.get("duel") == nil) free("you said no")
+  for _, x in ipairs({{THEM, "story", "the story needs them"}, {MAN, "story", "the story needs them"}, {THEM, "mission", "something else to do"}, {MAN, "taken", "something else to do"}, {MAN, "gone", "has driven off"}, {THEM, "full", "nobody more can be held now"}}) do
+    no_ = {[x[1]] = x[2]} w.told = {} T.choose("Stake of a duel", "$500") T.mark() T.press(ROW) T.answer("yes") T.wait(200)
+    T.ok("the menu does not give us the " .. (x[1] == THEM and "car" or "driver") .. " (" .. x[2] .. "): no duel, no stake, nothing is done to them, and it says why", T.get("duel") == nil and vh.cash() == 1000 and next(w.told) == nil and T.told(x[3]), T.notices() .. ", $" .. vh.cash())
+    free("the menu said no (" .. x[2] .. ")")
+  end
+  no_ = {}
   local d = begin("$500")
-  T.ok("the stake is taken, three seconds", d and d.state == "count" and vh.cash() == 500 and d.go - vh.ticks() > 2500, "$" .. vh.cash())
+  T.ok("the stake is taken, three seconds", d and d.state == "count" and vh.cash() == 500 and d.go - asked >= 3000 and d.go - vh.ticks() <= 3000, "$" .. vh.cash())
   if not d then return end
+  T.ok("the game clears neither of the two away meanwhile", held[THEM] == true and held[MAN] == true)
   d.go = vh.ticks() T.wait(60)
   local a = w.told.TASK_VEHICLE_DRIVE_TO_COORD
   T.ok("they drive off along the road, 90 % of what their car can do", a and a[3].y == 360 and math.abs(a[4] - 54) < .1, a and a[3].y .. " m, " .. a[4] .. " m/s")
@@ -250,13 +288,30 @@ T.case("the duel at the lights", function()
   T.shot("duel")
   d.m = 299 T.wait(200) T.ok("won: the stake twice", T.get("duel") == nil and T.told("Duel: you win $500") and T.till(1000, function() return vh.cash() == 1500 end), "$" .. vh.cash())
   local k, v = T.sent("income") T.ok("half of it is an income", k == 1 and v.sum == 500 and v.kind == "prize")
-  T.ok("they drive on as they like", w.told.TASK_VEHICLE_DRIVE_WANDER ~= nil and w.told.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS[2] == false)
-  d = begin("$500") d.go = vh.ticks() T.wait(60) w.y = 301 T.wait(100) T.ok("lost: it is gone", T.told("they were faster. Your $500 are gone") and vh.cash() == 1000 and T.says("Duels") == "1 won, 1 lost", T.says("Duels"))
-  d = begin("$500") go(3, 0) T.wait(100) T.ok("too early: called off, the stake comes back", T.told("too early") and T.till(1000, function() return vh.cash() == 1000 end), "$" .. vh.cash())
-  d = begin("$500") d.go = vh.ticks() T.wait(60) w.dead = true T.wait(100) T.ok("something happens to them: called off as well", T.told("called off") and T.till(1000, function() return vh.cash() == 1000 end)) w.dead = false
-  d = begin("$500") d.go = vh.ticks() T.wait(60) seated = false T.wait(100) T.ok("you get out: lost", T.told("they were faster") and vh.cash() == 500) seated = true
-  T.purse(100) T.mark() T.press(ROW) T.answer("yes") T.wait(200) T.ok("a wallet too thin: no race", T.get("duel") == nil and T.told("no stake, no race") and vh.cash() == 100, T.notices())
-  d = begin("Honour") T.ok("for honour: nothing is taken", d and d.stake == 0 and vh.cash() == 100) T.set("duel", nil)
+  T.ok("they drive on as they like", w.told.TASK_VEHICLE_DRIVE_WANDER ~= nil and w.told.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS[2] == false) free("won")
+  d = begin("$500") d.go = vh.ticks() T.wait(60) w.y = 301 T.wait(100) T.ok("lost: it is gone", T.told("they were faster. Your $500 are gone") and vh.cash() == 1000 and T.says("Duels") == "1 won, 1 lost", T.says("Duels")) free("lost")
+  d = begin("$500") go(3, 0) T.wait(100) T.ok("too early: called off, the stake comes back", T.told("too early") and T.till(1000, function() return vh.cash() == 1000 end), "$" .. vh.cash()) free("too early")
+  d = begin("$500") d.go = vh.ticks() T.wait(60) w.dead = true T.wait(100) T.ok("something happens to them: called off as well", T.told("called off") and T.till(1000, function() return vh.cash() == 1000 end)) w.dead = false free("the driver is dead")
+  w.told = {} d = begin("$500") d.go = vh.ticks() T.wait(60) w.mission = true T.wait(700)
+  T.ok("a mission begins: called off, the stake comes back, they drive on as they like", T.get("duel") == nil and T.told("called off") and T.till(1000, function() return vh.cash() == 1000 end) and w.told.TASK_VEHICLE_DRIVE_WANDER ~= nil and w.told.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS[2] == false, "$" .. vh.cash()) w.mission = false free("a mission")
+  d = begin("$500") d.go = vh.ticks() T.wait(60) seated = false T.wait(100) T.ok("you get out: lost", T.told("they were faster") and vh.cash() == 500) seated = true free("you got out")
+  T.purse(100) T.mark() T.press(ROW) T.answer("yes") T.wait(200) T.ok("a wallet too thin: no race", T.get("duel") == nil and T.told("no stake, no race") and vh.cash() == 100, T.notices()) free("no stake")
+  T.purse(1000) d = begin("$500") local away, k = T.need("away"), T.need("who")() T.later(function() vh.store.set("away", {}) end)
+  T.ok("the store knows what is out", away[k] and away[k].sum == 500 and away[k].cash == 500)
+  d.me = nil T.wait(100) T.ok("another body: nothing is decided yet", T.get("duel") == nil and vh.cash() == 500 and away[k] ~= nil, "$" .. vh.cash()) free("another body")
+  T.wait(3500) T.ok("the same wallet: the stake comes back, once", vh.cash() == 1000 and away[k] == nil, "$" .. vh.cash())
+  d = begin("$500") d.me = nil T.wait(100) T.purse(1000) T.wait(3500) T.ok("an older save has it already", vh.cash() == 1000 and away[k] == nil, "$" .. vh.cash())
+  T.purse(1000) w.told = {} d = begin("$500") d.go = vh.ticks() T.wait(60) T.need("off")()
+  T.ok("the mod is switched off in the middle: the stake is kept for you, nothing is out, they drive on as they like", T.get("owed") == 500 and away[k] == nil and vh.cash() == 500 and w.told.TASK_VEHICLE_DRIVE_WANDER ~= nil and w.told.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS[2] == false, "$" .. tostring(T.get("owed")) .. " kept") free("switched off")
+  T.set("duel", nil) T.mark() T.press("Collect what is kept") T.ok("and it is paid on the next start", T.till(1000, function() return vh.cash() == 1000 end) and T.get("owed") == 0, "$" .. vh.cash())
+  d = begin("$500") w.gone = true T.wait(100) T.ok("they are gone: called off", T.get("duel") == nil and T.told("called off")) w.gone = false free("they are no longer there") T.wait(300)
+  for _, why in ipairs({"load", "undo", "fresh"}) do                 -- the wallet is the one of the other state, and so is the store
+    T.purse(1000) T.set("owed", 0) w.told = {} d = begin("$500") d.go = vh.ticks() T.wait(60) local book = vh.json.encode(vh.store.get("away", {})) T.need("off")(why)
+    T.ok("the mod ends because of another save (" .. why .. "): nothing is booked, they drive on", T.get("owed") == 0 and vh.cash() == 500 and vh.json.encode(vh.store.get("away", {})) == book and vh.store.get("owed", 0) == 0 and w.told.TASK_VEHICLE_DRIVE_WANDER ~= nil, "$" .. tostring(T.get("owed")) .. " kept")
+    free("another save (" .. why .. ")") T.set("duel", nil) T.need("out")(k, nil)
+  end
+  T.purse(100)
+  d = begin("Honour") T.ok("for honour: nothing is taken", d and d.stake == 0 and vh.cash() == 100) T.need("duelOver")("void") free("for honour")
   T.purse(1000) local day = 10 T.fake("CLOCK::GET_CLOCK_DAY_OF_MONTH", function() return day end) T.keep(T.need("won")) T.set("won", {day = 10, count = 3})
   d = begin("$500") T.ok("three stakes won today: for honour", d and d.stake == 0 and vh.cash() == 1000 and T.told("nobody bets against you"), T.notices()) T.set("duel", nil)
   day = 11 T.set("lived", 0) T.ok("a day slept away is no new one", T.need("wonToday")() == 3, "") T.set("lived", 4500) T.ok("a day of play is", T.need("wonToday")() == 0, "")

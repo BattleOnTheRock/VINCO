@@ -1,0 +1,35 @@
+name: "Lua interface: a wish"
+description: Your mod wants to do something the Lua interface (vh.*) does not offer
+title: "[Lua API] "
+labels: ["lua", "enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look first whether it is there already: [every function](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/lua-reference.md),
+        [events between the mods](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/lua-api.md#events-between-the-mods),
+        and `python -I tools/natives.py find <words>` for functions of the game.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What should your mod do?
+      description: The story, as the player sees it. Not only the function you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: way
+    attributes:
+      label: How far do you get today?
+      description: What you tried, and where it ends. Code if you like.
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it look in Lua? (optional)
+      render: lua
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What would it touch?
+      options: [Only the screen or the menu, Reads something from the game, Changes something in the game, Money or things of the player, I do not know]
+    validations:
+      required: true

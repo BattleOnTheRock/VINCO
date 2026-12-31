@@ -2,7 +2,7 @@
 # Made there from two open collections, both licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
 #   "Open GTA 6 Map" by fbritoferreira and contributors, https://github.com/fbritoferreira/gta6
 #   "GTA VI Landmarks Data" by gtadb.org and its contributors, https://map.gtadb.org (and the heights, https://api.gtadb.org)
-# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened; no collectibles, texts or pictures. This file stays under CC BY 4.0.
+# Changed: only places that are open and have a position, joined, sorted into kinds, names shortened, without five where no deep water was found in the game; no collectibles, texts or pictures. This file stays under CC BY 4.0.
 guard|-2635.5|-4168.6|2|Abandoned Radar Station
 guard|-4276.9|-6805.3|1|Air Force Radar Station
 guard|-6246.0|-6823.0|2|Coast Guard Station (Leonida Keys)
@@ -21,14 +21,10 @@ boat|-195.2|934.4|0|Bayside Marina
 boat|-2554.7|5068.8|22|Boat Ramp
 boat|-4904.5|-7184.4|2|Boat Ramp, Abismo Key
 boat|-2553.6|-5859.2|2|Brian's Boat Works & Marina
-boat|-4195.2|918.4|5|Buckskin Marina
 boat|-2296.1|3919.6|23|Captain O'Malley Marina
-boat|349.9|3474.1|1|Coral Wharf Hotel & Marina
 boat|1827.2|-921.6|0|Dalton Island Ferry Terminal
 boat|1559.0|-1233.0|0|Dalton Island Marina
 boat|-1923.0|730.3|0|Docks
-boat|-7751.0|4659.1|5|Dry Dock
-boat|-7635.2|4681.6|4|Dry Dock, Draper Island
 boat|1126.0|3088.0|1|Flamingo Island Boat Ramp
 boat|353.0|-1950.0|0|Gloriana Key Marina
 boat|-6259.2|-6560.0|0|Goose Key Marina
@@ -39,7 +35,6 @@ boat|-5155.0|-3375.0|0|Mariana Marina
 boat|-2568.3|-4665.6|0|Marina
 boat|-1174.5|7619.5|3|Overkeel Boatyard & Marina
 boat|-921.6|-2358.4|0|Peacock Bay Marina
-boat|-4568.6|-3299.9|2|Royal Bay Marina
 boat|-131.2|153.6|0|Shoreline Marina
 boat|-1929.0|-5485.0|2|The Keys Marina
 boat|-1420.4|589.7|2|Vanaro Shipping Terminal

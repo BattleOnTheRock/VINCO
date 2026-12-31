@@ -19,39 +19,37 @@ extern std::string g_partsWish;
 namespace vhrt {
 #define VH_IN " \xE2\x80\xBA "
 struct InterfaceRun {
-    bool on = false, dial = false, status = false, meters = false, centred = false, homes = false, hidden = false;
-    int weather = 0, story = 0, sight = 0, streets = 0, corner = 0, rows[vhgs::kWidgets] = {};
+    bool on = false;
+    vhrules::Held held, asked;  // the twelve switches and choices of the displays and the row of each widget (release_rules.h); ASKED: those interfaceBack asks about
     vhgs::Place places[vhgs::kWidgets];
-    std::string wish;
 } g_ir;
 void interfaceEnd() {
     if (!std::exchange(g_ir.on, false)) return;
     vhports::wfix::g_missionTest = -2;
     if (g_arrange) arrangeEnd(false);
     for (const char* k : {"View" VH_IN "Hide the game's HUD", "View" VH_IN "Hide the game's minimap"}) putBack(k);
-    for (int i = 0; i < vhgs::kWidgets; ++i) {
-        if (int* const row = vhgs::rowOf(i)) *row = g_ir.rows[i];
-        vhgs::g_place[i] = g_ir.places[i];
-    }
-    g_wish.screen.dial = g_ir.dial, vhgs::g_status = g_ir.status, vhgs::g_modMeters = g_ir.meters, vhgs::g_centredOnce = g_ir.centred, vhgs::g_homesOnce = g_ir.homes, vhgs::g_widgetsHidden = g_ir.hidden;
-    vhgs::g_widget = g_ir.weather, vhgs::g_meters = g_ir.story, vhgs::g_policeSight = g_ir.sight, vhgs::g_streetNames = g_ir.streets, vhgs::g_widgetPos = g_ir.corner, vhgs::g_partsWish = g_ir.wish, vhgs::g_mapGoes = 0;
+    g_ir.held.back();
+    for (int i = 0; i < vhgs::kWidgets; ++i) vhgs::g_place[i] = g_ir.places[i];
+    vhgs::g_mapGoes = 0;
     vhgs::standsAgain(), vhgs::savePlaces();
 }
 void interfaceKeep() {  // before a part that takes interfaces over: also release_setup.inc
     g_ir = {};
-    g_ir.on = true, g_ir.dial = g_wish.screen.dial, g_ir.status = vhgs::g_status, g_ir.meters = vhgs::g_modMeters, g_ir.centred = vhgs::g_centredOnce, g_ir.homes = vhgs::g_homesOnce, g_ir.hidden = vhgs::g_widgetsHidden;
-    g_ir.weather = vhgs::g_widget, g_ir.story = vhgs::g_meters, g_ir.sight = vhgs::g_policeSight, g_ir.streets = vhgs::g_streetNames, g_ir.corner = vhgs::g_widgetPos, g_ir.wish = vhgs::g_partsWish;
+    g_ir.on = true;
+    vhrules::Held &h = g_ir.held, &a = g_ir.asked;  // what is kept here is given back by interfaceEnd: no line of its own that could be forgotten there
+    h.keep(g_wish.screen.dial), h.keep(vhgs::g_status), h.keep(vhgs::g_modMeters), h.keep(vhgs::g_centredOnce), h.keep(vhgs::g_homesOnce), h.keep(vhgs::g_widgetsHidden);
+    h.keep(vhgs::g_widget), h.keep(vhgs::g_meters), h.keep(vhgs::g_policeSight), h.keep(vhgs::g_streetNames), h.keep(vhgs::g_widgetPos), h.keep(vhgs::g_partsWish);
+    a.keep(g_wish.screen.dial), a.keep(vhgs::g_status), a.keep(vhgs::g_widgetPos);  // as before 2026-12-26: the others may move again by themselves after the end (a display that is centred once)
     for (int i = 0; i < vhgs::kWidgets; ++i) {
-        if (const int* const row = vhgs::rowOf(i)) g_ir.rows[i] = *row;
+        if (int* const row = vhgs::rowOf(i)) h.keep(*row), a.keep(*row);
         g_ir.places[i] = vhgs::g_place[i];
     }
 }
 bool interfaceBack() {  // after interfaceEnd: is it?
-    bool asBefore = vhgs::g_status == g_ir.status && g_wish.screen.dial == g_ir.dial && vhgs::g_widgetPos == g_ir.corner;
+    bool asBefore = g_ir.asked.same();
     for (int i = 0; i < vhgs::kWidgets; ++i) {
         const vhgs::Place &a = vhgs::g_place[i], &b = g_ir.places[i];
-        const int* const row = vhgs::rowOf(i);
-        asBefore = asBefore && a.x == b.x && a.y == b.y && a.mid == b.mid && (!row || *row == g_ir.rows[i]);
+        asBefore = asBefore && a.x == b.x && a.y == b.y && a.mid == b.mid;
     }
     return asBefore;
 }
@@ -99,6 +97,7 @@ std::string valuesTwice() {
         {"the street", (compass && g_streetNames) + (map && mapLineShown())},
         {"the next turn", on(vhlayout::NAV) + (map && mapTurnShown())},
         {"the stars", (g_wantedWidget != 0) + (status && h.starsInStatus)},
+        {"the trip", on(vhlayout::TRIP) + (on(vhlayout::SPEEDO) && g_speedoLook == 0 && g_tripOn && h.tripInDial)},
         {"the song", on(vhlayout::RADIO) + (on(vhlayout::CABIN) && h.songInCabin)},
         {"stamina", status + (on(vhlayout::ACTION) && h.staminaInAction)},
         {"the story values", (status && storyInStatus()) + on(vhlayout::STORY)},
@@ -217,7 +216,16 @@ void addInterface() {
         result(!onMap() && stays() && bad.empty() ? PASS : FAIL, "Interface: in a mission it steps aside for the game's map", fmt("on the map %d, your place kept %d", onMap(), stays()) + bad);
     });
     shot("interface-own-place-mission");
-    once("interface: no mission any more", [] { vhports::wfix::g_missionTest = 0; });
+    // Without a mission the map can stay as well: when Game HUD is off. On 2026-12-25 the status went back after five seconds and lay on it.
+    once("interface: the map stays, without a mission", [] { gamesOwn(false), vhports::wfix::g_missionTest = 0; });
+    wait(7000, "interface: longer than five seconds");
+    once("interface: it still makes room", [onMap, stays] {
+        if (rehearsal()) return;
+        const bool map = vhgs::gameMapShown();
+        result(!map ? SKIP : !onMap() && stays() ? PASS : FAIL, "Interface: it makes room as long as the game's map is there", fmt("map shown %d, on it %d, your place kept %d", map, onMap(), stays()));
+    });
+    shot("interface-own-place-map-stays");
+    once("interface: the game's own away again", [] { gamesOwn(true); });
     wait(2500, "interface: the game's own go again");
     once("interface: it is back at your place", [onMap, stays] {
         if (!rehearsal()) result(onMap() && stays() ? PASS : FAIL, "Interface: and goes back to your place after it", fmt("there %d, your place kept %d", onMap(), stays()));

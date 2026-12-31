@@ -122,12 +122,17 @@ void library() {
     game.items.push_back(clothing("sample hat without words", kHats, {tag::jason}, {}));
     game.items.push_back(clothing("sample pants without words", kPants, {tag::jason}, {}));
     game.items.push_back(clothing(top, vhclothes::kTops, {tag::lucia}, {{label::name, "Plain top"}}));
+    vinco::sample::Item bob = clothing("sample hairstyle", 0xA8D87F11, {tag::lucia}, {{label::name, "Bob"}});
+    bob.cls = goods::cls::cosmetic;  // of the hairdresser: a list of its own, never among the clothes
+    game.items.push_back(bob);
     anew(game);
     vhclothes::useStandIns(standIns);
     idle(200);
     check("nothing is read before somebody wants it", vhclothes::pieces().empty() && !vhclothes::version() && goods::state() == State::ready);
     check("until then it is being read", vhclothes::state() == State::reading);
     check("but how many there are to wear is known", vhclothes::count() == 7, std::to_string(vhclothes::count()));
+    check("hairstyles and tattoos are a list of their own, with whom they are for", goods::cosmetics().size() == 1 && goods::cosmetics()[0] == joaat("sample hairstyle") &&
+                                                                                       goods::hasTag(joaat("sample hairstyle"), tag::lucia) && goods::name(joaat("sample hairstyle")) == "Bob");
     vhclothes::want();
     check("the list comes", run(400) && vhclothes::state() == State::ready);
     const auto& list = vhclothes::pieces();

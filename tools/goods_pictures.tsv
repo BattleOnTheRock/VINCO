@@ -1,0 +1,1203 @@
+# Which picture a good has in the atlas (type "goods"). key<tab>source<tab>good<tab>why this picture. Read by tools/append_thumbs.py --goods.
+# source: <type>/<model> = the picture this model already has; drawn/<name> = drawn by tools/draw_goods.py. Goods with one source share its tile.
+# key: the hash of a good of the game, or good_<name> for the things our own mods sell (a mod writes that word into `picture`).
+# Goods and their names: data/items.txt of Kerosene 0.13.5 by ACDevkit and the Kerosene contributors, https://github.com/ACDevkit/Kerosene, MIT (NOTICE.md). Changed: only key and name; sources and reasons are ours. This file stays under the MIT licence.
+# A good without a row has no picture that is proven to be its own: it keeps its sign.
+good_beer_bottle	drawn/beer_bottle	beer bottle	our own drawing of a thing of this kind
+good_beer_can	object/prop_am_beer_piswasser_can_01a	beer can	a model of this kind of thing
+good_beer_glass	drawn/beer_glass	beer glass	our own drawing of a thing of this kind
+good_bread	object/prop_am_bread_loaf_naturesloaf_01a	bread	a model of this kind of thing
+good_breakfast	drawn/breakfast	breakfast	our own drawing of a thing of this kind
+good_burger	object/prop_am_eat_burger_01a	burger	a model of this kind of thing
+good_burger_double	object/prop_am_eat_burger_bigball_01a	burger double	a model of this kind of thing
+good_burger_fries	object/prop_am_food_burger_meal_01a	burger fries	a model of this kind of thing
+good_cafecito	drawn/cafecito	cafecito	our own drawing of a thing of this kind
+good_cafe_con_leche	object/prop_am_cup_coffee_01c	cafe con leche	a model of this kind of thing
+good_cake	drawn/cake	cake	our own drawing of a thing of this kind
+good_candies	drawn/candies	candies	our own drawing of a thing of this kind
+good_cheese	object/prop_am_cheese_poco_01a	cheese	a model of this kind of thing
+good_chicken	object/prop_am_chicken_grilled_01a	chicken	a model of this kind of thing
+good_beans	object/prop_am_grocery_beans_poco_01a	beans	a model of this kind of thing
+good_cocktail	drawn/cocktail	cocktail	our own drawing of a thing of this kind
+good_coffee	object/prop_am_drink_coffee_01a	coffee	a model of this kind of thing
+good_corn	drawn/corn	corn	our own drawing of a thing of this kind
+good_croissant	object/prop_am_eat_croissant_01a	croissant	a model of this kind of thing
+good_drops	drawn/drops	drops	our own drawing of a thing of this kind
+good_eggs	object/prop_am_eggs_cluckinshells_01a	eggs	a model of this kind of thing
+good_energy_drink	object/prop_am_drinkable_sprunk_can_03a	energy drink	a model of this kind of thing
+good_fish	object/prop_am_fish_piece_01a	fish	a model of this kind of thing
+good_fish_plate	drawn/fish_plate	fish plate	our own drawing of a thing of this kind
+good_fries	drawn/fries	fries	our own drawing of a thing of this kind
+good_hotdog	object/prop_am_eat_hotdog_01a	hotdog	a model of this kind of thing
+good_ice_cream	object/prop_am_eat_icecream_cone_01a	ice cream	a model of this kind of thing
+good_ice_lolly	object/prop_am_snacks_icepop_open_01a	ice lolly	a model of this kind of thing
+good_iced_coffee	drawn/iced_coffee	iced coffee	our own drawing of a thing of this kind
+good_juice	drawn/juice	juice	our own drawing of a thing of this kind
+good_key_lime_pie	drawn/key_lime_pie	key lime pie	our own drawing of a thing of this kind
+good_milkshake	object/prop_am_drink_cocktail_mudslide_01a	milkshake	a model of this kind of thing
+good_muffin	drawn/muffin	muffin	our own drawing of a thing of this kind
+good_nuggets	drawn/nuggets	nuggets	our own drawing of a thing of this kind
+good_nuts	object/prop_am_bowl_nuts_01a	nuts	a model of this kind of thing
+good_onion_rings	drawn/onion_rings	onion rings	our own drawing of a thing of this kind
+good_onions	drawn/onions	onions	our own drawing of a thing of this kind
+good_pasta	drawn/pasta	pasta	our own drawing of a thing of this kind
+good_pastelito	drawn/pastelito	pastelito	our own drawing of a thing of this kind
+good_peanuts	drawn/peanuts	peanuts	our own drawing of a thing of this kind
+good_peppers	drawn/peppers	peppers	our own drawing of a thing of this kind
+good_pork	drawn/pork	pork	our own drawing of a thing of this kind
+good_potatoes	drawn/potatoes	potatoes	our own drawing of a thing of this kind
+good_rice	object/prop_am_grocery_rice_poco_01a	rice	a model of this kind of thing
+good_rice_beans	drawn/rice_beans	rice beans	our own drawing of a thing of this kind
+good_rum_bottle	drawn/rum_bottle	rum bottle	our own drawing of a thing of this kind
+good_salad	drawn/salad	salad	our own drawing of a thing of this kind
+good_sandwich	object/prop_am_food_sandwich_hamcheese_01a	sandwich	a model of this kind of thing
+good_sandwich_pressed	object/prop_am_eat_sandwich_sub_cuban_01a	sandwich pressed	a model of this kind of thing
+good_shisha	object/prop_am_bar_shisha_01a	shisha	a model of this kind of thing
+good_shot	drawn/shot	shot	our own drawing of a thing of this kind
+good_shrimp	drawn/shrimp	shrimp	our own drawing of a thing of this kind
+good_snacks	object/prop_am_eat_chips_bocadillos_01a	snacks	a model of this kind of thing
+good_soda	drawn/soda	soda	our own drawing of a thing of this kind
+good_soda_bottle	drawn/soda_bottle	soda bottle	our own drawing of a thing of this kind
+good_soda_large	object/prop_am_drinkable_soda_cup_01a	soda large	a model of this kind of thing
+good_soup	drawn/soup	soup	our own drawing of a thing of this kind
+good_splint	drawn/splint	splint	our own drawing of a thing of this kind
+good_steak	drawn/steak	steak	our own drawing of a thing of this kind
+good_syrup	drawn/syrup	syrup	our own drawing of a thing of this kind
+good_taco	object/prop_am_eat_taco_01a	taco	a model of this kind of thing
+good_tea	drawn/tea	tea	our own drawing of a thing of this kind
+good_teapot	drawn/teapot	teapot	our own drawing of a thing of this kind
+good_tomatoes	drawn/tomato	tomatoes	our own drawing of a thing of this kind
+good_tortillas	drawn/tortillas	tortillas	our own drawing of a thing of this kind
+good_vape	object/prop_am_vape_01b	vape	a model of this kind of thing
+good_vest	object/prop_am_pu_player_armour_02a	vest	a model of this kind of thing
+good_virgin_cocktail	drawn/virgin_cocktail	virgin cocktail	our own drawing of a thing of this kind
+good_water	drawn/water	water	our own drawing of a thing of this kind
+good_whisky_bottle	drawn/whisky_bottle	whisky bottle	our own drawing of a thing of this kind
+good_whisky_glass	drawn/whisky_glass	whisky glass	our own drawing of a thing of this kind
+good_wine_bottle	drawn/wine_bottle	wine bottle	our own drawing of a thing of this kind
+good_wine_glass	drawn/wine_red	wine glass	our own drawing of a thing of this kind
+good_wings	object/prop_am_food_chicken_wing_plate_01a	wings	a model of this kind of thing
+0x8C89F165	object/prop_am_cereal_angelos_box_01a	Angel-Os	the label on the picture says the name
+0xF7680B7A	object/prop_am_eat_apple_01a	Apple	the name of the model says the same thing
+0xEF98FD0E	object/prop_am_snack_cake_bam_bams_01a	Bam's Buns	the label on the picture says the name
+0xE7DB948F	object/prop_am_beer_barracho_pack_01a	Barracho 6-Pack	the label on the picture says the name
+0x9A004546	object/prop_am_drinkable_barracho_bottle_01a	Barracho Beer	the label on the picture says the name
+0xA73AAF14	object/prop_am_sauce_hot_01a	Belial Hot Sauce	the label on the picture says the name
+0x24E8FFC5	object/prop_am_smoothie_01b	Blitz Berry Smoothie	the label on the picture says the name
+0xB6332257	object/prop_am_smoothie_01a	Blitz Green Smoothie	the label on the picture says the name
+0x590FF684	object/prop_am_eat_chips_bocadillos_01a	Bocadillos Chips	the label on the picture says the name
+0x40E3C482	object/prop_am_drinkable_cbd_can_01a	CBD Soda	the label on the picture says the name
+0x016F1802	object/prop_am_snack_candy_bar_candybox_01a	Candybox Milk Chocolate	the label on the picture says the name
+0xB1162090	object/prop_am_cup_coffee_01c	Cappuccino	the name of the model says the same thing
+0x507F402D	drawn/champagne_bottle	Champagne	our own drawing of a thing of this kind
+0x084E4017	drawn/cheese_pasta	Cheese Pasta	our own drawing of a thing of this kind
+0x08C43C79	object/prop_am_drinkable_coffee_cup_01a	Coffee	the name of the model says the same thing
+0x422829A1	object/prop_am_drink_coffee_01a	Coffee #2	the name of the model says the same thing
+0x980A7E5E	object/prop_am_drink_coffee_03a	Coffee #3	the name of the model says the same thing
+0xEB2F2D22	object/prop_am_drinkable_coffee_mug_01a	Coffee #4	the name of the model says the same thing
+0xF6F998E4	object/prop_am_drinkable_coffee_cup_01a	Coffee #5	the name of the model says the same thing
+0xD36B5C2B	object/prop_am_coffee_beanmachine_pack_01a	Coffee Grounds	the name of the model says the same thing
+0xA3E67035	object/prop_am_drinkable_dreich_bottle_01a	Dreich Pilsner	the label on the picture says the name
+0x835296DD	object/prop_am_eat_empanada_01a	Empanada	the name of the model says the same thing
+0xAA685F49	object/prop_am_drinkable_fizzazz_can_01a	Fizzazz Soda	the label on the picture says the name
+0xC2AF49A0	object/prop_am_eat_chips_flamingos_01a	Flaming O's Chili Chips	the label on the picture says the name
+0x2BEDA44A	drawn/energy_bar	Fuel Tank Protein Bar	our own drawing of a thing of this kind
+0xB8399391	object/prop_am_eat_donut_01a	Glazed Donut	the name of the model says the same thing
+0x9ACF60DC	object/prop_am_snack_granola_bar_nway_01a	Granola Bar	the name of the model says the same thing
+0x342C6FB4	object/prop_am_eat_hotdog_01a	Hot Dog	the name of the model says the same thing
+0xDD0AC33A	drawn/champagne_glass	La Nuit Étoilée Champagne	our own drawing of a thing of this kind
+0x1B91FBFB	object/prop_am_beer_lavazas_pack_01a	Lavazas 6-Pack	the label on the picture says the name
+0xA8B4C17A	object/prop_am_drinkable_lavaza_bottle_01a	Lavazas Beer	the label on the picture says the name
+0xAEF4A2D2	object/prop_am_beer_logger_pack_01a	Logger 6-Pack	the label on the picture says the name
+0x1B00D542	object/prop_am_drinkable_logger_bottle_01a	Logger Beer	the label on the picture says the name
+0x5CFD3336	drawn/mac_cheese	Mac and Cheese	our own drawing of a thing of this kind
+0x2A91A3B2	drawn/whisky_bottle	Macbeth Whiskey	our own drawing of a thing of this kind
+0xF3B3957B	object/prop_am_snacks_chips_maizeballs_bag_01a	Maize Balls	the label on the picture says the name
+0x306775F6	object/prop_am_eat_meteorite_01a	Meteorite Bar	the label on the picture says the name
+0x140FB29A	object/prop_am_drinkable_mrenigma_can_01a	Mr Enigma Soda	the label on the picture says the name
+0x36E74621	object/prop_am_cereal_muesli_box_01a	Muesli	the label on the picture says the name
+0x24EF3D35	object/prop_am_eat_strawberry_mutant_01a	Mutated Strawberry	the name of the model says the same thing
+0x65F8D66F	object/prop_am_drinkable_medaillon_can_01a	Médaillon Soda	the label on the picture says the name
+0x0C6E5DB4	object/prop_am_beer_patriot_pack_01a	Patriot 6-Pack	the label on the picture says the name
+0x367DE062	object/prop_am_drinkable_patri_bottle_01a	Patriot Beer	the label on the picture says the name
+0x1BFBEE46	object/prop_am_snack_chips_phat_bag_01a	Phat Chips	the label on the picture says the name
+0x5377EBC6	object/prop_am_beer_pindayho_pack_01a	Pindayho 6-Pack	the label on the picture says the name
+0x644970A6	object/prop_am_drinkable_pinday_bottle_01a	Pindayho Beer	the label on the picture says the name
+0xA97B9828	object/prop_am_beer_piswasser_pack_01a	Pißwasser 6-Pack	the label on the picture says the name
+0x6CE9804C	object/prop_am_beer_piswasser_can_01a	Pißwasser Can	the label on the picture says the name
+0xF6267653	object/prop_am_drinkable_piswas_bottle_01a	Pißwasser Pilsner	the label on the picture says the name
+0x559C7B9F	object/prop_am_drinkable_protein_jackh_01a	Protein Shake	the name of the model says the same thing
+0xE4679774	object/prop_am_eat_chips_quads_01a	Quads Chips	the label on the picture says the name
+0x69BC5388	object/prop_am_drinkable_raine_bottle_01a	Rainé Water	the label on the picture says the name
+0xF4FB87A5	drawn/raw_meat	Raw Meat	our own drawing of a thing of this kind
+0x2E232A99	drawn/wine_bottle	Red: Crimson Harlot	our own drawing of a thing of this kind
+0xB34B51F9	object/prop_am_food_sandwich_hamcheese_01a	Sandwich	the name of the model says the same thing
+0x258B0101	drawn/smoothie	Smoothie	our own drawing of a thing of this kind
+0xC16EC68A	object/prop_am_soda_ecola_bottle_01a	Soda Bottle	a model of this kind of thing
+0xF1141769	object/prop_am_drinkable_sprunk_can_03a	Sprunk Fuel Soda	the label on the picture says the name
+0x3F9C09B6	object/prop_am_drinkable_sprunk_can_01a	Sprunk Soda	the label on the picture says the name
+0xBD76596E	object/prop_am_drinkable_stronz_bottle_01a	Stronzo Beer	the label on the picture says the name
+0xFB46C2FD	object/prop_am_eat_proteinbar_throb_01a	Throb Protein Bar	the label on the picture says the name
+0x74D97430	object/prop_am_drinkable_ecola_can_01a	eCola Soda	the label on the picture says the name
+0x11B52F05	object/prop_am_pen_injector_02a	Adrenaline	the label on the picture says the name
+0xBFD0C5C4	object/prop_am_cs_ammo_pack_01a	Ammo Pack	the name of the model says the same thing
+0x3C9C3511	object/prop_am_cigarettes_redwood_01a	Cigarettes	the name of the model says the same thing
+0x86C4F67D	object/prop_am_coke_baggies_01a	Coke Baggie	the name of the model says the same thing
+0xDBECA8C0	object/prop_am_tobacco_dripvape_01a	Driip Vape	the name of the model says the same thing
+0x71368DCF	drawn/energy_bar	Energy Bar	our own drawing of a thing of this kind
+0xD2801C3F	object/prop_am_com_bag_firstaid_01a	First Aid Kit	the name of the model says the same thing
+0x9323DAC4	object/prop_am_canape_mixed_01a	Hors d'Oeuvres	the name of the model says the same thing
+0xA1DE5A95	object/prop_am_joint_01a	Joint	the name of the model says the same thing
+0x2C9435B6	object/prop_am_cigarbox_macizo_02a	Macizo Cigar	the label on the picture says the name
+0x98C9086D	object/prop_am_dogcookie_snack_01a	Pet Snacks x10	the name of the model says the same thing
+0x5D2BDB2E	object/prop_am_com_bag_traumakit_01a	Trauma Kit	the name of the model says the same thing
+0x2D06662E	object/prop_am_medical_zombix_box_01a	Zombix	the label on the picture says the name
+0x708FEF72	object/prop_am_bread_loaf_naturesloaf_01a	Bread	the name of the model says the same thing
+0xCE97E188	object/prop_am_cereal_angelos_box_01a	Cereal	a model of this kind of thing
+0xEC34DD35	object/prop_am_drinkable_coffee_cup_01a	Coffee	the name of the model says the same thing
+0x0092C032	object/prop_am_eat_empanada_01a	Empanada	the name of the model says the same thing
+0xED87D6DF	object/prop_am_clippers_01a	Hair Clippers	the name of the model says the same thing
+0xDDA6B549	object/prop_am_eat_waffle_hank_01a	Hank's waffles	the name of the model says the same thing
+0x32EF3DDB	drawn/chain_gold	Lucia's Chain	our own drawing of a thing of this kind
+0x7C1785F6	object/prop_am_case_makeup_01a	Makeup Bag	the name of the model says the same thing
+0xB81389FE	object/prop_am_medical_mollis_box_01a	Mollis	the label on the picture says the name
+0x5D894813	object/prop_am_noodles_sloshpots_cup_01a	Noodles	the name of the model says the same thing
+0x3ADCAB33	object/prop_am_coke_painkiller_01a	Painkillers	the name of the model says the same thing
+0xCC307E0F	object/prop_am_eat_pizza_slice_01a	Pizza	the name of the model says the same thing
+0x58477DF4	drawn/rum_bottle	Salty Squid Rum	our own drawing of a thing of this kind
+0x36E0394F	object/prop_am_food_sandwich_hamcheese_01a	Sandwiches	the name of the model says the same thing
+0xB15E672F	drawn/rum_bottle	Shirley's Rum	our own drawing of a thing of this kind
+0x04A2759B	drawn/soup	Soup	our own drawing of a thing of this kind
+0x548EBF93	object/prop_am_eat_taco_01a	Taco Bomb	a model of this kind of thing
+0x3996C5BA	drawn/wine_bottle	Wine	our own drawing of a thing of this kind
+0x25AE7E2E	drawn/paint_white	Alabaster Paint	our own drawing of a thing of this kind
+0xE03C56BA	object/prop_am_com_car_battery_carry_01a	Car Battery	the name of the model says the same thing
+0x92E263E5	object/prop_am_com_auto_coolant_zenith_01a	Coolant	the name of the model says the same thing
+0x22E270EF	object/prop_am_tube_cardboard_01a	Document Tube	the name of the model says the same thing
+0x9CE8D88D	object/prop_am_oil_can_01a	Engine Oil	the name of the model says the same thing
+0x0043FA87	object/prop_am_fuel_can_01a	Fuel	the name of the model says the same thing
+0xB9118460	object/prop_am_con_bag_player_grocery_01a	Grocery Bag	the name of the model says the same thing
+0x2D3B4F13	object/prop_am_com_handbag_carry_01a	Handbag	the name of the model says the same thing
+0xE7E30298	drawn/paint_gray	Mist Gray Paint	our own drawing of a thing of this kind
+0xAF8C8D6D	drawn/propane	Propane	our own drawing of a thing of this kind
+0xE3248CD4	drawn/propane	Propane Tank	our own drawing of a thing of this kind
+0xF8A4A41B	drawn/paint_blue	Regal Blue Paint	our own drawing of a thing of this kind
+0xAD4C3FAF	object/prop_am_ld_mission_cabletie_01a	Cable Tie	the name of the model says the same thing
+0x4FFA2A05	object/prop_am_excon_candycane_01a	Candy Cane Lure	the name of the model says the same thing
+0x4585125A	object/prop_am_tool_cutoff_01a	Cut-Off Tool	the name of the model says the same thing
+0xDDFAAE18	object/prop_am_usb_drive_01a	Flash Drive	the name of the model says the same thing
+0x80718941	object/prop_am_ld_cloner_01a	Key Cloner	the name of the model says the same thing
+0x145128D1	object/prop_am_baits_lure_sw_l_01a	Large Saltwater Lure	the name of the model says the same thing
+0x54E65FBA	object/prop_am_lock_pick_01a	Lockpick	the name of the model says the same thing
+0xD6BB7C59	object/prop_am_baits_lure_fw_m_01a	Medium Freshwater Lure	the name of the model says the same thing
+0x7ADE4A3F	object/prop_am_baits_lure_sw_m_01a	Medium Saltwater Lure	the name of the model says the same thing
+0x02874CE7	object/prop_am_pu_player_bag_parachute_01a	Parachute	the name of the model says the same thing
+0x7F0AF9FE	object/prop_am_ped_prybar_01a	Prybar	the name of the model says the same thing
+0xC7B2D735	object/prop_am_tool_screwdriver_01a	Screwdriver	the name of the model says the same thing
+0xFDFF976A	object/prop_am_baits_lure_fw_s_01a	Small Freshwater Lure	the name of the model says the same thing
+0x0FD29421	object/prop_am_baits_lure_sw_s_01a	Small Saltwater Lure	the name of the model says the same thing
+0xEE916660	object/prop_am_tool_lock_gun_01a	Snap Gun	the name of the model says the same thing
+0x1447376B	object/prop_am_com_drugs_acid_bagged_01a	Acid	the name of the model says the same thing
+0xAFE9DBAA	object/prop_am_com_drugs_acid_bagged_01a	Acid Baggie	the name of the model says the same thing
+0xB86E6A13	object/prop_am_com_drugs_steroids_bagged_01a	Anabolics	the name of the model says the same thing
+0xB09043FB	object/prop_am_com_drugs_vape_bagged_01a	Cannabis Vape Oil	the name of the model says the same thing
+0xCD1039BD	object/prop_am_com_cash_clip_pocket_01a	Cash	a model of this kind of thing
+0x700874C8	object/prop_am_com_cash_cassette_01a	Cash Cassette	the name of the model says the same thing
+0x661B9048	object/prop_am_com_cash_strap_bagged_04a	Cash Stacks	a model of this kind of thing
+0xE60D02F5	object/prop_am_com_drugs_coke_bagged_01b	Cocaine	the name of the model says the same thing
+0x446B2FFD	object/prop_am_com_drugs_meth_bagged_01a	Crystal	the name of the model says the same thing
+0xED5FEE9F	object/prop_am_com_drugs_ecstacy_bagged_01a	Ecstasy	the name of the model says the same thing
+0x0E75D177	object/prop_am_com_cash_strap_bagged_01a	Marked Bills	a model of this kind of thing
+0x20B875FC	object/prop_am_com_cash_strap_bagged_01a	Marked Bills #2	a model of this kind of thing
+0x38AA25DF	object/prop_am_com_cash_strap_bagged_01a	Marked Bills #3	a model of this kind of thing
+0x4D394EFD	object/prop_am_com_cash_strap_bagged_01a	Marked Bills #4	a model of this kind of thing
+0xFAEF2A6A	object/prop_am_com_cash_strap_bagged_01a	Marked Bills #5	a model of this kind of thing
+0x8F9D8CFA	object/prop_am_com_drugs_pharma_bagged_01a	Pills	the name of the model says the same thing
+0x2344AD8C	object/prop_am_com_drugs_lean_bagged_01a	Purple Drank	the name of the model says the same thing
+0xF60E30DB	drawn/champagne_bottle	Rare Cuban Champagne	our own drawing of a thing of this kind
+0x849EFA14	object/prop_am_com_drugs_mushrooms_bagged_01a	Shrooms	the name of the model says the same thing
+0xBEFB879F	object/prop_am_com_drugs_weed_bagged_01a	Weed	the name of the model says the same thing
+0x2CFAB88F	drawn/necklace_violet	Amethyst Necklace	our own drawing of a thing of this kind
+0x2F8097E5	object/prop_am_harddrive_01a	Blackmail Data	a model of this kind of thing
+0x6FD2D455	object/prop_am_cell_phone_burner_01a	Cell Phone	the name of the model says the same thing
+0x8DB5310B	drawn/credit_card	Credit Card	our own drawing of a thing of this kind
+0xFB475529	object/prop_am_excon_watch_crowex_01a	Crowex Watch	the name of the model says the same thing
+0x7572A56F	object/prop_am_harddrive_01a	Data	a model of this kind of thing
+0xD8FA9DB4	drawn/ring_diamond	Diamond Ring	our own drawing of a thing of this kind
+0x84443A8F	object/prop_am_harddrive_01a	Financial Data	a model of this kind of thing
+0xB705AF17	object/prop_am_com_gems_bagged_01a	Gems	the name of the model says the same thing
+0x8F07F1C7	object/prop_am_com_jewelrybag_01a	Imitation Jewelry	a model of this kind of thing
+0x961EDE90	object/prop_am_com_jewelrybag_01a	Jewelry	the name of the model says the same thing
+0xC7E59BAC	object/prop_am_com_jewelrybag_01a	Jewelry #2	the name of the model says the same thing
+0x69ED8F60	object/prop_am_ld_hotpbph_dog_collar_01a	Miss Mojo's Diamond Dog Collar	the name of the model says the same thing
+0xC79E8AFA	drawn/chain_gold	Necklace	our own drawing of a thing of this kind
+0xD8010E9D	object/prop_am_excon_watch_novak_01a	Novak Watch	the name of the model says the same thing
+0x11B6EA1E	object/prop_am_harddrive_01a	Personal Data	a model of this kind of thing
+0xF0C21B48	object/prop_am_com_jewelrybag_01a	Precious Jewelry	the name of the model says the same thing
+0x84648FA4	object/prop_am_smartphone_01a	Smart Phone	the name of the model says the same thing
+0x8C3A2101	object/prop_am_harddrive_01a	VIP Data	a model of this kind of thing
+0xDA6C12D7	object/prop_am_excon_gold_bracelet_01a	Ancient Bracelet	the name of the model says the same thing
+0x53348466	object/prop_am_excon_gold_funeralmask_01a	Ancient Ceremonial Mask	the name of the model says the same thing
+0xE546288B	object/prop_am_excon_gold_bar_01a	Ancient Ingot	the name of the model says the same thing
+0x0B3A759B	object/prop_am_excon_gold_snuffbox_01a	Ancient Snuff Box	the name of the model says the same thing
+0x1AC57209	object/prop_am_excon_candle_holder_01a	Antique Candlestick	the name of the model says the same thing
+0xA2E48245	object/prop_am_excon_astrolabe_01a	Astrolabe	the name of the model says the same thing
+0xA57B2A1E	object/prop_am_excon_gold_avianplate_01a	Avian Plate	the name of the model says the same thing
+0xEAD810EE	drawn/doubloon_worn	Battered Doubloon	our own drawing of a thing of this kind
+0x48287E02	object/prop_am_excon_spyglass_01a	Brass Spyglass	the name of the model says the same thing
+0x18299E05	object/prop_am_excon_gold_whistle_01a	Captains Whistle	the name of the model says the same thing
+0x28568D2B	object/prop_am_excon_ceramic_character_01a	Ceramic Pirate	the name of the model says the same thing
+0xFF7BBB76	object/prop_am_excon_decorative_bowl_01a	Ceremonial Bowl	a model of this kind of thing
+0xFC805827	object/prop_am_excon_gold_sacrificialknife_01a	Ceremonial Knife	the name of the model says the same thing
+0x37EA4EFA	object/prop_am_excon_gold_sundisc_01a	Ceremonial Plate	a model of this kind of thing
+0x19011128	object/prop_am_excon_gold_spoon_01a	Ceremonial Spoon	the name of the model says the same thing
+0xF19F1FBD	object/prop_am_excon_divider_01a	Dividing Compass	the name of the model says the same thing
+0xFFEEED94	object/prop_am_excon_ivory_pipe_01a	Dragon Pipe	the name of the model says the same thing
+0xC20B6692	drawn/doubloon	Gold Doubloon	our own drawing of a thing of this kind
+0xFCEACA6E	drawn/doubloon	Gold Doubloon #2	our own drawing of a thing of this kind
+0x9C8C62B3	drawn/doubloon	Gold Doubloons	our own drawing of a thing of this kind
+0x2E0BBA15	object/prop_am_excon_gold_chalice_01a	Golden Chalice	the name of the model says the same thing
+0x616F20DB	object/prop_am_excon_gold_fish_01a	Golden Fish	the name of the model says the same thing
+0x09D9F1B2	object/prop_am_excon_gold_burialglove_01a	Golden Glove	the name of the model says the same thing
+0xB34045A8	object/prop_am_excon_gold_llamafigurine_01a	Golden Llama	the name of the model says the same thing
+0xEEBCBCA0	object/prop_am_excon_gold_pendant_01a	Golden Pendant	the name of the model says the same thing
+0xC21EE365	object/prop_am_excon_gold_malefigurine_01a	Golden Statuette	the name of the model says the same thing
+0x7DA0A3DF	object/prop_am_collect_meteorite_alien_01a	Iron Meteorite	a model of this kind of thing
+0xEDA94909	object/prop_am_excon_ivory_saintfigurine_01a	Ivory Saint	the name of the model says the same thing
+0x442944D0	object/prop_am_excon_diptych_dial_01a	Ivory Sundial	the name of the model says the same thing
+0xFCA95751	object/prop_am_excon_gold_cup_01a	Jade-Eye Cup	a model of this kind of thing
+0x45A7EA75	object/prop_am_excon_gold_vessel_01a	Jade-Lobe Tankard	the name of the model says the same thing
+0xC200A887	object/prop_am_collect_meteorite_alien_01a	Lunar Meteorite	a model of this kind of thing
+0x8D711E9E	object/prop_am_collect_meteorite_alien_01a	Martian Meteorite	a model of this kind of thing
+0x11FC3A9D	object/prop_am_collect_meteorite_alien_01a	Meteorite	a model of this kind of thing
+0xEF0585CE	object/prop_am_collect_meteorite_alien_01a	Meteorite #10	a model of this kind of thing
+0x328E0CEA	object/prop_am_collect_meteorite_alien_01a	Meteorite #2	a model of this kind of thing
+0x37F297A7	object/prop_am_collect_meteorite_alien_01a	Meteorite #3	a model of this kind of thing
+0x3999F575	object/prop_am_collect_meteorite_alien_01a	Meteorite #4	a model of this kind of thing
+0x45E33394	object/prop_am_collect_meteorite_alien_01a	Meteorite #5	a model of this kind of thing
+0x737FF884	object/prop_am_collect_meteorite_alien_01a	Meteorite #6	a model of this kind of thing
+0x8CCF7914	object/prop_am_collect_meteorite_alien_01a	Meteorite #7	a model of this kind of thing
+0xACEBF38C	object/prop_am_collect_meteorite_alien_01a	Meteorite #8	a model of this kind of thing
+0xB7E806A8	object/prop_am_collect_meteorite_alien_01a	Meteorite #9	a model of this kind of thing
+0x36F6DB9F	object/prop_am_excon_egg_brass_timer_01a	Naval Hourglass	the name of the model says the same thing
+0xB39FC53F	object/prop_am_excon_glove_01a	Pewter Gauntlet	the name of the model says the same thing
+0x0D03D686	object/prop_am_excon_silverbeltbuckle_01a	Pirate's Buckle	the name of the model says the same thing
+0x364D2918	object/prop_am_excon_gem_01a	Purple Gemstone	the name of the model says the same thing
+0x104BDBD5	drawn/doubloon_worn	Rusty Doubloon	our own drawing of a thing of this kind
+0xDFEB1EFD	object/prop_am_excon_gold_necklace_01a	Sacred Necklace	the name of the model says the same thing
+0x22A3B2F9	object/prop_am_excon_shipbell_01a	Santa Sierra Bell	the label on the picture says the name
+0x32F543E8	object/prop_am_excon_mythological_figurine_01a	Serpentine Statue	the name of the model says the same thing
+0x1C9DF479	drawn/doubloon	Shiny Doubloon	our own drawing of a thing of this kind
+0x4B390423	object/prop_am_flask_liquor_01a	Silver Hip Flask	a model of this kind of thing
+0x48EFCD1C	drawn/doubloon_worn	Stained Doubloon	our own drawing of a thing of this kind
+0x35F3A724	drawn/doubloon_worn	Worn Doubloon	our own drawing of a thing of this kind
+0x4C3A3065	drawn/wine_red	Unnamed Consumable 1	our own drawing of a thing of this kind
+0xB04826AD	drawn/wine_red	Unnamed Consumable 2	our own drawing of a thing of this kind
+0xC6D70677	drawn/wine_red	Unnamed Consumable 3	our own drawing of a thing of this kind
+0xCFA0513A	object/prop_am_noodles_sloshpots_cup_01a	Unnamed Consumable 4	the name of the model says the same thing
+0xEAEC5130	object/prop_am_read_book_wine_01a	10 Steps to Wine Wisdom	the name of the model says the same thing
+0xADAE640A	object/prop_am_read_book_fantasy_01a	Children of Wizard Wang	the label on the picture says the name
+0x8B6CC709	object/prop_am_read_pamphlet_raceway_01a	Gellhorn International Raceway	the label on the picture says the name
+0xFB198127	object/prop_am_read_book_pyramid_of_success_01a	Help Me Help You Help Me: The Pyramid of Success	the name of the model says the same thing
+0x1F58499C	object/prop_am_read_book_law_01a	Law & Litigation In Leonida	the name of the model says the same thing
+0x5C80BF4B	object/prop_am_read_book_lethal_01a	Lethal By Design	the name of the model says the same thing
+0x313AED61	object/prop_am_read_book_memoir_01a	Lights, Camera, Affirmative Action	the label on the picture says the name
+0xD4A62854	object/prop_am_excon_photo_bwp_dossier_01a	Old Dossier	the name of the model says the same thing
+0xFC26258E	object/prop_am_excon_photo_bwp_dossier_01a	Old Dossier #2	the name of the model says the same thing
+0xC3AA3E23	object/prop_am_excon_book_log_01a	Old Logbook	the name of the model says the same thing
+0x0D6325BA	object/prop_am_read_book_militarymemoir_01a	Remote Strike: A Modern Military Memoir	the label on the picture says the name
+0x6275720B	object/prop_am_dvd_game_03a	Street Trash 3: DeZombifier	the label on the picture says the name
+0x51AAD076	object/prop_am_dvd_game_01a	Tenebrae Lux	the label on the picture says the name
+0x6FEB0CFA	object/prop_am_dvd_game_02a	Time Jackers: Rewind	the label on the picture says the name
+0xF3CD501D	object/prop_am_read_magazine_prepper_01a	11:59 - Issue 137	the label on the picture says the name
+0xB47DD6D2	object/prop_am_read_magazine_driveshaft_01a	DriveShaft - Issue 193	the name of the model says the same thing
+0xA63DA5F9	object/prop_am_read_magazine_conspiracy_01a	Foiled - Issue 329	the label on the picture says the name
+0x4C7FE17C	object/prop_am_read_magazine_high_rollerz_01a	High Rollerz - Issue 37	the name of the model says the same thing
+0xFBD6EFC8	object/prop_am_read_magazine_fishing_01a	Off The Hook - Issue 54	the label on the picture says the name
+0xC13689A4	object/prop_am_read_comic_06a	Ratface (Issue 1)	the label on the picture says the name
+0xE1163526	object/prop_am_read_comic_07a	Special Friends Force (Issue 1)	the label on the picture says the name
+0x344E2600	object/prop_am_read_magazine_gun_01a	Trigger Happy - Issue 99	the label on the picture says the name
+0xBDBE8182	object/prop_am_read_magazine_bombazo_01a	¡BOMBAZO! - Issue 2342	the name of the model says the same thing
+0x664BD2E1	object/prop_am_read_book_ashes_01a	Ashes Of Glory	the name of the model says the same thing
+0x76449CB9	object/prop_am_ld_pamphlet_cellerica_01a	Cellerica Recruitment	the name of the model says the same thing
+0x765372F0	object/prop_am_read_book_cowboysprayer_01a	Cowboy's Prayer	the name of the model says the same thing
+0x239D3495	object/prop_am_excon_trophy_wifa_01a	Donatello's WIFA Award	the name of the model says the same thing
+0x2F333856	object/prop_am_ld_leaflet_fishinghotspots_01a	Fishing Hotspots	the name of the model says the same thing
+0x7433D770	object/prop_am_read_book_killerprom_01a	Killer Prom	the name of the model says the same thing
+0xAF4B8EC6	object/prop_am_read_leaflet_golf_kg_01a	King Gator Adventure Golf	the label on the picture says the name
+0x26DFC36F	object/prop_am_excon_book_log_lovers_01a	Lovers Logbook	the name of the model says the same thing
+0xE2DBAADD	object/prop_am_menu_table_effluvia_01a	Menu - Effluvia	the name of the model says the same thing
+0x01AC89A4	object/prop_am_read_book_orca_01a	ORCA - A Whole Different Animal	the name of the model says the same thing
+0x8EAF02E9	object/prop_am_excon_book_scrap_otrm_01a	Old Scrapbook	the name of the model says the same thing
+0x2FAD5817	object/prop_am_excon_notepad_realestate_01a	Real Estate Notepad	the name of the model says the same thing
+0x489899DC	object/prop_am_read_book_hollowearth_01a	The Earth is Hollow!	the label on the picture says the name
+0xD61DB72C	object/prop_am_read_book_hollowearth_02a	The Hollow Earth Society Manifesto	the label on the picture says the name
+0xE319DB62	object/prop_am_excon_photo_wrestler_01a	Wrestler's Photo	the name of the model says the same thing
+0xB91AFAF4	object/prop_am_ld_keycard_ajaxgym_01a	Ajax Gym membership	the name of the model says the same thing
+0x8C335D91	object/prop_am_ped_ferry_ticket_01a	Ferry Ticket	the name of the model says the same thing
+0x93006584	object/prop_am_excon_card_fumigation_01a	La Costa Hotel Card	the label on the picture says the name
+0x0216C468	object/prop_am_excon_card_clown_01a	ScaredShit! Show Card	the label on the picture says the name
+0xB81C40F6	object/prop_am_card_pene_avain_brorange_01a	Alexander Avain - Bright Orange	the card and the colour in the name of the model
+0x32F7896B	object/prop_am_card_pene_avain_navyblue_01a	Alexander Avain - Navy Blue	the card and the colour in the name of the model
+0x2600AB73	object/prop_am_card_pene_avain_silver_01a	Alexander Avain - Silver	the card and the colour in the name of the model
+0x2EB02A13	object/prop_am_card_mana_zeidan_reg_01a	Ali Zeidan - Standard	the card and the colour in the name of the model
+0xDCD90830	object/prop_am_card_narcos_stevenson_reg_01a	Andre Stevenson - Standard	the card and the colour in the name of the model
+0xD938D3A2	object/prop_am_card_flam_cienfuegos_ltblue_01a	Angel Cienfuegos - Light Blue	the card and the colour in the name of the model
+0x07E515BD	object/prop_am_card_flam_cienfuegos_pink_01a	Angel Cienfuegos - Pink	the card and the colour in the name of the model
+0x39950F98	object/prop_am_card_clbfut_florence_dypink_01a	Anne Florence - Dusty Pink	the card and the colour in the name of the model
+0xA29C60AB	object/prop_am_card_clbfut_florence_silver_01a	Anne Florence - Silver	the card and the colour in the name of the model
+0x978BD9D5	object/prop_am_card_clbfut_florence_teal_01a	Anne Florence - Teal	the card and the colour in the name of the model
+0x06BFC6F2	object/prop_am_card_cork_herndon_bronze_01a	Anthony Herndon - Bronze	the card and the colour in the name of the model
+0x0F5BC280	object/prop_am_card_cork_herndon_gold_01a	Anthony Herndon - Gold	the card and the colour in the name of the model
+0x78830409	object/prop_am_card_cork_herndon_silver_01a	Anthony Herndon - Silver	the card and the colour in the name of the model
+0x63B264B3	object/prop_am_card_wrath_pokeii_deepred_01a	Anthony Poke II - Deep Red	the card and the colour in the name of the model
+0x5911609B	object/prop_am_card_wrath_pokeii_navyblue_01a	Anthony Poke II - Navy Blue	the card and the colour in the name of the model
+0x5467B2D2	object/prop_am_card_wrath_pokeii_silver_01a	Anthony Poke II - Silver	the card and the colour in the name of the model
+0x5072080E	object/prop_am_card_mana_ross_dypink_01a	Anthony Ross - Dusty Pink	the card and the colour in the name of the model
+0x515304C0	object/prop_am_card_mana_ross_green_01a	Anthony Ross - Green	the card and the colour in the name of the model
+0x3CE7154A	object/prop_am_card_mana_ross_silver_01a	Anthony Ross - Silver	the card and the colour in the name of the model
+0xEB004D72	object/prop_am_card_narcos_bello_reg_01a	Antoine Bello - Standard	the card and the colour in the name of the model
+0xF889D215	object/prop_am_card_cork_watanabe_reg_01a	Aoi Watanabe - Standard	the card and the colour in the name of the model
+0x686F8544	object/prop_am_card_wrath_ibarrajr_reg_01a	Armando Ibarra JR. - Standard	the card and the colour in the name of the model
+0x226A0304	object/prop_am_card_pene_rodriguez_reg_01a	Asher Rodriguez - Standard	the card and the colour in the name of the model
+0x67EFACB0	object/prop_am_card_wrath_alaalatoa_reg_01a	Atonga Alaalatoa - Standard	the card and the colour in the name of the model
+0x6AE549E5	object/prop_am_card_by_wrestl_hughes_reg_01a	Axel Hughes - Standard	the card and the colour in the name of the model
+0x26C82620	object/prop_am_card_clbfut_kasimu_reg_01a	Ayokunumi Kasimu - Standard	the card and the colour in the name of the model
+0xA0A753BE	object/prop_am_card_wrath_barnett_bronze_01a	B'ryan Barnett - Bronze	the card and the colour in the name of the model
+0x1DFBAD65	object/prop_am_card_wrath_barnett_gold_01a	B'ryan Barnett - Gold	the card and the colour in the name of the model
+0x533D7D4A	object/prop_am_card_wrath_barnett_silver_01a	B'ryan Barnett - Silver	the card and the colour in the name of the model
+0x26446C84	object/prop_am_card_clbfut_badge_bronze_01a	Badge - Bronze	the card and the colour in the name of the model
+0x635EBD15	object/prop_am_card_clbfut_badge_dypink_01a	Badge - Dusty Pink	the card and the colour in the name of the model
+0xA901CA35	object/prop_am_card_clbfut_badge_gold_01a	Badge - Gold	the card and the colour in the name of the model
+0x7206C01A	object/prop_am_card_clbfut_badge_silver_01a	Badge - Silver	the card and the colour in the name of the model
+0xCCA7728F	object/prop_am_card_clbfut_badge_teal_01a	Badge - Teal	the card and the colour in the name of the model
+0x2CEB1D4E	object/prop_am_card_narcos_heffer_orange_01a	Beck R. Heffer - Orange	the card and the colour in the name of the model
+0x4D05C6D9	object/prop_am_card_narcos_heffer_silver_01a	Beck R. Heffer - Silver	the card and the colour in the name of the model
+0x4E2E7190	object/prop_am_card_narcos_heffer_teal_01a	Beck R. Heffer - Teal	the card and the colour in the name of the model
+0x55F89860	object/prop_am_card_pound_quintana_reg_01a	Benjamin Quintana - Standard	the card and the colour in the name of the model
+0x4F917321	object/prop_am_card_flam_norton_reg_01a	Bill Norton - Standard	the card and the colour in the name of the model
+0xC705B52D	object/prop_am_card_pound_johnson_reg_01a	Bingo Johnson - Standard	the card and the colour in the name of the model
+0x9BA7C25E	object/prop_am_card_swing_balls_bronze_01a	Blake Balls - Bronze	the card and the colour in the name of the model
+0x3D233130	object/prop_am_card_swing_balls_gold_01a	Blake Balls - Gold	the card and the colour in the name of the model
+0x5C01FDA8	object/prop_am_card_swing_balls_silver_01a	Blake Balls - Silver	the card and the colour in the name of the model
+0xBF864E03	object/prop_am_card_by_wrestl_smith_reg_01a	Blood Smith - Standard	the card and the colour in the name of the model
+0xE719B664	object/prop_am_card_narcos_roncevic_reg_01a	Branko Roncevic - Standard	the card and the colour in the name of the model
+0x4E2CE494	object/prop_am_card_wrath_goosen_reg_01a	Bruce Goosen - Standard	the card and the colour in the name of the model
+0x7D4A0AD6	object/prop_am_card_narcos_powers_reg_01a	Bryson Powers - Standard	the card and the colour in the name of the model
+0x3871B82A	object/prop_am_card_eduni_capsule_ltblue_01a	Capsule - Light Blue	the card and the colour in the name of the model
+0x6114195B	object/prop_am_card_eduni_capsule_orange_01a	Capsule - Orange	the card and the colour in the name of the model
+0x5294F00F	object/prop_am_card_eduni_capsule_pink_01a	Capsule - Pink	the card and the colour in the name of the model
+0x63628E7A	object/prop_am_card_panic_camp_reg_01a	Carl Camp - Standard	the card and the colour in the name of the model
+0xB9E6E094	object/prop_am_card_narcos_kasey_reg_01a	Carl Kasey - Standard	the card and the colour in the name of the model
+0x852EBB34	object/prop_am_card_cork_larios_bronze_01a	Carlos Larios - Bronze	the card and the colour in the name of the model
+0x05D3D9B1	object/prop_am_card_cork_larios_gold_01a	Carlos Larios - Gold	the card and the colour in the name of the model
+0x9B4B59B8	object/prop_am_card_cork_larios_silver_01a	Carlos Larios - Silver	the card and the colour in the name of the model
+0x47356C6C	object/prop_am_card_flam_spears_reg_01a	Charlie Spears - Standard	the card and the colour in the name of the model
+0xE9DB31F9	object/prop_am_card_by_wrestl_oglade_reg_01a	Cherry O' Glade - Standard	the card and the colour in the name of the model
+0x759873B6	object/prop_am_card_panic_bello_bronze_01a	Chibuike Bello - Bronze	the card and the colour in the name of the model
+0xDBF1AF3F	object/prop_am_card_panic_bello_gold_01a	Chibuike Bello - Gold	the card and the colour in the name of the model
+0x1C1F8026	object/prop_am_card_panic_bello_silver_01a	Chibuike Bello - Silver	the card and the colour in the name of the model
+0x46186C24	object/prop_am_card_by_wrestl_bonez_reg_01a	Chico Bonez - Standard	the card and the colour in the name of the model
+0x1CBB2946	object/prop_am_card_by_wrestl_deangelo_reg_01a	Chrissy Deangelo - Standard	the card and the colour in the name of the model
+0xDAB99F75	object/prop_am_card_swing_delgado_reg_01a	Christian Delgado - Standard	the card and the colour in the name of the model
+0x838C8CF1	object/prop_am_card_swing_freeman_deepred_01a	Christian Freeman - Deep Red	the card and the colour in the name of the model
+0xDD03CD61	object/prop_am_card_swing_freeman_navyblue_01a	Christian Freeman - Navy Blue	the card and the colour in the name of the model
+0x2D0677DF	object/prop_am_card_swing_freeman_silver_01a	Christian Freeman - Silver	the card and the colour in the name of the model
+0x7FC1EF21	object/prop_am_card_wrath_yee_deepred_01a	Christian Yee - Deep Red	the card and the colour in the name of the model
+0x5CD15EB3	object/prop_am_card_wrath_yee_navyblue_01a	Christian Yee - Navy Blue	the card and the colour in the name of the model
+0x38B78733	object/prop_am_card_wrath_yee_silver_01a	Christian Yee - Silver	the card and the colour in the name of the model
+0xED7C3D81	object/prop_am_card_narcos_schulz_reg_01a	Christoph Schulz - Standard	the card and the colour in the name of the model
+0xCEB3C854	object/prop_am_card_pene_miles_reg_01a	D'Angelou Miles - Standard	the card and the colour in the name of the model
+0x12DF5CC7	object/prop_am_card_panic_carter_purple_01a	Damarion Carter - Purple	the card and the colour in the name of the model
+0xE16A93CB	object/prop_am_card_panic_carter_silver_01a	Damarion Carter - Silver	the card and the colour in the name of the model
+0x1CF5C466	object/prop_am_card_panic_carter_yellow_01a	Damarion Carter - Yellow	the card and the colour in the name of the model
+0x19DAC670	object/prop_am_card_by_wrestl_mclean_reg_01a	Danny McLean - Standard	the card and the colour in the name of the model
+0xE4913175	object/prop_am_card_wrath_pearson_reg_01a	Dartanyon Pearson - Standard	the card and the colour in the name of the model
+0xEEA77696	object/prop_am_card_mana_alford_reg_01a	Delord Nathan Alford - Standard	the card and the colour in the name of the model
+0x6FB57B16	object/prop_am_card_pene_richardson_bronze_01a	Demario Richardson - Bronze	the card and the colour in the name of the model
+0x8C28C2EC	object/prop_am_card_pene_richardson_gold_01a	Demario Richardson - Gold	the card and the colour in the name of the model
+0x65A595C3	object/prop_am_card_pene_richardson_silver_01a	Demario Richardson - Silver	the card and the colour in the name of the model
+0x0A5F276F	object/prop_am_card_eduni_diagnosis_ltblue_01a	Diagnosis - Light Blue	the card and the colour in the name of the model
+0x43400B21	object/prop_am_card_eduni_diagnosis_orange_01a	Diagnosis - Orange	the card and the colour in the name of the model
+0xA8373218	object/prop_am_card_eduni_diagnosis_pink_01a	Diagnosis - Pink	the card and the colour in the name of the model
+0xC6616B4F	object/prop_am_card_rtfce_diddler_blue_01a	Diddler - Blue	the card and the colour in the name of the model
+0xD200A153	object/prop_am_card_rtfce_diddler_maroon_01a	Diddler - Maroon	the card and the colour in the name of the model
+0xDC900C97	object/prop_am_card_rtfce_diddler_purple_01a	Diddler - Purple	the card and the colour in the name of the model
+0x21144E3D	object/prop_am_card_pene_petrov_reg_01a	Dimitri Petrov - Standard	the card and the colour in the name of the model
+0x5E2BB105	object/prop_am_card_rtfce_duo_blue_01a	Disastrous Duo - Blue	the card and the colour in the name of the model
+0x7E461B9E	object/prop_am_card_rtfce_duo_maroon_01a	Disastrous Duo - Maroon	the card and the colour in the name of the model
+0xE02DF49B	object/prop_am_card_rtfce_duo_purple_01a	Disastrous Duo - Purple	the card and the colour in the name of the model
+0xE171F9A2	object/prop_am_card_mana_brizzolato_bronze_01a	Dominic Brizzolato - Bronze	the card and the colour in the name of the model
+0xF93E0857	object/prop_am_card_mana_brizzolato_gold_01a	Dominic Brizzolato - Gold	the card and the colour in the name of the model
+0x411ED51E	object/prop_am_card_mana_brizzolato_silver_01a	Dominic Brizzolato - Silver	the card and the colour in the name of the model
+0xEBB7DA48	object/prop_am_card_eduni_placebo_ltblue_01a	Dr. Placebo - Light Blue	the card and the colour in the name of the model
+0xB5896095	object/prop_am_card_eduni_placebo_orange_01a	Dr. Placebo - Orange	the card and the colour in the name of the model
+0x82CB8B85	object/prop_am_card_eduni_placebo_pink_01a	Dr. Placebo - Pink	the card and the colour in the name of the model
+0xDD7F8869	object/prop_am_card_pound_mease_deepred_01a	Dravy Mease - Deep Red	the card and the colour in the name of the model
+0x5631C78E	object/prop_am_card_pound_mease_silver_01a	Dravy Mease - Silver	the card and the colour in the name of the model
+0x555CD5CD	object/prop_am_card_pound_mease_yellow_01a	Dravy Mease - Yellow	the card and the colour in the name of the model
+0x4C728DB6	object/prop_am_card_swing_king_deepred_01a	Duke King - Deep Red	the card and the colour in the name of the model
+0x73A1CFC3	object/prop_am_card_swing_king_navyblue_01a	Duke King - Navy Blue	the card and the colour in the name of the model
+0xAED8C9F4	object/prop_am_card_swing_king_silver_01a	Duke King - Silver	the card and the colour in the name of the model
+0x9DCD37F1	object/prop_am_card_narcos_mackjr_bronze_01a	Dylan Ezequiel Mack Jr. - Bronze	the card and the colour in the name of the model
+0xE9CB7BCB	object/prop_am_card_narcos_mackjr_gold_01a	Dylan Ezequiel Mack Jr. - Gold	the card and the colour in the name of the model
+0x647D4F40	object/prop_am_card_narcos_mackjr_silver_01a	Dylan Ezequiel Mack Jr. - Silver	the card and the colour in the name of the model
+0xA7CF598A	object/prop_am_card_flam_delgado_ltblue_01a	Elias Delgado - Light Blue	the card and the colour in the name of the model
+0x24882221	object/prop_am_card_flam_delgado_pink_01a	Elias Delgado - Pink	the card and the colour in the name of the model
+0x02405BE8	object/prop_am_card_flam_delgado_silver_01a	Elias Delgado - Silver	the card and the colour in the name of the model
+0x69C63C9C	object/prop_am_card_clbfut_burke_dypink_01a	Ellie Burke - Dusty Pink	the card and the colour in the name of the model
+0xEFDD24B9	object/prop_am_card_clbfut_burke_silver_01a	Ellie Burke - Silver	the card and the colour in the name of the model
+0x9F5C4145	object/prop_am_card_clbfut_burke_teal_01a	Ellie Burke - Teal	the card and the colour in the name of the model
+0xFEDDE7D3	object/prop_am_card_clbfut_croydon_dypink_01a	Emma Croydon - Dusty Pink	the card and the colour in the name of the model
+0x88BC8549	object/prop_am_card_clbfut_croydon_gold_01a	Emma Croydon - Gold	the card and the colour in the name of the model
+0xA776CE82	object/prop_am_card_clbfut_croydon_silver_01a	Emma Croydon - Silver	the card and the colour in the name of the model
+0x99165A10	object/prop_am_card_eduni_feminem_bronze_01a	Femi-Nemesis - Bronze	the card and the colour in the name of the model
+0xBDF7E361	object/prop_am_card_eduni_feminem_gold_01a	Femi-Nemesis - Gold	the card and the colour in the name of the model
+0x8F9A1DD6	object/prop_am_card_eduni_feminem_silver_01a	Femi-Nemesis - Silver	the card and the colour in the name of the model
+0xB8E2608A	object/prop_am_card_hero_flamer_blue_01a	Flamer - Blue	the card and the colour in the name of the model
+0xA1C126C5	object/prop_am_card_hero_flamer_red_01a	Flamer - Red	the card and the colour in the name of the model
+0x30162A3C	object/prop_am_card_hero_flamer_white_01a	Flamer - White	the card and the colour in the name of the model
+0x11AFF1E9	object/prop_am_card_eduni_fornicator_ltblue_01a	Fornicator - Light Blue	the card and the colour in the name of the model
+0x8AD04A5E	object/prop_am_card_eduni_fornicator_orange_01a	Fornicator - Orange	the card and the colour in the name of the model
+0x66F8927C	object/prop_am_card_eduni_fornicator_pink_01a	Fornicator - Pink	the card and the colour in the name of the model
+0x2F3822F4	object/prop_am_card_cork_turner_bronze_01a	Franklin Turner - Bronze	the card and the colour in the name of the model
+0xF1863692	object/prop_am_card_cork_turner_gold_01a	Franklin Turner - Gold	the card and the colour in the name of the model
+0x2C7DE9A1	object/prop_am_card_cork_turner_silver_01a	Franklin Turner - Silver	the card and the colour in the name of the model
+0x99273A0A	object/prop_am_card_swing_buxton_reg_01a	Garth Buxton - Standard	the card and the colour in the name of the model
+0xE8617E0B	object/prop_am_card_eduni_surgeon_ltblue_01a	General Surgeon - Light Blue	the card and the colour in the name of the model
+0x5BA22FAD	object/prop_am_card_eduni_surgeon_orange_01a	General Surgeon - Orange	the card and the colour in the name of the model
+0xDC2DCD96	object/prop_am_card_eduni_surgeon_pink_01a	General Surgeon - Pink	the card and the colour in the name of the model
+0x5D223021	object/prop_am_card_mana_macklerath_bronze_01a	Georgie Macklerath - Bronze	the card and the colour in the name of the model
+0x31F55326	object/prop_am_card_mana_macklerath_gold_01a	Georgie Macklerath - Gold	the card and the colour in the name of the model
+0x7994DF56	object/prop_am_card_mana_macklerath_silver_01a	Georgie Macklerath - Silver	the card and the colour in the name of the model
+0x5E91EAF4	object/prop_am_card_clbfut_northgate_reg_01a	Gerry Northgate - Standard	the card and the colour in the name of the model
+0x155F20A7	object/prop_am_card_mana_marcus_reg_01a	Gouwan Marcus - Standard	the card and the colour in the name of the model
+0x2F50CF90	object/prop_am_card_pound_beach_reg_01a	Granian Beach - Standard	the card and the colour in the name of the model
+0x097646B9	object/prop_am_card_hero_unclesam_blue_01a	Great Uncle Sam - Blue	the card and the colour in the name of the model
+0xCE9F9858	object/prop_am_card_hero_unclesam_red_01a	Great Uncle Sam - Red	the card and the colour in the name of the model
+0x4A16045D	object/prop_am_card_hero_unclesam_white_01a	Great Uncle Sam - White	the card and the colour in the name of the model
+0x99F9EAF6	object/prop_am_card_flam_toye_ltblue_01a	Harold Toye - Light Blue	the card and the colour in the name of the model
+0x3A6D15C5	object/prop_am_card_flam_toye_pink_01a	Harold Toye - Pink	the card and the colour in the name of the model
+0x6A7F9160	object/prop_am_card_flam_toye_silver_01a	Harold Toye - Silver	the card and the colour in the name of the model
+0xC7FF1F09	object/prop_am_card_clbfut_harris_dypink_01a	Ian Harris - Dusty Pink	the card and the colour in the name of the model
+0x3724B23D	object/prop_am_card_clbfut_harris_gold_01a	Ian Harris - Gold	the card and the colour in the name of the model
+0xA69F3D6F	object/prop_am_card_clbfut_harris_silver_01a	Ian Harris - Silver	the card and the colour in the name of the model
+0x7E40EDF3	object/prop_am_card_swing_yamada_bronze_01a	Ichiro Yamada - Bronze	the card and the colour in the name of the model
+0x441BB4DC	object/prop_am_card_swing_yamada_gold_01a	Ichiro Yamada - Gold	the card and the colour in the name of the model
+0xAAEFF334	object/prop_am_card_swing_yamada_silver_01a	Ichiro Yamada - Silver	the card and the colour in the name of the model
+0x3F905BBF	object/prop_am_card_rtfce_illumin_blue_01a	Illuminaughty - Blue	the card and the colour in the name of the model
+0x1C0DBA86	object/prop_am_card_rtfce_illumin_maroon_01a	Illuminaughty - Maroon	the card and the colour in the name of the model
+0x2EF563BC	object/prop_am_card_rtfce_illumin_purple_01a	Illuminaughty - Purple	the card and the colour in the name of the model
+0xCCD34222	object/prop_am_card_by_wrestl_wild_reg_01a	J.D. Wild - Standard	the card and the colour in the name of the model
+0xA231350D	object/prop_am_card_panic_belton_reg_01a	Jackson Belton - Standard	the card and the colour in the name of the model
+0x4FD9F1AD	object/prop_am_card_mana_schneeman_reg_01a	Jacob Schneeman - Standard	the card and the colour in the name of the model
+0x5E649FC3	object/prop_am_card_panic_markic_purple_01a	Jakob Markic - Purple	the card and the colour in the name of the model
+0x991266E0	object/prop_am_card_panic_markic_silver_01a	Jakob Markic - Silver	the card and the colour in the name of the model
+0x68E1D5F4	object/prop_am_card_panic_markic_yellow_01a	Jakob Markic - Yellow	the card and the colour in the name of the model
+0x931E9E99	object/prop_am_card_wrath_bowery_deepred_01a	James Bowery - Deep Red	the card and the colour in the name of the model
+0xCAAE35BF	object/prop_am_card_wrath_bowery_navyblue_01a	James Bowery - Navy Blue	the card and the colour in the name of the model
+0x2EAC085E	object/prop_am_card_wrath_bowery_silver_01a	James Bowery - Silver	the card and the colour in the name of the model
+0xA2CDABC8	object/prop_am_card_cork_fuente_reg_01a	Jesus De Fuente - Standard	the card and the colour in the name of the model
+0xC9B0133C	object/prop_am_card_mana_morgan_dypink_01a	John Morgan - Dusty Pink	the card and the colour in the name of the model
+0xF8F56E89	object/prop_am_card_mana_morgan_green_01a	John Morgan - Green	the card and the colour in the name of the model
+0xDC5EA7A6	object/prop_am_card_mana_morgan_silver_01a	John Morgan - Silver	the card and the colour in the name of the model
+0x4C0C97F9	object/prop_am_card_cork_clemmons_deepred_01a	Jonah Clemmons - Deep Red	the card and the colour in the name of the model
+0x63D7107B	object/prop_am_card_cork_clemmons_navyblue_01a	Jonah Clemmons - Navy Blue	the card and the colour in the name of the model
+0x0DFC8AB0	object/prop_am_card_cork_clemmons_silver_01a	Jonah Clemmons - Silver	the card and the colour in the name of the model
+0x83B6AC32	object/prop_am_card_swing_garcia_reg_01a	Juan Carlos Garcia - Standard	the card and the colour in the name of the model
+0x46B3CC44	object/prop_am_card_by_wrestl_sterling_reg_01a	Judas Sterling - Standard	the card and the colour in the name of the model
+0x86FCCDFA	object/prop_am_card_flam_flores_reg_01a	Jude Flores - Standard	the card and the colour in the name of the model
+0x12790968	object/prop_am_card_flam_hall_reg_01a	Julian Hall - Standard	the card and the colour in the name of the model
+0xB233299C	object/prop_am_card_by_wrestl_katiek_reg_01a	Katie K - Standard	the card and the colour in the name of the model
+0x7818D5A1	object/prop_am_card_narcos_lewicki_orange_01a	Kyle Lewicki - Orange	the card and the colour in the name of the model
+0xBB4F7867	object/prop_am_card_narcos_lewicki_silver_01a	Kyle Lewicki - Silver	the card and the colour in the name of the model
+0xAE1B4DDC	object/prop_am_card_narcos_lewicki_teal_01a	Kyle Lewicki - Teal	the card and the colour in the name of the model
+0x0E13CD46	object/prop_am_card_by_wrestl_heavy_reg_01a	L.Heavy - Standard	the card and the colour in the name of the model
+0x48FD6808	object/prop_am_card_pound_maivia_gold_01a	Laki Maivia - Gold	the card and the colour in the name of the model
+0xD682E892	object/prop_am_card_pound_maivia_silver_01a	Laki Maivia - Silver	the card and the colour in the name of the model
+0x061FAC9B	object/prop_am_card_swing_velasco_bronze_01a	Lalo Velasco - Bronze	the card and the colour in the name of the model
+0xE608FF92	object/prop_am_card_swing_velasco_gold_01a	Lalo Velasco - Gold	the card and the colour in the name of the model
+0xE429C235	object/prop_am_card_pene_berry_reg_01a	Lamont Berry - Standard	the card and the colour in the name of the model
+0xD6637F49	object/prop_am_card_clbfut_correo_gold_01a	Leon Correo - Gold	the card and the colour in the name of the model
+0xBF69AAED	object/prop_am_card_clbfut_correo_silver_01a	Leon Correo - Silver	the card and the colour in the name of the model
+0xF77FB98D	object/prop_am_card_narcos_rook_gold_01a	Leroy Rook - Gold	the card and the colour in the name of the model
+0x6EAB07B0	object/prop_am_card_narcos_rook_silver_01a	Leroy Rook - Silver	the card and the colour in the name of the model
+0x675D1D14	object/prop_am_card_pene_volkov_bronze_01a	Lev Volkov - Bronze	the card and the colour in the name of the model
+0xF5C991F8	object/prop_am_card_pene_volkov_gold_01a	Lev Volkov - Gold	the card and the colour in the name of the model
+0x2E558E5A	object/prop_am_card_pene_volkov_silver_01a	Lev Volkov - Silver	the card and the colour in the name of the model
+0xD0A1D183	object/prop_am_card_pound_taber_reg_01a	Lionel Taber - Standard	the card and the colour in the name of the model
+0xA5E14F54	object/prop_am_card_panic_robinson_reg_01a	Lloyd Robinson - Standard	the card and the colour in the name of the model
+0xC49F48CC	object/prop_am_card_by_wrestl_lukex_reg_01a	Luke X - Standard	the card and the colour in the name of the model
+0x9AEEF9FB	object/prop_am_card_clbfut_juarez_reg_01a	Lupin Juarez - Standard	the card and the colour in the name of the model
+0x3285F11F	object/prop_am_card_eduni_mri_ltblue_01a	MR.I - Light Blue	the card and the colour in the name of the model
+0xB9D063E0	object/prop_am_card_eduni_mri_orange_01a	MR.I - Orange	the card and the colour in the name of the model
+0xD4162E48	object/prop_am_card_eduni_mri_pink_01a	MR.I - Pink	the card and the colour in the name of the model
+0x71D8461D	object/prop_am_card_mana_rivers_bronze_01a	Maleek Rivers - Bronze	the card and the colour in the name of the model
+0x6922A899	object/prop_am_card_mana_rivers_silver_01a	Maleek Rivers - Silver	the card and the colour in the name of the model
+0x51DFCBA4	object/prop_am_card_mana_stills_reg_01a	Manniken Stills - Standard	the card and the colour in the name of the model
+0x8B3F214D	object/prop_am_card_swing_rugama_deepred_01a	Mario Rugama - Deep Red	the card and the colour in the name of the model
+0x2BD3BE62	object/prop_am_card_swing_rugama_navyblue_01a	Mario Rugama - Navy Blue	the card and the colour in the name of the model
+0x5FDF0660	object/prop_am_card_swing_rugama_silver_01a	Mario Rugama - Silver	the card and the colour in the name of the model
+0x58818A33	object/prop_am_card_panic_bernard_reg_01a	Marquise Bernard - Standard	the card and the colour in the name of the model
+0x03E0F65E	object/prop_am_card_flam_caballero_bronze_01a	Mateo Caballero - Bronze	the card and the colour in the name of the model
+0x0D580C72	object/prop_am_card_flam_caballero_gold_01a	Mateo Caballero - Gold	the card and the colour in the name of the model
+0xCFDDD462	object/prop_am_card_flam_caballero_silver_01a	Mateo Caballero - Silver	the card and the colour in the name of the model
+0x87FD434F	object/prop_am_card_pound_goldbart_deepred_01a	Maximus Goldbart - Deep Red	the card and the colour in the name of the model
+0xDA23B97A	object/prop_am_card_pound_goldbart_silver_01a	Maximus Goldbart - Silver	the card and the colour in the name of the model
+0x010FB75B	object/prop_am_card_pound_goldbart_yellow_01a	Maximus Goldbart - Yellow	the card and the colour in the name of the model
+0x2315BE52	object/prop_am_card_cork_ayala_reg_01a	Miguel Ayala - Standard	the card and the colour in the name of the model
+0x4D65D19B	object/prop_am_card_narcos_mcvee_bronze_01a	Nicky McVee - Bronze	the card and the colour in the name of the model
+0xE0E929CF	object/prop_am_card_narcos_mcvee_gold_01a	Nicky McVee - Gold	the card and the colour in the name of the model
+0x62CB5E4A	object/prop_am_card_narcos_mcvee_silver_01a	Nicky McVee - Silver	the card and the colour in the name of the model
+0x584B55A6	object/prop_am_card_panic_orlov_purple_01a	Nikkander Orlov - Purple	the card and the colour in the name of the model
+0xBAF3CBA4	object/prop_am_card_panic_orlov_silver_01a	Nikkander Orlov - Silver	the card and the colour in the name of the model
+0x0D88F318	object/prop_am_card_panic_orlov_yellow_01a	Nikkander Orlov - Yellow	the card and the colour in the name of the model
+0xFB9AD7FD	object/prop_am_card_pene_marcus_bronze_01a	Noah Marcus - Bronze	the card and the colour in the name of the model
+0xF3979BFC	object/prop_am_card_pene_marcus_gold_01a	Noah Marcus - Gold	the card and the colour in the name of the model
+0xC1892BD4	object/prop_am_card_pene_marcus_silver_01a	Noah Marcus - Silver	the card and the colour in the name of the model
+0xCCAC60B4	object/prop_am_card_panic_mohammed_reg_01a	Oluwa Mohammed - Standard	the card and the colour in the name of the model
+0xE9409A85	object/prop_am_card_clbfut_wolff_dypink_01a	Oskar Wolff - Dusty Pink	the card and the colour in the name of the model
+0x6B51E43E	object/prop_am_card_clbfut_wolff_silver_01a	Oskar Wolff - Silver	the card and the colour in the name of the model
+0x954E7F7A	object/prop_am_card_clbfut_wolff_teal_01a	Oskar Wolff - Teal	the card and the colour in the name of the model
+0x67B0D772	object/prop_am_card_narcos_adams_orange_01a	Otis Adams - Orange	the card and the colour in the name of the model
+0x52203263	object/prop_am_card_narcos_adams_silver_01a	Otis Adams - Silver	the card and the colour in the name of the model
+0xA5789394	object/prop_am_card_narcos_adams_teal_01a	Otis Adams - Teal	the card and the colour in the name of the model
+0x7D979B09	object/prop_am_card_hero_blunt_blue_01a	President Blunt - Blue	the card and the colour in the name of the model
+0xA8B0F874	object/prop_am_card_hero_blunt_red_01a	President Blunt - Red	the card and the colour in the name of the model
+0x8129963C	object/prop_am_card_hero_blunt_white_01a	President Blunt - White	the card and the colour in the name of the model
+0xF9AF6CB0	object/prop_am_card_hero_quinn_blue_01a	President Quinn - Blue	the card and the colour in the name of the model
+0xFDB60EF0	object/prop_am_card_hero_quinn_red_01a	President Quinn - Red	the card and the colour in the name of the model
+0xC4F5A57B	object/prop_am_card_panic_allen_bronze_01a	Quinton Allen - Bronze	the card and the colour in the name of the model
+0x70587277	object/prop_am_card_panic_allen_gold_01a	Quinton Allen - Gold	the card and the colour in the name of the model
+0x0C673DB7	object/prop_am_card_panic_allen_silver_01a	Quinton Allen - Silver	the card and the colour in the name of the model
+0x45C22C5F	object/prop_am_card_pound_topolski_bronze_01a	Randolph Topolski - Bronze	the card and the colour in the name of the model
+0xFF4754A5	object/prop_am_card_pound_topolski_gold_01a	Randolph Topolski - Gold	the card and the colour in the name of the model
+0x4D6E3AA6	object/prop_am_card_pound_topolski_silver_01a	Randolph Topolski - Silver	the card and the colour in the name of the model
+0xC4D94EC3	object/prop_am_card_mana_pierce_reg_01a	Reggie Pierce - Standard	the card and the colour in the name of the model
+0x3E31C434	object/prop_am_card_pene_herbert_brorange_01a	Remy Herbert - Bright Orange	the card and the colour in the name of the model
+0x9975B46E	object/prop_am_card_pene_herbert_navyblue_01a	Remy Herbert - Navy Blue	the card and the colour in the name of the model
+0x0903D073	object/prop_am_card_pene_herbert_silver_01a	Remy Herbert - Silver	the card and the colour in the name of the model
+0x71832F73	object/prop_am_card_clbfut_vasquez_dypink_01a	Renata Vasquez - Dusty Pink	the card and the colour in the name of the model
+0xB2247035	object/prop_am_card_clbfut_vasquez_silver_01a	Renata Vasquez - Silver	the card and the colour in the name of the model
+0x122217E0	object/prop_am_card_clbfut_vasquez_teal_01a	Renata Vasquez - Teal	the card and the colour in the name of the model
+0x2B0478B0	object/prop_am_card_swing_zamudio_reg_01a	Ricardo Zamudio - Standard	the card and the colour in the name of the model
+0x2F319DC8	object/prop_am_card_pound_butler_bronze_01a	Rider Butler - Bronze	the card and the colour in the name of the model
+0xD0866A27	object/prop_am_card_pound_butler_gold_01a	Rider Butler - Gold	the card and the colour in the name of the model
+0x2C8E62A1	object/prop_am_card_pound_butler_silver_01a	Rider Butler - Silver	the card and the colour in the name of the model
+0xE24CAA3B	object/prop_am_card_hero_rightwing_blue_01a	Right Wing - Blue	the card and the colour in the name of the model
+0xE98E7441	object/prop_am_card_eduni_rightwing_bronze_01a	Right Wing - Bronze	the card and the colour in the name of the model
+0x38777C4E	object/prop_am_card_eduni_rightwing_gold_01a	Right Wing - Gold	the card and the colour in the name of the model
+0x34AB35E4	object/prop_am_card_hero_rightwing_red_01a	Right Wing - Red	the card and the colour in the name of the model
+0xB6E2A9A7	object/prop_am_card_eduni_rightwing_silver_01a	Right Wing - Silver	the card and the colour in the name of the model
+0xC09F63A6	object/prop_am_card_hero_rightwing_white_01a	Right Wing - White	the card and the colour in the name of the model
+0x83EF8755	object/prop_am_card_pene_yapa_brorange_01a	Rion Yapa - Bright Orange	the card and the colour in the name of the model
+0x3EEE66D2	object/prop_am_card_pene_yapa_navyblue_01a	Rion Yapa - Navy Blue	the card and the colour in the name of the model
+0x04730232	object/prop_am_card_wrath_stine_bronze_01a	Robbie Stine - Bronze	the card and the colour in the name of the model
+0x283423CB	object/prop_am_card_wrath_stine_gold_01a	Robbie Stine - Gold	the card and the colour in the name of the model
+0xC100A92C	object/prop_am_card_wrath_stine_silver_01a	Robbie Stine - Silver	the card and the colour in the name of the model
+0x92B95C68	object/prop_am_card_flam_woodsworth_reg_01a	Sammy Woodsworth - Standard	the card and the colour in the name of the model
+0xEB7BC886	object/prop_am_card_cork_buono_deepred_01a	Samuel Buono - Deep Red	the card and the colour in the name of the model
+0x93D74D62	object/prop_am_card_cork_buono_navyblue_01a	Samuel Buono - Navy Blue	the card and the colour in the name of the model
+0xCA0AB1D0	object/prop_am_card_cork_buono_silver_01a	Samuel Buono - Silver	the card and the colour in the name of the model
+0x5967ECC3	object/prop_am_card_panic_lopez_reg_01a	Santiago Lopez - Standard	the card and the colour in the name of the model
+0x2A243A3A	object/prop_am_card_swing_kim_reg_01a	Seo-Jun Kim - Standard	the card and the colour in the name of the model
+0x249C15DB	object/prop_am_card_by_wrestl_shovel_reg_01a	Shovel - Standard	the card and the colour in the name of the model
+0x0DE6A29A	object/prop_am_card_cork_choo_reg_01a	Si-Woo Choo - Standard	the card and the colour in the name of the model
+0xE40CC153	object/prop_am_card_rtfce_betrayal_blue_01a	Silver Age Betrayal - Blue	the card and the colour in the name of the model
+0x8A96CD39	object/prop_am_card_rtfce_betrayal_maroon_01a	Silver Age Betrayal - Maroon	the card and the colour in the name of the model
+0x7002A2B0	object/prop_am_card_rtfce_betrayal_purple_01a	Silver Age Betrayal - Purple	the card and the colour in the name of the model
+0x5E111556	object/prop_am_card_pound_apa_deepred_01a	Sione Apa - Deep Red	the card and the colour in the name of the model
+0xD4447384	object/prop_am_card_pound_apa_silver_01a	Sione Apa - Silver	the card and the colour in the name of the model
+0x4DCDC1FF	object/prop_am_card_pound_apa_yellow_01a	Sione Apa - Yellow	the card and the colour in the name of the model
+0xACA237ED	object/prop_am_card_swing_kendricks_reg_01a	Steven Kendricks - Standard	the card and the colour in the name of the model
+0xCE7AA2D1	object/prop_am_card_clbfut_prettyman_reg_01a	Sue Prettyman - Standard	the card and the colour in the name of the model
+0x6F4582EE	object/prop_am_card_rtfce_swallow_blue_01a	Swallow - Blue	the card and the colour in the name of the model
+0x3942BADA	object/prop_am_card_rtfce_swallow_maroon_01a	Swallow - Maroon	the card and the colour in the name of the model
+0x9EBE8542	object/prop_am_card_rtfce_swallow_purple_01a	Swallow - Purple	the card and the colour in the name of the model
+0x34933F66	object/prop_am_card_pene_blanc_reg_01a	Taylor Blanc - Standard	the card and the colour in the name of the model
+0xD2BDB53B	object/prop_am_card_wrath_briggs_reg_01a	Tayson Briggs - Standard	the card and the colour in the name of the model
+0x808E9D20	object/prop_am_card_panic_ericks_bronze_01a	Terrance Ericks - Bronze	the card and the colour in the name of the model
+0x89637F50	object/prop_am_card_panic_ericks_gold_01a	Terrance Ericks - Gold	the card and the colour in the name of the model
+0x437A3781	object/prop_am_card_panic_ericks_silver_01a	Terrance Ericks - Silver	the card and the colour in the name of the model
+0x4A34C251	object/prop_am_card_cork_jackson_deepred_01a	Terrence Jackson - Deep Red	the card and the colour in the name of the model
+0xE39DDD8B	object/prop_am_card_cork_jackson_navyblue_01a	Terrence Jackson - Navy Blue	the card and the colour in the name of the model
+0xD6D65E91	object/prop_am_card_cork_jackson_silver_01a	Terrence Jackson - Silver	the card and the colour in the name of the model
+0xCFD49D2A	object/prop_am_card_hero_educatedwom_blue_01a	The Educated Woman - Blue	the card and the colour in the name of the model
+0x6D8A2B11	object/prop_am_card_hero_educatedwom_red_01a	The Educated Woman - Red	the card and the colour in the name of the model
+0x4F9D7C7A	object/prop_am_card_hero_educatedwom_white_01a	The Educated Woman - White	the card and the colour in the name of the model
+0xDC4F3EF7	object/prop_am_card_rtfce_ratster_blue_01a	The Ratster - Blue	the card and the colour in the name of the model
+0x8BBC3D32	object/prop_am_card_rtfce_ratster_maroon_01a	The Ratster - Maroon	the card and the colour in the name of the model
+0x5D9CB39A	object/prop_am_card_rtfce_ratster_purple_01a	The Ratster - Purple	the card and the colour in the name of the model
+0x1639E31A	object/prop_am_card_hero_they_blue_01a	They - Blue	the card and the colour in the name of the model
+0xE94D3E71	object/prop_am_card_hero_they_red_01a	They - Red	the card and the colour in the name of the model
+0xB3EFC003	object/prop_am_card_hero_they_white_01a	They - White	the card and the colour in the name of the model
+0x30EB9E71	object/prop_am_card_wrath_trinh_bronze_01a	Thien Trinh - Bronze	the card and the colour in the name of the model
+0x89599BE2	object/prop_am_card_wrath_trinh_gold_01a	Thien Trinh - Gold	the card and the colour in the name of the model
+0x3E52546C	object/prop_am_card_wrath_trinh_silver_01a	Thien Trinh - Silver	the card and the colour in the name of the model
+0x5E1B9C6E	object/prop_am_card_flam_lee_reg_01a	Thunder Lee - Standard	the card and the colour in the name of the model
+0x098AF602	object/prop_am_card_rtfce_todd_blue_01a	Todd - Blue	the card and the colour in the name of the model
+0x7AB1667C	object/prop_am_card_rtfce_todd_maroon_01a	Todd - Maroon	the card and the colour in the name of the model
+0xEC017107	object/prop_am_card_rtfce_todd_purple_01a	Todd - Purple	the card and the colour in the name of the model
+0x3DC133A9	object/prop_am_card_mana_taufua_dypink_01a	Tusi Taufua - Dusty Pink	the card and the colour in the name of the model
+0xF81CBCBC	object/prop_am_card_mana_taufua_green_01a	Tusi Taufua - Green	the card and the colour in the name of the model
+0x2ED124E7	object/prop_am_card_mana_taufua_silver_01a	Tusi Taufua - Silver	the card and the colour in the name of the model
+0xC1DB695D	object/prop_am_card_pound_brooks_reg_01a	Tyson Brooks - Standard	the card and the colour in the name of the model
+0x0CBF5643	object/prop_am_card_flam_whitlock_bronze_01a	Ulysses Whitlock - Bronze	the card and the colour in the name of the model
+0x7628B200	object/prop_am_card_flam_whitlock_gold_01a	Ulysses Whitlock - Gold	the card and the colour in the name of the model
+0x7975FC3D	object/prop_am_card_flam_whitlock_silver_01a	Ulysses Whitlock - Silver	the card and the colour in the name of the model
+0xF33D98B8	object/prop_am_card_eduni_vaccerine_ltblue_01a	Vaccerine - Light Blue	the card and the colour in the name of the model
+0x108C0AF3	object/prop_am_card_eduni_vaccerine_orange_01a	Vaccerine - Orange	the card and the colour in the name of the model
+0x6F8C53E3	object/prop_am_card_eduni_vaccerine_pink_01a	Vaccerine - Pink	the card and the colour in the name of the model
+0x88099F20	object/prop_am_card_cork_maravilla_reg_01a	Victor Maravilla - Standard	the card and the colour in the name of the model
+0xEA3C7CE9	object/prop_am_card_pene_deng_reg_01a	Wenyen Deng - Standard	the card and the colour in the name of the model
+0x8F37D463	object/prop_am_card_rtfce_wokester_blue_01a	Wokester - Blue	the card and the colour in the name of the model
+0x0EB577A1	object/prop_am_card_rtfce_wokester_maroon_01a	Wokester - Maroon	the card and the colour in the name of the model
+0xFEF89DDA	object/prop_am_card_rtfce_wokester_purple_01a	Wokester - Purple	the card and the colour in the name of the model
+0x95ACE1AA	object/prop_am_card_cork_gomez_reg_01a	Xavier Gomez - Standard	the card and the colour in the name of the model
+0x03AA1C8B	object/prop_am_card_pound_paton_reg_01a	Zander Paton - Standard	the card and the colour in the name of the model
+0x1D5221B4	object/prop_am_card_rtfce_ifred_blue_01a	iFred - Blue	the card and the colour in the name of the model
+0xAF84929F	object/prop_am_card_rtfce_ifred_maroon_01a	iFred - Maroon	the card and the colour in the name of the model
+0xB239231E	object/prop_am_card_rtfce_ifred_purple_01a	iFred - Purple	the card and the colour in the name of the model
+0x81A7F37E	animal/crr_iguana_green_m_00	Adult Green Iguana (Good)	the only animal of this kind and colouring
+0x194E64E7	animal/crr_iguana_green_m_00	Adult Green Iguana (Pristine)	the only animal of this kind and colouring
+0x4CF15671	animal/crr_iguana_green_m_00	Adult Green Iguana (Ruined)	the only animal of this kind and colouring
+0x0B8DA305	animal/crr_alligator_american_m_02	American Alligator (Good)	the only animal of this kind and colouring
+0x55C863FF	animal/crr_alligator_american_m_02	American Alligator (Good) #2	the only animal of this kind and colouring
+0xAAB1BE19	animal/crr_alligator_american_m_02	American Alligator (Good) #3	the only animal of this kind and colouring
+0x973BB452	animal/crr_alligator_american_m_02	American Alligator (Pristine)	the only animal of this kind and colouring
+0x99AB5804	animal/crr_alligator_american_m_02	American Alligator (Pristine) #2	the only animal of this kind and colouring
+0xB0F31710	animal/crr_alligator_american_m_02	American Alligator (Pristine) #3	the only animal of this kind and colouring
+0x170A6B37	animal/crr_alligator_american_m_02	American Alligator (Ruined)	the only animal of this kind and colouring
+0xB1B75288	animal/crr_alligator_american_m_02	American Alligator (Ruined) #2	the only animal of this kind and colouring
+0xCACDDF21	animal/crr_alligator_american_m_02	American Alligator (Ruined) #3	the only animal of this kind and colouring
+0x55523EFA	animal/crb_anhinga_anhinga_m_00	American Anhinga (Good)	the only animal of this kind and colouring
+0x22A332E8	animal/crb_anhinga_anhinga_m_00	American Anhinga (Pristine)	the only animal of this kind and colouring
+0x44D644F7	animal/crb_anhinga_anhinga_m_00	American Anhinga (Ruined)	the only animal of this kind and colouring
+0xE2FBD684	animal/crb_owl_barnamerican_m_00	American Barn Owl (Good)	the same species
+0xBE5DA2F3	animal/crb_owl_barnamerican_m_00	American Barn Owl (Pristine)	the same species
+0xB4CA3694	animal/crb_owl_barnamerican_m_00	American Barn Owl (Ruined)	the same species
+0xACE9D76B	animal/crm_bear_blackamerican_m_00	American Black Bear (Good)	the same species
+0xD4167008	animal/crm_bear_blackamerican_m_00	American Black Bear (Pristine)	the same species
+0xE5C25B99	animal/crm_bear_blackamerican_m_00	American Black Bear (Ruined)	the same species
+0x8B6A7396	animal/cra_frog_bullamerican_m_00	American Bullfrog (Good)	the same species
+0xF03A6A83	animal/cra_frog_bullamerican_m_00	American Bullfrog (Pristine)	the same species
+0xA837906C	animal/cra_frog_bullamerican_m_00	American Bullfrog (Ruined)	the same species
+0x05AC10CC	animal/crr_crocodile_american_m_00	American Crocodile (Good)	the same species
+0x0F5AACBA	animal/crr_crocodile_american_m_00	American Crocodile (Good) #2	the same species
+0xECCF608E	animal/crr_crocodile_american_m_00	American Crocodile (Good) #3	the same species
+0x62A1F350	animal/crr_crocodile_american_m_00	American Crocodile (Pristine)	the same species
+0x9BB5491A	animal/crr_crocodile_american_m_00	American Crocodile (Pristine) #2	the same species
+0xB1CFEBDC	animal/crr_crocodile_american_m_00	American Crocodile (Pristine) #3	the same species
+0x3636BA1F	animal/crr_crocodile_american_m_00	American Crocodile (Ruined)	the same species
+0xA41DE6B6	animal/crr_crocodile_american_m_00	American Crocodile (Ruined) #2	the same species
+0xBE139BDD	animal/crr_crocodile_american_m_00	American Crocodile (Ruined) #3	the same species
+0x97AC3C84	animal/crb_crow_american_m_00	American Crow (Good)	the same species
+0x764CF8E2	animal/crb_crow_american_m_00	American Crow (Pristine)	the same species
+0x423263A8	animal/crb_crow_american_m_00	American Crow (Ruined)	the same species
+0x95433E38	animal/crb_flamingo_american_m_00	American Flamingo (Good)	the same species
+0x7871EA55	animal/crb_flamingo_american_m_00	American Flamingo (Pristine)	the same species
+0x55D584CA	animal/crb_flamingo_american_m_00	American Flamingo (Ruined)	the same species
+0x1B8C4EA3	animal/crm_dog_foxhoundamerican_f_00	American Foxhound (Good)	the same species
+0x2AFB156F	animal/crm_dog_foxhoundamerican_f_00	American Foxhound (Good) #2	the same species
+0x8FEF410D	animal/crm_dog_foxhoundamerican_f_00	American Foxhound (Pristine)	the same species
+0xB7CBDFB3	animal/crm_dog_foxhoundamerican_f_00	American Foxhound (Pristine) #2	the same species
+0x1D2F72DF	animal/crm_dog_foxhoundamerican_f_00	American Foxhound (Ruined)	the same species
+0x652F69B0	animal/crm_dog_foxhoundamerican_f_00	American Foxhound (Ruined) #2	the same species
+0x36FDBB99	animal/crb_finch_goldamerican_m_00	American Goldfinch (Good)	the same species
+0x28658BC8	animal/crb_finch_goldamerican_m_00	American Goldfinch (Pristine)	the same species
+0x2BC2BFF7	animal/crb_finch_goldamerican_m_00	American Goldfinch (Ruined)	the same species
+0x2D626A88	animal/crb_gull_herringamerican_m_00	American Herring Gull (Good)	the same species
+0xEF58E7E7	animal/crb_gull_herringamerican_m_00	American Herring Gull (Pristine)	the same species
+0xB55414FF	animal/crb_gull_herringamerican_m_00	American Herring Gull (Ruined)	the same species
+0x5532AFEB	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Good)	the same species
+0x68E71B6C	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Good) #2	the same species
+0xEE693950	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Good) #3	the same species
+0x1E86503A	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Pristine)	the same species
+0x5B06B030	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Pristine) #2	the same species
+0x904EBC47	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Pristine) #3	the same species
+0x6F63DC66	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Ruined)	the same species
+0x85824F04	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Ruined) #2	the same species
+0xAB087744	animal/crm_dog_terrierbullpitamerican_f_00	American Pit Bull Terrier (Ruined) #3	the same species
+0x34B38765	animal/crm_fox_redamerican_m_00	American Red Fox (Good)	the same species
+0x72B10959	animal/crm_fox_redamerican_m_00	American Red Fox (Pristine)	the same species
+0xE1A80411	animal/crm_fox_redamerican_m_00	American Red Fox (Ruined)	the same species
+0x98CEA404	animal/crb_robin_american_m_00	American Robin (Good)	the same species
+0xA26E7678	animal/crb_robin_american_m_00	American Robin (Pristine)	the same species
+0x4E31EDD4	animal/crb_robin_american_m_00	American Robin (Ruined)	the same species
+0x6570E475	animal/crb_ibis_whiteamerican_m_00	American White Ibis (Good)	the same species
+0x2AFEEEEE	animal/crb_ibis_whiteamerican_m_00	American White Ibis (Pristine)	the same species
+0xA957C528	animal/crb_ibis_whiteamerican_m_00	American White Ibis (Ruined)	the same species
+0xDCB581D4	animal/crm_pig_yorkshireamerican_m_00	American Yorkshire Pig (Good)	the same species
+0x6DE3A27A	animal/crm_pig_yorkshireamerican_m_00	American Yorkshire Pig (Pristine)	the same species
+0xABA9EB13	animal/crm_pig_yorkshireamerican_m_00	American Yorkshire Pig (Ruined)	the same species
+0x74CF0165	animal/crm_dog_shepherdaustralian_m_00	Australian Shepherd (Good)	the same species
+0x2FE48455	animal/crm_dog_shepherdaustralian_m_00	Australian Shepherd (Pristine)	the same species
+0xDFAAD4C9	animal/crm_dog_shepherdaustralian_m_00	Australian Shepherd (Ruined)	the same species
+0xDC7FC2CD	animal/crb_eagle_bald_m_00	Bald Eagle (Good)	the same species
+0x350326C7	animal/crb_eagle_bald_m_00	Bald Eagle (Pristine)	the same species
+0xB01B907F	animal/crb_eagle_bald_m_00	Bald Eagle (Ruined)	the same species
+0x29C074BB	animal/crm_dog_malinoisbelgian_f_00	Belgian Malinois (Good)	the same species
+0x2BAD2CC9	animal/crm_dog_malinoisbelgian_f_00	Belgian Malinois (Good) #2	the same species
+0x2C89127D	animal/crm_dog_malinoisbelgian_f_00	Belgian Malinois (Pristine)	the same species
+0x4320094F	animal/crm_dog_malinoisbelgian_f_00	Belgian Malinois (Pristine) #2	the same species
+0x8E1E1C2D	animal/crm_dog_malinoisbelgian_f_00	Belgian Malinois (Ruined)	the same species
+0xDAE99C3F	animal/crm_dog_malinoisbelgian_f_00	Belgian Malinois (Ruined) #2	the same species
+0x2AF4334B	animal/crm_tiger_bengal_m_00	Bengal Tiger (Good)	the same species
+0xEF8EBD56	animal/crm_tiger_bengal_m_00	Bengal Tiger (Good) #2	the same species
+0x9CE9DD1D	animal/crm_tiger_bengal_m_00	Bengal Tiger (Pristine)	the same species
+0xE7FC0CBD	animal/crm_tiger_bengal_m_00	Bengal Tiger (Pristine) #2	the same species
+0x4D934CAF	animal/crm_tiger_bengal_m_00	Bengal Tiger (Ruined)	the same species
+0x9D4E2B90	animal/crm_tiger_bengal_m_00	Bengal Tiger (Ruined) #2	the same species
+0x192C2905	animal/crm_bat_brownbig_m_00	Big Brown Bat (Good)	the same species
+0xC04647F5	animal/crm_bat_brownbig_m_00	Big Brown Bat (Pristine)	the same species
+0xCE64E4B6	animal/crm_bat_brownbig_m_00	Big Brown Bat (Ruined)	the same species
+0x1119AA3E	animal/crm_fox_rareblack_m_00	Black Fox (Good)	the only animal of this kind and colouring
+0xFC645AA7	animal/crm_fox_rareblack_m_00	Black Fox (Good) #2	the only animal of this kind and colouring
+0x4209CE1C	animal/crm_fox_rareblack_m_00	Black Fox (Pristine)	the only animal of this kind and colouring
+0x7118259E	animal/crm_fox_rareblack_m_00	Black Fox (Pristine) #2	the only animal of this kind and colouring
+0x67D09003	animal/crm_fox_rareblack_m_00	Black Fox (Ruined)	the only animal of this kind and colouring
+0xD49B9558	animal/crm_fox_rareblack_m_00	Black Fox (Ruined) #2	the only animal of this kind and colouring
+0x585AA4CF	animal/crb_vulture_black_m_00	Black Vulture (Good)	the same species
+0xADF906EF	animal/crb_vulture_black_m_00	Black Vulture (Pristine)	the same species
+0xDF2D4410	animal/crb_vulture_black_m_00	Black Vulture (Ruined)	the same species
+0x0BF1E8BC	animal/crr_iguana_rareblue_m_00	Blue Axanthic Iguana (Good)	the only animal of this kind and colouring
+0x586A4968	animal/crr_iguana_rareblue_m_00	Blue Axanthic Iguana (Pristine)	the only animal of this kind and colouring
+0xFDDE42DF	animal/crr_iguana_rareblue_m_00	Blue Axanthic Iguana (Ruined)	the only animal of this kind and colouring
+0x5E67DC81	animal/crb_jay_blueflorida_m_00	Blue Jay (Good)	the only animal of this kind and colouring
+0x1CF19F44	animal/crb_jay_blueflorida_m_00	Blue Jay (Pristine)	the only animal of this kind and colouring
+0x51F3BDA4	animal/crb_jay_blueflorida_m_00	Blue Jay (Ruined)	the only animal of this kind and colouring
+0xD02EDAF8	animal/crc_crab_landblue_m_00	Blue Land Crab (Good)	the same species
+0x25079DDC	animal/crc_crab_landblue_m_00	Blue Land Crab (Pristine)	the same species
+0xDC30A5F4	animal/crc_crab_landblue_m_00	Blue Land Crab (Ruined)	the same species
+0x068D92FA	animal/crb_parrot_macawblueyellow_m_00	Blue and Yellow Macaw (Good)	the only animal of this kind and colouring
+0xFE1F9989	animal/crb_parrot_macawblueyellow_m_00	Blue and Yellow Macaw (Pristine)	the only animal of this kind and colouring
+0x06E81878	animal/crb_parrot_macawblueyellow_m_00	Blue and Yellow Macaw (Ruined)	the only animal of this kind and colouring
+0x04C1338A	animal/crm_dog_collieborder_f_00	Border Collie (Good)	the same species
+0x20DA7282	animal/crm_dog_collieborder_f_00	Border Collie (Good) #2	the same species
+0x720FB53E	animal/crm_dog_collieborder_f_00	Border Collie (Good) #3	the same species
+0x407C3682	animal/crm_dog_collieborder_f_00	Border Collie (Pristine)	the same species
+0x6F05652C	animal/crm_dog_collieborder_f_00	Border Collie (Pristine) #2	the same species
+0xC9555558	animal/crm_dog_collieborder_f_00	Border Collie (Pristine) #3	the same species
+0x0C7CDBFF	animal/crm_dog_collieborder_f_00	Border Collie (Ruined)	the same species
+0x864D26A7	animal/crm_dog_collieborder_f_00	Border Collie (Ruined) #2	the same species
+0xA6D5A02A	animal/crm_dog_collieborder_f_00	Border Collie (Ruined) #3	the same species
+0xCBABAA56	animal/crr_turtle_boxflorida_m_00	Box Turtle (Good)	the only animal of this kind and colouring
+0x50031AF3	animal/crr_turtle_boxflorida_m_00	Box Turtle (Pristine)	the only animal of this kind and colouring
+0xE9C6E55F	animal/crr_turtle_boxflorida_m_00	Box Turtle (Ruined)	the only animal of this kind and colouring
+0x02DDD71D	animal/crm_dog_boxer_f_00	Boxer (Good)	the same species
+0x41F753A0	animal/crm_dog_boxer_f_00	Boxer (Good) #2	the same species
+0xC133AD03	animal/crm_dog_boxer_f_00	Boxer (Good) #3	the same species
+0x6BFD5138	animal/crm_dog_boxer_f_00	Boxer (Pristine)	the same species
+0x7AD79BBB	animal/crm_dog_boxer_f_00	Boxer (Pristine) #2	the same species
+0xDAD63783	animal/crm_dog_boxer_f_00	Boxer (Pristine) #3	the same species
+0x5CBBCE75	animal/crm_dog_boxer_f_00	Boxer (Ruined)	the same species
+0x92507446	animal/crm_dog_boxer_f_00	Boxer (Ruined) #2	the same species
+0xD604D4DC	animal/crm_dog_boxer_f_00	Boxer (Ruined) #3	the same species
+0x55A6A0C5	animal/crm_rat_brown_m_00	Brown Rat (Good)	the same species
+0xCE1DCA8B	animal/crm_rat_brown_m_00	Brown Rat (Pristine)	the same species
+0x75DDABAA	animal/crm_rat_brown_m_00	Brown Rat (Ruined)	the same species
+0xADC37EFA	animal/crr_snake_pythonburmese_m_00	Burmese Python (Good)	the same species
+0x653AE39A	animal/crr_snake_pythonburmese_m_00	Burmese Python (Pristine)	the same species
+0x6B480746	animal/crr_snake_pythonburmese_m_00	Burmese Python (Ruined)	the same species
+0x15DBAE83	animal/crb_goose_canada_m_00	Canada Goose (Good)	the same species
+0xA73CBBBA	animal/crb_goose_canada_m_00	Canada Goose (Pristine)	the same species
+0xEFD975EF	animal/crb_goose_canada_m_00	Canada Goose (Ruined)	the same species
+0x8E31FB26	animal/cra_toad_cane_m_00	Cane Toad (Good)	the same species
+0x39FC3289	animal/cra_toad_cane_m_00	Cane Toad (Pristine)	the same species
+0x68075DD6	animal/cra_toad_cane_m_00	Cane Toad (Ruined)	the same species
+0x8A697AFC	animal/crm_monkey_capuchinwhiteheaded_m_00	Capuchin (Good)	the only animal of this kind and colouring
+0xA2728436	animal/crm_monkey_capuchinwhiteheaded_m_00	Capuchin (Pristine)	the only animal of this kind and colouring
+0xBF02531A	animal/crm_monkey_capuchinwhiteheaded_m_00	Capuchin (Ruined)	the only animal of this kind and colouring
+0x633A8736	animal/crb_chickadee_carolina_m_00	Carolina Chickadee (Good)	the same species
+0x1AD93AFA	animal/crb_chickadee_carolina_m_00	Carolina Chickadee (Pristine)	the same species
+0x0261E1F8	animal/crb_chickadee_carolina_m_00	Carolina Chickadee (Ruined)	the same species
+0xFFF411F2	animal/crb_tern_caspian_m_00	Caspian Tern (Good)	the same species
+0xB61721D0	animal/crb_tern_caspian_m_00	Caspian Tern (Pristine)	the same species
+0x30467D03	animal/crb_tern_caspian_m_00	Caspian Tern (Ruined)	the same species
+0xAF6A2C20	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Good)	the same species
+0xBE577588	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Good) #2	the same species
+0xE9ECF970	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Good) #3	the same species
+0x31113C63	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Pristine)	the same species
+0x6D3F6AF0	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Pristine) #2	the same species
+0x85D74F76	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Pristine) #3	the same species
+0x2DAE788B	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Ruined)	the same species
+0x8A9DB53B	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Ruined) #2	the same species
+0x8D7684DF	animal/crm_dog_catahoulacur_f_00	Catahoula Cur (Ruined) #3	the same species
+0x3B4DC843	animal/crm_dog_chihuahua_f_00	Chihuahua (Good)	the same species
+0x68FBE30D	animal/crm_dog_chihuahua_f_00	Chihuahua (Good) #2	the same species
+0x6E3110A7	animal/crm_dog_chihuahua_f_00	Chihuahua (Good) #3	the same species
+0x50E8A28E	animal/crm_dog_chihuahua_f_00	Chihuahua (Pristine)	the same species
+0x72E844BD	animal/crm_dog_chihuahua_f_00	Chihuahua (Pristine) #2	the same species
+0xF23E0726	animal/crm_dog_chihuahua_f_00	Chihuahua (Pristine) #3	the same species
+0x4B96D127	animal/crm_dog_chihuahua_f_00	Chihuahua (Ruined)	the same species
+0x9225655B	animal/crm_dog_chihuahua_f_00	Chihuahua (Ruined) #2	the same species
+0x9BF3BF62	animal/crm_dog_chihuahua_f_00	Chihuahua (Ruined) #3	the same species
+0x26298ADD	animal/crm_chimpanzee_m_00	Chimpanzee (Good)	the only animal of this kind and colouring
+0x5AE98B10	animal/crm_chimpanzee_m_00	Chimpanzee (Pristine)	the only animal of this kind and colouring
+0xF5AE1730	animal/crm_chimpanzee_m_00	Chimpanzee (Ruined)	the only animal of this kind and colouring
+0xCC630FC9	animal/crb_loon_common_m_00	Common Loon (Good)	the same species
+0xC4BE6CF4	animal/crb_loon_common_m_00	Common Loon (Pristine)	the same species
+0xC9D13123	animal/crb_loon_common_m_00	Common Loon (Ruined)	the same species
+0x8804EF7C	animal/crr_snake_corn_m_00	Corn Snake (Good)	the same species
+0x41E9A07C	animal/crr_snake_corn_m_00	Corn Snake (Pristine)	the same species
+0x553F2157	animal/crr_snake_corn_m_00	Corn Snake (Ruined)	the same species
+0x01FD3213	animal/crb_caracara_crestednorthern_m_00	Crested Caracara (Good)	the only animal of this kind and colouring
+0x80A1F7AB	animal/crb_caracara_crestednorthern_m_00	Crested Caracara (Pristine)	the only animal of this kind and colouring
+0xE0165BCF	animal/crb_caracara_crestednorthern_m_00	Crested Caracara (Ruined)	the only animal of this kind and colouring
+0x8ADF2F0A	animal/crb_chicken_cubalaya_f_00	Cubalaya Hen (Good)	the only animal of this kind and colouring
+0x02E6BAF7	animal/crb_chicken_cubalaya_f_00	Cubalaya Hen (Pristine)	the only animal of this kind and colouring
+0xA90B7EAD	animal/crb_chicken_cubalaya_f_00	Cubalaya Hen (Ruined)	the only animal of this kind and colouring
+0x4A9BE3B1	animal/crb_chicken_cubalaya_m_00	Cubalaya Rooster (Good)	the only animal of this kind and colouring
+0xDA053CD0	animal/crb_chicken_cubalaya_m_00	Cubalaya Rooster (Pristine)	the only animal of this kind and colouring
+0xD4653183	animal/crb_chicken_cubalaya_m_00	Cubalaya Rooster (Ruined)	the only animal of this kind and colouring
+0x0B08A79E	animal/crm_dog_pinscherdoberman_f_00	Doberman Pinscher (Good)	the same species
+0x189FAB15	animal/crm_dog_pinscherdoberman_f_00	Doberman Pinscher (Good) #2	the same species
+0x7727497A	animal/crm_dog_pinscherdoberman_f_00	Doberman Pinscher (Pristine)	the same species
+0xF21D047A	animal/crm_dog_pinscherdoberman_f_00	Doberman Pinscher (Pristine) #2	the same species
+0x1BE78FB6	animal/crm_dog_pinscherdoberman_f_00	Doberman Pinscher (Ruined)	the same species
+0x3D4B7106	animal/crm_dog_pinscherdoberman_f_00	Doberman Pinscher (Ruined) #2	the same species
+0xE161592E	animal/crb_cormorant_doublecrested_m_00	Double-Crested Cormorant (Good)	the same species
+0x85C60446	animal/crb_cormorant_doublecrested_m_00	Double-Crested Cormorant (Pristine)	the same species
+0x9951AB32	animal/crb_cormorant_doublecrested_m_00	Double-Crested Cormorant (Ruined)	the same species
+0x5A26D323	animal/crb_pelican_browneastern_m_00	Eastern Brown Pelican (Good)	the same species
+0x34FAF06A	animal/crb_pelican_browneastern_m_00	Eastern Brown Pelican (Pristine)	the same species
+0x9ACDBE7C	animal/crb_pelican_browneastern_m_00	Eastern Brown Pelican (Ruined)	the same species
+0x57E72B27	animal/crr_snake_coraleastern_m_00	Eastern Coral Snake (Good)	the same species
+0x8BF0E6D7	animal/crr_snake_coraleastern_m_00	Eastern Coral Snake (Pristine)	the same species
+0x7E5D3074	animal/crr_snake_coraleastern_m_00	Eastern Coral Snake (Ruined)	the same species
+0xCF9F134D	animal/crm_rabbit_cottontaileastern_m_00	Eastern Cottontail Rabbit (Good)	the only animal of this kind and colouring
+0x7371EDB4	animal/crm_rabbit_cottontaileastern_m_00	Eastern Cottontail Rabbit (Pristine)	the only animal of this kind and colouring
+0x6448B886	animal/crm_rabbit_cottontaileastern_m_00	Eastern Cottontail Rabbit (Ruined)	the only animal of this kind and colouring
+0xC94920D1	animal/crr_snake_rattlediamondbackeastern_m_00	Eastern Diamondback Rattlesnake (Good)	the same species
+0x447E8C62	animal/crr_snake_rattlediamondbackeastern_m_00	Eastern Diamondback Rattlesnake (Pristine)	the same species
+0xED9061E1	animal/crr_snake_rattlediamondbackeastern_m_00	Eastern Diamondback Rattlesnake (Ruined)	the same species
+0x4BE72C62	animal/crb_owl_hornedgreateastern_m_00	Eastern Great Horned Owl (Good)	the same species
+0x3E7F3ABD	animal/crb_owl_hornedgreateastern_m_00	Eastern Great Horned Owl (Pristine)	the same species
+0xDC4BCC11	animal/crb_owl_hornedgreateastern_m_00	Eastern Great Horned Owl (Ruined)	the same species
+0x18CADCFB	animal/crm_skunk_spottedeastern_m_00	Eastern Spotted Skunk (Good)	the same species
+0x0B4AD810	animal/crm_skunk_spottedeastern_m_00	Eastern Spotted Skunk (Pristine)	the same species
+0xAF6CD6D2	animal/crm_skunk_spottedeastern_m_00	Eastern Spotted Skunk (Ruined)	the same species
+0x2B73B3DF	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Good)	the same species
+0x96B588F1	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Good) #2	the same species
+0xD9A47FF3	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Good) #3	the same species
+0x3F43A35B	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Pristine)	the same species
+0x7687160B	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Pristine) #2	the same species
+0x8FA8084C	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Pristine) #3	the same species
+0x902B57EA	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Ruined)	the same species
+0xB85F6772	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Ruined) #2	the same species
+0xD8577304	animal/crm_dog_bulldogfrench_f_00	French Bulldog (Ruined) #3	the same species
+0x7A11B40F	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Good)	the same species
+0xDB9A03CF	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Good) #2	the same species
+0xFE8096A3	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Good) #3	the same species
+0x80B8C5E3	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Pristine)	the same species
+0x924216D1	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Pristine) #2	the same species
+0x96BBE0E9	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Pristine) #3	the same species
+0x2E965BB4	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Ruined)	the same species
+0x33B07E17	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Ruined) #2	the same species
+0x8A517244	animal/crm_dog_shepherdgerman_f_00	German Shepherd (Ruined) #3	the same species
+0x69696860	animal/crm_dog_carolina_m_00	Gloriana Dog (Good)	the only animal of this kind and colouring
+0x853CFD5E	animal/crm_dog_carolina_m_00	Gloriana Dog (Good) #2	the only animal of this kind and colouring
+0xA85DBE6E	animal/crm_dog_carolina_m_00	Gloriana Dog (Good) #3	the only animal of this kind and colouring
+0xAC88A4E4	animal/crm_dog_carolina_m_00	Gloriana Dog (Good) #4	the only animal of this kind and colouring
+0x324FF6AB	animal/crm_dog_carolina_m_00	Gloriana Dog (Pristine)	the only animal of this kind and colouring
+0x3290AAD8	animal/crm_dog_carolina_m_00	Gloriana Dog (Pristine) #2	the only animal of this kind and colouring
+0x4581640F	animal/crm_dog_carolina_m_00	Gloriana Dog (Pristine) #3	the only animal of this kind and colouring
+0x6332B9ED	animal/crm_dog_carolina_m_00	Gloriana Dog (Pristine) #4	the only animal of this kind and colouring
+0x0E9E176F	animal/crm_dog_carolina_m_00	Gloriana Dog (Ruined)	the only animal of this kind and colouring
+0x50ED12B5	animal/crm_dog_carolina_m_00	Gloriana Dog (Ruined) #2	the only animal of this kind and colouring
+0xB0262734	animal/crm_dog_carolina_m_00	Gloriana Dog (Ruined) #3	the only animal of this kind and colouring
+0xD24AE398	animal/crm_dog_carolina_m_00	Gloriana Dog (Ruined) #4	the only animal of this kind and colouring
+0x208149F1	animal/crm_opossum_virginia_m_00	Gloriana Opossum (Good)	the only animal of this kind and colouring
+0x473878BB	animal/crm_opossum_virginia_m_00	Gloriana Opossum (Pristine)	the only animal of this kind and colouring
+0xE55F43BF	animal/crm_opossum_virginia_m_00	Gloriana Opossum (Ruined)	the only animal of this kind and colouring
+0x7BCB2FAF	animal/crb_ibis_glossy_m_00	Glossy Ibis (Good)	the same species
+0x40D72F47	animal/crb_ibis_glossy_m_00	Glossy Ibis (Pristine)	the same species
+0x0FF0AD43	animal/crb_ibis_glossy_m_00	Glossy Ibis (Ruined)	the same species
+0x766EF169	animal/crb_eagle_golden_m_00	Golden Eagle (Good)	the same species
+0x78072F69	animal/crb_eagle_golden_m_00	Golden Eagle (Pristine)	the same species
+0xCC3124FA	animal/crb_eagle_golden_m_00	Golden Eagle (Ruined)	the same species
+0x8F67F7ED	animal/crm_fox_raregolden_m_00	Golden Fox (Good)	the only animal of this kind and colouring
+0x21DC283C	animal/crm_fox_raregolden_m_00	Golden Fox (Pristine)	the only animal of this kind and colouring
+0xACC8672D	animal/crm_fox_raregolden_m_00	Golden Fox (Ruined)	the only animal of this kind and colouring
+0xFA11EE60	animal/crr_tortoise_gopher_m_00	Gopher Tortoise (Good)	the same species
+0x451D01CA	animal/crr_tortoise_gopher_m_00	Gopher Tortoise (Pristine)	the same species
+0x45767AE1	animal/crr_tortoise_gopher_m_00	Gopher Tortoise (Ruined)	the same species
+0xEEEFBE1E	animal/crm_fox_gray_m_00	Gray Fox (Good)	the same species
+0xD94724EB	animal/crm_fox_gray_m_00	Gray Fox (Pristine)	the same species
+0x356B09E0	animal/crm_fox_gray_m_00	Gray Fox (Ruined)	the same species
+0xD812B88A	animal/crb_heron_bluegreat_m_00	Great Blue Heron (Good)	the same species
+0xC752E146	animal/crb_heron_bluegreat_m_00	Great Blue Heron (Pristine)	the same species
+0xDDA6E1B0	animal/crb_heron_bluegreat_m_00	Great Blue Heron (Ruined)	the same species
+0x9574487E	animal/crb_egret_great_m_00	Great Egret (Good)	the same species
+0xC4780311	animal/crb_egret_great_m_00	Great Egret (Pristine)	the same species
+0xFDAE0DC6	animal/crb_egret_great_m_00	Great Egret (Ruined)	the same species
+0x55427BA0	animal/cra_frog_treegreenamerican_m_00	Green Tree Frog (Good)	the only animal of this kind and colouring
+0x32BADAB2	animal/cra_frog_treegreenamerican_m_00	Green Tree Frog (Pristine)	the only animal of this kind and colouring
+0x299674A5	animal/cra_frog_treegreenamerican_m_00	Green Tree Frog (Ruined)	the only animal of this kind and colouring
+0x0EF97238	animal/crm_cattle_runaway_f_00	Holstein Heifer (Good)	the only animal of this kind and colouring
+0x6BA3323F	animal/crm_cattle_runaway_f_00	Holstein Heifer (Pristine)	the only animal of this kind and colouring
+0xDD11FC12	animal/crm_cattle_runaway_f_00	Holstein Heifer (Ruined)	the only animal of this kind and colouring
+0x917C77FE	animal/crm_horse_m_00	Horse (Good)	the only animal of this kind and colouring
+0x53601DC7	animal/crm_horse_m_00	Horse (Pristine)	the only animal of this kind and colouring
+0x5704D61A	animal/crm_horse_m_00	Horse (Ruined)	the only animal of this kind and colouring
+0x2FC9AE32	animal/crb_sparrow_house_m_00	House Sparrow (Good)	the same species
+0xBAD81097	animal/crb_sparrow_house_m_00	House Sparrow (Pristine)	the same species
+0x22160BE6	animal/crb_sparrow_house_m_00	House Sparrow (Ruined)	the same species
+0x2D7B29B9	animal/crb_finch_house_m_00	Housefinch (Good)	the only animal of this kind and colouring
+0x4501F96E	animal/crb_finch_house_m_00	Housefinch (Pristine)	the only animal of this kind and colouring
+0x9CC0648C	animal/crb_finch_house_m_00	Housefinch (Ruined)	the only animal of this kind and colouring
+0x661CB1FD	animal/crb_peafowl_indian_m_00	Indian Peacock (Good)	the only animal of this kind and colouring
+0x06F9797F	animal/crb_peafowl_indian_m_00	Indian Peacock (Pristine)	the only animal of this kind and colouring
+0xC3763A79	animal/crb_peafowl_indian_m_00	Indian Peacock (Ruined)	the only animal of this kind and colouring
+0x4748277B	animal/crb_killdeer_generic_m_00	Killdeer (Good)	the same species
+0xEDFD4107	animal/crb_killdeer_generic_m_00	Killdeer (Pristine)	the same species
+0xBDEEA936	animal/crb_killdeer_generic_m_00	Killdeer (Ruined)	the same species
+0x2AD2880A	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Good)	the same species
+0x6B8EB45A	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Good) #2	the same species
+0xF3BEB433	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Good) #3	the same species
+0xF8B1F3A6	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Good) #4	the same species
+0x07EB064D	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Pristine)	the same species
+0x0F826992	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Pristine) #2	the same species
+0x17730ABB	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Pristine) #3	the same species
+0xE2B60959	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Pristine) #4	the same species
+0x67CB02BD	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Ruined)	the same species
+0x9D77F66B	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Ruined) #2	the same species
+0xCA442FC2	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Ruined) #3	the same species
+0xFDE5B051	animal/crm_dog_retrieverlabrador_m_00	Labrador Retriever (Ruined) #4	the same species
+0x182B6CB2	animal/crb_gull_laughing_m_00	Laughing Gull (Good)	the same species
+0xAE5686E6	animal/crb_gull_laughing_m_00	Laughing Gull (Pristine)	the same species
+0x3246432E	animal/crb_gull_laughing_m_00	Laughing Gull (Ruined)	the same species
+0xC4F0BE95	animal/crb_chicken_leghorn_f_00	Leghorn Hen (Good)	the only animal of this kind and colouring
+0x31C5AFF4	animal/crb_chicken_leghorn_f_00	Leghorn Hen (Pristine)	the only animal of this kind and colouring
+0xC4C0FF32	animal/crb_chicken_leghorn_f_00	Leghorn Hen (Ruined)	the only animal of this kind and colouring
+0x51C9EE0C	animal/crb_chicken_leghorn_m_00	Leghorn Rooster (Good)	the only animal of this kind and colouring
+0x616D6B35	animal/crb_chicken_leghorn_m_00	Leghorn Rooster (Pristine)	the only animal of this kind and colouring
+0x53840943	animal/crb_chicken_leghorn_m_00	Leghorn Rooster (Ruined)	the only animal of this kind and colouring
+0xAFA24201	animal/crm_bobcat_rareblack_m_00	Leonida Black Bobcat (Good)	the only animal of this kind and colouring
+0xBFE29971	animal/crm_bobcat_rareblack_m_00	Leonida Black Bobcat (Pristine)	the only animal of this kind and colouring
+0xCC4B456C	animal/crm_bobcat_rareblack_m_00	Leonida Black Bobcat (Ruined)	the only animal of this kind and colouring
+0xA570F661	animal/crm_panther_rareblacksouthern_m_00	Leonida Black Panther (Good)	the only animal of this kind and colouring
+0xD44AFE72	animal/crm_panther_rareblacksouthern_m_00	Leonida Black Panther (Pristine)	the only animal of this kind and colouring
+0x08093524	animal/crm_panther_rareblacksouthern_m_00	Leonida Black Panther (Ruined)	the only animal of this kind and colouring
+0x096C6EE5	animal/crm_bobcat_florida_m_00	Leonida Bobcat (Good)	the same species
+0x1B818486	animal/crm_bobcat_florida_m_00	Leonida Bobcat (Pristine)	the same species
+0x8C4EEA8C	animal/crm_bobcat_florida_m_00	Leonida Bobcat (Ruined)	the same species
+0x79143356	animal/crr_snake_cottonmouthflorida_m_00	Leonida Cottonmouth (Good)	the same species
+0xD66C9E94	animal/crr_snake_cottonmouthflorida_m_00	Leonida Cottonmouth (Pristine)	the same species
+0x2CBAE24A	animal/crr_snake_cottonmouthflorida_m_00	Leonida Cottonmouth (Ruined)	the same species
+0x87CDB8A7	animal/crr_snake_kingflorida_m_00	Leonida Kingsnake (Good)	the same species
+0x6314B21E	animal/crr_snake_kingflorida_m_00	Leonida Kingsnake (Pristine)	the same species
+0x83ED2A03	animal/crr_snake_kingflorida_m_00	Leonida Kingsnake (Ruined)	the same species
+0x038FB580	animal/crm_panther_florida_f_00	Leonida Panther (Good)	the same species
+0x3676B702	animal/crm_panther_florida_f_00	Leonida Panther (Pristine)	the same species
+0x6C304DEC	animal/crm_panther_florida_f_00	Leonida Panther (Ruined)	the same species
+0x7B39993C	animal/crc_crab_stoneflorida_m_00	Leonida Stone Crab (Good)	the same species
+0xF1DE6477	animal/crc_crab_stoneflorida_m_00	Leonida Stone Crab (Pristine)	the same species
+0xACA3CBF9	animal/crc_crab_stoneflorida_m_00	Leonida Stone Crab (Ruined)	the same species
+0xE4EC8C90	animal/crb_turkey_wildflorida_f_00	Leonida Wild Hen (Good)	the only animal of this kind and colouring
+0x4086E9C5	animal/crb_turkey_wildflorida_f_00	Leonida Wild Hen (Pristine)	the only animal of this kind and colouring
+0x7AE2B7E9	animal/crb_turkey_wildflorida_f_00	Leonida Wild Hen (Ruined)	the only animal of this kind and colouring
+0x5C4FCAA1	animal/crb_turkey_wildflorida_m_00	Leonida Wild Tom (Good)	the only animal of this kind and colouring
+0xA24D73CF	animal/crb_turkey_wildflorida_m_00	Leonida Wild Tom (Pristine)	the only animal of this kind and colouring
+0x4EF89DBF	animal/crb_turkey_wildflorida_m_00	Leonida Wild Tom (Ruined)	the only animal of this kind and colouring
+0x5CDD86A0	animal/crb_frigatebird_magnificent_m_00	Magnificent Frigatebird (Good)	the same species
+0xDDB1CFF3	animal/crb_frigatebird_magnificent_m_00	Magnificent Frigatebird (Pristine)	the same species
+0xC2AC452D	animal/crb_frigatebird_magnificent_m_00	Magnificent Frigatebird (Ruined)	the same species
+0x68EF7C9A	animal/crm_dog_maltese_f_00	Maltese (Good)	the same species
+0xA15F1C25	animal/crm_dog_maltese_f_00	Maltese (Good) #2	the same species
+0x3D448996	animal/crm_dog_maltese_f_00	Maltese (Pristine)	the same species
+0x4ADA1A8A	animal/crm_dog_maltese_f_00	Maltese (Pristine) #2	the same species
+0xF2014DF6	animal/crm_dog_maltese_f_00	Maltese (Ruined)	the same species
+0xF7DCAB3F	animal/crm_dog_maltese_f_00	Maltese (Ruined) #2	the same species
+0x7DA7F0B3	animal/crm_rabbit_marsh_m_00	Marsh Rabbit (Good)	the same species
+0x33312427	animal/crm_rabbit_marsh_m_00	Marsh Rabbit (Pristine)	the same species
+0x636FB5C4	animal/crm_rabbit_marsh_m_00	Marsh Rabbit (Ruined)	the same species
+0x0159B8A4	animal/crb_parakeet_monk_m_00	Monk Parakeet (Good)	the same species
+0x8A95548B	animal/crb_parakeet_monk_m_00	Monk Parakeet (Pristine)	the same species
+0x6DB472B5	animal/crb_parakeet_monk_m_00	Monk Parakeet (Ruined)	the same species
+0xB83DD765	animal/crb_duck_mottled_m_00	Mottled Duck (Good)	the same species
+0xBD484D48	animal/crb_duck_mottled_m_00	Mottled Duck (Pristine)	the same species
+0x49A1A0E6	animal/crb_duck_mottled_m_00	Mottled Duck (Ruined)	the same species
+0xC9E2A79C	animal/crb_duck_mutated_m_00	Mutated Duck (Good)	the same species
+0xCE5F3BCA	animal/crb_duck_mutated_m_00	Mutated Duck (Pristine)	the same species
+0xD4618156	animal/crb_duck_mutated_m_00	Mutated Duck (Ruined)	the same species
+0x269AF734	animal/crb_gull_mutated_m_00	Mutated Gull (Good)	the same species
+0x809DC0E5	animal/crb_gull_mutated_m_00	Mutated Gull (Pristine)	the same species
+0xCAD2D00F	animal/crb_gull_mutated_m_00	Mutated Gull (Ruined)	the same species
+0xB3694F4D	animal/crb_pelican_mutated_m_00	Mutated Pelican (Good)	the same species
+0x94B9F2AC	animal/crb_pelican_mutated_m_00	Mutated Pelican (Pristine)	the same species
+0xCEFFD976	animal/crb_pelican_mutated_m_00	Mutated Pelican (Ruined)	the same species
+0x95006FC5	animal/crr_monitor_nile_m_00	Nile Monitor (Good)	the same species
+0x63FA4B11	animal/crr_monitor_nile_m_00	Nile Monitor (Pristine)	the same species
+0xD2BE1EEB	animal/crr_monitor_nile_m_00	Nile Monitor (Ruined)	the same species
+0x65F4FC6E	animal/crm_armadillo_ninebanded_m_00	Nine-Banded Armadillo (Good)	the same species
+0x173F20C9	animal/crm_armadillo_ninebanded_m_00	Nine-Banded Armadillo (Pristine)	the same species
+0xD9F7FD32	animal/crm_armadillo_ninebanded_m_00	Nine-Banded Armadillo (Ruined)	the same species
+0x871A26E1	animal/crm_otter_riveramericannorth_m_00	North American River Otter (Good)	the same species
+0x72A41D15	animal/crm_otter_riveramericannorth_m_00	North American River Otter (Pristine)	the same species
+0x999B5F07	animal/crm_otter_riveramericannorth_m_00	North American River Otter (Ruined)	the same species
+0xFC2E5E5B	animal/crb_cardinal_northern_m_00	Northern Cardinal (Good)	the same species
+0x71890B93	animal/crb_cardinal_northern_m_00	Northern Cardinal (Pristine)	the same species
+0x09820BF0	animal/crb_cardinal_northern_m_00	Northern Cardinal (Ruined)	the same species
+0x4E1152EF	animal/crm_coyote_m_00	Northern Coyote (Good)	the only animal of this kind and colouring
+0xE2356A5D	animal/crm_coyote_m_00	Northern Coyote (Pristine)	the only animal of this kind and colouring
+0xDA7F42BF	animal/crm_coyote_m_00	Northern Coyote (Ruined)	the only animal of this kind and colouring
+0xA8B5319E	animal/crb_gannet_northern_m_00	Northern Gannet (Good)	the same species
+0x30368055	animal/crb_gannet_northern_m_00	Northern Gannet (Pristine)	the same species
+0x84A54796	animal/crb_gannet_northern_m_00	Northern Gannet (Ruined)	the same species
+0x29801686	animal/crb_mockingbird_northern_m_00	Northern Mockingbird (Good)	the same species
+0xCBC692DC	animal/crb_mockingbird_northern_m_00	Northern Mockingbird (Pristine)	the same species
+0x49E0CA79	animal/crb_mockingbird_northern_m_00	Northern Mockingbird (Ruined)	the same species
+0x948803E3	animal/crm_raccoon_northern_f_00	Northern Raccoon (Good)	the same species
+0xD20B64E9	animal/crm_raccoon_northern_f_00	Northern Raccoon (Pristine)	the same species
+0x25A6422B	animal/crm_raccoon_northern_f_00	Northern Raccoon (Ruined)	the same species
+0xCC2DF1A9	animal/crm_nutria_m_00	Nutria (Good)	the same species
+0x1464EC4F	animal/crm_nutria_m_00	Nutria (Pristine)	the same species
+0x418358A9	animal/crm_nutria_m_00	Nutria (Ruined)	the same species
+0x60AD292B	animal/crb_oriole_orchard_m_00	Orchard Oriole (Good)	the same species
+0x9A54F91B	animal/crb_oriole_orchard_m_00	Orchard Oriole (Pristine)	the same species
+0xF137D28A	animal/crb_oriole_orchard_m_00	Orchard Oriole (Ruined)	the same species
+0xBA2CCAEA	animal/crb_duck_pekinamerican_m_00	Pekin Duck (Good)	the only animal of this kind and colouring
+0x1FC67D87	animal/crb_duck_pekinamerican_m_00	Pekin Duck (Pristine)	the only animal of this kind and colouring
+0xA0551A82	animal/crb_duck_pekinamerican_m_00	Pekin Duck (Ruined)	the only animal of this kind and colouring
+0x675F954B	animal/crb_falcon_peregrineamerican_m_00	Peregrine Falcon (Good)	the only animal of this kind and colouring
+0xFA7E463F	animal/crb_falcon_peregrineamerican_m_00	Peregrine Falcon (Pristine)	the only animal of this kind and colouring
+0x349C6E7A	animal/crb_falcon_peregrineamerican_m_00	Peregrine Falcon (Ruined)	the only animal of this kind and colouring
+0x230CD064	animal/crm_deer_rarepileated_m_00	Piebald Whitetail Buck (Good)	the only animal of this kind and colouring
+0xAB8E7B8F	animal/crm_deer_rarepileated_m_00	Piebald Whitetail Buck (Pristine)	the only animal of this kind and colouring
+0x4C317B63	animal/crm_deer_rarepileated_m_00	Piebald Whitetail Buck (Ruined)	the only animal of this kind and colouring
+0x4A760078	animal/crm_bear_polar_f_00	Polar Bear (Good)	the same species
+0x72F5A84C	animal/crm_bear_polar_f_00	Polar Bear (Pristine)	the same species
+0x62A3DF50	animal/crm_bear_polar_f_00	Polar Bear (Ruined)	the same species
+0xF1BB0EFA	animal/crb_gallinule_purpleamerican_m_00	Purple Gallinule (Good)	the only animal of this kind and colouring
+0x5F01EFD9	animal/crb_gallinule_purpleamerican_m_00	Purple Gallinule (Pristine)	the only animal of this kind and colouring
+0xC06D9504	animal/crb_gallinule_purpleamerican_m_00	Purple Gallinule (Ruined)	the only animal of this kind and colouring
+0x0C835E5A	animal/crb_woodpecker_redbellied_m_00	Red-Bellied Woodpecker (Good)	the same species
+0x8B1C9C35	animal/crb_woodpecker_redbellied_m_00	Red-Bellied Woodpecker (Pristine)	the same species
+0xB433A1D9	animal/crb_woodpecker_redbellied_m_00	Red-Bellied Woodpecker (Ruined)	the same species
+0x5A160776	animal/crb_woodpecker_cockadedred_m_00	Red-Cockaded Woodpecker (Good)	the same species
+0x1847FA5D	animal/crb_woodpecker_cockadedred_m_00	Red-Cockaded Woodpecker (Pristine)	the same species
+0x6972EF55	animal/crb_woodpecker_cockadedred_m_00	Red-Cockaded Woodpecker (Ruined)	the same species
+0xF60165B3	animal/crb_parrot_amazonredcrowned_m_00	Red-Crowned Parrot (Good)	the only animal of this kind and colouring
+0x91D15854	animal/crb_parrot_amazonredcrowned_m_00	Red-Crowned Parrot (Pristine)	the only animal of this kind and colouring
+0xB9F59561	animal/crb_parrot_amazonredcrowned_m_00	Red-Crowned Parrot (Ruined)	the only animal of this kind and colouring
+0x9D2E38C2	animal/crb_hawk_shoulderedred_m_00	Red-Shouldered Hawk (Good)	the same species
+0xAF6D5E0A	animal/crb_hawk_shoulderedred_m_00	Red-Shouldered Hawk (Pristine)	the same species
+0x3391AB1E	animal/crb_hawk_shoulderedred_m_00	Red-Shouldered Hawk (Ruined)	the same species
+0x32FFA2E0	animal/crb_hawk_tailedredeastern_m_00	Red-Tailed Hawk (Good)	the only animal of this kind and colouring
+0x892958DF	animal/crb_hawk_tailedredeastern_m_00	Red-Tailed Hawk (Pristine)	the only animal of this kind and colouring
+0x29B9E837	animal/crb_hawk_tailedredeastern_m_00	Red-Tailed Hawk (Ruined)	the only animal of this kind and colouring
+0xED979774	animal/crm_macaque_rhesus_m_00	Rhesus Macaque (Good)	the same species
+0xD2924BE0	animal/crm_macaque_rhesus_m_00	Rhesus Macaque (Pristine)	the same species
+0x79090918	animal/crm_macaque_rhesus_m_00	Rhesus Macaque (Ruined)	the same species
+0xCB8CF0B7	animal/crb_pigeon_rock_m_00	Rock Pigeon (Good)	the same species
+0xB4B52227	animal/crb_pigeon_rock_m_00	Rock Pigeon (Pristine)	the same species
+0xC79EF18A	animal/crb_pigeon_rock_m_00	Rock Pigeon (Ruined)	the same species
+0x0AA3D286	animal/crb_spoonbill_roseate_m_00	Roseate Spoonbill (Good)	the same species
+0x1C890878	animal/crb_spoonbill_roseate_m_00	Roseate Spoonbill (Pristine)	the same species
+0x00014CF8	animal/crb_spoonbill_roseate_m_00	Roseate Spoonbill (Ruined)	the same species
+0x3CF0F699	animal/crm_dog_rottweiler_f_00	Rottweiler (Good)	the same species
+0x74F1C68C	animal/crm_dog_rottweiler_f_00	Rottweiler (Good) #2	the same species
+0xB04CD4A1	animal/crm_dog_rottweiler_f_00	Rottweiler (Good) #3	the same species
+0x3ECBFD63	animal/crm_dog_rottweiler_f_00	Rottweiler (Pristine)	the same species
+0x7F98D212	animal/crm_dog_rottweiler_f_00	Rottweiler (Pristine) #2	the same species
+0xBDD92939	animal/crm_dog_rottweiler_f_00	Rottweiler (Pristine) #3	the same species
+0x759183A7	animal/crm_dog_rottweiler_f_00	Rottweiler (Ruined)	the same species
+0xA9CC4B87	animal/crm_dog_rottweiler_f_00	Rottweiler (Ruined) #2	the same species
+0xBBED0C5A	animal/crm_dog_rottweiler_f_00	Rottweiler (Ruined) #3	the same species
+0x735AE34E	animal/crb_sanderling_generic_m_00	Sanderling (Good)	the same species
+0x79F28E31	animal/crb_sanderling_generic_m_00	Sanderling (Pristine)	the same species
+0xB9CC03AC	animal/crb_sanderling_generic_m_00	Sanderling (Ruined)	the same species
+0x8DF880FE	animal/crb_parrot_macawscarlet_m_00	Scarlett Macaw (Good)	the same species
+0xEBBA5B70	animal/crb_parrot_macawscarlet_m_00	Scarlett Macaw (Pristine)	the same species
+0x09DD4E2D	animal/crb_parrot_macawscarlet_m_00	Scarlett Macaw (Ruined)	the same species
+0xF6CA20BE	animal/crb_jay_scrubflorida_m_00	Scrub Jay (Good)	the only animal of this kind and colouring
+0xC302F3EB	animal/crb_jay_scrubflorida_m_00	Scrub Jay (Pristine)	the only animal of this kind and colouring
+0xE22320A4	animal/crb_jay_scrubflorida_m_00	Scrub Jay (Ruined)	the only animal of this kind and colouring
+0xF760A65E	animal/crr_turtle_snappingflorida_m_00	Snapping Turtle (Good)	the only animal of this kind and colouring
+0x3A35A301	animal/crr_turtle_snappingflorida_m_00	Snapping Turtle (Pristine)	the only animal of this kind and colouring
+0xDB22ABD2	animal/crr_turtle_snappingflorida_m_00	Snapping Turtle (Ruined)	the only animal of this kind and colouring
+0x8A56500B	animal/crr_turtle_softshellflorida_m_00	Softshell Turtle (Good)	the only animal of this kind and colouring
+0xD038A801	animal/crr_turtle_softshellflorida_m_00	Softshell Turtle (Pristine)	the only animal of this kind and colouring
+0x32A8C832	animal/crr_turtle_softshellflorida_m_00	Softshell Turtle (Ruined)	the only animal of this kind and colouring
+0x43A0E625	animal/cra_frog_leopardsouthern_m_00	Southern Leopard Frog (Good)	the same species
+0x5BE830A7	animal/cra_frog_leopardsouthern_m_00	Southern Leopard Frog (Pristine)	the same species
+0x8CEEF694	animal/cra_frog_leopardsouthern_m_00	Southern Leopard Frog (Ruined)	the same species
+0xDC993929	animal/cra_toad_southern_m_00	Southern Toad (Good)	the same species
+0xE2BE53FD	animal/cra_toad_southern_m_00	Southern Toad (Pristine)	the same species
+0x0CFC032F	animal/cra_toad_southern_m_00	Southern Toad (Ruined)	the same species
+0x9D46DDCD	animal/crr_caiman_spectacled_m_00	Spectacled Caiman (Good)	the same species
+0xB9545B53	animal/crr_caiman_spectacled_m_00	Spectacled Caiman (Pristine)	the same species
+0x8E3E0B4D	animal/crr_caiman_spectacled_m_00	Spectacled Caiman (Ruined)	the same species
+0xD34D66A4	animal/crb_oriole_breastedspot_m_00	Spot-Breasted Oriole (Good)	the same species
+0xB24E671E	animal/crb_oriole_breastedspot_m_00	Spot-Breasted Oriole (Pristine)	the same species
+0x88403760	animal/crb_oriole_breastedspot_m_00	Spot-Breasted Oriole (Ruined)	the same species
+0xE79AAD68	animal/crb_sandpiper_spotted_m_00	Spotted Sandpiper (Good)	the same species
+0x4F40563C	animal/crb_sandpiper_spotted_m_00	Spotted Sandpiper (Pristine)	the same species
+0x955D982A	animal/crb_sandpiper_spotted_m_00	Spotted Sandpiper (Ruined)	the same species
+0xAB6C1985	animal/crm_boar_rarespotted_m_00	Spotted Wild Boar (Good)	the only animal of this kind and colouring
+0x80EA8646	animal/crm_boar_rarespotted_m_00	Spotted Wild Boar (Pristine)	the only animal of this kind and colouring
+0x1B136009	animal/crm_boar_rarespotted_m_00	Spotted Wild Boar (Ruined)	the only animal of this kind and colouring
+0x616C52C0	animal/crm_dog_poodlestandard_f_00	Standard Poodle (Good)	the same species
+0x63ACBA32	animal/crm_dog_poodlestandard_f_00	Standard Poodle (Good) #2	the same species
+0x20BA1C23	animal/crm_dog_poodlestandard_f_00	Standard Poodle (Pristine)	the same species
+0x6DFA96F9	animal/crm_dog_poodlestandard_f_00	Standard Poodle (Pristine) #2	the same species
+0x4DF57D36	animal/crm_dog_poodlestandard_f_00	Standard Poodle (Ruined)	the same species
+0xC5A32AAA	animal/crm_dog_poodlestandard_f_00	Standard Poodle (Ruined) #2	the same species
+0x4B0FC783	animal/crr_iguana_rarered_m_00	Super Red Iguana (Good)	the only animal of this kind and colouring
+0x08F159F4	animal/crr_iguana_rarered_m_00	Super Red Iguana (Pristine)	the only animal of this kind and colouring
+0x6392773C	animal/crr_iguana_rarered_m_00	Super Red Iguana (Ruined)	the only animal of this kind and colouring
+0x32B530C7	animal/crb_heron_tricolored_m_00	Tricolored Heron (Good)	the same species
+0xBF3680C5	animal/crb_heron_tricolored_m_00	Tricolored Heron (Pristine)	the same species
+0xC9204318	animal/crb_heron_tricolored_m_00	Tricolored Heron (Ruined)	the same species
+0xF7BF525B	animal/crb_swan_trumpeter_m_00	Trumpeter Swan (Good)	the same species
+0x0BD20141	animal/crb_swan_trumpeter_m_00	Trumpeter Swan (Pristine)	the same species
+0xB4B6CB4A	animal/crb_swan_trumpeter_m_00	Trumpeter Swan (Ruined)	the same species
+0x7F3C706F	animal/crb_vulture_turkey_m_00	Turkey Vulture (Good)	the same species
+0xD66E5693	animal/crb_vulture_turkey_m_00	Turkey Vulture (Pristine)	the same species
+0x30E48E8D	animal/crb_vulture_turkey_m_00	Turkey Vulture (Ruined)	the same species
+0x440E0AD1	animal/crr_alligator_legendary_m_00	Unique Alligator (Good)	the only animal of this kind and colouring
+0x2D531DAF	animal/crr_alligator_legendary_m_00	Unique Alligator (Pristine)	the only animal of this kind and colouring
+0x069B06B6	animal/crr_alligator_legendary_m_00	Unique Alligator (Ruined)	the only animal of this kind and colouring
+0x05F42C33	animal/crm_bear_legendary_m_00	Unique Bear (Good)	the only animal of this kind and colouring
+0x5A01468D	animal/crm_bear_legendary_m_00	Unique Bear (Pristine)	the only animal of this kind and colouring
+0xE96D377B	animal/crm_bear_legendary_m_00	Unique Bear (Ruined)	the only animal of this kind and colouring
+0x6E0569A3	animal/crm_boar_legendary_m_00	Unique Boar (Good)	the only animal of this kind and colouring
+0xB37B58CB	animal/crm_boar_legendary_m_00	Unique Boar (Pristine)	the only animal of this kind and colouring
+0xDBD5E588	animal/crm_boar_legendary_m_00	Unique Boar (Ruined)	the only animal of this kind and colouring
+0x2DAAD74E	animal/crm_coyote_legendary_m_00	Unique Coyote (Good)	the only animal of this kind and colouring
+0x8136266C	animal/crm_coyote_legendary_m_00	Unique Coyote (Pristine)	the only animal of this kind and colouring
+0x443A8E19	animal/crm_coyote_legendary_m_00	Unique Coyote (Ruined)	the only animal of this kind and colouring
+0x842DAA30	animal/crr_crocodile_legendary_m_00	Unique Crocodile (Good)	the only animal of this kind and colouring
+0x8F4972F5	animal/crr_crocodile_legendary_m_00	Unique Crocodile (Pristine)	the only animal of this kind and colouring
+0x2A103E5E	animal/crr_crocodile_legendary_m_00	Unique Crocodile (Ruined)	the only animal of this kind and colouring
+0xE5FC56D3	animal/crm_fox_legendary_m_00	Unique Fox (Good)	the only animal of this kind and colouring
+0xB4C09BBE	animal/crm_fox_legendary_m_00	Unique Fox (Pristine)	the only animal of this kind and colouring
+0x16561AB5	animal/crm_fox_legendary_m_00	Unique Fox (Ruined)	the only animal of this kind and colouring
+0xC424E7DA	animal/crm_panther_legendary_m_00	Unique Panther (Good)	the only animal of this kind and colouring
+0x997B218D	animal/crm_panther_legendary_m_00	Unique Panther (Pristine)	the only animal of this kind and colouring
+0x6EA164AB	animal/crm_panther_legendary_m_00	Unique Panther (Ruined)	the only animal of this kind and colouring
+0x3B65BA35	animal/crb_osprey_western_m_00	Western Osprey (Good)	the same species
+0xA1CB619F	animal/crb_osprey_western_m_00	Western Osprey (Pristine)	the same species
+0x24AEAAD1	animal/crb_osprey_western_m_00	Western Osprey (Ruined)	the same species
+0x29F8A4B6	animal/crb_pelican_whiteamerican_m_00	White Pelican (Good)	the only animal of this kind and colouring
+0x36790A9F	animal/crb_pelican_whiteamerican_m_00	White Pelican (Pristine)	the only animal of this kind and colouring
+0x4D84504F	animal/crb_pelican_whiteamerican_m_00	White Pelican (Ruined)	the only animal of this kind and colouring
+0xC6265909	animal/crb_crane_whooping_m_00	Whooping Crane (Good)	the same species
+0x6FFE8280	animal/crb_crane_whooping_m_00	Whooping Crane (Pristine)	the same species
+0xFFF1C04B	animal/crb_crane_whooping_m_00	Whooping Crane (Ruined)	the same species
+0x538E7429	animal/crm_boar_wild_m_00	Wild Boar (Good)	the same species
+0x4C65DBE6	animal/crm_boar_wild_m_00	Wild Boar (Pristine)	the same species
+0x13C07312	animal/crm_boar_wild_m_00	Wild Boar (Ruined)	the same species
+0x28947E5F	animal/crb_stork_wood_m_00	Wood Stork (Good)	the same species
+0x2C3B15A8	animal/crb_stork_wood_m_00	Wood Stork (Pristine)	the same species
+0x894F4DDC	animal/crb_stork_wood_m_00	Wood Stork (Ruined)	the same species
+0x2A282091	animal/crb_cockatoo_crestedyellow_m_00	Yellow-Crested Cockatoo (Good)	the same species
+0x8DF6CFBE	animal/crb_cockatoo_crestedyellow_m_00	Yellow-Crested Cockatoo (Pristine)	the same species
+0xB5C6814B	animal/crb_cockatoo_crestedyellow_m_00	Yellow-Crested Cockatoo (Ruined)	the same species
+0x745BED9C	animal/crm_dog_terrieryorkshire_f_00	Yorkshire Terrier (Good)	the same species
+0x8C1E8596	animal/crm_dog_terrieryorkshire_f_00	Yorkshire Terrier (Good) #2	the same species
+0x45C2B7AE	animal/crm_dog_terrieryorkshire_f_00	Yorkshire Terrier (Pristine)	the same species
+0x8F8DB036	animal/crm_dog_terrieryorkshire_f_00	Yorkshire Terrier (Pristine) #2	the same species
+0x0E6B2292	animal/crm_dog_terrieryorkshire_f_00	Yorkshire Terrier (Ruined)	the same species
+0x50D07D1E	animal/crm_dog_terrieryorkshire_f_00	Yorkshire Terrier (Ruined) #2	the same species

@@ -24,7 +24,7 @@ return function(vh, A)
     return all
   end
   function L.why(h, down)                         -- why the bank says no
-    return A.noLoan(h) or down == 10 and score() < 640 and "10 % only with a score of 640" or nil
+    return A.noLoan(h) or A.trust and down < A.trust.least() and "With your register at least " .. A.trust.least() .. " %" or down == 10 and score() < 640 and "10 % only with a score of 640" or nil
   end
 
   -- ---------------------------------------------------------------- a loan you have
@@ -42,7 +42,7 @@ return function(vh, A)
     if l.left < 0 then l.open, l.left = math.max(0, l.open + l.left), 0 end
     if l.left <= 0 and l.open <= 0 then
       loans[d.k] = nil
-      A.letter("your mortgage is paid off", A.short(h) .. ": the last instalment has arrived. The home belongs to you alone now.", "my:" .. d.k)
+      A.letter("your mortgage is paid off", A.w(h, A.short(h) .. ": the last instalment has arrived. The home belongs to you alone now.", A.short(h) .. ": the last instalment has arrived. It belongs to you alone now."), "my:" .. d.k)
     end
     A.save("loans", loans)
     vh.note{kind = "receipt", title = A.short(h), text = "Paid back early. The instalments are smaller now", amount = "- " .. A.money(d.sum)}
@@ -96,7 +96,7 @@ return function(vh, A)
       l.left, l.amount, l.days = l.left + d.sum, l.amount + d.sum, math.max(l.days, 30)
     else loans[d.k] = {left = d.sum, days = 30, rate = d.rate, amount = d.sum, open = 0, missed = 0} end
     A.save("loans", loans)
-    A.letter("your loan", string.format("%s: %s are in your account. The home stands for it.", A.short(h), A.money(d.sum)), "loan:" .. d.k)
+    A.letter("your loan", A.w(h, string.format("%s: %s are in your account. The home stands for it.", A.short(h), A.money(d.sum)), string.format("%s: %s are in your account. The property stands for it.", A.short(h), A.money(d.sum))), "loan:" .. d.k)
   end
   function L.whyNoPause(k)
     local l = loans[k]
@@ -123,8 +123,8 @@ return function(vh, A)
       l.open = l.open + fee
       return "A fee of " .. A.money(fee) .. " was added."
     end
-    if l.missed == 3 then return "We would buy the home from you. The offer is in the app." end
-    return "This is the last warning. Tomorrow at noon the home is gone. Sell it before that, and what is over the debt is yours."
+    if l.missed == 3 then return A.w(h, "We would buy the home from you. The offer is in the app.", "We would buy it from you. The offer is in the app.") end
+    return A.w(h, "This is the last warning. Tomorrow at noon the home is gone. Sell it before that, and what is over the debt is yours.", "This is the last warning. Tomorrow at noon it is gone. Sell it before that, and what is over the debt is yours.")
   end
   function L.quick(k)                             -- the bank buys it: what is left for you
     local h = A.byKey(k)
@@ -153,12 +153,13 @@ return function(vh, A)
   function L.watched(k, h, l, late)               -- a noon with Economy: its bills are paid or late
     if not late then l.late = nil return end
     l.late = (l.late or 0) + 1
-    if l.late == 3 then A.letter("your bills are late", A.short(h) .. ": the mortgage is among them. Pay them in the bank app. After eight days in a row the bank takes the home.", "my:" .. k)
-    elseif l.late == 6 then A.letter("the last warning", A.short(h) .. ": pay your late bills within two days, or sell the home to the bank in the app.", "loan:" .. k); A.say(A.short(h) .. " - two days left to pay the late bills")
+    if l.late == 3 then A.letter("your bills are late", A.w(h, A.short(h) .. ": the mortgage is among them. Pay them in the bank app. After eight days in a row the bank takes the home.", A.short(h) .. ": the mortgage is among them. Pay them in the bank app. After eight days in a row the bank takes it."), "my:" .. k)
+    elseif l.late == 6 then A.letter("the last warning", A.w(h, A.short(h) .. ": pay your late bills within two days, or sell the home to the bank in the app.", A.short(h) .. ": pay your late bills within two days, or sell it to the bank in the app."), "loan:" .. k); A.say(A.short(h) .. " - two days left to pay the late bills")
     elseif l.late >= 8 then
       L.taken(h, l)
-      H.lose(h)
-      A.letter("we took the home back", A.short(h) .. ": your bills were late for eight days. The home belongs to the bank now, and the debt is gone.")
+      H.taken(h)
+      A.letter(A.w(h, "we took the home back", "we took it back"), 
+        A.w(h, A.short(h) .. ": your bills were late for eight days. The home belongs to the bank now, and the debt is gone.", A.short(h) .. ": your bills were late for eight days. It belongs to the bank now, and the debt is gone. What stands there stays where it is."))
       A.say(A.short(h) .. " - the bank has taken it back")
     end
   end

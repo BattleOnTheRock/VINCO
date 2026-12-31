@@ -334,6 +334,12 @@ std::uint64_t CandidateStore::DroppedForCapacity() const {
     return dropped_;
 }
 
+bool CandidateStore::FullNews() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!dropped_ || fullTold_) return false;
+    return fullTold_ = true;
+}
+
 std::string CandidateStore::Serialize() const {
     std::ostringstream out;
     out << "category\tmodel_key\tstatus\tmodel_name\tsightings\tpasses\tdistinct_entities\tconflicts\tsource\t"

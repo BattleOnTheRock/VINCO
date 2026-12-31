@@ -1,0 +1,266 @@
+# A case out of the street. Cases takes this story when nobody was caught for a real crime scene (street.lua fills in the {blanks}).
+# Part of Cases, the mod of VINCO (PolyForm Noncommercial 1.0.0). Which of the three it was is thrown when the case begins.
+story: Still open: {area}
+about: A crime scene that nobody has solved. The place and the traces are the real ones.
+author: VINCØ
+minutes: 15
+call: client, {what} in {area}, and nobody was caught. {why} Would you look at it again?
+
+blank area: the city
+blank what: Somebody was robbed
+blank why: It was somebody from my family, and nobody tells us anything.
+blank find1: A footprint beside the kerb.
+blank find2: Two cartridge cases under a parked car.
+blank find3: A torn piece of cloth on the fence.
+blank proof: A pair of shoes with the same sole, scrubbed clean.
+blank client: The client
+blank ana: The first name
+blank ben: The second name
+blank carl: The third name
+
+person client: {client}, woman
+person ana: {ana}, bar_woman
+person ben: {ben}, mechanic
+person carl: {carl}, office_man
+
+place scene: sight, 0 to 9000
+place cafe: food, 200 to 3500
+place bar: bar, 300 to 4000
+place yard: repair garage, 300 to 4500
+place office: bank civic service, 300 to 4500
+
+thing trace: The trace from the street
+thing quarrel: The old quarrel
+
+known ana_did: (thrown when the case begins)
+known ben_did: (thrown when the case begins)
+known two: (there is a second trace)
+known three: (there is a third trace)
+clue find1: {find1}
+clue find2: {find2}
+clue find3: {find3}
+clue waited: Somebody stood at the corner for a long time before it happened.
+clue knew: A neighbour: they knew each other. They were talking before it happened.
+clue ana_says: {ana} says: behind the bar, the whole shift.
+clue ana_off: The duty list: {ana} had gone home early that day.
+clue ana_on: The duty list: {ana} worked until closing time.
+clue ben_says: {ben} says: under a car in the workshop, until late.
+clue ben_off: The time clock: {ben} had left two hours before.
+clue ben_on: The time clock: {ben} left long after it had happened.
+clue carl_says: {carl} says: in a meeting, with the door shut.
+clue carl_off: The visitors' book: the meeting was cancelled.
+clue carl_on: The visitors' book: {carl} was in the meeting to the end.
+clue proof: {proof}
+clue warned: Whoever it was knows now that somebody is asking.
+
+fact find1: found at scene, certain, about trace
+fact find2: found at scene, certain, about trace
+fact find3: found at scene, certain, about trace
+fact waited: found at scene, likely
+fact knew: likely, about quarrel
+fact ana_says: said by ana, doubtful, about bar
+fact ana_off: found at bar, certain, about ana
+fact ana_on: found at bar, certain, about ana
+fact ben_says: said by ben, doubtful, about yard
+fact ben_off: found at yard, certain, about ben
+fact ben_on: found at yard, certain, about ben
+fact carl_says: said by carl, doubtful, about office
+fact carl_off: found at office, certain, about carl
+fact carl_on: found at office, certain, about carl
+fact proof: certain, about trace
+
+lie: ana_says + ana_off = ana_lied: Nobody stands behind a bar and is at home at the same time.
+fit: ana_says + ana_on = ana_true: She was behind the bar all the time. It was not her.
+lie: ben_says + ben_off = ben_lied: The workshop was dark when he says he was lying under a car.
+fit: ben_says + ben_on = ben_true: The clock says what he says. It was not him.
+lie: carl_says + carl_off = carl_lied: There was no meeting. He was somewhere else.
+fit: carl_says + carl_on = carl_true: Six people sat there with him. It was not him.
+fit: find1 + proof = tied: The trace from the street leads to this door.
+
+suspect ana: She was owed money and never got it back.
+chance ana: She lives two corners away.
+alibi ana: ana_says
+suspect ben: There was a quarrel about a car, loud enough for the whole street.
+chance ben: His van stood in that street in the afternoon.
+alibi ben: ben_says
+suspect carl: A signature was missing, and it cost him a lot.
+chance carl: He walks through there every evening.
+alibi carl: carl_says
+
+[meet]
+talk client at cafe
+  Thank you for coming. The police have taken their tape down, and what they have is a file with nothing in it. I have three names, and I don't trust one of them.
+  - What are the names? -> names
+  - First I want to see the place. -> scene
+  - I would rather stay out of it. -> leave
+
+[names]
+talk client at cafe
+  {ana} was owed money. {ben} had a quarrel, and everybody heard it. And {carl} lost a lot because of a signature.
+  - Then I will start in the street. -> scene
+
+[scene]
+examine scene
+  The street looks as if nothing had happened. Whoever takes the time still finds something.
+  look mark, Where the police had their marks: {find1} -> clue find1
+  look gutter, The gutter: {find2} -> clue find2, if two
+  look wall, The wall opposite: {find3} -> clue find3, if three
+  look corner, The corner: Bottle tops and sweet papers. Somebody stood here for a long time. -> clue waited
+  next: doors
+
+[doors]
+knock scene
+  People saw more than they told the police. In the evening they are at home.
+  hours: 16 to 23
+  door old_woman: They were talking before it happened. Not like strangers. More like people who owe each other something. -> clue knew
+  door man: I heard it and I looked, and then I pulled the curtain. I am not proud of that.
+  next: hub
+
+[hub]
+choose
+  Whom do you go to?
+  - {ana}, at {bar} -> ana
+  - {ben}, at {yard} -> ben
+  - {carl}, at {office} -> carl
+  - I look at the street again -> scene, if not find1
+  - I know who it was -> accuse
+  - I do not get any further -> cold
+
+[ana]
+talk ana at bar
+  I have heard about it. Terrible. And yes, there was that money. What do you want from me?
+  - Where were you when it happened? -> ana_list, clue ana_says
+  - Nothing, thank you. -> hub
+
+[ana_list]
+read 1 lines
+  She has to serve somebody. The duty list hangs beside the till.
+  line That day: {ana}, gone home early -> clue ana_off, if ana_did
+  line That day: {ana}, until closing time -> clue ana_on, if not ana_did
+  line Who has taken my umbrella?
+  next: ana_back
+
+[ana_back]
+examine bar
+  Behind the house are the lockers and the bins. You have a minute.
+  look locker, Her locker: {proof} -> clue proof, if ana_did, if not warned
+  look shoes, Her locker: A coat, a book and a pair of dancing shoes. Nothing that belongs in this case. -> if not ana_did
+  look bins, The bins: Thrown away in a hurry, right at the top. {proof} -> clue proof, if ana_did, if warned
+  next: hub
+
+[ben]
+talk ben at yard
+  We shouted at each other, yes. About a car! Nobody does a thing like that because of a car.
+  - Where were you when it happened? -> ben_list, clue ben_says
+  - Nothing, thank you. -> hub
+
+[ben_list]
+read 1 lines
+  He looks for a spanner. The cards of the time clock stand beside the door.
+  line That day: {ben}, out two hours before -> clue ben_off, if ben_did
+  line That day: {ben}, out late in the night -> clue ben_on, if not ben_did
+  line Coffee money: everybody owes something
+  next: ben_back
+
+[ben_back]
+examine yard
+  Behind the workshop stand his locker and the bins. You have a minute.
+  look locker, His locker: {proof} -> clue proof, if ben_did, if not warned
+  look shoes, His locker: Overalls, a lunch box, a drawing by a child. Nothing that belongs in this case. -> if not ben_did
+  look bins, The bins: Thrown away in a hurry, right at the top. {proof} -> clue proof, if ben_did, if warned
+  next: hub
+
+[carl]
+talk carl at office
+  You are not from the police, are you? Then I have five minutes. A sad story, but I only knew the name from my papers.
+  - Where were you when it happened? -> carl_list, clue carl_says
+  - Nothing, thank you. -> hub
+
+[carl_list]
+read 1 lines
+  He takes a call. The visitors' book lies open on the counter.
+  line That day: meeting cancelled -> clue carl_off, if not ana_did, if not ben_did
+  line That day: meeting with six people, {carl} present -> clue carl_on, if ana_did
+  line That day: meeting, {carl} was there to the end -> clue carl_on, if ben_did, if not ana_did
+  line Please bring your own pen
+  next: carl_back
+
+[carl_back]
+examine office
+  Behind the house stand the lockers of the staff and the bins. You have a minute.
+  look locker, His locker: {proof} -> clue proof, if not ana_did, if not ben_did, if not warned
+  look bins, The bins: Thrown away in a hurry, right at the top. {proof} -> clue proof, if not ana_did, if not ben_did, if warned
+  look door, The back door: It leads to the street, and it is never locked. Everybody here knows that.
+  next: hub
+
+[accuse]
+accuse
+  Three names. One of them was there. Whom do you name?
+  ana: ana_lied + tied -> ana_end
+  ben: ben_lied + tied -> ben_end
+  carl: carl_lied + tied -> carl_end
+  weak: weak
+  later: hub
+
+[weak]
+talk client at cafe
+  I said it out loud, because you said it. Now there is a complaint, and a lawyer who wants an apology. And whoever it was has been warned.
+  - I will say that I was wrong, and start again. -> hub, clue warned
+  - Then I cannot help you. -> complaint
+
+[ana_end]
+talk ana at bar
+  I only wanted my money. Then it went wrong, faster than you can think. What happens now?
+  - Now we go to the police. -> police
+  - That depends on what it is worth to you. -> paid
+  - I was never here. -> free
+
+[ben_end]
+talk ben at yard
+  I did not go there for that. I wanted to talk! I have not slept since. What happens now?
+  - Now we go to the police. -> police
+  - That depends on what it is worth to you. -> paid
+  - I was never here. -> free
+
+[carl_end]
+talk carl at office
+  You have no idea what that signature cost me. I lost my head, for one minute. What happens now?
+  - Now we go to the police. -> police
+  - That depends on what it is worth to you. -> paid
+  - I was never here. -> free
+
+[police]
+end
+  The file has a name in it now. {client} says nothing for a while, and then: thank you. That is worth more than the money.
+  pay: 700
+  deed: 5
+  news: A crime in {area} is solved after all.
+  later: client, 3 days, I went past the place yesterday, for the first time. It is only a street again. I wanted to tell you that.
+
+[paid]
+end
+  The money is counted out on the bonnet of a car. You tell {client} that there is nothing more to be found.
+  pay: 1800
+  deed: -7
+  later: client, 4 days, You said there was nothing more to be found. I keep thinking of how you looked at the floor when you said it.
+
+[free]
+end
+  You go, and nobody follows you. {client} still asks everybody in the street.
+  deed: -2
+  later: client, 4 days, I am still asking. Somebody must know something. If you hear anything at all, call me, please.
+
+[complaint]
+end
+  The lawyer writes to you as well. {client} looks for somebody else.
+  cost: 150
+  deed: -3
+
+[cold]
+end
+  You give {client} the three names back. The file goes to the bottom of the pile.
+  deed: -1
+
+[leave]
+end
+  {client} nods, pays for both coffees and goes.

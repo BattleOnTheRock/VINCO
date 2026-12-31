@@ -3,6 +3,7 @@
 // The rest of the host is tested by luatest and, in Lua, by modtest.
 #include <windows.h>
 
+#include <cstdio>
 #include <functional>
 #include <set>
 #include <thread>
@@ -24,11 +25,16 @@ struct Stage : lh::Game {
     int gameCalls = 0, acts = 0;
     std::function<bool(const std::string& tab, const std::string& row, int mode, int value)> row;
     std::map<uint64_t, lh::NativeAnswer> natives;
+    uint64_t waited = 0;  // nanoseconds the script waited for the game inside of a call: a line with "waits" in it takes 40 ms
     uint64_t ticks() override { return now; }
+    uint64_t waitedNs() override { return waited; }
     uint64_t runNumber() override { return 77; }
     uint32_t apiLevel() override { return 0x000C00; }
     uint32_t vincoVersion() override { return 0x010000; }
-    void log(const std::string& t) override { ++gameCalls, lines.push_back(t); }
+    void log(const std::string& t) override {
+        ++gameCalls, lines.push_back(t);
+        if (t.find("waits") != std::string::npos) Sleep(40), waited += 40'000'000;
+    }
     void notify(const std::string& t) override { ++gameCalls, notices.push_back(t); }
     void dim(float alpha, uint32_t, const std::string&) override { ++gameCalls, dark.push_back(alpha); }
     lh::NativeAnswer callNative(uint64_t id, const uint64_t*, int) override {
@@ -567,15 +573,15 @@ void endings() {
     r.load();
     r.host->mods()[0]->state->dimmed = true;
     r.host->setOn(0, false);
-    is("on_stop: in order, a failure ends the round", r.said("m"), "1");
+    is("on_stop: in order, a failure does not keep the others", r.said("m"), "1 3");
     check("that is only logged", r.count("its vh.on_stop failed too: ") == 1 && r.game.notices.empty());
     check("the screen gets light again", r.game.dark == std::vector<float>{0.f});
     check("what it stored there is on the disk", has(r.folder.read("m/store.json"), "\"left\":"));
     r.host->setOn(0, true);
     r.host->hotkey(0x74);
-    check("after an error it is off, its state stays", !r.on("m") && r.find("m")->state && r.said("m") == "1 1");
+    check("after an error it is off, its state stays", !r.on("m") && r.find("m")->state && r.said("m") == "1 3 1 3");
     r.load();
-    is("and on_stop does not run a second time", r.said("m"), "1 1");
+    is("and on_stop does not run a second time", r.said("m"), "1 3 1 3");
 
     lh::Kept function;
     std::string text;
@@ -706,7 +712,7 @@ void stores() {
     check("a broken one is kept beside it", bad("broken") && store("broken") == "{\"new\":true}" && r.folder.read("broken/store.json.bad") == "{\"a\":1", store("broken"));
     check("one that is too big, too", bad("big") && fs::file_size(r.folder.path() / "big" / "store.json.bad") > (4u << 20));
     is("a mark at the start is no fault", r.said("mark"), "7\t1");
-    check("without a copy the file is not touched, the store works", store("shut") == "not a store" && has(r.said("shut"), " 5"), r.said("shut"));
+    check("a folder where the copy belongs goes aside, the copy is made, the store works", store("shut") == "{\"a\":5}" && r.folder.read("shut/store.json.bad") == "not a store" && fs::exists(r.folder.path() / "shut" / "store.json.bad.old" / "x") && has(r.said("shut"), "5"), store("shut") + r.said("shut"));
 
     r.mod("w", "for i = 1, 5 do vh.store.set('v', i) end\nvh.hotkey('F5', function() vh.store.set('v', vh.store.get('v') + 1) end) vh.hotkey('F6', function() vh.store.get('t').f = print end)\nvh.store.set('t', {1})");
     r.load();
@@ -1037,7 +1043,7 @@ vh.log(pcall(vh.on, 5)) vh.log(pcall(vh.after, 1.5, print)) vh.log(pcall(vh.page
     check("an error names the function and the place", has(r.said("none"), "vh.on, argument 2: a function, not nothing") && has(r.said("none"), "vh.after, argument 1:") && has(r.said("none"), "page:info: what stands in front of the colon has to be a page, not nothing"), r.said("none"));
     size_t allowed = 0;
     for (const lh::Permission& p : lh::permissions()) allowed += p.functions.size() - 1, check(std::string("the list of ") + p.name + " ends with null", !p.functions.back());
-    check("five groups", lh::permissions().size() == 5 && allowed == static_cast<size_t>(std::count(groups.begin(), groups.end(), '\n')));
+    check("nine groups", lh::permissions().size() == 9 && allowed == static_cast<size_t>(std::count(groups.begin(), groups.end(), '\n')));
     std::printf("note  %zu rows, %zu of them only announced\n", rows, later);
 }
 void helpers() {
@@ -1116,11 +1122,32 @@ vh.notify("told") T.ok("notices", T.told("told"), T.notices())
     check("it ends, with one failure", !r.host->tap.busy && fail == 1 && pass >= 4, std::to_string(pass) + " and " + std::to_string(fail));
     check("the switch was turned and turned back", has(r.said("m"), "switch\ttrue") && !*r.find("m")->pages[0].rows[0].on);
 }
+// ---- code review 2026-12-25 ---------------------------------------------------------------------------------------------------
+void review() {
+    // vh.has with a path that goes round: each part left a value on the stack of the C function, which has room for 20.
+    Rig r;
+    r.mod("m", "vh.round = vh\nvh.log('has', vh.has(('round.'):rep(200000) .. 'page'), vh.has(('round.'):rep(200000) .. 'nothing'), vh.has('round.round.log'), vh.has('page.x'), vh.has(''), vh.has('.'), vh.has('page.'))\n"
+               "local long = ('x'):rep(5000)\nvh.log('words', vh.translate(long) == long, vh.translate('Back'))");
+    r.load();
+    check("a path of 200,000 parts is followed, and the mod runs on", r.on("m") && has(r.said("m"), "has\ttrue\tfalse\ttrue\tfalse\tfalse\tfalse\tfalse"), r.said("m") + r.error("m"));
+    check("a text that is no line of the language files comes back as it is", has(r.said("m"), "words\ttrue\tBack"), r.said("m"));
+
+    // What a mod waits for the game inside of a call (a thing being made) is not its work: 546 of 1,046 minutes of the logs blamed mods for it.
+    Rig w;
+    w.mod("m", "vh.on_frame(function() local _, _, a = vh.clock() vh.log('waits') local _, _, b = vh.clock() vh.log('rest', b - a) end)");
+    w.load();
+    for (int i = 0; i < 3; ++i) w.tick();
+    const std::string costs = w.host->costs();
+    double each = 0, longest = 0;
+    const bool read = sscanf_s(costs.c_str(), "m %lf/%lf ms", &each, &longest) == 2;
+    check("the time waited inside of a call is not among the costs of the mod", read && w.game.waited == 120'000'000 && longest < 20 && each < 20, costs);
+    check("and vh.clock tells it", has(w.said("m"), "rest\t40.0"), w.said("m"));
+}
 }  // namespace
 
 int main() {
     SetConsoleOutputCP(CP_UTF8);
     finding(), versions(), switches(), errors(), errorsEverywhere(), limits(), endless(), asInLua(), memoryWhileCalled(), memoryOfRows(), comesBack(), ring(), switchesInside(), endings();
-    heldFiles(), storeAndCleanUp(), stores(), liveReload(), ticksOfAMod(), pauses(), namesOfEvents(), pages(), table(), helpers(), underTest();
+    heldFiles(), storeAndCleanUp(), stores(), liveReload(), ticksOfAMod(), pauses(), namesOfEvents(), pages(), table(), helpers(), underTest(), review();
     return vtest::finish("luabasetest");
 }

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Only the newest version is supported: [VINCØ 1.0 Preview Alpha](https://github.com/BattleOnTheRock/VINCO/releases/latest) (1.0.0).** Every version before it is
+        **Only the newest version is supported: [VINCØ 1.1](https://github.com/BattleOnTheRock/VINCO/releases/latest) (1.1.0).** Every version before it is
         outdated and gets no more fixes. If you use one, please update first and look whether it still happens.
   - type: input
     id: mod
@@ -19,7 +19,14 @@ body:
     id: what
     attributes:
       label: What happened?
-      description: Include the error from MODS › Script manager or the log line "Lua <mod>: ..."
+      description: Include the error from MODS › Library (the page of the mod, Log) or the log line "Lua <mod>: ...". If the mod waits, what it says it waits for
+    validations:
+      required: true
+  - type: dropdown
+    id: from
+    attributes:
+      label: Where is the mod from?
+      options: [It came with VINCØ, From somebody else, I wrote it]
     validations:
       required: true
   - type: textarea

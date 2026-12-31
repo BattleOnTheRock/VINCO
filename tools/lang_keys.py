@@ -35,7 +35,7 @@ def joined(text):
 
 def launch_keys():
     keys = []
-    ui = joined((ROOT / "menu/launch_ui.h").read_text(encoding="utf-8"))
+    ui = joined((ROOT / "menu/launch_ui.h").read_text(encoding="utf-8")) + joined((ROOT / "menu/launch_keys_page.h").read_text(encoding="utf-8"))
     for m in re.finditer(r"\bT\(s,\s*(?:[a-z == 1?]*\?\s*)?" + LIT + r"(?:\s*:\s*" + LIT + r")?", ui):
         keys += [g for g in m.groups() if g]
     block = ui[ui.index("kModTexts[] = {"):ui.index("inline const ModText* modText")]

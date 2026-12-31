@@ -4,7 +4,7 @@ set(studio_core studio/src/assemble.cpp studio/src/draw.cpp studio/src/game_file
 set(studio_folders ${S}/studio/src ${S}/studio/third_party/miniz)
 
 # small instead of fast where the time does not count: the DLL has to stay below 400 KB. draw.cpp, model.cpp and the unpacking are the ones that count
-foreach(file vinco_studio assemble game_files looks model_index)
+foreach(file vinco_studio assemble game_files looks memory model_index together)
   set_source_files_properties(${S}/studio/src/${file}.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release>:/O1>")
 endforeach()
 
@@ -23,10 +23,12 @@ vinco_test(workertest EHA SOURCES studio/tests/workertest.cpp studio/src/vinco_s
 vinco_test(studiotest SOURCES studio/tests/studiotest.cpp ARGS $<TARGET_FILE:VincoStudio> INCLUDES ${studio_folders})
 vinco_test(modeltest SOURCES studio/tests/modeltest.cpp studio/src/built_index.cpp ${studio_core} ARGS --expected ${S}/studio/tests/expected
   INCLUDES ${studio_folders} LIBS windowscodecs ole32)
+# the menu's tables of parts and what the module makes of them; without the game's files only the tables
+vinco_test(partstest SOURCES studio/tests/partstest.cpp menu/features/studio_parts.cpp studio/src/built_index.cpp ${studio_core} INCLUDES ${studio_folders} LIBS windowscodecs ole32)
 if(TARGET studiotest AND TARGET VincoStudio)
   add_dependencies(studiotest VincoStudio)
 endif()
-foreach(name studiotest modeltest)  # they measure times
+foreach(name studiotest modeltest partstest)  # they measure times
   if(TEST ${name})
     set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE)
   endif()

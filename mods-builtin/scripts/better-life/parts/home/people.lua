@@ -15,6 +15,7 @@ return function(vh, H, S)
   local tenants = vh.store.get("tenants", {})     -- home key -> {name, job, income, noise, rely, ask, owed, days, broken, till, court, model}
   local street = vh.store.get("street", {})       -- home key -> {a, b = moods, met = day, safe = day until which burglars stay away}
   local rooms = vh.store.get("rooms", {})         -- home key -> {style, x, y, z, h}
+  for k, r in pairs(rooms) do if type(r) ~= "table" or r.style == nil then rooms[k] = nil end end      -- what furnish.lua once kept under this name
   local function save(what, v) vh.store.set(what, v) end
   local function say(text) vh.notify("Homes: " .. text) end
   local function letter(sender, subject, text) vh.emit("mail", {from = "home", sender = sender, subject = subject, text = text}) end
@@ -40,6 +41,11 @@ return function(vh, H, S)
     save("street", street)
   end
   P.mood = mood
+  function P.safe(k, day)                         -- burglars stay away until that day
+    street[k] = type(street[k]) == "table" and street[k] or {}
+    street[k].safe = math.max(tonumber(street[k].safe) or 0, day)
+    save("street", street)
+  end
   local function average(k) local _, a = P.neighbour(k, 1); local _, b = P.neighbour(k, 2); return (a + b) / 2 end
   local function word(v) return v >= 70 and "friendly" or v >= 40 and "polite" or v >= 25 and "cool" or "angry" end
   function P.risk(h)                              -- how much likelier burglars are here
@@ -94,7 +100,9 @@ return function(vh, H, S)
     for i, t in ipairs(list) do
       options[i] = {id = tostring(i), text = t.name .. ", " .. t.job .. ": " .. INCOME[t.income] .. ", " .. NOISE[t.noise] .. ", " .. RELY[t.rely], right = "$" .. P.base(h) * t.ask // 100 .. " a day"}
     end
-    vh.decide{title = "Who moves in?", text = short(h) .. ". Without a tenant it pays $" .. P.base(h) .. " a day.", options = options, confirm = "Hand over the keys", cancel = "Not now",
+    for i, t in ipairs(list) do options[i].short, options[i].sub = t.name .. ", " .. t.job, INCOME[t.income] .. ", " .. NOISE[t.noise] .. ", " .. RELY[t.rely] end
+    local W = H.W or vh
+    W.decide{title = "Who moves in?", window = {icon = "home", look = "counter", sub = short(h), facts = {{"Without a tenant, a day", "$" .. P.base(h)}, {"They asked for it", #list}}, says = false}, text = short(h) .. ". Without a tenant it pays $" .. P.base(h) .. " a day.", options = options, confirm = "Hand over the keys", cancel = "Not now",
       on_answer = function(id) local t = list[tonumber(id or "") or 0]; if t and byKey(k) then P.let(k, t) end end}
   end
   local function out(k, text)                     -- they are gone
@@ -125,12 +133,10 @@ return function(vh, H, S)
     t.asked = S.day()
     if math.random(100) <= ({25, 50, 80})[t.rely] then
       local sum = math.min(5000, t.owed)
-      if vh.cash_add(sum) then
-        t.owed = t.owed - sum
-        vh.emit("income", {from = "home", what = "rent", sum = sum, kind = "rent"})
-        H.rentIn(sum)
-        say(t.name .. " pays what was open: $" .. sum)
-      end
+      t.owed = t.owed - sum
+      if vh.cash_add(sum) then vh.emit("income", {from = "home", what = "rent", sum = sum, kind = "rent"}) else H.owe(sum, "Rent", "rent") end      -- a full wallet: into the account
+      H.rentIn(sum)
+      say(t.name .. " pays what was open: $" .. sum)
     else say(t.name .. " asks for a little more time") end
     save("tenants", tenants)
   end
@@ -165,20 +171,20 @@ return function(vh, H, S)
   vh.on("date_ask", function() for k, t in pairs(tenants) do if type(t) == "table" and t.court then S.date("court-" .. k, "Eviction: " .. t.name, t.court, 12, byKey(k)) end end end)
 
   local quietRent
-  function P.rent(h, base)                        -- what comes in for a home today
+  function P.rent(h, base, lived)                 -- what comes in for a home today, and what is paid back of an old debt; lived: how much of a day you have played
     local t = tenants[H.keyOf(h)]
-    if type(t) ~= "table" then return base end
-    local pay, today = base * (tonumber(t.ask) or 100) // 100, 0
+    if type(t) ~= "table" then return base, 0 end
+    local pay, today, old = base * (tonumber(t.ask) or 100) // 100, 0, 0
     local roll, ill = math.random(100), type(t.broken) == "table" and S.day() - (t.broken.day or S.day()) >= 3 and 30 or 0
-    if roll <= ON_TIME[t.rely] - ill then
-      local old = math.min(t.owed or 0, pay)
-      today, t.owed, t.paid = pay + old, (t.owed or 0) - old, (t.paid or 0) + 1
+    if roll <= ON_TIME[t.rely] - ill or H.limited and H.limited() and ill == 0 then      -- the town meeting: a limit on rents, and everybody pays
+      old = math.min(t.owed or 0, pay)
+      today, t.owed, t.paid = pay, (t.owed or 0) - old, (t.paid or 0) + 1
     else
-      t.owed = (t.owed or 0) + pay
+      t.owed = (t.owed or 0) + math.floor(math.min(5000, pay) * (lived or 1) + 0.001)      -- weighed like the rent: whoever sleeps through a week finds no week's debt either
       if roll <= ON_TIME[t.rely] - ill + LATE[t.rely] then t.lates = (t.lates or 0) + 1 else t.missed = (t.missed or 0) + 1 end
       quietRent = (quietRent and quietRent .. ", " or "") .. t.name
     end
-    return today
+    return today, old
   end
   function P.day()                                -- noon, before the rent
     quietRent = nil
@@ -193,7 +199,10 @@ return function(vh, H, S)
         mood(k, t.noise == 3 and -4 or t.noise == 2 and -1 or was < 70 and 1 or 0)
         if t.court and day >= t.court then
           local half = math.min(5000, (t.owed or 0) // 2)
-          if half > 0 and vh.cash_add(half) then vh.emit("income", {from = "home", what = "rent", sum = half, kind = "rent"}); H.rentIn(half) end
+          if half > 0 then
+            if vh.cash_add(half) then vh.emit("income", {from = "home", what = "rent", sum = half, kind = "rent"}) else H.owe(half, "Rent", "rent") end      -- a full wallet: into the account
+            H.rentIn(half)
+          end
           letter("Leonida County Court", "Eviction", t.name .. " has moved out of " .. short(h) .. ". $" .. half .. " of the debt were paid.")
           out(k, "is out, the court gave you $" .. half)
         elseif t.till and day >= t.till then out(k, "has moved out")
@@ -262,7 +271,7 @@ return function(vh, H, S)
   local function stands(h, kind, o)               -- from a timer. o: {pose, text, on_use, stay, gone, right, ahead, model}
     local at = o.at or H.door(h)                  -- o.at: a home that is not yours
     if P.door or not at or S.room() == 0 then return end
-    local key = look(o.model)
+    local key = o.key or look(o.model)
     if not key then return end
     P.door = {k = H.keyOf(h), kind = kind}
     local _, p = me()
@@ -295,8 +304,11 @@ return function(vh, H, S)
   local function neighbourHere(h)
     local k, i = H.keyOf(h), math.random(2)
     local name = P.neighbour(k, i)
-    stands(h, "neighbour", {pose = "wait", text = "Talk to " .. name, name = name, stay = 90000, right = -2.2, ahead = 2, on_use = function(q)
+    local hour = S.hour()
+    local busy = hour >= 8 and hour < 19 and (n("MISC::GET_RAIN_LEVEL") or 0) < 0.1 and ({"watering", "rake", "wait"})[(S.day() + i) % 3 + 1] or "wait"      -- by day they often have something to do outside
+    stands(h, "neighbour", {key = P.doorstep and P.doorstep.face(k, i, name), pose = busy, text = "Talk to " .. name, name = name, stay = 90000, right = -2.2, ahead = 2, on_use = function(q)
       local _, m = P.neighbour(k, i)
+      if P.doorstep and P.doorstep.talk(q, h, i, name, m) then return end
       vh.talk{ped = q.ped, name = name, seconds = 25, level = m >= 70 and 5 or m >= 40 and 3 or 1,
         text = m >= 70 and "Good to see you! I keep an eye on your door." or m >= 40 and "Hello. Quiet day, isn't it?" or "It has been loud at yours. Again.",
         options = {{id = "hello", text = "Have a good day"}, {id = "sorry", text = m >= 40 and "Thank you for looking after things" or "I am sorry, it gets better"}},
@@ -311,6 +323,42 @@ return function(vh, H, S)
   end
 
   -- ---------------------------------------------------------------- burglars you can walk in on
+  -- Hands up, and the patrol car of City services fetches them (events "suspect_ready", "suspect_state"). Until 2026-12-25 they ran after six
+  -- seconds, long before anybody could be there. No car, or you leave: they run now.
+  local held
+  local function drop(why, how)
+    local h = held
+    if not h then return end
+    held = nil
+    if h.timer then vh.cancel(h.timer) end
+    vh.log("home: the burglar who gave up: " .. why)
+    if how ~= "stay" and h.asking then vh.emit("suspect_drop", {who = h.who}) end
+    S.leave(h.q, "caught", how or "flee")
+  end
+  function P.hold(q)
+    drop("another one")
+    local h = {q = q, who = tostring(q.ped), since = vh.ticks(), asking = true}
+    held, q.stay = h, nil
+    vh.hands_up(q.ped, 7000)
+    vh.emit("suspect_ready", {who = h.who, from = "home", mine = true})
+    h.timer = vh.every(1000, function()
+      if held ~= h then return end
+      local now, p = vh.ticks(), S.me()
+      if q.over or not S.alive(q.ped) then return drop("they are gone", "stay") end      -- over: a load took them, the number may be somebody else's now
+      if not h.state and now - h.since > 3000 then say("the police send nobody. The burglar runs") return drop("City services is off") end
+      if p and S.far(S.pos(p), S.pos(q.ped)) > 60 then say("you left, and the burglar runs") return drop("you left") end
+      if now - h.since > 240000 then return drop("it took too long") end
+      if h.state ~= "here" and now - (h.handsAt or h.since) > 5000 then h.handsAt = now; vh.hands_up(q.ped, 7000) end
+    end)
+  end
+  vh.on("suspect_state", function(_, v)
+    local h = held
+    if not h or type(v) ~= "table" or v.who ~= h.who then return end
+    if not h.state and v.state ~= "refused" then say("a patrol car is on its way. Keep an eye on them") end
+    h.state = v.state
+    if v.state == "taken" then h.asking = false; say("the police have the burglar") drop("taken away", "stay")
+    elseif v.state == "refused" then h.asking = false; say("the police do not get through. The burglar runs") drop("refused, " .. tostring(v.text)) end
+  end)
   -- true: somebody is on the way to the door and settles it, else the caller does it as before
   function P.break_in(h, gone)                    -- gone(): they got away with something
     if H.cfg().people == false or not H.door(h) or P.door or not S.mayCall() or S.room() == 0 or not look() then return false end
@@ -334,13 +382,13 @@ return function(vh, H, S)
               S.deed("report", {points = 2, seen = "camera", who = "burglar", at = H.door(h)})
               say("you have a picture. Nobody tries it here for ten days")
             elseif id == "hands" and S.alive(q.ped) then
-              vh.hands_up(q.ped, 6000)
-              vh.emit("service_ask", {id = "home-burglar", from = "home", kind = "patrol", at = H.door(h), text = "Burglar"})
               S.deed("report", {points = 1, seen = "witness", who = "burglar", at = H.door(h)})
               say("nothing is gone. The burglar gives up")
+              mood(k, 5)
+              return P.hold(q)
             else say("nothing is gone") end
             mood(k, 5)
-            vh.after(id == "hands" and 6000 or 300, function() S.leave(q, "caught", "flee") end)
+            vh.after(300, function() S.leave(q, "caught", "flee") end)
           end}
       end})
       if not q then return gone() end
@@ -351,11 +399,41 @@ return function(vh, H, S)
   end
 
   -- ---------------------------------------------------------------- guests
-  local guests = {}
+  local guests, pals, party = {}, {}, nil         -- pals: whom Friends would send; party: {since, names, left, did}
+  vh.on("night_friends", function(_, v) if type(v) == "table" and type(v.list) == "table" then pals = v.list end end)
+  local HELLO = {"Nice place. Where are the drinks?", "I brought ice. It was all they had left", "So this is where you hide", "I would have come for the sofa alone"}
+  local BYE = {"That was good. See you soon", "I should go before I fall asleep on your sofa", "Next time at my place"}
+  local TALK = {                                  -- id, what you say, what they say, how they remember it
+    {"drink", "Have a drink with me", "To you, and to whoever pays the rent", "we had a drink at your party"},
+    {"talk", "How have you been?", "Better now. Ask me again after the second glass", "we sat and talked at your party"},
+    {"late", "Stay as long as you like", "Careful, I might move in", "I did not want to leave your party"},
+  }
+  local function partyOver(why)                   -- the last of your friends has gone: they remember it, once
+    local a = party
+    party = nil
+    if not a or #a.names == 0 or why == "the game was loaded" or why == "stopped" or why == "dead" then return end
+    if a.did or vh.ticks() - a.since >= 60000 then vh.emit("night_over", {from = "home", names = a.names, good = true, what = a.did or "we were at your party"})
+    elseif why == "far" then vh.emit("night_over", {from = "home", names = a.names, good = false, what = "you left your own party"}) end
+  end
+  local function chat(q, f)
+    local options = {}
+    for i, t in ipairs(TALK) do options[i] = {id = t[1], text = t[2]} end
+    vh.talk{ped = q.ped, name = f.name, text = "Good that you asked me. What are we celebrating?", seconds = 25, level = clamp(1 + (tonumber(f.v) or 50) // 20, 1, 5) // 1, options = options, on_answer = function(id)
+      for _, t in ipairs(TALK) do
+        if t[1] == id then
+          if id == "drink" then vh.emit("fed", {drink = 0.1}) end
+          vh.emit("calm", {by = 0.05})
+          if party then party.did = t[4] end
+          say(f.name .. ": \"" .. t[3] .. "\"")
+        end
+      end
+    end}
+  end
+  P.free = S.free
   function P.party(h)
     if not h then return end
     local k = H.keyOf(h)
-    if #guests > 0 then for _, q in ipairs(guests) do S.leave(q, "party over") end guests = {}; return say("the party is over") end
+    if #guests > 0 then local all = guests guests = {} for _, q in ipairs(all) do S.leave(q, "party over") end return say("the party is over") end
     if type(street[k]) == "table" and street[k].party == S.day() then return say("one party a day is enough") end
     if not S.free() then return say("not now") end
     local price = S.cost(60)
@@ -364,25 +442,47 @@ return function(vh, H, S)
     vh.emit("expense", {from = "home", what = "a party", sum = price, kind = "fun"})
     local late = S.hour() >= 22 or S.hour() < 7
     mood(k, late and -16 or -6)
+    if late and P.doorstep then P.doorstep.loud(k) end
+    vh.emit("home_party", {from = "home", k = k, late = late})
     street[k].party = S.day() save("street", street)
     vh.emit("calm", {by = 0.2})
     vh.emit("fed", {food = 0.2, drink = 0.2})
     say("guests are coming, $" .. price .. (late and ". The neighbours hear it" or ""))
+    pals = {}
+    if H.cfg().pals ~= false then vh.emit("night_ask", {}) end      -- Friends answers at once; without them it is passers-by, as before
     P.guests(h)
   end
-  function P.guests(h)                            -- two of them, where you stand
+  function P.guests(h)                            -- two of them, where you stand: your own friends first
     vh.after(500, function()
       local _, at = me()
       if not at or H.cfg().people == false then return end
       local face = n("ENTITY::GET_ENTITY_HEADING", S.me()) or 0
+      local come = {}
+      for _, f in ipairs(pals) do
+        if #come < 2 and type(f) == "table" and type(f.name) == "string" and f.name ~= "" and not f.here and S.model(f.model or "") then come[#come + 1] = f end
+      end
+      local mine = {since = vh.ticks(), names = {}, left = 0}
+      party = mine
       for i, pose in ipairs({"drink", "phone"}) do
-        local key = look()
+        local f = come[i]
+        local key = f and f.model or look()
         local where = beside(at, i == 1 and -1.5 or 1.5, 2.2, face)
-        local q = key and S.room() > 0 and S.person{model = key, at = where, heading = face + math.pi, pose = pose, stay = 240000}
-        if q then guests[#guests + 1] = q; n("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY", q.ped, true) end
+        local q = key and S.room() > 0 and S.person{model = key, at = where, heading = face + math.pi, pose = pose, stay = 240000, name = f and f.name, text = f and "Talk to " .. f.name:sub(1, 40), on_use = f and function(q) chat(q, f) end,
+          gone = function(why, who)
+            for j = #guests, 1, -1 do if guests[j] == who then table.remove(guests, j) end end      -- gone home by themselves
+            if not f or party ~= mine then return end
+            mine.left = mine.left - 1
+            if why == "time" or why == "party over" then say(f.name .. ": \"" .. BYE[math.random(#BYE)] .. "\"") end
+            if mine.left <= 0 then partyOver(why) end
+          end}
+        if q then
+          guests[#guests + 1] = q
+          n("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY", q.ped, true)
+          if f then mine.names[#mine.names + 1], mine.left = f.name, mine.left + 1; say(f.name .. ": \"" .. HELLO[math.random(#HELLO)] .. "\"") end
+        end
         vh.wait(600)
       end
-      vh.log("home: a party with " .. #guests .. " guests")
+      vh.log("home: a party with " .. #guests .. " guests, friends: " .. #mine.names)
     end)
   end
 
@@ -447,10 +547,20 @@ return function(vh, H, S)
 
   -- ---------------------------------------------------------------- the clock of it
   local visit, nextHome, held                     -- the home you are at now
+  local story = false
   function P.tick(now)
     local ped, p = me()
-    if not p or (vh.has("mission") and vh.mission() == true) then return end
+    local mission = vh.has("mission") and vh.mission() == true
+    if mission and not story then                   -- a mission begins: nobody of ours stands in its way. Guests and whoever is at the
+      local all = guests                            -- door go; nobody minds it (a party that ran a minute was a party)
+      guests = {}
+      for _, q in ipairs(all) do S.leave(q, "a mission began") end
+      if P.door and P.door.q then S.leave(P.door.q, "a mission began") end
+    end
+    story = mission
+    if not p or mission then return end
     furniture(p)
+    if P.doorstep then P.doorstep.tick(p) end
     local h = H.at()
     if h and now >= (nextHome or 0) then
       nextHome = now + 4000
@@ -459,12 +569,15 @@ return function(vh, H, S)
     if not h then if visit and now - visit.at > 30000 then visit = nil end return end
     if visit and visit.k == H.keyOf(h) then visit.at = now return end
     visit = {k = H.keyOf(h), at = now}
+    if P.doorstep then P.doorstep.visit(h) end
     if H.cfg().people == false or P.door or H.busy() or S.car(ped) or not S.free() then return end
-    if tenants[visit.k] then vh.after(800, function() if tenants[H.keyOf(h)] then tenantHere(h) end end)
-    elseif math.random(100) <= 30 and S.hour() >= 8 and S.hour() < 21 and S.mayCall() then S.called(); vh.after(800, function() neighbourHere(h) end) end
+    local b = P.doorstep and H.building and H.building(h)
+    if b and S.hour() >= 7 and S.hour() < 19 then vh.after(800, function() P.doorstep.builder(h, b) end)      -- your own firm: nobody uninvited
+    elseif tenants[visit.k] then vh.after(800, function() if tenants[H.keyOf(h)] then tenantHere(h) end end)
+    elseif math.random(100) <= 30 and S.hour() >= 8 and S.hour() < 21 and S.mayCall(15) then S.called(); vh.after(800, function() neighbourHere(h) end) end
   end
   vh.every(2000, function() P.tick(vh.ticks()) end)
-  vh.on("player_spawned", function() shown, guests, visit, P.door = nil, {}, nil, nil end)
+  vh.on("player_spawned", function() shown, guests, party, visit, P.door = nil, {}, nil, nil, nil end)
   -- groceries for your home: Needs puts them into the kitchen; here somebody takes them in when you are out
   vh.on("groceries", function(_, v)
     if type(v) ~= "table" or v.where ~= "home" then return end
@@ -499,15 +612,41 @@ return function(vh, H, S)
     idea("call a friend")
     return list
   end
-  function P.lying(on)                            -- you lie down before the screen goes dark
+  -- How high the head is above the middle of the body: about 0.65 m standing, below 0 lying. The game says "the posture runs" at once, long
+  -- before anybody lies: on 2026-12-25 the picture five seconds later showed somebody standing.
+  function P.head(ped)
+    local head, mid = vh.native("PED::GET_PED_BONE_COORDS", ped, vh.joaat("skel_head"), {x = 0, y = 0, z = 0}), S.pos(ped)
+    return head and mid and (head.x ~= 0 or head.y ~= 0) and head.z - mid.z or nil
+  end
+  -- Waits until whoever lay down really lies, at most MOST ms. -> true: it was seen.
+  function P.settled(most)
+    local from = vh.ticks()
+    while held and S.alive(held) and vh.ticks() - from < most do
+      local up = P.head(held)
+      if up and up < 0.2 then vh.wait(700) return true end
+      if not up then vh.wait(math.min(most, 4000)) return false end      -- the game does not say where the head is
+      vh.wait(100)
+    end
+    return false
+  end
+  -- You lie down before the screen goes dark. DARK: up again at once, nobody sees it; in the light it takes the game about ten seconds
+  -- (seen on 2026-12-25: two seconds after the word you still stand).
+  -- It is always whoever lay down, also when you play somebody else by now.
+  function P.lying(on, dark)
+    if not on then
+      if held then S.still(held) if dark and S.alive(held) then vh.native("TASK::CLEAR_PED_TASKS_IMMEDIATELY", held, false, true) end end
+      held = nil
+      return true
+    end
     local ped = S.me()
     if not ped then return false end
-    if not on then if held == ped then S.still(ped) end held = nil return true end
-    if not H.cfg().lie or S.car(ped) or not S.canPose("sleep") then return false end
+    if S.car(ped) or not S.canPose("sleep") then return false end
     held = ped
     S.pose(ped, "sleep")
     return true
   end
+  local more = vh.read_file("doorstep.lua")
+  if more then P.doorstep = load(more, "=doorstep")()(vh, H, S, P) end
   vh.on_stop(function() P.lying(false) end)
   return P
 end

@@ -1,0 +1,39 @@
+# What the gun shop sells: hash | name | class | price in dollars, without tax | price of a box of ammunition (0: none)
+# Hashes and names from gta6-hash-database by NotHGM, https://github.com/NotHGM/gta6-hash-database (MIT licence, the text is in NOTICE.md),
+# by way of data/names/weapons.tsv.
+# Changed: a choice of its weapons with a plain word for the class; the prices are ours. This file stays under the MIT licence.
+0x5875B5DC | Klose K17 | Pistol | 550 | 12
+0x362C337E | Girardi ES9 | Pistol | 620 | 12
+0xB46F4EFE | Girardi ES18 Burst | Pistol | 690 | 12
+0xA0F6D6A7 | Scorpio Nipper .38 | Pistol | 380 | 12
+0x9FCAD864 | Schlamm DRX | Pistol | 780 | 12
+0x63701876 | Duke 1922 | Pistol | 840 | 12
+0x29EB8AE0 | Fairview Kalinga .50 | Pistol | 1650 | 12
+0xB0942FB7 | Hawk & Little .38 | Revolver | 420 | 14
+0xA96D4140 | Scorpio Akulus | Revolver | 760 | 14
+0x796A1F2A | Hawk & Little Morgan | Revolver | 820 | 14
+0x40C2BFB8 | Wortham WCR1 | Revolver | 900 | 14
+0x63900E61 | Duke Mustang .357 | Revolver | 980 | 14
+0x3A7F4DE1 | Shrewsbury Drifter | Shotgun | 480 | 18
+0x6EE185AC | Mason & Keen Longshot | Shotgun | 560 | 18
+0x73C0E6BD | Fortune & Son Gorse 425 | Shotgun | 690 | 18
+0x2E40179C | Girardi AZ1200 | Shotgun | 820 | 18
+0x8A47693C | Goodwin Comshot 12 | Shotgun | 1150 | 18
+0xA4C51AAE | Girardi Super400 | Shotgun | 1400 | 18
+0xE685E32F | Hawk & Little Mediator | Tactical Rifle | 1100 | 22
+0x77080F3E | Wortham W-14 | Tactical Rifle | 1450 | 22
+0x5694B416 | Wortham W-22 | Tactical Rifle | 950 | 22
+0xACBF3E81 | Hillinger M306 | Tactical Rifle | 1900 | 22
+0x13A8DC79 | Fortune & Son Laird 350 | Sniper Rifle | 1350 | 36
+0xC4E9D4ED | Shrewsbury SMS-01 | Sniper Rifle | 2100 | 36
+0xF6F083A9 | Fairview FF-50 | Sniper Rifle | 4800 | 36
+0x298D4E30 | Duke 556 | Assault Rifle | 1750 | 24
+0xD20C3144 | AdB FRA | Assault Rifle | 2300 | 24
+0xB371B958 | Vom Feuer VF-G1 | Assault Rifle | 2100 | 24
+0x1CDD313E | Hillinger Heathen | Assault Rifle | 2050 | 24
+0x6B992EEE | Hunting Knife | Melee | 45 | 0
+0x8D6185FC | Bushcraft Knife | Melee | 60 | 0
+0xBB98E9A9 | EDC Knife | Melee | 35 | 0
+0xEC26DA4A | Diving Knife | Melee | 55 | 0
+0xED6E6008 | Machete | Melee | 40 | 0
+0xE9578D10 | Brass Knuckles | Melee | 30 | 0

@@ -6,3 +6,4 @@ Bring your crew. A *talker* keeps the guards busy, a *driver* wins time. Each of
 At the place press *Plan the strike*: quietly by night, fast at gunpoint, or loudly. How many stars that brings is said before you choose.
 Get what you came for, then get away and lose the police. You may leave with less.
 The loot goes through *Backroom*. Without it a buyer pays you. *Call it off* on the page costs nothing.
+*One job at a time*: you strike only when no job of another mod runs. In testing.

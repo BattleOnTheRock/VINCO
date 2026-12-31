@@ -21,7 +21,7 @@
 
 local ID = "backroom"
 local GAUZE, PAINKILLERS = 0xA059B91C, 0x3ADCAB33      -- as in Home and sleep
-local PISTOL, REVOLVER, SHOTGUN, SMG, RIFLE = 0x5875B5DC, 0x63900E61, 0x2E40179C, 0xE685E32F, 0x298D4E30   -- keys of ARSENAL > Give weapon
+local PISTOL, REVOLVER, SHOTGUN, SMG, RIFLE = 0x5875B5DC, 0x63900E61, 0x2E40179C, 0x241C85A2, 0x298D4E30   -- keys of ARSENAL > Give weapon
 local NEAR, FAR = 250, 900                             -- metres to a parcel
 local COOL, SPECIAL_FROM, KEEP, SERVICE = 15, 75, 12, 45   -- heat a day; standing; messages; seconds a service takes
 local CAR_OFF = 5                                      -- metres from the point of the road to a car that waits
@@ -35,9 +35,13 @@ local WANTED = {                                       -- what they look for: th
   {name = "A supercar", base = 3200, models = {"emerus", "furia", "italirsx", "tempesta", "thrax", "vitello", "zorrusso"}},
 }
 local cfg
+local BY_NAME                                          -- what a thing is called: set below, with the list
+local minute = function() return nil end               -- the minute of the game, for every booking (stage.lua, further down)
+local custody = false                                  -- locked up: nothing starts, and what runs is called off
 local compile = load                                   -- "load" is somebody else further down
 local M                                                -- more.lua; without it the sellers are names with a percentage
 local stand                                            -- stand.lua: a car parallel to the lane, beside it and not on it
+local free                                             -- free.lua: is there room for it, or does another car stand there
 local function n(name, ...) return vh.native(name, ...) end
 local function me() return n("PLAYER::PLAYER_PED_ID") end
 local function pos(e) return n("ENTITY::GET_ENTITY_COORDS", e, true) end
@@ -82,14 +86,22 @@ local function settle(now)                             -- what you still get, as
   log("pay " .. part .. ": " .. (ok and "booked" or "not now, " .. tostring(why)))
   if not ok then return end
   my.owed = my.owed - part
-  local late = math.min(part, my.untold or 0)          -- of a large sum each part is told when it is there: Economy waits a minute for it
-  if late > 0 then my.untold = my.untold - late; vh.emit("income", {from = ID, what = "a buyer pays", sum = late, kind = "dirty"}) end
+  local back = math.min(part, my.back or 0)            -- money of yours that waited (another character, a load) is told as money back when it is there
+  if back > 0 then my.back = my.back - back; vh.emit("untaxed", {from = ID, amount = back, what = "money back", t = minute()}) end
+  local late = math.min(part - back, my.untold or 0)   -- of a large sum each part is told when it is there: Economy waits a minute for it
+  if late > 0 then my.untold = my.untold - late; vh.emit("income", {from = ID, what = "a buyer pays", sum = late, kind = "dirty", t = minute()}) end
   save()
 end
 local function pay(amount) my.owed = my.owed + math.floor(amount); save(); settle(vh.ticks()) end
+vh.on("ledger_new", function(_, v)                     -- the game took what we paid you and did not book it after all: it is owed again
+  if type(v) ~= "table" or v.mod ~= ID or v.why ~= "did not go through" or not my or whole(v.sum) >= 0 then return end
+  my.owed = my.owed - whole(v.sum)
+  log("a payment did not go through, " .. -whole(v.sum) .. " is owed again")
+  save()
+end)
 local function earn(amount, what)                      -- not a refund: money that came from here
   if amount > 5000 then my.untold = (my.untold or 0) + math.floor(amount)
-  else vh.emit("income", {from = ID, what = what, sum = math.floor(amount), kind = "dirty"}) end
+  else vh.emit("income", {from = ID, what = what, sum = math.floor(amount), kind = "dirty", t = minute()}) end
   pay(amount)
 end
 local function grow(by) my.standing = clamp(my.standing + by, 0, 100) end
@@ -97,13 +109,21 @@ local wage = function(sum) return sum end              -- what they pay you goes
 -- A new day of theirs wants 40 minutes of play since the last one: a week in bed is not seven cars and seven rounds of offers.
 local LIVED = 2400
 local lived = tonumber(vh.store.get("lived", LIVED)) or LIVED
-if vh.every then vh.every(20000, function() if lived < LIVED and not vh.paused() then lived = lived + 20; vh.store.set("lived", lived) end end)
+local livedKept = lived                                -- what the store has: written once a minute and when the part stops, not every 20 s
+if vh.every then vh.every(20000, function()
+  if lived >= LIVED or vh.paused() then return end
+  lived = lived + 20
+  if math.abs(lived - livedKept) >= 60 or lived >= LIVED then livedKept = lived; vh.store.set("lived", lived) end
+end)
 else LIVED = 0 end                                     -- nothing to count play with (a stand-in without it): then the calendar alone
 
 -- ---------------------------------------------------------------------------------------------------- what the other parts say
+local receipts                                         -- receipts.lua: an older save gives the money back. Only a forged paper is kept outside it
 local papers, papersAt, policeAt = nil, -99999, -99999
 vh.on("economy", function(_, v) if type(v) == "table" and type(v.papers) == "table" then papers, papersAt = v.papers, vh.ticks() end end)
 vh.on("police_supremacy", function() policeAt = vh.ticks() end)
+local street = 0                                       -- the heaviest conviction in your register, 0 to 3: who has one is no police here
+vh.on("register", function(_, v) if type(v) == "table" then street = clamp(whole(v.worst), 0, 3) end end)
 local function hasEconomy() return vh.ticks() - papersAt < 10000 end
 local function hasPolice() return vh.ticks() - policeAt < 12000 end
 local spots, spotsAt, nextFind = {}, -99999, 0         -- real places from Map markers
@@ -118,22 +138,24 @@ end
 -- give: hands it over, true or false and why. needs: only while that part runs. why: what speaks against it now.
 local function guns(...)
   local list = {...}
-  return function()
+  return function(j)
     if not vh.has("give_weapon") then return false, "this needs a newer menu" end
+    -- Nobody here asks for a permit, so no answer is waited for. But whoever keeps the list of your guns hears where it came from.
+    for _, key in ipairs(list) do vh.emit("gun_buy", {key = key, name = j and BY_NAME(j.id) or "a gun", class = j and j.id or "gun", price = j and j.price or 0, from = ID}) end
     local got = 0
-    for _, key in ipairs(list) do if vh.give_weapon(me(), key) then got = got + 1 end end
+    for _, key in ipairs(list) do if vh.give_weapon(me(), key) then got = got + 1; vh.emit("gun_got", {key = key, from = ID, hot = math.random(3) == 1}) end end
     return got > 0, "the game did not take the gun"
   end
 end
 local POOL = {
-  {id = "pistol", name = "A pistol without papers", base = 450, heat = 12, about = "Clean, no number on it. It is in a lunch box.", give = guns(PISTOL)},
-  {id = "revolver", name = "An old revolver", base = 550, heat = 12, about = "Somebody's grandfather had it. Nobody asks for it any more.", give = guns(REVOLVER)},
-  {id = "shotgun", name = "A shotgun", base = 900, heat = 16, about = "In a guitar case. The case is not included.", give = guns(SHOTGUN)},
-  {id = "smg", name = "A submachine gun", base = 1300, heat = 20, about = "Small, loud, and it never belonged to you.", give = guns(SMG)},
-  {id = "rifle", name = "A rifle", base = 2200, heat = 24, about = "Fell off a lorry, they say. The lorry says nothing.", give = guns(RIFLE)},
-  {id = "vest", name = "Body armour", base = 600, heat = 6, about = "A vest, worn once. Put on as soon as you have the bag.", needs = "row",
+  {id = "pistol", pic = PISTOL, name = "A pistol without papers", base = 450, heat = 12, about = "Clean, no number on it. It is in a lunch box.", give = guns(PISTOL)},
+  {id = "revolver", pic = REVOLVER, name = "An old revolver", base = 550, heat = 12, about = "Somebody's grandfather had it. Nobody asks for it any more.", give = guns(REVOLVER)},
+  {id = "shotgun", pic = SHOTGUN, name = "A shotgun", base = 900, heat = 16, about = "In a guitar case. The case is not included.", give = guns(SHOTGUN)},
+  {id = "smg", pic = SMG, name = "A submachine gun", base = 1300, heat = 20, about = "Small, loud, and it never belonged to you.", give = guns(SMG)},
+  {id = "rifle", pic = RIFLE, name = "A rifle", base = 2200, heat = 24, about = "Fell off a lorry, they say. The lorry says nothing.", give = guns(RIFLE)},
+  {id = "vest", pic = "good_vest", name = "Body armour", base = 600, heat = 6, about = "A vest, worn once. Put on as soon as you have the bag.", needs = "row",
    give = function() return vh.row("Vitals", "Fill body armour now") end},      -- the menu's row, confirmed in the game on 2026-12-17
-  {id = "aid", name = "A first-aid bag", base = 140, heat = 2, about = "Three Gauze and two Painkillers, no questions, no waiting room.", needs = "item",
+  {id = "aid", pic = 0xD2801C3F, name = "A first-aid bag", base = 140, heat = 2, about = "Three Gauze and two Painkillers, no questions, no waiting room.", needs = "item",
    give = function()
      local ok, why = vh.give_item(GAUZE, 3)
      if ok then vh.after(2500, function() vh.give_item(PAINKILLERS, 2) end) end      -- the game books one after the other
@@ -154,6 +176,7 @@ local POOL = {
 }
 local SPECIAL = {id = "special", name = "For friends: a crate", base = 2600, heat = 20, about = "Not for everybody: a revolver, a shotgun and a rifle in one crate, for the price of one and a half.", give = guns(REVOLVER, SHOTGUN, RIFLE)}
 local BY = {special = SPECIAL}
+BY_NAME = function(id) return BY[id] and BY[id].name or "a gun" end
 for _, g in ipairs(POOL) do BY[g.id] = g end
 for id, text in pairs({pistol = "the pistol", revolver = "the revolver", shotgun = "the shotgun", smg = "the submachine gun", rifle = "the rifle", vest = "the vest", aid = "the bag", licence = "the licence", permit = "the permit", tip = "the envelope", special = "the crate"}) do BY[id].short = text end
 local function there_is(g)                             -- can it be had at all just now
@@ -173,7 +196,7 @@ local function plate(o)                                -- how the order is calle
   return name and tostring(name):gsub(" %b()$", ""):sub(1, 22) or WANTED[o.kind].name
 end
 local function price(g, seller, roll)
-  local trust = clamp(SELLERS[seller][2] + roll(-14, 14) + my.standing // 10, 30, 97)
+  local trust = clamp(SELLERS[seller][2] + roll(-14, 14) + my.standing // 10 + 4 * street, 30, 97)
   local cost = g.base * (0.65 + trust * 0.005) * roll(90, 110) / 100 * (1 - my.standing * 0.0025)
   return trust, math.max(20, math.floor(cost / 10 + 0.5) * 10)
 end
@@ -194,6 +217,8 @@ local function rollDay()                               -- all of the pool in the
     my.offers[#my.offers + 1] = {id = "special", seller = 4, trust = 97, price = cost}
   end
   local kind = roll(1, #WANTED)
+  if WANTED[my.next] then kind = my.next end           -- somebody told you yesterday
+  my.next = nil
   local models = WANTED[kind].models
   my.order = {kind = kind, model = roll(1, 100) <= 35 and models[roll(1, #models)] or nil, seller = roll(1, #SELLERS)}
   my.order.pay = math.floor(WANTED[kind].base * roll(85, 115) / 100 * (my.order.model and 1.3 or 1) * (1 + my.standing * 0.003) / 10) * 10
@@ -203,7 +228,7 @@ end
 local function today() return n("CLOCK::GET_CLOCK_DAY_OF_MONTH") or 0 end
 local function newDay(day)
   my.day, my.days, my.heat = day, my.days + 1, math.max(0, my.heat - COOL)
-  lived = 0
+  lived, livedKept = 0, 0
   vh.store.set("lived", 0)
   rollDay()
   save()
@@ -216,10 +241,11 @@ local function load(ped)
   local s = vh.store.get("who_" .. key, nil)
   s = type(s) == "table" and s or {}
   my = {standing = clamp(whole(s.standing), 0, 100), heat = clamp(whole(s.heat), 0, 100), day = tonumber(s.day), days = whole(s.days), salt = tonumber(s.salt) and whole(s.salt) or math.random(1, 9999) * 1000,
-        owed = math.max(0, whole(s.owed)), deals = whole(s.deals), cheated = whole(s.cheated), cars = whole(s.cars), sold = {}, offers = {}, msgs = {}, count = clamp(whole(s.count), 4, 6), people = {}, tollDay = tonumber(s.tollDay), fenceDay = tonumber(s.fenceDay), fenced = whole(s.fenced), untold = math.max(0, whole(s.untold)), loot = {}, lootIds = {}}
+        owed = math.max(0, whole(s.owed)), deals = whole(s.deals), cheated = whole(s.cheated), cars = whole(s.cars), sold = {}, offers = {}, msgs = {}, count = clamp(whole(s.count), 4, 6), people = {}, tollDay = tonumber(s.tollDay), fenceDay = tonumber(s.fenceDay), fenced = whole(s.fenced), next = WANTED[s.next] and s.next or nil, untold = math.max(0, whole(s.untold)), back = math.max(0, whole(s.back)), loot = {}, lootIds = {}}
   for i = 1, #SELLERS do
     local h = type(s.people) == "table" and s.people["s" .. i]
-    if type(h) == "table" then my.people["s" .. i] = {deals = math.max(0, whole(h.deals)), bad = math.max(0, whole(h.bad)), late = math.max(0, whole(h.late)), last = tonumber(h.last), look = type(h.look) == "string" and h.look or nil} end
+    if type(h) == "table" then my.people["s" .. i] = {deals = math.max(0, whole(h.deals)), bad = math.max(0, whole(h.bad)), late = math.max(0, whole(h.late)), last = tonumber(h.last), look = type(h.look) == "string" and h.look or nil,
+      warm = clamp(whole(h.warm), -8, 8), met = math.max(0, whole(h.met)), named = h.named == true or nil, mem = type(h.mem) == "string" and h.mem or nil, memDay = tonumber(h.memDay), sorry = tonumber(h.sorry)} end
   end
   for _, t in ipairs(type(s.loot) == "table" and s.loot or {}) do
     if type(t) == "table" and SELLERS[t.seller] and whole(t.value) > 0 then my.loot[#my.loot + 1] = {id = tostring(t.id), what = tostring(t.what), value = whole(t.value), seller = t.seller} end
@@ -238,6 +264,14 @@ local function load(ped)
   for _, m in ipairs(type(s.msgs) == "table" and s.msgs or {}) do
     if type(m) == "table" and #my.msgs < KEEP then my.msgs[#my.msgs + 1] = {from = tostring(m.from), text = tostring(m.text), at = tostring(m.at or ""), read = m.read == true} end
   end
+  local u = s.under
+  if type(u) == "table" and BY[u.id] then              -- this save was made while it was under way, or the game broke off: it never came
+    my.sold[u.id] = nil
+    if u.credit then if my.credit and my.credit.id == u.id then my.credit = nil end
+    else local sum = clamp(whole(u.price), 0, 20000); my.owed, my.back = my.owed + sum, my.back + sum end
+    log(tostring(u.id) .. ": was under way when this was saved, " .. (u.credit and "nothing is owed for it" or "the money comes back"))
+    save()
+  end
   if #my.offers == 0 or not my.order then my.day = today(); rollDay(); save() end
   sign()
 end
@@ -247,21 +281,23 @@ local function endJob()                                -- on every way out: noth
   local j = job
   if not j then return end
   job = nil
+  if my.under then my.under = nil; save() end
   if M then M.jobOver(j) end
   if j.mark then vh.marker_remove(j.mark) end
   if j.prompt then vh.note_close(j.prompt) end
   if j.thing then vh.release(j.thing) end
   if j.kind ~= "service" then vh.task_line("job"); vh.emit("guide_off", {from = ID}) end
 end
-local function callOff(text)                           -- not your fault: what you paid comes back
+local function callOff(text, waits)                    -- not your fault: what you paid comes back. waits: not now, you are in another body
   local j = job
   if not j then return end
   endJob()
   log(j.id .. ": called off, " .. text)
-  if j.price then my.sold[j.id] = nil; pay(j.price); vh.emit("untaxed", {amount = j.price, what = "money back"}) end
+  if j.price and waits then my.sold[j.id] = nil; my.owed, my.back = my.owed + j.price, (my.back or 0) + j.price      -- each of the two has a wallet of their own
+  elseif j.price then my.sold[j.id] = nil; pay(j.price); vh.emit("untaxed", {from = ID, amount = j.price, what = "money back: " .. BY[j.id].name, t = minute()}) end
   if j.credit then my.sold[j.id] = nil; M.over(j, "off"); text = text .. " · you owe nothing for it" end
   save()
-  say(text .. (j.price and " · your " .. money(j.price) .. " come back" or ""))
+  say(text .. (j.price and " · your " .. money(j.price) .. (waits and " wait for the one who paid" or " come back") or ""))
 end
 local function police(stars)                           -- the game gives the stars; Police Supremacy is told first that no witness is needed
   vh.emit("police_called", {})
@@ -285,6 +321,7 @@ local function outcome()                               -- the parcel is open, or
   end
   if j.cheat then
     endJob()
+    if j.taken then return save() end                  -- the street has it: the seller did nothing wrong
     my.cheated = my.cheated + 1
     if M then M.over(j, "cheat") end
     log(j.id .. ": cheated, trust was " .. j.trust)
@@ -292,12 +329,19 @@ local function outcome()                               -- the parcel is open, or
     return save()
   end
   local ok, why = true, nil
-  if not g.car then ok, why = g.give() end
+  if not g.car then ok, why = g.give(j)
+  elseif there(j.thing) then                           -- yours from here on, where it stands. Without papers: nobody asks to have it registered
+    local at = pos(j.thing)
+    vh.emit("car_bought", {from = ID, model = tostring(vh.model_name(vh.model_key(j.thing) or 0) or ""), name = g.name, sum = j.price or 0, trade = true, stolen = true, t = minute(),
+      at = {x = at.x, y = at.y, z = at.z, h = n("ENTITY::GET_ENTITY_HEADING", j.thing) or 0}})
+  end
   if not ok then return callOff("nothing came of it: " .. tostring(why)) end
   endJob()
   grow(4)
   my.deals = my.deals + 1
   if M then M.over(j, "good") end
+  local paper = ({licence = "car", permit = "gun"})[j.id]
+  if receipts and paper and j.price then receipts.bought("paper", j.price, g.name, {what = paper}) end
   log(j.id .. ": handed over")
   vh.note{kind = "receipt", title = "Backroom", text = g.name .. (type(why) == "string" and why ~= "" and g.id == "tip" and ": " .. why or "")}
   tell(seller, ({"Good to deal with you.", "All right? Then we never spoke.", "Tell nobody. Come back."})[math.random(3)])
@@ -316,7 +360,7 @@ local function spot(off)
     for i = 0, math.min(#spots, 6) - 1 do
       local s = spots[(at + i - 1) % #spots + 1]
       if type(s) == "table" and tonumber(s.x) and tonumber(s.y) then
-        local road, h = vh.road_near({x = s.x, y = s.y, z = here.z})
+        local road, h = vh.road_near({x = s.x, y = s.y, z = here.z}, 70)
         if road and flat(road, s) < 70 and flat(road, here) >= NEAR and flat(road, here) <= FAR then
           local p, a = beside(road, h)
           return p, a, tostring(s.name):sub(1, 40)
@@ -324,8 +368,8 @@ local function spot(off)
       end
     end
   end
-  for _ = 1, 12 do
-    local a, far = math.random() * 2 * math.pi, 300 + math.random() * 550
+  for i = 1, 24 do                                -- a road is known only up to about 420 m away: the second half looks there
+    local a, far = math.random() * 2 * math.pi, 300 + math.random() * (i <= 12 and 550 or 100)
     local road, h = vh.road_near({x = here.x + math.cos(a) * far, y = here.y + math.sin(a) * far, z = here.z})
     if road and flat(road, here) >= NEAR and flat(road, here) <= FAR then return beside(road, h) end
   end
@@ -336,11 +380,19 @@ local function markIt(j, name, colour)
   if j.mark and vh.has("marker_name") then vh.marker_name(j.mark, name) end
   vh.emit("guide_to", {name = name, x = j.at.x, y = j.at.y, z = j.at.z, from = ID})
 end
+local function moveTo(j, at, heading)                  -- the car stands a little further along: marker and way go with it
+  local far = flat(at, j.at) > 3
+  j.at, j.heading = {x = at.x, y = at.y, z = at.z}, heading
+  if not far then return end
+  if j.mark and vh.has("marker_move") then vh.marker_move(j.mark, j.at) end
+  vh.emit("guide_to", {name = "The car", x = at.x, y = at.y, z = at.z, from = ID})
+end
 local function notNow(alsoWanted)                      -- why nothing can be started now, or nil
   local p = me()
   if not my or not p then return "One moment" end
   if job then return "One thing at a time" end
   if n("ENTITY::IS_ENTITY_DEAD", p) then return "Not now" end
+  if custody then return "Not while you are locked up" end
   if mission() then return "Not during a mission" end
   local body = vh.model_name(vh.model_key(p) or 0)     -- the two of the story are player_... in the names list
   if type(body) == "string" and not body:lower():find("player") and not body:lower():find("lucia") and not body:lower():find("jason") then return "Not in somebody else's body" end
@@ -378,12 +430,14 @@ local function buy(o, how)                             -- how: "credit", "meet" 
   if how ~= "credit" then
     local ok, no = vh.cash_take(o.price)
     if not ok then return say("not paid: " .. tostring(no)) end
-    vh.emit("expense", {from = ID, what = g.name, sum = o.price})
+    vh.emit("expense", {from = ID, what = g.name, sum = o.price, kind = "dark", t = minute()})
   else M.lend(o) end
   job = {kind = g.service and "service" or "drop", id = o.id, seller = o.seller, trust = o.trust, price = how ~= "credit" and o.price or nil, credit = how == "credit" or nil, at = at, heading = heading, place = place,
          cheat = how ~= "credit" and cfg.cheats and math.random(100) > o.trust, trap = not g.service and math.random() * 100 < trapChance()}
   my.sold[o.id] = true
+  my.under = {id = o.id, price = job.price, credit = job.credit}      -- in the store until it is over: a crash or a load must not swallow what was paid
   my.heat = math.min(100, my.heat + g.heat)
+  save()
   local far = at and flat(at, pos(me())) or 0
   job.total = math.floor(g.service and SERVICE * 1000 or (120 + far * 0.4) * 10 * cfg.time)
   job.till, job.far = now + job.total, at and far or nil
@@ -439,6 +493,8 @@ local function sellCar(j)
   -- theirs now: nobody drives it any more. It is a car of the street, so the game clears it away by itself once you are gone.
   n("VEHICLE::SET_VEHICLE_ENGINE_ON", car, false, true, true)
   n("VEHICLE::SET_VEHICLE_DOORS_LOCKED", car, 2)
+  local buyer = j.q                                    -- they stay for a word
+  j.q = nil
   endJob()
   o.done = true
   grow(6)
@@ -447,10 +503,12 @@ local function sellCar(j)
   log(string.format("order: sold, state %.2f, %d paid", state, sum))
   earn(sum, "a car for them")
   vh.note{kind = "receipt", title = "Backroom", text = string.format("The car is theirs · %d %% of it in one piece", math.floor(state * 100)), amount = "+ " .. money(sum)}
-  tell(SELLERS[o.seller][1], state > 0.85 and "Beautiful. You have an eye for it." or state > 0.5 and "A few scratches. It will do." or "What did you do to it? Never mind.")
+  local word = state > 0.85 and "Beautiful. You have an eye for it." or state > 0.5 and "A few scratches. It will do." or "What did you do to it? Never mind."
+  if not (M and buyer and M.carSold(j, buyer, sum, word)) then tell(SELLERS[o.seller][1], word) end
 end
 local function hint(j, id, text) if j.said ~= id then j.said = id; say(text) end end      -- once, until something else is to say
 local function tickOrder(j, p, now)
+  if M then M.buyer(j, j.far or 1e9) end
   local car = carOf(p)
   if car then
     if car ~= j.inside then j.inside, j.since, j.checked = car, now, nil end
@@ -488,13 +546,37 @@ local function bring(j, model, make)                   -- something into the wor
     log(model .. (e and " is there" or " could not be made"))
   end)
 end
+local function room(j)                                 -- is there a free place for the car; else once more in three seconds
+  if j.asked or not free then return true end
+  local now, r = vh.ticks(), j.heading
+  if now < (j.look or 0) then return false end
+  local at, h, _, taken = free.near({x = j.at.x - math.cos(r) * CAR_OFF, y = j.at.y - math.sin(r) * CAR_OFF, z = j.at.z}, r, CAR_OFF, 40)
+  j.full = not at
+  if at then moveTo(j, at, h) return true end
+  j.look = now + 3000
+  if j.said ~= "full" then log(taken) end
+  hint(j, "full", "every place there is taken. They bring the car as soon as there is room")
+  return false
+end
+local function warned(j, d)                            -- somebody who likes you: that one is not theirs
+  if not (M and M.warn(j, d)) then return end
+  callOff("that one was from the police")
+  my.sold[j.id] = true
+  save()
+  return true
+end
 local function tickCar(j, p, d)
-  if d < 90 and not j.cheat then
+  if warned(j, d) then return end
+  if d < 90 and not j.cheat and room(j) then
     bring(j, FAST[(my.days + j.seller) % #FAST + 1], function(key)
       local e = vh.spawn_vehicle(key, {x = j.at.x, y = j.at.y, z = j.at.z + 0.5}, j.heading)
       if e then
         local h = j.heading
-        if stand then stand(e, {x = j.at.x - math.cos(h) * CAR_OFF, y = j.at.y - math.sin(h) * CAR_OFF, z = j.at.z}, h) else n("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", e, true, 0, false) end
+        if stand then stand(e, {x = j.at.x - math.cos(h) * CAR_OFF, y = j.at.y - math.sin(h) * CAR_OFF, z = j.at.z}, h, function(ok, crowded)
+          if not ok or job ~= j or j.thing ~= e or carOf(me()) == e then return end
+          if crowded then vh.delete(e); j.thing, j.asked, j.full, j.look = nil, nil, true, vh.ticks() + 3000      -- not on top of another one: once more
+          else moveTo(j, pos(e), h) end
+        end, free) else n("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", e, true, 0, false) end
         n("VEHICLE::SET_VEHICLE_DOORS_LOCKED", e, 1)
         n("VEHICLE::SET_VEHICLE_IS_STOLEN", e, true)
         log(string.format("car: heading asked %.2f, got %.2f, stolen %s", h, n("ENTITY::GET_ENTITY_HEADING", e) or -9, tostring(n("VEHICLE::IS_VEHICLE_STOLEN", e))))
@@ -509,6 +591,7 @@ local function tickCar(j, p, d)
   if carOf(p) == j.thing then outcome() end            -- you sit in it: vh.release leaves a car you sit in to you
 end
 local function tickParcel(j, p, d)
+  if warned(j, d) then return end
   if d < 60 then
     bring(j, "prop_am_bag_briefcase_01a", function(key)
       local e = vh.spawn_object(key, {x = j.at.x, y = j.at.y, z = j.at.z + 0.3})
@@ -530,6 +613,7 @@ local function tickParcel(j, p, d)
 end
 local function tooLate()
   local j = job
+  if j.full then return callOff("there was no room for the car") end      -- they never brought it
   endJob()
   log(j.id .. ": too late")
   if M then M.over(j, "late") end
@@ -545,7 +629,7 @@ local function drop()                                  -- by yourself: the money
   endJob()
   if j.price then grow(-1) end
   save()
-  say(j.price and "called off, they keep the money" or "called off")
+  say(j.price and "called off, they keep the money" or j.credit and "called off. You still owe the money" or "called off")
 end
 
 local nextTick, nextLine = 0, 0
@@ -569,7 +653,7 @@ vh.on_frame(function()
     load(p)
     local day = today()
     if my.day ~= day and lived >= LIVED then newDay(day) end
-    if M then M.debt() end
+    if M then M.debt(custody or mission()) end
     return settle(now)
   end
   local j = job
@@ -582,19 +666,29 @@ vh.on_frame(function()
   if j.kind == "order" then tickOrder(j, p, now) elseif BY[j.id].car then tickCar(j, p, d) else tickParcel(j, p, d) end
 end)
 vh.on("player_died", function() callOff("you are down") end)
-vh.on("player_spawned", function()                     -- after a death nothing runs any more; else another character, or a save was loaded
+vh.on("custody", function(_, v)
+  custody = type(v) == "table" and v.on == true
+  if custody and job and job.kind ~= "service" then callOff("they have locked you up") end
+end)
+vh.on("player_spawned", function(_, v)                 -- after a death nothing runs any more; else another character, or a save was loaded
   if not job then return end
   local ped = me()
-  local other = ped and string.format("%X", vh.model_key(ped) or 0) ~= who
-  if other then return callOff("you are somebody else now") end
+  local load = type(v) == "table" and v.why == "load"  -- the menu says it (since 2026-12-26). A save of the other character is a load as well, not a switch
+  local other = not load and ped and string.format("%X", vh.model_key(ped) or 0) ~= who
+  if other then return callOff("you are somebody else now", true) end      -- the money waits for the one who paid it
   log(job.id .. ": the game was loaded, its save says what you have")      -- paid back it could be there twice
   if job.credit then M.over(job, "off"); save() end    -- but nobody asks for the money of a parcel you never saw
   endJob()
 end)
-vh.on_stop(function()
+-- After a load the wallet and the store are those of that save, and it says itself what you have: nothing is paid back, said or written.
+local function ended(why)
+  if why == "load" or why == "undo" or why == "fresh" then return endJob() end
   callOff("switched off")
+  if M and M.fenceDone then M.fenceDone(true) end      -- something was handed to the fence a moment ago: paid now, or it would be gone for nothing
+  vh.store.set("lived", lived)
   save()
-end)
+end
+vh.on_stop(function(why) ended(why) end)
 
 -- ---------------------------------------------------------------------------------------------------- the page on the phone
 local function heatWord() return my.heat >= 60 and "they watch you" or my.heat >= 25 and "noticed" or "quiet" end
@@ -610,12 +704,17 @@ local text, common = nil, nil
 if vh.read_file then text, common = vh.read_file("more.lua"), vh.read_file("stage.lua") end
 if text and common then
   local S = compile(common, "=stage")()(vh, ID)
-  wage = S.wage
+  wage, minute = S.wage, S.minute
+  receipts = compile(vh.read_file("receipts.lua"), "=receipts")()(vh, ID, S, {
+    paper = {has = function(d) return papers == nil or papers[d.what == "car" and "forged" or "forged_gun"] == true end, undo = function(d) vh.emit("forged_found", {what = d.what}) end},
+  })
   local park = vh.read_file("stand.lua")
   stand = park and compile(park, "=stand")()(vh, S, log) or nil
+  local places = vh.has("nearby_vehicles") and vh.read_file("free.lua")
+  free = places and compile(places, "=free")()(vh, S) or nil
   M = compile(text, "=more")()(vh, S, {SELLERS = SELLERS, BY = BY, my = function() return my end, job = function() return job end, cfg = function() return cfg or {} end,
     say = say, tell = tell, money = money, log = log, save = save, earn = earn, grow = grow, endJob = endJob, outcome = outcome, notNow = notNow, blocked = blocked, buy = buy, offer = offerOf, wanted = wanted, handover = handover,
-    onFoot = function() return n("PED::IS_PED_ON_FOOT", me()) end})
+    wanted_kinds = function() return #WANTED end, kindName = function(i) return WANTED[i] and WANTED[i].name or "a car" end, onFoot = function() return n("PED::IS_PED_ON_FOOT", me()) end})
 end
 local function view(path)
   local ped = me()
@@ -652,7 +751,7 @@ local function view(path)
     if not j then return {title = "Backroom", {kind = "text", text = "Nothing is running."}} end
     local p = {title = "Running", {kind = "head", text = jobName(j), right = leftText(j.till - vh.ticks()), sub = SELLERS[j.seller][1]},
       {kind = "text", text = j.kind == "service" and "They are at it. You will see." or "By the road, at the marker" .. (j.place and " · " .. j.place or "") .. (j.far and " · " .. distText(j.far) .. " from you" or "")}}
-    if j.kind ~= "service" then p[3] = {text = "Call it off", danger = true, confirm = j.price and "Call it off? Your " .. money(j.price) .. " stay with them." or "Call it off?", on = drop} end
+    if j.kind ~= "service" then p[3] = {text = "Call it off", danger = true, confirm = j.price and "Call it off? Your " .. money(j.price) .. " stay with them." or j.credit and "Call it off? You still owe the money." or "Call it off?", on = drop} end
     return p
   end
   if path == "messages" then
@@ -676,7 +775,7 @@ local function view(path)
   add({kind = "section", text = "Today"})
   for _, o in ipairs(shown()) do
     local sold = my.sold[o.id]
-    add({text = BY[o.id].name, sub = SELLERS[o.seller][1] .. " · trust " .. o.trust .. " %", right = sold and "gone" or money(o.price), tone = sold and "quiet" or o.id == "special" and "good" or nil, open = not sold and "offer:" .. o.id or nil})
+    add({text = BY[o.id].name, picture = BY[o.id].pic, sub = SELLERS[o.seller][1] .. " · trust " .. o.trust .. " %", right = sold and "gone" or money(o.price), tone = sold and "quiet" or o.id == "special" and "good" or nil, open = not sold and "offer:" .. o.id or nil})
   end
   add({kind = "section", text = "They are looking for"})
   add({text = plate(my.order), sub = SELLERS[my.order.seller][1] .. (my.order.done and "" or " · today only"), right = my.order.done and "done" or money(wage(my.order.pay)), tone = my.order.done and "quiet" or nil, open = not my.order.done and "order" or nil})
@@ -699,7 +798,7 @@ if M then
   page:action("Pay your debt", M.repay)
   page:help("Buying on credit costs 15 % more. A day later you pay, or it becomes more, twice.")
 end
-page:info("Everything is on your phone: take it out, press the key for the apps, open Backroom.")
+page:info("Everything is on your phone: press the key for the apps, open Backroom.")
 page:section("Without the phone")
 local pick = 1
 page:choice("Offer", {"1", "2", "3", "4", "5", "6", "7"}, pick, function(i) pick = i end)
@@ -722,7 +821,7 @@ cfg = page:settings({
   {id = "traps", label = "Police traps", default = true, help = "2 in 100 parcels at first, up to 40 in 100 when they watch you: one star, two at high heat."},
   {id = "time", label = "Time you have", min = 50, max = 300, step = 25, default = 100, unit = "%", help = "100 % is about four minutes for a near parcel, eight for a far one, and twelve for a car."},
   {id = "tell", label = "Notes when somebody writes", default = true},
-  {id = "meet", label = "Meetings in person", default = true, help = "In testing. From the third good deal, at night, 15 % cheaper. A trap shows by small signs, and you can turn back. Without experimental spawning nobody is to be seen, but the place works."},
+  {id = "meet", label = "Meetings in person", default = true, help = "In testing. From the first deal on somebody comes in person: by day for the full price, at night for less, 15 % from the third good deal. They remember how you treat them. A trap shows by small signs, and you can turn back. Without experimental spawning nobody is to be seen, but the place works."},
   {id = "gang", label = "The street wants its share", default = true, help = "Where a street has a bad name, somebody wants a tenth, once a day at most. Needs the part Street life."},
   {id = "loot", label = "They keep what others bring", default = true, help = "In testing. What a big job or your dog brings home goes here first: sold at once, or for more to a buyer by the road. Off, too much heat or no room: you are paid by somebody else, as before."},
   {id = "fence", label = "A fence for things in your bag", default = false, help = "In testing. Takes valuables and what you have twice, for 30 to 60 % of what it is worth, six things a day. Paid only when it has left the bag."},

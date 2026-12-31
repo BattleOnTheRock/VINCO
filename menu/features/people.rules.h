@@ -653,6 +653,7 @@ struct ThrowFacts {
     bool you = false, yourVehicle = false, story = false, player = false, guard = false;
     bool human = false, dead = false, inVehicle = false, falling = false;  // of a person
     bool sparedInside = false;  // of a vehicle: one of those above sits in it, or an animal
+    bool storyInside = false;   // and it is somebody of the story
     float metres = 0;
 };
 enum class Throw {
@@ -667,6 +668,19 @@ inline Throw howToThrow(const ThrowFacts& f) {
     if (!f.person || !f.human || f.dead || f.inVehicle) return Throw::no;
     if (f.falling) return Throw::push;
     return f.metres <= kKnockWithin ? Throw::knockDown : Throw::runAway;
+}
+// Why not, in a word for a mod (vh.throw). "": it may be thrown; "far": only so that they run away.
+inline const char* notThrownWord(const ThrowFacts& f) {
+    if (!f.there) return "gone";
+    if (f.you || f.yourVehicle) return "yours";
+    if (f.story || f.player) return "story";
+    if (f.guard) return "guard";
+    if (f.vehicle) return f.storyInside ? "story" : f.sparedInside ? "seated" : "";
+    if (!f.person) return "object";
+    if (!f.human) return "animal";
+    if (f.dead) return "dead";
+    if (f.inVehicle) return "seated";
+    return !f.falling && f.metres > kKnockWithin ? "far" : "";
 }
 
 struct Thrown {

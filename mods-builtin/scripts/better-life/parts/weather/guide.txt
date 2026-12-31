@@ -1,4 +1,5 @@
 title: Weather display
 The weather now and the time of day on screen.
+*In the air* tells what really falls and blows: light or heavy rain, a dry spell, wind, fog. *Coming next* tells how far the change is.
 On its page there is also *advice*: a jacket for rain, water for the heat, lights for the fog. A switch brings it to the screen.
 Everything about it is set on its own page.

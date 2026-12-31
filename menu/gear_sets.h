@@ -1,7 +1,8 @@
 // One line of VINCO_Sets.ini, a saved set of clothes and weapons:
-//   number | character model | item:pack:category ... | weapon keys ... | item:model ...      all but the first number in hex digits
+//   number | character model | item:pack:category ... | weapon keys ... | item:model ... | item:pack:category ...      all but the first number in hex digits
 // The last part says on whose look a piece was seen: the game knows a uniform's piece only while such a look is loaded. It may be missing
 // (sets up to 0.10.0 have none), and an entry in it that cannot be read is no reason to lose the set.
+// Behind it, only when it was saved with them: hair, make-up and tattoos. Versions without those pages read such a line as before.
 // No Windows, no game. Tested by tests/keywordstest.cpp.
 #pragma once
 #include <charconv>
@@ -25,6 +26,7 @@ struct Set {
     uint64_t model = 0;
     std::vector<Piece> clothes;
     std::vector<uint32_t> weapons;
+    std::vector<Piece> looks;  // hair, make-up and tattoos (features/salon.h)
 };
 // The whole text is one number of this base, nothing before or behind it.
 template <class Number> bool numberIn(std::string_view text, Number& out, int base) {
@@ -62,6 +64,12 @@ inline bool readSet(std::string_view line, int most, Set& out) {
             for (Piece& p : set.clothes)
                 if (p.item == item) p.from = from;
         }
+    if (field.size() > 5)
+        for (const std::string_view one : textcore::cells(field[5], ' ')) {
+            const auto id = textcore::cells(one, ':');
+            Piece p;
+            if (id.size() == 3 && numberIn(id[0], p.item, 16) && numberIn(id[1], p.pack, 16) && numberIn(id[2], p.category, 16)) set.looks.push_back(p);
+        }
     out = std::move(set);
     return true;
 }
@@ -76,6 +84,8 @@ inline std::string writeSet(const Set& s) {  // the line, without its end
     text += "|";
     for (const Piece& p : s.clothes)
         if (p.from) add("%08X:%016llX ", p.item, static_cast<unsigned long long>(p.from));
+    if (!s.looks.empty()) text += "|";
+    for (const Piece& p : s.looks) add("%08X:%08X:%08X ", p.item, p.pack, p.category);
     return text;
 }
 }  // namespace vhgear

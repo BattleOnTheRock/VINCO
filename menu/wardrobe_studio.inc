@@ -18,6 +18,10 @@
 //           character you play (the game's own list) as a grid of 3 x 4 pictures. TRY ON puts the piece on with the
 //           dresser's single-piece way (nothing is added to the save, the game puts the saved outfit back after a load).
 //
+// At a place of the game (vstudio::atPlace(), 2026-12-27): the same screen beside the wardrobe of a clothes shop. In the place of the chips to
+// the other studios stand MY CLOTHES and ALL CLOTHES: what the game counts as yours, or the whole catalogue. Nothing is added to what you
+// own. BACK TO WHAT I WORE puts on what you came in with, and what you wear when you leave stays on.
+//
 // Embedding (the character editor's first tab): drawEmbedded / inputEmbedded draw and drive the same three columns
 // inside a rectangle of the host, without a top bar or footer and without a camera of their own; see "embedding" below.
 // Untested in game on the day it was written (dressing itself works the Uniforms page's way). No row, page or saved setting is replaced.
@@ -38,6 +42,15 @@ using studioview::View;
 const View kView[kPlaces] = {studioview::viewOf(0.62f, 0.80f), studioview::viewOf(0.68f, 0.60f), studioview::viewOf(0.28f, 1.00f), studioview::viewOf(0.22f, 1.20f),
                              studioview::viewOf(-0.48f, 1.20f), studioview::viewOf(-0.85f, 0.70f, studioview::kLens, studioview::kRiseFeet), studioview::viewOf(0.10f, 1.10f)};
 const View kWhole = studioview::viewOf(-0.05f, 2.20f);
+// The pages "Hair" and "Tattoos" behind the seven places: wardrobe_salon.inc. Closed until they were seen in the game.
+// Behind them "Street clothes": wardrobe_street.inc, closed for the same reason.
+int salonPages() { return vinco::salon::allowed() ? 2 : 0; }
+int pages() { return kPlaces + salonPages() + (vinco::street::allowed() ? 1 : 0); }
+bool streetPage();
+bool streetClick(int arg), streetInput(int wheel);
+bool salonBack(), salonClick(int arg), salonInput(int wheel);
+void salonTick(), streetTick();
+View salonView(), streetView();
 // Which catalogue categories belong to a place (clothes_words.h).
 int placeOfCategory(const std::string& c) {
     static const std::pair<const char*, int> map[] = {
@@ -55,6 +68,7 @@ bool g_open = false, g_live = false, g_camOn = false;
 enum { V_WHOLE, V_FOLLOW, V_FREE };
 int g_view = V_WHOLE;               // LIVE: whole body, follow the place, free turn
 int g_place = 2, g_catSel = 0, g_sel = 0, g_first = 0, g_cam = -1;
+bool streetPage() { return vinco::street::allowed() && g_place == pages() - 1; }
 float g_turn = 0.f;                 // degrees around the character, 0 = in front
 View g_is = kWhole;                 // the view the camera has now (it glides to the wanted one)
 View g_free = kWhole;               // free turn: the view you made
@@ -106,6 +120,14 @@ ULONGLONG g_holdSince = 0;          // NUM 0 held: back to the own look after kH
 bool g_holdDone = false;
 constexpr ULONGLONG kHoldMs = 700;
 const char* const kHowTo = "Pick a place, then a piece. NUM 5 or a second click tries it on.";
+// At a place.
+bool g_mine = false;                          // only what is yours
+std::unordered_map<uint32_t, bool> g_owned;   // what the game was asked about, piece by piece
+std::vector<uint32_t> g_ownAsk;               // still to be asked, the open place's pieces last: they are taken from the end
+unsigned g_ownRev = 0, g_builtOwn = 0;
+std::vector<dresser::Piece> g_entry;          // what you wore when you came
+bool g_entryKnown = false;
+bool mineOnly() { return g_mine && vstudio::atPlace(); }
 std::string g_status = kHowTo;
 int g_statusFor = -1;  // the catalogue index a message without a name speaks of: gone when another piece is chosen
 bool g_statusBusy = false;
@@ -150,7 +172,7 @@ void build() {
         if (!vhclothes::isFor(x.who, who)) continue;
         auto p = placeOf.find(x.category);
         if (p == placeOf.end()) p = placeOf.emplace(x.category, placeOfCategory(x.category)).first;
-        if (p->second != g_place) continue;
+        if (p->second != g_place || (mineOnly() && !g_owned[x.hash])) continue;
         auto c = std::find_if(g_cats.begin(), g_cats.end(), [&](const Cat& k) { return k.name == x.category; });
         if (c == g_cats.end()) c = g_cats.insert(g_cats.end(), Cat{x.category, 0, 0});
         const bool m = matches(x);
@@ -168,7 +190,7 @@ void build() {
     if (n)
         for (size_t i = 0; i < g_clothes.size(); ++i) {
             const auto& x = g_clothes[i];
-            if (x.category == g_cats[static_cast<size_t>(g_catSel)].name && vhclothes::isFor(x.who, who) && matches(x)) g_items.push_back(static_cast<int>(i)), g_itemHash.push_back(x.hash);
+            if (x.category == g_cats[static_cast<size_t>(g_catSel)].name && vhclothes::isFor(x.who, who) && matches(x) && (!mineOnly() || g_owned[x.hash])) g_items.push_back(static_cast<int>(i)), g_itemHash.push_back(x.hash);
         }
     const gridpick::Pick pick = gridpick::again({g_sel, g_first, true}, wasPiece, g_itemHash, kCols, kRowsShown);  // the same piece, wherever it stands now
     g_sel = pick.at, g_first = pick.first;
@@ -176,11 +198,11 @@ void build() {
         if (saidOfIt && pick.kept) g_statusFor = g_items[static_cast<size_t>(g_sel)];
         else say(kHowTo);
     }
-    g_builtPlace = g_place, g_builtCat = g_catSel, g_builtMale = g_male ? 1 : 0, g_builtRev = rev, g_builtMade = g_clothesMade;
+    g_builtPlace = g_place, g_builtCat = g_catSel, g_builtMale = g_male ? 1 : 0, g_builtRev = rev, g_builtMade = g_clothesMade, g_builtOwn = g_ownRev;
     g_variantsFor = -1;
 }
 void ensureBuilt() {
-    if (g_builtPlace != g_place || g_builtCat != g_catSel || g_builtRev != g_searchRev.load() || g_builtMade != g_clothesMade ||
+    if (g_builtPlace != g_place || g_builtCat != g_catSel || g_builtRev != g_searchRev.load() || g_builtMade != g_clothesMade || g_builtOwn != g_ownRev ||
         g_builtMale != (g_male ? 1 : 0))
         build();
 }
@@ -192,7 +214,7 @@ void showSelection() {  // the grid follows the chosen piece
     g_first = std::clamp(g_first, 0, std::max(0, gridRows() - kRowsShown));
 }
 void setPlace(int p) {
-    g_place = (p + kPlaces) % kPlaces;
+    g_place = (p + pages()) % pages();
     g_catSel = g_sel = g_first = 0;
     g_builtPlace = -1;
 }
@@ -212,7 +234,7 @@ const std::vector<int>& variants() {
     const ClothingItem& c = g_clothes[static_cast<size_t>(sel)];
     for (size_t i = 0; i < g_clothes.size(); ++i) {
         const ClothingItem& x = g_clothes[i];
-        if (x.base == c.base && x.category == c.category && x.who == c.who) g_variants.push_back(static_cast<int>(i));
+        if (x.base == c.base && x.category == c.category && x.who == c.who && (!mineOnly() || g_owned[x.hash])) g_variants.push_back(static_cast<int>(i));
     }
     return g_variants;
 }
@@ -268,6 +290,11 @@ void refreshWorn() {
         for (const dresser::Ours& o : dresser::ours()) g_parts.push_back(dresser::pieceOf(o.goods, 0, joaat("tshirts")));
     }
     g_readable = read;
+    if (read && vstudio::atPlace() && !g_entryKnown) {
+        g_entry = g_parts, g_entryKnown = true;
+        for (const dresser::Piece& x : g_entry) g_owned[x.goods] = true;  // you came in with it: yours, whatever its count says
+        ++g_ownRev;
+    }
     for (Slot& s : g_slot) s = Slot{};
     g_on.clear();
     auto put = [&](uint32_t item, const std::string& known) {
@@ -332,9 +359,10 @@ void backToOwn() {
     const Ped p = me();
     if (!p.valid()) return say("No player character right now.");
     if (dresser::busy()) return say("Still busy with the last piece: a moment.", true);
+    if (salonBack() && !changed()) return;  // hair and tattoos go back by themselves, before the clothes
     if (!dresser::ready()) return say("Back to own look needs game build 1.0.2.1. Your saved outfits are at any wardrobe.");  // trying on too: nothing is on
     const ULONGLONG now = GetTickCount64();
-    if (!changed() && now >= g_ownAgainUntil) {
+    if (!changed() && !vhlook::offered() && now >= g_ownAgainUntil) {
         g_ownAgainUntil = now + 6000;
         return say(dresser::ownClothes(static_cast<uint64_t>(ENTITY::GET_ENTITY_MODEL(p)))
                        ? "Nothing of the menu is on. Once more: the clothes from before your last change."
@@ -350,10 +378,67 @@ void backToOwn() {
         g_pending = {2, 0, {}, 0};
         say("Back to your own look: loading ...", true);
     } else {
+        ::vhfault::guard(::vhfault::Guard::ownLook);
         say(off ? "The pieces tried on are off. Your own look could not be put back right now."
                 : "Your own look could not be put back right now. Try again in a moment.");
     }
     g_nextRead = now + 400;
+}
+// At a place: what you came in with goes on again, whatever was tried on since. Without a reading of it the usual way back.
+void forgetTried() {  // what you came in with goes on again: the pieces tried on since are no longer kept on you
+    const auto came = [](uint32_t item) { return std::any_of(g_entry.begin(), g_entry.end(), [item](const dresser::Piece& x) { return x.goods == item; }); };
+    const std::vector<dresser::Ours> tried = dresser::ours();
+    for (const dresser::Ours& o : tried) if (!came(o.goods)) dresser::forget(o.goods);
+    g_dirty = false;
+}
+void backToEntry() {
+    const Ped p = me();
+    if (!p.valid()) return say("No player character right now.");
+    if (dresser::busy()) return say("Still busy with the last piece: a moment.", true);
+    if (!g_entryKnown || g_entry.empty()) return backToOwn();
+    refreshWorn();
+    if (g_readable && g_parts.size() == g_entry.size() &&
+        std::all_of(g_entry.begin(), g_entry.end(), [](const dresser::Piece& x) { return isOn(x.goods); }))
+        return say("You wear what you came in with.");
+    const vinco::Answer a = dresser::wearSet(g_entry, vhlang::tr("what you came in with"));
+    if (a.outcome != vinco::Outcome::waiting) return say("What you came in with could not be put back right now. Try again in a moment.");
+    g_pending = {4, 0, {}, 0};
+    say("Back to what you came in with: loading ...", true);
+    logLine(("VINCO: wardrobe studio: back to what was worn on the way in, " + std::to_string(g_entry.size()) + " pieces").c_str());
+    g_nextRead = GetTickCount64() + 900;
+}
+void goBack() { vstudio::atPlace() ? backToEntry() : backToOwn(); }
+void setMine(bool on) {
+    if (!vstudio::atPlace() || on == g_mine) return;
+    g_mine = on, g_catSel = g_sel = g_first = 0, g_builtPlace = -1;
+    say(on ? "Your own clothes." : "All clothes of the catalogue. What is not yours is only tried on: the game takes it off after a load.");
+}
+int g_askMade = -1;  // the catalogue the questions were made for
+void askOwned() {  // a few pieces a tick: what the game counts as yours
+    if (!vstudio::atPlace()) return;
+    if (g_askMade != static_cast<int>(g_clothesMade)) {  // a new visit, or the catalogue was made anew
+        g_askMade = static_cast<int>(g_clothesMade);
+        g_ownAsk.clear();
+        const char* who = male() ? "Jason" : "Lucia";
+        std::vector<uint32_t> first;
+        for (const auto& x : g_clothes)
+            if (const int p = vhclothes::isFor(x.who, who) ? placeOfCategory(x.category) : -1; p >= 0 && !g_owned.count(x.hash)) (p == g_place ? first : g_ownAsk).push_back(x.hash);
+        g_ownAsk.insert(g_ownAsk.end(), first.begin(), first.end());
+    }
+    if (g_ownAsk.empty()) return;
+    for (int i = 0; i < 40 && !g_ownAsk.empty(); ++i) {
+        const uint32_t item = g_ownAsk.back();
+        const int n = wardrobeCount(item);
+        if (n < 0) {
+            g_ownAsk.clear();
+            logLine("VINCO: wardrobe studio: what you own cannot be read: all clothes are shown");
+            if (g_mine) setMine(false), say("What you own cannot be read right now: all clothes are shown.");
+            return;
+        }
+        g_owned[item] = n > 0 || g_owned[item], g_ownAsk.pop_back();
+    }
+    static ULONGLONG next = 0;
+    if (const ULONGLONG now = GetTickCount64(); g_ownAsk.empty() || now >= next) next = now + 400, ++g_ownRev;
 }
 void setWear(int i) {
     if (i < 0 || i >= kSetRows || !g_setFull[i]) return;
@@ -410,13 +495,19 @@ void resolvePending() {
         return say(on == all ? std::string("Your own clothes are back on.")
                              : "Your own clothes: " + std::to_string(on) + " of " + std::to_string(all) + " pieces are back on.");
     }
+    if (was.kind == 4) {
+        forgetTried();
+        const auto on = std::count_if(g_entry.begin(), g_entry.end(), [](const dresser::Piece& x) { return isOn(x.goods); });
+        return say(!g_readable || on == static_cast<std::ptrdiff_t>(g_entry.size()) ? std::string("You wear what you came in with.")
+                                                                                    : "What you came in with: " + std::to_string(on) + " of " + std::to_string(g_entry.size()) + " pieces are back on.");
+    }
     if (was.kind == 3) say("Set " + std::to_string(was.item) + ": done. The log lists the pieces.");
 }
 
 // ---------------------------------------------------------------------------------------------------- live camera
 struct Lay { Rect left, right, mid, bar; };  // the three columns and the bar of the chosen piece
 extern Lay g_lay;                            // as drawn last
-View wantedView() { return g_view == V_FREE ? g_free : g_view == V_FOLLOW ? kView[g_place] : kWhole; }
+View wantedView() { return g_view == V_FREE ? g_free : g_view == V_FOLLOW ? (g_place < kPlaces ? kView[g_place] : streetPage() ? streetView() : salonView()) : kWhole; }
 // Puts a script camera in front of the character as the view chips say. The camera is the caller's: the studio's own
 // (camStart) or the host's when the wardrobe is embedded. The views were made for a whole screen; here they are fitted
 // into the free part between the columns and above the bar: a wider lens instead of more distance (walls), and the
@@ -480,10 +571,10 @@ bool shown() { return ::g_open && GetTickCount64() - g_drawnAt < 400; }  // the 
 void tick() {
     static studioview::Steps steps;
     g_dt = steps.next();
-    const bool want = g_open && g_live && g_labsEnabled && ::g_open;  // the studio's own camera: never while the wardrobe is embedded
+    const bool want = g_open && g_live && vstudio::liveMay() && ::g_open;  // the studio's own camera: never while the wardrobe is embedded
     if (!want) {
         if (g_camOn) camStop();
-        if (!g_labsEnabled) g_live = false;  // Labs switched off: pictures
+        if (!vstudio::liveMay()) g_live = false;  // Labs switched off: pictures
         if (!::g_open) g_open = false;
     } else if (camStart()) camAim();
     else g_live = false;
@@ -492,6 +583,8 @@ void tick() {
         g_holdSince = 0;
         return;
     }
+    salonTick(), streetTick();
+    askOwned();
     const ULONGLONG now = GetTickCount64();
     if (g_pending.kind && !dresser::busy()) {
         if (!g_pending.due) g_pending.due = now + 500;
@@ -505,7 +598,7 @@ void tick() {
 
 // ---------------------------------------------------------------------------------------------------- drawing
 // H_CLOSE and H_VEHICLE are read by the shell (vehicle_studio.inc click).
-enum { H_CLOSE = 1, H_LIVE, H_PICTURES, H_WHOLE, H_VEHICLE, H_OWN, H_SEARCH, H_SEARCH_CLEAR, H_TRY, H_REPLACE, H_VIEW = 20, H_PLACE = 100,
+enum { H_CLOSE = 1, H_LIVE, H_PICTURES, H_WHOLE, H_VEHICLE, H_OWN, H_SEARCH, H_SEARCH_CLEAR, H_TRY, H_REPLACE, H_UNDO, H_MORE, H_MINE, H_ALL, H_VIEW = 20, H_PLACE = 100,
        H_OFF = 120, H_SET_WEAR = 140, H_SET_SAVE = 150, H_CAT = 200, H_DOT = 400, H_CARD = 1000 };
 constexpr int kBase = 100000;  // this screen's share of HIT_STUDIO (vehicle_studio.inc passes them on)
 constexpr float kBar = 64.f, kFootY = 1024.f, kPieceBarH = 106.f;
@@ -617,6 +710,9 @@ float holdShare() {  // NUM 0 held: how far towards "back to own look"
     return std::clamp(static_cast<float>(GetTickCount64() - g_holdSince) / static_cast<float>(kHoldMs), 0.f, 1.f);
 }
 
+void salonRow(const Rect& row, int page);
+void salonDraw(const Lay& l, const Embed& e);
+void streetRow(const Rect& row), streetDraw(const Lay& l, const Embed& e);
 // ---- left: wearing now, back to own look, sets
 void drawLeft(const Rect& r, const Embed& e) {
     using namespace vhhub;
@@ -639,12 +735,16 @@ void drawLeft(const Rect& r, const Embed& e) {
     vhui::kicker(e.placeKeys ? "Places  (NUM 7/9)" : "Places  (PAGE UP / DOWN)", x, y);
     y += 22;
     // What lies under the rows is fixed; the rows share the rest.
-    const auto hint = wrapped(g_canRead ? "Takes off what you tried on here and puts back the clothes you wore before."
+    const bool place = vstudio::atPlace();
+    const auto hint = wrapped(place && g_entryKnown ? "Puts back what you came in with. What you wear when you leave stays on."
+                              : g_canRead ? "Takes off what you tried on here and puts back the clothes you wore before."
                                         : "Takes off what you tried on here. The game then gives your character's standard look.",
                               w, 12.f, 3);
     const float below = 12 + 44 + 6 + static_cast<float>(hint.size()) * 16.f + 14 + 14 + 10 + kSetRows * 38.f - 4 + 16;
-    const float pitch = std::floor(std::clamp((r.y + r.h - below - y) / kPlaces, 46.f, 76.f)), rowH = pitch - 6;
+    const float pitch = std::floor(std::clamp((r.y + r.h - below - y) / pages(), 46.f, 76.f)), rowH = pitch - 6;
     const float th = std::floor(std::min(44.f, rowH - 12)), tw = std::floor(th * 16.f / 9.f);
+    for (int p = kPlaces; p < kPlaces + salonPages(); ++p) salonRow({x, y + p * pitch, w, rowH}, p - kPlaces);
+    if (vinco::street::allowed()) streetRow({x, y + (pages() - 1) * pitch, w, rowH});
     for (int p = 0; p < kPlaces; ++p) {
         const Rect row{x, y + p * pitch, w, rowH};
         const Slot& s = g_slot[p];
@@ -679,13 +779,13 @@ void drawLeft(const Rect& r, const Embed& e) {
             hitW(off, H_OFF + p);
         }
     }
-    y += kPlaces * pitch - 6 + 12;
+    y += pages() * pitch - 6 + 12;
     // Back to own look: the one loud button.
     const Rect own{x, y, w, 44};
     softR(own, kPinkBack, 8);
     if (const float share = holdShare(); share > 0.f) softR({own.x, own.y, std::max(16.f, own.w * share), own.h}, 0x7A3459FF, 8);
     softFrame(own, kPinkLine, 8);
-    TC(vhlang::Shown{"\xE2\x86\xB6   " + vhlang::tr(std::string("BACK TO OWN LOOK"))}, own.x + own.w / 2, own.y, own.h, 13.5f, kPink, 1);
+    TC(vhlang::Shown{"\xE2\x86\xB6   " + vhlang::tr(std::string(place ? "BACK TO WHAT I WORE" : "BACK TO OWN LOOK"))}, own.x + own.w / 2, own.y, own.h, 13.5f, kPink, 1);
     hitW(own, H_OWN);
     y += 44 + 6;
     for (size_t i = 0; i < hint.size(); ++i) T(hint[i], x, y + static_cast<float>(i) * 16.f, 12, vhui::kMuted);
@@ -747,7 +847,7 @@ void drawRight(const Rect& r) {
     TC(kPlaceName[g_place], x + 36, y, 26, 19, vhui::kText);
     const bool searching = g_placeMatch != g_placeTotal || !searchText().empty();
     TC(searching ? num(g_placeMatch) + " of " + num(g_placeTotal) + " pieces"
-                 : std::to_string(g_cats.size()) + (g_cats.size() == 1 ? " list" : " lists") + "  \xC2\xB7  " + num(g_placeTotal) + " pieces",
+                 : std::to_string(g_cats.size()) + (g_cats.size() == 1 ? " list" : " lists") + "  \xC2\xB7  " + num(g_placeTotal) + (g_placeTotal == 1 ? " piece" : " pieces"),
        x + w, y, 26, 12, vhui::kMuted, 2);
     y += 40;
     // Lists as chips with their counts, two lines; more lists than fit turn the pages of the chips.
@@ -840,7 +940,8 @@ void drawRight(const Rect& r) {
             hitW(card, H_CARD + i);
         }
     if (!n) {
-        const auto lines = wrapped(g_placeTotal ? (g_placeMatch ? "Nothing in this list for the search. The other lists have pieces."
+        const auto lines = wrapped(mineOnly() && !g_placeTotal ? (g_ownAsk.empty() ? "Nothing of yours for this place. ALL CLOTHES shows the whole catalogue." : "Looking through your clothes ...")
+                                   : g_placeTotal ? (g_placeMatch ? "Nothing in this list for the search. The other lists have pieces."
                                                                  : "No piece of this place matches the search.")
                                                  : g_clothes.empty() ? clothesWhy()
                                                                      : "No catalogue piece of this place for this character.",
@@ -874,7 +975,7 @@ void drawMiddle(const Lay& l, const Embed& e) {
         vhui::kicker("Picture of the chosen piece", m.x + 16, m.y + 18);
         const float left = m.x + 16 + wide(vhui::upper("Picture of the chosen piece"), 12.f) + 30;
         const std::string how = !g_open ? "TRY ON changes your character in the game at once."  // embedded: the host's view
-                                : g_labsEnabled ? "TRY ON changes your character in the game at once. LIVE shows it here."
+                                : vstudio::liveMay() ? "TRY ON changes your character in the game at once. LIVE shows it here."
                                                 : "TRY ON changes your character in the game at once. With Labs on, LIVE shows it here.";
         TC(fit(how, m.x + m.w - 16 - left, 12.5f), m.x + m.w - 16, m.y + 11, 26, 12.5f, vhui::kMuted, 2);
     } else {
@@ -978,9 +1079,12 @@ void drawMiddle(const Lay& l, const Embed& e) {
 void drawColumns(float x, float y, float w, float h, const Embed& e) {
     g_drawnAt = GetTickCount64();
     g_lay = layOf(x, y, w, h);
+    if (g_place >= pages()) setPlace(2);  // the pages behind the seven places were closed
     ensureBuilt();
     g_drawnMade = g_builtMade;
     g_thumbPages.BeginFrame();
+    if (streetPage()) return streetDraw(g_lay, e);
+    if (g_place >= kPlaces) return salonDraw(g_lay, e);
     drawMiddle(g_lay, e);
     drawLeft(g_lay.left, e);
     drawRight(g_lay.right);
@@ -995,7 +1099,8 @@ std::vector<std::pair<std::string, std::string>> footerHints(const Embed& e) {
     k.push_back({"NUM -", "Colour"});
     k.push_back({"NUM /", "Find"});
     if (e.live && e.viewChips) k.push_back({"Q / E", "Turn"});
-    if (e.holdBack) k.push_back({"NUM 0", "Hold: own look"});
+    if (e.holdBack) k.push_back({"NUM 0", vstudio::atPlace() ? "Hold: what I wore" : "Hold: own look"});
+    if (vstudio::atPlace()) k.push_back({"M", "My / all clothes"});
     return k;
 }
 
@@ -1012,7 +1117,7 @@ void draw() {
         R(0, kBar, hx + 1, kFootY - kBar, vhui::kBack);
         R(hr - 1, kBar, vhui::kRefW - hr + 1, kFootY - kBar, vhui::kBack);
         vinco::draw::fill({fx(hx), fy(kBar), fx(hr - hx), fy(kFootY - kBar)}, 0x00000006);
-    } else R(0, 0, vhui::kRefW, vhui::kRefH, vhui::kBack);
+    } else vhui::ground();
     hitRect({0, 0, vhui::kRefW, vhui::kRefH}, HIT_STUDIO, kBase);
     // Top bar.
     R(0, 0, vhui::kRefW, kBar, vhui::kTop);
@@ -1024,7 +1129,13 @@ void draw() {
     TC(std::string(g_male ? "Jason" : "Lucia") + "  \xC2\xB7  " + std::to_string(g_onCount) +
            (g_readable ? (g_onCount == 1 ? " piece on" : " pieces on") : (g_onCount == 1 ? " piece tried on" : " pieces tried on")),
        72 + wide("Wardrobe", 22.f) + 26, 0, kBar, 14, vhui::kMuted);
-    vstudio::studioTabs(1);
+    const bool place = vstudio::atPlace(), labs = vstudio::liveMay();
+    if (place) {  // whose clothes, where the menu has the chips to the other studios
+        const float wm = std::round(vhui::textW("MY CLOTHES", 12.5f, true) + 26.f), wa = std::round(vhui::textW("ALL CLOTHES", 12.5f, true) + 26.f);
+        const float left = std::round(vhui::kRefW / 2 - (wm + wa + 8.f) / 2);
+        vstudio::chipButton({left, 16, wm, 32}, "MY CLOTHES", g_mine, vhui::kMint, kBase + H_MINE);
+        vstudio::chipButton({left + wm + 8.f, 16, wa, 32}, "ALL CLOTHES", !g_mine, vhui::kMint, kBase + H_ALL);
+    } else vstudio::studioTabs(1);
     {  // from the right: ESC closes, own look, PICTURES | LIVE, IN TESTING
         float right = vhui::kRefW - 24;
         TC("closes", right, 0, kBar, 13, vhui::kMuted, 2);
@@ -1032,13 +1143,14 @@ void draw() {
         softR({right - 44, 19, 44, 26}, 0x222B38FF, 5);
         TC("ESC", right - 22, 19, 26, 12.5f, vhui::kSoft, 1);
         right -= 44 + 18;
-        const vhlang::Shown own{"\xE2\x86\xB6  " + vhlang::tr(std::string("OWN LOOK"))};
-        const float ow = wide("OWN LOOK", 12.5f) + 52;
+        const std::string back = place ? "WHAT I WORE" : "OWN LOOK";
+        const vhlang::Shown own{"\xE2\x86\xB6  " + vhlang::tr(back)};
+        const float ow = wide(back, 12.5f) + 52;
         softR({right - ow, 15, ow, 34}, vhui::kTrack, 8);
         TC(own, right - ow / 2, 15, 34, 12.5f, vhui::kText, 1);
         hitW({right - ow, 15, ow, 34}, H_OWN);
         right -= ow + 14;
-        const float liveW = wide("LIVE", 12.5f) + 26 + tagW("LAB") + 6, picW = wide("PICTURES", 12.5f) + 26;
+        const float liveW = wide("LIVE", 12.5f) + 26 + (place ? 0.f : tagW("LAB") + 6), picW = wide("PICTURES", 12.5f) + 26;
         const Rect seg{right - liveW - picW - 6, 15, liveW + picW + 6, 34};
         softR(seg, 0x0E1723FF, 8);
         softFrame(seg, vhui::kLine, 8);
@@ -1048,11 +1160,11 @@ void draw() {
         hitW(pic, H_PICTURES);
         if (g_live) softR(liv, alpha(vhui::kMint, 0x48), 6);
         // A Lab function: always marked; with Labs off a click says what it needs.
-        TC("LIVE", liv.x + 13, liv.y, 28, 12.5f, !g_labsEnabled ? vhui::kDimText : g_live ? vhui::kMint : vhui::kMuted);
-        tag(liv.x + liveW - tagW("LAB") - 6, liv.y + 4, "LAB", vhui::kAmber);
+        TC("LIVE", liv.x + 13, liv.y, 28, 12.5f, !labs ? vhui::kDimText : g_live ? vhui::kMint : vhui::kMuted);
+        if (!place) tag(liv.x + liveW - tagW("LAB") - 6, liv.y + 4, "LAB", vhui::kAmber);
         hitW(liv, H_LIVE);
         right = seg.x - 14;
-        tag(right - tagW("IN TESTING"), 22, "IN TESTING", vhui::kBlue);
+        if (!place) tag(right - tagW("IN TESTING"), 22, "IN TESTING", vhui::kBlue);
     }
     drawColumns(16, 80, 1888, 928, e);
     // Bottom bar: the keys.
@@ -1061,11 +1173,11 @@ void draw() {
     const float cy = kFootY + (vhui::kRefH - kFootY) / 2;
     float x = 24;
     for (const auto& k : footerHints(e)) x = keycap(x, cy, k.first, k.second);
-    if (g_labsEnabled) x = keycap(x, cy, "NUM *", g_live ? "Pictures" : "Live");
+    if (labs) x = keycap(x, cy, "NUM *", g_live ? "Pictures" : "Live");
     if (e.live) x = keycap(x, cy, "NUM +", "View");
-    x = keycap(x, cy, "ESC", "Back");
+    x = keycap(x, cy, "ESC", place ? "Leave" : "Back");
     const float mw = wide("Menu", 13.f);
-    if (x < vhui::kRefW - 24 - mw - 8 - 32 - 10) {
+    if (!place && x < vhui::kRefW - 24 - mw - 8 - 32 - 10) {
         T("Menu", vhui::kRefW - 24, cy - 9, 13, vhui::kMuted, 2);
         softR({vhui::kRefW - 24 - mw - 8 - 32, cy - 13, 32, 26}, 0x222B38FF, 5);
         TC("F4", vhui::kRefW - 24 - mw - 8 - 16, cy - 13, 26, 12.5f, vhui::kSoft, 1);
@@ -1124,6 +1236,23 @@ void open() {
     sig(vhsignals::kMenu, "wardrobe studio");
     testSeed();
 }
+// Called by the shell, which has set the place already (vstudio::siteBegin, siteEnd).
+void openAtPlace() {
+    g_mine = true, g_live = true;
+    g_entryKnown = false, g_entry.clear();
+    g_owned.clear(), g_ownAsk.clear();
+    open();
+    if (!g_clothesLoaded) loadClothing();
+    g_askMade = -1;
+    say(kHowTo);
+}
+void leavePlace() {
+    if (g_pending.kind == 4) forgetTried();
+    g_mine = false, g_builtPlace = -1;
+    g_owned.clear(), g_ownAsk.clear(), g_entry.clear(), g_entryKnown = false;
+    if (g_pending.kind == 4) g_pending = {};  // it goes on without the screen
+    say(kHowTo);
+}
 void close() {  // tick() gives the camera back
     g_open = false;
     g_searchOn = false;
@@ -1157,15 +1286,17 @@ void click(int arg) {
     if (arg <= 0) return;
     ensureBuilt();
     if (arg >= H_CAT && g_drawnMade != g_builtMade) return;  // a new list came since the last picture: that place is another piece now
+    if (arg == H_MINE || arg == H_ALL) return setMine(arg == H_MINE);
     if (arg == H_LIVE) {
-        if (!g_labsEnabled) return say("LIVE is a Lab function: SETTINGS > Labs > Experimental features first.");
+        if (!vstudio::liveMay()) return say("LIVE is a Lab function: SETTINGS > Labs > Experimental features first.");
         g_live = !g_live;
         return;
     }
     if (arg == H_PICTURES) { g_live = false; return; }
-    if (arg == H_OWN) return backToOwn();
+    if (arg == H_OWN) return goBack();
     if (arg == H_SEARCH) { g_searchOn = true; return; }
     if (arg == H_SEARCH_CLEAR) return clearSearch();
+    if (streetClick(arg) || salonClick(arg)) return;
     if (arg == H_TRY) return tryOn(g_sel);
     if (arg == H_REPLACE) {
         g_replaceUntil = GetTickCount64() < g_replaceUntil ? 0 : GetTickCount64() + 8000;
@@ -1199,7 +1330,7 @@ void holdBackKey() {
         g_holdSince = 0;
         return;
     }
-    if (!g_holdDone && now - g_holdSince >= kHoldMs) { g_holdDone = true; backToOwn(); }
+    if (!g_holdDone && now - g_holdSince >= kHoldMs) { g_holdDone = true; goBack(); }
     take(actBack);  // the key's repeat while it is held
 }
 // The keys and the mouse of the columns. The host's keys (tabs, back) are left alone unless the options say otherwise.
@@ -1214,6 +1345,7 @@ void inputColumns(const Embed& e) {
     }
     if (take(actGroupAfter)) setPlace(g_place + 1);
     if (take(actGroupBefore)) setPlace(g_place - 1);
+    if (streetInput(wheel) || salonInput(wheel)) return;
     if (take(actNextPart) && g_cats.size() > 1) setCat((g_catSel + 1) % static_cast<int>(g_cats.size()));
     ensureBuilt();
     const int n = static_cast<int>(g_items.size());
@@ -1263,10 +1395,16 @@ void inputColumns(const Embed& e) {
 }
 void input() {
     if (take(actLauncher)) {  // NUM *: pictures or live
-        if (g_labsEnabled) g_live = !g_live;
+        if (vstudio::liveMay()) g_live = !g_live;
         else say("LIVE is a Lab function: SETTINGS > Labs > Experimental features first.");
     }
     if (take(actPin) && g_live) setView((g_view + 1) % 3);  // NUM +: the next view
+    if (vstudio::atPlace()) {
+        static bool was = false;
+        const bool m = !g_searchOn.load() && keyDownRaw('M');
+        if (m && !was) setMine(!g_mine);
+        was = m;
+    }
     inputColumns(standalone());
 }
 

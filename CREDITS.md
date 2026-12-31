@@ -34,6 +34,7 @@ The code was written with the help of an AI coding assistant (Claude Code), by t
 | [Cookie Trainer](https://github.com/sn7d/Cookie-Trainer) | sn7d | Commands for people and bodyguards, the riot, the numbers of the game's controls and a good layout for them |
 | [MangoMenu](https://github.com/Lorkydey/MangoMenu) | Lorkydey | How models can be read from the player's own copy of the game and shown in 3D |
 | [DeepPockets](https://github.com/tv7/DeepPockets) | tv7 and the Deep Pockets contributors | Where the camera should stand for each part of the body when you try on clothes; with vicerpf: how the parts of a model lie in its file |
+| [vicerpf](https://github.com/0x000NULL/vicerpf) and [vicerpf-modloader](https://github.com/0x000NULL/vicerpf-modloader) | their author | How a file of the game, a model and a store of textures are built, and that the game takes single files from the disk into its own list |
 | [gta6master](https://github.com/oakboat/gta6master) | oakboat | Wallet and bank, who owns a vehicle, story calls |
 | [gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) | KillianG | Reading cash, bank and stash; where the map keeps the waypoint |
 | [LeonidaX](https://github.com/a0yark/LeonidaX) | a0yark | How a vehicle becomes the player's own; vehicle trackers |
@@ -102,6 +103,7 @@ These mods, games and talks gave an idea. Nothing else was taken from them.
 | Stress, looks, witnesses | Dark Future for Cyberpunk 2077; Kingdom Come: Deliverance II; GTA VI Realism, Crime and Police Rebalance |
 | The widget *Story meters* | HUD Meters |
 | Leaving the game from the menu | Vice Patch; VISE |
+| Mods made for other loaders: names, signatures and folders, so that their mods can run; no code taken | ViceHook 0.9, 0.16 and 0.18; VISE 0.8 and 0.9; Kerosene 0.13.5 and 0.14.0; Riptide 1.15 and 1.16 |
 | People say the line that fits the moment best | a talk by Valve at the Game Developers Conference 2012 |
 
 ## Pictures
@@ -110,7 +112,9 @@ The pictures in the libraries were made by others:
 
 - **clothes:** viced.gg (WAN Interactive Network) and gtafits.com (Akrew)
 - **vehicles, people, animals, props and weapons:** six.mics.dev and gta6.house
-- **188 of the props:** VicePreviews by afkarxyz
+- **62 pictures of food, drinks and small things:** our own, drawn by `tools/draw_goods.py`
+- **many props, people without a picture until now, single vehicles and animals:** [gta6.gg](https://gta6.gg/models/) with [LeonidaPedia](https://leonidapedia.wiki/)
+- **184 of the props:** VicePreviews by afkarxyz
 
 Thank you for letting everybody see what they are about to choose! What holds for these pictures: [NOTICE.md](NOTICE.md#pictures-in-the-libraries).
 

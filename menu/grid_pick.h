@@ -27,4 +27,14 @@ inline Pick again(const Pick& was, uint32_t piece, const std::vector<uint32_t>& 
     now.first = std::clamp(now.first, 0, std::max(0, all - rows));
     return now;
 }
+
+// Where a thing stands now in a list of COUNT that may have been put together anew since its place was NOTED: the noted place while the
+// thing is still there, else the first place IS says yes to, else -1. For whoever kept a place and is about to act on it (spawn, name): a
+// newer list of the same length has another thing there.
+template <class Is> int placeNow(std::size_t count, int noted, Is&& is) {
+    if (noted >= 0 && static_cast<std::size_t>(noted) < count && is(static_cast<std::size_t>(noted))) return noted;
+    for (std::size_t at = 0; at < count; ++at)
+        if (is(at)) return static_cast<int>(at);
+    return -1;
+}
 }  // namespace gridpick

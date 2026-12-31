@@ -67,7 +67,11 @@ std::filesystem::path menuFile(const wchar_t* name) { return g_folder.path() / n
 std::string vkName(int vk) { return "key " + std::to_string(vk); }
 
 bool g_allowLibrarySpawn = false;
-void rememberSpawn(const Entity& e, std::string what, uint64_t key) { g_done.push_back(what + " " + std::to_string(e.a) + " " + std::to_string(key)); }
+std::vector<uint64_t> g_removed;
+bool removeEntity(const Entity& e) { return g_removed.push_back(e.a), true; }
+struct SpawnCheck { Entity e; std::string what; uint64_t key = 0; int at = 0; bool byMod = false; };
+std::vector<SpawnCheck> g_spawnChecks;
+void rememberSpawn(const Entity& e, std::string what, uint64_t key) { g_spawnChecks.push_back({e, what, key}), g_done.push_back(what + " " + std::to_string(e.a) + " " + std::to_string(key)); }
 std::map<uint64_t, std::pair<std::string, lh::ModelKind>> g_luaModelByKey;
 std::map<std::string, std::pair<uint64_t, lh::ModelKind>> g_luaModelByName;
 void luaReadModels() {
@@ -80,10 +84,13 @@ namespace vhpeds {
 bool g_hands = false;
 void otherTask(uint64_t, const uint64_t*, int) { g_done.push_back("other"); }
 void fleeFromCells(uint64_t, const uint64_t*, int) { g_done.push_back("flee"); }
+void boardsFromCells(uint64_t, const uint64_t*, int) { g_done.push_back("boards"); }
 bool handsFromCells(uint64_t, const uint64_t*, int) { return g_done.push_back("hands"), g_hands; }
 }  // namespace vhpeds
+bool g_mayNative = true;
+namespace vhsaves { bool nativeMay(uint64_t, const uint64_t*, int) { return g_mayNative; } }  // save_pages.inc
 ULONGLONG g_luaStillAt = 0, g_luaStillMs = 0;
-struct LuaMarker { int id; Entity on; uint32_t modifier = 0; Vector3 at{}; uint32_t icon = 0; };
+struct LuaMarker { int id; Entity on; uint32_t modifier = 0; Vector3 at{}; uint32_t icon = 0; bool own = false; };
 std::vector<LuaMarker> g_luaMarkers;
 constexpr uint64_t kSetBlipCoords = 0x1DC2B631B0098B0Aull, kBlipLabel = 0xDDBB343E2839E45Eull;
 namespace vhmodlib {
@@ -138,11 +145,16 @@ void natives() {
     lh::NativeAnswer a = vhlua::callNative(5, cells, 3);
     check("native: unknown to the game", a.end == lh::NativeEnd::missing && g_asked.empty());
     did("native: an unknown one tells nobody", "");
+    g_mayNative = false, g_answers[7] = [](const uint64_t*, uint64_t*) {};
+    a = vhlua::callNative(7, cells, 3);
+    g_mayNative = true;
+    check("native: the save protection says no: not called", a.end == lh::NativeEnd::kept && g_asked.empty());
+    did("native: and nobody hears of it", "");
 
     g_answers[6] = [](const uint64_t*, uint64_t* result) { for (uint64_t i = 0; i < 16; ++i) result[i] = 100 + i; };
     a = vhlua::callNative(6, cells, 3);
     check("native: the cells go as they are, four come back", a.end == lh::NativeEnd::done && a.cell[0] == 100 && a.cell[3] == 103 && !a.fault && g_asked.size() == 1 && g_asked[0].cells == Cells{11, 12, 13});
-    did("native: first the tasks of people", "other, flee, hands");
+    did("native: first the tasks of people", "other, flee, boards, hands");
 
     vhpeds::g_hands = true;
     a = vhlua::callNative(6, cells, 3);
@@ -209,6 +221,20 @@ void spawning() {
     check("spawn: a person", vhlua::create(8, lh::PED, {}, 0.5f).a == 908);
     check("spawn: a thing takes no heading", vhlua::create(9, lh::OBJECT, {}, 2.f).a == 909 && turned == -1.f);
     did("spawn: all of them are in the menu's list", "vehicle 907 7, ped 908 8, object 909 9");
+    std::string why;
+    Entity thing;
+    from = 0;
+    const uint32_t ticket = vhlua::askObject(9, {}, &why);
+    check("ask: a ticket, and nobody waited", ticket == 1 && from == 9 && step == 0);
+    check("ask: under way, then there, told once", vhlua::askedObject(1, &thing) == 1 && vhlua::askedObject(1, &thing) == 1 && vhlua::askedObject(1, &thing) == 2 && thing.a == 909 && vhlua::askedObject(1, &thing) == 3);
+    did("ask: it is in the menu's list, too", "object 909 9");
+    vhlua::askObject(9, {}, &why), vhlua::forgetObject(1);
+    for (int i = 0; i < 4; ++i) vhlua::tickAskedThings();
+    check("ask: nobody wants it any more: it goes when it comes", vhlua::g_askedThings.empty() && step == 3 && g_removed == std::vector<uint64_t>{909}, std::to_string(step));
+    did("ask: and it is in no list", "");
+    g_allowLibrarySpawn = false;
+    check("ask: switched off", !vhlua::askObject(9, {}, &why) && why == "off", why);
+    g_allowLibrarySpawn = true;
     check("spawn: refused by the game", !vhlua::create(0, lh::VEHICLE, {}, 0.f).valid());
     did("spawn: a refused one is not in the list", "");
 
@@ -394,9 +420,11 @@ std::string wholeGuide() {  // every step, and whether it waits for you
     }
     return all;
 }
-void guideCard() {
+void guideCard(int look) {
     using namespace vhguide;
     fresh();
+    vhpanels::g_look = look, g_lua.list.clear();
+    const auto check = [&](const std::string& what, bool ok, const std::string& detail = {}) { return vtest::check((look ? "look before, " : "small look, ") + what, ok, detail); };
     g_seenRead = true;
     lh::Mod& mod = cruiseMod();
     g_folder.put("cruise/guide.txt", "Look at OLD.\ndo key on: Press {on}: it holds.\n{faster} changes it, {free} and {other} not.\ndo key free: Press {free}\n");
@@ -497,7 +525,7 @@ int main() {
     markers();
     choices();
     guides();
-    guideCard();
+    guideCard(0), guideCard(1);
     guideFile();
     return vtest::finish("luagametest");
 }

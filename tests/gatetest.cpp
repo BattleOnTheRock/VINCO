@@ -16,6 +16,7 @@
 #include "../hook/keys.h"
 #include "../hook/natives.h"
 #include "../hook/scripts.h"
+#include "../hook/way_count.h"
 #include "support/check.h"
 
 using namespace vinco;
@@ -304,6 +305,38 @@ static void pauseCases() {
     }
 }
 
+// 2026-12-30: the game stood for 1.2 s, a script thread that calls in every 20th frame carried on, and kept the tick for 18 minutes.
+static void borrowedCases() {
+    for (const bool gone : {false, true}) {
+        Play p;
+        p.choose(7);
+        p.call(7);
+        g_time += 1200;
+        const bool took = p.call(41);
+        int ticks = 0, twice = 0;
+        for (int i = 0; i < 1000; ++i) {
+            p.next(40);
+            int here = 0;
+            if (i % 20 == 0) here += p.call(41);
+            here += p.call(gone ? 9 : 7);
+            here += p.call(gone ? 9 : 7);
+            ticks += here, twice += here > 1;
+        }
+        check(std::string("a rare one carried on in a pause: it does not keep the tick, ") + (gone ? "the old one is gone" : "the old one calls again"),
+              took && ticks > 930 && twice == 0 && p.gate.chosen() == (gone ? 9 : 7), number(ticks) + " ticks in 1000 frames, thread " + number(p.gate.chosen()));
+    }
+    {
+        Play p;
+        p.choose(7);
+        p.call(7);
+        g_time += 1200;
+        const bool took = p.call(3);
+        int ticks = 0;
+        for (int i = 0; i < 300; ++i) p.next(40), ticks += p.call(3), p.call(5) ;
+        check("... the one that carried on calls in every frame: it stays, and no tick is lost", took && ticks == 300 && p.gate.chosen() == 3, number(ticks));
+    }
+}
+
 static void jumpCases() {
     for (const int32_t step : {-5000, -1, -900, 500000}) {
         Play p;
@@ -466,11 +499,35 @@ static void counterCases() {
     g_game = nullptr;
 }
 
+static void wayCases() {  // hook/way_count.h
+    static vinco::WayCount w;
+    check("ways: nobody called: nothing", w.take(1000).calls == 0);
+    for (int f = 0; f < 100; ++f) {
+        w.came(f, 7, 1000 + f * 16), w.came(f, 7, 1000 + f * 16);
+        if (f % 4 == 0) w.came(f, 9, 1000 + f * 16);
+    }
+    auto s = w.take(1000 + 99 * 16 + 500);
+    check("ways: calls, frames, and the thread that comes in all of them", s.calls == 225 && s.frames == 100 && s.threads == 2 && s.best == 7 && s.bestFrames == 100, number(s.calls) + " in " + number(s.frames));
+    check("ways: the silence counts up to the report", s.silent == 500, number(static_cast<int>(s.silent)));
+    w.came(200, 0, 5000);
+    s = w.take(5000);
+    check("ways: from the beginning again; a call without a script thread counts, but for nobody", s.calls == 1 && s.frames == 1 && s.threads == 0 && s.bestFrames == 0);
+    for (int i = 1; i <= 80; ++i) w.came(300, i, 6000);
+    s = w.take(6000);
+    check("ways: more threads than there is room for", s.full && s.threads == vinco::WayCount::kMost && s.calls == 80);
+    std::vector<std::thread> all;
+    for (int t = 1; t <= 4; ++t) all.emplace_back([t] { for (int f = 0; f < 5000; ++f) w.came(f, t, 7000); });
+    for (auto& t : all) t.join();
+    s = w.take(7000);
+    check("ways: from four threads at once no call is lost", s.calls == 20000 && s.threads == 4 && s.bestFrames == 5000, number(s.calls));
+}
 int main() {
+    wayCases();
     choiceCases();
     lossCases();
     gapCases();
     pauseCases();
+    borrowedCases();
     jumpCases();
     twoThreadCases();
     playCases();
@@ -493,6 +550,7 @@ uint64_t gameSize() { return kGame; }
 bool knownBuild() { return false; }
 bool readMemory(const void* from, void* to, size_t bytes) { return std::memcpy(to, from, bytes), true; }
 NativeHandler handlerOf(uint64_t) { return nullptr; }
+const std::wstring& homeFolder() { static const std::wstring none; return none; }
 void bindOriginal(uint64_t, NativeHandler) {}
 uint32_t lockDepth() { return 0; }
 void giveLockBack(uint32_t, const char*) {}

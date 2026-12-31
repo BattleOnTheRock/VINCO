@@ -22,7 +22,7 @@ constexpr uint32_t kInk = 0xF2F5F8FF, kQuiet = 0xAEB6C2FF, kMintC = 0x7CF0B4FF, 
 constexpr float kFlW = 0.176f, kFlH = 0.112f, kAcW = 0.150f, kAcH = 0.0455f, kCaW = 0.150f, kCaH = 0.0480f, kCaRow = 0.0175f, kArW = 0.150f, kArRow = 0.0215f, kArPad = 0.0055f,
                 kClW = 0.116f, kClH = 0.0400f, kFiW = 0.150f, kFiRow = 0.0245f, kFiPad = 0.0045f;
 constexpr int kArMost = 6, kFiMost = 3;
-uint32_t trackColour() { return g_style.design == D_GAME_LIGHT ? 0xFFFFFF50 : 0xFFFFFF26; }  // wRect turns it dark in the light design
+uint32_t trackColour() { return pale() ? 0xFFFFFF50 : 0xFFFFFF26; }  // wRect turns it dark in the light design
 
 // ---- Small things all of them use ------------------------------------------------------------------------------------
 bool moreMayShow() { return !g_open && !g_widgetsHidden && !screen() && playing(); }
@@ -120,9 +120,9 @@ void horizon(float cx, float cy, float r, vhmore::Tilt t, bool sea) {
         for (int i = 0; i < points; ++i) p[i * 2] = xfX(cx) + xfL(r) * p[i * 2] * 9.f / 16.f, p[i * 2 + 1] = xfY(cy) + xfL(r) * p[i * 2 + 1];
         pPoly(p, points, a, b, xfX(cx), xfY(cy) - xfL(r), xfX(cx), xfY(cy) + xfL(r));
     };
-    const bool neon = pulse();
-    fill(circle, 40, neon ? 0x3A2C86F0 : 0x1F5C91F0, neon ? 0xA04FB8F0 : 0x5FA8D8F0);
-    if (n > 2) fill(ground, n, neon ? 0x2A1C4CFF : sea ? 0x176B86FF : 0x7A5B3CFF, neon ? 0x120C26FF : sea ? 0x0A3A4CFF : 0x3C2A1BFF);
+    const bool neon = pulse(), blue = modern();
+    fill(circle, 40, neon ? 0x3A2C86F0 : blue ? 0x123A5EF0 : 0x1F5C91F0, neon ? 0xA04FB8F0 : blue ? 0x3F8FB8F0 : 0x5FA8D8F0);
+    if (n > 2) fill(ground, n, neon ? 0x2A1C4CFF : sea ? 0x176B86FF : blue ? 0x5A4636FF : 0x7A5B3CFF, neon ? 0x120C26FF : sea ? 0x0A3A4CFF : blue ? 0x231A14FF : 0x3C2A1BFF);
     const float roll = t.roll * 0.01745329f, d = std::clamp(t.pitch / vhmore::kHorizonSpan, -1.f, 1.f) * 0.94f;
     const auto line = [&](float mid, float half, float thick, uint32_t c) {  // along the horizon: MID radii below the middle, HALF to each side
         const float nx = std::sin(roll), ny = std::cos(roll);
@@ -139,7 +139,7 @@ void horizon(float cx, float cy, float r, vhmore::Tilt t, bool sea) {
         if (std::fabs(at) < 0.72f) line(at, half, 0.011f, 0xFFFFFF90);
     }
     // the craft: two wings and a point, with a dark edge so that it stands out from both halves
-    const uint32_t own = neon ? kPulseOrange : 0xFFC45AFF;
+    const uint32_t own = neon ? kPulseOrange : blue ? 0xFFFFFFFF : 0xFFC45AFF;
     for (const bool edge : {true, false}) {
         const float g = edge ? 0.016f : 0.f;
         const uint32_t c = edge ? 0x00000090 : own;
@@ -149,13 +149,40 @@ void horizon(float cx, float cy, float r, vhmore::Tilt t, bool sea) {
         }
         unitShape({0.5f, 0.468f - g, 0.532f + g, 0.5f, 0.5f, 0.532f + g, 0.468f - g, 0.5f}, cx - r * 9.f / 16.f, cy - r, r * 2.f, c, true);
     }
-    wArc(cx, cy, r + 0.0008f, r - 0.0014f, 90.f, 360.f, g_style.design == D_GAME_LIGHT ? 0x2B2838B0 : neon ? 0xFFFFFF60 : 0x0E1118C0);
+    if (blue) wArc(cx, cy, r + 0.0010f, r - 0.0010f, 90.f, 360.f, fade(md::kAccent, 0.69f));
+    else wArc(cx, cy, r + 0.0008f, r - 0.0014f, 90.f, 360.f, pale() ? 0x2B2838B0 : neon ? 0xFFFFFF60 : 0x0E1118C0);
+}
+const char* flightSays(const FlightState& st, vhmore::Danger danger, bool shallow) {
+    if (danger == vhmore::Danger::pullUp) return "Pull up";
+    if (danger == vhmore::Danger::sinking) return "Sinking fast";
+    return shallow ? "Shallow water" : st.craft == vhmore::Craft::boat ? "Heading" : st.water ? "Above the water" : "Above the ground";
+}
+std::string flightBearing(float bearing) {
+    char b[24];
+    snprintf(b, sizeof b, "%03.0f\xC2\xB0 ", bearing >= 359.5f ? 0.f : bearing);
+    return std::string(b) + vhwords::point(vhmore::bearingName(bearing), [](const std::string& s) { return vhlang::tr(s); });
+}
+void modernFlight(float x, float y, float w, float h, const FlightState& st, vhmore::Tilt shown, vhmore::Danger danger, uint32_t warn, bool shallow, bool preview) {
+    const bool boat = st.craft == vhmore::Craft::boat, imperial = g_unit == 1;
+    md::Flight is;
+    is.label = words(flightSays(st, danger, shallow)), is.warn = warn, is.engine = st.engine, is.hull = st.hull, is.slots[0] = glideKey("Engine", W_FLIGHT), is.slots[1] = glideKey("Hull", W_FLIGHT);
+    if (boat) {
+        is.big = flightBearing(st.bearing), is.first = words("Depth") + "  " + vhmore::depthText(st.depth, imperial);
+        is.second = words(st.air ? "In the air" : st.wet ? "On the water" : "On land");
+    } else {
+        is.bearing = flightBearing(st.bearing), is.climb = vhmore::climbText(st.climb, imperial), is.way = st.climb > 0.4f ? 1 : st.climb < -0.4f ? -1 : 0;
+        is.big = vhmore::heightText(preview ? st.height : static_cast<float>(glide(glideKey("height", W_FLIGHT), st.height, 6.0, 0.4)), imperial);
+        is.climbTone = warn ? warn : is.way > 0 ? md::kGood : is.way < 0 ? md::kInfo : md::kQuiet;
+        is.first = words("Sea level") + "  " + vhmore::heightText(st.sea, imperial);
+        if (st.gear >= 0) is.second = words(st.gear == 0 ? "Gear down" : st.gear < 4 ? "Gear moving" : "Gear up"), is.secondTone = st.gear == 0 ? md::kGood : st.gear < 4 ? md::kWarn : 0;
+    }
+    md::flight(x, y, w, h, is, [&](float cx, float cy, float r) { horizon(cx, cy, r, shown, boat || st.water); });
 }
 void drawFlight(bool preview) {
     if (!preview && (!g_flightWidget || !moreMayShow())) return;
     if (!preview) {
-        const Vehicle v = wheelVehicle();  // who only rides along needs none of it
-        if (v.valid() && seated()) flightRead(v);
+        const Vehicle v = wheelNow();  // who only rides along needs none of it
+        if (v.valid() && seatedNow()) flightRead(v);
         else g_fl.craft = vhmore::Craft::none;
     }
     FlightState st = g_fl;
@@ -191,23 +218,19 @@ void drawFlight(bool preview) {
     flightBox(x, y, w, h);
     WidgetScale scaled(x, y, widgetScale(W_FLIGHT), W_FLIGHT);
     w = kFlW, h = kFlH;
+    if (modern()) return modernFlight(x, y, w, h, st, shown, danger, warn == kRedC ? md::kBad : warn ? md::kWarn : 0, shallow, preview);
     moreCard(x, y, w, h, tone);
     const float r = 0.0440f, cx = x + 0.0070f + r * 9.f / 16.f, cy = y + h / 2;
     horizon(cx, cy, r, shown, boat || st.water);
     const float tx = cx + r * 9.f / 16.f + 0.0085f, right = x + w - 0.0075f, room = right - tx;
-    char b[48];
-    snprintf(b, sizeof b, "%03.0f\xC2\xB0 ", st.bearing >= 359.5f ? 0.f : st.bearing);
-    const std::string bearing = std::string(b) + words(vhmore::bearingName(st.bearing));
-    const char* label = boat ? "Heading" : st.water ? "Above the water" : "Above the ground";
-    if (danger == vhmore::Danger::pullUp) label = "Pull up";
-    else if (danger == vhmore::Danger::sinking) label = "Sinking fast";
-    else if (shallow) label = "Shallow water";
-    wText(label, tx, y + 0.0060f, 0.0110f, warn ? warn : kQuiet, 0);
+    const std::string bearing = flightBearing(st.bearing);
+    const char* const label = flightSays(st, danger, shallow);
+    wBeside(label, tx, y + 0.0060f, 0.0110f, warn ? warn : kQuiet, 0, boat ? room : vhwords::roomBeside(room, bearing, 0.0110f));
     if (!boat) wPlain(bearing, right, y + 0.0060f, 0.0110f, kQuiet, 2);
     const float height = preview ? st.height : static_cast<float>(glide(glideKey("height", W_FLIGHT), st.height, 6.0, 0.4));
     wPlain(boat ? bearing : vhmore::heightText(height, imperial), tx, y + 0.0165f, 0.0250f, danger == vhmore::Danger::pullUp ? kRedC : kInk, 0);
     if (boat) {
-        wText("Depth", tx, y + 0.0460f, 0.0120f, kQuiet, 0);
+        wBeside("Depth", tx, y + 0.0460f, 0.0120f, kQuiet, 0, vhwords::roomBeside(room, vhmore::depthText(st.depth, imperial), 0.0135f));
         wPlain(vhmore::depthText(st.depth, imperial), right, y + 0.0450f, 0.0135f, shallow ? kAmberC : kInk, 2);
         wText(st.air ? "In the air" : st.wet ? "On the water" : "On land", tx, y + 0.0605f, 0.0105f, kQuiet, 0);
     } else {
@@ -217,16 +240,18 @@ void drawFlight(bool preview) {
         else if (down) unitShape({0.08f, 0.18f, 0.92f, 0.18f, 0.5f, 0.88f}, tx, y + 0.0470f, 0.0100f, c);
         else wRect(tx + 0.0006f, y + 0.0515f, 0.0045f, 0.0014f, c);
         wPlain(vhmore::climbText(st.climb, imperial), tx + 0.0080f, y + 0.0450f, 0.0130f, c, 0);
-        if (st.gear >= 0) wText(st.gear == 0 ? "Gear down" : st.gear < 4 ? "Gear moving" : "Gear up", right, y + 0.0460f, 0.0115f, st.gear == 0 ? kMintC : st.gear < 4 ? kAmberC : kQuiet, 2);
-        wPlain(words("Sea level") + "  " + vhmore::heightText(st.sea, imperial), tx, y + 0.0605f, 0.0105f, kQuiet, 0, room);
+        if (st.gear >= 0) wBeside(st.gear == 0 ? "Gear down" : st.gear < 4 ? "Gear moving" : "Gear up", right, y + 0.0460f, 0.0115f, st.gear == 0 ? kMintC : st.gear < 4 ? kAmberC : kQuiet, 2,
+                                 vhwords::roomBeside(room - 0.0080f, vhmore::climbText(st.climb, imperial), 0.0130f));
+        wPlain(vhwords::before(words("Sea level"), vhmore::heightText(st.sea, imperial), 0.0105f, room), tx, y + 0.0605f, 0.0105f, kQuiet, 0);
     }
     const float column = (room - 0.0060f) / 2;
     const struct { const char* name; float value; } bars[2] = {{"Engine", st.engine}, {"Hull", st.hull}};
     for (int i = 0; i < 2; ++i) {
         const float bx = tx + static_cast<float>(i) * (column + 0.0060f);
         const uint32_t c = bars[i].value < 0.15f ? kRedC : bars[i].value < 0.30f ? kAmberC : kMintC;
-        wText(bars[i].name, bx, y + 0.0790f, 0.0105f, kQuiet, 0);
-        wPlain(std::to_string(static_cast<int>(std::lround(bars[i].value * 100.f))) + " %", bx + column, y + 0.0790f, 0.0105f, bars[i].value < 0.30f ? c : kInk, 2);
+        const std::string share = std::to_string(static_cast<int>(std::lround(bars[i].value * 100.f))) + " %";
+        wBeside(bars[i].name, bx, y + 0.0790f, 0.0105f, kQuiet, 0, vhwords::roomBeside(column, share, 0.0105f));
+        wPlain(share, bx + column, y + 0.0790f, 0.0105f, bars[i].value < 0.30f ? c : kInk, 2);
         valueBar(glideKey(bars[i].name, W_FLIGHT), bx, y + 0.0955f, column, 0.0040f, bars[i].value, pulse() && c == kMintC ? kPulsePink : c, trackColour());
     }
 }
@@ -247,7 +272,7 @@ void actionRead() {
     const ULONGLONG now = GetTickCount64();
     if (now - at < 200) return;
     at = now;
-    const Ped p = me();
+    const Ped p = meNow();
     if (!p.valid()) return;
     static const bool hasAir = nativeExists(0x25E96F6F9C85BA19ull) != FALSE;
     vhmore::Body body;
@@ -259,8 +284,8 @@ void actionRead() {
         body.falling = PED::IS_PED_FALLING(p) != FALSE, body.freefall = PED::IS_PED_IN_PARACHUTE_FREE_FALL(p) != FALSE, body.chute = chute == 1 || chute == 2;
     }
     const Vector3 pos = ENTITY::GET_ENTITY_COORDS(p, FALSE);
-    const bool high = body.falling || body.freefall || body.chute;
-    g_ac.sink = -climb.feed(now, pos.z);
+    g_ac.sink = body.sink = -climb.feed(now, pos.z);
+    const bool high = body.drops() || body.freefall || body.chute;
     if (high) {
         const float up = ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(p, FALSE);
         g_ac.height = body.height = std::max(0.f, (std::isfinite(up) && up >= 0.f ? std::min(up, std::max(pos.z, 0.f)) : pos.z) - 1.f);
@@ -361,28 +386,35 @@ void drawAction(bool preview) {
     actionBox(x, y, w, h);
     WidgetScale scaled(x, y, widgetScale(W_ACTION), W_ACTION);
     w = kAcW, h = kAcH;
-    moreCard(x, y, w, h, tone);
+    if (!modern()) moreCard(x, y, w, h, tone);
     const float breathe = tone == kRedC && !preview && g_motion ? 0.70f + 0.30f * std::sin(static_cast<float>(GetTickCount64() % 900) / 900.f * 6.2831853f) : 1.f;
     const float in = 0.0075f, size = 0.0250f, tx = x + in + size * 9.f / 16.f + 0.0070f, right = x + w - in;
-    actionIcon(st.act, x + in, y + (h - size) / 2, size, fade(colour, breathe));
+    if (!modern()) actionIcon(st.act, x + in, y + (h - size) / 2, size, fade(colour, breathe));
     const bool imperial = g_unit == 1;
     const float share = dive ? st.air : level ? std::max(0.f, st.stamina) : std::clamp(st.height / std::max(st.top, 1.f), 0.f, 1.f);
     std::string value = std::to_string(static_cast<int>(std::lround(share * 100.f))) + " %";
     if (dive && st.endless) value = "\xE2\x88\x9E";
     else if (dive && st.seconds >= 0) value = std::to_string(st.seconds) + " s";
     else if (high) value = vhmore::heightText(st.height, imperial);
-    wText(dive ? "Air" : st.act == Act::swim ? "Swimming" : st.act == Act::climb ? "Climbing" : st.act == Act::chute ? "Parachute" : st.act == Act::freefall ? "Free fall" : "Falling", tx,
-          y + 0.0060f, 0.0130f, kInk, 0);
+    const char* const name = dive ? "Air" : st.act == Act::swim ? "Swimming" : st.act == Act::climb ? "Climbing" : st.act == Act::chute ? "Parachute" : st.act == Act::freefall ? "Free fall" : "Falling";
+    const long down = std::lround(std::max(0.f, st.sink) * unitPerMs());
+    if (modern()) {
+        md::Body is;
+        is.name = name, is.value = value, is.share = share, is.breathe = breathe, is.warn = tone ? md::named(tone) : 0, is.tone = dive ? kAirC : level ? md::kInfo : md::kAccent;
+        is.slot = glideKey(dive ? "air" : level ? "effort" : "drop", W_ACTION), is.loud = high;
+        is.below = dive && std::isfinite(st.depth) ? words("Under the surface") + "  " + vhmore::depthText(st.depth, imperial) : dive ? words("Under water") : level ? words("Stamina")
+                 : st.act == Act::freefall && soon ? words("Open your parachute") : words("Downwards") + "  " + std::to_string(down) + " " + words(unitName());
+        return md::body(x, y, w, h, is, [&](float sx, float sy, float s, uint32_t c) { actionIcon(st.act, sx, sy, s, c); });
+    }
+    wBeside(name, tx,
+          y + 0.0060f, 0.0130f, kInk, 0, vhwords::roomBeside(right - tx, value, 0.0165f));
     wPlain(value, right, y + 0.0035f, 0.0165f, tone ? fade(tone, breathe) : kInk, 2);
     valueBar(glideKey(dive ? "air" : level ? "effort" : "drop", W_ACTION), tx, y + 0.0245f, right - tx, 0.0042f, share, pulse() && !tone ? kPulsePink : colour, trackColour());
-    if (dive && std::isfinite(st.depth)) wPlain(words("Under the surface") + "  " + vhmore::depthText(st.depth, imperial), tx, y + 0.0310f, 0.0100f, kQuiet, 0, right - tx);
+    if (dive && std::isfinite(st.depth)) wPlain(vhwords::before(words("Under the surface"), vhmore::depthText(st.depth, imperial), 0.0100f, right - tx), tx, y + 0.0310f, 0.0100f, kQuiet, 0);
     else if (dive) wText("Under water", tx, y + 0.0310f, 0.0100f, kQuiet, 0);
     else if (level) wText("Stamina", tx, y + 0.0310f, 0.0100f, kQuiet, 0);
-    else if (st.act == Act::freefall && soon) wText("Open your parachute", tx, y + 0.0310f, 0.0100f, tone, 0);
-    else {
-        const long down = std::lround(std::max(0.f, st.sink) * unitPerMs());
-        wPlain(words("Downwards") + "  " + std::to_string(down) + " " + words(unitName()), tx, y + 0.0310f, 0.0100f, tone ? tone : kQuiet, 0, right - tx);
-    }
+    else if (st.act == Act::freefall && soon) wBeside("Open your parachute", tx, y + 0.0310f, 0.0100f, tone, 0, right - tx);
+    else wPlain(vhwords::before(words("Downwards"), std::to_string(down) + " " + words(unitName()), 0.0100f, right - tx), tx, y + 0.0310f, 0.0100f, tone ? tone : kQuiet, 0);
 }
 
 // ---- Cabin ------------------------------------------------------------------------------------------------------------
@@ -425,10 +457,10 @@ void cabinRead() {
     const ULONGLONG now = GetTickCount64();
     if (now - at < 500) return;
     at = now;
-    const Vehicle v = myVehicle();
+    const Vehicle v = carNow();
     CabinState is;
-    const Ped p = me();
-    is.in = v.valid() && p.valid() && seated();
+    const Ped p = meNow();
+    is.in = v.valid() && p.valid() && seatedNow();
     if (is.in) {
         is.seats = std::clamp(VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(v), 0, 63) + 1;
         for (int seat = -1; seat < is.seats - 1; ++seat) {
@@ -495,21 +527,28 @@ void drawCabin(bool preview) {
     const std::vector<vhmore::Seat> plan = vhmore::seatPlan(st.seats, st.bike);
     const float textX = x + in + (plan.empty() ? 0.f : planW + 0.0080f);
     if (!plan.empty()) {  // the body from above, the front at the top, and a round mark for every seat
-        const uint32_t body = g_style.design == D_GAME_LIGHT ? 0xFFFFFF38 : 0xFFFFFF1C;
+        const uint32_t body = pale() ? 0xFFFFFF38 : modern() ? 0x2EE6DC1E : 0xFFFFFF1C;
         if (st.bike) wRound(x + in + planW * 0.34f, planY, planW * 0.32f, planH, 0.0100f, styleColour(body));
         else {
             wRound(x + in, planY, planW, planH, 0.0105f, styleColour(body));
-            unitShape({0.16f, 0.17f, 0.30f, 0.10f, 0.70f, 0.10f, 0.84f, 0.17f, 0.78f, 0.21f, 0.22f, 0.21f}, x + in + planW / 2 - planH * 9.f / 32.f, planY, planH, body);  // the windscreen
+            unitShape({0.16f, 0.17f, 0.30f, 0.10f, 0.70f, 0.10f, 0.84f, 0.17f, 0.78f, 0.21f, 0.22f, 0.21f}, x + in + planW / 2 - planH * 9.f / 32.f, planY, planH, modern() ? 0x2EE6DC38 : body);  // the windscreen
+            if (modern()) pRim(x + in, planY, planW, planH, 0.0105f, 0.0011f, 0x2EE6DC70, 0x2B6A75B0);
         }
         const float rows = static_cast<float>(st.bike ? st.seats : (st.seats + 1) / 2), r = std::min(0.0062f, 0.0230f / std::max(rows, 1.f) * 0.55f);
         const float left = x + in + planW * 0.235f, wide = planW * 0.53f, top = planY + (st.bike ? 0.0120f : 0.0150f), tall = planH - (st.bike ? 0.0240f : 0.0225f);
         for (const vhmore::Seat& s : plan) {
             const float sx = left + s.x * wide, sy = top + s.y * tall;
             const bool taken = s.seat < 31 && (st.full >> (s.seat + 1) & 1u), own = s.seat == st.mine;
-            const uint32_t c = own ? (pulse() ? kPulsePink : kMintC) : kBlueC;
+            const uint32_t c = own ? (pulse() ? kPulsePink : kMintC) : modern() ? md::kText : kBlueC;
             if (taken) wRound(sx - r * 9.f / 16.f, sy - r, r * 9.f / 8.f, r * 2, r, styleColour(c));
-            else wArc(sx, sy, r, r - 0.0014f, 90.f, 360.f, styleColour(g_style.design == D_GAME_LIGHT ? 0xFFFFFFB0 : 0xFFFFFF80));
+            else wArc(sx, sy, r, r - 0.0014f, 90.f, 360.f, styleColour(pale() ? 0xFFFFFFB0 : modern() ? 0xC4D0DC90 : 0xFFFFFF80));
         }
+    }
+    if (modern()) {
+        std::vector<std::pair<const char*, std::string>> rows;
+        if (!st.radio.empty()) rows.emplace_back("Radio", st.radio);
+        if (!st.tow.empty()) rows.emplace_back("Towing", st.tow);
+        return md::cabin(x, y, w, textX, st.taken, st.seats, rows, y + kCaH - 0.0010f, kCaRow);
     }
     wPlain(std::to_string(st.taken) + " / " + std::to_string(st.seats), textX, y + 0.0050f, 0.0205f, kInk, 0);
     wText(st.taken >= st.seats ? "Every seat is taken" : "Seats taken", textX, y + 0.0290f, 0.0110f, kQuiet, 0);
@@ -544,7 +583,7 @@ void carriedRead() {
     }
     if (now - at < 100) return;
     at = now;
-    const Ped p = me();
+    const Ped p = meNow();
     if (!p.valid()) return;
     if (!(p == who) || listed != goods::version()) who = p, listed = goods::version(), next = 0, round.clear(), g_arms.clear();
     // Eight questions at a time: the whole list takes about two seconds, and no picture notices it.
@@ -595,15 +634,20 @@ void carriedBox(float& x, float& y, float& w, float& h) {
 void drawCarried(bool preview) {
     if (!preview && (!g_carriedWidget || !moreMayShow())) return;
     if (!preview) carriedRead();
-    const bool foot = preview || !myVehicle().valid();
+    const bool foot = preview || !carNow().valid();
     const bool want = preview || (foot && !g_arms.empty() && (g_carriedWidget == 2 || GetTickCount64() < g_armsUntil));
     if (!appear(W_CARRIED, want)) return;
     if (!preview) {
         stirOn(W_CARRIED, W_CARRIED, static_cast<double>(g_wp.key), 0.5);
         if (g_arms.empty()) return;
     }
-    int more = 0;
-    const std::vector<vhmore::Arm> rows = vhmore::armRows(preview ? carriedSample() : g_arms, kArMost, &more);
+    // Sorted and cut anew only when a weapon, its rounds or the one in your hand changed: before, the list was copied and sorted in every frame.
+    static std::vector<vhmore::Arm> rows;
+    static uint64_t rowsOf = 0;
+    static int more = 0;
+    uint64_t of = 0x9E3779B97F4A7C15ull + g_arms.size();
+    for (const vhmore::Arm& a : g_arms) of = (of ^ (uint64_t{a.key} << 24) ^ (static_cast<uint64_t>(a.rounds + 1) << 1) ^ (a.held ? 1u : 0u)) * 0x100000001B3ull;
+    if (preview || of != rowsOf) rows = vhmore::armRows(preview ? carriedSample() : g_arms, kArMost, &more), rowsOf = preview ? 0 : of;
     float x, y, w, h;
     carriedBox(x, y, w, h);
     WidgetScale scaled(x, y, widgetScale(W_CARRIED), W_CARRIED);
@@ -613,8 +657,13 @@ void drawCarried(bool preview) {
     float ry = y + kArPad;
     for (const vhmore::Arm& a : rows) {
         const bool none = a.rounds == 0;
+        if (modern()) {
+            md::arm(x, ry, w, a.name, a.rounds >= 0 ? (a.kind == vhmore::ArmKind::thrown ? "\xC3\x97 " : "") + std::to_string(a.rounds) : std::string(), a.held, none);
+            ry += kArRow;
+            continue;
+        }
         if (a.held) {  // the one in your hand lies on a lighter strip, with a mark in the widget's colour
-            wRound(x + 0.0035f, ry + 0.0006f, w - 0.0070f, kArRow - 0.0012f, 0.0060f, styleColour(g_style.design == D_GAME_LIGHT ? 0xFFFFFF38 : 0xFFFFFF1E));
+            wRound(x + 0.0035f, ry + 0.0006f, w - 0.0070f, kArRow - 0.0012f, 0.0060f, styleColour(pale() ? 0xFFFFFF38 : 0xFFFFFF1E));
             if (pulse()) pRound(x + 0.0050f, ry + 0.0045f, 0.0014f, kArRow - 0.0090f, 0.0012f, kPulsePink, kPulseOrange, false);
             else wRect(x + 0.0050f, ry + 0.0045f, 0.0013f, kArRow - 0.0090f, kMintC);
         }
@@ -655,8 +704,15 @@ void drawClock(bool preview) {
     clockBox(x, y, w, h);
     WidgetScale scaled(x, y, widgetScale(W_CLOCK), W_CLOCK);
     w = kClW, h = kClH;
-    moreCard(x, y, w, h, 0);
     const vhmore::DayPlace day = vhmore::dayPlace(st.hours, st.minutes);
+    static const char* const kDays[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    const bool own = preview || g_clockWidget == 2;
+    if (modern()) {
+        char time[8], here[8];
+        snprintf(time, sizeof time, "%02d:%02d", st.hours, st.minutes), snprintf(here, sizeof here, "%02d:%02d", st.ownHours, st.ownMinutes);
+        return md::clock(x, y, w, h, time, st.day >= 0 && st.day < 7 ? kDays[st.day] : nullptr, own ? here : "", day.day, day.share);
+    }
+    moreCard(x, y, w, h, 0);
     const uint32_t light = day.day ? kAmberC : 0xB8BEE8FF;
     const float in = 0.0075f, s = 0.0190f, ix = x + in, iy = y + 0.0070f;
     if (day.day) {  // the sun with eight rays, or the moon
@@ -671,13 +727,12 @@ void drawClock(bool preview) {
     char b[24];
     snprintf(b, sizeof b, "%02d:%02d", st.hours, st.minutes);
     wPlain(b, ix + s * 9.f / 16.f + 0.0055f, y + 0.0035f, 0.0235f, kInk, 0);
-    static const char* const kDays[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-    const bool own = preview || g_clockWidget == 2;
     const float right = x + w - in;
-    if (st.day >= 0 && st.day < 7) wText(kDays[st.day], right, y + (own ? 0.0045f : 0.0105f), 0.0120f, own ? 0xC9D1DBFF : kQuiet, 2);
+    const float beside = vhwords::roomBeside(right - ix - s * 9.f / 16.f - 0.0055f, "00:00", 0.0235f);
+    if (st.day >= 0 && st.day < 7) wBeside(kDays[st.day], right, y + (own ? 0.0045f : 0.0105f), 0.0120f, own ? 0xC9D1DBFF : kQuiet, 2, beside);
     if (own) {
         snprintf(b, sizeof b, "%02d:%02d", st.ownHours, st.ownMinutes);
-        wPlain(words("Real") + "  " + b, right, y + 0.0185f, 0.0110f, kQuiet, 2);
+        wPlain(vhwords::before(words("Real"), b, 0.0110f, beside), right, y + 0.0185f, 0.0110f, kQuiet, 2);
     }
     wRect(ix, y + h - 0.0065f, w - 2 * in, 0.0022f, trackColour());  // how far the day or the night has come
     wRect(ix, y + h - 0.0065f, (w - 2 * in) * day.share, 0.0022f, pulse() ? (day.day ? kPulseOrange : kPulseViolet) : light);
@@ -761,13 +816,18 @@ void drawFinds(bool preview) {
     findsBox(x, y, w, h);
     WidgetScale scaled(x, y, widgetScale(W_FINDS), W_FINDS);
     w = kFiW, h = kFiPad * 2 + kFiRow * static_cast<float>(rows.size());
-    moreCard(x, y, w, h, rows.front().by > 0 ? kMintC : kAmberC);
+    modern() ? md::card(x, y, w, h) : moreCard(x, y, w, h, rows.front().by > 0 ? kMintC : kAmberC);
     const float in = 0.0085f;
     float ry = y + kFiPad;
     for (const Row& r : rows) {
         const uint32_t c = r.by > 0 ? kMintC : kAmberC;
         const float slide = 0.0060f * r.in;
         const std::string count = (r.by > 0 ? "+" : "") + vhmore::grouped(static_cast<long>(std::clamp<int64_t>(r.by, -999999999, 999999999)));
+        if (modern()) {
+            md::find(x, ry, w, count, r.name, r.by > 0, r.in);
+            ry += kFiRow;
+            continue;
+        }
         const float column = std::max(0.0260f, vhlaunchui::textWidth(count.c_str(), 0.0155f) + 0.0060f);  // the names begin in one line, unless a number needs more
         wPlain(count, x + in + slide, ry + 0.0032f, 0.0155f * (1.f + 0.12f * r.in), c, 0);
         wPlain(r.name, x + in + column + slide, ry + 0.0042f, 0.0135f, blend(kInk, c, r.in), 0, w - 2 * in - column);

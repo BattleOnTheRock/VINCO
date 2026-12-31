@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../menu/features/carcare.h"
+#include "../menu/model_drive_core.h"
 #include "support/check.h"
 
 namespace {

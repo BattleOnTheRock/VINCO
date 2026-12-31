@@ -158,11 +158,11 @@ return function(vh, S, C)
   end)
   vh.on("job_over", function(_, v)                -- a colleague on your shift: a tenth on top
     if type(v) ~= "table" or not C.partner() or C.cfg().colleague == false then return end
-    if v.good == false then return L.change(-1, "a shift that went wrong") end
+    if v.good == false then return v.why ~= "cut short" and L.change(-1, "a shift that went wrong") or nil end      -- called off: nobody's fault
     L.change(2, "a shift together")
     local sum = math.floor(math.min(500, (tonumber(v.pay) or 0) * 0.1) + 0.5)
-    if sum >= 1 and vh.cash_add(sum) then
-      vh.emit("income", {from = "partner", what = "a shift with " .. C.name(), sum = sum, kind = "wage"})
+    if sum >= 1 and (vh.cash_add(sum) or vh.bank_add(sum)) then
+      vh.emit("income", {from = "partner", what = "a shift with " .. C.name(), sum = sum, kind = "wage", t = S.minute()})
       say("We are a good team. $" .. sum .. " more for two")
     end
   end)
@@ -170,6 +170,7 @@ return function(vh, S, C)
 
   -- ---------------------------------------------------------------- a quarrel, and making up
   local panel
+  local quarrelAt = 0                             -- not before: the game took the last question away
   function L.away() return (tonumber(h.away) or 0) > S.minute() end
   local function leave(minutes)
     h.away = S.minute() + minutes
@@ -179,8 +180,10 @@ return function(vh, S, C)
   function L.quarrel()
     if panel then return end
     panel = vh.talk{ped = C.partner(), name = C.name(), text = "We cannot go on like this. You do not listen, you bring the police home, and I am only the one who runs along. Say something.", seconds = 45, options = {
-      {id = "sorry", text = "You are right. I am sorry"}, {id = "promise", text = "One quiet day. I promise"}, {id = "back", text = "You are not easy either"}, {id = "go", text = "Then go"}}, on_answer = function(id)
+      {id = "sorry", text = "You are right. I am sorry"}, {id = "promise", text = "One quiet day. I promise"}, {id = "back", text = "You are not easy either"}, {id = "go", text = "Then go"}}, on_answer = function(id, why)
       panel = nil
+      -- A scene of the game, or they are gone: that is no answer. Until 2026-12-26 it counted as "Then go", and they were away for half a game day.
+      if not id and (why == "scene" or why == "gone" or why == "unseen") then quarrelAt = vh.ticks() + 60000 return end
       vh.emit("calm", {by = -0.15})
       h.quarrel = S.day()
       log("the quarrel ended with %s", tostring(id))
@@ -205,7 +208,7 @@ return function(vh, S, C)
       elseif id == "flowers" then
         local ok, why = vh.cash_take(S.cost(80))
         if not ok then return C.say("not paid: " .. tostring(why)) end
-        vh.emit("expense", {from = "partner", what = "flowers", sum = S.cost(80)})
+        vh.emit("expense", {from = "partner", what = "flowers for " .. C.name(), sum = S.cost(80), t = S.minute()})
         h.away = 0
         L.change(math.max(5, 55 - h.mood), "flowers")
         vh.emit("calm", {by = 0.1})
@@ -218,7 +221,7 @@ return function(vh, S, C)
     if h.gift == S.day() then return say("The last ones are still fresh") end
     local ok, why = vh.cash_take(S.cost(80))
     if not ok then return C.say("not paid: " .. tostring(why)) end
-    vh.emit("expense", {from = "partner", what = "flowers", sum = S.cost(80)})
+    vh.emit("expense", {from = "partner", what = "flowers for " .. C.name(), sum = S.cost(80), t = S.minute()})
     h.gift = S.day()
     local anniversary = L.anniversary()
     L.change(anniversary and 12 or 5, anniversary and "flowers on your day" or "flowers")
@@ -272,7 +275,8 @@ return function(vh, S, C)
   local coming, ringAt = false, -1e9
   local LIVED = 2400                              -- a share of the rent for a day that was lived: 40 minutes of play, not one slept away
   local lived = tonumber(vh.store.get("rent_lived", LIVED)) or LIVED
-  vh.every(20000, function() if lived < LIVED and not vh.paused() then lived = lived + 20; vh.store.set("rent_lived", lived) end end)
+  -- once a minute, not every 20 s: each write of the store alone is a write to the disk
+  vh.every(60000, function() if lived < LIVED and not vh.paused() then lived = lived + 60; vh.store.set("rent_lived", lived) end end)
   local function newDay()
     local today = S.day()
     if h.day == today then return end
@@ -285,7 +289,7 @@ return function(vh, S, C)
         if vh.cash_add(sum) then
           lived = 0
           vh.store.set("rent_lived", 0)
-          vh.emit("income", {from = "partner", what = "a part of the rent", sum = sum, kind = "rent"})
+          vh.emit("income", {from = "partner", what = "a part of the rent", sum = sum, kind = "rent", t = S.minute()})
           say("My part of the rent is on the table, $" .. sum)
         end
       end
@@ -296,7 +300,7 @@ return function(vh, S, C)
   end
   local CALLS = {{"It is quiet here without you. Shall I come along?", "Come along", "Not now"}, {"I am bored. Do you need company?", "Always", "Not now"}, {"I dreamt of you. Can I join you?", "Yes, come", "Later"}}
   local function phone(now, me)
-    if C.partner() or door or h.called or not h.since or L.away() or C.cfg().calls == false or now - ringAt < 600000 or not S.mayCall() then return end
+    if C.partner() or door or h.called or not h.since or L.away() or C.cfg().calls == false or now - ringAt < 600000 or S.hour() < 8 or not S.mayCall() then return end
     ringAt = now
     if math.random(100) > 40 then return end
     local c = CALLS[math.random(#CALLS)]
@@ -354,7 +358,7 @@ return function(vh, S, C)
     if now - savedAt > 30000 then savedAt = now; save() end
     if not L.wish() and h.together > 120 and S.free() and h.mood >= 25 then L.newWish() end
     wishStep(me, p, S.pos(ped))
-    if h.mood < 25 and h.quarrel ~= S.day() and S.free() and not S.car(me) and not C.busy() then return L.quarrel() end
+    if h.mood < 25 and h.quarrel ~= S.day() and now >= quarrelAt and S.free() and not S.car(me) and not C.busy() then return L.quarrel() end
     if C.cfg().talks ~= false and now >= nextLine and not C.busy() then
       nextLine = now + math.random(240, 360) * 1000
       local text = L.line()
@@ -362,6 +366,13 @@ return function(vh, S, C)
     end
   end
   vh.on("player_spawned", function() lastPos, door, coming, wasFar = nil, nil, false, true end)
+  -- Somebody who lives with you gives their word for you, before a clerk or a judge ("vouch_ask" -> "vouch"): when you two get on, and
+  -- not while they do not speak to you. The mood is the trust, and below 50 nobody counts it.
+  vh.on("vouch_ask", function(_, v)
+    if type(v) ~= "table" or v.id == nil or not h.since or h.mood < 50 or L.away() then return end
+    vh.emit("vouch", {id = v.id, list = {{name = C.name(), from = "partner", trust = math.floor(h.mood)}}})
+  end)
+  function L.days() return h.since and math.max(0, S.day() - h.since) or nil end
   vh.on("day_ask", function() if h.since then vh.emit("day_line", {from = C.name(), text = L.away() and "is not speaking to you" or L.word(h.mood)}) end end)
   function L.stop() save() end
   return L

@@ -8,6 +8,7 @@ far below it the letters stand.
 """
 import functools
 import json
+import os
 import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
@@ -118,6 +119,20 @@ class Sheet:
         left, top, right, bottom = (edge * FINE for edge in self.pixels(r))
         if self.back and right > left and bottom > top:
             self.image.paste(self.back.convert("RGB").resize((right - left, bottom - top), Image.LANCZOS), (left, top))
+
+    def tile(self, r):
+        """A part of a page of the menu's libraries. The pages come with a release, not with the source: VINCO_PICTURES names their folder."""
+        left, top, right, bottom = (edge * FINE for edge in self.pixels(r))
+        if right <= left or bottom <= top:
+            return
+        page = os.path.join(os.environ.get("VINCO_PICTURES", ""), *r["page"].split("/"))
+        if not os.environ.get("VINCO_PICTURES") or not os.path.isfile(page):
+            self.pen.rectangle((left, top, right - 1, bottom - 1), fill=(58, 70, 78))
+            return
+        x, y, w, h = r["part"]
+        with Image.open(page) as all_of_it:
+            part = all_of_it.convert("RGBA").crop((x, y, x + w, y + h)).resize((right - left, bottom - top), Image.LANCZOS)
+        self.image.paste(part.convert("RGB"), (left, top), part.getchannel("A"))
 
     def finished(self):
         return self.image.resize(SIZE, Image.LANCZOS)

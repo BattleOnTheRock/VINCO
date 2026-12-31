@@ -5,5 +5,5 @@ A part that is on adds its own page: you reach it right under its switch, with i
 *Move widgets with the mouse* at the top of the panel lets you drag every widget; *size* and *opacity* are right below.
 The speedometer page also offers *Simple*: plain text drawn by the mod.
 *Status effects* make your state count: well fed, hydrated and rested help you, long hunger costs maximum health. Its page has a *Test* row to try each effect.
-*Game HUD automatic* hides the game's own HUD while the Status display is on. Pause menu, map and weapon wheel still show. It needs *SETTINGS > Labs*.
+*Game HUD automatic* hides the game's own HUD while the Status display is on. Pause menu, map and weapon wheel still show, and in a mission everything comes back by itself.
 Switch a part off and it puts back what it changed.

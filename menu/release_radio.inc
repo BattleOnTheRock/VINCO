@@ -8,6 +8,7 @@
 //   the game's own radio    what it says of itself; where the test sits in a vehicle, whether it goes off and on
 // Whoever sits at the PC hears nothing of it: the tones are too soft for that. Everything is put back in radioEnd, however the run ends.
 // Included by release_test.inc before release_money.inc.
+#define VH_IN " \xE2\x80\xBA "
 namespace vhrt {
 namespace vr = vinco::radio;
 struct RadioRun {
@@ -19,14 +20,15 @@ struct RadioRun {
     vr::AppsLook seen;
     // yours, for the end
     bool was = false, stands = false;
-    int rows[13] = {}, widget = 0, design = 0;
+    int rows[20] = {}, widget = 0, design = 0;
     vhradio::Kept kept;
     double at = 0.0;
     uint32_t number = 0;
     float peak = 0.f;
 } g_radio;
-int* const kRadioRows[13] = {&vhradio::g_source, &vhradio::g_volume, &vhradio::g_from, &vhradio::g_order, &vhradio::g_blend, &vhradio::g_announce, &vhradio::g_where,
-                             &vhradio::g_outside, &vhradio::g_talk, &vhradio::g_breaks, &vhradio::g_games, &vhradio::g_station, &vhradio::g_program};
+int* const kRadioRows[20] = {&vhradio::g_source, &vhradio::g_volume, &vhradio::g_from, &vhradio::g_order, &vhradio::g_blend, &vhradio::g_announce, &vhradio::g_where,
+                             &vhradio::g_outside, &vhradio::g_talk, &vhradio::g_breaks, &vhradio::g_games, &vhradio::g_station, &vhradio::g_program,
+                             &vhradio::g_pad, &vhradio::g_keys[0], &vhradio::g_keys[1], &vhradio::g_keys[2], &vhradio::g_keys[3], &vhradio::g_keys[4], &vhradio::g_keys[5]};
 constexpr float kToneLevel = 0.001f;  // 60 dB below full
 
 bool writeTone(const std::filesystem::path& file, double hertz, double seconds) {
@@ -51,6 +53,34 @@ void radioEnd() {
     std::error_code ec;
     if (!r.folder.empty()) std::filesystem::remove_all(r.folder, ec);
 }
+void radioRecover() {  // the game ended during the last test: once, at the first tick; the two tones and the note of the file being opened
+    static bool looked = false;
+    if (std::exchange(looked, true)) return;
+    std::error_code ec;
+    const bool tones = std::filesystem::exists(menuFile(L"radio-test"), ec), note = std::filesystem::exists(menuFile(L"VINCO_RadioFile-test.txt"), ec);
+    if (!tones && !note) return;
+    std::filesystem::remove_all(menuFile(L"radio-test"), ec);
+    std::filesystem::remove(menuFile(L"VINCO_RadioFile-test.txt"), ec);
+    line("radio: the last test did not end by itself, its folder radio-test is gone");
+}
+// Yours is noted and off; a folder of the test's own with two tones of SECONDS each stands beside the menu.
+bool radioTones(double seconds) {
+    RadioRun& r = g_radio;
+    r.on = true, r.was = vhradio::g_on, r.stands = vhradio::g_stands, r.widget = vhgs::g_radioWidget, r.design = vhgs::designOf(vhgs::W_RADIO);
+    for (size_t i = 0; i < std::size(kRadioRows); ++i) r.rows[i] = *kRadioRows[i];
+    vhradio::g_on = false, vhradio::quiet();
+    r.kept = vhradio::g_keep;
+    r.folder = menuFile(L"radio-test");
+    std::error_code ec;
+    std::filesystem::create_directories(r.folder / L"Test tones", ec);
+    return writeTone(r.folder / L"Test tones" / L"01 - VINCO - A soft tone.wav", 440, seconds) && writeTone(r.folder / L"Test tones" / L"02 - VINCO - Another soft tone.wav", 660, seconds);
+}
+// The real radio plays the test's folder: every row at its first choice, the songs by name.
+void radioFromTones() {
+    for (int* const row : kRadioRows) *row = 0;
+    vhradio::g_keep.station.clear(), vhradio::g_keep.places = {}, vhradio::g_keep.folder = textcore::fromWide(g_radio.folder.native()), vhradio::g_from = 2, vhradio::g_order = 1;
+    vhradio::g_on = true, vhradio::g_stands = false, vhgs::g_radioWidget = 2;
+}
 vr::Mix radioLoud(bool run) {
     vr::Mix m;
     m.level = run ? 1.f : 0.f, m.run = run, m.fadeMs = 100;
@@ -60,16 +90,10 @@ void addRadio() {
     if (rehearsal()) { once("your own radio", [] { result(SKIP, "Your own radio", "only in the game"); }); return; }
     once("radio: before", [] {
         RadioRun& r = g_radio;
-        r.on = true, r.was = vhradio::g_on, r.stands = vhradio::g_stands, r.kept = vhradio::g_keep, r.widget = vhgs::g_radioWidget, r.design = vhgs::designOf(vhgs::W_RADIO);
-        for (size_t i = 0; i < std::size(kRadioRows); ++i) r.rows[i] = *kRadioRows[i];
-        vhradio::g_on = false, vhradio::quiet();
+        const bool made = radioTones(20);
         line("radio: the game's own: " + radioState());
         r.looked = false;
         r.look = std::thread([] { g_radio.seen = vr::lookOnce(), g_radio.looked = true; });
-        r.folder = menuFile(L"radio-test");
-        std::error_code ec;
-        std::filesystem::create_directories(r.folder / L"Test tones", ec);
-        const bool made = writeTone(r.folder / L"Test tones" / L"01 - VINCO - A soft tone.wav", 440, 20) && writeTone(r.folder / L"Test tones" / L"02 - VINCO - Another soft tone.wav", 660, 20);
         result(made ? PASS : FAIL, "Radio: two soft tones for the test", made ? "made in the folder radio-test, 60 dB below full" : "the folder radio-test beside the menu cannot be written");
     });
     add("radio: does Windows say what plays on this PC?", 15000, [](ULONGLONG t) {
@@ -133,9 +157,7 @@ void addRadio() {
     });
     add("radio: the real one, with the test's folder", 9000, [](ULONGLONG t) {
         if (t == 0) {
-            for (int* const row : kRadioRows) *row = 0;
-            vhradio::g_keep.station.clear(), vhradio::g_keep.song.clear(), vhradio::g_keep.folder = textcore::fromWide(g_radio.folder.native()), vhradio::g_from = 2, vhradio::g_where = 1, vhradio::g_order = 1;
-            vhradio::g_on = true, vhradio::g_stands = false, vhgs::g_radioWidget = 2;
+            radioFromTones(), vhradio::g_where = 1;
             return false;
         }
         const bool up = vhgs::g_ra.title == "A soft tone";
@@ -144,11 +166,11 @@ void addRadio() {
         return true;
     });
     for (int d = 0; d < vhgs::kDesigns; ++d) {
-        once(std::string("radio widget: ") + vhgs::kDesignNames[d], [d] { vhgs::designOf(vhgs::W_RADIO) = d, vhradio::g_again = true; });
+        once(std::string("radio widget: ") + vhwlook::kAll[d].name, [d] { vhgs::designOf(vhgs::W_RADIO) = d, vhradio::g_again = true; });
         wait(700);
         shot(fmt("radio-widget-%d", d + 1));
     }
-    once("radio widget: to be looked at", [] { result(LOOK, "Radio widget in six skins", "pictures radio-widget-1 to 6: station, title, artist, time and bars, none cut badly, nothing under it"); });
+    once("radio widget: to be looked at", [] { result(LOOK, "Radio widget in seven skins", "pictures radio-widget-1 to 7: station, title, artist, time and bars, none cut badly, nothing under it"); });
     add("radio: every row of its page", 60000, [](ULONGLONG t) {
         static size_t row;
         static int text, was, tried;
@@ -179,6 +201,27 @@ void addRadio() {
         ++tried, ++row, text = -1;
         return false;
     });
+    // The four buttons in RIDE, by their rows: the other song, back again, a pause and off.
+    static std::string was;
+    static bool stood;
+    struct Button { const char* key; int to; bool (*good)(); };
+    static const Button kButtons[] = {
+        {"This vehicle" VH_IN "Your own radio" VH_IN "NEXT", -1, [] { return !vhgs::g_ra.title.empty() && vhgs::g_ra.title != was; }},
+        {"This vehicle" VH_IN "Your own radio" VH_IN "BACK", -1, [] { return !vhgs::g_ra.title.empty() && vhgs::g_ra.title != was; }},
+        {"This vehicle" VH_IN "Your own radio" VH_IN "PLAY / PAUSE", -1, [] { return vhradio::g_stands != stood; }},
+        {"This vehicle" VH_IN "Your own radio" VH_IN "ON AIR", 0, [] { return !vhradio::g_on; }},
+    };
+    for (const Button& b : kButtons)
+        add(b.key, 9000, [&b](ULONGLONG t) {
+            if (t == 0) {
+                was = vhgs::g_ra.title, stood = vhradio::g_stands;
+                if (!press(b.key, b.to)) return rowResult(SKIP, b.key, "the row cannot be used now"), true;
+            }
+            if (t < 400 || (!b.good() && t < 6000)) return false;
+            rowResult(b.good() ? PASS : FAIL, b.key, fmt("%.1f s later: ", static_cast<double>(t) / 1000.0) + "\"" + was + "\", now \"" + vhgs::g_ra.title + "\", standing still " + (vhradio::g_stands ? "yes" : "no") + ", on " + (vhradio::g_on ? "yes" : "no"));
+            return true;
+        });
+    once("radio: on again", [] { vhradio::g_stands = false, vhradio::g_on = true, vhradio::g_again = true; });
     takeCar("radio: a car", true);
     wait(4000, "radio: the car's own radio comes on");
     add("radio: the game's own, off and on", 7000, [](ULONGLONG t) {
@@ -211,3 +254,4 @@ void addRadio() {
     });
 }
 }  // namespace vhrt
+#undef VH_IN

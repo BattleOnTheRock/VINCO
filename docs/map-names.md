@@ -1,8 +1,8 @@
 # Names on the world map
 
 *ME › View › Names on the world map* writes the names of towns, districts, waters, motorways and streets on the map of the
-pause menu, turned with their streets; the closer you zoom, the more of them. It is in testing, off at first and behind
-Labs. It works with one version of the game only (1.0.2.1); on any other the row is grey and says so.
+pause menu, turned with their streets; the closer you zoom, the more of them. It is in testing and on from the
+start. It works with one version of the game only (1.0.2.1); on any other the row is grey and says so.
 
 The names come from plain text files in the folder `mods\VINCO\mapnames`. Anyone can change a name, add places or
 translate them with a text editor or a spreadsheet. This page is for people who want to do that. No file of the game is
@@ -58,6 +58,9 @@ Size classes, for a picture 1080 pixels high:
 
 States, counties and regions disappear again below 3 m per pixel. If two names would touch, the one with the smaller
 class number stays; among streets, the one with more `room`.
+
+Names fade out before they reach the tabs, the list at the left, the money and the key prompts of the game's page. Rows of the kind `county` and the
+*Atlantic Ocean* are read but not drawn: the game writes them itself.
 
 ## Example
 

@@ -3,6 +3,7 @@
 // Only on the thread of the running tick, and everything that touches the game's lists while the game's own lock is held.
 #include "parts.h"
 
+#include <malloc.h>
 #include <windows.h>
 
 #include <algorithm>
@@ -286,21 +287,26 @@ int note(const EXCEPTION_POINTERS* e, Fault* f) {
     f->code = e->ExceptionRecord->ExceptionCode, f->place = reinterpret_cast<uint64_t>(e->ExceptionRecord->ExceptionAddress);
     return EXCEPTION_EXECUTE_HANDLER;
 }
+// After a fault in code of the game: a stack that ran out once must be able to say so again (as afterFault in crash.h).
+bool faulted(const Fault* f) {
+    if (f->code == static_cast<uint32_t>(EXCEPTION_STACK_OVERFLOW)) _resetstkoflw();
+    return false;
+}
 bool callLock(uint64_t function, Fault* fault) {
     __try {
         reinterpret_cast<void (*)(uint64_t)>(function)(part.code.lock);
         return true;
     } __except (note(GetExceptionInformation(), fault)) {
-        return false;
     }
+    return faulted(fault);
 }
 bool callJob(void (*work)(Job&), Job& job, Fault* fault) {
     __try {
         work(job);
         return true;
     } __except (note(GetExceptionInformation(), fault)) {
-        return false;
     }
+    return faulted(fault);
 }
 
 bool underLock(void (*work)(Job&), Job& job, const char* what) {

@@ -8,9 +8,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace vhrules {
 // ---- Two people in one picture. Metres; a heading in radians, forward is (-sin h, cos h); a person's place is their middle.
@@ -165,4 +168,65 @@ inline Newest newestOf(const std::set<std::string>& words) {
     n.mirror = has("mirror") || has("mirrorwide"), n.wideOnly = n.mirror && !has("mirror");
     return n;
 }
+// A mission is never disturbed by a run: none may begin in one, and a run ends when one begins. An activity (a round of darts) is no
+// mission: the start by itself lets it through too. mission, activity: 1 yes, 0 no, -1 not known (vinco::weather::missionNow, activityNow).
+// Without the game there is nothing to disturb.
+inline bool missionStops(int mission, int activity, bool rehearsal) { return !rehearsal && mission == 1 && activity != 1; }
+// The part a step belongs to, for the times and the "not run" lines at the end of a run: the word before its first colon
+// ("custody: ..."). A row ("View \xE2\x80\xBA Minimap") counts as "rows"; a picture and a step without such a word belong to the part before them.
+inline std::string partOf(const std::string& say, const std::string& before) {
+    if (say.find("\xE2\x80\xBA") != std::string::npos) return "rows";
+    const std::size_t colon = say.find(':');
+    if (colon == std::string::npos || colon == 0 || colon > 28 || !say.compare(0, colon, "picture")) return before.empty() ? std::string("the run itself") : before;
+    return say.substr(0, colon);
+}
+// The rows that stand otherwise after a run than before it, from two texts of the settings as the menu would write them
+// (kind<TAB>page<TAB>row<TAB>value a line): "page \xE2\x80\xBA row: was 1, is 0". A row that is in only one of the two is left out: lists
+// that are built while the game runs come and go. Two rows of one name on a page are told apart by their order.
+inline std::vector<std::string> rowsLeftChanged(const std::string& before, const std::string& after) {
+    const auto each = [](const std::string& text, auto take) {
+        std::map<std::string, int> seen;
+        for (std::size_t at = 0; at < text.size();) {
+            const std::size_t end = std::min(text.find('\n', at), text.size());
+            const std::string l = text.substr(at, end - at);
+            at = end + 1;
+            const std::size_t value = l.rfind('\t');
+            if (l.empty() || l[0] == '#' || value == std::string::npos) continue;
+            const std::string key = l.substr(0, value);
+            take(key + '\t' + std::to_string(seen[key]++), key, l.substr(value + 1));
+        }
+    };
+    std::map<std::string, std::string> was;
+    each(before, [&](const std::string& id, const std::string&, const std::string& value) { was[id] = value; });
+    std::vector<std::string> out;
+    each(after, [&](const std::string& id, const std::string& key, const std::string& value) {
+        const auto it = was.find(id);
+        if (it == was.end() || it->second == value) return;
+        const std::size_t page = key.find('\t'), row = page == std::string::npos ? page : key.find('\t', page + 1);
+        if (row == std::string::npos) return;
+        out.push_back(key.substr(page + 1, row - page - 1) + " \xE2\x80\xBA " + key.substr(row + 1) + ": was " + it->second + ", is " + value);
+    });
+    return out;
+}
+
+// ---- What a part changed of the menu's own values, kept in one place. The parts wrote this by hand: a member for each value, a line
+// that fills it, a line that gives it back, a line that compares (71 such pairs in 18 files on 2026-12-26), and a value that one of
+// the three lines forgot stayed changed. Here a value that is kept IS given back and compared: keep(v) before the part changes it
+// (twice is once: the first value counts), back() in the part's end, same() for its question "is everything as before?", which may
+// be asked after back() too; clear() before the next run.
+class Held {
+public:
+    template <class T> void keep(T& at) {
+        for (const One& o : all_) if (o.at == static_cast<const void*>(&at)) return;
+        all_.push_back({&at, [&at, was = at] { at = was; }, [&at, was = at] { return at == was; }});
+    }
+    template <class T, class V> void set(T& at, const V& to) { keep(at), at = static_cast<T>(to); }
+    bool same() const { return std::all_of(all_.begin(), all_.end(), [](const One& o) { return o.same(); }); }
+    std::size_t count() const { return all_.size(); }
+    void back() { for (auto o = all_.rbegin(); o != all_.rend(); ++o) o->back(); }  // the last one first; may be called again
+    void clear() { all_.clear(); }
+private:
+    struct One { const void* at; std::function<void()> back; std::function<bool()> same; };
+    std::vector<One> all_;
+};
 }  // namespace vhrules

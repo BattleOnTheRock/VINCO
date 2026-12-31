@@ -1,6 +1,7 @@
 -- City traffic, the scene of an accident: what you can say to the other driver, and an ambulance and a patrol car that really come.
 -- The vehicles are those of City services (events "service_ask", "service_state", "service_done"). Nobody answers within a second and a
 -- quarter: the part Hospital is asked for the hurt one ("hospital_ask"), and without that a passer-by looks after it, as before.
+-- First of all the shared scene of City services is asked ("incident_open"): there police and medics know of each other.
 --   talk     pay on the spot; report it to the insurance; argue; ask a witness. Each of them ends the accident in its own way
 --   hurt     after a hard crash the other driver is hurt: call an ambulance, or leave them, which counts as driving off
 
@@ -35,7 +36,7 @@ return function(vh, H)
     local id = H.ID .. ":h" .. last
     asks[id] = {hear = hear}
     local h, most = n("ENTITY::GET_ENTITY_HEALTH", ped) or 0, math.max(1, n("ENTITY::GET_ENTITY_MAX_HEALTH", ped, false) or 1)
-    vh.emit("hospital_ask", {id = id, from = H.ID, who = "person", ped = tostring(ped), hurt = math.floor(math.max(10, 100 - h / most * 100)), at = {x = at.x, y = at.y, z = at.z}})
+    vh.emit("hospital_ask", {id = id, from = H.ID, who = "person", ped = tostring(ped), ours = true, hurt = math.floor(math.max(10, 100 - h / most * 100)), at = {x = at.x, y = at.y, z = at.z}})
     vh.after(1250, function() local a = asks[id]; if a and not a.state then asks[id] = nil; hear("none") end end)
     return id
   end
@@ -58,6 +59,38 @@ return function(vh, H)
     log("the hurt one: %s after %.0f s", how, (vh.ticks() - r.since) / 1000)
     r.over(how)
   end
+  -- City services has a scene for all of them, where nobody is in the other's way (its incident.lua). It answers within a moment, or it does not.
+  local scenes = {}                              -- id -> hear(state)
+  local ANSWER = 350
+  vh.on("incident_state", function(_, v)
+    local hear = type(v) == "table" and scenes[v.id]
+    if not hear then return end
+    if v.state == "refused" or v.state == "over" then scenes[v.id] = nil end
+    hear(v)
+  end)
+  local function together(ped, at, r, alone)
+    last = last + 1
+    local id, answered, written = H.ID .. ":s" .. last, false, false
+    r.scene = id
+    scenes[id] = function(v)
+      if rescue ~= r then return end
+      answered = true
+      if v.state == "refused" then r.scene = nil return alone() end
+      r.coming("coming")
+      r.text = type(v.text) == "string" and v.text or r.text
+      if v.police == "done" and not written then written = true vh.notify("The officer has written it down") end
+      if v.hurt == 0 then r.scene = nil endRescue("ambulance") end
+      if v.state == "over" and rescue == r then r.scene = nil endRescue("passer-by") end
+    end
+    vh.emit("incident_open", {id = id, from = "city-traffic", kind = "crash", at = {x = at.x, y = at.y, z = at.z}, hurt = 1, trapped = H.sits(ped) and 1 or 0, fire = false, danger = false, mine = true, who = {tostring(ped)}})
+    vh.after(ANSWER, function()
+      if rescue == r and not answered and scenes[id] then
+        scenes[id], r.scene = nil, nil
+        vh.emit("incident_over", {id = id})
+        alone()
+      end
+    end)
+  end
   function F.rescue(ped, over, say)              -- say: a notice when somebody is on the way
     if rescue then return over("passer-by") end
     local at = H.pos(ped)
@@ -65,6 +98,7 @@ return function(vh, H)
     local function coming(state) if say and state == "coming" then vh.notify(say); say = nil end end
     r = {ped = ped, at = at, over = over, since = vh.ticks(), text = "The ambulance is on its way"}
     rescue = r
+    r.coming = coming
     local function byHospital()
       r.call = nil
       hospital(ped, at, function(state)
@@ -75,7 +109,7 @@ return function(vh, H)
         if state == "driving" or state == "arrived" or state == "treated" or state == "over" then endRescue("hospital") end
       end)
     end
-    r.call = call("ambulance", at, function(state)
+    together(ped, at, r, function() r.call = call("ambulance", at, function(state)
       if rescue ~= r then return end
       if state == "none" then return byHospital() end
       coming(state)
@@ -84,8 +118,9 @@ return function(vh, H)
         r.text = "The paramedics look after them"
         vh.after(12000, function() if rescue == r then endRescue("ambulance") end end)
       elseif state == "gone" then r.call = nil; endRescue("ambulance") end
-    end)
+    end) end)
   end
+  function F.shared() return rescue ~= nil and rescue.scene ~= nil end
   -- A patrol car writes it down: over(true) when an officer was here, over(false) when none came.
   local patrol
   function F.patrol(at, over)
@@ -105,7 +140,7 @@ return function(vh, H)
   vh.every(1000, function()
     local text = F.text()
     if not text then return end
-    vh.task_line("rescue", {left = text, mid = "Stay here"})
+    vh.task_line("rescue", {left = text, mid = "Wait here"})
     local me = H.me()
     if rescue and (not me or H.dist(H.pos(me), rescue.at) > 120) then return endRescue("left") end
     if rescue and vh.ticks() - rescue.since > 240000 then return endRescue("passer-by") end
@@ -162,8 +197,10 @@ return function(vh, H)
   end
   local function insurance(c)
     if c.mine then
-      local own = math.min(50, c.cost)
-      vh.emit("bill", {from = "Your insurance", what = "your share of an accident", amount = own, kind = "damage"})
+      local own = math.min(H.OWN, c.cost)
+      H.claimed("own", c.cost - own)
+      vh.emit("made_good", {})
+      vh.emit("bill", {from = "Your insurance", what = "your share of an accident", amount = own, kind = "damage", t = S.minute()})
       H.moods().paid = H.moods().paid + 1
       return H.endCrash("Reported: your insurance pays, your share of $" .. own .. " comes as a bill", 1, "accident_reported")
     end
@@ -173,9 +210,10 @@ return function(vh, H)
   function F.talk(c)
     if not cfg.talk or not vh.has("talk") or c.panel then return false end
     local w = witness(c)
-    local covered = H.covered()
-    local options = {{id = "pay", text = c.mine and "I pay for it now" or "Pay me and we are done", right = "$" .. (c.mine and covered and math.min(50, c.cost) or c.cost)},
-      {id = "insurance", text = "Report it to the insurance", why = not covered and "You have no car insurance" or nil},
+    local covered = H.covered(c)
+    -- The whole sum now, or your share and a dearer premium: the insurer counts what it pays for.
+    local options = {{id = "pay", text = c.mine and "I pay for it now" or "Pay me and we are done", right = "$" .. c.cost},
+      {id = "insurance", text = "Report it to the insurance", right = c.mine and covered and "$" .. math.min(H.OWN, c.cost) or nil, why = not covered and "This car is not insured" or nil},
       {id = "argue", text = c.mine and "That was your fault" or "That is not enough", danger = true},
       {id = "witness", text = "Ask somebody who saw it", why = not w and "Nobody is near" or nil}}
     c.panel = vh.talk{ped = c.ped, name = "The other driver", text = c.mine and "Look at my car! Who pays for that?" or "I did not see you. What do we do now?", options = options, seconds = 30,
@@ -183,7 +221,7 @@ return function(vh, H)
         c.panel = nil
         if H.crash() ~= c then return end
         c.at = vh.ticks()
-        if id == "insurance" then insurance(c) elseif id == "argue" then argue(c) elseif id == "witness" and w then askWitness(c, w) else H.settle(c) end
+        if id == "insurance" then insurance(c) elseif id == "argue" then argue(c) elseif id == "witness" and w then askWitness(c, w) else c.self = id == "pay" or nil; H.settle(c) end
       end}
     return c.panel ~= nil
   end
@@ -206,18 +244,27 @@ return function(vh, H)
           H.settle(c)
         end)
         local s = H.pos(c.ped)
-        if not patrol then vh.after(1500, function() if H.crash() == c and c.scene then F.patrol(s, function(came) if came then vh.notify("The officer has written it down") end end) end end) end
+        if not patrol then vh.after(1500, function() if H.crash() == c and c.scene and not F.shared() then F.patrol(s, function(came) if came then vh.notify("The officer has written it down") end end) end end) end
       end}
     if not c.panel then no() end
     return true
   end
   -- The police hear of it once: Police Supremacy as an offence, else nobody (the sums are booked by whoever calls this).
-  function F.offence(what, grade, fine, at, area)
+  -- O: {seen, evidence, key, due, paid}; due and paid when the sum was asked for already. Answers the id in the record.
+  function F.offence(what, grade, fine, at, area, o)
+    o = o or {}
     last = last + 1
-    vh.emit("offence", {id = H.ID .. ":" .. S.minute() .. ":" .. last, from = H.ID, what = what, grade = grade, seen = "officer", evidence = 60, fine = fine, area = area or S.area(), day = S.day()})
+    local id = H.ID .. ":" .. S.minute() .. ":" .. last
+    vh.emit("offence", {id = id, from = H.ID, what = what, key = o.key, grade = grade, seen = o.seen or "officer", evidence = o.evidence or 60, fine = fine, due = o.due, paid = o.paid, area = area or S.area(), day = S.day()})
+    return id
   end
   function F.stop()
-    if rescue then hangUp(rescue.call); rescue = nil end
+    if rescue then
+      hangUp(rescue.call)
+      if rescue.scene then vh.emit("incident_over", {id = rescue.scene}) end
+      rescue = nil
+    end
+    scenes = {}
     if patrol then hangUp(patrol.call); patrol = nil end
     calls, asks = {}, {}
     vh.task_line("rescue")

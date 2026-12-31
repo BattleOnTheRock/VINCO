@@ -109,14 +109,17 @@ void resetAfterPlugin() {}
 namespace mirror {
 int glass(const VincoRef*, const float*, uint32_t*) { return -1; }
 int view(const VincoRef*, const float*, uint32_t*) { return -1; }
+int hold(const VincoRef*, const VincoRef*, const VincoMirrorHold*, VincoMirrorHeld*) { return -1; }
 void off() {}
 void resetAfterPlugin() {}
 }
+int ownpixels::hold(const VincoOwnPixels*, int, VincoOwnPixelsCount*) { return -1; }
 void watchNames(const char*, char*, uint32_t) {}
 void watchCount(int, char*, uint32_t) {}
 void watchStop(char*, uint32_t) {}
 int watchText(char*, uint32_t) { return 0; }
 uint64_t watchNext(uint64_t, char*, uint32_t) { return 0; }
+int answerNative(uint64_t, VincoAnswerFn, void*) { return 0; }
 void watchTick() {}
 std::string valuesText(std::string_view, const uint64_t*, int) { return {}; }
 void watch::resetAfterPlugin() {}
@@ -129,6 +132,7 @@ void waitUntilItPaints(DWORD) {}
 void beginTick() {}
 void drawNotices() {}
 void endTick() {}
+void keepPicture() {}
 bool gameInFront() { return true; }
 bool underWine() { return false; }
 DWORD threadId() { return 0; }
@@ -146,6 +150,7 @@ int textureUpdate(int, const uint32_t*, int, int) { return 0; }
 void textureFree(int) {}
 void image(int, const VincoArea*, const VincoPixels*, float) {}
 void directBegin() {}
+void directStays() {}
 void directEnd() {
     static std::atomic<bool> once{false};
     if (!once.exchange(true)) say("stand-in: the picture is there");
@@ -167,6 +172,7 @@ int keySide(int) { return 1; }
 bool numLockOn() { return true; }
 bool keptFromGame(int) { return false; }
 void blockInput(uint32_t) {}
+int padButtons(uint32_t* buttons) { if (buttons) *buttons = 0; return 0; }
 void blockInputFor(uint32_t, uint32_t) {}
 void blockKey(int) {}
 int pointerWish() { return -1; }
@@ -486,8 +492,17 @@ static void languageCases() {
     f.put("VINCO/VINCO_Launch.ini", "lang=de");
     check("language: texts are picked by it", std::string(inLanguage("one", "eins", "uno")) == "eins" && std::string(otherHookText(OtherHook::kOldOurs)).find("ist installiert") != std::string::npos &&
                                                   std::string(otherHookText(OtherHook::kForeign)).find("ein anderer Hook") != std::string::npos);
+    check("start screen: wished for on every layer only by show=2", !startScreenWished());
+    f.put("VINCO/VINCO_Launch.ini", "lang=de\r\nshow = 2\r\n");
+    check("start screen: ... also with spaces", startScreenWished());
+    f.put("VINCO/VINCO_Launch.ini", "lang=de\r\nshow=1\r\n");
+    check("start screen: ... and show=1 is not that", !startScreenWished());
     for (const char* lang : {"lang=en", "lang=de", "lang=es"}) {
         f.put("VINCO/VINCO_Launch.ini", lang);
+        const std::string named = tickTakenText("Suspect", "SUSPECT_NO_SPAWN_SPOT_HOOK=1"), plain = tickTakenText("", "");
+        check(std::string("tick taken: the layer's switch when it has one, else the log, ") + lang,
+              named.find("Suspect") != std::string::npos && named.find("SUSPECT_NO_SPAWN_SPOT_HOOK=1") != std::string::npos && plain.find("VINCO\\logs") != std::string::npos &&
+                  plain.find("  ") == std::string::npos, named + " / " + plain);
         const std::string off = otherHookText(OtherHook::kOldOurs), still = otherHookText(OtherHook::kOldOurs, true);
         check(std::string("language: the old version that could not be switched off has a text of its own, ") + lang,
               off != still && still.find("ViceHook.dll") != std::string::npos && still.find("ViceMenu.asi") != std::string::npos && off.find("ViceHook.dll") == std::string::npos, still);

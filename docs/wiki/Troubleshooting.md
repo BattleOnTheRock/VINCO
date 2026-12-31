@@ -22,7 +22,7 @@ and Lua mods by others write what they like. Your layer's own files, such as VOD
   | another hook (`ViceHook.dll`) is already in this game | only one can run: take one of the two out of the mods folder <!-- old names on purpose --> |
   | the folder `VINCO` is missing beside `VINCOHook.dll` | copy the whole `mods` folder of the download again |
   | `VINCOHook.dll` and `VINCO.asi` are from different versions | the same: copy the whole folder, not single files |
-  | a plugin was made for ViceHook | it does not run with VINCØ, see [INSTALL.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/INSTALL.md#other-hooks-and-plugins) |
+  | a plugin was made for that hook and cannot run without it | look in *MODS › Library › Made for other loaders* whether it can run with VINCØ, see [INSTALL.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/INSTALL.md#other-hooks-and-plugins) |
 
 - **A row does nothing:** many [Lab] rows are untested; the log line of the row says what the game answered.
 - **A native faulted:** VINCOHook catches the fault and stops calling that native after three faults in a row for
@@ -31,11 +31,21 @@ and Lua mods by others write what they like. Your layer's own files, such as VOD
 - **The game crashed:** if there is a file `VINCO_crash_…` in `mods\VINCO\logs`, please attach it together with the log; *SETTINGS › About › Diagnostic centre
   and rollback* shows it. Older versions never got to write one under VODKA. 1.0.0 does it another way, which only a real crash can prove. Your layer may have
   a crash file of its own; VODKA calls it `crashes.log`.
+- **The game crashes again and again and you do not know which mod it is:** *SETTINGS › About › Which mod crashes the game?* looks for it with you. It switches
+  half of our mods off, you play and say how it was, then half of the rest, until one is left, or two that only crash together. Your own choice of mods comes back
+  exactly, also when a crash cuts the search off. Mods of others are only named there. To begin it you have to get into the game once; when the game always
+  ends before the menu opens, hold Backspace while it loads: then the mods of others stay off. In testing.
+- **The last start did not end well:** when the game crashed within a few minutes, or never came as far as the city, the launch screen says so at the next start and
+  asks: *As usual* or *Without mods this time*. Without mods, ours and those of others stay off for that one start; your switches, settings and progress stay as they
+  are, and *MODS › Library* starts them earlier if you like. In testing.
 - **A Lua mod does nothing or shows an error:** *MODS › Library › Problems* names it. While Labs is locked or an old single mod of
   the same kind is on, a part of *Better Life* stays off.
 - **A row is grey:** its description says why, for example another game build, Labs locked, or nothing found to act on.
 - **Your settings are gone after an update from 0.10.0 or older:** they are copied at the first start of 1.0.0. The log says what was taken over; the old
   files are still in `mods`.
+- **"VINCØ cannot write into its folder":** then no setting is kept. The `mods` folder is write-protected, or the game lies in a folder
+  that Windows guards, such as `C:\Program Files`. Take the write protection off in the folder's properties, or move the game to another
+  folder. A virus scanner that guards folders can be the reason as well.
 - **Something went wrong after an update:** go back with `install-vinco.ps1 -Rollback` ([INSTALL.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/INSTALL.md#go-back)).
 
 What is known not to work is in [KNOWN-ISSUES.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/KNOWN-ISSUES.md).
@@ -50,14 +60,14 @@ cannot check.
 
 **Does it work online?** No. VINCØ is for single-player only.
 
-**Which version should I take?** The newest one, [1.0 Preview Alpha](https://github.com/BattleOnTheRock/VINCO/releases/tag/v1.0.0). It is not finished, so
+**Which version should I take?** The newest one, [1.1](https://github.com/BattleOnTheRock/VINCO/releases/tag/v1.1.0). It is not finished, so
 expect bugs. All versions before it are outdated and superseded: they get no more fixes, and we clearly advise against using them any longer.
 [INSTALL.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/INSTALL.md#update) says how to replace one.
 
 **Is it safe for my save?** Rows that can change the rest of the playthrough are marked *risky* and ask first; the menu warns
 when the game saves with Lua mods on. Keep a copy of your save before you try Lab rows or new mods.
 
-**Does it send anything?** No. There is one update check, off by default, see
+**Does it send anything?** Only if you want it. There are two things: an update check, off by default, and short reports about faults, only after your yes. See
 [Privacy and safety](https://github.com/BattleOnTheRock/VINCO/blob/main/README.md#privacy-and-safety).
 
 **Why are most mods marked untested?** They pass the automatic tests, but nobody has watched them for long in the game. That is
@@ -66,7 +76,8 @@ what the mark says; it goes away when somebody has seen it work.
 **Can I use my own Lua mods, or those of others?** Yes: a folder in `mods\scripts` with `main.lua` and `manifest.ini`. How to
 write one: [lua-api.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/lua-api.md).
 
-**Can I use other `.asi` plugins?** Those made for VINCØ, in `mods\VINCO\plugins`. Plugins made for ViceHook need ViceHook and do not run with 1.0.0.
+**Can I use other `.asi` plugins?** Those made for VINCØ, in `mods\VINCO\plugins`. Those made for ViceHook, VISE or ScriptHook VI can run with 1.1 when VINCØ has the functions they ask for; they
+need one more file, which is not out yet: [COMPATIBILITY.md](https://github.com/BattleOnTheRock/VINCO/blob/main/docs/COMPATIBILITY.md#plugins).
 
 **Does it cost anything?** No. If you paid for it, you were deceived.
 

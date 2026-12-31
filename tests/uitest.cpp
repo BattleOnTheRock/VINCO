@@ -106,6 +106,8 @@ void testLabels() {
         expect(cur == 22 && notches == 12 + 5, "wheel: the last row is reached (12 scroll notches + 5 at the end)");
     }
     expect(vhui::stripLab("[Lab]") == "[Lab]", "short label unchanged");
+    for (const char* label : {"Zero damage  [Lab]", "God mode", "[Lab]", "  [Lab]", "", "Lab  [Lab]  [Lab]", "Speed [Lab]"})
+        expect(vhui::stripLabView(label) == vhui::stripLab(label), (std::string("the look into a label gives what the copy gives: ") + label).c_str());
     expect(vhui::upper("Cash & Banking") == "CASH & BANKING", "upper");
 }
 
@@ -212,7 +214,7 @@ void testWidths() {
     const Rect column = vhui::categoryColumn(), slot = vhui::cardRect(0);
     const float rowStart = column.x + 28, rowEnd = column.x + column.w - 10;
     const int lookBefore = vhtheme::look();
-    for (const int look : {vhtheme::CLASSIC, vhtheme::STUDIO}) {
+    for (const int look : {vhtheme::CLASSIC, vhtheme::STUDIO, vhtheme::MODERN}) {
         vhtheme::look() = look;
         g_drawn.clear();
         const std::string fits(static_cast<size_t>((rowEnd - 10 - rowStart) / vhfont::width("I", 12.5f)), 'I');
@@ -259,6 +261,63 @@ void testHomeMove() {
                 const int n = homeMove(f, dx, dy);
                 expect(n >= 0 && n < vhui::kHomeCount, "home focus in range");
             }
+}
+
+// The look Modern: the places of its frame, which look a saved file means, and that the frame says everything in every language.
+void testModern() {
+    namespace deck = vhui::deck;
+    expect(inside(deck::kColumn, {0, 0, vhui::kContentX, vhui::kFooterY}), "Modern: the column stands left of the pages and above the foot");
+    expect(deck::kTabsX + deck::kTabsRoom + vhdeck::kTabLean < vhdeck::kCloseButton.x, "Modern: the tabs end before the cross");
+    expect(deck::search().y > vhdeck::kTabBottom && deck::search().y + deck::search().h < vhui::kPanelY, "Modern: the search between the tabs and the pages");
+    for (int count = 1; count <= 8; ++count)
+        for (int i = 0; i < count; ++i) {
+            const Rect r = deck::page(i, count);
+            expect(inside(r, deck::kColumn) && r.h >= 24 && r.y > deck::number(0).y + deck::number(0).h, "Modern: a page's row in the column");
+            expect(r.y + r.h < deck::tool(0).y - 30, "Modern: the pages end above the tools");
+            if (i) expect(!r.overlaps(deck::page(i - 1, count)), "Modern: the pages apart");
+        }
+    for (int i = 0; i < deck::kTools; ++i) {
+        expect(inside(deck::tool(i), deck::kColumn) && !deck::tool(i).overlaps(deck::labs()), "Modern: the tools above Labs");
+        if (i) expect(!deck::tool(i).overlaps(deck::tool(i - 1)), "Modern: the tools apart");
+    }
+    expect(inside(deck::labs(), deck::kColumn), "Modern: Labs in the column");
+    // a file from before Modern names a look whether one was chosen or not
+    using vhtheme::lookFromFile;
+    expect(lookFromFile(-1, false, -1) == vhtheme::MODERN && lookFromFile(7, true, 1) == vhtheme::MODERN, "no file, or a look that is unknown: Modern");
+    expect(lookFromFile(0, false, -1) == vhtheme::MODERN, "Classic that nobody chose: Modern");
+    expect(lookFromFile(1, false, 1) == vhtheme::MODERN, "Studio from the assistant: Modern");
+    expect(lookFromFile(1, false, -1) == vhtheme::STUDIO && lookFromFile(1, false, 0) == vhtheme::STUDIO, "Studio chosen in the settings stays");
+    expect(lookFromFile(0, false, 1) == vhtheme::CLASSIC && lookFromFile(0, false, 0) == vhtheme::CLASSIC, "Classic that was chosen stays");
+    for (int look = 0; look < vhtheme::kLookCount; ++look)
+        for (int setup = -1; setup < vhtheme::kLookCount; ++setup) expect(lookFromFile(look, true, setup) == look, "a file that knows all looks is taken at its word");
+    // every click of the frame has its place in the window, and nothing lies over something else
+    static std::vector<std::pair<int, Rect>> hits;
+    hits.clear();
+    VincoHook h = vtest::makeHook();
+    const VincoHook* const before = vinco::hook;
+    vinco::hook = &h;
+    const int lookBefore = vhtheme::look();
+    vhtheme::look() = vhtheme::MODERN;
+    const std::vector<std::string> groups{"HOME", "ME", "INVENTORY", "VEHICLE", "TRAVEL", "PEOPLE", "WORLD", "MODS", "RESEARCH", "SETTINGS"};
+    vhui::FrameView v;
+    v.groups = &groups, v.signs.assign(groups.size(), vhdeck::S_HOME), v.build = "build";
+    vhui::HitKinds kinds;
+    kinds.group = 1, kinds.pageTab = 2, kinds.logger = 3, kinds.launcher = 4, kinds.search = 5, kinds.labs = 6, kinds.mini = 7, kinds.studio = 8, kinds.close = 9;
+    const vhhub::HitFn note = [](float x, float y, float w, float hh, int kind, int) { hits.push_back({kind, {x * vhhub::kRefW, y * vhhub::kRefH, w * vhhub::kRefW, hh * vhhub::kRefH}}); };
+    vhui::drawFrame(v, kinds, note);
+    vhui::PageHeader head;
+    head.tabs = {"One", "Two", "Three"}, head.tabArgs = {1, 2, 3};
+    vhui::drawPageHeader(head, note, kinds.pageTab);
+    for (int kind = 1; kind <= 9; ++kind) expect(std::any_of(hits.begin(), hits.end(), [&](const auto& a) { return a.first == kind; }), "Modern: every button of the other looks is there");
+    for (size_t i = 0; i < hits.size(); ++i) {
+        expect(inside(hits[i].second, {0, 0, vhhub::kRefW, vhhub::kRefH}), "Modern: a button in the window");
+        for (size_t k = 0; k < i; ++k) {
+            const Rect a = hits[i].second, b = hits[k].second;
+            expect(a.x + 1 > b.x + b.w || b.x + 1 > a.x + a.w || a.y + 1 > b.y + b.h || b.y + 1 > a.y + a.h, "Modern: two buttons apart");
+        }
+    }
+    vhtheme::look() = lookBefore;
+    vinco::hook = before;
 }
 
 void testGeometry() {
@@ -790,6 +849,7 @@ int wmain(int argc, wchar_t** argv) {
     testMiniBar();
     testHomeMove();
     testGeometry();
+    testModern();
 
     if (!stage.open()) {
         printf("no Direct2D here: the pages were not painted\n");
@@ -902,6 +962,16 @@ int wmain(int argc, wchar_t** argv) {
             const Rect cancel = vhui::confirmButton(0), ok = vhui::confirmButton(1);
             expect(sameColour(pixel(cancel.x - 2, cancel.y + cancel.h / 2), vhui::kMint), "CANCEL focused");
             expect(sameColour(pixel(ok.x + 6, ok.y + 6), vhui::kRed), "destructive CONFIRM red");
+            g_hits.clear();  // the same with the save protection: three buttons beside each other, all on the card
+            vhui::ConfirmView v;
+            v.title = "Deposit to bank", v.stays = "The money in your account.", v.question = "Deposit?", v.focus = 2;
+            vhui::drawConfirm(v, record, H_CONFIRM);
+            args.clear();
+            for (const Hit& hit : g_hits)
+                if (hit.kind == H_CONFIRM) args.push_back(hit.arg);
+            expect((args == std::vector<int>{-1, 0, 1, 2}), "save protection: CANCEL, YES, YES for this session");
+            for (int i = 0; i < 3; ++i)
+                expect(inside(vhui::confirmButton(i, 3), vhui::kConfirmCard) && (!i || !vhui::confirmButton(i - 1, 3).overlaps(vhui::confirmButton(i, 3))), "save protection: buttons");
         }
         save(s.file);
     }

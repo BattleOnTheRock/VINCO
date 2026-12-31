@@ -2,6 +2,7 @@
 -- request that opens a second trade, talk on the way, and the car the driver brings.
 --   local P = load(vh.read_file("people.lua"), "=crew-people")()(vh, S, C)      C: what main.lua hands over, see there
 return function(vh, S, C)
+  local V = load(vh.read_file("vouch.lua"), "=vouch")()(vh, "crew")      -- bookings of the account
   local P = {}
   local function n(name, ...) return vh.native(name, ...) end
   local function log(...) vh.log("crew: " .. string.format(...)) end
@@ -22,6 +23,7 @@ return function(vh, S, C)
         for t = 1, #TRADES do if not taken[t] then m.trade = t break end end
       end
       if not TRADES[m.second] then m.second = nil end
+      if m.done == true and not m.second then m.second = m.trade == 1 and 2 or 1 end      -- a save from the middle of the question
       m.loyal, m.owed = math.max(0, math.min(100, tonumber(m.loyal) or 50)), math.max(0, tonumber(m.owed) or 0)
     end
   end
@@ -42,7 +44,7 @@ return function(vh, S, C)
     log("%s leaves, way %d, %d days unpaid", m.name, how, m.owed)
     if how == 2 then
       local due = math.min(S.cost(WAGE) * m.owed, vh.cash() or 0, 2000)
-      if due >= 1 and vh.cash_take(due) then vh.emit("expense", {from = "crew", what = "unpaid wages", sum = due}) return C.say(m.name .. " leaves and takes the unpaid $" .. due .. " out of your wallet") end
+      if due >= 1 and vh.cash_take(due) then vh.emit("expense", {from = "crew", what = "unpaid wages of " .. m.name, sum = due, t = S.minute()}) return C.say(m.name .. " leaves and takes the unpaid $" .. due .. " out of your wallet") end
     elseif how == 3 then
       S.deed("crew_unpaid", {points = -3, seen = "witness", who = m.name})
       return C.say(m.name .. " leaves and tells everybody that you do not pay")
@@ -82,20 +84,22 @@ return function(vh, S, C)
     if sum == 0 then return C.say("nobody waits for money") end
     if bill then
       if vh.ticks() - econAt > 60000 then return C.say("a bill needs Better Life > Economy") end
-      vh.emit("bill", {from = "Crew", what = "wages", amount = sum, kind = "wage"})
+      vh.emit("bill", {from = "Crew", what = "wages", amount = sum, kind = "wage", t = S.minute()})
       settled()
       return C.say("the wages are on a bill, $" .. sum)
     end
     local ok, why
-    if sum <= 20000 and (vh.cash() or 0) >= sum then ok, why = vh.cash_take(sum) else ok, why = vh.bank_take(sum) end
+    if sum <= 20000 and (vh.cash() or 0) >= sum then ok, why = vh.cash_take(sum) else ok, why = V.take(sum, "wages of your crew") end
     if not ok then return C.say("not paid: " .. tostring(why)) end
-    vh.emit("expense", {from = "crew", what = "wages", sum = sum})
+    vh.emit("expense", {from = "crew", what = "wages of your crew", sum = sum, t = S.minute()})
     log("wages paid: $%d", sum)
     settled()
     C.say("wages paid, $" .. sum)
     return true
   end
+  function P.shared(m) m.shared, m.worked = S.day(), nil end      -- a share of a big job is the pay of that day
   function P.worked(m)                            -- called today: this day counts, whatever they do
+    if m.shared == S.day() then return end
     if m.worked ~= S.day() then
       m.worked = S.day()
       S.date("pay", "Crew: wages", S.day() + 1, 10)
@@ -119,7 +123,7 @@ return function(vh, S, C)
     local sum, names = P.owed()
     if sum == 0 or asking or vh.ticks() < askAt then return end
     if C.cfg.autopay then askAt = vh.ticks() + 600000; return P.pay() end
-    if not S.mayCall() then return end
+    if S.hour() < 8 or not S.mayCall() then return end
     askAt = vh.ticks() + 1200000
     local panel
     panel = vh.call{name = names, text = "Pay day: we get $" .. sum .. " for our work.", yes = "Pay them", no = "Later", seconds = 30, on_answer = function(id)
@@ -150,6 +154,23 @@ return function(vh, S, C)
       vh.after(4000, function() vh.emit("ambulance", {}) end)      -- for Injuries that is somebody who knows how to do it: the bleeding stops
     else n("ENTITY::SET_ENTITY_HEALTH", me, math.floor(most * 0.6), nil, false, false) end
   end
+  -- One star less. Taking all of them and giving back the rest showed none and then the old number again (measured on 2026-12-27, question 423);
+  -- lowering the most possible for a moment made one of two at once, and it stayed.
+  local cap                                       -- held now: {level, was}
+  local function capBack()
+    if cap and n("PLAYER::GET_MAX_WANTED_LEVEL") == cap.level then n("PLAYER::SET_MAX_WANTED_LEVEL", cap.was) end   -- somebody else set it meanwhile: theirs
+    cap = nil
+  end
+  local function lower(me, level)
+    capBack()
+    if level < 1 then return n("PLAYER::CLEAR_PLAYER_WANTED_LEVEL", me) end
+    local most = n("PLAYER::GET_MAX_WANTED_LEVEL")
+    if type(most) ~= "number" or most <= level then return end
+    local mine = {level = level, was = most}
+    cap = mine
+    n("PLAYER::SET_MAX_WANTED_LEVEL", level)
+    vh.after(2500, function() if cap == mine then capBack() end end)
+  end
   function P.talkDown()
     local me = S.me()
     local stars = me and n("PLAYER::GET_PLAYER_WANTED_LEVEL", me) or 0
@@ -161,8 +182,7 @@ return function(vh, S, C)
     if stars > 3 then return C.say("with " .. stars .. " stars nobody listens any more") end
     m.talked = S.day()
     C.save()
-    n("PLAYER::CLEAR_PLAYER_WANTED_LEVEL", me)
-    if stars > 1 then n("PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL", me, stars - 1) end
+    lower(me, stars - 1)
     log("the talker: %d stars before", stars)
     C.say(m.name .. " talks to the police: one star less")
   end
@@ -230,15 +250,29 @@ return function(vh, S, C)
       P.setOff()
     end)
   end
-  local function place(here, far, unseen)         -- a road about so far away; nothing in the middle of the picture
+  local function somewhere(here, far)             -- a point of a road about so far away
     for _ = 1, 10 do
       local a = math.random() * 2 * math.pi
-      local spot, h = vh.road_near({x = here.x + math.cos(a) * far, y = here.y + math.sin(a) * far, z = here.z})
-      if spot and S.far(spot, here) > far * 0.5 and S.far(spot, here) < far * 2 and not (unseen and S.seen(spot)) then return spot, math.rad(h or 0) end
+      local spot = vh.road_near({x = here.x + math.cos(a) * far, y = here.y + math.sin(a) * far, z = here.z})
+      if spot and S.far(spot, here) > far * 0.5 and S.far(spot, here) < far * 2 then return spot end
     end
+  end
+  local function place(here, near, far)           -- a free piece of a lane that leads to you -> place, direction, is it in view; or nil and why
+    local last, full
+    for _ = 1, 3 do
+      local at, h, seen, how = S.approach(here, near, far, last)
+      if not at then break end
+      last = how
+      local free, r, _, taken = C.room.near(at, h, 0, 32)
+      if free then return free, r, seen end
+      full = taken
+    end
+    if full then log("%s", full) end
+    return nil, full and "every road near you is full of cars. Go to an open road" or "no road near you"
   end
   function P.pickUp()
     if trip then return C.say("the car is on its way") end
+    if C.cell and C.cell() then return C.say("nobody comes along into a cell") end
     if not S.free() then return C.say("not now") end
     if S.car(S.me()) then return C.say("you sit in a car already") end
     local i
@@ -246,8 +280,8 @@ return function(vh, S, C)
     if not i then return C.say("nobody of them is a driver, or the driver is in hospital") end
     vh.after(0, function()
       local here = S.pos(S.me())
-      local spot, h = place(here, 120, true)
-      if not spot then return C.say("no road near you") end
+      local spot, h = place(here, 90, 150)
+      if not spot then return C.say(h) end
       local car = vh.spawn_vehicle(S.model({C.lastCar() or "sultan", "sultan"}), {x = spot.x, y = spot.y, z = spot.z + 0.5}, h)
       if not car then return C.say("no car could be made - is SETTINGS > Labs > experimental spawning ON?") end
       n("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", car, true, true)
@@ -288,8 +322,13 @@ return function(vh, S, C)
       if S.far(here, at) < 16 then return arrived(t) end
       if now - t.since > 45000 and S.far(here, at) > 40 and not n("ENTITY::IS_ENTITY_ON_SCREEN", t.car) then      -- stuck somewhere: a road close by, out of sight
         t.since = now
-        local spot = place(here, 40, true)
-        if spot then n("ENTITY::SET_ENTITY_COORDS", t.car, spot, false, false, false, false, -1.0); drive(t, vh.road_near(here) or here) end
+        local spot, h, seen = place(here, 40, 70)
+        if spot and not seen then
+          n("ENTITY::SET_ENTITY_COORDS", t.car, spot, false, false, false, false, -1.0)
+          n("ENTITY::SET_ENTITY_HEADING", t.car, h)
+          n("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", t.car, true, 0, false)
+          drive(t, vh.road_near(here) or here)
+        end
       end
       if now > t.till then P.endTrip("the driver did not get through") end
     elseif t.state == "here" then
@@ -312,6 +351,15 @@ return function(vh, S, C)
   }
   local KINDS = {"money", "visit", "quiet"}
   P.requests = REQUESTS
+  -- The mark of a visit, one for each of them. It was one for all: with two promises the first mark stayed on the map for good, and after
+  -- a load there was none at all, though the promise is kept in the store.
+  local wishMarks = setmetatable({}, {__mode = "k"})
+  local function showWish(m)
+    local w = m.wish
+    if not w or w.kind ~= "visit" or not w.x or wishMarks[m] ~= nil then return end
+    wishMarks[m] = vh.marker_add({x = w.x, y = w.y, z = w.z}, "objective") or false
+    vh.emit("guide_to", {name = m.name .. "'s visit", x = w.x, y = w.y, z = w.z, from = "crew"})
+  end
   function P.wants(m) return not m.done and not m.wish and m.loyal >= 60 end
   local function second(m)                        -- the request is done: a second trade opens
     m.wish, m.done = nil, true
@@ -320,6 +368,8 @@ return function(vh, S, C)
     for t, name in ipairs(TRADES) do if t ~= m.trade then options[#options + 1] = {id = tostring(t), text = name, right = DOES[t]:sub(1, 24)} end end
     local first = tonumber(options[1].id)
     local function take(t) m.second = t; C.save(); C.build(); log("%s learns %s", m.name, TRADES[t]); C.say(m.name .. " can do more now: " .. TRADES[t]:lower()) end
+    m.second = first                             -- it is earned now: a save, a load or the mod off while the question stands keeps it
+    C.save()
     if not vh.decide{title = m.name .. " will not forget that", text = "What should " .. m.name .. " learn on top?", options = options, confirm = "That one", seconds = 60,
       on_answer = function(id) take(tonumber(id) or first) end} then take(first) end
   end
@@ -336,29 +386,33 @@ return function(vh, S, C)
       if kind == "money" then
         local ok, why = vh.cash_take(r.price)
         if not ok then return C.say("not paid: " .. tostring(why)) end
-        vh.emit("expense", {from = "crew", what = "for " .. m.name, sum = r.price})
+        vh.emit("expense", {from = "crew", what = "for " .. m.name, sum = r.price, t = S.minute()})
         return second(m)
       end
       m.wish = {kind = kind, left = 600}
       if kind == "visit" then
-        local spot = place(S.pos(S.me()), 900)
+        local spot = somewhere(S.pos(S.me()), 900) or somewhere(S.pos(S.me()), 380)      -- the game knows roads about 400 m around you
         if not spot then m.wish = nil return C.say("no road near you") end
         m.wish.x, m.wish.y, m.wish.z = spot.x, spot.y, spot.z
-        vh.emit("guide_to", {name = m.name .. "'s visit", x = spot.x, y = spot.y, z = spot.z, from = "crew"})
-        P.wishMark = vh.marker_add(spot, "objective")
+        showWish(m)
       end
       C.save()
     end}
   end
   function P.dropWish(m)
-    if not m.wish then return end
-    if m.wish.kind == "visit" then vh.emit("guide_off", {from = "crew"}); if P.wishMark then vh.marker_remove(P.wishMark); P.wishMark = nil end end
+    if not m or not m.wish then return end
+    if m.wish.kind == "visit" then
+      vh.emit("guide_off", {from = "crew"})
+      if wishMarks[m] then vh.marker_remove(wishMarks[m]) end
+      wishMarks[m] = nil
+    end
     m.wish = nil
     C.save()
   end
   local function wishes(here)                     -- once a second
     for i, m in ipairs(C.members()) do
       local o, w = C.out()[i], m.wish
+      if w then showWish(m) end                   -- after a load: the place is on the map again
       if w and o and S.alive(o.ped) and S.far(S.pos(o.ped), here) < 40 then
         if w.kind == "quiet" then
           if n("PLAYER::GET_PLAYER_WANTED_LEVEL", S.me()) > 0 then w.left = 600 else w.left = w.left - 1 end
@@ -400,11 +454,34 @@ return function(vh, S, C)
     C.say(m.name .. ": \"" .. P.line(m) .. "\"")
   end
 
+  -- A heavy bump with somebody of them in your car: they say what they think of it (in testing: not yet seen in the game).
+  local BUMPS = {{"Three metres to the left there was a road", "And you do not let me drive?"}, {"Everybody still has ten fingers? Good", "Watch your neck tomorrow. That comes later"},
+    {"Nobody saw that. Nobody", "We tell the insurance it was a deer"}, {"Contact, front left", "If that was a tactic, tell me the next time"}}
+  local BUMPED = {"That was the kerb. Was that the kerb?", "I had a coffee in my hand", "Slow is also a speed", "The car was nice. Before"}
+  local SHAKEN = {"For this money I do not have to die", "Let me out at the next corner. No, I mean it"}
+  local lastSpeed, lastCar, bumpAt = 0, nil, -1e9
+  local function bump(now, me)
+    local car = S.car(me)
+    local speed = car and n("ENTITY::GET_ENTITY_SPEED", car) or 0
+    local hit = car ~= nil and car == lastCar and lastSpeed - speed > 9      -- as with Partner: from 35 kph to nothing within a second
+    local less = lastSpeed - speed
+    lastSpeed, lastCar = speed, car
+    if not hit or C.cfg.chat == false or now - bumpAt < 60000 then return end
+    local ready = {}
+    for i, o in pairs(C.out()) do if S.alive(o.ped) and C.members()[i] and n("PED::GET_VEHICLE_PED_IS_USING", o.ped, false) == car then ready[#ready + 1] = C.members()[i] end end
+    if #ready == 0 then return end
+    bumpAt = now
+    local m = ready[math.random(#ready)]
+    local from = m.loyal < 35 and SHAKEN or math.random(2) == 1 and BUMPS[m.trade] or BUMPED
+    log("a bump: %.0f m/s less", less)
+    C.say(m.name .. ": \"" .. from[math.random(#from)] .. "\"")
+  end
+
   function P.bonus(m)
     if m.gift == S.day() then return C.say(m.name .. " got something today already") end
     local ok, why = vh.cash_take(100)
     if not ok then return C.say("not paid: " .. tostring(why)) end
-    vh.emit("expense", {from = "crew", what = "a bonus for " .. m.name, sum = 100})
+    vh.emit("expense", {from = "crew", what = "a bonus for " .. m.name, sum = 100, t = S.minute()})
     m.gift = S.day()
     P.change(m, 8)
     C.say(m.name .. " is pleased about $100")
@@ -436,7 +513,7 @@ return function(vh, S, C)
     local mission = vh.has("mission") and vh.mission() ~= false
     if not mission then payday() end
     if not C.called() then return end
-    if not mission then medic(now); wishes(S.pos(me)); chatter(now) end
+    if not mission then medic(now); wishes(S.pos(me)); bump(now, me); chatter(now) end
     together = together + 1
     if together >= 600 then                       -- ten minutes together
       together = 0
@@ -448,6 +525,6 @@ return function(vh, S, C)
     local sum = P.owed()
     if #C.members() > 0 then vh.emit("day_line", {from = "Crew", text = #C.members() .. (sum > 0 and ", wages open $" .. sum or "")}) end
   end)
-  function P.stop() P.endTrip() for _, m in ipairs(C.members()) do if m.wish and m.wish.kind == "visit" then P.dropWish(m) end end end
+  function P.stop() capBack() P.endTrip() for _, m in ipairs(C.members()) do if m.wish and m.wish.kind == "visit" then P.dropWish(m) end end end
   return P
 end

@@ -97,9 +97,17 @@ bool miniPlayThrough() { return miniShown() && g_miniPlay; }
 
 // Index of the row on its page, by label without the Lab mark; -1 when the page does not have it.
 int miniItem(const MiniEntry& e) {
+    // Compared in place: the bar stays open while you play and asks for each row it shows in every frame; stripLab made a text for each
+    // row of the page each time.
+    static constexpr std::string_view kLab = "  [Lab]";
+    const std::string_view wanted = e.label;
     const auto& items = g_book.sheets[static_cast<size_t>(e.page)].rows;
-    for (size_t i = 0; i < items.size(); ++i)
-        if (!items[i].read.heading && vhui::stripLab(items[i].caption) == e.label) return static_cast<int>(i);
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (items[i].read.heading) continue;
+        std::string_view name = items[i].caption;
+        if (name.size() >= kLab.size() && name.substr(name.size() - kLab.size()) == kLab) name.remove_suffix(kLab.size());
+        if (name == wanted) return static_cast<int>(i);
+    }
     return -1;
 }
 

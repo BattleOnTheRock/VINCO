@@ -156,6 +156,10 @@ do                                                -- City jobs: finish()
     return mean(list, function(v) return v end) * extra * 3600
   end
 end
+do                                                -- City careers: payOf(), a shift of twenty minutes, on average the five careers
+  local _, x = run("city-careers", {"BASE", "K", "ORDER"})
+  JOBS["city-careers"] = function(r) return mean(x.ORDER, function(id) return x.BASE[r] * x.K[id].by end) * 3 end
+end
 do                                                -- Police duty: pay(), the calm calls, the shift
   local g, x = run("police-duty", {"UNARMED", "ARMED", "CHASE", "RANKS", "cfg", "U"})
   has(g.text, "1 + 0.1 * (rank() - 1)", "police-duty")
@@ -206,7 +210,7 @@ end
 
 -- ---------------------------------------------------------------------------------------------------- the balance
 local NAMES = {"As before", "Balanced", "Strict"}
-local ORDER = {"taxi", "courier", "city-jobs", "police-duty", "air-service", "harbour", "train-driver", "work"}
+local ORDER = {"taxi", "courier", "city-jobs", "police-duty", "air-service", "harbour", "train-driver", "work", "city-careers"}
 local ECON = {}                                   -- balance -> {g, M, pays(rank)}
 for b = 1, 3 do
   local g, x = run("economy", {"M", "LIFE", "cfg"}, {balance = b})
@@ -320,8 +324,8 @@ do                                                -- cars: Car trade's own deals
   table.sort(WAYS.cars)
 end
 do                                                -- races, duels, big jobs, the black market: sums of the best case
-  lived("street-race", "better-life/parts/street-race/modes.lua", 4500)
-  local text = slurp(ROOT .. "/better-life/parts/street-race/main.lua")
+  lived("street-race", "street-race/modes.lua", 4500)
+  local text = slurp(ROOT .. "/street-race/main.lua")
   has(text, "PRIZE_TIME, PRIZE_RIVAL, PRIZE_TASK, PRIZE_LENGTH = 1000, 1500, 250, 1500", "street-race")
   way("street-race", "Two prize races, three rivals, two tasks each", 2 * (1000 + 3 * 1500 + 2 * 250), 1.25, 0.25)
   lived("speed-records", "speed-records/main.lua", 4500)

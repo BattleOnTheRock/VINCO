@@ -36,6 +36,8 @@ using Microsoft::WRL::Wrappers::HStringReference;
 
 constexpr float kOwn = 0.73f;  // where the player's slider stands before anybody touches it
 static const char* const kId = "radioappstest.exe";
+// While the player deletes the note Windows says "access denied" about it, and fs::exists without a place for the error throws.
+static bool there(const fs::path& p) { std::error_code e; return fs::exists(p, e) || e; }
 static fs::path self() { wchar_t b[1024] = {}; return GetModuleFileNameW(nullptr, b, 1024), fs::path(b); }
 
 // The slider of one process in the volume mixer, read here and not through the code that is tested. Below 0: it has none.
@@ -145,6 +147,9 @@ int wmain(int argc, wchar_t** argv) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (argc == 3 && std::wstring(argv[1]) == L"holder") return holder(argv[2]);
     if (!lookOnce().answers) return vtest::skip("radioappstest", "this Windows does not say what plays");
+    // One at a time on this computer: the players of two copies of the project have one name in the volume mixer, and turn each other down.
+    const HANDLE turn = CreateMutexW(nullptr, FALSE, L"Local\\VINCO-radioappstest");
+    if (turn) WaitForSingleObject(turn, 120000);
     const vtest::TempFolder t("radio-apps");
     const fs::path marker = t.path() / "volume.txt", folder = t.path() / "songs";
     fs::create_directories(folder);
@@ -167,7 +172,7 @@ int wmain(int argc, wchar_t** argv) {
     AppsNow n = a.now();
     check("title and artist, cleaned", n.title == "Test song 1" && n.artist == "The Quiet Ones" && n.plays, n.artist + ": " + n.title);
     check("a name for people", n.name == "radioappstest", n.name);
-    check("as long as nothing is turned down nothing is changed or noted", is(slider(pid), kOwn) && !fs::exists(marker));
+    check("as long as nothing is turned down nothing is changed or noted", is(slider(pid), kOwn) && !there(marker));
     a.press(Press::next);
     check("next", until([&] { return a.now().title == "Test song 2"; }), a.now().title);
     a.press(Press::back);
@@ -179,9 +184,9 @@ int wmain(int argc, wchar_t** argv) {
 
     a.wish(down(0.2f));
     check("turned down to its share", until([&] { return is(slider(pid), kOwn * 0.2f); }), [&] { return std::to_string(slider(pid)); });
-    check("noted, without a name", fs::exists(marker) && [&] { std::ifstream f(marker); std::string all((std::istreambuf_iterator<char>(f)), {}); return all.find("radioapps") == std::string::npos; }());
+    check("noted, without a name", there(marker) && [&] { std::ifstream f(marker); std::string all((std::istreambuf_iterator<char>(f)), {}); return all.find("radioapps") == std::string::npos; }());
     a.wish(down(1.f));
-    check("given back exactly", until([&] { return slider(pid) == kOwn && !fs::exists(marker); }), [&] { return std::to_string(slider(pid)); });
+    check("given back exactly", until([&] { return slider(pid) == kOwn && !there(marker); }), [&] { return std::to_string(slider(pid)); });
 
     AppsWish pause = down(1.f);
     pause.share.pause = true;
@@ -192,18 +197,18 @@ int wmain(int argc, wchar_t** argv) {
 
     a.wish(down(0.2f));
     until([&] { return is(slider(pid), kOwn * 0.2f); });
-    check("off: over in time, and the volume is there again", a.stop(1500) && slider(pid) == kOwn && !fs::exists(marker), std::to_string(slider(pid)));
+    check("off: over in time, and the volume is there again", a.stop(1500) && slider(pid) == kOwn && !there(marker), std::to_string(slider(pid)));
 
     {
         Program other(L"holder", marker);
         check("somebody else holds it down", until([&] { return is(slider(pid), kOwn * 0.2f); }), [&] { return std::to_string(slider(pid)); });
     }  // killed
     Sleep(100);
-    check("killed: it is still down, and the note is there", is(slider(pid), kOwn * 0.2f) && fs::exists(marker));
+    check("killed: it is still down, and the note is there", is(slider(pid), kOwn * 0.2f) && there(marker));
     Apps next({nullptr, marker});
     check("the next start knows it", next.owes());
     next.repay();
-    check("and gives it back exactly", until([&] { return slider(pid) == kOwn && !fs::exists(marker) && !next.runs(); }), [&] { return std::to_string(slider(pid)); });
+    check("and gives it back exactly", until([&] { return slider(pid) == kOwn && !there(marker) && !next.runs(); }), [&] { return std::to_string(slider(pid)); });
     slider(pid, 1.f);  // as Windows had it before this test
     Sleep(50);
     return vtest::finish("radioappstest");

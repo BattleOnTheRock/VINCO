@@ -1,11 +1,11 @@
-# arrest.lua (what becomes of somebody who was arrested) and cuffs.lua (the handcuffs that are seen on them) lie in six mods, because a
+# arrest.lua (what becomes of somebody who was arrested) and cuffs.lua (the handcuffs that are seen on them) lie in seven mods, because a
 # mod reads only its own folder. The copies must be the same, and each of the mods must use them, stop them and be allowed what they need.
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "mods-builtin" / "scripts"
 PARTS = SCRIPTS / "better-life" / "parts"
-MODS = [PARTS / "police-supremacy", PARTS / "street-life", PARTS / "city-traffic", PARTS / "conversations", SCRIPTS / "police-duty", SCRIPTS / "partner"]
+MODS = [PARTS / "police-supremacy", PARTS / "street-life", PARTS / "city-traffic", PARTS / "conversations", SCRIPTS / "police-duty", SCRIPTS / "partner", PARTS / "crime-scene"]
 CUFFS = b"prop_am_ped_handcuffs_01a"
 
 

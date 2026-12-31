@@ -182,7 +182,7 @@ second = [f"{f.name}:{i} {hits[0]}" for f, t in SOURCE.items() for i, line in en
           if (hits := list(as_row(line))) and (len(hits) == 1 or f.is_relative_to(ROOT / "menu"))]
 check("no second list", not second, second)
 # What else is compared by its bytes in the menu is code that it changes: the bytes it replaces.
-CHANGED = {"weather_care.cpp": 2, "viewing.cpp": 1}
+CHANGED = {"weather_care.cpp": 2, "viewing.cpp": 1, "snow.cpp": 4}  # the last: a constant and what a car counts as, for as long as snow lies
 found = {f.name: n for f, t in SOURCE.items() if f.is_relative_to(ROOT / "menu") and (n := len(re.findall(r'\bcode\("', re.sub(r"//.*", "", t))))}
 check("bytes outside of the table only where code is changed", found == CHANGED, found)
 
@@ -192,7 +192,7 @@ def routines_without_row(data):
     not_called = {0x00E9F40, 0x4F566A0,  # the getters of the two densities: a distance in them is changed (vhstate::Reader)
                   0x2370F50,             # the weather's update: is there a jump of the layer at its start?
                   0x4DF8430,             # only the address is compared
-                  0x001A4E0, 0x0343A50, 0x5070B70}  # no address at all: an offset, two colours
+                  0x001A4E0, 0x0343A50, 0x5070B70, 0x020FF20, 0x0001200}  # no address at all: an offset, three colours, a version number of the hook
     program, known = fb.Program(data), not_called | {int(m[2], 16) for m in fb.ROW.finditer(text)}
     known |= {int(x, 16) for x in re.findall(r'^    \{"\w+", (0x[0-9A-F]+), \{\{0x', (ROOT / "menu" / "game" / "image.cpp").read_text(encoding="utf-8"), re.M)}
     size, start = program.sections[0][:2]

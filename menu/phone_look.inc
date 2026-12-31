@@ -3,31 +3,19 @@
 struct PhoneRun {
     bool set = false, on = true, out = false;
     int before = 0, bought = 0, step = 0, held = 0;  // held: the key this test holds down
+    int look = 0, rang = 0, late = 0; float high = 0;                // "Phone size" as it was; which answers came: of the call, of the question that waited
+    std::string wrote;                               // what the app of the test was given
     Entity hidden{};  // the game's handset while ours was open
 } g_phoneRun;
 void phoneSend(int vk, bool up) {
-    INPUT in{};
-    in.type = INPUT_KEYBOARD;
-    in.ki.wVk = static_cast<WORD>(vk), in.ki.wScan = static_cast<WORD>(MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC));
-    in.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0u) | ((vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE ? KEYEVENTF_EXTENDEDKEY : 0u);
-    SendInput(1, &in, sizeof(in));
+    vhphoneui::sendKey(vk, up);
     g_phoneRun.held = up ? 0 : vk;
 }
-// The keys that are the pad's B, the way back in the game's phone, from the key file of the layer (see readPhoneKeys in menu.cpp). A key that
-// this menu itself listens to is left out, so that no question or prompt of a mod is answered by accident.
-std::vector<int> phoneBackKeys() {
-    std::ifstream in(layerKeys().file);
-    std::string text, keys;
-    for (vhkeywords::Line one; std::getline(in, text);)
-        if (vhkeywords::lineOf(text, one) && one.action == "b") keys = one.keys;
-    using namespace vhpanels;
-    const int ours[] = {keyOf(kUseKeys, g_use), keyOf(kYesKeys, g_yes), keyOf(kNoKeys, g_no), keyOf(vhphoneui::kKeys, vhphoneui::g_key), VK_XBUTTON1, VK_XBUTTON2, VK_MBUTTON};
-    std::vector<int> out;
-    for (const auto& key : vhkeywords::keysOf(keys)) if (std::find(std::begin(ours), std::end(ours), key.code) == std::end(ours)) out.push_back(key.code);
-    std::string names;
+std::vector<int> phoneBackKeys() {  // the way back in the game's phone, with a line in the log
+    std::string keys, names;
+    const std::vector<int> out = vhphoneui::backKeys(&keys);
     for (const int vk : out) names += fmt(" 0x%02X", vk);
-    line("phone: the way back is B =" + (keys.empty() ? std::string(" (no such line in the key file)") : keys) + ", used:" + (out.empty() ? " Backspace" : names));
-    if (out.empty()) out.push_back(VK_BACK);
+    line("phone: the way back is B =" + (keys.empty() ? std::string(" (no such line in the key file)") : keys) + ", used:" + names);
     return out;
 }
 // Everything that is in a hand of yours, and what the game says of the phone.
@@ -172,7 +160,7 @@ void addPhoneLook(const std::string& key) {
             ++l.pages, l.todo.front() = "\n";
             if (l.pages > 1) line("phone: " + key + " /" + path + ": " + phoneWords(p).substr(0, 500));
             for (const std::string& f : vhphone::pageFaults(p)) if (f.rfind("costs money", 0) != 0) wrong(f); else line("phone: " + key + " /" + path + ": " + f);  // or it only leads there: known from the tests outside the game
-            for (const std::string& c : vhphone::cutTexts(p)) wrong("cut off: " + c);
+            for (const std::string& c : vhphone::cutTexts(p, vhphoneui::style())) wrong("cut off: " + c);
             for (const auto& i : p.items)
                 if (!i.open.empty() && i.why.empty() && i.confirm.empty() && i.act < 0 && l.seen.size() < 14 && std::find(l.seen.begin(), l.seen.end(), i.open) == l.seen.end()) l.seen.push_back(i.open), l.todo.push_back(i.open);
             const auto reach = [&](size_t n, int kind) {  // the focus goes down to item N as with the keys

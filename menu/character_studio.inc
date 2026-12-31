@@ -264,9 +264,12 @@ void tickUndo() {
 
 // ---------------------------------------------------------------------------------------------------- saved looks
 // Body and the clothes put on through the menu, six places, VINCO_Looks.ini beside the menu.
-struct Look { bool used = false; std::string name, who; uint64_t model = 0; int body[kBodyRows] = {2, 2, 2, 2, 2, 2, 2, 2}, height = 100, fine[kBodyControlCount] = {}; std::vector<dresser::Ours> pieces; };
+// OTHER: lines of the look in the file that this version does not read (a key of a later one, a value damaged by hand). They stay with it.
+// WHO is empty for a look whose file names nobody: it is not made Lucia's by writing it back.
+struct Look { bool used = false; std::string name, who; uint64_t model = 0; int body[kBodyRows] = {2, 2, 2, 2, 2, 2, 2, 2}, height = 100, fine[kBodyControlCount] = {}; std::vector<dresser::Ours> pieces; keptlines::Refused other; };
 Look g_looks[kLooks];
 KeptFile g_looksFile;
+keptlines::Refused g_looksOther;  // lines of the file that belong to no look of ours: a place this version does not have, a line before the first look
 void readLookBody(Look& l, std::string_view value) {  // percent numbers with commas: each becomes the nearest step of its row
     int k = 0;
     for (const std::string_view cell : textcore::cells(value, ',')) {
@@ -281,63 +284,81 @@ void readLookBody(Look& l, std::string_view value) {  // percent numbers with co
         ++k;
     }
 }
-void readLookPiece(Look& l, std::string_view value) {  // item:pack:kit:kit:name, the name may hold more colons
+bool readLookPiece(Look& l, std::string_view value) {  // item:pack:kit:kit:name, the name may hold more colons. False: no piece
     uint64_t number[4] = {};
     for (uint64_t& n : number) {
         const size_t colon = value.find(':');
-        if (!textcore::hexNumber(value.substr(0, colon), n)) return;
+        if (!textcore::hexNumber(value.substr(0, colon), n)) return false;
         value = colon == std::string_view::npos ? std::string_view() : value.substr(colon + 1);
     }
-    if (!number[0] || number[0] > UINT32_MAX || number[1] > UINT32_MAX || l.pieces.size() >= 48) return;
+    if (!number[0] || number[0] > UINT32_MAX || number[1] > UINT32_MAX || l.pieces.size() >= 48) return false;
     const uint32_t item = static_cast<uint32_t>(number[0]);
     l.pieces.push_back({item, static_cast<uint32_t>(number[1]), {number[2], number[3]}, value.empty() ? wsHex(item) : std::string(value)});
+    return true;
+}
+// What a line of a look says. False: nothing this version reads, so the line stays in the file as it is.
+bool readLookLine(Look& l, std::string_view key, std::string_view value) {
+    uint64_t hex = 0;
+    int n = 0;
+    if (key == "name") {
+        std::string name = cleanTypedName(std::string(value));
+        if (name.empty()) return false;
+        l.name = std::move(name);
+    } else if (key == "who") {
+        l.who = cleanTypedName(std::string(value)).substr(0, 24);
+    } else if (key == "model") {
+        if (!textcore::hexNumber(value, hex)) return false;
+        l.model = hex;
+    } else if (key == "body") {
+        readLookBody(l, value);
+    } else if (key == "height") {
+        if (!textcore::wholeNumber(value, n)) return false;
+        l.height = std::clamp(n, vhheight::percent(0), vhheight::percent(vhheight::kSteps - 1));
+    } else if (key == "single") {
+        const size_t colon = value.find(':');
+        if (colon == std::string_view::npos || !textcore::hexNumber(value.substr(0, colon), hex) || hex > UINT32_MAX || !textcore::wholeNumber(value.substr(colon + 1), n)) return false;
+        const int at = bodyFineIndex(static_cast<uint32_t>(hex));
+        if (at < 0 || at >= kBodyControlCount) return false;
+        l.fine[at] = std::clamp(n, kFineLow, kFineHigh);
+    } else if (key == "piece") {
+        return readLookPiece(l, value);
+    } else return false;
+    return true;
 }
 void readLooks() {
     static bool done = false;
     if (done) return;
-    done = true;
     textcore::Lines file = g_looksFile.read(menuFile(L"VINCO_Looks.ini"));
-    if (g_looksFile.unread()) logLine("VINCO: VINCO_Looks.ini cannot be read just now: no saved looks, and the file is left alone until the next start");
+    done = !g_looksFile.unread();  // held by another program: the next time the editor opens looks again, as the weapon builds do
+    if (!done) logLine("VINCO: VINCO_Looks.ini cannot be read just now: no saved looks, and the file is left alone until it was read");
+    if (!done) return;
+    g_looksOther.clear();
     Look* l = nullptr;  // the look the lines belong to, none after a number we do not have
     for (std::string_view line; file.next(line);) {
         while (!line.empty() && (line.back() == ' ' || line.back() == '\t')) line.remove_suffix(1);
         if (line.empty()) continue;
-        int n = 0;
-        if (line[0] == '[') {
-            const bool ours = line.back() == ']' && textcore::wholeNumber(line.substr(1, line.size() - 2), n) && n >= 1 && n <= kLooks;
-            l = ours ? &g_looks[n - 1] : nullptr;
-            if (l) *l = Look{}, l->used = true, l->name = "Look " + std::to_string(n);
+        const keptlines::IniLine in = keptlines::iniLine(line, kLooks);
+        if (in.kind == keptlines::IniLine::head) {
+            l = &g_looks[in.number - 1];
+            *l = Look{}, l->used = true, l->name = "Look " + std::to_string(in.number);
             continue;
         }
-        const size_t eq = line.find('=');
-        if (!l || eq == std::string_view::npos) continue;
-        const std::string_view key = line.substr(0, eq), value = line.substr(eq + 1);
-        uint64_t hex = 0;
-        if (key == "name") {
-            if (std::string name = cleanTypedName(std::string(value)); !name.empty()) l->name = std::move(name);
-        } else if (key == "who") l->who = value == "Jason" ? "Jason" : "Lucia";
-        else if (key == "model") {
-            if (textcore::hexNumber(value, hex)) l->model = hex;
-        } else if (key == "body") readLookBody(*l, value);
-        else if (key == "height") {
-            if (textcore::wholeNumber(value, n)) l->height = std::clamp(n, vhheight::percent(0), vhheight::percent(vhheight::kSteps - 1));
-        } else if (key == "single") {
-            const size_t colon = value.find(':');
-            if (colon == std::string_view::npos || !textcore::hexNumber(value.substr(0, colon), hex) || hex > UINT32_MAX || !textcore::wholeNumber(value.substr(colon + 1), n)) continue;
-            if (const int at = bodyFineIndex(static_cast<uint32_t>(hex)); at >= 0 && at < kBodyControlCount) l->fine[at] = std::clamp(n, kFineLow, kFineHigh);
-        } else if (key == "piece") readLookPiece(*l, value);
+        if (in.kind == keptlines::IniLine::foreign) l = nullptr;
+        if (!l) g_looksOther.note(line);  // a place this version does not have, with all its lines; a line before the first look
+        else if (in.kind != keptlines::IniLine::pair || !readLookLine(*l, in.key, in.value)) l->other.note(line);
     }
 }
 bool writeLooks() {
     std::string text = "# VINCO looks of the character editor: body and the clothes put on through the menu. Keep this file on an update.\n"
                        "# body = percent of fat, muscle, chest, belly, hips, legs, arms, back. piece = item:pack:kit:kit:name.\n"
                        "# height = percent of your own. single = body control:percent.\n";
+    g_looksOther.addTo(text);  // before the looks: a line that belonged to none must not fall into the last one
     char b[96];
     for (int i = 0; i < kLooks; ++i) {
         const Look& l = g_looks[i];
         if (!l.used) continue;
-        snprintf(b, sizeof(b), "\nmodel=0x%016llX\nbody=", static_cast<unsigned long long>(l.model));
-        text += "[" + std::to_string(i + 1) + "]\nname=" + l.name + "\nwho=" + l.who + b;
+        snprintf(b, sizeof(b), "model=0x%016llX\nbody=", static_cast<unsigned long long>(l.model));
+        text += "[" + std::to_string(i + 1) + "]\nname=" + l.name + "\n" + (l.who.empty() ? "" : "who=" + l.who + "\n") + b;
         for (int k = 0; k < kBodyRows; ++k) text += (k ? "," : "") + std::to_string(kBodyStepPct[std::clamp(l.body[k], 0, 6)]);
         text += "\n";
         if (l.height != 100) text += "height=" + std::to_string(l.height) + "\n";
@@ -347,6 +368,7 @@ bool writeLooks() {
             snprintf(b, sizeof(b), "piece=%08X:%08X:%llX:%llX:", w.goods, w.variant, static_cast<unsigned long long>(w.model[0]), static_cast<unsigned long long>(w.model[1]));
             text += b + cleanTypedName(w.name) + "\n";
         }
+        l.other.addTo(text);
     }
     return g_looksFile.write(menuFile(L"VINCO_Looks.ini"), text);
 }
@@ -358,6 +380,7 @@ std::string lookText(const Look& l) {
     if (l.height != 100) s = n || single ? s + ", " + std::to_string(l.height) + " %" : "height " + std::to_string(l.height) + " %";
     if (single && !n) s = std::to_string(single) + " single values" + (l.height != 100 ? ", " + std::to_string(l.height) + " %" : "");
     if (!l.pieces.empty()) s += "  \xC2\xB7  " + std::to_string(l.pieces.size()) + (l.pieces.size() == 1 ? " piece" : " pieces");
+    if (!l.who.empty() && !g_who.borrowed && l.who != g_who.name) s = l.who + "  \xC2\xB7  " + s;  // the other one's look: its clothes will not go on you
     return s;
 }
 void putOn(int i) {
@@ -535,6 +558,7 @@ void setView(int v) {
 // Every tick of the menu's loop, also while the screen is closed (an undo that still runs, a held key, the camera).
 void tick() {
     if (g_open && !::g_open) close();
+    if (g_open && vstudio::gameTakesOver()) close(), vstudio::tellTakenOver();
     if (g_hold.on && (!isOpen() || !zeroDown())) endHold();
     tickUndo();
     if (!isOpen()) return;
@@ -634,7 +658,8 @@ float lines(float x, float y, const std::string& s, size_t most, float px, uint3
 void drawTop() {
     using namespace vhhub;
     R(0, 0, vhui::kRefW, kBar, vhui::kTop);
-    for (int i = 0; i < 48; ++i) {  // the coloured line: pink, blue, mint
+    if (vhtheme::modern()) vhui::brandStripe(kBar);
+    else for (int i = 0; i < 48; ++i) {  // the coloured line: pink, blue, mint
         const float t = static_cast<float>(i) / 47.f * 2.f, u = t < 1.f ? t : t - 1.f;
         const float a[3] = {t < 1.f ? 255.f : 111.f, t < 1.f ? 94.f : 168.f, t < 1.f ? 168.f : 255.f}, b[3] = {t < 1.f ? 111.f : 79.f, t < 1.f ? 168.f : 240.f, t < 1.f ? 255.f : 192.f};
         uint32_t c = 0;
@@ -1166,7 +1191,7 @@ void drawNaming() {
 void draw() {
     using namespace vhhub;
     if (g_live) vinco::draw::fill({0.f, 0.f, 1.f, 1.f}, 0x00000006);  // the middle stays open; a trace of alpha keeps the mouse on the menu
-    else R(0, 0, vhui::kRefW, vhui::kRefH, vhui::kBack);
+    else vhui::ground();
     hitRect({0, 0, vhui::kRefW, vhui::kRefH}, HIT_STUDIO, kBase);  // nothing under this screen takes a click
     if (embedded()) {
         const Rect e{kLeftX + kLeftW + 16, kTopY, vhui::kRefW - kLeftX * 2 - kLeftW - 16, kBottomY - kTopY - 16};

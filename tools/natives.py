@@ -15,6 +15,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import lua_api  # noqa: E402
+import lua_docs  # noqa: E402
 import native_lists  # noqa: E402
 import shared  # noqa: E402
 
@@ -31,7 +32,8 @@ INSTEAD = {**{f"{space}::DELETE_{what}": ("vh.delete(entity)", MADE) for space, 
            "PED::GET_PED_NEARBY_PEDS": ("vh.nearby_people()", CLOSE), "PED::GET_PED_NEARBY_VEHICLES": ("vh.nearby_vehicles()", CLOSE),
            "HUD::REMOVE_BLIP": ("vh.marker_remove(id)", MADE)}
 ANY = "any: nobody has written down what belongs there. Often it is an address, and a native that wants one cannot be called from Lua"
-SURE = [("verified", "tried in the game"), ("corroborated", "follows from the game's code"), ("inferred", "follows from the game's code"),
+SURE = [("verified", "tried in the game"), ("ours-seen", "a name of ours, seen in the game"), ("ours-unconfirmed", "a name of ours: read in the game's code, not tried"),
+        ("corroborated", "follows from the game's code"), ("inferred", "follows from the game's code"),
         ("guide-order-conflict", "its place in the game's code speaks against this name: do not rely on it"),
         ("unnamed", "nobody knows its name"), ("", "named by somebody else, not checked")]
 
@@ -88,27 +90,30 @@ def show(data, natives, root=ROOT):
 # The words of the rows of menu/lua/*.cpp and what the host takes and gives for them. Every word has to be here: one that is not stops
 # stubs, so that no answer goes missing and no kind is guessed. A word that means something else in one function stands in OWN.
 TEXT = "string|number"  # where the host wants a text to show or a name of the mod's own, a number is good, too
-KINDS = {"fn": "function", "on_use": "function", "ms": "integer", "vector": "vinco.Vector", "page": "vinco.Page", "on": "boolean?", "bool": "boolean?",
-         "tell": "boolean", "options": "table", "list": "vinco.Setting[]", "steps": "string[]", "value": "any", "default": "any", "...": "any", "model": "integer",
-         "code": "integer", "id": "integer", "hash": "integer", "key": TEXT, "line": "string|integer", "group": "string",
+KINDS = {"fn": "function", "ticket": "integer", "on_use": "function", "ms": "integer", "vector": "vinco.Vector", "page": "vinco.Page", "on": "boolean?", "bool": "boolean?",
+         "tell": "boolean", "any": "boolean", "options": "table", "list": "vinco.Setting[]", "steps": "string[]", "lights": "vinco.Light[]", "camera": "vinco.Camera?", "ride": "vinco.Ride", "true": "true", "from": "vinco.Vector", "to": "vinco.Vector", "places": "vinco.Place[]", "value": "any", "default": "any", "...": "any", "model": "integer",
+         "dictionary": "string", "clip": "string", "blend": "number", "code": "integer", "id": "integer", "hash": "integer", "key": TEXT, "line": "string|integer", "group": "string",
          "seconds": "number", "changed": "fun(id: string, value: any)", "at": "integer", "style": "string|integer",
          **dict.fromkeys("title label text body unit start caption".split(), TEXT),
          **dict.fromkeys("name tab row key_name icon path event kind".split(), "string"),
-         **dict.fromkeys("x y z w h vx vy vz sx sy size angle opacity heading radius low high step ahead alpha".split(), "number"),
-         **dict.fromkeys("amount count n max part_id align take rgba plate within".split(), "integer"),
+         **dict.fromkeys("x y z w h vx vy vz sx sy size angle opacity heading radius low high step ahead alpha reach".split(), "number"),
+         "why": "string|table", "who": "string", "what": "string", "sum": "integer",
+         **dict.fromkeys("amount count n max most flags part_id align take rgba plate within".split(), "integer"),
          **dict.fromkeys("entity ped towards".split(), "vinco.Entity?")}
-OWN = {("native", "name"): "vinco.Native|string", ("model_name", "key"): "integer?", ("page:key", "key"): "string",
+OWN = {("horn", "how"): "|".join(f'"{w}"' for w in "short twice long".split()), ("native", "name"): "vinco.Native|string", ("settings", "options"): "vinco.Settings", ("bundle", "options"): "vinco.Bundle", ("ledger", "options"): "vinco.LedgerQuestion", ("ray", "options"): "vinco.RayOptions", ("model_size", "key"): "integer", ("camera_path", "steps"): "integer", ("ledger_note", "name"): '"tied"|"unexplained"',
+       ("allowed", "group"): "|".join(f'"{w}"' for w in "look police world natives spawn bag cash files menu".split()), ("wear_uniform", "job"): "|".join(f'"{w}"' for w in "police tactical military fire ranger guard".split()), ("model_name", "key"): "integer?", ("page:key", "key"): "string",
        ("page:set", "row"): "integer", ("page:set", "value"): "boolean|number?", ("page:slider", "value"): "number", ("meter", "value"): "number", ("row", "value"): "boolean|integer",
        ("shown", "value"): "|".join(f'"{w}"' for w in "speed fuel belt speed_limit money stars ammunition weather time street turn health stamina values".split()),
        **{(name, "id"): TEXT for name in "page:key task_line meter phone_remove phone_badge phone_open".split()}}
-ANSWERS = {**dict.fromkeys(["text", "text a.b.c", "message", "name", "kind", "why"], "string"), **dict.fromkeys(["bool", "true", "false", "ok"], "boolean"),
-           **dict.fromkeys(["id", "count", "integer", "hash", "dollars", "key", "row number", "integer ms", "number", "natives called"], "integer"),
-           **dict.fromkeys(["sx", "sy", "heading", "ms with fractions"], "number"), **dict.fromkeys(["road", "crossing", "area", "region"], "string?"),
+ANSWERS = {**dict.fromkeys(["text", "text a.b", "text a.b.c", "message", "name", "kind", "why"], "string"), **dict.fromkeys(["bool", "true", "false", "ok"], "boolean"),
+           **dict.fromkeys(["id", "count", "integer", "hash", "dollars", "key", "row number", "integer ms", "number", "natives called", "frames", "missed"], "integer"),
+           **dict.fromkeys(["sx", "sy", "height", "heading", "ms with fractions", "ms waited"], "number"), **dict.fromkeys(["road", "crossing", "area", "region"], "string?"),
            **dict.fromkeys(["value", "default", "what the native gives"], "any"), "state": "boolean|integer?", "nil": "nil",
-           "entity": "vinco.Entity", "page": "vinco.Page", "vector": "vinco.Vector", "table id -> value": "table<string, any>", "list": "table[]",
-           "list of entities": "vinco.Entity[]", "list of texts": "string[]", "list of part ids": "integer[]", "list of hashes": "integer[]"}
-FIELDS = {**dict.fromkeys("size opacity design pieces known number hash".split(), "integer"), "warm": "number", **dict.fromkeys("jacket mask heard".split(), "boolean"),
-          **dict.fromkeys("say name kind".split(), "string"), "uniform": "string?", **dict.fromkeys("xywh", "number")}  # of a table that is an answer
+           "entity": "vinco.Entity", "ticket": "integer", "page": "vinco.Page", "vector": "vinco.Vector", "table id -> value": "table<string, any>", "list": "table[]",
+           "sums": "vinco.Sums", "list of entities": "vinco.Entity[]", "list of texts": "string[]", "list of part ids": "integer[]", "list of hashes": "integer[]"}
+FIELDS = {**dict.fromkeys("size opacity design pieces known number hash day n".split(), "integer"), "warm": "number", **dict.fromkeys("jacket mask heard matched older asked on".split(), "boolean"),
+          **dict.fromkeys("say name kind from".split(), "string"), "uniform": "string?", "group": "string?", "about": "string?", "weapon": "table?", "next": "integer?", "next_name": "string?", "part": "number?", **dict.fromkeys("xywhz", "number"), **dict.fromkeys("pitch yaw lens turned_pitch turned_yaw nx ny nz far".split(), "number"), "shown": "boolean", "done": "boolean", "at": "integer", "total": "integer", "times": "integer[]", "places": "vinco.PathPlace[]", "entity": "vinco.Entity?",
+          "running": "fun(id: string): boolean", "switch": "fun(id: string, on: boolean)", "page": "vinco.Page"}  # of a table that is an answer
 CLASSES = """---A person, a vehicle or a thing of the game. nil stands for nobody. Compare with ==, use tostring(entity) as the key of a table.
 ---@class vinco.Entity: userdata
 
@@ -131,11 +136,134 @@ CLASSES = """---A person, a vehicle or a thing of the game. nil stands for nobod
 ---@field step? number
 ---@field unit? string|number
 
+---One entry of vh.settings. Without an id it is a heading; options makes a choice, min a number, neither of them a switch.
+---@class vinco.SettingsEntry
+---@field id? string
+---@field label string|number
+---@field type? "switch"|"number"|"choice"|"text"|"key"|"colour"|"section"
+---@field help? string|number
+---@field default? any
+---@field when? string|{[1]: string, [2]: any}|fun(cfg: table<string, any>): boolean?
+---@field min? number
+---@field max? number
+---@field step? number
+---@field unit? string|number
+---@field options? (string|number|{[1]: string|number, [2]: string|number})[]
+---@field most? integer
+---@field press? fun()
+
+---@class vinco.Settings
+---@field title? string
+---@field rows? fun(page: vinco.Page, cfg: table<string, any>)
+---@field changed? fun(id: string, value: any, cfg: table<string, any>)
+---@field [integer] vinco.SettingsEntry
+
+---A heading {area = "..."} or a part, whose code stands in parts/<id>/main.lua.
+---@class vinco.BundlePart
+---@field area? string
+---@field id? string
+---@field name? string
+---@field on? boolean
+---@field about? string
+
+---@class vinco.Bundle
+---@field title? string
+---@field top? fun(page: vinco.Page)
+---@field changed? fun(id: string, on: boolean)
+---@field [integer] vinco.BundlePart
+
+---@class vinco.LedgerQuestion
+---@field since? number
+---@field to? number
+---@field from? string
+---@field pot? "cash"|"bank"|"tied"|"unexplained"
+---@field who? "jason"|"lucia"
+---@field max? integer
+
+---A place of vh.map_places. icon: a symbol as in vh.draw_icon; group: the word in the legend; note: a short line on the card; inside: you can walk in.
+---@class vinco.Place
+---@field name string
+---@field x number
+---@field y number
+---@field icon? string
+---@field colour? "red"|"green"|"light_blue"|"yellow"|"gold"|"orange"|"purple"|"pink"|"white"|"grey"
+---@field group? string
+---@field note? string
+---@field inside? boolean
+
+---A light of vh.hold_lights: colours 0 to 255, range 0 to 60 m, intensity 0 to 100,000.
+---@class vinco.Light
+---@field x number
+---@field y number
+---@field z number
+---@field r? number
+---@field g? number
+---@field b? number
+---@field range? number
+---@field intensity? number
+
+---The camera of vh.hold_camera. pitch and yaw in radians, lens in degrees, reach in metres round middle, speed in metres a second.
+---@class vinco.Camera
+---@field x number
+---@field y number
+---@field z number
+---@field pitch? number
+---@field yaw? number
+---@field lens? number
+---@field middle? vinco.Vector
+---@field reach? number
+---@field speed? number
+---@field move? boolean
+---@field turn? boolean
+---@field jump? boolean
+
+---A point of a camera ride: lens in degrees, world the pace of the world (0.1 to 1), ms the time to the next point.
+---@class vinco.RidePoint
+---@field x number
+---@field y number
+---@field z number
+---@field pitch? number
+---@field yaw? number
+---@field lens? number
+---@field world? number
+---@field ms? number
+
+---Where the camera of a ride is after ms.
+---@class vinco.PathPlace
+---@field x number
+---@field y number
+---@field z number
+---@field ms integer
+
+---What vh.play_camera and vh.camera_path take.
+---@class vinco.Ride
+---@field points vinco.RidePoint[]
+---@field soft? boolean
+---@field even? boolean
+---@field hand? number
+---@field bars? number
+---@field quiet? boolean
+---@field from? integer
+---@field wait? integer
+
+---@class vinco.RayOptions
+---@field ignore? vinco.Entity
+---@field what? string "all", or "world", "things" and "vehicles" with a + between
+
+---@class vinco.Sums
+---@field cash integer
+---@field bank integer
+---@field tied integer
+---@field unexplained integer
+---@field count integer
+---@field waits integer
+
 ---@class vinco.Page
 local page = {}
 
 ---@class vinco.Api
 ---@field mod {folder: string, name: string, version: string, author: string}
+---@field part? {id: string, bundle: string, running: function, switch: function}
 """
 
 
@@ -224,13 +352,17 @@ def stubs(entries, data):
            "-- by BattleOnTheRock (VINCØ), under the same licence.", "", CLASSES.rstrip(), "vh = {}",
            "---The same table under its long name.", "vinco = vh", ""]
     out += [f"vh.{table} = {{}}" for table in dict.fromkeys(e.name.split(".")[0] for e in entries if "." in e.name)]
-    chapter = ""
+    chapter, told, source = "", lua_docs.descriptions((ROOT / lua_docs.GUIDE).read_text(encoding="utf-8")), lua_docs.read_source((ROOT / lua_docs.SOURCE).read_text(encoding="utf-8"))[0]
     for e in entries:
         if e.chapter != chapter:
             chapter = e.chapter
             out += ["", f"-- {chapter}"]
         given = parameters(e.arguments, e.name)
         out += ["", f"---{e.full}({e.arguments}) -> {e.answer}" + (f"  \n---needs `permissions = {e.permission}`" if e.permission else "")]
+        if e.full in told:
+            out.append("---\n---" + re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", told[e.full]).replace("\\|", "|"))
+        if e.full in source:
+            out += ["---", *(f"---{error}  " for error in source[e.full].errors), f"---Since interface {source[e.full].since}."]
         out += [f"---@param {n}{'?' if free and n != '...' else ''} {k}" for n, k, free in given]
         out += returns(e.answer)
         out.append(f"function {e.full} ({', '.join(n for n, _, _ in given)}) end".replace(" (", "("))

@@ -122,6 +122,7 @@ struct WildGame : ScriptedGame {
         return true;
     }
     std::string weatherName(uint32_t) override { return pick(3) ? "Fog" : ""; }
+    bool weather(Weather* w) override { return *w = {pick(4) ? 5u : 0u, pick(2) ? 6u : 0u, 0.25f}, pick(4) != 0; }
     bool throwEntity(Entity, Vector3) override { return true; }
     bool worldToScreen(Vector3, float* sx, float* sy) override { return *sx = real(0, 1), *sy = real(0, 1), pick(5) != 0; }
     void drawRect(float x, float y, float w, float h, uint32_t) override {
@@ -312,6 +313,11 @@ for _, path in ipairs({"../other/secret.txt", "..", "sub/../../other/secret.txt"
   refused("read " .. path, vh.read_file, path)
 end
 for _, path in ipairs({"../x.txt", "sub/x.txt", marker, "CON", "com1.txt", "x.", ".x"}) do refused("write " .. path, vh.write_file, path, "x") end
+-- never a file that Windows runs or loads, or acts on when the folder is only shown, and never the mod's own manifest (menu/mod_grants.h, kNeverWritten)
+for _, path in ipairs({"run.cmd", "tool.EXE", "notes.txt.bat", "plugin.asi", "x.dll", "go.ps1", "link.lnk", "page.url", "share.scf", "Desktop.ini", "manifest.ini"}) do refused("write " .. path, vh.write_file, path, "x") end
+local plain = {}
+for _, path in ipairs({"run.cmd.txt", "data.lua", "list.json", "my.ini", "exe", "dll.csv"}) do plain[#plain + 1] = tostring(pcall(vh.write_file, path, "x")) end
+vh.log("plain files " .. table.concat(plain, " "))
 refused("native nobody knows", vh.native, "PLAYER::NOBODY_AT_ALL")
 refused("too few", vh.native, "ENTITY::GET_ENTITY_COORDS")
 refused("too many", vh.native, "PLAYER::PLAYER_PED_ID", 1)
@@ -325,10 +331,14 @@ print("printed", 1, nil)
     is("sandbox: the global names, no others", [&] { for (const auto& l : r.game.lines) if (has(l, "names ")) return l.substr(l.find("names ") + 6); return std::string(); }(),
        "_G _VERSION assert collectgarbage coroutine error getmetatable ipairs load math next os pairs pcall print rawequal rawget rawlen rawset select setmetatable string table tonumber tostring type utf8 vh vinco warn xpcall");
     check("sandbox: of os only the time", r.game.wasLogged("os clock date difftime time"));
-    check("sandbox: everything else is refused, with a text", !r.game.wasLogged("ALLOWED") && !r.game.wasLogged("without a text") && r.count("refused ") == 33,
+    check("sandbox: everything else is refused, with a text", !r.game.wasLogged("ALLOWED") && !r.game.wasLogged("without a text") && r.count("refused ") == 44,
           std::to_string(r.count("refused ")) + " refused; " + [&] { std::string all; for (const auto& l : r.game.lines) if (has(l, "ALLOWED")) all += l + "; "; return all; }());
     check("sandbox: a text may be loaded, a file of its own written and read", r.game.wasLogged("load 2, file mine deep nil"), r.said("box").substr(r.said("box").size() > 200 ? r.said("box").size() - 200 : 0));
     check("sandbox: print goes to the log", r.game.wasLogged("Lua box: printed\t1\tnil"));
+    check("sandbox: text and data of any other name are written as before", r.game.wasLogged("plain files true true true true true true") && fs::exists(r.folder.path() / "box" / "data.lua"));
+    check("sandbox: no program, script, library or shortcut lies in the mod's folder", [&] {
+        for (const char* name : {"run.cmd", "tool.EXE", "notes.txt.bat", "plugin.asi", "x.dll", "go.ps1", "link.lnk", "page.url", "share.scf", "Desktop.ini"}) if (fs::exists(r.folder.path() / "box" / name)) return false;
+        return true; }());
     check("sandbox: nothing was written outside, no program ran", !fs::exists(marker) && !fs::exists(r.folder.path() / "x.txt") && !fs::exists(r.folder.path() / "box" / "sub" / "x.txt"));
 }
 
@@ -647,7 +657,7 @@ for _, wrong in ipairs({
     is("spawning: a person has no parts", line("a person's"), ", false");
     is("spawning: nor has nobody", line("nobody's parts"), "false, false");
     is("spawning: a weapon: by name, by hash, not for a bench, not for nobody", line("weapons"), "true, true, false, false");
-    is("spawning: let go only once, and not nobody", line("let go"), "true, false, false");
+    is("spawning: let go only once, and not nobody; a no says why", line("let go"), "true, false, false, not yours");
     is("spawning: the run of the game is one number", line("one run"), "true");
 
     std::vector<std::string> refused;
@@ -1123,6 +1133,22 @@ vh.on("none", function() vh.dim(0 / 0) end)
         }
     }
     whole("a page of the phone", phone, 18);
+    {   // pictures of the libraries and the place for a face (docs/lua-api.md, "Apps on the phone")
+        TempFolder other{"vinco-luatest-pictures"};
+        other.put("p/main.lua", R"(
+vh.phone_app({id = "p", view = function() return {title = "P",
+  {text = "a", picture = 0x72373068D9E0599E}, {text = "b", picture = 0x2DC278D6}, {text = "c", picture = "stanier"}, {text = "d", picture = {}},
+  {kind = "photo", text = "e", picture = "0x72373068D9E0599E", on = print}, {kind = "card", text = "f", face = true}, {text = "g", picture = 1.5}} end})
+)");
+        PanelsAndPhone p;
+        lh::Host two(p);
+        two.loadAll(other.path().wstring());
+        vhphone::Page page;
+        std::string said;
+        if (check("pictures: the page is there", !p.apps.empty() && two.phoneFill(p.apps.begin()->first, "", page)))
+            for (const auto& i : page.items) said += i.picture + (i.kind == vhphone::Item::PHOTO ? " large" : "") + (i.face ? " face" : "") + (i.pictured() ? "+|" : "-|");
+        check("pictures: a key, a hash, a name, nothing for what is none, a large one, a face", said == "0x72373068D9E0599E+|0x2DC278D6+|stanier+|-|0x72373068D9E0599E large+| face-|-|", said);
+    }
     h.event("none", "null"), h.frame();
     check("texts: vh.dim with a number that is none arrives as 0", h.mods()[0]->on && g.last == 0.f, std::to_string(g.last));
 }
@@ -1157,7 +1183,7 @@ std::string pageFaults(const std::string& page, const std::set<std::string>& nam
             if (end == at) continue;  // "vh.<name>"
             const std::string name = (head == "vh." ? "" : head) + page.substr(at, end - at);
             if (names.count(name)) found.insert(name);
-            else if (!(end < page.size() && page[end] == '*' && begins(name)) && !begins(name + ".") && name != "mod" && name.compare(0, 4, "mod.")) invented.insert(name);
+            else if (!(end < page.size() && page[end] == '*' && begins(name)) && !begins(name + ".") && name != "mod" && name != "part" && name.compare(0, 4, "mod.")) invented.insert(name);
             at = end;
         }
     std::string text;
@@ -1360,12 +1386,13 @@ void builtInMods(const TempFolder& mods) {
     check("built-in: partner has its page and 7 keys", modIn(bh, "partner") && !modIn(bh, "partner")->pages.empty() &&
                                                          modIn(bh, "partner")->keys.size() == 7);
     const char* const kAll[] = {"partner", "pet", "courier", "bounty", "police-duty", "taxi", "speed-records", "sandbox-guns", "photo-mode", "train-driver",
-                                "crew", "come-back", "collector", "city-jobs", "chaos", "better-life",
-                                "air-service", "arena", "big-jobs", "cases", "harbour"};
+                                "crew", "come-back", "collector", "city-jobs", "city-careers", "chaos", "better-life",
+                                "air-service", "arena", "big-jobs", "cases", "harbour", "doors", "my-boat", "city-hack", "film", "hit-reactions", "outbreak", "firefights",
+                                "match-day", "riddles", "street-race", "probe"};
     std::string missing;
     for (const char* f : kAll)
         if (!modIn(bh, f) || modIn(bh, f)->pages.empty()) missing += std::string(f) + " ";
-    check("built-in: all twenty-one are there, each with its page", missing.empty() && bh.mods().size() == 21, missing);
+    check("built-in: all thirty-four are there, each with its page", missing.empty() && bh.mods().size() == 34, missing);
     // Better Life is only the bundle (2026-12-21): each part's folder, copied out, is a mod of its own with its own permissions.
     {
         const std::wstring singles = builtin + L"-parts";
@@ -1382,10 +1409,11 @@ void builtInMods(const TempFolder& mods) {
         sh.setChoices(all);
         sh.loadAll(singles);
         for (int i = 0; i < 40; i++) sg.clock += 250, sh.frame();
+        const size_t parts = static_cast<size_t>(std::distance(fs::directory_iterator(singles), fs::directory_iterator()));
         std::string bad;
         for (auto& m : sh.mods())
             if (!m->on || m->pages.empty()) bad += m->folder + ": " + m->error + "; ";
-        check("better life: all forty-nine parts run as single mods", !ec && sh.mods().size() == 49 && bad.empty(), std::to_string(sh.mods().size()) + " " + bad);
+        check("better life: every part runs as a single mod", !ec && sh.mods().size() == parts && bad.empty(), std::to_string(sh.mods().size()) + " " + bad);
         fs::remove_all(singles, ec);
     }
     std::map<int, std::string> taken;
@@ -1425,14 +1453,16 @@ void builtInMods(const TempFolder& mods) {
     for (int i = 0; i < 4; i++) {
         lh::RoutePoint r;
         r.y = 4.f + 8.f * i, r.z = 1.f, r.dist = r.y;  // the first one is under the car: not drawn
+        r.laneX = 1.7f, r.laneY = r.y, r.id = 10 - i;
         if (i == 2) r.turn = 2;
         bg.route.push_back(r);
     }
-    bh.frame();
+    bg.clock += 200, bh.frame();  // whether the road is yours is looked at ten times a second, not in every frame
+    bg.worldArrows.clear(), bh.frame();
     int turns = 0;
     for (auto& a : bg.worldArrows) turns += a.turn && a.size > 1.2f ? 1 : 0;
     check("route arrows: none without a route, a 3D arrow per point ahead, the turn bigger",
-          without == 0 && bg.worldArrows.size() == 3 && turns == 1 && bg.worldArrows[0].style == 0 && std::fabs(bg.worldArrows[0].heading) < 0.01f,
+          without == 0 && bg.worldArrows.size() == 3 && turns == 1 && bg.worldArrows[0].style == 0 && bg.worldArrows[0].x == 1.7f && std::fabs(bg.worldArrows[0].heading) < 0.01f,
           std::to_string(without) + " / " + std::to_string(bg.worldArrows.size()) + " / " + std::to_string(turns));
     check("route arrows: bigger, flat on the road by default (2026-12-21)",
           !bg.worldArrows.empty() && std::fabs(bg.worldArrows[0].size - 1.2f) < 0.01f && std::fabs(bg.worldArrows[0].height - 0.25f) < 0.01f &&
@@ -1585,7 +1615,8 @@ void phoneApps(const TempFolder& mods) {
                 empty += p.title.empty() || p.items.empty();
                 for (const auto& it : p.items) if (!it.open.empty() && std::find(seen.begin(), seen.end(), it.open) == seen.end()) seen.push_back(it.open);
                 std::vector<int> acts;
-                for (const auto& it : p.items) if (it.act >= 0 && it.why.empty()) acts.push_back(it.act);
+                for (const auto& it : p.items) if (it.act >= 0 && it.why.empty() && it.kind != vhphone::Item::INPUT) acts.push_back(it.act);  // the phone never presses a field: it is written in
+                if (round == 2) for (const auto& it : p.items) if (it.kind == vhphone::Item::INPUT && it.act >= 0 && it.why.empty()) a->type(it.act, "Ada 5");
                 if (round && !acts.empty()) a->press(acts[static_cast<std::size_t>(pg.pick(static_cast<int>(acts.size())))], pg.pick(2) ? 1 : -1);
             }
         }
@@ -1600,7 +1631,9 @@ void phoneApps(const TempFolder& mods) {
             for (const auto& it : p.items) if (it.text == "Licences and papers" && it.act >= 0) { a->press(it.act, 0); link = pg.opened; break; }
         frames(2);
     }
-    check("phone: a link from one part to the app of another", link == "better-life:economy.papers ", link);
+    // To the wallet of Licence and wallet when that part runs (the wild game may have switched it on), else to Economy's papers.
+    const std::string papers = app("better-life:licence.wallet") ? "better-life:licence.wallet " : "better-life:economy.papers ";
+    check("phone: a link from one part to the app of another", link == papers, link);
     for (std::size_t i = 0; i < ph.mods().size(); ++i) ph.setOn(i, false);
     check("phone: the apps go with the mod", pg.phone.apps().empty(), std::to_string(pg.phone.apps().size()));
     printf("     (%zu apps, %d pages)\n", keys.size(), pages);
@@ -1934,7 +1967,7 @@ vh.after(10, function() vh.dim(1, 300, "Moving"); vh.wait(10); vh.store.set("see
 local undone = 0
 vh.on_stop(function() undone = undone + 1; vh.notify("undone " .. undone) end)
 vh.on_stop(function() error("the way back breaks too") end)
-vh.on_stop(function() vh.notify("never reached") end)
+vh.on_stop(function() vh.notify("reached all the same") end)
 vh.after(10, function() error("first") end)
 )");
     ScriptedGame mg;
@@ -1948,7 +1981,7 @@ vh.after(10, function() error("first") end)
     int undone = 0;
     for (const auto& n : mg.told) undone += n.find("undone ") != std::string::npos;
     check("an error in the middle: a broken vh.on_stop is logged and nothing runs twice",
-          !w->on && undone == 1 && !mg.wasTold("never reached") && w->error.find("first") != std::string::npos &&
+          !w->on && undone == 1 && mg.wasTold("reached all the same") && w->error.find("first") != std::string::npos &&
               mg.wasLogged("its vh.on_stop failed too"), std::to_string(undone));
     half.setOn(0, false), half.setOn(1, false);
     for (const auto& n : mg.told) undone += n.find("undone ") != std::string::npos;

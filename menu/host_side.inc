@@ -14,6 +14,7 @@ Ped me() { return ::me(); }
 Vehicle myVehicle() { return ::myVehicle(); }
 Entity mover() { return ::mover(); }
 Ped otherCharacter() { return ::otherCharacter(); }
+bool ofStory(const Ped& who) { return ::vhgs::storyPerson(who) && !::modOwns(who); }
 int bodyWho() { return ::bodyWho(); }
 void placeAt(Entity thing, Vector3 at) { ::placeAt(thing, at); }
 void teleport(Entity thing, Vector3 at) { ::teleport(thing, at); }
@@ -41,21 +42,32 @@ bool studioFilms() {
     return now < until;
 }
 }  // namespace
+// Several parts of the menu ask this in every round, and each time the game was asked five things: now once a round for all of them
+// (2026-12-26). The answer stands until the next round, as with the seat of the displays (widget_spots.inc), and no longer than until
+// somebody waited for the game in between (a mod that spawns something): the game went on then.
 Away away() {
+    static uint32_t asked = 0;
+    static uint64_t waited = 0;
+    static Away answer = Away::loading;
+    const uint32_t round = ::vhlaunch::g_ticks.load(std::memory_order_relaxed);
+    if (round && round == asked && waited == vinco::detail::waited) return answer;
+    asked = round, waited = vinco::detail::waited;
     Moment m;
     m.plays = ::vhgs::playing(), m.began = ::vhgs::g_stage.entered;
     m.loads = !::me().valid() || DLC::GET_IS_LOADING_SCREEN_ACTIVE() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS();
     m.dark = CAM::IS_SCREEN_FADED_OUT() || CAM::IS_SCREEN_FADING_OUT();
     m.studio = studioFilms();
-    return awayIn(m);
+    return answer = awayIn(m);
 }
 bool onlyFilmed() { return ::vhgs::onlyFilmed(); }
+int mission() { return ::vhports::wfix::missionNow(); }
 bool worldStands() { return ::vhgs::worldStands(); }
 bool menuOpen() { return ::g_open; }
 bool labsOn() { return ::g_labsEnabled; }
 bool gameInFront() { return ::gameInFront(); }
 bool gameIsSaving() { return ::gameIsSaving(); }
-bool cameraTaken() { return ::vhgs::g_rearHandle >= 0 || ::vhgs::g_testCamera || ::vstudio::g_open || ::cstudio::g_open || ::wpstudio::g_open; }
+bool mapLine(const Vector3& to, std::vector<Vector3>* out) { return ::vhgs::mapLine(to, out); }
+bool cameraTaken() { return ::vhgs::g_rearHandle >= 0 || ::vhgs::g_testCamera || ::vstudio::g_open || ::cstudio::g_open || ::wpstudio::g_open || ::wstudio::g_camOn || ::istudio::g_camOn; }
 bool weatherHeld() { return ::g_weatherOwned || ::g_wish.nature.skyStays; }
 
 bool keyDown(int vk) { return ::keyDown(vk); }

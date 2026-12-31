@@ -8,6 +8,7 @@ return function(vh, A)
   local H, S, M = A.H, A.S, {}
   local lot = vh.store.get("lot", nil)            -- {id, day, bid, by = "you" | name, step, fees, others = {{name, limit}}, calls, state}
   local nextAt = 0
+  local whose = load(vh.read_file("whose.lua"), "=whose")()(vh)
   local NAMES = {"Harlan Voss", "Mrs. Tindall", "Coastline Estates", "Rey Okafor", "The man in the hat", "Sunbelt Holdings"}
   local FROM, TO = 14, 18
   M.FROM, M.TO = FROM, TO
@@ -34,7 +35,7 @@ return function(vh, A)
   function M.bid()
     local no = M.why()
     if no then return A.say(no) end
-    lot.bid, lot.by, lot.calls = M.next(), "you", 0
+    lot.bid, lot.by, lot.calls, lot.who = M.next(), "you", 0, whose.now()
     nextAt = vh.ticks() + math.random(2, 5) * 1000
     keep()
   end
@@ -45,6 +46,7 @@ return function(vh, A)
     if text then A.say(A.short(h) .. " - " .. text) end
   end
   local function won(h)
+    if A.busy() then return end                   -- another payment is on its way: the hammer falls when the bank is done
     local sum = lot.bid
     if A.looks then A.looks.draw(h, 45) end       -- as it is
     over(h)
@@ -56,10 +58,11 @@ return function(vh, A)
     local h = A.byId(d.k)
     if not h or H.owned()[h.id] then return "back" end
     if not ok then return A.say("not bought - the bank did not book the payment") end
+    if A.talks then A.talks.back(h) end           -- a deposit from before the sale does not count here: you get it back
     A.DONE.buy({kind = "buy", k = d.k, price = d.price, sum = d.sum, text = d.text}, true)
     if (d.fees or 0) > 0 and A.keep then
       A.keep.owe(d.k, d.fees)
-      A.letter("fees nobody paid", A.short(h) .. ": " .. A.money(d.fees) .. " came with the home. They are on its account now.", "up:" .. d.k)
+      A.letter("fees nobody paid", A.w(h, A.short(h) .. ": " .. A.money(d.fees) .. " came with the home. They are on its account now.", A.short(h) .. ": " .. A.money(d.fees) .. " came with it. They are on its account now."), "up:" .. d.k)
     end
   end
   function M.tick(now)
@@ -67,11 +70,16 @@ return function(vh, A)
     local h = M.home()
     if not h or H.owned()[lot.id] then lot = nil; return keep() end
     if S.day() > lot.day or S.day() == lot.day and S.hour() >= TO then
-      if lot.by == "you" then return won(h) end   -- the hour was up before the third call
+      if lot.by == "you" and (not lot.who or lot.who == whose.now()) then return won(h) end   -- the hour was up before the third call
       if A.talks then A.talks.leave(h, 5) end
       return over(h, "sold at the forced sale to somebody else")
     end
     if lot.by ~= "you" or now < nextAt or vh.paused() then return end
+    if lot.who and lot.who ~= whose.now() then     -- another one is played: whoever bid is not there any more, and nobody pays for somebody else's hand
+      A.say("your bid is off. You are somebody else now")
+      lot.by, lot.who = lot.others[1] and lot.others[1].name or NAMES[1], nil
+      return keep()
+    end
     for _, o in ipairs(lot.others) do             -- whoever still can goes on
       if o.limit >= lot.bid + lot.step then
         lot.bid, lot.by, lot.calls = lot.bid + lot.step, o.name, 0
@@ -90,7 +98,7 @@ return function(vh, A)
     if lot and (lot.state == "over" or S.day() > lot.day) then lot = nil; keep() end
     if lot or H.cfg().rivals == false or math.random(100) > 9 then return end
     local list = {}
-    for _, h in ipairs(A.forSale()) do
+    for _, h in ipairs(A.forSale(nil, nil, "all")) do
       if h.kind ~= "room" and not h.worn and h.price < 200000 and not (A.talks and A.talks.state(h)) and not A.fav[h.id] then list[#list + 1] = h end
     end
     if #list > 0 then M.set(list[math.random(#list)], {0.55 + math.random() * 0.12, 0.62 + math.random() * 0.14, 0.7 + math.random() * 0.18}, math.random(0, 6) / 100) end

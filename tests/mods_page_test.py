@@ -20,7 +20,7 @@ def manifest(path: Path) -> dict[str, str]:
 def main() -> int:
     wanted = {}
     for path in [*SCRIPTS.glob("*/manifest.ini"), *SCRIPTS.glob("*/mod/manifest.ini"), *SCRIPTS.glob("better-life/parts/*/manifest.ini")]:
-        if path.parent != SCRIPTS / "better-life":  # the bundle itself has its version from the release
+        if path.parent not in (SCRIPTS / "better-life", SCRIPTS / "probe"):  # the bundle itself has its version from the release; Game probe is of the test version, no page for players names it
             m = manifest(path)
             wanted[m["name"]] = m["version"]
     text = PAGE.read_bytes().decode("utf-8")

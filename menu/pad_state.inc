@@ -4,6 +4,7 @@
 // asked at the moment. It only answers questions: no button here is a menu key.
 namespace vhpad {
 volatile LONG g_held = 0;
+volatile LONG g_padLast = 0;  // 1: the last button pressed was the pad's, 0: a key
 bool is(int vk) { return vk >= VK_GAMEPAD_A && vk <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT; }
 // Up, down, right and left, first of the left stick, then of the right one. One in between is two directions: each eighth of the circle
 // has its own answer. An older hook cannot tell: then no stick is ever pushed.
@@ -18,10 +19,17 @@ bool pushed(int vk) {
 }
 bool held(int vk) { return isStick(vk) ? pushed(vk) : is(vk) && (g_held >> (vk - VK_GAMEPAD_A) & 1); }
 void note(int vk, bool up) {
+    if (!up) InterlockedExchange(&g_padLast, is(vk) ? 1 : 0);
     if (!is(vk)) return;
     const LONG bit = 1L << (vk - VK_GAMEPAD_A);
     if (up) InterlockedAnd(&g_held, ~bit);
     else InterlockedOr(&g_held, bit);
+}
+// You play with the pad: a stick is pushed, or the last button was one of its own. The game's own answer (PAD::IS_USING_KEYBOARD_AND_MOUSE)
+// is no use: in build 1794606036 that function writes 0 whatever you hold (read at 144BD2520, 2026-12-28).
+bool inUse() {
+    for (int vk = VK_GAMEPAD_LEFT_THUMBSTICK_UP; vk <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT; ++vk) if (pushed(vk)) return InterlockedExchange(&g_padLast, 1), true;
+    return g_padLast != 0;
 }
 bool brake() { return held(VK_GAMEPAD_LEFT_TRIGGER); }
 bool gas() { return held(VK_GAMEPAD_RIGHT_TRIGGER); }

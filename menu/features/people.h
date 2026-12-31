@@ -56,7 +56,10 @@ void tick(const Ped& you, const Rows& rows, uint64_t now);  // each frame
 
 // ---- Throwing (people.throws.cpp) -------------------------------------------------------------------------------------
 bool mayBeThrown(const Entity& thing);
-bool throwOut(const Entity& thing, Vector3 speed);  // metres per second
+// Metres per second. forMod: asked for by a mod (vh.throw); then nobody of the story or of a mission is thrown either, nor a car one of
+// them sits in.
+bool throwOut(const Entity& thing, Vector3 speed, bool forMod = false);
+const char* notThrown(const Entity& thing, bool forMod = false);  // after a no: why, in a word (notThrownWord), or "busy"
 void tickThrows(uint64_t now);                      // each frame
 Answer shockwave(float radius, float strength);     // amount: how many were thrown
 bool tickStomp(bool on, uint64_t now);              // true: you have landed hard, time for a shockwave

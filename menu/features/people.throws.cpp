@@ -1,6 +1,7 @@
 // Throwing people and cars, the shockwave, the stomp on landing, the held rating of the two story characters. The rules: people.rules.h.
 #include <cstdio>
 #include "../../sdk/vinco/natives.h"
+#include "../fault_guard.h"
 #include "../host.h"
 #include "people.h"
 
@@ -38,7 +39,7 @@ bool rides(const Ped& p) { return PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FA
 bool spared(const Ped& p) {
     return p == host::me() || p == host::otherCharacter() || guards::is(p) || PED::IS_PED_A_PLAYER(p) || !PED::IS_PED_HUMAN(p);
 }
-ThrowFacts look(const Entity& e) {
+ThrowFacts look(const Entity& e, bool forMod = false) {
     ThrowFacts f;
     f.there = there(e);
     if (!f.there) return f;
@@ -51,12 +52,15 @@ ThrowFacts look(const Entity& e) {
         for (int seat = -1, seats = passengerSeats(e); seat < seats && !f.sparedInside; ++seat) {
             if (VEHICLE::IS_VEHICLE_SEAT_FREE(e, seat)) continue;
             const Ped inside = VEHICLE::GET_PED_IN_VEHICLE_SEAT(e, seat);
-            f.sparedInside = there(inside) && spared(inside);
+            if (!there(inside)) continue;
+            f.storyInside = inside == host::otherCharacter() || (forMod && host::ofStory(inside));
+            f.sparedInside = f.storyInside || spared(inside);
         }
         return f;
     }
     f.person = ENTITY::IS_ENTITY_A_PED(e) != FALSE;
     if (!f.person) return f;
+    if (forMod && host::ofStory(e)) return f.story = true, f;
     f.player = PED::IS_PED_A_PLAYER(e) != FALSE;
     f.human = PED::IS_PED_HUMAN(e) != FALSE;
     f.dead = !host::alivePed(e);
@@ -86,7 +90,7 @@ bool goLimp(const Ped& ped) {
 // A function that has failed once is not trusted again: who falls already and vehicles are still thrown, nobody else. The person is left
 // alone: whatever is wrong with them, another call would not mend it.
 void noMoreKnocks(int how, uint32_t code) {
-    state().noKnocks = true;
+    state().noKnocks = true, ::vhfault::guard(::vhfault::Guard::throwPeople);
     char b[200];
     snprintf(b, sizeof b, "throw: TASK_KNOCKED_OUT 0x%016llX failed (%d, 0x%08X): no more people are knocked over until the next start", kKnockedOut, how, code);
     line(b);
@@ -112,11 +116,16 @@ int conditionOf(Hash who) { return PLAYER::_0x8E7E5529D775CC9F(static_cast<int>(
 
 // ---- Throwing ---------------------------------------------------------------------------------------------------------
 bool mayBeThrown(const Entity& thing) { return howToThrow(look(thing)) != Throw::no; }
-bool throwOut(const Entity& thing, Vector3 speed) {
+// After a no. What may be thrown and was not: there was no room for one more, or nobody is knocked over any more in this session.
+const char* notThrown(const Entity& thing, bool forMod) {
+    const char* const word = notThrownWord(look(thing, forMod));
+    return *word ? word : "busy";
+}
+bool throwOut(const Entity& thing, Vector3 speed, bool forMod) {
     if (!finite(speed)) return false;
     State& s = state();
     const uint64_t now = GetTickCount64();
-    const ThrowFacts f = look(thing);
+    const ThrowFacts f = look(thing, forMod);
     const Throw how = howToThrow(f);
     if (how == Throw::no) return false;
     if (how == Throw::runAway) {

@@ -14,6 +14,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "menu" / "used_natives.inc"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import shared  # noqa: E402
 
 
 def sdk_map():
@@ -76,6 +78,11 @@ def render(used):
 
 def main():
     used, db = collect()
+    # natives.h written in another form (tools/native_lists.py) would leave only the natives called by number: no list is better than that one
+    if not any(not name.startswith("raw::") for name in used.values()):
+        print("used_natives: FAIL - sdk/vinco/natives.h names no native the menu calls: its form has changed, sdk_map() in this tool has to follow."
+              " menu/used_natives.inc is left as it is")
+        return 1
     text = render(used)
     if "--check" in sys.argv:
         problems = []
@@ -88,8 +95,8 @@ def main():
             print("used_natives: " + p)
         print(f"used_natives: {'FAIL' if problems else 'PASS'} - {len(used)} natives")
         return 1 if problems else 0
-    OUT.write_text(text, encoding="utf-8", newline="\n")
-    print(f"used_natives: {len(used)} natives -> {OUT}")
+    written = shared.write_whole(OUT, text)  # a current list keeps its time: the menu is not built again for nothing
+    print(f"used_natives: {len(used)} natives -> {OUT}" + ("" if written else " (was current)"))
     return 0
 
 

@@ -1,0 +1,29 @@
+# A riddle to start from. Copy this file, give it a name such as my-riddle.txt, and read howto.txt.
+story: The place with the good view
+about: A small riddle to start from.
+author: Your name
+minutes: 10
+call: kim, I have found something. I will not tell you where.
+
+person kim: Kim, woman
+
+# a place by its name on the map (places.txt has all the names), or by its position:  place spot: at -469.4 -242.3 2, The end of the city
+place spot: map Leonida Point
+
+clue shell: A shell with a name written inside.
+
+[riddle]
+find spot, 60 m, stay 5 s
+  The city ends here, and the ships begin.
+  hint: You can smell salt.
+  finds: shell
+  next: kim
+
+[kim]
+talk kim at spot
+  You did find it!
+  - It was not that hard. -> good
+
+[good]
+end
+  She is already thinking of a harder one.

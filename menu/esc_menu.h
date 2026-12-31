@@ -6,8 +6,12 @@
 // It holds no setting of its own: the rows are a copy of what the game (menu/game_bridge.h) and our own rows say right now,
 // and a change goes back to them. What cannot be set from here is shown with its value and leads to the game's own page.
 // Keys: up and down move, left and right change a value, Enter runs, Tab changes the side, Esc goes back or continues.
+//
+// Two looks, State::look: the open one of 2026-12-26 with the game behind it (esc_look.h), and the one before it, below. What the
+// keys and the pointer do is the same in both: the steps stand here once.
 #pragma once
 #include "launch_ui.h"
+#include "panel_skin.h"
 
 #include <cstdint>
 #include <string>
@@ -32,7 +36,9 @@ struct Row {
 struct Save {
     std::string name, when;
     bool automatic = false;
+    int64_t age = -1;                  // minutes since then, -1 not known
 };
+enum Look { OPEN_LOOK, BEFORE };       // the row "Look of the pause page"
 struct State {
     ui::State base;                    // language and its table, version, calm start screen
     int page = P_HOME, sel = E_CONTINUE;
@@ -48,6 +54,13 @@ struct State {
     std::string trouble, done;            // why the last change was not taken; what an action row has done
     std::string clock, menuKeys;          // the time in the game, the keys of our menu
     int modsOn = -1;
+    // for the open look only
+    int look = OPEN_LOOK;
+    vhpanel::Skin skin = vhpanel::panelSkin(true, [](uint32_t c) { return c; });
+    float solid = 0.7f, size = 1.f;       // how much of the game the ground covers, 0 to 1; the player's text size of the panels
+    std::string cash, account;            // as they are written, empty when the game does not say
+    int day = -1;                         // of the week in the game, 0 is Sunday
+    int64_t played = -1;                  // minutes, as the menu counts them
 };
 // CONTINUE back into the game. OPEN one of the game's pages (arg: an Entry). GAME_MENU leave the player in the game's own
 // menu. MENU, LIBRARY ours. SET a row to VALUE (arg: index in rows). RUN an action row.
@@ -94,6 +107,26 @@ inline Action chosen(const State& s, int entry) {
         case E_SETTINGS: return {};  // a page of ours
         default: return {direct(s, entry) ? OPEN : GAME_MENU, entry};
     }
+}
+
+// The steps of the first page: the arrows, and what is done when the entry with the focus is chosen.
+inline int entryAt(const State& s, const std::vector<int>& list, const ui::Input& in) {
+    const int n = static_cast<int>(list.size());
+    int at = static_cast<int>(std::find(list.begin(), list.end(), s.sel) - list.begin());
+    if (at >= n) at = 0;
+    if (in.down) at = (at + 1) % n;
+    if (in.up) at = (at + n - 1) % n;
+    return at;
+}
+inline Action entryChosen(State& s, bool fire, bool esc) {
+    if (esc) return {CONTINUE};
+    if (!fire) return {};
+    if (s.sel == E_SETTINGS) {
+        s.page = P_SETTINGS;
+        if (!s.gameRows) s.area = OURS;  // where there is something to do
+        return {};
+    }
+    return chosen(s, s.sel);
 }
 
 // ---- the rows --------------------------------------------------------------------------------------------------
@@ -189,7 +222,7 @@ inline const Pick kPicks[] = {
     {0, F_WEATHER, "Widget units", "Units", "Temperature, speed and distance: as the game has them, or one of the two."},
     {0, F_NONE, "", "The game's idle camera", "On: after a while without a key the game films you from outside. Off: the view stays with you.", nullptr, nullptr, S_IDLE},
     {1, F_SETTINGS, "VINC\xC3\x98 pause menu", nullptr, "This page. With the game's own you find the way back here in the menu: F4 > SETTINGS > Menu."},
-    {1, F_SETTINGS, "Menu look", nullptr, "Studio is the new, calmer design. Classic is the look so far."},
+    {1, F_SETTINGS, "Menu look", nullptr, "Modern looks like the mod manager. Studio is calmer, Classic is the first look."},
     {1, F_SETTINGS, "Menu skin", nullptr, "The colours on top of the look. Slate is the calm one with a little mint."},
     {1, F_SETTINGS, "Panel colours", nullptr, "Dark fits most scenes. High contrast is easier to read."},
     {1, F_SETTINGS, "Panel style", "Menu size", "Full screen shows everything. The mini bar sits at the edge while you play."},
@@ -200,7 +233,7 @@ inline const Pick kPicks[] = {
     {2, F_MISC, "Status widget", nullptr, "Health, armour and what your mods keep count of."},
     {2, F_MISC, "Notification place", nullptr, "Where news appears, so that it covers no widget of yours."},
     {2, F_MISC, "Notification style", nullptr, "Panels: each in its own place. Cards: everything in one corner."},
-    {2, F_MISC, "Panels shown", nullptr, "What is shown while you play. The rest stays in the log."},
+    {2, F_MISC, "Amount of messages", nullptr, "How much the mods tell you on the screen. The rest is in Past notes on the phone."},
     {3, F_SETTINGS, "Launch screen at start", nullptr, "The page with Start, the language and the setup. It shows from the next start on."},
     {3, F_SETTINGS, "Loading page until you play", nullptr, "The loading page stays until you stand in the game, also when you load a saved game."},
     {3, F_SETTINGS, "Silent while loading", nullptr, "The game makes no sound until you play. What you muted yourself stays muted."},
@@ -274,11 +307,7 @@ inline Action pageHome(const ui::Canvas& c, State& s, const ui::Input& in) {
     }
     const auto list = entries(s);
     const int n = static_cast<int>(list.size());
-    int at = static_cast<int>(std::find(list.begin(), list.end(), s.sel) - list.begin());
-    if (at >= n) at = 0;
-    if (in.down) at = (at + 1) % n;
-    if (in.up) at = (at + n - 1) % n;
-    int gaps = 0;
+    int at = entryAt(s, list, in), gaps = 0;
     for (const int e : list) gaps += gapBefore(e);
     const float h = n * kEntryH + gaps * kEntryGap + 2 * kPad;
     ui::panel(c, ui::kL, kPanelY, kListW, h);
@@ -345,21 +374,54 @@ inline Action pageHome(const ui::Canvas& c, State& s, const ui::Input& in) {
                  tx + 0.022f, ny, wide - 0.022f, 0.0170f, ui::kText2, 0, 2);
     }
     ui::footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {"Enter", T(s, "Select")}, {"Esc", T(s, "Continue")}});
-    if (in.esc) return {CONTINUE};
-    if (fire < 0) return {};
-    if (s.sel == E_SETTINGS) {
-        s.page = P_SETTINGS;
-        if (!s.gameRows) s.area = OURS;  // where there is something to do
-        return {};
-    }
-    return chosen(s, s.sel);
+    return entryChosen(s, fire >= 0, in.esc);
 }
 
 // ---- the settings ----------------------------------------------------------------------------------------------
 // One control at the right end of a row. Changes R and says so; OPENS: the button that leads to the game's own page.
 struct Touched {
     bool changed = false, run = false, opens = false;
+    explicit operator bool() const { return changed || run || opens; }
 };
+inline Action gamesSettings(const State& s) { return {direct(s, E_SETTINGS) ? OPEN : GAME_MENU, E_SETTINGS}; }
+// What the keys do to the row with the focus.
+inline Touched rowKeys(Row& r, const ui::Input& in) {
+    Touched t;
+    const int dir = (in.right ? 1 : 0) - (in.left ? 1 : 0);
+    if (!r.live) t.opens = in.enter;
+    else if (r.kind == R_ACTION) t.run = in.enter || in.space;
+    else if (dir) {
+        const double to = r.kind == R_TOGGLE ? (dir > 0 ? 1.0 : 0.0) : stepped(r, dir);
+        t.changed = to != r.now, r.now = to;
+    } else if (r.kind != R_SLIDER && (in.enter || in.space)) r.now = stepped(r, 1), t.changed = true;
+    return t;
+}
+inline void rowAction(const State& s, const Touched& t, int row, Action& act) {
+    if (t.changed) act = {SET, row, s.rows[static_cast<size_t>(row)].now};
+    else if (t.run) act = {RUN, row};
+    else if (t.opens) act = gamesSettings(s);
+}
+inline void sliderTo(Row& r, float part) {  // PART of the way from its low end, on a whole step
+    const double step = r.step > 0 ? r.step : 1, to = r.lo + std::clamp(part, 0.f, 1.f) * (r.hi - r.lo);
+    r.now = std::clamp(r.lo + std::floor((to - r.lo) / step + 0.5) * step, r.lo, r.hi);
+}
+// The row the arrows and the wheel lead to, from group to group through the whole side.
+inline int rowAt(const State& s, const std::vector<int>& all, const ui::Input& in, int wheel) {
+    const int n = static_cast<int>(all.size()), move = (in.down ? 1 : 0) - (in.up ? 1 : 0) - wheel;
+    const int place = static_cast<int>(std::find(all.begin(), all.end(), pickedRow(s, s.area)) - all.begin());
+    return all[static_cast<size_t>(std::clamp(place + move, 0, n - 1))];
+}
+enum Tone { QUIET, GOOD, WARN, BAD };
+struct Said {  // the words under the rows: what the row is about, or what went wrong
+    std::string text;
+    int tone = QUIET;
+};
+inline Said saidOf(const State& s, int row) {
+    if (!s.trouble.empty()) return {text(s, s.trouble), BAD};
+    if (!s.done.empty()) return {text(s, s.done), GOOD};
+    if (s.asleep) return {T(s, "The game's scripts stand still right now. What you change is set as soon as they go on."), WARN};
+    return {text(s, s.rows[static_cast<size_t>(row)].help), QUIET};
+}
 // A button in a row, RIGHT its right end: as high as a choice, its words as large as the row's other values. Gives its width.
 inline float rowButton(const ui::Canvas& c, const ui::Input& in, float right, float mid, const char* verb, bool focus, bool& pressed) {
     const float h = 0.040f, w = std::clamp(ui::textWidth(verb, 0.0175f) + 0.034f, 0.096f, 0.200f), x = right - w, y = mid - h / 2;
@@ -401,8 +463,7 @@ inline Touched control(const ui::Canvas& c, const State& s, const ui::Input& in,
         ui::disc(c, sx + sw * std::clamp(part, 0.f, 1.f), mid, 0.0095f, focus || hotRow ? ui::kText : ui::kText2);
         ui::label(c, valueText(s, r).c_str(), right, mid, 0.0175f, ink, 2, vw - 0.006f);
         if (in.click && ui::inside(in, sx - 0.008f, mid - 0.020f, sw + 0.016f, 0.040f)) {
-            const double step = r.step > 0 ? r.step : 1, to = r.lo + std::clamp((in.mx - sx) / sw, 0.f, 1.f) * (r.hi - r.lo);
-            r.now = std::clamp(r.lo + std::floor((to - r.lo) / step + 0.5) * step, r.lo, r.hi), t.changed = true;
+            sliderTo(r, (in.mx - sx) / sw), t.changed = true;
         }
     } else {
         const char* verb = T(s, r.verb.empty() ? "Select" : r.verb.c_str());
@@ -410,6 +471,10 @@ inline Touched control(const ui::Canvas& c, const State& s, const ui::Input& in,
         if (!r.value.empty()) ui::label(c, valueText(s, r).c_str(), right - bw - 0.012f, mid, 0.0175f, ink, 2, 0.140f);
     }
     return t;
+}
+// Under the groups, on both sides: every setting of the game, on its own pages. Ours has only those whose meaning is known.
+inline bool allOfTheGame(const ui::Canvas& c, State& s, const ui::Input& in) {
+    return ui::button(c, in, ui::kL + 0.0045f, kPanelY + kRowsH - 0.058f, kGroupW - 0.009f, 0.052f, T(s, "All of the game's settings"), ui::SECONDARY);
 }
 inline Action pageSettings(const ui::Canvas& c, State& s, const ui::Input& in, int wheel, bool tab) {
     title(c, s, T(s, "Settings"), s.area == GAME ? T(s, "What you change here is changed in the game's own menu too.") : T(s, "The settings you need most. All of them: F4 > SETTINGS."));
@@ -439,19 +504,15 @@ inline Action pageSettings(const ui::Canvas& c, State& s, const ui::Input& in, i
             ui::para(c, T(s, "They are all in the game's own menu. It opens with the button, and the game's Esc brings you back into the game."), 0.28f, kPanelY + 0.240f, 0.44f, 0.0190f, ui::kText2, 1, 3);
             const char* open = T(s, "Open the game's menu");
             const float w = ui::buttonWidth(open, vhslate::kButton, 0.22f);
-            if (ui::button(c, in, 0.5f - w / 2, kPanelY + 0.356f, w, vhslate::kButton, open, ui::PRIMARY, true) || in.enter) act = {direct(s, E_SETTINGS) ? OPEN : GAME_MENU, E_SETTINGS};
+            if (ui::button(c, in, 0.5f - w / 2, kPanelY + 0.356f, w, vhslate::kButton, open, ui::PRIMARY, true) || in.enter) act = gamesSettings(s);
         }
         ui::footer(c, {{"Tab", s.area == GAME ? "VINC\xC3\x98" : T(s, "Game")}, {"Enter", T(s, "Select")}, {"Esc", T(s, "Back")}});
         if (back()) s.page = P_HOME;
         return act;
     }
     // the focus moves through the whole side, from group to group
-    int index = pickedRow(s, s.area);
-    int place = static_cast<int>(std::find(all.begin(), all.end(), index) - all.begin());
-    const int n = static_cast<int>(all.size()), move = (in.down ? 1 : 0) - (in.up ? 1 : 0) - wheel;
-    if (move) place = std::clamp(place + move, 0, n - 1);
-    const int before = index;
-    index = all[static_cast<size_t>(place)];
+    const int before = pickedRow(s, s.area);
+    int index = rowAt(s, all, in, wheel);
     // the groups at the left
     const auto groups = groupsOf(s, s.area);
     ui::panel(c, ui::kL, kPanelY, kGroupW, kRowsH);
@@ -484,18 +545,8 @@ inline Action pageSettings(const ui::Canvas& c, State& s, const ui::Input& in, i
         ui::label(c, T(s, r.name.c_str()), kRowsX + 0.020f, mid, 0.0190f, ui::kText, 0, w - 0.020f - (r.live && r.kind != R_ACTION ? 0.234f : 0.300f));
         Touched t = control(c, s, in, r, kRowsX, mid, w, on, hot);
         if (hot && in.click) index = i;
-        if (on && !t.changed && !t.run && !t.opens) {
-            const int dir = (in.right ? 1 : 0) - (in.left ? 1 : 0);
-            if (!r.live) t.opens = in.enter;
-            else if (r.kind == R_ACTION) t.run = in.enter || in.space;
-            else if (dir) {
-                const double to = r.kind == R_TOGGLE ? (dir > 0 ? 1.0 : 0.0) : stepped(r, dir);
-                t.changed = to != r.now, r.now = to;
-            } else if (r.kind != R_SLIDER && (in.enter || in.space)) r.now = stepped(r, 1), t.changed = true;
-        }
-        if (t.changed) act = {SET, i, r.now};
-        else if (t.run) act = {RUN, i};
-        else if (t.opens) act = {direct(s, E_SETTINGS) ? OPEN : GAME_MENU, E_SETTINGS};
+        if (on && !t) t = rowKeys(r, in);
+        rowAction(s, t, i, act);
     }
     if (act.what != NOTHING || index != before) s.trouble.clear(), s.done.clear();
     if (bar) {
@@ -505,32 +556,44 @@ inline Action pageSettings(const ui::Canvas& c, State& s, const ui::Input& in, i
     }
     pickRow(s, s.area, index);
     // what the row is about, or what went wrong
-    const std::string help = !s.trouble.empty() ? text(s, s.trouble)
-                             : !s.done.empty()  ? text(s, s.done)
-                             : s.asleep         ? T(s, "The game's scripts stand still right now. What you change is set as soon as they go on.")
-                                                : text(s, s.rows[static_cast<size_t>(index)].help);
-    const uint32_t colour = !s.trouble.empty() ? ui::kRed : !s.done.empty() ? ui::kMint : s.asleep ? ui::kAmber : ui::kText2;
+    const Said said = saidOf(s, index);
+    const std::string& help = said.text;
+    const uint32_t colour = said.tone == BAD ? ui::kRed : said.tone == GOOD ? ui::kMint : said.tone == WARN ? ui::kAmber : ui::kText2;
     if (!help.empty()) {
         ui::icon(c, ui::I_INFO, kRowsX + 0.012f, ui::kActY + 0.013f, 0.019f, colour, 0.0018f);
         ui::para(c, help, kRowsX + 0.026f, ui::kActY, kRowsW - 0.032f, 0.0175f, colour, 0, 3);
     }
     ui::footer(c, {{"\xE2\x86\x91 \xE2\x86\x93", T(s, "Navigate")}, {"\xE2\x86\x90 \xE2\x86\x92", T(s, "Change")}, {"Tab", s.area == GAME ? "VINC\xC3\x98" : T(s, "Game")}, {"Esc", T(s, "Back")}});
+    if (allOfTheGame(c, s, in)) act = gamesSettings(s);
     if (back()) s.page = P_HOME;
     return act;
 }
 
+}  // namespace vhescui
+#include "esc_look.h"  // the open look
+namespace vhescui {
+
 // One frame: draws the page, changes the state, and says what is to be done. WHEEL: notches, up is positive. LEAVING: only
 // the picture, while the pause ends.
-inline Action frame(const ui::Canvas& c, State& s, const ui::Input& given, int wheel = 0, bool tab = false, bool leaving = false) {
-    const ui::Input in = leaving ? ui::Input{} : given;
+// CANVAS is the real one. The page is laid out for 16:9: on a window of that shape it is drawn on as it is, on any other one
+// (State::base.wide) through the fit of the launch screen (launch_look.h), which keeps the layout's proportions and puts the
+// pointer where it is in the layout.
+inline Action frame(const ui::Canvas& canvas, State& s, const ui::Input& given, int wheel = 0, bool tab = false, bool leaving = false) {
+    if (s.look == OPEN_LOOK) return openFrame(canvas, s, given, wheel, tab, leaving);
     s.base.page = ui::COVER;  // the ground with the quiet coast on the first page, plain on the other
     const bool calm = s.base.calm;
     s.base.calm = calm || s.page != P_HOME;
-    ui::background(c, s.base);
+    ui::background(canvas, s.base);
     s.base.calm = calm, s.base.page = ui::LANG;  // the bar with the name and the version, without its languages
-    ui::topBar(c, s.base, ui::Input{});
-    const Action act = s.page == P_SETTINGS ? pageSettings(c, s, in, wheel, tab) : pageHome(c, s, in);
-    if (!leaving) ui::pointer(c, given);
-    return act;
+    const auto on = [&](const ui::Canvas& c, const ui::Input& mine) {
+        ui::topBar(c, s.base, ui::Input{});
+        const ui::Input in = leaving ? ui::Input{} : mine;
+        const Action act = s.page == P_SETTINGS ? pageSettings(c, s, in, wheel, tab) : pageHome(c, s, in);
+        if (!leaving) ui::pointer(c, mine);
+        return act;
+    };
+    if (ui::fitsAsIs(s.base.wide)) return on(canvas, given);
+    const ui::Fitting fitting(canvas, ui::fitFor(s.base.wide));
+    return on(fitting.fitted, ui::fitInput(given, ui::g_fit));
 }
 }  // namespace vhescui

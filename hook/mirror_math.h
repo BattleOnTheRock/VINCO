@@ -63,6 +63,8 @@ inline bool place(const float m[3][4], const float* at, const float local[4][3],
 // ---- How the object has to hang, in the car's own frame (x right, y forward, z up) ----
 struct V3 { float x = 0.f, y = 0.f, z = 0.f; };
 inline float dot(const V3& a, const V3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+// A mirror H high whose upper edge is at Y of the screen: its middle is in the lower half, where no car has one and where your own car hides it.
+inline bool belongsUp(float y, float h) { return y + h / 2 > 0.5f; }
 inline V3 cross(const V3& a, const V3& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 inline V3 sum(const V3& a, const V3& b, float k = 1.f) { return {a.x + b.x * k, a.y + b.y * k, a.z + b.z * k}; }
 inline V3 unit(const V3& a) { const float n = std::sqrt(dot(a, a)); return n > 1e-6f ? V3{a.x / n, a.y / n, a.z / n} : V3{0.f, 0.f, 1.f}; }
@@ -129,13 +131,17 @@ inline void stand(const View& v, const Glass& g, const V3& ray, const V3& out, c
 // CX, CY: the middle of the glass on the screen, WIDTH: how wide it should be there. False: you look back yourself, so no
 // glass can show what is behind the car (from a right angle to the car on), or it would hang edge on or too close to the camera.
 // A flat mirror shows everything in its true size, so only as many degrees as it covers itself. It looks down by three eighths of
-// its height on the screen: the horizon then runs through its upper eighth and the road fills the rest.
-// It hangs straight on the screen, as asked on 2026-12-22 ("it does not stay straight while driving"): until then it was turned to
-// look back along the car, so in every bend, where the camera swings out, one end came nearer than the other and it stood askew. Now
-// it looks back past the camera, its long side runs along the screen, and it is turned aside a little only for a place off the middle.
-constexpr float kAside = 0.08f;  // radians
+// its height on the screen: the horizon then runs through its upper eighth and the road fills the rest. Above the car it looks down more.
+// What it shows goes by the car and not by the camera, as asked on 2026-12-29 ("the place in it changes with the camera"): look to the side,
+// and it still shows the road behind the car. For that it turns by half of what the camera is turned, so one end comes nearer in a bend.
+// From 2026-12-22 until then it looked back past the camera. Its long side runs along the screen all the same. The height goes by the
+// horizon and not by the car's own nose, or every bump would shake the picture.
+// Since 2026-12-31 it looks at one place, kBehind metres behind the middle of the car, and no longer only the way the car's tail points: with the
+// camera swung round the glass hangs up to two metres beside the car's line, and what stood 27 m behind the car wandered from the middle of
+// the glass to its edge (seen in the game with a car put there: 0.52 of its width at -40 degrees, 0.16 at 60; now 0.42 everywhere).
+constexpr float kBehind = 27.f, kBonnet = 0.1f;  // metres; the second over the middle of your own car
 inline bool hang(const View& v, const Glass& g, float cx, float cy, float width, Pose& p) {
-    const V3 level = unit(sum(v.f, v.top, -dot(v.f, v.top)));
+    const V3 ahead = {0.f, 1.f, 0.f}, level = unit(sum(ahead, v.top, -dot(ahead, v.top)));
     V3 back;
     const float wide = longSide(g), tall = g.hi[g.up] - g.lo[g.up];
     width = std::max(0.02f, width);
@@ -147,12 +153,16 @@ inline bool hang(const View& v, const Glass& g, float cx, float cy, float width,
     for (int step = 0;; ++step) {
         ray = sum(sum(v.f, v.r, (aimX - 0.5f) * v.t / v.sx), v.u, (0.5f - aimY) * v.t / v.sy);
         const V3 eye = unit(ray);
-        back = unit(sum(sum({}, level, -1.f), v.top, -std::clamp(0.375f * tall / p.far_, 0.02f, 0.15f)));
+        // Hung high it has to look down more: told on 2026-12-26 ("too high, you do not really see anything"), of a car five metres behind only
+        // the roof was in it. Its middle now meets the bonnet of a car kBehind metres back.
+        const V3 from = sum(v.at, ray, p.far_);
+        V3 to = sum(sum({}, level, -kBehind), from, -1.f);  // from the glass to the place behind the car, level
+        to = sum(to, v.top, -dot(to, v.top));
+        const float way = std::sqrt(dot(to, to));
+        if (!(way > 5.f)) return false;
+        back = unit(sum(unit(to), v.top, -std::clamp(std::max(0.375f * tall / p.far_, (from.z - kBonnet) / way), 0.02f, 0.15f)));
         if (dot(eye, V3{0.f, -1.f, -0.035f}) > 0.f || dot(eye, back) > 0.f) return false;
         out = unit(sum(back, eye, -1.f));  // half way between where it is seen from and where it looks
-        const float rise = dot(out, v.u), flat = std::sqrt(std::max(0.f, 1.f - rise * rise));
-        const float aside = std::clamp(std::atan2(dot(out, v.r), -dot(out, v.f)), -kAside, kAside);
-        out = unit(sum(sum(V3{v.r.x * std::sin(aside) * flat, v.r.y * std::sin(aside) * flat, v.r.z * std::sin(aside) * flat}, v.f, -std::cos(aside) * flat), v.u, rise));
         along = unit(cross(cross(v.r, eye), out));  // in the plane of the eye and the screen's own horizontal: so it is level on the screen
         if (dot(along, v.r) < 0.f) along = {-along.x, -along.y, -along.z};
         up = cross(out, along);
@@ -185,6 +195,29 @@ inline bool face(const View& v, const Glass& g, float cx, float cy, float width,
     stand(v, g, ray, out, v.u, v.r, p);
     return true;
 }
+
+// Is the mirror phase worth going on with? Asked at every tick while a glass is meant to show its picture. COUNTS as mirrorGlass
+// gives them: frames with our mirror in the record, seen drawn, frames with one of the game's own, faults. A mirror of the game's
+// own in view is no failure: it wins, and ours is back when it is gone.
+struct Trial {
+    enum Verdict { GOES_ON, REFUSED, FAULTED, NOT_TAKEN, NOT_DRAWN };
+    static constexpr float kEvery = 3000.f;  // milliseconds for one judgement
+    uint32_t from[4] = {};
+    uint32_t faults = 0;
+    float asked = 0.f;
+    void begin(const uint32_t (&counts)[4]) { *this = {}, std::memcpy(from, counts, sizeof(from)), faults = counts[3]; }
+    Verdict look(int state, const uint32_t (&counts)[4], float ms) {
+        if (state < 0) return REFUSED;
+        if (counts[3] != faults) return FAULTED;
+        asked += ms;
+        if (asked < kEvery) return GOES_ON;
+        const uint32_t frames = counts[0] - from[0], drawn = counts[1] - from[1], theirs = counts[2] - from[2];
+        std::memcpy(from, counts, sizeof(from)), asked = 0.f;
+        if (!frames && !theirs) return NOT_TAKEN;
+        if (frames >= 10 && !drawn) return NOT_DRAWN;
+        return GOES_ON;
+    }
+};
 
 // ---- For the release test, in the world: a glass on its own, a camera beside it and what that camera must see in it ----
 inline V3 turned(const V3& a, float yaw) { return {a.x * std::cos(yaw) - a.y * std::sin(yaw), a.x * std::sin(yaw) + a.y * std::cos(yaw), a.z}; }
@@ -263,6 +296,7 @@ struct Follow {
     V3 up = {0.f, 0.f, 1.f};  // the car's up without its bumps, in the frame OUT is in
 
     void forget() { const float a = aim_; *this = Follow{}; age = aim_ = a; }  // another car, a jump: what was learnt about the age stays
+    V3 upright() const { return upright_; }  // UP in the world, for who knows the car of the very picture (Hold)
 
     // FRAME: the game's count; STEP: how long it says a frame is, in seconds. FIRST: the camera the last picture was made with, SECOND: one
     // that may be younger, or none. OUT: the camera at the next picture, in the frame of the car as it will stand there. False: a cut.
@@ -284,8 +318,8 @@ struct Follow {
         const Kept was = place(old);
         V3 then = was.at;
         then.z = lift_ + liftRate_ * was.time;
-        const V3 from = sum(cam.at, then, -1.f), own = {dot(from, r), dot(from, cam.f), dot(from, u)};
         const float passed = std::max(0.001f, haveCam_ ? since_ + was.time - camTime_ : step);  // between this camera and the last one
+        const V3 from = steadied(sum(cam.at, then, -1.f), axis, passed), own = {dot(from, r), dot(from, cam.f), dot(from, u)};
         bool cut = !haveCam_;
         if (haveCam_) {
             const V3 far_ = sum(own, own_, -1.f);
@@ -337,6 +371,22 @@ private:
     V3 against_[kAges][2];
     int row_ = 0;
 
+    // The car and the camera that can be read are not always of the very same moment: a few milliseconds between them, and at 80 mph the camera
+    // seems to be a third of a metre nearer to the car for one picture. The car stood still in the film, the glass grew by 6 % and shrank again
+    // (2026-12-29). So what the distance does along the way the car goes is believed only bit by bit; everything across it at once, as before.
+    V3 steadied(const V3& from, const V3* axis, float passed) const {
+        if (!haveCam_ || count_ < 3) return from;
+        V3 way = sum(car_[0].at, car_[1].at, -1.f);
+        way.z = 0.f;
+        const float went = std::sqrt(dot(way, way)), fast = went / std::max(0.001f, since_);
+        if (fast < 3.f) return from;
+        way = sum({}, way, 1.f / went);
+        const V3 hoped = sum(own_, drift_, passed);
+        const float off = dot(sum(from, sum(sum(sum({}, axis[0], hoped.x), axis[1], hoped.y), axis[2], hoped.z), -1.f), way);
+        if (std::fabs(off) > 0.5f * went + 0.05f) return from;  // more than half a picture's way: that is a movement, or a cut
+        return sum(from, way, -off * (1.f - passed / (passed + kSlow)));
+    }
+    static constexpr float kSlow = 0.12f;  // seconds. More steadies hardly better and leaves the glass further beside its place while the camera is turned
     static V3 turned(const V3& a, const V3& by) {  // BY: about that axis, by its length in radians
         const float n = std::sqrt(dot(by, by));
         if (n < 1e-7f) return a;
@@ -411,6 +461,96 @@ private:
         const int now = std::clamp(static_cast<int>(aim_ / kStep + 0.5f), 0, kAges - 1);
         if (judged > 30 && told[best] < 0.6f * told[now]) aim_ = kStep * static_cast<float>(best);
         age += std::clamp(aim_ - age, -0.1f, 0.1f);  // never at once, the glass would jump
+    }
+};
+
+// ---- Held by the camera of the very picture (2026-12-31) -----------------------------------------------------------------------
+// Everything above reckons where the camera WILL be: the script runs before the game moves the car and the camera for a picture, and the
+// glass hangs on the car, some six metres from the camera. 1.75 m of glass are 0.18 of the screen there, so one picture point of 3840 is
+// 2.5 mm of the camera's place against the car. At 45 m/s and 24 pictures a second the car goes 1.9 m from picture to picture: the script
+// would have to know a thousandth of that a picture ahead, with the length of that picture, the bumps and the camera's own springs all
+// unknown. Measured in a film of 2026-12-29 (4K, 100 mph): 10 points beside its place on average, 28 in every tenth picture, 100 at most,
+// and its width changed by up to 5 % from one picture to the next. No way of reckoning ahead cures that, only its size.
+// So the glass is put once more when the camera of the picture is known: VINCOHook does it where the game sets up its mirror phase, which
+// is once in each picture, after the car and the camera have moved and before anything is drawn (hook/mirror.cpp, hold). It is the same
+// hang() with the same wishes, only with the camera and the car as they ARE. What the script did before stays as it was and is the way
+// back: the correction is small by nature, and one that is not small is not made.
+struct Held {              // an object in the world
+    V3 axis[3];            // its right, forward and up
+    V3 at;                 // its place, from any point that the camera and the car are counted from as well
+};
+struct HoldAsk {           // what the menu wishes, said at every tick
+    Glass box;
+    float cx = 0.5f, cy = 0.2f, width = 0.1f;  // as hang() takes them
+    V3 top = {0.f, 0.f, 1.f};                  // up in the world: Follow::upright()
+    float lensX = 0.f, lensY = 0.f;            // the screen for a tangent as the menu measured it through the game's own projection (0: not known)
+    bool measure = false;                      // nothing is to be written: only how far the script had it beside its place is asked
+};
+enum class HoldSays { held, noView, lens, noPose, far_ };  // far_: the object is not where a glass of ours would be, hands off
+constexpr float kHoldReach = 2.f;      // metres: further than that from where the script put it is no correction any more
+constexpr float kHoldTurn = 0.90f;     // and its axes at least so much alike (26 degrees)
+constexpr float kLensSlack = 0.06f;    // the menu's lens and the picture's may differ by that: the view gets wider with the speed, a picture later for the menu
+// Three directions of length 1, square to each other, and A x B = C: no mirrored and no sheared frame.
+inline bool frameOf(const V3& a, const V3& b, const V3& c, float slack = 0.02f) {
+    const float la = dot(a, a), lb = dot(b, b), lc = dot(c, c);
+    if (!std::isfinite(la + lb + lc)) return false;
+    if (std::fabs(la - 1.f) > slack || std::fabs(lb - 1.f) > slack || std::fabs(lc - 1.f) > slack) return false;
+    if (std::fabs(dot(a, b)) > slack || std::fabs(dot(a, c)) > slack || std::fabs(dot(b, c)) > slack) return false;
+    return dot(cross(a, b), c) > 1.f - 3.f * slack;
+}
+// The camera of a picture as the game keeps it, ROWS: right, up and back, at AT, with the tangents of half its view, seen from CAR.
+inline bool viewOf(const V3 rows[3], const V3& at, float tx, float ty, const Follow::Car& car, const V3& top, View& v) {
+    if (!(tx > 0.05f && tx < 6.f && ty > 0.05f && ty < 6.f)) return false;
+    if (!frameOf(rows[0], rows[1], rows[2]) || !frameOf(car.axis[0], car.axis[1], car.axis[2])) return false;
+    const auto in = [&car](const V3& a) { return V3{dot(a, car.axis[0]), dot(a, car.axis[1]), dot(a, car.axis[2])}; };
+    v.at = in(sum(at, car.at, -1.f));
+    v.f = in(V3{-rows[2].x, -rows[2].y, -rows[2].z});
+    v.r = unit(cross(v.f, in(rows[1]))), v.u = cross(v.r, v.f);
+    v.t = 1.f, v.sx = 0.5f / tx, v.sy = 0.5f / ty;
+    v.top = unit(in(top));
+    return std::isfinite(v.at.x + v.at.y + v.at.z) && dot(v.at, v.at) < 250000.f;
+}
+// Where the object has to stand in this picture: TO. IS: where it stands now, as the script's last word left it. ASIDE, DOWN: how far beside
+// its place IS would have been seen, in widths of the screen; DEEP: how much too far away (0.05: it would have looked 5 % smaller).
+// Those three are the measure of what reckoning ahead got wrong in this very picture. Anything but held: TO is not to be used.
+inline HoldSays hold(const HoldAsk& ask, const V3 rows[3], const V3& camAt, float tx, float ty, const Follow::Car& car, const Held& is, Held& to, float& aside, float& down,
+                     float& deep) {
+    View v;
+    if (!viewOf(rows, camAt, tx, ty, car, ask.top, v)) return HoldSays::noView;
+    if (ask.lensX > 0.f && std::fabs(ask.lensX / v.sx - 1.f) > kLensSlack) return HoldSays::lens;
+    if (ask.lensY > 0.f && std::fabs(ask.lensY / v.sy - 1.f) > kLensSlack) return HoldSays::lens;
+    Pose p;
+    if (!hang(v, ask.box, ask.cx, ask.cy, ask.width, p)) return HoldSays::noPose;
+    const auto out = [&car](const V3& a) { return sum(sum(sum({}, car.axis[0], a.x), car.axis[1], a.y), car.axis[2], a.z); };
+    for (int i = 0; i < 3; ++i) to.axis[i] = out(p.axis[i]);
+    to.at = sum(car.at, out(p.offset));
+    if (!frameOf(is.axis[0], is.axis[1], is.axis[2]) || !frameOf(to.axis[0], to.axis[1], to.axis[2])) return HoldSays::far_;
+    const V3 gone = sum(to.at, is.at, -1.f);
+    if (!(dot(gone, gone) < kHoldReach * kHoldReach)) return HoldSays::far_;
+    for (int i = 0; i < 3; ++i)
+        if (dot(to.axis[i], is.axis[i]) < kHoldTurn) return HoldSays::far_;
+    // the middle of the glass, as it stands and as it will: both through this picture's camera
+    const auto in = [&car](const V3& a) { return V3{dot(a, car.axis[0]), dot(a, car.axis[1]), dot(a, car.axis[2])}; };
+    const V3 mid = in(sum(sum(sum(sum(is.at, is.axis[0], p.centre.x), is.axis[1], p.centre.y), is.axis[2], p.centre.z), car.at, -1.f));
+    const V3 was = sum(mid, v.at, -1.f), will = sum(p.middle, v.at, -1.f);
+    const float z0 = dot(was, v.f), z1 = dot(will, v.f);
+    aside = down = deep = 0.f;
+    if (z0 > 0.1f && z1 > 0.1f) {
+        aside = v.sx * (dot(was, v.r) / z0 - dot(will, v.r) / z1);
+        down = -v.sy * (dot(was, v.u) / z0 - dot(will, v.u) / z1) * v.sx / v.sy;
+        deep = z0 / z1 - 1.f;
+    }
+    return HoldSays::held;
+}
+// What a run of pictures says about it, kept by the hook and read by the menu and the release test.
+struct HoldTally {
+    uint32_t held = 0, left = 0;     // pictures in which the glass was put; in which it was left alone
+    float aside = 0.f, down = 0.f;   // of the last one
+    double sum = 0.0, deep = 0.0;    // of all of them: how far beside its place, and how much too far or too near (both without a sign)
+    float most = 0.f, deepMost = 0.f;
+    void saw(float x, float y, float z) {
+        const float off = std::hypot(x, y);
+        ++held, aside = x, down = y, sum += off, deep += std::fabs(z), most = std::max(most, off), deepMost = std::max(deepMost, std::fabs(z));
     }
 };
 

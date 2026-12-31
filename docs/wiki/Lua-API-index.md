@@ -7,6 +7,8 @@ They stand here in the order of that table: by subject, and there by group.
 
 | Function | Permission |
 |---|---|
+| `vh.allowed` | – |
+| `vh.api` | – |
 | `vh.has` | – |
 | `vh.log` | – |
 | `vh.notify` | – |
@@ -37,6 +39,8 @@ They stand here in the order of that table: by subject, and there by group.
 | `vh.find_model` | – |
 | `vh.model_key` | – |
 | `vh.model_name` | – |
+| `vh.ask_object` | spawn |
+| `vh.asked_object` | spawn |
 | `vh.spawn_object` | spawn |
 | `vh.spawn_ped` | spawn |
 | `vh.spawn_vehicle` | spawn |
@@ -44,6 +48,8 @@ They stand here in the order of that table: by subject, and there by group.
 | `vh.give_weapon` | spawn |
 | `vh.remove_part` | spawn |
 | `vh.hands_up` | natives |
+| `vh.go_limp` | natives |
+| `vh.anim_play` | natives |
 | `vh.session` | – |
 | `vh.vehicle_parts` | – |
 
@@ -61,6 +67,7 @@ They stand here in the order of that table: by subject, and there by group.
 | `page:status` | – |
 | `page:link` | – |
 | `page:help` | – |
+| `page:no_profile` | – |
 | `page:set` | – |
 | `page:key` | – |
 | `page:settings` | – |
@@ -69,6 +76,7 @@ They stand here in the order of that table: by subject, and there by group.
 | `page:open` | – |
 | `vh.back` | – |
 | `vh.open_page` | – |
+| `vh.open_wardrobe` | – |
 | `vh.ask_text` | – |
 | `vh.row` | menu |
 | `vh.row_state` | – |
@@ -77,6 +85,13 @@ They stand here in the order of that table: by subject, and there by group.
 | `vh.hotkey` | – |
 | `vh.key_code` | – |
 | `vh.key_down` | – |
+
+## Settings and bundles
+
+| Function | Permission |
+|---|---|
+| `vh.settings` | – |
+| `vh.bundle` | – |
 
 ## Files, JSON, storage
 
@@ -91,6 +106,7 @@ They stand here in the order of that table: by subject, and there by group.
 | `vh.store.delete` | – |
 | `vh.store.keys` | – |
 | `vh.store.clear` | – |
+| `vh.save_state` | – |
 
 ## Notes, questions, the phone
 
@@ -115,6 +131,17 @@ They stand here in the order of that table: by subject, and there by group.
 | `vh.phone_remove` | – |
 | `vh.phone_badge` | – |
 | `vh.phone_open` | – |
+| `vh.phone_call` | – |
+
+## Screens
+
+| Function | Permission |
+|---|---|
+| `vh.game_screens` | – |
+| `vh.screen` | – |
+| `vh.screen_open` | – |
+| `vh.screen_close` | – |
+| `vh.screen_refresh` | – |
 
 ## The world, people, money
 
@@ -122,23 +149,38 @@ They stand here in the order of that table: by subject, and there by group.
 |---|---|
 | `vh.delete` | spawn |
 | `vh.release` | spawn |
+| `vh.take_back` | spawn |
+| `vh.adopt` | natives |
 | `vh.throw` | natives |
 | `vh.aimed_entity` | – |
 | `vh.nearby_people` | – |
 | `vh.nearby_vehicles` | – |
-| `vh.road_near` | natives |
+| `vh.ray` | look |
+| `vh.model_size` | look |
+| `vh.water_at` | look |
+| `vh.road_near` | look |
 | `vh.street` | – |
 | `vh.gps_route` | – |
 | `vh.doors_near` | – |
 | `vh.door_lock` | natives |
-| `vh.weapon` | natives |
+| `vh.places_near` | – |
+| `vh.place_open` | natives |
+| `vh.hazard_lights` | natives |
+| `vh.horn` | natives |
+| `vh.car_mine` | – |
+| `vh.car_picture` | – |
+| `vh.face_picture` | natives |
+| `vh.paint_colour` | look |
+| `vh.weapon` | look |
 | `vh.hit_bone` | – |
-| `vh.wears` | natives |
-| `vh.outfit` | natives |
+| `vh.wears` | look |
+| `vh.outfit` | look |
+| `vh.wear_uniform` | natives |
+| `vh.wear_own` | natives |
 | `vh.story_person` | – |
 | `vh.say` | natives |
-| `vh.speaking` | natives |
-| `vh.last_line` | natives |
+| `vh.speaking` | look |
+| `vh.last_line` | look |
 | `vh.hush` | natives |
 | `vh.lines` | – |
 | `vh.cash` | – |
@@ -147,8 +189,10 @@ They stand here in the order of that table: by subject, and there by group.
 | `vh.cash_take` | cash |
 | `vh.bank_add` | cash |
 | `vh.bank_take` | cash |
-| `vh.give_item` | cash |
-| `vh.take_item` | cash |
+| `vh.ledger` | cash |
+| `vh.ledger_note` | cash |
+| `vh.give_item` | bag |
+| `vh.take_item` | bag |
 | `vh.mission` | – |
 | `vh.units` | – |
 | `vh.scene` | – |
@@ -159,12 +203,20 @@ They stand here in the order of that table: by subject, and there by group.
 | Function | Permission |
 |---|---|
 | `vh.goods` | – |
+| `vh.weather` | – |
 | `vh.weather_name` | – |
+
+## What you carry
+
+| Function | Permission |
+|---|---|
+| `vh.carried` | – |
 
 ## Markers on the map
 
 | Function | Permission |
 |---|---|
+| `vh.map_places` | – |
 | `vh.marker_add` | – |
 | `vh.marker_add_for` | – |
 | `vh.marker_remove` | – |
@@ -179,6 +231,7 @@ They stand here in the order of that table: by subject, and there by group.
 | Function | Permission |
 |---|---|
 | `vh.world_to_screen` | – |
+| `vh.draw_over` | – |
 | `vh.draw_as` | – |
 | `vh.draw_rect` | – |
 | `vh.draw_text` | – |
@@ -186,8 +239,12 @@ They stand here in the order of that table: by subject, and there by group.
 | `vh.draw_mark` | – |
 | `vh.draw_arrow` | – |
 | `vh.draw_arrow3d` | – |
+| `vh.hold_lights` | natives |
+| `vh.hold_camera` | natives |
+| `vh.play_camera` | natives |
+| `vh.camera_path` | – |
 
-139 functions.
+181 functions.
 
 ---
 <sub>Generated from the repository by `tools/build_wiki.py`; edit the sources there, not this page.</sub>

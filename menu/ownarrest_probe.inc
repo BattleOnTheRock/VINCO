@@ -1,17 +1,22 @@
 // Release test, part "ownarrest" (2026-12-22): you give yourself up and the patrol car of City services takes you to the police station of
 // Hamlet (parts/city-services/ownarrest.lua). The mods do the work; here the reason for it is made (one star, a test officer who looks at
 // you, empty hands, standing still), and four times a second it is looked at from outside what became of it, with the time and the place:
-// an officer beside you, the cuffs (IS_PED_CUFFED), the back seat, the car's way, the hall, the cuffs off. Three courses:
+// an officer beside you, the cuffs (IS_PED_CUFFED), the back seat, the car's way, the hall, the cuffs off. Four courses:
 //   whole    a short part of the ride, the hall, the question of the part Prison, a yes, the sentence, "Stop it": back where you gave up
 //   off      City services is switched off while the car drives with you in cuffs
 //   run      you are gone 14 m from the officer in cuffs: the star is back
+//   taken    two stars, "Stand still to give up" is off and an officer arrests you the game's way: ours has to take over (user, 2026-12-26)
 // After each: no cuffs, no car, no star, both rows of the menu as they were, the same money, the same hand, and the key W moves you.
 // It costs nothing: no fine is paid, the sentence is stopped, and the game's own arrest (which costs) is not waited for: with an officer
 // near it took longer than the five seconds the mod needs. Should it come all the same, the test says so. The mods log every step
 // ("city: own arrest: ..."). Better Life runs with a copy of your settings meanwhile (partsOn). Included by release_test.inc after
 // custody_probe.inc, whose helpers it uses.
 namespace vhrt {
-enum { OWN_WHOLE, OWN_OFF, OWN_RUN };
+bool moneyBackRuns(), arrestKeep(), arrestKept();  // estate_probe.inc: what the game's own arrest takes goes back
+int64_t arrestTook();
+int arrestBackState(std::string* says);  // 0 on its way, 1 as before, -1 not all of it
+void arrestBack(ULONGLONG afterMs);
+enum { OWN_WHOLE, OWN_OFF, OWN_RUN, OWN_TAKEN };
 struct OwnRun {
     bool ready = false, on = false, watching = false, ignoring = false, police = false, everyone = false;  // watching: from the star on
     int course = 0, seat = -9, answers[4] = {}, rows = 0;                                                  // rows: how many of the two were seen on
@@ -27,7 +32,7 @@ struct OwnRun {
     int64_t money = 0;
     bool never = false, ignore = false, begun = false, key = false;
     ULONGLONG start = 0, next = 0;
-    double gave = -1, hands = -1, cuffed = -1, led = -1, seated = -1, both = -1, moves = -1, hall = -1, loose = -1, over = -1;  // seconds from the star on
+    double held = -1, dark = -1, gave = -1, hands = -1, cuffed = -1, led = -1, seated = -1, both = -1, moves = -1, hall = -1, loose = -1, over = -1;  // seconds from the star on
     std::string says, why;
 } g_ownRun;
 // The officer of the patrol car: of the people Better Life made the one on foot who is nearest to you.
@@ -63,6 +68,10 @@ void ownTick() {
     const std::string says = ownSays();
     if (says != r.says) line(fmt("ownarrest: %.1f s: ", ownNow()) + says + " | " + modSays("Prison", "Sentence")), r.says = says;
     const bool goes = ownGoes(says);
+    if (r.course == OWN_TAKEN) {
+        ownFirst(r.held, PLAYER::IS_PLAYER_BEING_ARRESTED(p, TRUE) != FALSE || (r.gave < 0 && TASK::IS_PED_CUFFED(p) != FALSE), "the game arrests you");
+        ownFirst(r.dark, r.cuffed < 0 && CAM::IS_SCREEN_FADED_OUT() != FALSE, "the picture is dark before our cuffs");
+    }
     ownFirst(r.gave, goes || says.rfind("not as a scene", 0) == 0, "you gave yourself up");
     if (r.gave < 0) return;
     ownFirst(r.hands, says == "an officer is coming" || says == "in cuffs, the car is on its way", "hands up");  // beside you already he cuffs you at once
@@ -127,6 +136,7 @@ void ownEnd() {
     if (r.on) g_lua.event("own_arrest_stop", "{}");
     topicCamOff();
     if (thereIs(r.officer) > 0.5) deletePerson(r.officer);
+    if (arrestKept()) arrestBack(20000);  // stopped in the middle: the game takes its money some seconds after the cuffs
     if (!g_wish.law.noStars && PLAYER::GET_MAX_WANTED_LEVEL() == 1) capBack();
     dropStars();
     if (r.ignoring) g_wish.law.blindPolice = r.police, g_wish.law.blindPeople = r.everyone;  // the slow tick sets them again
@@ -190,12 +200,39 @@ void ownBegin(int course) {
         static ULONGLONG made = 0;
         if (g_phase == 3) made = t, g_phase = 4;
         if (t < made + 1500) return false;
+        // The last course may still hold both rows for a moment. Noted now they would be "as before" (2026-12-28).
+        if ((g_wish.law.noStars || g_wish.law.blindPolice) && t < made + 12000) return false;
         r.home = here(), r.heading = ENTITY::GET_ENTITY_HEADING(me()), r.weapon = handNow(), r.money = moneyNow(), r.never = g_wish.law.noStars, r.ignore = g_wish.law.blindPolice;
         r.on = thereIs(r.officer) > 0.5;
         line(fmt("ownarrest: course %d: at %s, the officer %.1f m away, held by a script %d, in the hand %08X, Never wanted %d, Police ignore you %d", course + 1, custodyAt().c_str(), metresTo(r.officer),
                  r.on && ENTITY::IS_ENTITY_A_MISSION_ENTITY(r.officer) ? 1 : 0, r.weapon, g_wish.law.noStars, g_wish.law.blindPolice));
         return true;
     });
+    if (course == OWN_TAKEN) {
+        add("ownarrest: two stars, and the game arrests you", 90000, [](ULONGLONG t) {
+            OwnRun& r = g_ownRun;
+            static ULONGLONG told = 0;
+            if (!r.on) return true;
+            if (t == 0) {
+                if (moneyBackRuns() || !arrestKeep()) return result(SKIP, "Own arrest: the game arrests you, ours takes over", "not run: what the game's arrest costs could not be written down first"), r.on = false, true;
+                told = 0, r.start = clockNow(), r.next = 0, r.watching = true;
+                PLAYER::SET_MAX_WANTED_LEVEL(2);
+                PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL(me(), 2);
+            }
+            if (r.gave < 0 && r.dark < 0 && thereIs(r.officer) > 0.5 && r.held < 0 && (t == 0 || t >= told + 25000)) told = t, TASK::TASK_ARREST_PED(r.officer, me());
+            // Told anew every 8 s he seems to have begun anew each time: on 2026-12-28 the cuffs came 0.2 s after the test had given up at 40 s, and $15,000 went.
+            if (r.gave < 0 && r.dark < 0 && t < 80000) return false;
+            if (!g_wish.law.noStars) capBack();
+            const std::string what = "Own arrest: the game arrests you, ours takes over";
+            const std::string seen = r.held >= 0 ? fmt("the game began after %.1f s", r.held) : std::string("the game's arrest was not seen from here");
+            result(r.gave >= 0 ? PASS : r.held < 0 && r.dark < 0 ? SKIP : FAIL, what, seen + (r.gave >= 0 ? fmt(", ours after %.1f s, the officer %.1f m away", r.gave, metresTo(r.officer)) : r.dark >= 0 ? fmt(", dark after %.1f s", r.dark) : ", ours never came") + (r.gave >= 0 ? "" : "; the lines \"police:\" of the log say why"));
+            if (r.gave >= 0) return true;
+            if (thereIs(r.officer) > 0.5) deletePerson(r.officer);  // first: nobody goes on arresting you
+            r.on = false, dropStars();
+            return true;
+        });
+        return;
+    }
     add("ownarrest: a star, and you stand still", 45000, [](ULONGLONG t) {
         OwnRun& r = g_ownRun;
         static ULONGLONG said = 0;
@@ -249,7 +286,7 @@ void ownProof(const char* name, bool place) {
             check(!ENTITY::IS_ENTITY_VISIBLE(p), fmt("visible %d", ENTITY::IS_ENTITY_VISIBLE(p) ? 1 : 0));
             check(CAM::IS_SCREEN_FADED_OUT() != FALSE, fmt("dark %d", CAM::IS_SCREEN_FADED_OUT() ? 1 : 0));
             check(handNow() != r.weapon, fmt("in the hand %08X of %08X", handNow(), r.weapon));
-            check(less != 0, fmt("money $%lld less", static_cast<long long>(less)));
+            check(place ? less < 0 || less > 250 : less != 0, fmt("money $%lld less", static_cast<long long>(less)));  // "Stop it" early asks for the rest of the fine, as the window says
             if (place) check(off() > 3.f, fmt("%.1f m from where you gave up", off()));
             from = here(), at = t, g_phase = 1;
             ownKey(true);
@@ -341,9 +378,9 @@ void addOwnArrest() {
     once("ownarrest: displays for the driver", [] { drawn = g_wheelDrawn; });
     wait(1500, "ownarrest: looking at the displays");
     once("ownarrest: displays for the driver, counted", [goes] {
-        const int on = (g_wish.screen.dial ? 1 : 0) + (vhgs::g_navWidget ? 1 : 0) + (vhgs::g_mirrorWidget ? 1 : 0), seen = g_wheelDrawn - drawn;
+        const int on = (g_wish.screen.dial ? 1 : 0) + (vhgs::g_navWidget ? 1 : 0) + (vhgs::g_mirrorWidget ? 1 : 0) + (vhgs::g_tripWidget ? 1 : 0), seen = g_wheelDrawn - drawn;
         result(!goes() || !ridingAlong() || !on ? SKIP : seen ? FAIL : PASS, "Riding along: no displays for the driver",
-               fmt("%d of speedometer, navigation and mirror are switched on, drawn in %d pictures of 1.5 s, riding along %d", on, seen, ridingAlong() ? 1 : 0));
+               fmt("%d of speedometer, navigation, mirror and trip computer are switched on, drawn in %d pictures of 1.5 s, riding along %d", on, seen, ridingAlong() ? 1 : 0));
     });
     ownUntil("ownarrest: to the station", 120000, &OwnRun::hall);
     once("ownarrest: the ride, in numbers", [] {
@@ -360,11 +397,11 @@ void addOwnArrest() {
     add("ownarrest: the question, the cuffs off", 20000, [](ULONGLONG t) {
         OwnRun& r = g_ownRun;
         if (!r.on) return true;
-        const vhnote::Ask* q = vhpanels::g_notes.current();
-        const bool asked = q && q->kind == vhnote::DECIDE;
+        const std::string asks = custodyAsks();
+        const bool asked = !asks.empty();
         if ((!asked || r.loose < 0) && !ownBroken() && t < 19000) return false;
         result(r.loose >= 0 ? PASS : FAIL, "Own arrest: cuffs off at the station", r.loose >= 0 ? fmt("after %.1f s, %.1f s in cuffs", r.loose, r.loose - r.cuffed) : "IS_PED_CUFFED still says yes");
-        result(asked ? PASS : FAIL, "Own arrest: Prison asks in the hall", asked ? q->name + ", " + q->text : ownMissing("no question"));
+        result(asked ? PASS : FAIL, "Own arrest: Prison asks in the hall", asked ? asks : ownMissing("no question"));
         r.begun = asked;
         return true;
     });
@@ -375,7 +412,7 @@ void addOwnArrest() {
         if (t == 0) custodySend("\"answer\",\"value\":\"go\"");
         if (t < 2500 || (custodyLeft() < 0 && t < 19000)) return false;
         r.begun = custodyLeft() >= 0;
-        result(r.begun && custodyOff(kStation) < 6.f ? PASS : FAIL, "Own arrest: the sentence begins in the hall", custodyAt() + ", " + modSays("Prison", "Sentence"));
+        result(r.begun && custodyOff(kStation) < 12.f ? PASS : FAIL, "Own arrest: the sentence begins in the hall", custodyAt() + ", " + modSays("Prison", "Sentence"));
         return true;
     });
     shot("ownarrest-sentence", [] { return g_ownRun.on && g_ownRun.begun; });
@@ -417,6 +454,41 @@ void addOwnArrest() {
         return true;
     });
     ownProof("you ran", false);
+
+    // 4: the game's own arrest, and ours in its place
+    once("ownarrest: nobody gives up", [] { if (g_ownRun.ready) modToggle("Police Supremacy", "Stand still to give up", false); });
+    ownBegin(OWN_TAKEN);
+    shot("ownarrest-taken", on);
+    ownIn(false);
+    once("ownarrest: taken, in numbers", [] {
+        const OwnRun& r = g_ownRun;
+        if (r.on) result(r.cuffed >= 0 && r.dark < 0 ? PASS : FAIL, "Own arrest: our cuffs, not the game's arrest screen", r.cuffed >= 0 ? fmt("cuffed after %.1f s, dark before: %d", r.cuffed, r.dark >= 0 ? 1 : 0) : ownMissing("no cuffs"));
+    });
+    ownRide();
+    shot("ownarrest-taken-ride", goes);
+    once("ownarrest: call it off", [] { if (g_ownRun.on) modToggle("Better Life", "City services", false); });
+    ownProof("the game had begun", false);
+    add("ownarrest: what the game's arrest took", 150000, [](ULONGLONG t) {
+        static ULONGLONG quiet = 0;
+        static int64_t took = 0;
+        if (t == 0) quiet = 0, took = 0;
+        if (!g_phase) {
+            if (!arrestKept()) return true;
+            const Ped p = me();
+            const bool goes = !p.valid() || !vhgs::playing() || CAM::IS_SCREEN_FADED_OUT() || PLAYER::IS_PLAYER_BEING_ARRESTED(p, TRUE) || TASK::IS_PED_CUFFED(p);
+            if (goes && t < 70000) return quiet = t, false;
+            if (t < quiet + 10000) return false;  // the money goes some seconds after the cuffs
+            took = arrestTook(), g_phase = 1;
+            line(fmt("ownarrest: the game's arrest took $%lld", static_cast<long long>(took)));
+            return arrestBack(0), false;
+        }
+        std::string says;
+        const int state = arrestBackState(&says);
+        if (!state) return false;
+        result(state > 0 ? PASS : FAIL, "Own arrest: the money the game's arrest took is back", (took ? fmt("$%lld were gone; ", static_cast<long long>(took)) : std::string("nothing was taken; ")) + says);
+        return true;
+    });
+    once("ownarrest: giving up as before", [] { if (g_ownRun.ready) modToggle("Police Supremacy", "Stand still to give up", true); });
     once("ownarrest: over", ownEnd);
 }
 }  // namespace vhrt

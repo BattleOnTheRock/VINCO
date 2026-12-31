@@ -1,7 +1,7 @@
 -- Chaos: a tornado, a black hole and a meteor shower, for half a minute each and only when you start them.
 --   people  vh.throw, the way the menu's Shockwave does it (never you, the other lead, bodyguards, people in vehicles)
 --   cars    SET_ENTITY_VELOCITY on at most 16 vehicles near it; meteors: ADD_EXPLOSION, the grenade the menu uses
---   looks   drawn by the menu (vh.draw_rect at projected points): the game's own particle names are not known yet
+--   looks   drawn by the menu (round plates of vh.draw_icon at projected points): the game's own particle names are not known yet
 -- It stops at once with "Stop", when the mod is switched off, when you die and when a mission begins (it does not start in one);
 -- it never saves, spawns or deletes anything. The storm evening (evening.lua) strings three to five of them together.
 -- Built-in mod of VINCO (PolyForm Noncommercial 1.0.0), off
@@ -13,6 +13,7 @@ local old = vh.store.get("cfg", {})
 local cfg                                    -- the page's settings
 local run                                    -- {kind, power, at = {x,y,z}, till, dir, next, rocks}
 local S = load(vh.read_file("stage.lua"), "=stage")()(vh, "chaos")
+local F = load(vh.read_file("funnel.lua"), "=funnel")()(vh)      -- its look, shared with Storm season
 local evening
 
 local function n(name, ...) return vh.native(name, ...) end
@@ -21,6 +22,26 @@ local function pos(e) return n("ENTITY::GET_ENTITY_COORDS", e, true) end
 local function stop(text) if run then run = nil; if text then vh.notify(text) end end end
 local function mission() return vh.has("mission") and vh.mission() == true end    -- people it needs could be hurt
 local nextLook = 0
+-- Somebody of the story, a mission or an event is left alone, and so is the car they sit in, at the wheel or not: a push on a car does not go
+-- through the menu, and its throw does not spare who belongs to another mod. Asked once for each in a disaster.
+local spared = {}
+local function spare(e, car, own)            -- own: you sit in it and want it so; then only who drives counts, not your partner beside you
+  local k = tostring(e)
+  local s = spared[k]
+  if s == nil then
+    local function story(who) return who ~= nil and who ~= 0 and vh.has("story_person") and vh.story_person(who) == true end
+    if car then
+      s = false
+      for seat = -1, own and -1 or math.min(32, n("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS", e) or 0) - 1 do s = s or story(n("VEHICLE::GET_PED_IN_VEHICLE_SEAT", e, seat)) end
+    else s = story(e) end
+    spared[k] = s
+  end
+  return s
+end
+local function push(e, x, y, z)              -- somebody the menu calls one of the story is not tried again in this disaster
+  local ok, why = vh.throw(e, x, y, z)
+  if not ok and why == "story" then spared[tostring(e)] = true end
+end
 local function start(plan)                    -- plan: one of a storm evening {kind, power, seconds, turn, away}; without it the page's settings
   local p = me()
   if not p or n("ENTITY::IS_ENTITY_DEAD", p) then return end
@@ -33,12 +54,18 @@ local function start(plan)                    -- plan: one of a storm evening {k
   local at = {x = a.x - math.sin(h) * d, y = a.y + math.cos(h) * d, z = a.z}
   local road = vh.road_near(at)
   if road and math.abs(road.z - a.z) < 15 then at.z = road.z end
+  spared = {}
   run = {kind = kind, power = power, at = at, till = vh.ticks() + (plan and plan.seconds or cfg.seconds) * 1000, dir = math.random() * 2 * math.pi, next = 0, rocks = {}, nextRock = 0, last = vh.ticks()}
   vh.notify("Chaos: " .. KINDS[kind])
   vh.emit("chaos_started", {})
   return true
 end
 
+-- A parked car sleeps: a jolt of the earthquake left one where it stood (0.00 m, 2026-12-27). So whatever stands still is woken first.
+local function shove(v, speed, q)
+  if speed < 0.2 then n("PHYSICS::ACTIVATE_PHYSICS", v) end
+  n("ENTITY::SET_ENTITY_VELOCITY", v, q)
+end
 local function pull(now)      -- five times a second: people and cars near the middle
   local power, p, mine = run.power, me(), nil
   mine = p and n("PED::GET_VEHICLE_PED_IS_USING", p, false)
@@ -57,13 +84,13 @@ local function pull(now)      -- five times a second: people and cars near the m
   for _, e in ipairs(cfg.hits == 3 and vh.nearby_people(110, 20) or {}) do
     if not n("PED::GET_VEHICLE_PED_IS_USING", e, false) then
       local x, y, z = speeds(pos(e), cfg.reach)
-      if x then vh.throw(e, x, y, z) end
+      if x and not spare(e) then push(e, x, y, z) end
     end
   end
   for _, v in ipairs(cfg.hits >= 2 and vh.nearby_vehicles(110, 16) or {}) do
     if v ~= mine or cfg.me then
       local x, y, z = speeds(pos(v), cfg.reach + 4)
-      if x then n("ENTITY::SET_ENTITY_VELOCITY", v, {x = x * 0.8, y = y * 0.8, z = z * 0.7}) end
+      if x and not spare(v, true, v == mine) then shove(v, n("ENTITY::GET_ENTITY_SPEED", v) or 0, {x = x * 0.8, y = y * 0.8, z = z * 0.7}) end
     end
   end
 end
@@ -74,14 +101,14 @@ local function quake(now)
   local mine = p and n("PED::GET_VEHICLE_PED_IS_USING", p, false)
   local c = pos(p)
   for _, v in ipairs(cfg.hits >= 2 and vh.nearby_vehicles(math.min(120, cfg.reach * 3), 16) or {}) do
-    if v ~= mine or cfg.me then
+    if (v ~= mine or cfg.me) and not spare(v, true, v == mine) then
       local sp, h = n("ENTITY::GET_ENTITY_SPEED", v), n("ENTITY::GET_ENTITY_HEADING", v)
       local q = {x = -math.sin(h) * sp, y = math.cos(h) * sp, z = 0}      -- it keeps rolling the way it faces
-      n("ENTITY::SET_ENTITY_VELOCITY", v, {x = q.x + (math.random() - 0.5) * 3 * power, y = q.y + (math.random() - 0.5) * 3 * power, z = q.z + (1 + math.random() * 1.6) * power})
+      shove(v, sp, {x = q.x + (math.random() - 0.5) * 3 * power, y = q.y + (math.random() - 0.5) * 3 * power, z = q.z + (1 + math.random() * 1.6) * power})
     end
   end
   for _, e in ipairs(cfg.hits == 3 and vh.nearby_people(cfg.reach * 2, 20) or {}) do
-    if math.random() < 0.25 * power and not n("PED::GET_VEHICLE_PED_IS_USING", e, false) then vh.throw(e, (math.random() - 0.5) * 3, (math.random() - 0.5) * 3, 1.5) end
+    if math.random() < 0.25 * power and not n("PED::GET_VEHICLE_PED_IS_USING", e, false) and not spare(e) then push(e, (math.random() - 0.5) * 3, (math.random() - 0.5) * 3, 1.5) end
   end
   run.dust = {}
   for i = 1, 10 do
@@ -96,45 +123,42 @@ local function spares(r)                      -- a meteor that may hurt nobody: 
   for _, e in ipairs(vh.nearby_people(110, 24)) do local q = pos(e) if (q.x - r.x) ^ 2 + (q.y - r.y) ^ 2 < 144 then return true end end
   return false
 end
-local function puff(x, y, z, metres, rgba)   -- a soft square, as big as METRES at that distance
-  local sx, sy = vh.world_to_screen(x, y, z)
-  if not sx then return end
-  local _, sy2 = vh.world_to_screen(x, y, z + metres)
-  if not sy2 then return end
-  local h = math.min(0.4, math.abs(sy - sy2))
-  if h < 0.002 then return end
-  vh.draw_rect(sx - h * 0.28, sy - h * 0.5, h * 0.56, h, rgba)
-end
 local function look(now)
   local c, t = run.at, now / 1000
+  vh.draw_as("effect")                       -- part of the world: it does not fade as a display does
+  if run.kind ~= 1 then F.lens(c) end
   if run.kind == 1 then
-    for i = 0, 89 do
-      local up = i / 89
-      local r = 1.5 + 11 * up * up
-      local a = t * (5 - 2.5 * up) + i * 2.4
-      puff(c.x + math.cos(a) * r, c.y + math.sin(a) * r, c.z + up * 42, 2.2 + up * 4, 0x6E655A38)
-    end
-    for i = 0, 19 do                                          -- the dust at its foot
-      local a = t * 4 + i * 0.63
-      puff(c.x + math.cos(a) * 7, c.y + math.sin(a) * 7, c.z + 0.7, 2.6, 0x8A7A6440)
-    end
+    F.tornado(c, t)
   elseif run.kind == 2 then
-    for i = 0, 59 do
-      local r = 9 * ((i * 0.37 - t * 0.55) % 1)
-      local a = i * 1.9 + t * 3 + 6 / (r + 1)
-      puff(c.x + math.cos(a) * r, c.y + math.sin(a) * r, c.z + 7 + math.sin(a * 2) * 0.4, 0.5 + r * 0.06, i % 3 == 0 and 0xFF6B2BFF or 0xB04DFFB0)
+    local eye = F.eye()
+    local far = (c.x - eye.x) ^ 2 + (c.y - eye.y) ^ 2
+    local function swirl(behind)                              -- what falls in: behind the core first, then before it
+      for i = 0, 119 do
+        local r = 1.6 + 7.4 * ((i * 0.37 - t * 0.55) % 1)
+        local a = i * 1.9 + t * 3 + 6 / (r + 1)
+        local x, y = c.x + math.cos(a) * r, c.y + math.sin(a) * r
+        if ((x - eye.x) ^ 2 + (y - eye.y) ^ 2 > far) == behind then
+          F.puff(x, y, c.z + 7 + math.sin(a) * r * 0.3, 0.45 + r * 0.05, (i % 3 == 0 and 0xFF6B2B00 or 0xB04DFF00) + math.floor(150 * math.min(1, (9 - r) / 3)))
+        end
+      end
     end
-    for i = 5, 1, -1 do puff(c.x, c.y, c.z + 7, i * 0.9, 0x000000A0) end
+    swirl(true)
+    local sx, sy, m = F.spot(c.x, c.y, c.z + 7)
+    if sx then
+      for i = 0, 7 do F.disc(sx, sy, (6.2 - i * 0.24) * m, 0xFF7A3A16) end      -- the ring of light, brighter towards the core
+      for i = 0, 5 do F.disc(sx, sy, (4.3 - i * 0.12) * m, 0x00000060) end      -- and the core
+    end
+    swirl(false)
   end
   for _, d in ipairs(run.dust or {}) do
     local k = (now - d.born) / 1200
-    if k < 1 then puff(d.x, d.y, d.z + k * 2.5, 2 + k * 3, 0x9A8A7000 + math.floor(90 * (1 - k))) end
+    if k < 1 then F.puff(d.x, d.y, d.z + k * 2.5, 2 + k * 3, 0x9A8A7000 + math.floor(40 * (1 - k)), 3) end
   end
   for _, r in ipairs(run.rocks) do
     local k = (now - r.born) / 1600
     for i = 0, 7 do
       local b = math.max(0, k - i * 0.035)
-      puff(r.x + (1 - b) * 50, r.y + (1 - b) * 35, r.z + (1 - b) * 110, 3.2 - i * 0.3, i < 2 and 0xFFF1C0F0 or 0xFF7A2A90)
+      F.puff(r.x + (1 - b) * 50, r.y + (1 - b) * 35, r.z + (1 - b) * 110, 3.2 - i * 0.3, i < 2 and 0xFFF1C0F0 or 0xFF7A2A90)
     end
   end
 end
@@ -181,8 +205,10 @@ vh.on_frame(function()
   end
   if run then look(now) end
 end)
+vh.every(3000, function() if (run or evening.running()) and not mission() then vh.emit("guns_free", {from = "chaos"}) end end)      -- nobody asks for a gun permit in a storm
 vh.on("player_died", function() if evening.running() then evening.finish("died") end stop() end)
-vh.on("player_spawned", function() evening.finish("loaded") end)
+-- A load or the other one of the two: a single disaster went on where the last body stood when no black screen came with it.
+vh.on("player_spawned", function() evening.finish("loaded") stop() end)
 vh.on_stop(function() evening.finish("off") stop() end)
 evening = load(vh.read_file("evening.lua"), "=evening")()(vh, S, {start = start, stop = function() stop() end, running = function() return run ~= nil end,
   cfg = function() return cfg end, log = function(...) vh.log("chaos: " .. string.format(...)) end, names = KINDS})
@@ -224,4 +250,5 @@ cfg = page:settings({
   {id = "number", label = "Number of the storm evening", min = 1, max = 99, step = 1, default = 7, help = "The same number brings the same evening again."},
 })
 page:section("Keys")
-page:key("go", "Start / stop it", nil, function() if run then stop("Chaos: stopped") else start() end end)
+-- In a storm evening the key ends the evening, as "Stop" does: ending only the one that runs counted it as got through, 50 points each.
+page:key("go", "Start / stop it", nil, function() if evening.running() then evening.finish("stopped") elseif run then stop("Chaos: stopped") else start() end end)

@@ -13,6 +13,7 @@ struct TeleportState {  // g_tp.phase: 0 while no teleport runs
 } g_tp;
 bool readWaypointPlace(Vector3* out) { return vinco::moving::waypointPlace(out) == vinco::moving::Waypoint::found; }
 void beginTeleport(Vector3 dest, const std::string& what) { vinco::moving::teleportTo(dest, what); }
+void beginGoal(const TravelGoal& g) { vinco::moving::teleportTo(vec(g.x, g.y, g.z), g.name, true, true); }
 void startWaypointTeleport() { vinco::moving::teleportToWaypoint(); }
 bool waterAbove(float x, float y, float ground, float* out) { return vinco::moving::waterAbove(x, y, ground, out); }
 void tickWaypointTeleport() { vinco::moving::tickTeleport(GetTickCount64()); }

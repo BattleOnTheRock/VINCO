@@ -1,0 +1,68 @@
+# Which gun belongs to which class: key|class|name. What stands here not is free: melee, sport, tools, flare and stun guns, and anything the
+# game has that nobody has listed. Classes: own (handguns: the permit to own one, and to carry it another), hunting (shotguns, hunting and
+# precision rifles), collector (submachine guns, assault and tactical rifles, machine guns), forbidden (launchers, grenades and bombs).
+# Keys, names and headings are those of the menu's own list (menu/weaponlist.h, from gta6-hash-database by NotHGM,
+# https://github.com/NotHGM/gta6-hash-database, MIT licence, text in NOTICE.md). tests/gun_law_test.lua compares the two.
+# Changed: only guns picked, some under a name of our own, and the classes are ours. This file stays under the MIT licence.
+0x63701876|own|Duke 1922
+0x29EB8AE0|own|Fairview Kalinga .50
+0xB46F4EFE|own|Girardi ES18 Burst
+0x362C337E|own|Girardi ES9
+0x5875B5DC|own|Klose K17
+0x58A6DAA2|own|Klose K17 MCD
+0x7F0243FE|own|Pistol
+0x9FCAD864|own|Schlamm DRX
+0xA0F6D6A7|own|Scorpio Nipper .38
+0x63900E61|own|Duke Mustang .357
+0xB0942FB7|own|Hawk & Little .38
+0x796A1F2A|own|Hawk & Little Morgan
+0xA96D4140|own|Scorpio Akulus
+0x40C2BFB8|own|Wortham WCR1
+0x73C0E6BD|hunting|Fortune & Son Gorse 425
+0xF238661C|hunting|Fortune & Son Moreland 850
+0x2E40179C|hunting|Girardi AZ1200
+0xA4C51AAE|hunting|Girardi Super400
+0x218CBD7D|hunting|Girardi Verro
+0x8A47693C|hunting|Goodwin Comshot 12
+0x62315124|hunting|Kozlov KVGA-12
+0x6EE185AC|hunting|Mason & Keen Longshot
+0xDD26FA33|hunting|Mason & Keen Shortstraw
+0xE33BF980|hunting|Shotgun
+0x3A7F4DE1|hunting|Shrewsbury Drifter
+0xF6A49C8C|hunting|Shrewsbury Hobo
+0xF6F083A9|hunting|Fairview FF-50
+0x2F824957|hunting|Fairview FF-SR
+0x13A8DC79|hunting|Fortune & Son Laird 350
+0x3DB03763|hunting|Shrewsbury SM-69
+0xC4E9D4ED|hunting|Shrewsbury SMS-01
+0x78F78BAD|collector|AdB PD-90
+0x5EA6E528|collector|BZI Vatra
+0x3B209582|collector|Deever Tech DSG
+0x42A2194A|collector|Schlamm DW-9
+0x9B877501|collector|Vom Feuer VF5
+0xEDDA1BF8|collector|Vom Feuer VF5C
+0x241C85A2|collector|Wortham W-10
+0x817F229B|collector|Zhang Wu Type 9
+0xD20C3144|collector|AdB FRA
+0xA13BCF8E|collector|Assault Rifle
+0x298D4E30|collector|Duke 556
+0x1CDD313E|collector|Hillinger Heathen
+0x01B42DD9|collector|Kozlov Hind
+0x5DD5E66D|collector|Kozlov KZ-59
+0xB371B958|collector|Vom Feuer VF-G1
+0xE685E32F|collector|Hawk & Little Mediator
+0xACBF3E81|collector|Hillinger M306
+0xCF339C0D|collector|Hillinger M306 TMR
+0x77080F3E|collector|Wortham W-14
+0x5694B416|collector|Wortham W-22
+0xD1882243|collector|AdB M350
+0xF2FB85F4|collector|Goodwin LMG 6
+0x9C7767FE|forbidden|Arras Bullhead
+0x7115D13A|forbidden|Deever Tech GLR40
+0x1FEF3CBD|forbidden|Hauners H-AT 1
+0x5DDF8E20|forbidden|Hauners H-AT 2
+0x9A605B86|forbidden|Hillinger Boomer
+0x82ACE2D4|forbidden|Flash Grenade
+0xC24E18BF|forbidden|Frag Grenade
+0x517AB3F0|forbidden|Molotov
+0x25EAE03C|forbidden|Sticky Bomb

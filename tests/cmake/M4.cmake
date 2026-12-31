@@ -7,6 +7,7 @@ vinco_test(catalogtest SOURCES tests/catalogtest.cpp menu/catalog_logger.cpp INC
 vinco_test(discoverytest SOURCES tests/discoverytest.cpp menu/candidate_store.cpp INCLUDES ${S}/menu)
 vinco_test(wornplacetest SOURCES tests/wornplacetest.cpp ARGS ${S}/menu)
 vinco_test(widgetfiletest SOURCES tests/widgetfiletest.cpp)
+vinco_test(widgetlooktest SOURCES tests/widgetlooktest.cpp INCLUDES ${S}/menu)
 vinco_test(keptfiletest SOURCES tests/keptfiletest.cpp ARGS ${S}/menu)
 vinco_test(footgravitytest SOURCES tests/footgravitytest.cpp ARGS ${S}/menu)
 vinco_test(luamodpagetest SOURCES tests/luamodpagetest.cpp)

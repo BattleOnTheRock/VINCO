@@ -1,9 +1,9 @@
 title: Courier jobs
-Bring parcels to people before the time runs out. Everything is on the mod's panel: *MODS > Library > Courier jobs > OPEN*.
+Bring parcels to people before the time runs out. Everything is on the mod's panel: *MODS > Library > Courier jobs > Open settings*.
 First *fetch the goods* at a shop near you (green marker). Food gets cold, electronics take no knocks, medicine has little time.
 Choose the *kind of parcel* there. Express: less time. Fragile: crashes cost you. Hot goods: double pay, but the police may hear of it.
 do event courier_delivered: Press *Let the office choose the address*, drive to the yellow marker and *walk up to the customer*.
 Punctual deliveries in a row raise your pay by *5 % each*, up to 50 %. Too late, and you start again from zero.
 *Drive a tour*: two to six addresses one after the other, each paying more than the last.
-Customers give *stars*: knocks, haste and red lights cost some. The right vehicle for the size pays *40 % more*.
-Five ranks open *large goods, pallets* and a *firm of your own* with a driver and regular customers.
+Customers give *stars*: knocks, haste and red lights cost some. Five ranks open *large goods, pallets* and a *firm of your own*.
+With *The box is really there* you carry it yourself: out of the shop, into the car, to the door. *Ring the bell* and hand it over. In testing.

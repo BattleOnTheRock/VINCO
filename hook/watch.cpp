@@ -6,12 +6,15 @@
 // call, at most kMostLines for a native. Nothing is ever freed, because a thread may still be inside when the watching ends.
 // Everything but watched() and watchNext() runs on the tick thread.
 #include "inner.h"
+#include "ticks.h"
 
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <malloc.h>
 #include <memory>
 #include <new>
 #include <vector>
@@ -38,6 +41,9 @@ struct alignas(64) Entry {
     const NativeLine* line = nullptr;     // null: not in the name table
     NativeHandler target = nullptr;
     bool prepared = false, refused = false, async = false;
+    std::atomic<VincoAnswerFn> answer{nullptr};  // of a plugin, asked before and after the native
+    std::atomic<void*> with{nullptr};
+    std::atomic<int> asking{0};                  // threads in it now
     char idText[20] = {};
     SRWLOCK lock = SRWLOCK_INIT;          // for the calls seen so far
     std::unique_ptr<uint64_t[]> seen;     // checksums, `written` of them
@@ -45,6 +51,13 @@ struct alignas(64) Entry {
     const char* name() const { return line ? line->name : idText; }
 };
 #pragma warning(pop)
+
+// In which frames of a count each native was called: one bit for a frame, from the frame the count began in. The row behind the last entry
+// belongs to the hook's own two ways into a tick (mayTick), which are not watched.
+int bitsOf(uint64_t x) { return static_cast<int>(__popcnt64(x)); }
+constexpr int kFrameWords = 32, kFrames = kFrameWords * 64;
+std::unique_ptr<std::atomic<uint64_t>[]> g_frames;
+std::atomic<int32_t> g_firstFrame{0};
 
 Entry* g_entries = nullptr;
 int g_entryCount = 0, g_listed = 0;
@@ -181,6 +194,7 @@ DWORD callThreadId(NativeCall* ask) {  // the code of a caught fault, 0: none
         g_threadId(ask);
     } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
     }
+    if (code == static_cast<DWORD>(EXCEPTION_STACK_OVERFLOW)) _resetstkoflw();  // a native ran: the stack must be able to say so again
     t_asking = false;
     return code;
 }
@@ -251,10 +265,46 @@ __declspec(noinline) void watchLines(NativeCall* call, Entry& e) {
     } catch (const std::bad_alloc&) {  // one line less, but never an exception into the game
     }
 }
+void markFrame(int row) {
+    const int64_t at = static_cast<int64_t>(frameNow()) - g_firstFrame.load(std::memory_order_relaxed);
+    if (at >= 0 && at < kFrames) g_frames[static_cast<size_t>(row) * kFrameWords + static_cast<size_t>(at / 64)].fetch_or(1ull << (at % 64), std::memory_order_relaxed);
+}
+thread_local const Entry* t_answering = nullptr;  // whose answer this thread is in
+// Asks the plugin's function. Never while the native itself runs, which may take seconds: so whoever takes the function away can wait for this.
+void ask(Entry& e, uint64_t* cells, NativeCall* call, int after) {
+    const Entry* const before = t_answering;
+    ++e.asking;
+    t_answering = &e;
+    __try {
+        if (const VincoAnswerFn answer = e.answer.load()) answer(e.with.load(), cells, call->count, call->results, call->resultCount, after);
+    } __finally {
+        t_answering = before;
+        --e.asking;  // also when a fault leaves through here: or answerNative(id, null) would wait for good
+    }
+}
+__declspec(noinline) void answered(NativeCall* call, Entry& e) {
+    alignas(16) uint64_t cells[kMostCells] = {}, given[kMostCells] = {};  // some natives use whole vectors, or read more cells than are listed
+    uint64_t* const theirs = call->cells;
+    const size_t bytes = static_cast<size_t>(call->count) * 8;
+    std::memcpy(cells, theirs, bytes);
+    ask(e, cells, call, 0);
+    std::memcpy(given, cells, bytes);
+    call->cells = cells;
+    __try {
+        e.original(call);
+    } __finally {
+        call->cells = theirs;  // never leave the game with cells on a stack that is gone
+    }
+    for (int i = 0; i < call->count; ++i)
+        if (cells[i] != given[i]) theirs[i] = cells[i];  // some natives write into their arguments
+    ask(e, given, call, 1);
+}
 void watched(NativeCall* call, Entry* e) {
+    if (e->answer.load(std::memory_order_relaxed) && call->count >= 0 && call->count <= kMostCells && (call->cells || !call->count) && !ours && !t_asking) return answered(call, *e);
     const int what = e->what.load(std::memory_order_relaxed);
     if (what != kNothing && call->count >= 0 && !ours && !t_asking) {  // below 0 a native is asked for its id
         e->calls.fetch_add(1, std::memory_order_relaxed);
+        if (what == kCount) markFrame(static_cast<int>(e - g_entries));
         if (what == kLines && e->written.load(std::memory_order_relaxed) < kMostLines) return watchLines(call, *e);
     }
     e->original(call);
@@ -340,7 +390,10 @@ int switchOn(const std::vector<Entry*>& list, What what) {
         if (e->prepared && d.isOn(reinterpret_cast<void*>(e->target))) e->what.store(what), ++on;
     return on;
 }
+void ownWay() { markFrame(g_entryCount); }
+bool switchedOn(const Entry& e) { return e.prepared && detours().isOn(reinterpret_cast<void*>(e.target)); }
 void unmark() {
+    watch::wayCame.store(nullptr);
     for (int i = 0; i < g_entryCount; ++i) g_entries[i].what.store(kNothing);
     {
         const Locked l(g_linesLock);  // so that no line is half way when a reload closes the file
@@ -354,7 +407,7 @@ void switchOff() {
     bool any = false;
     for (int i = 0; i < g_entryCount; ++i) {
         Entry& e = g_entries[i];
-        if (e.prepared && d.isOn(reinterpret_cast<void*>(e.target))) d.wish(reinterpret_cast<void*>(e.target), false), any = true;
+        if (e.prepared && !e.answer.load() && d.isOn(reinterpret_cast<void*>(e.target))) d.wish(reinterpret_cast<void*>(e.target), false), any = true;
     }
     if (const int stuck = any ? d.commit() : 0) say("watch: %d detours could not be taken away, they only pass the calls on", stuck);
 }
@@ -368,7 +421,13 @@ struct Totals {
 };
 // Writes how often each watched native was called, the most called first. Before unmark().
 Totals writeTotals(const char* why) {
-    struct Sum { uint64_t calls; const char* name; };
+    struct Sum { uint64_t calls; const char* name; int frames, between; };  // in how many frames; in how many of those that our own ways left out
+    const bool framed = g_state.load() == kCount && g_frames;
+    const int all = framed ? static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(frameNow()) - g_firstFrame.load(), 0, kFrames)) : 0;
+    const auto word = [](int row, int k) { return g_frames[static_cast<size_t>(row) * kFrameWords + static_cast<size_t>(k)].load(); };
+    const auto of = [all](int k) { return all >= (k + 1) * 64 ? ~0ull : all <= k * 64 ? 0ull : (1ull << (all - k * 64)) - 1; };  // the frames of the count
+    int left = 0;
+    for (int k = 0; framed && k < kFrameWords; ++k) left += bitsOf(of(k) & ~word(g_entryCount, k));
     std::vector<Sum> sums;
     Totals t;
     int watchedNow = 0;
@@ -376,17 +435,28 @@ Totals writeTotals(const char* why) {
         if (g_entries[i].what.load() == kNothing) continue;
         ++watchedNow;
         const uint64_t n = g_entries[i].calls.load();
-        if (n) sums.push_back({n, g_entries[i].name()}), t.calls += n;
+        int frames = 0, between = 0;
+        for (int k = 0; framed && n && k < kFrameWords; ++k)
+            frames += bitsOf(of(k) & word(i, k)), between += bitsOf(of(k) & word(i, k) & ~word(g_entryCount, k));
+        if (n) sums.push_back({n, g_entries[i].name(), frames, between}), t.calls += n;
     }
     std::stable_sort(sums.begin(), sums.end(), [](const Sum& a, const Sum& b) { return a.calls > b.calls; });
     const double seconds = std::max(0.001, static_cast<double>(GetTickCount64() - g_since) / 1000.0);
     t.natives = static_cast<int>(sums.size()), t.seconds = static_cast<int>(std::lround(seconds));
     std::vector<std::string> lines(1);
     add(lines[0], "%s after %.1f s: %llu calls, %d of %d natives were called", why, seconds, static_cast<unsigned long long>(t.calls), t.natives, watchedNow);
+    if (framed) add(lines[0], "; %d frames, our own ways left out %d", all, left);
     say("watch: %s", lines[0].c_str());
+    if (framed) {  // the ones that would fill the gaps, for the log
+        std::vector<Sum> best = sums;
+        std::stable_sort(best.begin(), best.end(), [](const Sum& a, const Sum& b) { return a.between != b.between ? a.between > b.between : a.calls < b.calls; });
+        for (size_t i = 0; i < std::min<size_t>(best.size(), 25); ++i)
+            say("watch: in %d of %d frames, in %d of the %d left out, %llu calls: %s", best[i].frames, all, best[i].between, left, static_cast<unsigned long long>(best[i].calls), best[i].name);
+    }
     for (const Sum& s : sums) {
         std::string line;
         add(line, "%10llu calls %9.1f per second  ", static_cast<unsigned long long>(s.calls), static_cast<double>(s.calls) / seconds);
+        if (framed) add(line, "%5d frames %4d left out  ", s.frames, s.between);
         lines.push_back(line + s.name);
     }
     writeLines(lines, 101);  // for the menu the head and the first hundred: more would push the most called ones out
@@ -456,10 +526,16 @@ std::string startCount(int seconds) {
     std::vector<Entry*> all;
     for (int i = 0; i < g_listed; ++i)
         if (canWatch(g_entries[i])) all.push_back(&g_entries[i]);
+    if (!g_frames) g_frames.reset(new (std::nothrow) std::atomic<uint64_t>[static_cast<size_t>(g_entryCount + 1) * kFrameWords]);
+    if (!g_frames) return "no memory for the frames of a count";
+    for (size_t i = 0; i < static_cast<size_t>(g_entryCount + 1) * kFrameWords; ++i) g_frames[i].store(0);
+    g_firstFrame.store(INT32_MAX);  // nothing is marked until all of them are on
     const int on = all.empty() ? 0 : switchOn(all, kCount);
     if (!on) return switchOff(), "nothing could be watched, see the log";
     g_natives = on, g_since = GetTickCount64(), g_seconds = std::clamp(seconds, 1, kMostSeconds);
     g_state.store(kCount);
+    g_firstFrame.store(frameNow() + 2);
+    watch::wayCame.store(ownWay);
     std::string text;
     add(text, "counting %d native%s for %d s", on, s(on), g_seconds);
     say("watch: %s", text.c_str());
@@ -505,6 +581,31 @@ std::string valuesText(std::string_view letters, const uint64_t* cells, int coun
     return out;
 }
 
+// A native that is answered is not shown by the watcher: what it would tell is not what the game asked.
+int answerNative(uint64_t id, VincoAnswerFn answer, void* with) {
+    if (!answer) {
+        for (int i = 0; i < g_entryCount; ++i) {
+            Entry& e = g_entries[i];
+            if (e.id != id || !e.answer.load()) continue;
+            e.answer.store(nullptr);
+            const int mine = t_answering == &e ? 1 : 0;  // taken away from inside itself: not waiting for that
+            while (e.asking.load() > mine) Sleep(0);
+            if (e.what.load() == kNothing) detours().wish(reinterpret_cast<void*>(e.target), false), detours().commit();
+            return 1;
+        }
+        return 0;
+    }
+    if (!handlerOf(id) || !ready()) return 0;
+    Entry* e = nullptr;
+    for (int i = 0; i < g_listed && !e; ++i)
+        if (g_entries[i].id == id) e = &g_entries[i];
+    if (!e || e->answer.load() || !canWatch(*e)) return 0;
+    if (!switchedOn(*e)) switchOn({e}, kNothing);
+    if (!switchedOn(*e)) return say("answers: %s cannot be reached", e->name()), 0;
+    e->with.store(with), e->answer.store(answer);
+    say("answers: %s", e->name());
+    return 1;
+}
 void watchNames(const char* pattern, char* out, uint32_t size) { answer(startNames(pattern), out, size); }
 void watchCount(int seconds, char* out, uint32_t size) { answer(startCount(seconds), out, size); }
 void watchStop(char* out, uint32_t size) { answer(stop(), out, size); }
@@ -535,6 +636,8 @@ void watchTick() {
     overlay::notify(text.c_str());
 }
 void watch::resetAfterPlugin() {
+    for (int i = 0; i < g_entryCount; ++i)
+        if (g_entries[i].answer.load()) answerNative(g_entries[i].id, nullptr, nullptr);
     if (g_state.load() != kNothing) stop();
     closeFile();
     const Locked l(g_linesLock);

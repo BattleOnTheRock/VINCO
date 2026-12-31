@@ -9,7 +9,7 @@ local at, sits, dead, let, got, stars, body, marks, goal
 local function id(e) return tostring(e) end
 local function me() return vh.native("PLAYER::PLAYER_PED_ID") end
 local function put(e, x, y, z) at[id(e)] = {x = x, y = y, z = z or 5} end
-local function tick(ms) T.set("nextTick", 0) T.wait(ms or 100) end
+local function tick(ms) T.set("nextTick", 0) T.till(400, function() return T.get("nextTick") > 0 end) T.wait(ms or 100) end
 local function job() return T.get("job") end
 local function luck(v)                                        -- math.random answers v (0 to just below 1) of its range
   local was = math.random
@@ -47,6 +47,8 @@ local function stage(kind)
   T.later(function() for _, e in ipairs(got) do delete(e) end end)
   T.later(function() T.need("clear")() T.set("tour", nil) T.set("streak", 0) end)
   T.set("streak", 0) T.purse(1000)
+  local owed = T.need("owed", "=job")            -- a wage one case leaves owed came ten seconds later, in the purse of the next (2026-12-27)
+  T.later(function() vh.store.set("job_owed", owed) end) T.keep(owed) for i = #owed, 1, -1 do owed[i] = nil end
   for _, row in ipairs({"Fetch the goods first", "Customers with their ways"}) do T.toggle(row, false) end      -- what came with 0.5.0 has its own cases
   T.slide("Somebody comes after hot goods", 0)
   T.choose("Kind of parcel", kind or STANDARD)
@@ -125,8 +127,8 @@ T.case("a row of punctual deliveries", function()
   end
   lose("too late", "too late", function() job().due = vh.ticks() - 1 end)
   lose("given back", "given back", function() T.press("Give the parcel back") end)
-  lose("the customer is dead", "can't take it any more", function() go(50) dead[id(job().recipient)] = true end)
-  lose("you are down", "you are down", function() dead[id(me())] = true end)
+  T.fake("PED::GET_PED_SOURCE_OF_DEATH", function() return me() end)
+  lose("you killed the customer", "can't take it any more", function() go(50) dead[id(job().recipient)] = true end)
   dead = {}
 end)
 
@@ -175,6 +177,45 @@ T.case("hot goods and the police", function()
   T.ok("wanted already: the tip changes nothing", stars == 3 and T.called(RAISE) == 0, stars .. " stars")
   T.choose("Kind of parcel", STANDARD) T.need("clear")() T.purse(1000) take() deliver()
   T.ok("a standard parcel is taken with stars too", T.purse() > 1000, T.notices())
+end)
+
+T.case("your register: with a crime in it no shop gives you its goods, hot goods ask nobody", function()
+  stage() T.later(function() T.set("answers", {}, "=job") end)
+  T.ok("without an answer everything is allowed", T.need("barred")() == nil)
+  T.emit("may", {id = "courier.parcel", ok = false, why = "A conviction for robbery stands in your register", help = "A lawyer can have it cleared"}) T.wait(100)
+  for _, b in ipairs({"Take a parcel to my waypoint", "Let the office choose the address", "Drive a tour"}) do
+    put(me(), 0, 0) T.mark() T.press(b) T.ok(b .. ": the register says no, with the reason and what helps", job() == nil and T.get("tour") == nil and T.told("Courier: A conviction for robbery stands in your register. A lawyer can have it cleared. Hot goods ask no questions"), T.notices())
+  end
+  T.need("cfg").kind = 4 T.later(function() T.need("cfg").kind = 1 end) T.ok("hot goods: the backroom asks nobody", take() ~= nil, T.notices()) T.need("cfg").kind = 1 T.press("Give the parcel back") T.wait(100)
+  T.toggle("Your register counts", false) T.ok("switched off: a parcel as on any day", take() ~= nil, T.notices()) T.press("Give the parcel back") T.wait(100) T.toggle("Your register counts", true)
+  T.emit("may", {id = "courier.parcel", ok = true}) T.wait(100) T.ok("the register is clean again: a parcel", take() ~= nil, T.notices())
+  T.mark() T.need("askAll", "=job")() local k, v = T.sent("may_ask") T.ok("it asks about carrying parcels", k == 1 and v.id == "courier.parcel" and v.what == "Carrying parcels" and v.need.grade == 2, vh.json.encode(v or {}))
+end)
+T.case("one job at a time: a parcel is told, and none is taken beside another job", function()
+  stage() T.need("O").look() T.emit("job_on", {from = "taxi", id = "fare", on = true}) T.wait(100)
+  for _, b in ipairs({"Take a parcel to my waypoint", "Let the office choose the address", "Drive a tour"}) do
+    put(me(), 0, 0) T.mark() T.press(b) T.ok(b .. ": a fare is in your taxi, so no parcel, and it says so", job() == nil and T.get("tour") == nil and T.told("Courier: first finish the job you are doing"), T.notices())
+  end
+  T.emit("job_on", {from = "taxi", id = "fare", on = false}) T.wait(100)
+  T.mark() local j = take() local k, v = T.sent("job_on") T.ok("the fare is over: a parcel, and the others hear of it at once", j ~= nil and k == 1 and v.from == "courier" and v.id == "parcel" and v.on == true, k)
+  T.mark() deliver() T.wait(1300) k, v = T.sent("job_on") T.ok("delivered: told within a second, once", job() == nil and k == 1 and v.on == false, k)
+end)
+T.case("a mission: no new parcel, and the one you carry waits", function()
+  stage(HOT)
+  local mission = false T.fakeVh("mission", function() return mission end)
+  mission = true
+  for _, b in ipairs({"Take a parcel to my waypoint", "Let the office choose the address", "Drive a tour"}) do
+    T.mark() T.press(b) T.ok(b .. ": not during a mission, and it says so", job() == nil and not T.get("tour") and T.told("not during a mission"), T.notices())
+  end
+  T.need("clear")() T.set("tour", nil) mission = false luck(.99) local j = take() j.tipAt, j.due = vh.ticks() + 1500, vh.ticks() + 4000 tick()
+  mission = true tick() local due, n = j.due, #got T.mark() T.wait(6000) go(30)
+  T.ok("in the mission your time stands still", job() == j and j.due - due >= 5500 and not T.told("too late"), (j.due - due) .. " ms")
+  T.ok("nobody rings the police, nobody is put at the door", stars == 0 and #got == n and j.recipient == nil, stars .. " stars")
+  T.wait(1200) T.ok("and the clock at the top is gone", T.task("parcel") == nil, T.task("parcel") or "nothing")
+  mission = false tick() T.ok("afterwards it goes on: the clock is back, the customer comes out", T.task("parcel") ~= nil and j.recipient ~= nil and job() == j, T.task("parcel") or "nothing")
+  T.need("clear")() T.slide("Stops on a tour", 2) T.choose("Kind of parcel", STANDARD) T.press("Drive a tour") deliver() mission = true T.wait(3000)
+  T.ok("a tour waits with its next address", job() == nil and T.get("tour") ~= nil, T.notices())
+  mission = false T.wait(2700) T.ok("and gives it afterwards", job() ~= nil and T.get("tour") ~= nil, T.notices())
 end)
 
 T.case("a tour of three", function()
@@ -279,6 +320,14 @@ T.case("the named goals", function()
   T.ok("an empty list: a street corner", job() ~= nil and job().name == "someone in the street" and math.abs(job().y - 905) < .01, T.notices())
 end)
 
+T.case("out in the country, where roads are known only near you", function()
+  stage() local places, off = T.need("PLACES"), false T.later(function() T.set("PLACES", places) end)
+  T.fakeVh("road_near", function(p) if off or math.sqrt(p.x ^ 2 + p.y ^ 2) > 420 then return nil end return {x = p.x, y = p.y, z = 5}, 90 end)
+  T.set("PLACES", {{"far off", 0, 30000, 5}, {"the next town", 0, 7000, 5}, {"further", 0, 12000, 5}}) T.slide("Longest way", 1) T.set("last", nil)
+  for i = 0, 9 do luck(i / 10) T.press("Let the office choose the address") local j = job() T.ok("within the longest way, " .. i, j ~= nil and j.name == "someone in the street" and math.sqrt(j.x ^ 2 + j.y ^ 2) > 200 and math.sqrt(j.x ^ 2 + j.y ^ 2) < 1000, j and j.name) T.need("clear")() end
+  off = true for i = 0, 9 do luck(i / 10) T.set("last", nil) T.press("Let the office choose the address") T.ok("no road at all: the nearest address, " .. i, job().name == "the next town", job().name) T.need("clear")() end
+end)
+
 T.case("time, pay and the clock", function()
   stage()
   local j = take()
@@ -295,11 +344,11 @@ T.case("time, pay and the clock", function()
   local text, line = T.task("parcel")
   local min, sec = (line and line.mid or ""):match("^(%d+):(%d%d)$")
   T.ok("the clock runs", min and math.abs(min * 60 + sec - (j.due - vh.ticks()) // 1000) <= 1 and line.left == "Parcel" and line.right == "$" .. j.pay and not line.warn, text)
-  j.due = vh.ticks() + 25000 T.wait(100) text, line = T.task("parcel") T.ok("25 seconds left: no warning yet", line ~= nil and not line.warn, text)
-  j.due = vh.ticks() + 15000 T.wait(100) text, line = T.task("parcel") T.ok("the last 20 seconds warn", line ~= nil and line.warn and line.mid:find("^0:1%d$") ~= nil, text)
+  j.due = vh.ticks() + 25000 tick() text, line = T.task("parcel") T.ok("25 seconds left: no warning yet", line ~= nil and not line.warn, text)
+  j.due = vh.ticks() + 15000 tick() text, line = T.task("parcel") T.ok("the last 20 seconds warn", line ~= nil and line.warn and line.mid:find("^0:1%d$") ~= nil, text)
   T.toggle("Show the clock while I deliver", false) T.wait(1200)
   T.ok("switched off: no clock", job() == j and T.task("parcel") == nil, T.task("parcel") or "nothing")
-  T.toggle("Show the clock while I deliver", true) T.wait(100) T.ok("switched on again: there it is", T.task("parcel") ~= nil, T.task("parcel"))
+  T.toggle("Show the clock while I deliver", true) tick() T.ok("switched on again: there it is", T.task("parcel") ~= nil, T.task("parcel"))
   T.press("Give the parcel back") T.wait(1200) T.ok("no parcel, no clock", T.task("parcel") == nil, T.task("parcel") or "nothing")
   T.set("streak", 0) take()
   T.fakeVh("units", function() return "imperial" end)
@@ -313,10 +362,10 @@ T.case("nobody steps out, or nobody pays", function()
   go(50) T.ok("no customer can be spawned", job() ~= nil and not job().recipient, T.says("Goes to"))
   go(10) T.ok("10 m from the spot: not yet", job() ~= nil, T.says("Goes to"))
   go(4) T.ok("reaching the spot on foot is enough", job() == nil and T.purse() == 1000 + pay, T.notices())
-  T.fakeVh("cash_add", function() return false, "the wallet is full" end)
+  T.fakeVh("cash_add", function() return false, "the wallet is full" end) T.fakeVh("bank_add", function() return false, "the bank does not answer" end)
   local earned = T.need("earned")
   take() go(50) T.mark() go(4)
-  T.ok("a full wallet: it says so and counts nothing", T.told("not paid - the wallet is full") and T.need("earned") == earned, T.notices())
+  T.ok("neither the wallet nor the account takes it: it says so and counts nothing", T.told("not paid yet - the bank does not answer") and T.need("earned") == earned, T.notices())
 end)
 
 -- ------------------------------------------------------------------ since 0.5.0
@@ -334,7 +383,7 @@ end
 local FOOD, SHOP, ELECTRONICS, MEDICINE = 2, 3, 4, 5
 
 T.case("fetch it first", function()
-  stage() local plain = take().pay T.need("clear")()
+  stage() T.ok("no wage left over from the case before", #T.need("owed", "=job") == 0 and #vh.store.get("job_owed", {}) == 0) local plain = take().pay T.need("clear")()
   fetching(SHOP, 2, true)
   local n = 0 for _, l in pairs(T.need("SHOPS")) do n = n + #l end
   T.mark() local j = take()
@@ -421,8 +470,9 @@ T.case("somebody comes after hot goods", function()
   T.slide("Somebody comes after hot goods", 100) local j = take() T.ok("it is planned", j.chaseAt ~= nil and j.chaseAt - vh.ticks() >= 29000, "in " .. (j.chaseAt - vh.ticks()) // 1000 .. " s")
   T.slide("Somebody comes after hot goods", 0) T.need("clear")() T.ok("0 %: never", take().chaseAt == nil, "nobody")
   j = job() T.mark() T.emit("uninvited", {from = "crew"}) T.wait(100) T.need("chase")() T.ok("somebody else came just now: nobody", T.get("chaser") == nil, "nobody")
-  local S = T.need("S") local may = S.mayCall S.mayCall = function() return S.free() end T.later(function() S.mayCall = may end)
+  local S = T.need("S") local may, harm = S.mayCall, S.mayHarm S.mayCall = function() return S.free() end S.mayHarm = S.mayCall T.later(function() S.mayCall, S.mayHarm = may, harm end)
   stars = 1 T.need("chase")() T.ok("nor with the police after you", T.get("chaser") == nil, "nobody") stars = 0
+  S.mayHarm = function() return false end T.need("chase")() T.ok("nor when somebody else has just gone for you", T.get("chaser") == nil, "nobody") S.mayHarm = S.mayCall
   T.need("chase")() local c = T.get("chaser")
   T.ok("one car, about 110 m off", c ~= nil and T.called("TASK::TASK_VEHICLE_CHASE") == 1 and T.told("after your parcel"), T.notices())
   if not c then return end
@@ -435,15 +485,46 @@ T.case("somebody comes after hot goods", function()
   T.ok("caught: they want it", T.panel() ~= nil and T.panel().name == "Thief", T.panel() and T.panel().text)
   T.answer("no") T.ok("never: you keep it", job() == j and T.get("chaser") == c, "still yours")
   c.asked = nil tick() T.set("streak", 0) T.mark() T.answer("yes") T.ok("handed over: gone, and they leave", job() == nil and T.get("chaser") == nil and T.told("in one piece") and stars == 0, T.notices())
+  local function twice(dice)
+    take() T.need("chase")() c = T.get("chaser") put(c.q.ped, 3, 0) luck(dice)
+    for _ = 1, 2 do c.asked = nil tick() c.near = vh.ticks() - 3000 tick() T.mark() T.answer("no") end
+  end
+  twice(.9) T.ok("never, twice: you hold on to it, and they go", job() ~= nil and T.get("chaser") == nil and T.told("you hold on to it"), T.notices()) T.need("clear")()
+  twice(.1) T.ok("or they are faster", job() == nil and T.get("chaser") == nil and T.told("they were faster than you"), T.notices()) luck(0)
   take() T.need("chase")() c = T.get("chaser") c.since = vh.ticks() - 181000 T.mark() tick() T.ok("after three minutes they give up", T.get("chaser") == nil and T.told("they gave up"), T.notices())
   T.need("chase")() T.need("clear")() T.ok("no parcel, nobody after you", T.get("chaser") == nil, "nobody")
+end)
+
+T.case("the thief gets out and walks up to somebody on foot", function()
+  stage(HOT) luck(.3) T.fake("ENTITY::IS_ENTITY_ON_SCREEN", false)
+  local CHASE, DRIVE, LEAVE, GO, ENTER = "TASK::TASK_VEHICLE_CHASE", "TASK::TASK_VEHICLE_DRIVE_TO_COORD", "TASK::TASK_LEAVE_ANY_VEHICLE", "TASK::TASK_GO_TO_ENTITY", "TASK::TASK_ENTER_VEHICLE"
+  local fast = {}
+  for _, t in ipairs({CHASE, DRIVE, GO, "TASK::TASK_VEHICLE_DRIVE_WANDER", "VEHICLE::BRING_VEHICLE_TO_HALT", "TASK::CLEAR_PED_TASKS"}) do T.fake(t, nil) end
+  T.fake("PED::SET_PED_INTO_VEHICLE", function(p, c) sits[id(p)] = c end) T.fake(LEAVE, function(p) sits[id(p)] = nil end) T.fake(ENTER, function(p, c) sits[id(p)] = c end)
+  T.fake("ENTITY::GET_ENTITY_SPEED", function(e) return fast[id(e)] or 0 end)
+  local mission = false T.fakeVh("world_to_screen", function() end) T.fakeVh("mission", function() return mission end)
+  local S = T.need("S") local may, harm = S.mayCall, S.mayHarm S.mayCall = function() return S.free() end S.mayHarm = S.mayCall T.later(function() S.mayCall, S.mayHarm = may, harm end)
+  local function begin() if not job() then take() end if T.get("chaser") then T.need("endChase")("over") end put(me(), 0, 0) sits[id(me())] = nil T.mark() T.need("chase")() return T.get("chaser") end
+  local c = begin() local ped = c.q.ped
+  put(ped, 40, 0) fast[id(c.car)] = 12 tick() T.ok("you are on foot: they drive to the road beside you, not after you", c.way == "road" and T.called(DRIVE) == 1, c.way)
+  tick() T.ok("the order is not given again and again", T.called(DRIVE) == 1, T.called(DRIVE))
+  put(ped, 20, 0) tick() T.ok("near you: they get out", c.way == "foot" and sits[id(ped)] == nil and T.get("chaser") == c, c.way)
+  c.wayAt = vh.ticks() - 2000 tick() T.ok("and walk up to you", T.called(GO) >= 1 and T.get("chaser") == c, T.called(GO))
+  put(ped, 2, 0) tick() c.near = vh.ticks() - 3000 tick() T.ok("now the question comes", T.panel() ~= nil and T.panel().name == "Thief", T.panel() and T.panel().text) T.answer("no")
+  sits[id(me())] = c.car fast[id(c.car)] = 15 tick() T.ok("you drive off: back into the car", c.way == "in" and T.called(ENTER) == 1, c.way) tick() T.ok("and after you", c.way ~= "in" and T.get("chaser") == c, c.way) tick() T.ok("while you drive it is the chase", c.way == "chase", c.way)
+  c = begin() ped = c.q.ped fast = {} put(ped, 50, 0) tick() c.stillAt = vh.ticks() - 7000 tick() T.ok("they come no nearer than 50 m: they walk from there", c.way == "foot", c.way)
+  c.wayAt = vh.ticks() - 31000 sits[id(ped)] = nil T.fake(ENTER, nil) tick() T.ok("half a minute on foot without reaching you: back to the car", c.way == "in", c.way)
+  c.wayAt = vh.ticks() - 15000 T.mark() tick() T.ok("and not into the car either: they give up, everything is given back", T.get("chaser") == nil and T.told("they gave up") and let[id(ped)] and let[id(c.car)], T.notices())
+  c = begin() ped = c.q.ped put(ped, 20, 0) tick() dead[id(ped)] = true tick() T.ok("the thief is dead: over", T.get("chaser") == nil)
+  dead = {} c = begin() put(c.q.ped, 20, 0) tick() mission = true tick() T.ok("a mission: over, and the parcel waits", T.get("chaser") == nil and job() ~= nil and let[id(c.car)]) mission = false
+  c = begin() put(c.q.ped, 20, 0) tick() T.emit("player_spawned", {}) T.wait(100) T.ok("a load: nobody is left", T.get("chaser") == nil and job() == nil)
 end)
 
 T.case("a road in two halves: the car after the parcel begins where its lane leads to you", function()
   stage(HOT) luck(.3)
   T.fake("TASK::TASK_VEHICLE_CHASE", nil) T.fake("PED::SET_PED_INTO_VEHICLE", function(p, c) sits[id(p)] = c end) T.fake("TASK::TASK_VEHICLE_DRIVE_WANDER", nil)
   T.fakeVh("world_to_screen", function() end) T.fakeVh("mission", function() return false end)
-  local S = T.need("S") local may = S.mayCall S.mayCall = function() return S.free() end T.later(function() S.mayCall = may end)
+  local S = T.need("S") local may, harm = S.mayCall, S.mayHarm S.mayCall = function() return S.free() end S.mayHarm = S.mayCall T.later(function() S.mayCall, S.mayHarm = may, harm end)
   -- along y, 20 m apart: the right half leads north (0), the left one south (180). You stand at the right one.
   T.fakeVh("road_near", function(p) if p.x >= 0 then return {x = 10, y = p.y, z = 0}, 0 end return {x = -10, y = p.y, z = 0}, 180 end)
   local turned, log = nil, {}
@@ -494,6 +575,44 @@ T.case("ranks and the firm", function()
   T.ok("the takings", T.purse() == 1800 and my.till == 0 and ev.kind == "shop", "$" .. T.purse())
   T.mark() T.emit("contacts_ask", {}) T.wait(100) _, ev = T.sent("contacts") T.ok("the firm is in your contacts", ev ~= nil and ev.list[1].name == "Your courier firm" and #ev.list[1].acts == 3, ev and ev.list[1].sub)
   T.emit("contact_call", {from = "courier", id = "firm", act = "fire"}) T.wait(100) T.ok("and does what you tap", my.drivers == 1, T.says("Your firm"))
+end)
+
+T.case("the firm and an older save", function()                -- how a load is told and asked about: better-life/parts/car-trade/test.lua
+  stage() local firm = T.need("firm") local my = firm.my T.keep(my) rankOf(70) local R = firm.receipts
+  local function empty() for i = #R.list, 1, -1 do R.list[i] = nil end end T.later(empty) empty()
+  local function undo(from) for i, e in ipairs(R.list) do if i >= (from or 1) then e.open, e.unpaid = true, true end end T.emit("purchases_answer", {how = "undo"}) T.wait(100) end
+  my.open, my.drivers, my.till, my.by = false, 0, 0, nil T.purse(20000) T.press("Open the firm") T.press("Hire a driver") T.press("Hire a driver")
+  T.ok("the licence and both drivers are written down", #R.list == 3 and R.list[1].sum == 4000 and R.list[3].sum == 600, #R.list .. " entries")
+  undo(3) T.ok("undone: one driver less", my.open and my.drivers == 1 and #R.list == 2, my.drivers .. " drivers") undo() T.ok("and no firm", not my.open and my.drivers == 0 and #R.list == 0, my.drivers .. " drivers")
+end)
+
+T.case("a full wallet, and an account that books later", function()
+  stage() local firm, J = T.need("firm"), T.need("J") local my = firm.my T.keep(my) rankOf(70)
+  local bank, way, took = 100000, nil, {} T.fakeVh("cash", function() return 20000 end) T.fakeVh("cash_add", function() return false, "the wallet is full" end) T.fakeVh("cash_take", function() return false, "not today" end)
+  T.fakeVh("bank", function() return bank end) local function book(sum) took[#took + 1] = sum way = sum return true, "" end T.fakeVh("bank_add", function(sum) return book(sum) end) T.fakeVh("bank_take", function(sum) return book(-sum) end)
+  local function booked() bank, way = bank + way, nil T.wait(1100) end
+  T.ok("a wage goes into the account", J.book("a parcel", 200) == true and took[1] and took[1] > 0, tostring(took[1])) booked()
+  my.open, my.till = true, 900 firm.fetch() T.ok("the takings, too", my.till == 0 and took[2] == 900, "$" .. my.till) booked()
+  T.fakeVh("cash", function() return 0 end) local had = my.drivers firm.hire() T.ok("a driver, from the account", my.drivers == had + 1 and took[3] and took[3] < 0, tostring(took[3]))
+  way = nil T.emit("player_spawned", {}) T.wait(5500) T.ok("a save from just before it: asked for again, once", #took == 4 and took[4] == took[3], #took) booked() T.wait(5000) T.ok("and then never more", #took == 4, #took)
+end)
+T.case("a wage that nothing takes is owed, once, and comes later", function()
+  stage() local J = T.need("J") local open, took = false, {}
+  T.fakeVh("cash_add", function(sum) if not open then return false, "the wallet is full" end took[#took + 1] = sum return true end) T.fakeVh("bank_add", function() return false, "the bank is closed" end)
+  T.mark() local ok, why, sum = J.book("a parcel", 200) T.wait(11000)
+  T.ok("no, with the reason, and nothing was paid", ok == false and why == "the bank is closed" and #took == 0 and T.sent("income") == 0, tostring(why))
+  T.ok("it is written down", type(vh.store.get("job_owed", nil)) == "table" and #vh.store.get("job_owed", nil) == 1)
+  open = true T.wait(11000) local n, v = T.sent("income") T.ok("it comes as soon as it can, the same sum", #took == 1 and took[1] == sum and n == 1 and v.sum == sum, #took)
+  T.wait(21000) T.ok("and never twice", #took == 1 and #vh.store.get("job_owed", nil) == 0, #took)
+end)
+
+T.case("a wage that is owed goes to the one who earned it", function()
+  stage() local J, S = T.need("J"), T.need("S") local who, open, took = S.who, false, {} T.later(function() S.who = who end)
+  T.fakeVh("cash_add", function(sum) if not open then return false, "the wallet is full" end took[#took + 1] = sum return true end) T.fakeVh("bank_add", function() return false, "the bank is closed" end)
+  S.who = function() return "jason" end local _, _, his = J.book("a parcel", 200)
+  S.who = function() return "lucia" end local _, _, hers = J.book("a parcel", 300)
+  open = true T.wait(21000) T.ok("as Lucia: only hers", #took == 1 and took[1] == hers and his ~= hers, table.concat(took, " "))
+  S.who = function() return "jason" end T.wait(11000) T.ok("as Jason: his", #took == 2 and took[2] == his and #vh.store.get("job_owed", nil) == 0, table.concat(took, " "))
 end)
 
 T.case("the firm and the money balance; days slept away", function()
@@ -547,4 +666,110 @@ T.case("a real customer", function()
   local p = vh.native("ENTITY::GET_ENTITY_COORDS", who, true)
   T.game("they stand on the ground near the address", math.abs(p.z - here.z) < 8 and math.abs(p.x - ahead.x) < 6 and math.abs(p.y - ahead.y) < 6, string.format("%.1f m beside, %.1f m higher than you", p.x - here.x, p.z - here.z))
   T.shot("customer")
+end)
+
+-- The box one can see. S.things and the arms are the test's word; the last case asks the real game.
+local ATTACH, OPEN, SHUT, GO = "ENTITY::ATTACH_ENTITY_TO_ENTITY", "VEHICLE::SET_VEHICLE_DOOR_OPEN", "VEHICLE::SET_VEHICLE_DOOR_SHUT", "TASK::TASK_GO_TO_ENTITY"
+local function boxes()
+  stage() T.toggle("The box is really there (in testing)", true)
+  local c, S, was = {gone = {}, struck = 0}, T.need("S"), {}
+  for k, f in pairs({pose = function(_, name) c.pose = name end, still = function() end, canPose = function() return true end, seen = function() return false end,
+      things = function(list) c.things = list return c.none and {} or {got[1] or me()} end, strike = function() c.struck = c.struck + 1 end}) do was[k], S[k] = S[k], f end
+  T.later(function() for k, f in pairs(was) do S[k] = f end end)
+  local o = vh.spawn_object(vh.find_model("prop_am_box_cardboard_01a"), vh.native("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", me(), {x = -3, y = 2, z = 0}), 0) or vh.spawn_ped(vh.find_model("a_m_y_aa_genpop_casual_mixed_mid_00"), {x = 0, y = 0, z = 5}, 0)
+  c.box = o put(o, 0, 0) T.later(function() vh.delete(o) end)
+  T.fakeVh("spawn_object", function() return not c.none and o or nil end) T.fakeVh("delete", function(e) c.gone[id(e)] = true return true end)
+  T.fake(ATTACH, function(e, p) c.held = p end) T.fake(OPEN, nil) T.fake(SHUT, nil) T.fake(GO, nil) T.fake("OBJECT::PLACE_OBJECT_ON_GROUND_PROPERLY", true)
+  return c
+end
+local function prompt() local p = T.panel() return p and p.kind == "prompt" and p.text or nil end
+T.case("the box: shop, car, bell, customer", function()
+  local c = boxes() luck(0) T.toggle("Fetch the goods first", true) T.choose("Size of the goods", 2)
+  T.fakeVh("road_near", function(p) return {x = p.x, y = p.y, z = 5}, 0 end)
+  local shops = T.need("SHOPS") T.keep(shops) for k in pairs(shops) do shops[k] = {{name = "Testshop", x = 200, y = 0, z = 5}} end
+  local j = take() T.ok("it stands at the shop", j.box and j.box.at == "shop" and j.from ~= nil, j.box and j.box.at) if not j.from then return end
+  put(me(), j.from.x - 20, j.from.y) put(got[1] or me(), j.from.x, j.from.y) tick() T.wait(100) j.box.where = {x = j.from.x, y = j.from.y, z = 5}
+  T.ok("one box is put there", c.things and #c.things == 1) put(me(), j.from.x - 1, j.from.y) tick(2600) T.ok("nobody loads it for you", j.from ~= nil and prompt() == "Pick up the box", prompt())
+  T.answer("use") T.wait(1700) T.ok("you carry it, the one at the shop is gone", j.from == nil and j.box.at == "hands" and id(c.held) == id(me()) and c.struck >= 1 and c.pose == "box_up", j.box.at)
+  local v = car() T.set("lastCar", v) put(v, at[id(me())].x + 2, 0) T.wait(400) tick() T.ok("beside the car", prompt() == "Put the box into the car", prompt()) T.mark() T.answer("use") T.wait(2000)
+  T.ok("into the boot", j.box.at == "car" and T.called(OPEN) == 1 and T.called(SHUT) == 1 and c.gone[id(c.box)], j.box.at)
+  put(v, j.x + 10, j.y) put(me(), j.x + 8, j.y) tick() T.ok("at the address: out of the car first", prompt() == "Take the box out of the car" and not j.recipient, prompt()) T.answer("use") T.wait(2000) T.ok("in your arms again", j.box.at == "hands", j.box.at)
+  put(v, j.x + 60, j.y) go(4) T.ok("ring", prompt() == "Ring the bell" and not j.recipient, prompt()) T.mark() T.answer("use") tick() T.ok("they need a moment", not j.recipient) T.wait(2700) tick()
+  T.ok("the customer comes to you", j.recipient and T.called(GO) >= 1, T.effects()) if not j.recipient then return end
+  c.held = nil put(j.recipient, at[id(me())].x, 1) tick() T.ok("handed over: they have the box, you the money", job() == nil and id(c.held) == id(j.recipient) and T.purse() > 1000, "$" .. T.purse())
+end)
+T.case("the box: other ways", function()
+  local c = boxes() local j = take() tick() T.wait(1700) T.ok("without a shop you hold it at once", j.box.at == "hands" and c.held ~= nil, j.box.at)
+  sits[id(me())] = car() tick() T.ok("sit down, and it is in the car", j.box.at == "car", j.box.at) sits[id(me())] = nil T.fake("ENTITY::DOES_ENTITY_EXIST", function(e) return e ~= nil and e ~= j.box.car end) T.mark() tick() T.ok("the car is gone, the box is not", j.box.at == "hands" and T.told("you saved the box"), T.notices())
+  T.press("Give the parcel back") T.ok("given back: nothing is left", c.gone[id(c.box)] and T.panel() == nil)
+end)
+T.case("the box: none to be had", function()
+  local c = boxes() c.none = true local j = take() tick() T.wait(1700) T.ok("the game makes no box: the old way", j.box.none == true) deliver() T.ok("and it is still delivered", job() == nil and T.purse() > 1000, "$" .. T.purse())
+end)
+T.case("the box: how it sits in the game", function()
+  local P, model = T.need("parcel"), nil
+  for size, list in ipairs(P.models) do for _, m in ipairs(list) do local k = vh.find_model(m) T.game("known: " .. m, k ~= nil) model = model or k end end
+  local e = model and vh.spawn_object(model, vh.native("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", me(), {x = 0, y = 2, z = 0}), 0) if not e then return T.game("the game makes a box", false) end
+  T.later(function() vh.delete(e) end) T.wait(600)
+  vh.native("ENTITY::SET_ENTITY_COLLISION", e, false, false, false)
+  local function off() local a, b = vh.native("ENTITY::GET_ENTITY_COORDS", me(), true), vh.native("ENTITY::GET_ENTITY_COORDS", e, true) return string.format("%.2f %.2f %.2f", b.x - a.x, b.y - a.y, b.z - a.z), math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+  T.value("heading", vh.native("ENTITY::GET_ENTITY_HEADING", me()))
+  for _, z in ipairs({P.offset.z, -0.2, 0.0}) do
+    vh.native(ATTACH, e, me(), 0, {x = 0.0, y = P.offset.y, z = z}, {x = 0.0, y = 0.0, z = 0.0}, false, false, false, false, 2) T.wait(500)
+    local text, d = off() T.value(string.format("box at height %.2f", z), text) if z == P.offset.z then T.game("before the belly", math.abs(d - P.offset.y) < 0.15, text) end T.shot("courier-box-" .. math.floor(z * 100))
+  end
+  for _, tag in ipairs({"skel_r_hand", "skel_l_hand", "skel_spine3"}) do local i = vh.native("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME", me(), vh.joaat(tag)) T.value("index of " .. tag, tostring(i)) end
+end)
+
+-- ---------------------------------------------------------------- what happens on the way (way.lua)
+local function tidy() T.later(function() for _, k in ipairs({"stop", "storm", "owed"}) do T.set(k, nil, "=way") end T.set("paperAt", -1e9, "=way") T.set("licAt", -1e9, "=job") vh.store.delete("client") end) end
+local function say(event, v) T.emit(event, v) T.wait(60) end
+T.case("how a run ends: what is nobody's fault costs nothing", function()
+  stage()
+  local function lose(name, why, streak, how)
+    dead = {} T.set("streak", 3) take() T.mark() how() tick() T.wait(100)
+    local n, ev = T.sent("job_over")
+    T.ok(name, job() == nil and n == 1 and ev.good == false and ev.why == why and T.need("streak") == streak, n .. " told, " .. tostring(ev and ev.why) .. ", " .. T.need("streak") .. " in a row")
+  end
+  T.fake("PED::GET_PED_SOURCE_OF_DEATH", 0) T.fake("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", false)
+  lose("somebody else killed the customer: your row stays", "cut short", 3, function() go(50) dead[id(job().recipient)] = true end)
+  lose("you are down: your row stays", "cut short", 3, function() dead[id(me())] = true end)
+  T.fake("PED::GET_PED_SOURCE_OF_DEATH", function() return me() end)
+  lose("you killed the customer: that is yours", nil, 0, function() go(50) dead[id(job().recipient)] = true end)
+  lose("too late: yours", nil, 0, function() job().due = vh.ticks() - 1 end)
+  lose("given back: yours", nil, 0, function() T.press("Give the parcel back") end)
+end)
+T.case("the police have closed a road", function()
+  stage(HOT) tidy() local j = take() local due, p = j.due, T.need("S").pos(T.need("S").me())
+  T.mark() say("road_closed", {id = "r", on = true, at = {x = p.x + 900, y = p.y, z = p.z}}) T.ok("far away: nothing", j.due == due and T.notices() == "", T.notices())
+  say("road_closed", {id = "r", on = true, at = {x = p.x + 90, y = p.y, z = p.z}}) T.ok("near you: one minute more", j.due == due + 60000 and T.told("one minute more"), j.due - due) say("road_closed", {id = "q", on = true, at = p}) say("road_closed", 5) T.ok("once for each parcel", j.due == due + 60000, j.due - due)
+end)
+T.case("the police stop you with a parcel, and search the car", function()
+  stage(HOT) tidy() T.slide("Police tip-off", 0) local j = take() local due = j.due
+  say("stop_state", {id = "s", state = "talk"}) for _ = 1, 8 do T.set("nextTick", 0) T.wait(400) end T.ok("while the officer talks your time stands still", j.due - due >= 2000, (j.due - due) .. " ms")
+  T.mark() say("search_ask", {id = "q1"}) local n, v = T.sent("search_find") T.ok("they look into the car: hot goods", n == 1 and v.id == "q1" and v.from == "courier" and v.what == "hot goods" and v.grade == 2, tostring(v and v.what)) T.wait(2700)
+  n, v = T.sent("mail") T.ok("the parcel is gone, and the client writes", job() == nil and T.told("the police take the parcel") and n == 1 and #v.replies == 2 and select(2, T.sent("job_over")).good == false, T.notices())
+  say("stop_state", {id = "s", state = "over", result = "ticket"}) local letter = v T.mark() say("mail_reply", {from = "courier", id = letter.id, reply = "pay"}) local paid = 1000 - T.purse() T.ok("paid for: even", paid > 50 and T.sent("expense") == 1 and T.need("job") == nil, "$" .. paid)
+  local fair = take().pay T.ok("and nothing is taken off the next one", T.notices() ~= "", "$" .. fair) say("search_ask", {id = "q2"}) T.wait(2700) n, v = T.sent("mail") say("mail_reply", {from = "courier", id = v.id, reply = "no"}) T.mark()
+  T.near("not paid for: a third off the next one", take().pay / fair, .67, .02) T.wait(2700) T.ok("they say so", T.told("Now we are even"), T.notices()) T.need("clear")() T.near("once", take().pay / fair, 1, .01) T.need("clear")()
+  take() say("search_ask", {id = "q4"}) T.wait(2700) n, v = T.sent("mail") T.near("a letter without an answer: a third off, too", take().pay / fair, .67, .02) T.need("clear")()
+  local purse = T.purse() T.mark() say("mail_reply", {from = "courier", id = v.id, reply = "pay"}) T.ok("paid like that: the old letter costs nothing more", T.purse() == purse and T.told("even already"), T.notices())
+  T.choose("Kind of parcel", STANDARD) take() T.mark() say("search_ask", {id = "q3"}) T.ok("an ordinary parcel is none of their business", T.sent("search_find") == 0 and job() ~= nil, "") say("search_ask", 5)
+  say("stop_state", {id = "s", state = "over", result = "arrest"}) T.ok("an arrest: the parcel stays with the police", job() == nil and T.told("the police have you"), T.notices()) take() say("custody", {on = true, place = "x"}) T.ok("a cell, too", job() == nil, "")
+  T.need("cfg").way = false take() T.mark() say("stop_state", {id = "s", state = "talk"}) say("custody", {on = true}) T.ok("switched off: as before", job() ~= nil and T.notices() == "", T.notices()) T.need("cfg").way = true
+end)
+
+T.case("a licence for what has a motor", function()
+  stage() tidy() local c = car() local name = "Sultan (sultan)" T.fakeVh("model_name", function() return name end)
+  say("licence", {kinds = {car = "suspended"}, need = "car", allowed = false}) T.ok("on foot nobody asks", take() ~= nil, T.notices()) T.need("clear")()
+  sits[id(me())] = c T.mark() T.press("Take a parcel to my waypoint") T.ok("in a car they do", job() == nil and T.told("Your licence is suspended. By bicycle or on foot you may"), T.notices()) T.emit("job_ask", {}) T.wait(60) local _, v = T.sent("job_offer") T.ok("the board says it, too", v.ok == false and v.why == "Your licence is suspended", tostring(v.why))
+  name = "Bmx (bmx)" T.ok("a bicycle needs none", take() ~= nil, T.notices()) T.wait(2300) T.ok("nor on the way", job() ~= nil and T.panel() == nil, "")
+  name = "Sultan (sultan)" T.set("streak", 3) T.mark() T.till(3000, function() return job() == nil end) T.wait(60) T.ok("into a car on the way: the firm rings, nobody holds it against you", job() == nil and T.panel() and T.panel().kind == "call" and T.panel().text:find("Come back when you have your licence", 1, true) ~= nil and select(2, T.sent("job_over")).why == "cut short" and T.need("streak") == 3, T.notices()) T.answer("yes") T.wait(2300) T.ok("once", T.panel() == nil, "")
+  say("licence", {kinds = {car = "valid"}, need = "car", allowed = true}) T.ok("with one everything is as it was", take() ~= nil, T.notices())
+end)
+
+T.case("a storm", function()
+  stage() tidy() local j = take() local pay, time = j.pay, j.due - vh.ticks() T.mark() say("storm_state", {state = "warning", name = "storm", level = 1}) T.ok("a warning changes nothing", j.pay == pay, "") say("storm_state", {state = "on", name = "storm", level = 1})
+  T.ok("caught by it: more time, more pay, a word from the firm", j.pay == math.floor(pay * 1.25) and j.due - vh.ticks() > time * 1.4 and T.told("Have you seen the sky"), "$" .. j.pay) T.need("clear")() j = take() T.near("a new one in the storm: the same", j.pay / pay, 1.25, .02) T.near("and the time", (j.due - vh.ticks()) / time, 1.5, .03)
+  say("storm_state", {state = "over", name = "storm", level = 1}) T.need("clear")() j = take() T.ok("over: as before", j.pay == pay, "$" .. j.pay)
 end)
