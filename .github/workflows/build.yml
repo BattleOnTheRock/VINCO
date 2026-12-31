@@ -20,8 +20,10 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    # 1.0.0 with 251 tests: 12 minutes for the build and 26 for the tests. The version after it has more than 380 tests.
-    timeout-minutes: 150
+    # 1.1.0 with 405 tests, one after the other: 26 minutes for the build and 63 for the tests. Now two tests run at a time.
+    timeout-minutes: 240
+    env:
+      CTEST_PARALLEL_LEVEL: 2
     steps:
       # The repository uses SHA-256 object names. Every actions/checkout before 6.0.3 failed on that, so the ref (refs/heads/main,
       # refs/pull/N/merge) is fetched by name. Public repository: no token needed.

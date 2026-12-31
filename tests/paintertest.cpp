@@ -172,6 +172,9 @@ Walk walkAreas(Stage& s, const PainterOptions& o, const Pics& pics, int W, int H
         walk.where = text;
         for (const auto& [kind, difference] : s.explain(seen, now)) walk.where += std::string(" ") + vtest::nameOf(kind) + " " + difference.text() + ";";
         for (const Area& box : areas) walk.where += " (" + std::to_string(box.left) + "," + std::to_string(box.top) + "," + std::to_string(box.right) + "," + std::to_string(box.bottom) + ")";
+        // Painted as a whole, this painter gives the very same picture: then no area is at fault, Direct2D paints for an older painter otherwise
+        // than for a new one. An area that was forgotten is never put down to that: painted as a whole, it would be there.
+        if (!vtest::compare(seen, again).pixels) walk.moved = true, walk.where += " as a whole this painter gives the same, no area is at fault;";
         walk.where += "\n      the same lists by new painters now, against then:";
         List earlier;
         for (int k = 0; k <= step; ++k) {
@@ -185,11 +188,16 @@ Walk walkAreas(Stage& s, const PainterOptions& o, const Pics& pics, int W, int H
     }
     return walk;
 }
-// A walk during which Direct2D moved is walked again, three times at most. The log names each.
+// A walk during which Direct2D moved is walked again with a new painter, five times at most. The log names each. If it never settles, that is a fault.
 Walk settledWalk(Stage& s, const PainterOptions& o, const Pics& pics, int W, int H, bool forget) {
     Walk walk;
-    for (int attempt = 1; attempt <= 3; ++attempt) {
-        walk = walkAreas(s, o, pics, W, H, forget);
+    for (int attempt = 1; attempt <= 5; ++attempt) {
+        if (attempt == 1) walk = walkAreas(s, o, pics, W, H, forget);
+        else {
+            Stage fresh;
+            if (!fresh.open(o) || !fresh.size(W, H)) break;
+            walk = walkAreas(fresh, o, scenePictures(fresh), W, H, forget);
+        }
         if (!walk.pixels || !walk.moved) break;
         std::printf("      note: Direct2D itself painted one list in two ways during walk %d, %zu px of ours differ:%s\n", attempt, walk.pixels, walk.where.c_str());
     }

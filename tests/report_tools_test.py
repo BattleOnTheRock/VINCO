@@ -76,7 +76,7 @@ def ended(call):
 
 
 def run(script, root, *more, **env):
-    r = subprocess.run([sys.executable, "-I", "-B", str(script), "--root", str(root), *more], capture_output=True, text=True, encoding="utf-8", env={**{k: v for k, v in os.environ.items() if k != "READ_SECRET"}, **env})
+    r = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(script), "--root", str(root), *more], capture_output=True, text=True, encoding="utf-8", env={**{k: v for k, v in os.environ.items() if k != "READ_SECRET"}, **env})
     return r.returncode, r.stdout + r.stderr
 
 

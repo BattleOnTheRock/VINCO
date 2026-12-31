@@ -413,7 +413,7 @@ static const VincoHook* table() {
 }
 static WholeKeys& keys() { return *from<WholeKeys* (*)()>(plugin(), "wholeKeys")(); }
 // Runs the work in the script of the plugin, as the menu does everything. False: that script did not come to an end with it.
-static bool inScript(std::function<void()> work, DWORD atMost = 10'000) {
+static bool inScript(std::function<void()> work, DWORD atMost = static_cast<DWORD>(std::max(10'000, g_patience))) {  // a tick that waits for a busy disk may take longer than ten seconds
     static std::vector<std::unique_ptr<std::function<void()>>> kept;  // a script that faulted may still have its order
     kept.push_back(std::make_unique<std::function<void()>>(std::move(work)));
     WholeOrder order{[](void* with) { (*static_cast<std::function<void()>*>(with))(); }, kept.back().get(), CreateEventW(nullptr, TRUE, FALSE, nullptr)};
